@@ -5,15 +5,18 @@ import { coverageSaveDir, type ReadOut, runTool, saveCoverageRun } from "../shar
 import { reportGrade } from "./grade-report";
 
 /**
- * Voted must coverage the chosen record has to reach, per paper. PROVISIONAL: set from the old reader's records
- * (coverage/saved, three judge runs voted, 2026-11-28) before any new record was judged this way. See
- * implementation-notes.md, "Reader coverage", for how it was set; revisit after the first coverage/papers run.
+ * Voted must coverage the chosen record has to reach, per paper: the old reader's record's voted must score on that
+ * paper (coverage/saved, 2026-11-28: 0.536, 0.654, 0.536, 0.692) plus half an item (0.5 / must items), rounded to three
+ * places. A record has to beat the old reader's by at least one item moving one step, so reverting the reader or the
+ * critic to the old level fails unless the judge happens to favor it. Single judge runs on those records spread by at
+ * most 0.071 and voted grades move less. PROVISIONAL: set before any new record was judged with three voted runs;
+ * revisit after the first coverage/papers run (implementation-notes.md, "Reader coverage").
  */
 export const MUST_COVERAGE_PASS: Record<(typeof PAPERS)[number], number> = {
-  "2611.26897": 0.5,
-  "2611.27106": 0.5,
-  "2611.27139": 0.5,
-  "2611.33402": 0.5,
+  "2611.26897": 0.571,
+  "2611.27106": 0.692,
+  "2611.27139": 0.571,
+  "2611.33402": 0.731,
 };
 
 /**
