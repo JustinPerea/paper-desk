@@ -2,10 +2,10 @@ import { type Candidate, parseArxivRss, selectNew } from "../../lib/arxiv-feed";
 import { requireNightRunner } from "./caller";
 import { gh, OWNER, REPO, repoPath } from "./github";
 import * as core from "./night-core";
-import type { PaperRef, PaperText, ScriptCheck } from "./night-core";
+import type { PaperLoad, PaperRef, PaperText, ScriptCheck } from "./night-core";
 import { alreadyRead, CATEGORIES, fetchText, loadPaper, MAX_CANDIDATES, nightState, parsedFor } from "./night-io";
 
-export type { PaperRef, PaperText } from "./night-core";
+export type { PaperLoad, PaperRef, PaperText } from "./night-core";
 
 /**
  * The "use step" functions of read_night. They live apart from the tool so the workflow body imports nothing that
@@ -31,11 +31,12 @@ export async function fetchCandidates(): Promise<Candidate[]> {
   return selectNew(parseArxivRss(feed.text), await alreadyRead(), MAX_CANDIDATES);
 }
 
-export async function fetchPaperText(arxivId: string): Promise<PaperText | null> {
+/** The paper's text for the reader, or why this paper can't be read (no HTML page, or a page parsed too poorly). */
+export async function fetchPaperText(arxivId: string): Promise<PaperLoad> {
   "use step";
   const loaded = await loadPaper(arxivId);
-  if (!loaded) return null;
-  return core.paperText(loaded.parsed, {
+  if (!loaded) return { ok: false, reason: "no_html" };
+  return core.paperLoad(loaded.parsed, {
     arxiv_id: arxivId,
     version: loaded.version,
     url: `https://arxiv.org/abs/${arxivId}${loaded.version}`,

@@ -59,7 +59,7 @@ export interface ParsedPaper {
  * ranked paper, or stops when Justin named the paper. Chosen from the 36-paper measurement in implementation-notes.md;
  * `scripts/parser-coverage.ts` re-measures it.
  */
-export const MIN_COVERAGE = 0.95;
+export const MIN_COVERAGE = 0.97;
 
 const collapse = (s: string) => s.replace(/\s+/g, " ").trim();
 
@@ -91,6 +91,17 @@ const NOTE_LIKE = /equal contribution|contributed equally|corresponding|[*†‡
 /** Block-level elements: a line break goes before and after each when a float's body is cut into lines. */
 const BLOCKS =
   "p, div, li, ul, ol, tr, table, figure, section, pre, blockquote, dd, dt, h1, h2, h3, h4, h5, h6, .ltx_minipage, .ltx_inline-logical-block";
+
+const TABULAR = "table.ltx_tabular, span.ltx_tabular";
+
+/** A cell's text. A cell that holds a table gets a space between that table's cells and rows, so they don't run together. */
+function cellText($: cheerio.CheerioAPI, cell: any): string {
+  const c = $(cell);
+  if (!c.find(".ltx_tabular").length) return collapse(c.text());
+  const copy = c.clone();
+  copy.find("td, th, tr, br, p, div, .ltx_td, .ltx_tr").after(" ");
+  return collapse(copy.text());
+}
 
 /**
  * The lines of text inside an element. Block elements and `br` start a new line, a `pre` keeps its own line breaks,
@@ -221,27 +232,28 @@ function parseMarked(html: string, opts: { arxivId: string; version: string; abs
     own.children("figcaption").remove();
     $el.find("section[id]").attr("data-nocap", "1");
     take($el);
-    // A table inside a cell belongs to that cell, so only tabulars at the float's top level give rows.
+    // A table inside a cell belongs to that cell, so only tabulars at the float's top level give rows. LaTeXML writes a
+    // table inside a paragraph as spans (span.ltx_tabular, span.ltx_tr, span.ltx_td), which count the same way.
     const tabulars = $el
-      .find("table.ltx_tabular")
-      .filter((__, t) => !$(t).parents("table.ltx_tabular").length && $(t).closest("figure[id]")[0] === el);
+      .find(TABULAR)
+      .filter((__, t) => !$(t).parents(".ltx_tabular").length && $(t).closest("figure[id]")[0] === el);
     const tabularNodes = new Set<unknown>(tabulars.toArray());
     const lines = linesOf($, own);
     if (tabulars.length > 0 || (cls.includes("ltx_table") && lines.length === 0)) {
       const rows = tabulars
-        .find("tr")
-        .filter((__, tr) => tabularNodes.has($(tr).closest("table")[0] as any))
+        .find("tr, span.ltx_tr")
+        .filter((__, tr) => tabularNodes.has($(tr).closest(".ltx_tabular")[0] as any))
         .map((__, tr) =>
           $(tr)
-            .children("td,th")
-            .map((___, c) => collapse($(c).text()))
+            .children("td, th, span.ltx_td")
+            .map((___, c) => cellText($, c))
             .get()
             .join(" | "),
         )
         .get();
       // Text beside the tabulars (a note under the table, a panel) follows the rows.
       const rest = own.clone();
-      rest.find("table.ltx_tabular").remove();
+      rest.find(TABULAR).remove();
       tables.push({ id, caption, text: rows.concat(linesOf($, rest)).join("\n") });
       return;
     }

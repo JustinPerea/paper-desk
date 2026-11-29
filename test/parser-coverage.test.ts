@@ -1,0 +1,377 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { FIGURE_LABELS, MIN_COVERAGE, parseAbsMeta, parseArxivHtml, uncapturedText } from "../lib/arxiv-html.ts";
+import { paperForReader } from "../lib/reader.ts";
+import { verifyRecord } from "../lib/verify.ts";
+import { FullRecord } from "../lib/record.ts";
+import { finalize, paperLoad, type PaperRef } from "../agent/lib/night-core.ts";
+import { ReaderOutput } from "../lib/reader-schema.ts";
+import { fixtureHtml, gold, parseFixture } from "./helpers.ts";
+
+/**
+ * Parser coverage: blocks for algorithm boxes, listings, figure text and panel tables; nested tables; author names
+ * and affiliations; the abstract fallback; the coverage figure and the threshold. Snippets are synthetic: class names
+ * and nesting follow real LaTeXML pages, the text is invented. The two whole pages are CC BY 4.0 (test/fixtures/README.md).
+ */
+
+const fixtureDir = fileURLToPath(new URL("./fixtures/", import.meta.url));
+const absFixture = (id: string) => readFileSync(`${fixtureDir}abs-${id}.html`, "utf8");
+
+// Built from parts so that no address is spelled out in the repository.
+const AT = "@";
+const AUTHORS = `<div class="ltx_authors"><span class="ltx_creator ltx_role_author"><span class="ltx_personname">Ada Example</span></span></div>`;
+const page = (body: string, head = AUTHORS) =>
+  `<html><head><title>Synthetic</title></head><body><article class="ltx_document"><h1 class="ltx_title ltx_title_document">A Synthetic Paper</h1>${head}${body}</article></body></html>`;
+const abstractBlock = `<div class="ltx_abstract"><h6 class="ltx_title ltx_title_abstract">Abstract</h6><p class="ltx_p">We study invented widgets under invented conditions in a short abstract.</p></div>`;
+const para = (id: string, text: string) => `<div id="${id}" class="ltx_para"><p id="${id}.1" class="ltx_p">${text}</p></div>`;
+const section = (id: string, title: string, inner: string) =>
+  `<section id="${id}" class="ltx_section"><h2 class="ltx_title ltx_title_section"><span class="ltx_tag ltx_tag_section">1 </span>${title}</h2>${inner}</section>`;
+const parse = (body: string, opts: { absHtml?: string; head?: string } = {}) =>
+  parseArxivHtml(page(body, opts.head), { arxivId: "2611.00001", version: "v1", absHtml: opts.absHtml });
+const absPage = (authors: string[], abstract?: string) =>
+  `<head>${authors.map((a) => `<meta name="citation_author" content="${a}" />`).join("\n")}${
+    abstract ? `<meta name="citation_abstract" content="${abstract}" />` : ""
+  }</head>`;
+
+// A. Blocks for text that used to be dropped --------------------------------------------------------------------------
+
+const ALGORITHM = `<figure id="alg1" class="ltx_float ltx_float_algorithm ltx_framed ltx_framed_top">
+<figcaption class="ltx_caption"><span class="ltx_tag ltx_tag_float"><span id="alg1.3.text" class="ltx_text ltx_font_bold">Algorithm 1</span></span> Invented sampler.</figcaption>
+<div id="alg1.4" class="ltx_listing ltx_framed ltx_framed_topbottom ltx_listing">
+<div id="alg1.l1" class="ltx_listingline"><span class="ltx_tag ltx_tag_listingline"><span class="ltx_text" id="alg1.l1.1">1:</span></span>
+<span class="ltx_text" id="alg1.l1.3">Draw a batch of widgets </span><math alttext="B_{t}"><mi>B</mi></math><span class="ltx_text"> from the pool</span></div>
+<div id="alg1.l2" class="ltx_listingline"><span class="ltx_tag ltx_tag_listingline"><span class="ltx_text" id="alg1.l2.1">2:</span></span>
+<span class="ltx_text ltx_font_bold">for</span><span class="ltx_text"> each gadget </span><math alttext="g\\in G"><mi>g</mi></math><span class="ltx_text ltx_font_bold"> do</span></div>
+<div id="alg1.l3" class="ltx_listingline"><span class="ltx_tag ltx_tag_listingline"><span class="ltx_text" id="alg1.l3.1">3:</span></span>
+<span class="ltx_text">   Rotate the gadget by three degrees</span></div>
+</div></figure>`;
+
+test("A: an algorithm box becomes a block with its own id, numbered lines and an Algorithm label", () => {
+  const p = parse(section("S1", "Method", para("S1.p1", "Intro text for the method section.") + ALGORITHM));
+  const alg = p.figures.find((f) => f.id === "alg1")!;
+  assert.equal(alg.kind, "algorithm");
+  assert.match(alg.caption, /^Algorithm 1 Invented sampler\.$/);
+  assert.deepEqual(alg.body.split("\n"), [
+    "1: Draw a batch of widgets B_{t} from the pool",
+    "2: for each gadget g\\in G do",
+    "3: Rotate the gadget by three degrees",
+  ]);
+  const text = paperForReader(p).text;
+  assert.match(text, /\[alg1\] \(Algorithm\) Algorithm 1 Invented sampler\.\n1: Draw a batch of widgets/);
+  assert.equal(FIGURE_LABELS.algorithm, "Algorithm");
+});
+
+test("A: a code or prompt listing keeps its line breaks and gets a Listing label", () => {
+  const html = `<figure id="A1.F1" class="ltx_figure"><pre id="A1.F1.2" class="ltx_verbatim ltx_font_typewriter">You are a careful assistant.
+Answer in one sentence:
+  {question}
+</pre><figcaption class="ltx_caption"><span class="ltx_tag ltx_tag_figure">Figure 1: </span>The invented prompt.</figcaption></figure>`;
+  const p = parse(section("S1", "Setup", para("S1.p1", "Some text.") + html));
+  const f = p.figures.find((x) => x.id === "A1.F1")!;
+  assert.equal(f.kind, "listing");
+  assert.deepEqual(f.body.split("\n"), ["You are a careful assistant.", "Answer in one sentence:", "{question}"]);
+  assert.match(paperForReader(p).text, /\[A1\.F1\] \(Listing\) Figure 1: The invented prompt\.\nYou are a careful assistant\./);
+});
+
+test("A: text inside a figure (a minipage) becomes a Figure text block", () => {
+  const html = `<figure id="S2.F1" class="ltx_figure"><div class="ltx_flex_figure"><div class="ltx_flex_cell ltx_flex_size_1">
+<span id="S2.F1.1" class="ltx_inline-logical-block ltx_minipage ltx_align_top"><span class="ltx_p">Rule one: widgets first.</span></span>
+<span id="S2.F1.2" class="ltx_inline-logical-block ltx_minipage ltx_align_top"><span class="ltx_p">Rule two: gadgets second.</span></span>
+</div></div><figcaption class="ltx_caption"><span class="ltx_tag ltx_tag_figure">Figure 2: </span>Invented rules.</figcaption></figure>`;
+  const p = parse(section("S2", "Rules", para("S2.p1", "Some text.") + html));
+  const f = p.figures.find((x) => x.id === "S2.F1")!;
+  assert.equal(f.kind, "figure_text");
+  assert.equal(f.body, "Rule one: widgets first.\nRule two: gadgets second.");
+  assert.match(paperForReader(p).text, /\[S2\.F1\] \(Figure text\) Figure 2: Invented rules\.\nRule one/);
+});
+
+test("A: a table float made of paragraph panels becomes a Table text block", () => {
+  const html = `<figure id="S3.T2" class="ltx_table"><figcaption class="ltx_caption"><span class="ltx_tag ltx_tag_table">Table 2: </span>Invented panels.</figcaption>
+<div class="ltx_flex_figure"><div class="ltx_flex_cell ltx_flex_size_1"><p class="ltx_p">Panel A reports the widget count.</p></div><div class="ltx_flex_break"></div>
+<div class="ltx_flex_cell ltx_flex_size_1"><p class="ltx_p">Panel B reports the gadget count.</p></div></div></figure>`;
+  const p = parse(section("S3", "Results", para("S3.p1", "Some text.") + html));
+  assert.equal(p.tables.some((t) => t.id === "S3.T2"), false);
+  const f = p.figures.find((x) => x.id === "S3.T2")!;
+  assert.equal(f.kind, "table_text");
+  assert.equal(f.body, "Panel A reports the widget count.\nPanel B reports the gadget count.");
+  assert.match(paperForReader(p).text, /\[S3\.T2\] \(Table text\) Table 2: Invented panels\./);
+});
+
+test("A: chart text inside svg and image alt text are not captured", () => {
+  const html = `<figure id="S4.F3" class="ltx_figure"><img id="S4.F3.g1" class="ltx_graphics" alt="Refer to caption: secret axis words" src="x.png"/>
+<svg class="ltx_picture" width="100" height="50"><g><text>tick 0.25 legend alpha</text></g><foreignObject><div>label inside svg</div></foreignObject></svg>
+<figcaption class="ltx_caption"><span class="ltx_tag ltx_tag_figure">Figure 3: </span>A chart.</figcaption></figure>`;
+  const p = parse(section("S4", "Plots", para("S4.p1", "Some text.") + html));
+  const f = p.figures.find((x) => x.id === "S4.F3")!;
+  assert.equal(f.kind, "figure");
+  assert.equal(f.body, "");
+  const all = JSON.stringify(p);
+  assert.ok(!/tick 0\.25|legend alpha|label inside svg|secret axis/.test(all));
+  // the svg text is not body text either, so it does not lower coverage
+  assert.equal(p.coverage.ratio, 1);
+});
+
+test("A: a quote from a new block verifies, and a made-up one does not", () => {
+  const p = parse(section("S1", "Method", para("S1.p1", "Intro text for the method section.") + ALGORITHM));
+  const rec = (text: string) =>
+    ({
+      ...FullRecord.parse(gold("2611.27106.record.json")),
+      paper: { ...FullRecord.parse(gold("2611.27106.record.json")).paper, arxiv_id: "2611.00001", version: "v1" },
+      quotes: [{ id: "q1", text, anchor: "alg1", section_title: "" }],
+      claims: [],
+      numbers: [],
+      limits_authors: [],
+      figures: [],
+      named_people: [],
+      likely_overclaims: [],
+    }) as unknown as FullRecord;
+  const ok = verifyRecord(rec("Draw a batch of widgets B_{t} from the pool"), p);
+  assert.equal(ok.quotes[0]!.status, "ok");
+  const bad = verifyRecord(rec("Draw a batch of gadgets from the empty pool"), p);
+  assert.equal(bad.quotes[0]!.status, "not_found");
+});
+
+test("A: a section LaTeXML swallowed into a table float keeps its paragraphs, once", () => {
+  const swallowed = `<figure id="S4.SS1.SSS0.Px3.tab1" class="ltx_table"><figcaption class="ltx_caption"><span class="ltx_tag ltx_tag_table">Table 1: </span>Invented scores.</figcaption>
+<div class="ltx_flex_figure"><div class="ltx_flex_cell ltx_flex_size_1"><table id="S4.SS1.SSS0.Px3.tab1.4" class="ltx_tabular ltx_guessed_headers ltx_align_middle"><tbody class="ltx_tbody">
+<tr class="ltx_tr"><th class="ltx_td ltx_th ltx_th_row">Model</th><td class="ltx_td ltx_align_center">Score</td></tr>
+<tr class="ltx_tr"><th class="ltx_td ltx_th ltx_th_row">Widget</th><td class="ltx_td ltx_align_center">0.5</td></tr></tbody></table></div><div class="ltx_flex_break"></div>
+<div class="ltx_flex_cell ltx_flex_size_1"><section id="S4.SS1.SSS0.Px4" class="ltx_paragraph ltx_figure_panel"><h4 class="ltx_title ltx_title_paragraph">Models.</h4>
+<div id="S4.SS1.SSS0.Px4.p1" class="ltx_para ltx_noindent"><p id="S4.SS1.SSS0.Px4.p1.1" class="ltx_p">We trained two invented model families for the swallowed section.</p></div></section></div></div></figure>`;
+  const p = parse(section("S4", "Experiments", para("S4.p1", "Opening text.") + swallowed));
+  const got = p.paragraphs.find((x) => x.id === "S4.SS1.SSS0.Px4.p1");
+  assert.ok(got, "the swallowed paragraph is a body paragraph");
+  assert.equal(got!.section_title, "Models.");
+  const t = p.tables.find((x) => x.id === "S4.SS1.SSS0.Px3.tab1")!;
+  assert.equal(t.text, "Model | Score\nWidget | 0.5");
+  assert.ok(!t.text.includes("swallowed section"));
+  assert.ok(p.coverage.ratio > 0.99);
+});
+
+test("A: a float or sections inside a paragraph are not repeated in the paragraph's text", () => {
+  const inner = `<section id="S5.SS1" class="ltx_subsection"><h3 class="ltx_title">Next</h3>${para("S5.SS1.p1", "Text of the swallowed subsection.")}</section>`;
+  const p = parse(
+    section("S5", "Prompts", `<div id="S5.p1" class="ltx_para"><p class="ltx_p">Before the error.</p>${inner}</div>`),
+  );
+  assert.equal(p.paragraphs.find((x) => x.id === "S5.p1")!.text, "Before the error.");
+  assert.ok(p.paragraphs.some((x) => x.id === "S5.SS1.p1"));
+});
+
+// B. Nested tables ------------------------------------------------------------------------------------------------------
+
+test("B: a table inside a cell does not repeat its rows, and plain rows keep the old format", () => {
+  const html = `<figure id="S5.T1" class="ltx_table"><figcaption class="ltx_caption"><span class="ltx_tag ltx_tag_table">Table 1: </span>Nested.</figcaption>
+<table class="ltx_tabular ltx_align_middle"><tbody class="ltx_tbody">
+<tr class="ltx_tr"><td class="ltx_td">Setting</td><td class="ltx_td">Value</td></tr>
+<tr class="ltx_tr"><td class="ltx_td">Outer</td><td class="ltx_td"><table class="ltx_tabular"><tbody class="ltx_tbody"><tr class="ltx_tr"><td class="ltx_td">in1</td><td class="ltx_td">in2</td></tr><tr class="ltx_tr"><td class="ltx_td">in3</td><td class="ltx_td">in4</td></tr></tbody></table></td></tr>
+<tr class="ltx_tr"><td class="ltx_td">Last</td><td class="ltx_td">9</td></tr></tbody></table></figure>`;
+  const p = parse(section("S5", "Tables", para("S5.p1", "Some text.") + html));
+  const rows = p.tables.find((t) => t.id === "S5.T1")!.text.split("\n");
+  assert.equal(rows.length, 3);
+  assert.equal(rows[0], "Setting | Value");
+  assert.equal(rows[1], "Outer | in1 in2 in3 in4");
+  assert.equal(rows[2], "Last | 9");
+  assert.ok(!rows.includes("in1 | in2"));
+});
+
+test("B: a table written as spans inside a paragraph gives rows like any table", () => {
+  const html = `<figure id="S5.T7" class="ltx_table"><figcaption class="ltx_caption"><span class="ltx_tag ltx_tag_table">Table 7: </span>Span table.</figcaption>
+<p id="S5.T7.5" class="ltx_p ltx_align_center"><span id="S5.T7.5.1" class="ltx_text"><span id="S5.T7.5.1.1" class="ltx_tabular ltx_guessed_headers ltx_align_middle"><span class="ltx_tbody">
+<span id="S5.T7.5.1.1.1" class="ltx_tr"><span class="ltx_td ltx_align_left ltx_th ltx_th_row">Model</span><span class="ltx_td ltx_align_right">1K</span><span class="ltx_td ltx_align_right">2K</span></span>
+<span id="S5.T7.5.1.1.2" class="ltx_tr"><span class="ltx_td ltx_align_left ltx_th ltx_th_row">Widget</span><span class="ltx_td ltx_align_right">0.044</span><span class="ltx_td ltx_align_right">0.045</span></span>
+</span></span></span></p></figure>`;
+  const p = parse(section("S5", "Tables", para("S5.p1", "Some text.") + html));
+  assert.equal(p.tables.find((t) => t.id === "S5.T7")!.text, "Model | 1K | 2K\nWidget | 0.044 | 0.045");
+  assert.equal(p.figures.some((f) => f.id === "S5.T7"), false);
+});
+
+// C. Authors ------------------------------------------------------------------------------------------------------------
+
+test("C: names come from the abstract page's citation_author tags, flipped to first-last order", () => {
+  const abs = absPage(["Example, Ada", "de la Torre Veguillas, Nerea", "Smith, Jr., Bo", "Solo"]);
+  assert.deepEqual(parseAbsMeta(abs).authors, ["Ada Example", "Nerea de la Torre Veguillas", "Smith, Jr., Bo", "Solo"]);
+  const p = parse(para("S1.p1", "x"), { absHtml: abs });
+  assert.deepEqual(p.authors_as_printed, ["Ada Example", "Nerea de la Torre Veguillas", "Smith, Jr., Bo", "Solo"]);
+});
+
+// The author block of a real page puts the affiliation, an email and a note inside the personname (2611.33160 pattern).
+const MESSY_AUTHOR = `<div class="ltx_authors"><span class="ltx_creator ltx_role_author"><span class="ltx_personname">Ada Example<br class="ltx_break"/>Invented Institute &amp; Example University<br class="ltx_break"/>ada${AT}example.org<br class="ltx_break"/><span class="ltx_inline-block ltx_parbox"><span class="ltx_p">Author-revised preprint. Journal reference: Invented Journal 1 (2026).</span></span></span></span></div>`;
+// The star marks of 2611.33791: a sup inside the personname, and an affiliation element that holds an email.
+const STAR_AUTHORS = `<div class="ltx_authors"><span class="ltx_creator ltx_role_author"><span class="ltx_personname">Bo Sample<sup class="ltx_sup">*</sup></span></span><span class="ltx_author_before"> </span>
+<span class="ltx_creator ltx_role_author"><span class="ltx_personname">Cy Sample<sup class="ltx_sup">*</sup></span><span class="ltx_author_notes"><span class="ltx_author_notes_content"><span class="ltx_contact ltx_role_affiliation"><span class="ltx_contact_name">Affiliation: </span>{bo, cy}${AT}example.org</span></span></span></span></div>`;
+
+test("C: with no abstract page, names are taken from the author block without affiliation, email, notes or marks", () => {
+  assert.deepEqual(parse(para("S1.p1", "x"), { head: MESSY_AUTHOR }).authors_as_printed, ["Ada Example"]);
+  const stars = parse(para("S1.p1", "x"), { head: STAR_AUTHORS });
+  assert.deepEqual(stars.authors_as_printed, ["Bo Sample", "Cy Sample"]);
+  assert.deepEqual(stars.affiliations, []);
+});
+
+test("C: a page with no author block gives no names unless the abstract page has them", () => {
+  const body = para("S1.p1", "x");
+  assert.deepEqual(parse(body, { head: "" }).authors_as_printed, []);
+  assert.deepEqual(parse(body, { head: "", absHtml: absPage(["Example, Ada"]) }).authors_as_printed, ["Ada Example"]);
+});
+
+const AFFIL = (a: string) =>
+  `<span class="ltx_creator ltx_role_author"><span class="ltx_personname">Ada Example</span><span class="ltx_author_notes"><span class="ltx_contact ltx_role_affiliation"><span class="ltx_contact_name">Affiliation: </span>${a}</span></span></span>`;
+
+test("C: clean affiliation elements are returned as printed, one entry per element, without repeats", () => {
+  const head = `<div class="ltx_authors">${AFFIL("Invented University")}${AFFIL("Invented University")}${AFFIL("Example Labs, Nowhere")}</div>`;
+  assert.deepEqual(parse(para("S1.p1", "x"), { head }).affiliations, ["Invented University", "Example Labs, Nowhere"]);
+});
+
+test("C: affiliation elements with an email, URL or note leave the list empty", () => {
+  for (const bad of [`Invented University ada${AT}example.org`, "Invented University https://example.org", "Invented University*Equal contribution.", `{ada}${AT}example.org`]) {
+    const head = `<div class="ltx_authors">${AFFIL("Fine University")}${AFFIL(bad)}</div>`;
+    assert.deepEqual(parse(para("S1.p1", "x"), { head }).affiliations, [], bad);
+  }
+});
+
+test("C: no email address appears in any author or affiliation field, on any fixture page", () => {
+  const email = /\S+@\S+/;
+  for (const id of ["2611.27106", "2611.27139", "2611.26897", "2611.33402", "2611.33791", "2611.33896"]) {
+    const p = parseArxivHtml(fixtureHtml(id), { arxivId: id, version: "v1" });
+    for (const f of [...p.authors_as_printed, ...p.affiliations]) assert.ok(!email.test(f), `${id}: ${f}`);
+  }
+  const p = parse(para("S1.p1", "x"), { head: MESSY_AUTHOR });
+  for (const f of [...p.authors_as_printed, ...p.affiliations]) assert.ok(!email.test(f));
+});
+
+test("C: assembleRecord's affiliations come from the parser (the 2611.27106 page marks them up cleanly)", () => {
+  const p = parseFixture("2611.27106");
+  assert.deepEqual(p.affiliations, FullRecord.parse(gold("2611.27106.record.json")).paper.affiliations);
+});
+
+// D. Abstract fallback --------------------------------------------------------------------------------------------------
+
+test("D: a page with no abstract block takes the abstract from the abstract page, as abstract.pN", () => {
+  const abs = absPage(["Example, Ada"], "First invented abstract paragraph.\n\nSecond invented abstract paragraph.");
+  const body = section("S1", "Intro", para("S1.p1", "Body text."));
+  const p = parse(body, { absHtml: abs });
+  assert.deepEqual(p.abstract.map((a) => [a.id, a.text]), [
+    ["abstract.p1", "First invented abstract paragraph."],
+    ["abstract.p2", "Second invented abstract paragraph."],
+  ]);
+  assert.match(paperForReader(p).text, /\[abstract\.p1\] \(Abstract\) First invented/);
+  // the page's own block wins when it exists, and with no abstract page the abstract stays empty
+  assert.equal(parse(abstractBlock + body, { absHtml: abs }).abstract[0]!.text, "We study invented widgets under invented conditions in a short abstract.");
+  assert.deepEqual(parse(body).abstract, []);
+});
+
+test("D: real page 2611.33791 has no abstract block; its abstract comes from the saved abstract page", () => {
+  const html = fixtureHtml("2611.33791");
+  assert.ok(!/ltx_abstract/.test(html));
+  const p = parseArxivHtml(html, { arxivId: "2611.33791", version: "v1", absHtml: absFixture("2611.33791") });
+  assert.equal(p.abstract.length, 1);
+  assert.equal(p.abstract[0]!.id, "abstract.p1");
+  assert.match(p.abstract[0]!.text, /^We present ExtractBench Pro, a schema-guided document extraction benchmark/);
+  assert.deepEqual(p.authors_as_printed, ["Boyang Zhang", "Justin Xu", "Adrian Lyjak", "Eli Stewart", "Simon Suo"]);
+  assert.deepEqual(p.affiliations, []);
+  const noAbs = parseArxivHtml(html, { arxivId: "2611.33791", version: "v1" });
+  assert.deepEqual(noAbs.abstract, []);
+  // the star marks on two names do not leak into the fallback names
+  assert.deepEqual(noAbs.authors_as_printed, ["Boyang Zhang", "Justin Xu", "Adrian Lyjak", "Eli Stewart", "Simon Suo"]);
+});
+
+test("D: real page 2611.33896 has no author block; names come from its abstract page", () => {
+  const html = fixtureHtml("2611.33896");
+  assert.ok(!/ltx_personname/.test(html));
+  assert.deepEqual(parseArxivHtml(html, { arxivId: "2611.33896", version: "v1" }).authors_as_printed, []);
+  const p = parseArxivHtml(html, { arxivId: "2611.33896", version: "v1", absHtml: absFixture("2611.33896") });
+  assert.deepEqual(p.authors_as_printed, ["Ayhan Suleymanzade", "Sean McLeish", "Sehoon Kim", "Jinwoo Kim", "Antoine Bosselut"]);
+});
+
+test("A: real pages give algorithm and figure-text blocks that the reader and the verifier can address", () => {
+  const p = parseArxivHtml(fixtureHtml("2611.33896"), { arxivId: "2611.33896", version: "v1" });
+  const algs = p.figures.filter((f) => f.kind === "algorithm");
+  assert.deepEqual(algs.map((f) => f.id), ["alg1", "alg2"]);
+  assert.match(algs[0]!.body, /^1: Looped block/);
+  assert.ok(algs[0]!.body.split("\n").length >= 8);
+  // the block id is the element's own id on the page
+  assert.match(fixtureHtml("2611.33896"), /<figure[^>]* id="alg1"/);
+  assert.match(paperForReader(p).text, /\[alg1\] \(Algorithm\) Algorithm 1 Training\n1: Looped block/);
+  const q = parseArxivHtml(fixtureHtml("2611.33791"), { arxivId: "2611.33791", version: "v1" });
+  const f = q.figures.find((x) => x.id === "S0.F1")!;
+  assert.equal(f.kind, "figure_text");
+  assert.match(f.body, /Interpretation rules\n\(a\) Property market bulletin/);
+});
+
+// E. Coverage -----------------------------------------------------------------------------------------------------------
+
+test("E: a page whose text sits in blocks has coverage 1, and text outside any block lowers it", () => {
+  const body = abstractBlock + section("S1", "Intro", para("S1.p1", "Twenty characters here."));
+  assert.equal(parse(body).coverage.ratio, 1);
+  assert.equal(parse(body).coverage.body_chars, parse(body).coverage.captured_chars);
+  // a div LaTeXML gives no ltx_para class: its text is body text that no block holds
+  const loose = `<div class="ltx_theorem_note">${"Unclaimed words in a container the parser does not read. ".repeat(4)}</div>`;
+  const p = parse(body + section("S2", "More", para("S2.p1", "Short para.") + loose));
+  assert.ok(p.coverage.ratio < 0.7, String(p.coverage.ratio));
+  assert.ok(p.coverage.captured_chars < p.coverage.body_chars);
+  const left = uncapturedText(page(body + section("S2", "More", para("S2.p1", "Short para.") + loose)), { arxivId: "2611.00001", version: "v1" });
+  assert.ok(left.some((x) => x.where.startsWith("div.theorem_note")));
+});
+
+test("E: the body excludes headings, the title, the author block, the bibliography, navigation and svg text", () => {
+  const extras = `<nav class="ltx_page_navbar">Navigation words</nav><section class="ltx_bibliography" id="bib"><ul><li>Cited something 2020</li></ul></section>`;
+  const p = parse(section("S1", "A Heading", para("S1.p1", "Only these words count.")) + extras);
+  assert.equal(p.coverage.body_chars, "Onlythesewordscount.".length);
+  assert.equal(p.coverage.ratio, 1);
+});
+
+test("E: coverage on the saved pages is at or above the threshold, and a figure body counts as captured", () => {
+  for (const id of ["2611.27106", "2611.27139", "2611.26897", "2611.33402"]) {
+    const p = id === "2611.33402" ? parseArxivHtml(fixtureHtml(id), { arxivId: id, version: "v1" }) : parseFixture(id);
+    assert.ok(p.coverage.ratio >= MIN_COVERAGE, `${id}: ${p.coverage.ratio}`);
+    assert.ok(p.coverage.body_chars > 1000 && p.coverage.captured_chars <= p.coverage.body_chars);
+  }
+  for (const id of ["2611.33791", "2611.33896"]) {
+    const p = parseArxivHtml(fixtureHtml(id), { arxivId: id, version: "v1", absHtml: absFixture(id) });
+    assert.ok(p.coverage.ratio >= MIN_COVERAGE, `${id}: ${p.coverage.ratio}`);
+  }
+});
+
+const REF: PaperRef = { arxiv_id: "2611.00001", version: "v1", url: "https://arxiv.org/abs/2611.00001v1", license: null, read_at: "2026-11-28T00:00:00Z" };
+
+test("E: a low-coverage page is refused like a page with no HTML, with figures and no paper text", () => {
+  const secret = "Hidden marker sentence about invented gizmos that must stay out of the refusal.";
+  const loose = `<div class="ltx_theorem_note">${secret.repeat(8)}</div>`;
+  const low = parse(section("S1", "Intro", para("S1.p1", "Brief para.") + loose));
+  const r = paperLoad(low, REF);
+  assert.equal(r.ok, false);
+  assert.ok(!r.ok && r.reason === "low_coverage");
+  if (!r.ok && r.reason === "low_coverage") {
+    assert.equal(typeof r.percent, "number");
+    assert.ok(r.percent < r.needed);
+    assert.equal(r.needed, Math.round(MIN_COVERAGE * 100));
+  }
+  assert.ok(!JSON.stringify(r).includes("gizmos") && !JSON.stringify(r).includes("Brief"));
+  const good = paperLoad(parse(section("S1", "Intro", para("S1.p1", "Brief para."))), REF);
+  assert.equal(good.ok, true);
+  const empty = paperLoad(parse(""), REF);
+  assert.deepEqual(empty, { ok: false, reason: "no_html" });
+});
+
+test("E: finalize writes the coverage into verification.json", () => {
+  const paper = parseFixture("2611.27106");
+  const ref: PaperRef = { ...REF, arxiv_id: "2611.27106" };
+  const out = ReaderOutput.parse(gold("2611.27106.record.json"));
+  const fin = finalize(ref, out, "Named by Justin.", paper);
+  assert.ok(fin.ok);
+  if (fin.ok) {
+    const v = JSON.parse(fin.verificationJson);
+    assert.deepEqual(v.coverage, paper.coverage);
+    assert.ok(v.coverage.ratio >= MIN_COVERAGE);
+  }
+});
+
+test("E: read_night tries the next paper on a refusal and its stop message holds ids and numbers only", () => {
+  const src = readFileSync(new URL("../agent/tools/read_night.ts", import.meta.url), "utf8");
+  assert.match(src, /const loaded = await fetchPaperText\(id\);\s*if \(loaded\.ok\)/);
+  assert.match(src, /could not be parsed well enough \(\$\{loaded\.percent\}% of its text captured, \$\{loaded\.needed\}% needed\)/);
+  assert.match(src, /`No arXiv HTML for \$\{noHtml\.join\(", "\)\}\.`/);
+  // the workflow body must not reach cheerio: the threshold lives in lib/arxiv-html.ts, read through the step's result
+  assert.doesNotMatch(src, /lib\/arxiv-html|MIN_COVERAGE/);
+});

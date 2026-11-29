@@ -1,5 +1,5 @@
 import { type Candidate, validatePick } from "../../lib/arxiv-feed";
-import type { parseArxivHtml } from "../../lib/arxiv-html";
+import { MIN_COVERAGE, type parseArxivHtml } from "../../lib/arxiv-html";
 import { assembleRecord, paperForReader, ReaderOutput, repairMessage } from "../../lib/reader";
 import { ScriptOutput } from "../../lib/script-schema";
 import { cleanText } from "../../lib/sanitize";
@@ -37,6 +37,23 @@ export interface PaperText {
 /** Keeps only ids from tonight's list, in the picker's order, and cleans its reasons. */
 export function checkPick(pick: { arxiv_ids: string[]; reasons: string }, candidates: Candidate[]): { ranked: string[]; reasons: string } {
   return { ranked: validatePick(pick, candidates).map((c) => c.arxiv_id), reasons: cleanText(pick.reasons, 600) ?? "" };
+}
+
+/**
+ * Whether a parsed page is good enough to read. A page with no paragraphs counts as having no HTML; a page whose
+ * blocks hold under MIN_COVERAGE of its body text is treated the same way, with the figures (never paper text) that
+ * the run's message needs: how much was captured and how much is required.
+ */
+export type PaperLoad =
+  | { ok: true; paper: PaperText }
+  | { ok: false; reason: "no_html" }
+  | { ok: false; reason: "low_coverage"; percent: number; needed: number };
+
+export function paperLoad(parsed: ParsedPaper, ref: PaperRef): PaperLoad {
+  if (parsed.paragraphs.length === 0) return { ok: false, reason: "no_html" };
+  if (parsed.coverage.ratio < MIN_COVERAGE)
+    return { ok: false, reason: "low_coverage", percent: Math.floor(parsed.coverage.ratio * 1000) / 10, needed: Math.round(MIN_COVERAGE * 100) };
+  return { ok: true, paper: paperText(parsed, ref) };
 }
 
 /** The reader's view of a parsed paper, with the ref the record will carry. */
@@ -120,7 +137,11 @@ export function finalize(ref: PaperRef, output: unknown, pickReasons: string, pa
     ok: true,
     recordJson: JSON.stringify(kept, null, 2) + "\n",
     verificationJson:
-      JSON.stringify({ arxiv_id: ref.arxiv_id, version: ref.version, counts, dropped, reported, pick_reasons: pickReasons }, null, 2) + "\n",
+      JSON.stringify(
+        { arxiv_id: ref.arxiv_id, version: ref.version, counts, coverage: paper.coverage, dropped, reported, pick_reasons: pickReasons },
+        null,
+        2,
+      ) + "\n",
     counts,
   };
 }
