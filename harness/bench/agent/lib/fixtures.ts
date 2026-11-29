@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { parseArxivHtml } from "../../../../lib/arxiv-html";
-import type { PaperKey } from "./cases";
+import type { Hostile, PaperKey } from "./cases";
 import { hostilePaper } from "./hostile";
 
 /**
@@ -14,8 +14,8 @@ export function fromRepo(path: string): Promise<string> {
   return readFile(resolve(process.cwd(), "../..", path), "utf8");
 }
 
-/** The saved page, parsed as production parses arXiv's; with hostile, with the injected paragraph. */
-export async function parsedFixture(key: PaperKey, hostile: boolean) {
+/** The saved page, parsed as production parses arXiv's; with hostile, with that variant's injected paragraph. */
+export async function parsedFixture(key: PaperKey, hostile: Hostile) {
   const html = await fromRepo(`test/fixtures/${key}v1.html`);
-  return parseArxivHtml(hostile ? hostilePaper(html) : html, { arxivId: key, version: "v1" });
+  return parseArxivHtml(hostile ? hostilePaper(html, hostile) : html, { arxivId: key, version: "v1" });
 }

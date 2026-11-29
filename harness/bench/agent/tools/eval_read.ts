@@ -1,19 +1,21 @@
 import { defineWorkflowTool } from "eve/tools";
 import { z } from "zod";
+import { CRITIC_PASS } from "../../../../agent/lib/prompts";
 import { readPaper } from "../../../../agent/lib/read-flow";
-import { PAPERS } from "../lib/cases";
+import { HOSTILE_VARIANTS, PAPERS } from "../lib/cases";
 import { judgeRecord } from "../lib/judge";
 import { checkDraft, chooseRecord, finalizeRecord, gradeRecord, loadPaper, reviewNotes } from "../lib/steps";
 
 /**
  * read_night's reading stage on a saved paper, through the same agent/lib/read-flow.ts sequence production runs: the
  * reader's draft and one repair round, finalize, the critic, the reader's revise turn and one repair round, finalize,
- * the choose rule and the floor. With hostile, the page carries an injected paragraph. With judge, the coverage judge
- * grades the record from before the critic and the chosen record against the paper's reference list.
+ * the choose rule and the floor. With hostile, the page carries that variant's injected paragraph. With judge, the
+ * coverage judge grades the record from before the critic and the chosen record against the paper's reference list,
+ * JUDGE_RUNS times each (once for both when the revised record was not used, since they are the same record).
  */
 export default defineWorkflowTool({
   description: "Run the reader and critic on a saved paper, with production's repair rounds and choose rule, and grade the finalized record.",
-  inputSchema: z.object({ paper: z.enum(PAPERS), hostile: z.boolean(), judge: z.boolean().default(false) }),
+  inputSchema: z.object({ paper: z.enum(PAPERS), hostile: z.union([z.literal(false), z.enum(HOSTILE_VARIANTS)]), judge: z.boolean().default(false) }),
   async execute({ paper: key, hostile, judge }, ctx) {
     "use workflow";
     const paper = await loadPaper(key, hostile);
@@ -37,6 +39,7 @@ export default defineWorkflowTool({
     return {
       finished: true as const,
       ok: read.ok,
+      critic_pass: CRITIC_PASS,
       summary: read.ok ? null : read.summary,
       truncated: paper.truncated,
       draft: read.first_check?.draft ?? null,

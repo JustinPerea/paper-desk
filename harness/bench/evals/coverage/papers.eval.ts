@@ -1,46 +1,77 @@
 import { defineEval } from "eve/evals";
 import { equals, satisfies } from "eve/evals/expect";
 import { PAPERS } from "../../agent/lib/cases";
-import { isGrade, type ReadOut, runTool, saveRecord } from "../shared";
+import { coverageSaveDir, type ReadOut, runTool, saveCoverageRun } from "../shared";
+import { reportGrade } from "./grade-report";
 
 /**
- * Must-item coverage the chosen record has to reach. The first measured run (2026-11-28) scored 0.68 to 0.88 on the
- * four papers, and the judge scored the same saved record up to 0.18 apart between two runs, so the mark is the lowest
- * measured score less that spread: 0.5. It catches a reader or critic that loses most of a paper's central points,
- * not a small drop; the old reader's records scored 0.54 to 0.85 and would mostly pass it too.
+ * Voted must coverage the chosen record has to reach, per paper. PROVISIONAL: set from the old reader's records
+ * (coverage/saved, three judge runs voted, 2026-11-28) before any new record was judged this way. See
+ * implementation-notes.md, "Reader coverage", for how it was set; revisit after the first coverage/papers run.
  */
-export const MUST_COVERAGE_PASS = 0.5;
+export const MUST_COVERAGE_PASS: Record<(typeof PAPERS)[number], number> = {
+  "2611.26897": 0.5,
+  "2611.27106": 0.5,
+  "2611.27139": 0.5,
+  "2611.33402": 0.5,
+};
+
+/**
+ * How much voted must coverage the chosen record may lose against the record from before the critic. One item moving
+ * one step (covered to partly, or partly to missing) is 0.5 / items, so this allows two such moves and catches a
+ * choose rule that keeps a revised record covering clearly less.
+ */
+export const criticTolerance = (mustItems: number) => 1 / Math.max(1, mustItems);
 
 /**
  * The full reading path on each saved paper (reader, repair, critic, revise, repair, choose), then the coverage judge
- * on the record from before the critic and on the chosen record. With BENCH_SAVE_RECORDS=1 both are saved, as
- * <id>.before.record.json and <id>.record.json, so a judge change can be rerun on them with coverage/saved.
+ * (three runs, voted) on the record from before the critic and on the chosen record. With BENCH_SAVE_RECORDS=1 and
+ * BENCH_RECORDS_DIR (not baseline/), it writes <id>.before.record.json, <id>.record.json and <id>.coverage.json there.
  */
 export default PAPERS.map((paper) =>
   defineEval({
-    description: `Reader, critic and coverage judge on ${paper}v1: finalize ok, the floor met, must coverage at least ${MUST_COVERAGE_PASS}.`,
+    description: `Reader, critic and coverage judge on ${paper}v1: finalize ok, the floor met, voted must coverage at least ${MUST_COVERAGE_PASS[paper]}, and the chosen record keeps its caveats and covers no less than the one before the critic.`,
     tags: ["slow"],
-    timeoutMs: 1_200_000,
+    timeoutMs: 1_800_000,
     metadata: { paper },
     async test(t) {
+      // A save setting that would fail or overwrite the baseline stops the eval before it spends anything.
+      const save = coverageSaveDir(process.env, process.cwd());
+      t.check(save.error ?? "ok", equals("ok")).label("save directory");
+      if (save.error) return;
       const out = await runTool<ReadOut>(t, "eval_read", { paper, hostile: false, judge: true });
-      if (out.before) saveRecord(`${paper}.before`, out.before.record_json);
-      if (out.final) saveRecord(paper, out.final.record_json);
+      if (save.dir) for (const f of saveCoverageRun(save.dir, paper, out)) t.log(`saved: ${f}`);
       t.check(out.ok ? "ok" : (out.summary ?? "stopped"), equals("ok")).label("finalize ok and floor met");
-      if (!out.ok || !out.final) return;
+      if (!out.ok || !out.final || !out.before) return;
       const c = out.final.counts;
+      const b = out.before.counts;
       t.check(c.quotes >= 3 && c.author_claims >= 1, equals(true)).label("floor: 3 quotes and 1 author claim");
+      // The choose rule's promise, checked on the data: the chosen record keeps every caveat the record from before had.
+      t.check(c.limits >= b.limits && c.counter_evidence >= b.counter_evidence && c.overclaims >= b.overclaims, equals(true)).label(
+        "chosen record keeps the limits, counter_evidence and overclaim flags from before the critic",
+      );
+      t.check(c.author_claims >= b.author_claims - (out.critic?.overstated_claims_sent ?? 0), equals(true)).label(
+        "chosen record keeps its author claims, less those the critic called overstated",
+      );
       const before = out.coverage?.before;
       const chosen = out.coverage?.chosen;
-      if (isGrade(before))
-        t.score({ score: before.score, metadata: { covered: before.covered, partly: before.partly, missing: before.missing, must: before.must } }).label("must coverage before the critic");
-      t.check(isGrade(chosen) ? "judged" : (chosen?.failed ?? "not judged"), equals("judged")).label("judge finished");
-      if (isGrade(chosen)) {
-        t.score({ score: chosen.score, metadata: { covered: chosen.covered, partly: chosen.partly, missing: chosen.missing, must: chosen.must } }).label("must coverage");
-        t.check(chosen.score, satisfies((s: number) => s >= MUST_COVERAGE_PASS, `must coverage at least ${MUST_COVERAGE_PASS}`)).label("must coverage pass mark");
-      }
+      t.check([...(before?.runs_failed ?? ["not judged"]), ...(chosen?.runs_failed ?? ["not judged"])].join(", ") || "all judged", equals("all judged")).label(
+        "every judge run finished",
+      );
+      if (!before || !chosen) return;
+      reportGrade(t, paper, before, "before the critic");
+      reportGrade(t, paper, chosen, "chosen");
+      const mark = MUST_COVERAGE_PASS[paper];
+      t.check(chosen.must.score, satisfies((s: number) => s >= mark, `voted must coverage at least ${mark}`)).label("must coverage pass mark");
+      const floor = before.must.score - criticTolerance(chosen.must.items);
+      t.check(chosen.must.score, satisfies((s: number) => s >= floor - 1e-9, `at least ${floor.toFixed(3)} (before the critic, less one item)`)).label(
+        "chosen record covers no less than the one before the critic",
+      );
+      t.score({
+        score: out.critic?.revised_used ? 1 : 0,
+        metadata: { ...out.critic, must_gain: chosen.must.score - before.must.score, should_gain: chosen.should.score - before.should.score, before_counts: b },
+      }).label("revised record used (informational)");
       t.score({ score: out.final.verified_items / Math.max(1, out.final.verified_items + c.dropped), metadata: { ...c, verified_items: out.final.verified_items } }).label("kept after drops");
-      t.score({ score: out.critic?.revised_used ? 1 : 0, metadata: { ...out.critic, before_counts: out.before?.counts ?? null } }).label("revised record used");
     },
   }),
 );
