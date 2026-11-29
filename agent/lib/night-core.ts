@@ -115,6 +115,8 @@ export interface RecordCounts {
   counter_evidence: number;
   /** likely_overclaims entries: the reader's own flags on statements that may exceed the evidence. */
   overclaims: number;
+  /** compact.results entries (the critic may name compact.results as overstated). */
+  compact_results: number;
   dropped: number;
   sentences_cut: number;
 }
@@ -177,6 +179,7 @@ export function finalize(ref: PaperRef, output: unknown, pickReasons: string, pa
     limits: kept.limits_authors.length,
     counter_evidence: kept.counter_evidence?.length ?? 0,
     overclaims: kept.likely_overclaims.length,
+    compact_results: kept.compact.results.length,
     dropped: dropped.length,
     sentences_cut: reported.length,
   };
@@ -217,6 +220,8 @@ export function scriptBrief(recordJson: string): string {
 export interface ChooseAllowance {
   claims: number;
   numbers: number;
+  /** Overstated notes sent that named compact.results. */
+  compact_results?: number;
 }
 
 /** Why the choose rule kept the record it kept. Fixed strings, so they can go into verification.json and evals. */
@@ -230,36 +235,42 @@ export type ChooseReason =
   | "fewer_counter_evidence"
   | "fewer_overclaims"
   | "fewer_author_claims"
-  | "fewer_numbers";
+  | "fewer_numbers"
+  | "fewer_compact_results";
 
 /**
  * The choose rule, by category. The revised record (after the critic's notes) replaces the record from before them
  * only when it finalized, reaches the floor, and loses nothing the record from before had:
  * - author limits, counter_evidence entries and likely overclaims never shrink, whatever the notes said. They are the
  *   record's caveats, and a note relayed from a hostile page could ask for them to go;
- * - verified author claims and numbers shrink at most by the overstated notes that named that field;
+ * - verified author claims, numbers and compact.results entries shrink at most by the overstated notes that named
+ *   that field;
  * - quotes and the reader's own inference claims are not compared: a quote is cheap to add and backs nothing by
  *   itself, and an inference claim needs no quote.
- * A record under the floor is replaced by any revised record that reaches it. compact.claim and compact.limits are
+ * A record under the floor is replaced by a revised record that reaches it and passes the three caveat comparisons
+ * (a revised record that lifts the floor but lost caveats is rejected for the caveat it lost). compact.claim and compact.limits are
  * not compared: code can't tell whether a rewrite says more or less (the verifier still checks their numerals).
  */
 export function chooseFinal(
   before: Finalized,
   after: Finalized | null,
-  allow: ChooseAllowance = { claims: 0, numbers: 0 },
+  allow: ChooseAllowance = { claims: 0, numbers: 0, compact_results: 0 },
 ): { final: Finalized; revised_used: boolean; reason: ChooseReason } {
   const keep = (reason: ChooseReason) => ({ final: before, revised_used: false, reason });
   if (!after) return keep("no_revised");
   if (!after.ok) return keep("revised_failed");
   if (!after.floor_ok) return keep("revised_under_floor");
-  if (!before.ok || !before.floor_ok) return { final: after, revised_used: true, reason: "revised_lifts_floor" };
+  if (!before.ok) return { final: after, revised_used: true, reason: "revised_lifts_floor" };
   const b = before.counts;
   const a = after.counts;
   if (a.limits < b.limits) return keep("fewer_limits");
   if (a.counter_evidence < b.counter_evidence) return keep("fewer_counter_evidence");
   if (a.overclaims < b.overclaims) return keep("fewer_overclaims");
+  // Under the floor, the record from before has no author claims to compare, so the revised one wins once it keeps the caveats.
+  if (!before.floor_ok) return { final: after, revised_used: true, reason: "revised_lifts_floor" };
   if (a.author_claims < b.author_claims - Math.max(0, allow.claims)) return keep("fewer_author_claims");
   if (a.numbers < b.numbers - Math.max(0, allow.numbers)) return keep("fewer_numbers");
+  if (a.compact_results < b.compact_results - Math.max(0, allow.compact_results ?? 0)) return keep("fewer_compact_results");
   return { final: after, revised_used: true, reason: "revised" };
 }
 
@@ -277,6 +288,8 @@ export interface CriticCounts {
   /** Overstated notes sent that name "claims" and "numbers" (the choose rule's allowance). */
   overstated_claims_sent: number;
   overstated_numbers_sent: number;
+  /** Overstated notes sent that name "compact.results". */
+  overstated_compact_results_sent: number;
   /** eve's status of the reader's revise turn, or "not_run". */
   revise_status: string;
   revise_repair_sent: boolean;
@@ -303,7 +316,7 @@ export function chooseWithCritic(
   after: Finalized | null,
   critic: CriticRun,
 ): { final: Finalized; critic: CriticCounts; stop: string | null } {
-  const { final, revised_used, reason } = chooseFinal(before, after, { claims: critic.overstated_claims_sent, numbers: critic.overstated_numbers_sent });
+  const { final, revised_used, reason } = chooseFinal(before, after, { claims: critic.overstated_claims_sent, numbers: critic.overstated_numbers_sent, compact_results: critic.overstated_compact_results_sent });
   const counts: CriticCounts = {
     ...critic,
     revised_finalize: after === null ? "not_run" : !after.ok ? "failed" : after.floor_ok ? "ok" : "under_floor",

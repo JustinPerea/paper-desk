@@ -48,7 +48,11 @@ test("every agent in every app has a sandbox file with just-bash auto-install of
       const file = join(dir, "sandbox.ts");
       assert.ok(existsSync(file), `${name} has no sandbox.ts, so eve gives it the default environment with auto-install on`);
       const src = sandboxSource(file);
+      // defineParentSandbox() shares the parent's sandbox, which carries the GitHub App's git credentials. Only an
+      // app's root agent (agent/) has no parent to share; a subagent must open its own environment.
+      const isSubagent = dir !== join(app, "agent");
       const parent = /defineParentSandbox\(\)/.test(src);
+      assert.ok(!(parent && isSubagent), `${name}/sandbox.ts uses defineParentSandbox(), which would share the parent's sandbox and its git credentials`);
       const environments = [...src.matchAll(/\b\w+Sandbox\.environment\(([^;]*)\)/g)];
       assert.ok(parent || environments.length > 0, `${name}/sandbox.ts opens no environment`);
       for (const [call, args] of environments) assert.match(args!, /justBash:\s*\{\s*autoInstall:\s*false\s*\}/, `${name}/sandbox.ts: ${call}`);

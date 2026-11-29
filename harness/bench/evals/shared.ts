@@ -42,31 +42,29 @@ export type ReadOut = {
 
 
 /**
- * With BENCH_SAVE_RECORDS=1, a finalized record goes to <BENCH_RECORDS_DIR>/<name>.record.json. The directory
- * defaults to baseline/ and, when relative, resolves against the working directory (run the bench from harness/bench).
- * reader/papers uses this default to refresh the old reader's baseline; coverage/papers uses coverageSaveDir instead.
- */
-export function saveRecord(name: string, recordJson: string): string | null {
-  if (process.env.BENCH_SAVE_RECORDS !== "1") return null;
-  const dir = resolve(process.cwd(), process.env.BENCH_RECORDS_DIR || "baseline");
-  mkdirSync(dir, { recursive: true });
-  const file = resolve(dir, `${name}.record.json`);
-  writeFileSync(file, recordJson);
-  return file;
-}
-
-/**
- * Where coverage/papers saves, or why it can't: null dir and null error when saving is off. Saving needs an explicit
+ * Where an eval saves records, or why it can't: null dir and null error when saving is off. Saving needs an explicit
  * BENCH_RECORDS_DIR that is not baseline/, because <id>.record.json there would overwrite the old reader's records
- * that coverage/saved grades. Checked before the run starts, so a wrong setting costs nothing.
+ * that coverage/saved grades. The paths are compared lowercased, since a case-insensitive disk would write "Baseline"
+ * into baseline/. Checked before the run starts, so a wrong setting costs nothing.
  */
-export function coverageSaveDir(env: Record<string, string | undefined>, cwd: string): { dir: string | null; error: string | null } {
+export function recordsSaveDir(env: Record<string, string | undefined>, cwd: string): { dir: string | null; error: string | null } {
   if (env.BENCH_SAVE_RECORDS !== "1") return { dir: null, error: null };
   const raw = env.BENCH_RECORDS_DIR?.trim();
   if (!raw) return { dir: null, error: "BENCH_SAVE_RECORDS=1 needs BENCH_RECORDS_DIR (not baseline/)" };
   const dir = resolve(cwd, raw);
-  if (dir === resolve(cwd, "baseline")) return { dir: null, error: "BENCH_RECORDS_DIR must not be baseline/: it holds the old reader's records" };
+  if (dir.toLowerCase() === resolve(cwd, "baseline").toLowerCase()) return { dir: null, error: "BENCH_RECORDS_DIR must not be baseline/: it holds the old reader's records" };
   return { dir, error: null };
+}
+
+/**
+ * reader/papers' file for one paper: <id>.reader.record.json in the save directory. The name differs from every file
+ * coverage/papers writes, so the two evals can share a folder.
+ */
+export function saveReaderRecord(dir: string, paper: string, recordJson: string): string {
+  mkdirSync(dir, { recursive: true });
+  const file = resolve(dir, `${paper}.reader.record.json`);
+  writeFileSync(file, recordJson);
+  return file;
 }
 
 /**

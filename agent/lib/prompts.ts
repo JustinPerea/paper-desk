@@ -126,6 +126,8 @@ export interface CriticNotes {
   /** Overstated notes sent that name the "claims" field, and the "numbers" field: how far the choose rule lets each shrink. */
   overstated_claims_sent: number;
   overstated_numbers_sent: number;
+  /** Overstated notes sent that name "compact.results". */
+  overstated_compact_results_sent: number;
 }
 
 const BLOCK_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
@@ -138,7 +140,7 @@ const BLOCK_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
 export function criticNotes(output: unknown, blockIds: Iterable<string>): CriticNotes {
   const parsed = CriticOutput.safeParse(output);
   if (!parsed.success)
-    return { message: null, missing_listed: 0, overstated_listed: 0, missing_sent: 0, overstated_sent: 0, overstated_claims_sent: 0, overstated_numbers_sent: 0 };
+    return { message: null, missing_listed: 0, overstated_listed: 0, missing_sent: 0, overstated_sent: 0, overstated_claims_sent: 0, overstated_numbers_sent: 0, overstated_compact_results_sent: 0 };
   const known = new Set(blockIds);
   const anchors = (ids: string[]) => [...new Set(ids.map((x) => x.trim()).filter((x) => BLOCK_ID.test(x) && known.has(x)))].slice(0, CRITIC_NOTE_BLOCKS);
   const sentence = (s: string) => cleanText(s, CRITIC_NOTE_CHARS);
@@ -157,6 +159,7 @@ export function criticNotes(output: unknown, blockIds: Iterable<string>): Critic
     overstated_sent: overstated.length,
     overstated_claims_sent: overstated.filter((o) => o.kind === "claims").length,
     overstated_numbers_sent: overstated.filter((o) => o.kind === "numbers").length,
+    overstated_compact_results_sent: overstated.filter((o) => o.kind === "compact.results").length,
   };
   if (missing.length + overstated.length === 0) return { message: null, ...counts };
   const list = (xs: { kind: string; text: string | null; blocks: string[] }[]) =>

@@ -197,6 +197,7 @@ test("criticNotes returns no message for malformed output or when nothing surviv
     overstated_sent: 0,
     overstated_claims_sent: 0,
     overstated_numbers_sent: 0,
+  overstated_compact_results_sent: 0,
   });
   const none = criticNotes({ missing: [point("Nowhere.", ["S99.p1"])], overstated: [{ field: "claims", why: "<b></b>", block_ids: ["abstract.p1"] }] }, ids);
   assert.equal(none.message, null);
@@ -225,6 +226,7 @@ const counts = (o: Partial<Record<string, number>> = {}) => ({
   limits: 3,
   counter_evidence: 1,
   overclaims: 2,
+  compact_results: 3,
   dropped: 0,
   sentences_cut: 0,
   ...o,
@@ -248,6 +250,7 @@ const run: CriticRun = {
   overstated_sent: 1,
   overstated_claims_sent: 0,
   overstated_numbers_sent: 0,
+  overstated_compact_results_sent: 0,
   revise_status: "completed",
   revise_repair_sent: false,
   error: null,
@@ -317,7 +320,9 @@ test("criticNotes counts the overstated notes sent per field", () => {
     },
     ["abstract.p1"],
   );
-  assert.deepEqual([n.overstated_sent, n.overstated_claims_sent, n.overstated_numbers_sent], [3, 1, 1]);
+  assert.deepEqual([n.overstated_sent, n.overstated_claims_sent, n.overstated_numbers_sent, n.overstated_compact_results_sent], [3, 1, 1, 0]);
+  const r = criticNotes({ missing: [], overstated: [{ field: "compact.results", why: "e", block_ids: ["abstract.p1"] }, { field: "compact.results", why: "f", block_ids: ["abstract.p1"] }] }, ["abstract.p1"]);
+  assert.equal(r.overstated_compact_results_sent, 2);
   assert.match(n.message ?? "", /every author limit, counter_evidence entry and likely overclaim/);
 });
 
@@ -331,6 +336,29 @@ test("choose: the record from before stays when the revise turn gave nothing, fa
 test("choose: a revised record that reaches the floor replaces one under it", () => {
   const under = fin({ quotes: 2, claims: 1, author_claims: 1, numbers: 0, limits: 0, counter_evidence: 0 });
   assert.equal(chooseFinal(under, fin({ quotes: 3, claims: 0, author_claims: 1, numbers: 0, limits: 0, counter_evidence: 0 })).revised_used, true);
+});
+
+test("choose: a revised record that lifts the floor but lost caveats is rejected for the caveat it lost", () => {
+  // the review's probe: before has no author claims and 4 limits, 3 counter_evidence, 2 overclaims
+  const under = fin({ quotes: 10, claims: 2, author_claims: 0, limits: 4, counter_evidence: 3, overclaims: 2 });
+  assert.equal(under.ok && under.floor_ok, false);
+  const bare = fin({ quotes: 10, claims: 1, author_claims: 1, limits: 0, counter_evidence: 0, overclaims: 0 });
+  assert.deepEqual([chooseFinal(under, bare).revised_used, chooseFinal(under, bare).reason], [false, "fewer_limits"]);
+  assert.equal(chooseFinal(under, fin({ author_claims: 1, limits: 4, counter_evidence: 2, overclaims: 2 })).reason, "fewer_counter_evidence");
+  assert.equal(chooseFinal(under, fin({ author_claims: 1, limits: 4, counter_evidence: 3, overclaims: 1 })).reason, "fewer_overclaims");
+  const kept = chooseFinal(under, fin({ author_claims: 1, limits: 4, counter_evidence: 3, overclaims: 2 }));
+  assert.deepEqual([kept.revised_used, kept.reason], [true, "revised_lifts_floor"]);
+});
+
+test("choose: compact.results may shrink only by the overstated notes that named it", () => {
+  const after = fin({ compact_results: 1 });
+  assert.equal(chooseFinal(fin(), after).reason, "fewer_compact_results");
+  assert.equal(chooseFinal(fin(), after, { claims: 0, numbers: 0, compact_results: 1 }).reason, "fewer_compact_results");
+  assert.equal(chooseFinal(fin(), after, { claims: 0, numbers: 0, compact_results: 2 }).reason, "revised");
+  assert.equal(chooseFinal(fin(), fin({ compact_results: 5 })).reason, "revised");
+  const out = chooseWithCritic("2611.27106", fin(), after, { ...run, overstated_compact_results_sent: 2 });
+  assert.equal(out.critic.choose_reason, "revised");
+  assert.equal(chooseWithCritic("2611.27106", fin(), after, run).critic.choose_reason, "fewer_compact_results");
 });
 
 test("chooseWithCritic writes counts only into verification.json and stops under the floor", () => {

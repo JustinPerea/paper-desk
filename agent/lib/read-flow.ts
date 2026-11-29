@@ -75,6 +75,7 @@ export async function readPaper<C extends { repair: string | null }, N extends C
     overstated_sent: 0,
     overstated_claims_sent: 0,
     overstated_numbers_sent: 0,
+    overstated_compact_results_sent: 0,
     revise_status: "not_run",
     revise_repair_sent: false,
     error: null,
@@ -99,6 +100,7 @@ export async function readPaper<C extends { repair: string | null }, N extends C
       run.overstated_sent = notes.overstated_sent;
       run.overstated_claims_sent = notes.overstated_claims_sent;
       run.overstated_numbers_sent = notes.overstated_numbers_sent;
+      run.overstated_compact_results_sent = notes.overstated_compact_results_sent;
       // 3. The reader's revise turn, in its own session, then the same repair path as the draft.
       if (notes.message) {
         stage = "revise";
