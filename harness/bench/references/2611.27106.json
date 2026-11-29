@@ -1,0 +1,447 @@
+{
+ "arxiv_id": "2611.27106",
+ "items": [
+  {
+   "id": "r1",
+   "kind": "claim",
+   "text": "The paper's main contribution is a benchmark protocol that keeps structural validity (parseability and schema conformance) separate from task-specific correctness, operational cost and engineering burden across five business-workflow tasks, with harness-boundary revalidation of every output and attempt-level provenance.",
+   "where": [
+    "S1.SS0.SSS0.Px1.p5",
+    "S1.I1.i1.p1",
+    "S1.p3",
+    "S5.SS5.p1"
+   ],
+   "tier": "must",
+   "basis": "stated_by_paper",
+   "listed_by": "both",
+   "evidence": "A controlled benchmark protocol for five business-workflow tasks that separates structural validity, task-specific correctness, operational cost, and engineering burden, with harness-boundary revalidation and attempt-level provenance."
+  },
+  {
+   "id": "r2",
+   "kind": "claim",
+   "text": "Confirmatory design: confirmatory-5400-v1 used one model (openai:gpt-4o-mini), six implementation conditions (PydanticAI, LangGraph, DSPy, CrewAI, Agno, plain SDK reference), five tasks (extraction, SQL, summarization, compliance QA, workflow decision), and 3 nested replicates on distinct instances (100 extraction + 50 per other task), giving 5,400 rows. Effective sample size is the 300 distinct instances, not the row count. Equivalence margins, Holm adjustment and power were frozen in a config file before the live runs.",
+   "where": [
+    "S1.SS0.SSS0.Px1.p3",
+    "S6.SS1.p1",
+    "S6.SS1.p2",
+    "S6.SS2.p3",
+    "S6.T6"
+   ],
+   "tier": "must",
+   "basis": "stated_by_paper",
+   "listed_by": "both",
+   "evidence": "6\\ \\text{conditions}\\times 3\\ \\text{replicates}\\times(100+50+50+50+50)\\ \\text{task rows}=5{,}400. Effective sample size for comparative estimands is the number of distinct instances, not the nominal row total."
+  },
+  {
+   "id": "r3",
+   "kind": "result",
+   "text": "H1 (separability) is supported: many schema-valid rows still fall below the 0.99 automated quality threshold. Flagged / schema-valid: extraction 642/1,194, compliance_qa 370/609, multi_step (workflow) 175/551, sql_generation 94/600, summarization 9/737. Summarization is the exception, with the highest mean quality (0.817). The authors conclude schema acceptance cannot be read as task success.",
+   "where": [
+    "S8.SS2.p1",
+    "S8.T9"
+   ],
+   "tier": "must",
+   "basis": "stated_by_paper",
+   "listed_by": "both",
+   "evidence": "extraction (642 flags among 1,194 schema-valid rows) and compliance QA (370 among 609). ... Schema acceptance therefore cannot be read as task success."
+  },
+  {
+   "id": "r4",
+   "kind": "result",
+   "text": "Overall confirmatory schema validity was 0.684 and mean automated quality 0.638. Results split into two regimes. PydanticAI 100.0%, LangGraph 100.0% and DSPy 99.8% schema validity, with quality 0.935, 0.940 and 0.911. Plain SDK 38.8% and Agno 38.8% (quality 0.367 and 0.365), CrewAI 32.8% (quality 0.308). This is H2: under a shared model and lowest-common-denominator contract, the conditions are not interchangeable.",
+   "where": [
+    "S8.SS1.p2",
+    "S8.T7",
+    "S8.T8",
+    "S8.SS1.p3"
+   ],
+   "tier": "must",
+   "basis": "shown_in_tables",
+   "listed_by": "both",
+   "evidence": "ROW: Plain SDK | 33.3 | 33.3 | 64.0 | 35.3 | 33.3 | 38.8 ; ROW: PydanticAI | 0.921 | 0.873 | 0.992 | 0.973 | 0.928 | 0.935"
+  },
+  {
+   "id": "r5",
+   "kind": "result",
+   "text": "H3 (interaction): condition differences are not additive. Summarization compresses the gaps and favours the weak binders (residuals: Plain SDK +0.094, Agno +0.087, CrewAI +0.152; PydanticAI -0.122, LangGraph -0.120, DSPy -0.091). Some cells fail far beyond the additive prediction: CrewAI on workflow has a residual of -0.243, with 0.0% schema validity and 0.000 quality, and DSPy on SQL has -0.076 (quality 0.760).",
+   "where": [
+    "S8.SS2.p2",
+    "S8.T10",
+    "S8.T7",
+    "S8.T8"
+   ],
+   "tier": "must",
+   "basis": "shown_in_tables",
+   "listed_by": "both",
+   "evidence": "ROW: CrewAI | +0.015 | +0.047 | +0.152 | +0.014 | -0.243"
+  },
+  {
+   "id": "r6",
+   "kind": "result",
+   "text": "Paired, instance-clustered quality contrasts against the plain SDK (900 pairs, 300 clusters, 95% bootstrap CI): PydanticAI +0.568 [0.550, 0.585] (550/17/333 a-better/b-better/ties), LangGraph +0.573 [0.556, 0.590], DSPy +0.544 [0.522, 0.566], Agno -0.002 [-0.006, 0.002] (described as statistically compatible with the SDK), CrewAI -0.059 [-0.073, -0.045].",
+   "where": [
+    "S8.SS3.p1"
+   ],
+   "tier": "must",
+   "basis": "stated_by_paper",
+   "listed_by": "both",
+   "evidence": "PydanticAI minus plain SDK had mean difference 0.568 with 95% bootstrap CI [0.550,0.585] (550/17/333 a-better/b-better/ties)"
+  },
+  {
+   "id": "r7",
+   "kind": "limit",
+   "text": "The authors state the primary matrix is a lowest-common-denominator structured-output comparison. The contrasts are system-configuration findings, not causal attributions to marketed library features: PydanticAI validators and typed deps, LangGraph state and interrupts, DSPy optimization, CrewAI delegation and Agno tools or teams are not exercised, and mechanism claims need labeled ablations.",
+   "where": [
+    "S8.SS1.p3",
+    "S9.SS1.p2",
+    "S5.T4",
+    "S11.p2"
+   ],
+   "tier": "must",
+   "basis": "stated_by_paper",
+   "listed_by": "both",
+   "evidence": "They are not causal attributions to named library features; feature-using ablations are required for mechanism claims (RQ4)."
+  },
+  {
+   "id": "r8",
+   "kind": "result",
+   "text": "In the paper's own pilot retry ablation (5 samples x 5 tasks, one replicate), the plain SDK reached 100.0% schema validity and 0.926 quality at zero retries, level with PydanticAI (100.0/0.925) and LangGraph (100.0/0.934). DSPy (80.0/0.741), Agno (80.0/0.730) and CrewAI (60.0/0.555) were lower. This differs from the confirmatory plain-SDK figures of 38.8% and 0.367, and the paper does not explain the difference. It frames the pilot as not closing the 'confirmatory-scale gap'.",
+   "where": [
+    "S8.T11",
+    "S8.SS4.p2",
+    "S8.T7",
+    "S8.T8"
+   ],
+   "tier": "must",
+   "basis": "shown_in_tables",
+   "listed_by": "both",
+   "evidence": "ROW: Zero-retry | schema | 100.0 | 100.0 | 80.0 | 100.0 | 80.0 | 60.0 ; ROW: | quality | 0.925 | 0.934 | 0.741 | 0.926 | 0.730 | 0.555"
+  },
+  {
+   "id": "r9",
+   "kind": "result",
+   "text": "Plain SDK, Agno and CrewAI schema validity sits at almost exactly 33.3% on most tasks (Plain SDK 33.3/33.3/64.0/35.3/33.3; Agno 33.3/33.3/63.3/35.3/34.0; CrewAI 32.0/33.3/64.0/35.3/0.0 across extract/SQL/summary/compliance/workflow). The paper reports these values without diagnosing the cause. The plain SDK is described as a provider JSON Schema response format followed by Pydantic parsing.",
+   "where": [
+    "S8.T7",
+    "S5.T4"
+   ],
+   "tier": "must",
+   "basis": "shown_in_tables",
+   "listed_by": "both",
+   "evidence": "ROW: Plain SDK | 33.3 | 33.3 | 64.0 | 35.3 | 33.3 | 38.8"
+  },
+  {
+   "id": "r10",
+   "kind": "result",
+   "text": "Retry, validator and typed-dependency ablations show small effects. The authors say retries are a cost center for fragile adapters (DSPy and Agno 1.60 calls, CrewAI 2.20, with identical schema validity before and after the retry budget), not a substitute for a reliable binding. PydanticAI domain validators and typed deps gave quality changes of about 0.001 to 0.022, which the authors call an order of magnitude smaller than the strong-versus-weak gap.",
+   "where": [
+    "S8.SS4.p2",
+    "S8.SS4.p3",
+    "S8.T11",
+    "S8.T12",
+    "S8.T13"
+   ],
+   "tier": "must",
+   "basis": "stated_by_paper",
+   "listed_by": "both",
+   "evidence": "Retries are therefore a cost center for fragile adapters, not a substitute for a reliable structured-output binding."
+  },
+  {
+   "id": "r11",
+   "kind": "limit",
+   "text": "The authors say the ablations are small pilots that give directional mechanism evidence only, not primary-matrix precision. The retry ablation is 5 samples x 5 tasks with one replicate. The validator and typed-deps ablations use 15 instances x 3 replicates per cell. Retry, validator and typed-deps ablations do not exhaust RQ4, and graph-state and DSPy-optimization ablations are not reported.",
+   "where": [
+    "S11.p4",
+    "S11.T15",
+    "S8.T11",
+    "S8.T12",
+    "S8.T13",
+    "S13.p3"
+   ],
+   "tier": "must",
+   "basis": "stated_by_paper",
+   "listed_by": "both",
+   "evidence": "Ablation pilots with smaller per-cell n support directional mechanism evidence, not the same precision as the primary matrix."
+  },
+  {
+   "id": "r12",
+   "kind": "limit",
+   "text": "Quality flags (q < 0.99) are metric-flagged candidates, not confirmed semantic errors. The blinded human-audit packet is unreviewed. Exact or normalized matching suits synthetic deterministic fields, but policy entailment, summary factuality and workflow completion need richer evidence.",
+   "where": [
+    "S6.SS1.p3",
+    "S11.p3",
+    "S9.SS3.p1",
+    "S11.T15"
+   ],
+   "tier": "must",
+   "basis": "stated_by_paper",
+   "listed_by": "both",
+   "evidence": "Rows below the 0.99 quality threshold are reported as metric-flagged candidates, not confirmed semantic errors, until blinded human adjudication is complete."
+  },
+  {
+   "id": "r13",
+   "kind": "limit",
+   "text": "External validity is narrow. There is one model (openai:gpt-4o-mini), one time period and package state, and synthetic templated business tasks. Results do not generalize to long-lived agents, production databases, regulated decisions or adversarial inputs. Schema validation does not address prompt injection, authorization, data leakage or supply-chain risk, and the benchmark is not a security or deployment certification.",
+   "where": [
+    "S11.p5",
+    "S11.T15",
+    "S6.SS1.p1"
+   ],
+   "tier": "must",
+   "basis": "stated_by_paper",
+   "listed_by": "both",
+   "evidence": "External validity is limited to synthetic business tasks, the primary model family, and the package state recorded in eligible run provenance."
+  },
+  {
+   "id": "r14",
+   "kind": "claim",
+   "text": "The authors' practice guidance: 'parseable is not postable'. Treat provider JSON modes, application schemas and task evaluators as complementary controls. Keep an SDK baseline, revalidate at the application boundary, log provider output, local schema acceptance and scorer verdict as separate events, and justify framework adoption with measured gains on one's own contracts. The results are not a vendor league table.",
+   "where": [
+    "S9.SS4.p1",
+    "S9.SS4.p2",
+    "S9.SS2.p6",
+    "S10.SS2.p2",
+    "S10.SS5.p1",
+    "S13.p2"
+   ],
+   "tier": "should",
+   "basis": "stated_by_paper",
+   "listed_by": "both",
+   "evidence": "Parseable is not postable."
+  },
+  {
+   "id": "r15",
+   "kind": "claim",
+   "text": "The released artifact contains the benchmark code, synthetic-data generator, task schemas, prompts, six adapters, deterministic scorers, no-API tests, frozen analysis settings and protocol documentation.",
+   "where": [
+    "S12.SS1.p1",
+    "S1.I1.i2.p1"
+   ],
+   "tier": "should",
+   "basis": "stated_by_paper",
+   "listed_by": "both",
+   "evidence": "It contains the benchmark code, synthetic-data generator, task schemas, prompts, six adapters, deterministic scorers, no-API tests, frozen analysis settings, and protocol documentation."
+  },
+  {
+   "id": "r16",
+   "kind": "result",
+   "text": "RQ1: all 30 implementation-task cells completed live execution and entered the shared reporting pipeline.",
+   "where": [
+    "S8.SS1.p1",
+    "S4.T2"
+   ],
+   "tier": "should",
+   "basis": "stated_by_paper",
+   "listed_by": "one",
+   "evidence": "Configured paths complete and enter the reporting pipeline under pinned model/package settings."
+  },
+  {
+   "id": "r17",
+   "kind": "caveat",
+   "text": "Failed calls stay in the intention-to-run denominator. Quality tracks schema validity closely in the weak conditions: Plain SDK has 33.3% validity and 0.307 quality on extraction, and CrewAI workflow has 0.0% validity and 0.000 quality. The paper does not report quality conditional on schema validity by condition.",
+   "where": [
+    "S6.SS2.p2",
+    "S8.T7",
+    "S8.T8"
+   ],
+   "tier": "should",
+   "basis": "shown_in_tables",
+   "listed_by": "both",
+   "evidence": "Failed calls remain in the intention-to-run denominator. ; ROW: CrewAI | 0.292 | 0.280 | 0.640 | 0.345 | 0.000 | 0.308"
+  },
+  {
+   "id": "r18",
+   "kind": "caveat",
+   "text": "Several pre-specified analyses are not shown in the paper. The plan names paired structural estimands (first-call and final validity), Holm-adjusted per-task comparisons against the SDK, a PydanticAI-Agno secondary contrast, and equivalence margins of +/-0.05. The results section gives only pooled quality contrasts and says the contrast summaries are archived under inferential/.",
+   "where": [
+    "S6.SS2.p1",
+    "S6.SS2.p2",
+    "S6.SS2.p3",
+    "S8.SS3.p1"
+   ],
+   "tier": "should",
+   "basis": "shown_in_tables",
+   "listed_by": "one",
+   "evidence": "Paired instance-clustered contrasts versus the plain SDK (900 pairs, 300 clusters) are archived under inferential/."
+  },
+  {
+   "id": "r19",
+   "kind": "caveat",
+   "text": "Cost estimands (provider calls, tokens, elapsed time) are pre-specified, and RQ4 covers cost. The paper reports no latency or token results for the confirmatory matrix. Provider-call counts appear only in the pilot ablation tables. Section 7's failure-category counts are likewise not given.",
+   "where": [
+    "S6.SS2.p2",
+    "S8.T11",
+    "S7.p3"
+   ],
+   "tier": "should",
+   "basis": "shown_in_tables",
+   "listed_by": "both",
+   "evidence": "Cost estimands include provider calls, tokens with a coverage indicator, and elapsed time after blocking or adjustment for randomized execution order."
+  },
+  {
+   "id": "r20",
+   "kind": "caveat",
+   "text": "Workflow scoring is described inconsistently. Table 5 says tool execution and state-path match are scored on every row, and S9.SS1.p1 mentions 'executed workflow scoring'. The failure taxonomy says the current single-call workflow-decision task can only flag proposed-decision mismatches. Table 9 labels the task 'multi_step'.",
+   "where": [
+    "S5.T5",
+    "S5.SS2.p1",
+    "S7.I1.ix4.p1",
+    "S8.T9"
+   ],
+   "tier": "should",
+   "basis": "shown_in_tables",
+   "listed_by": "both",
+   "evidence": "the current single-call workflow-decision task can only flag proposed-decision mismatches. ; ROW: Workflow | Decision fields plus tool execution and state-path match | Shared tool stubs and expected state paths scored on every row"
+  },
+  {
+   "id": "r21",
+   "kind": "limit",
+   "text": "CrewAI and Agno adapters are fragile and sensitive to package versions and API surfaces. Adapter code and dependency pins are part of the reliability result, and 'supports structured output' in documentation is not the same as surviving a shared harness boundary.",
+   "where": [
+    "S9.SS1.p2",
+    "S9.SS2.p5",
+    "S11.T15"
+   ],
+   "tier": "should",
+   "basis": "stated_by_paper",
+   "listed_by": "one",
+   "evidence": "\"supports structured output\" in documentation is not the same as \"survives a shared harness boundary.\""
+  },
+  {
+   "id": "r22",
+   "kind": "limit",
+   "text": "Reproducibility limits: live result directories are gitignored, so cloning the repository reruns the pipeline but cannot replay the archived confirmatory bundle without that bundle. Dependencies are lower bounds with no lock file; eligible runs write an environment snapshot to meta.json.",
+   "where": [
+    "S12.SS1.p1",
+    "A1.SS2.p1"
+   ],
+   "tier": "should",
+   "basis": "stated_by_paper",
+   "listed_by": "both",
+   "evidence": "The project specifies dependency lower bounds rather than a lock file."
+  },
+  {
+   "id": "r23",
+   "kind": "limit",
+   "text": "Internal validity is limited by system-level attribution. Each condition bundles provider settings, framework API, adapter code, prompts, retry logic and scorer behavior, and researcher familiarity may make some adapters more idiomatic than others.",
+   "where": [
+    "S11.p2"
+   ],
+   "tier": "should",
+   "basis": "stated_by_paper",
+   "listed_by": "both",
+   "evidence": "A condition includes provider settings, framework APIs, adapter code, prompts, retry logic, and scorer behavior."
+  },
+  {
+   "id": "r24",
+   "kind": "result",
+   "text": "PydanticAI domain validators (15 instances x 3 replicates): SQL quality 0.867 to 0.867, compliance 0.966 to 0.973, workflow 0.920 to 0.933, schema validity 100% and 1.00 calls throughout. Typed dependencies: compliance 0.973 to 0.974, workflow 0.911 to 0.933, typed-deps trace 0% to 100%.",
+   "where": [
+    "S8.T12",
+    "S8.T13"
+   ],
+   "tier": "should",
+   "basis": "shown_in_tables",
+   "listed_by": "both",
+   "evidence": "ROW: Validators on | Workflow | 100.0 | 0.933 | 1.00 ; ROW: Typed dependencies | Workflow | 100.0 | 0.933 | 1.00 | 100%"
+  },
+  {
+   "id": "r25",
+   "kind": "result",
+   "text": "Frozen power diagnostics (sd = 0.15, alpha = 0.05, 80% power, equivalence margins +/-0.05): extraction (100 instances) approximate MDE 0.024 and equivalence power 0.999. Each other task (50 instances) has MDE 0.034 and equivalence power 0.986.",
+   "where": [
+    "S6.T6"
+   ],
+   "tier": "should",
+   "basis": "shown_in_tables",
+   "listed_by": "both",
+   "evidence": "ROW: Extraction | 100 | 0.024 | 0.999 | 3 nested replicates"
+  },
+  {
+   "id": "r26",
+   "kind": "limit",
+   "text": "Engineering counts describe artifact surface only: adapter LOC PydanticAI 162, Plain SDK 146, LangGraph 193, Agno 142, DSPy 217, CrewAI 237 (total 1,097, 30 markers). No maintainability, productivity or traceability result is claimed, and empty trace_events are not evidence of traceability.",
+   "where": [
+    "A2.T17",
+    "S6.SS3.p1"
+   ],
+   "tier": "should",
+   "basis": "stated_by_paper",
+   "listed_by": "both",
+   "evidence": "adapter LOC and API-marker tallies describe artifact surface area only."
+  },
+  {
+   "id": "r27",
+   "kind": "caveat",
+   "text": "The H1 flags use a fixed 0.99 quality threshold on deterministic scorers, and Table 9 gives counts per task only, not per condition. The authors say summarization's low flag rate may mean some task contracts are easier for current scorers, or for models under schema constraints.",
+   "where": [
+    "S8.T9",
+    "S6.SS1.p3",
+    "S9.SS3.p2"
+   ],
+   "tier": "should",
+   "basis": "stated_by_paper",
+   "listed_by": "both",
+   "evidence": "suggests that some task contracts are easier for current scorers\u2014or easier for models under schema constraints\u2014than others."
+  },
+  {
+   "id": "r28",
+   "kind": "limit",
+   "text": "The failure taxonomy's process/state category requires executed actions and traces; the current single-call workflow-decision task can only flag proposed-decision mismatches.",
+   "where": [
+    "S7.I1.ix4.p1"
+   ],
+   "tier": "should",
+   "basis": "stated_by_paper",
+   "listed_by": "both",
+   "evidence": "This category requires executed actions and process traces; the current single-call workflow-decision task can only flag proposed-decision mismatches."
+  }
+ ],
+ "dropped": [
+  {
+   "text": "The near-exact 33.3% weak-binder rate suggests a harness or replicate artifact (for example only one of three replicates succeeding); the SDK path failing about two thirds of the time is implausible and points to an adapter bug.",
+   "reason": "Reviewers' causal reading, not on the page. The paper gives no diagnosis. Only the table values and the absence of a diagnosis are kept (r9)."
+  },
+  {
+   "text": "The plain SDK baseline is a weak anchor for every Holm-adjusted contrast because it likely has an adapter or configuration problem.",
+   "reason": "Reviewer inference; the paper states no such flaw."
+  },
+  {
+   "text": "The H2 hypothesis names the expected winners, the plan was frozen in a repo config rather than an external preregistry, and the 'eligible' run label implies earlier non-eligible runs.",
+   "reason": "Speculation about process. The page states only the frozen config file and the eligibility criteria (kept in r2)."
+  },
+  {
+   "text": "The power calculation assumes sd = 0.15, but the observed quality is bimodal, so the frozen MDEs do not describe the realized data.",
+   "reason": "The sd assumption is on the page (r25), but the bimodality claim and its consequence are inference. The paper reports no variance."
+  },
+  {
+   "text": "Retry-ablation schema validity was identical before and after the retry budget, which suggests retries never repaired anything or that the retry path has a defect.",
+   "reason": "The identical values are in Table 11 (folded into r10); the defect hypothesis is inference."
+  },
+  {
+   "text": "CrewAI's 0% workflow validity may be an adapter bug rather than a property of the condition.",
+   "reason": "Speculation. The 0% value is kept in r5, and adapter fragility in r21."
+  },
+  {
+   "text": "Because quality mirrors validity, the large paired contrasts mostly measure parse failures rather than differences in answer correctness.",
+   "reason": "Reviewer inference; the paper does not report quality conditional on validity. The factual core is in r17."
+  },
+  {
+   "text": "The ablation differences are 'read as small lifts without uncertainty' (no intervals).",
+   "reason": "Page does not state the absence of intervals as a limit beyond 'directional' evidence. Kept as r11."
+  },
+  {
+   "text": "Practice and business recommendations generalize from a narrow base (300 distinct instances, one model).",
+   "reason": "Reviewer judgment; the underlying limits are in r2 and r13."
+  },
+  {
+   "text": "RQ4 'ablations' H1 of Table 14 business-process mapping, and 'RQ1 hardened runners' details.",
+   "reason": "Minor detail, not needed to summarize the paper."
+  },
+  {
+   "text": "Existing structured-output benchmarks (Constraint Tax, JSONSchemaBench) distinguish validity from correctness; this paper's gap versus them (Table 1).",
+   "reason": "Related-work positioning, listed by neither reviewer."
+  }
+ ],
+ "notes": "The reviewers agreed on nearly everything. They differed on emphasis, not on facts. Reviewer 1 flagged more statistical-reporting gaps (unreported equivalence and structural contrasts, power-versus-bimodality), so r18 is 'one'. Reviewer 2 flagged the 'no quality conditional on validity' gap and the arbitrary threshold. Both reviewers' speculative explanations for the weak binders (a harness or replicate artifact, an adapter bug) are not on the page and were dropped. The retained facts are the 33.3% pattern (r9) and the pilot SDK result of 100%/0.926 (r8), both read straight from Tables 7, 8 and 11. r9 and r8 sit in the must tier because both reviewers raised them and the numbers are shown in tables. A faithful summary should mention that the paper itself does not reconcile the pilot with the confirmatory run. The paper labels itself 'confirmatory' and 'frozen plan' but several Section 6 estimands are not reported in the text (r18). All numbers were checked against the page text (Tables 6-13, A2.T17). The paper's per-condition overall quality values and the table rows match the reviewers' figures. Table 9 labels workflow as 'multi_step'. Block ids for Table 4/5/15 and A1/A2 items were taken from the reviewers and the table rows seen in the page. A1.SS2.p1 was confirmed on the page, while A2.T17's id was not looked up independently."
+}

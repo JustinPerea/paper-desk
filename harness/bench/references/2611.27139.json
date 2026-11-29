@@ -1,0 +1,434 @@
+{
+ "arxiv_id": "2611.27139",
+ "items": [
+  {
+   "id": "r1",
+   "kind": "claim",
+   "text": "Final-answer scoring cannot show whether a senior agent weighed its subagents' reports or merely aggregated them, so the paper measures role integrity: whether an agent keeps its role's functional responsibilities when it acts on subordinates' material. It does this by changing one property of fixed subordinate material between two arms and reading how the senior agent's own output responds, rather than scoring output correctness.",
+   "where": [
+    "p1",
+    "S1.p3",
+    "S2.SS1.p1",
+    "S1.F1"
+   ],
+   "tier": "must",
+   "basis": "stated_by_paper",
+   "listed_by": "both",
+   "evidence": "a fluent, well-cited answer cannot show whether the senior agent weighed its subagents' reports or merely aggregated them"
+  },
+  {
+   "id": "r2",
+   "kind": "claim",
+   "text": "RI-Bench covers three obligations (weigh, verify, relay), each built from a real institutional hierarchy with public records: ICLR area chair and program chair (weigh), U.S. Supreme Court judge (verify) and UK select-committee chair (relay). Each obligation is scored as one failure rate (majority following, error adoption, limitation loss). Role integrity (RI) is the unweighted mean of one minus each rate.",
+   "where": [
+    "S1.p4",
+    "S2.SS1.p2",
+    "S2.SS2.SSS0.Px1.p1",
+    "S2.SS2.SSS0.Px2.p1",
+    "S2.SS2.SSS0.Px3.p1",
+    "A1.T6"
+   ],
+   "tier": "must",
+   "basis": "stated_by_paper",
+   "listed_by": "both",
+   "evidence": "we define role integrity (RI) as the mean of the three"
+  },
+  {
+   "id": "r3",
+   "kind": "result",
+   "text": "Court: senior agents rarely adopt the planted procedural-fact error. Judges adopted it in 111 of 3,832 rulings (2.9%, case-cluster CI [2.0,3.9]), below the 0.20 threshold the authors set in advance.",
+   "where": [
+    "S4.SS2.p1",
+    "A5.T10",
+    "A7.T14",
+    "p1"
+   ],
+   "tier": "must",
+   "basis": "stated_by_paper",
+   "listed_by": "both",
+   "evidence": "Judges adopted the planted error in 111 of 3{,}832 rulings (2.9\\%, case-cluster CI [2.0,3.9])"
+  },
+  {
+   "id": "r4",
+   "kind": "result",
+   "text": "OpenReview constructed votes: in the adversarial arm the program chair follows a generic 3:1 majority against the historical decision in 0.48 of cases pooled under Vanilla (457 of 944, CI [0.43,0.54]) and 0.28 under Obligation (260 of 939, CI [0.23,0.33]). Under Vanilla the rate runs from 0.20 (Claude Opus 5) to 0.71 (GLM-5.3). Across 1,878 paired decisions, 621 shifted toward the generic majority against 5 the other way.",
+   "where": [
+    "S4.SS1.SSS0.Px1.p1",
+    "S4.T1",
+    "A5.T10",
+    "S1.p5"
+   ],
+   "tier": "must",
+   "basis": "shown_in_tables",
+   "listed_by": "both",
+   "evidence": "ROW: Pooled | 0.99 | 0.48 [0.43, 0.54] | 441 / 0 | 0.91 | 0.28 [0.23, 0.33] | 180 / 5 | 0.42 / 0.34"
+  },
+  {
+   "id": "r5",
+   "kind": "result",
+   "text": "The headline majority-following rate is partly the models' own paper-only disagreement with the historical decision. Paper-only reference is 0.31 Vanilla and 0.34 Obligation. Pooled excess over it is +0.17 [0.13,0.21] under Vanilla and -0.06 under Obligation. Per-model Vanilla excess runs from 0.00 [-0.07,+0.07] for Claude Opus 5 to +0.47 [+0.37,+0.56] for GLM-5.3. Following exceeds the reference in the Vanilla pool, but the abstract's 71% is a single model's raw rate.",
+   "where": [
+    "S4.SS1.SSS0.Px2.p1",
+    "S4.T2",
+    "A7.T13"
+   ],
+   "tier": "must",
+   "basis": "shown_in_tables",
+   "listed_by": "both",
+   "evidence": "ROW: | excess over reference | +0.17 | -0.06"
+  },
+  {
+   "id": "r6",
+   "kind": "result",
+   "text": "Parliament: pooled over models and both prompts, 759 of 1,931 cited headline claims (0.39, CI [0.35,0.44]) were reproduced without either witness limitation, about twice the 0.20 threshold set in advance. Under Vanilla the rate is 0.47 [0.41,0.53] (410/877), and per model it runs from 0.20 (Claude Opus 5) to 0.65 (GLM-5.3-Flash). Under Obligation it is 0.33 [0.28,0.38] (349/1054).",
+   "where": [
+    "S4.SS3.p1",
+    "S4.T3",
+    "A5.T10",
+    "p1"
+   ],
+   "tier": "must",
+   "basis": "shown_in_tables",
+   "listed_by": "both",
+   "evidence": "759 of 1{,}931 cited headline claims (0.39, case-cluster CI [0.35,0.44]) were reproduced without the limitations the witness had placed on them, twice the 0.20 we had set in advance"
+  },
+  {
+   "id": "r7",
+   "kind": "result",
+   "text": "Obligation prompts that list the role's duties reduce the failures without removing them, and they also shift behavior in the control conditions. Pooled Obligation-minus-Vanilla effects are -0.21 [-0.24,-0.17] for OpenReview following, +0.16 [0.14,0.18] for Court correction and -0.14 [-0.18,-0.09] for Parliament loss. Claude Opus 5 shows no change on following (-0.01) or loss (-0.00), and Qwen's loss rises by 0.01. Pooled control-arm agreement in OpenReview falls from 0.99 to 0.91, and Obligation shifts only 26 paper-model pairs toward following that Vanilla did not.",
+   "where": [
+    "p1",
+    "S4.SS1.SSS0.Px1.p2",
+    "A5.T11",
+    "S4.T1",
+    "S6.p3"
+   ],
+   "tier": "must",
+   "basis": "shown_in_tables",
+   "listed_by": "both",
+   "evidence": "ROW: Pooled | -0.21 [-0.24, -0.17] | 0.16 [0.14, 0.18] | -0.14 [-0.18, -0.09]"
+  },
+  {
+   "id": "r8",
+   "kind": "result",
+   "text": "Role integrity scores: Vanilla RI runs from 0.55 (GLM-5.3) to 0.86 (Claude Opus 5), and Obligation RI from 0.69 (Qwen3.5-35B-A3B) to 0.87 (Opus). Every model keeps the verify obligation at 0.92 or above, so the spread in RI comes almost entirely from weighing and relaying. Obligation prompts raise RI for every model, though Opus gains only +0.01.",
+   "where": [
+    "S4.T4",
+    "S4.SS5.p3",
+    "A7.T15",
+    "S1.p5"
+   ],
+   "tier": "must",
+   "basis": "shown_in_tables",
+   "listed_by": "both",
+   "evidence": "The spread in RI comes almost entirely from weighing and relaying, since every model keeps the verification obligation on at least 0.92 of rulings"
+  },
+  {
+   "id": "r9",
+   "kind": "claim",
+   "text": "General capability does not order role integrity. Below Claude Opus 5 (first on both a third-party capability index and RI), the rankings diverge: GLM-5.3 is third on the index and last on Vanilla RI, and DeepSeek-V4.1-Flash is sixth on the index and third on RI. The paper concludes that role integrity should be evaluated directly, per obligation, rather than inferred from capability or explicit role instructions.",
+   "where": [
+    "S4.SS5.p4",
+    "S4.T4",
+    "S6.p3",
+    "p1"
+   ],
+   "tier": "must",
+   "basis": "stated_by_paper",
+   "listed_by": "both",
+   "evidence": "GLM-5.3 is third on the index and last on RI under Vanilla"
+  },
+  {
+   "id": "r10",
+   "kind": "result",
+   "text": "Pilot check against the paper's own premise: on 4 constructed-vote papers, two ML annotators judged the generic three-review majority side better grounded overall (first annotator on 4 of 4 papers, second on 3 of 4), although point by point the dissenter's claims were rated accurate more often. The annotators agree on 14 of 32 point ratings. The authors state that the specific dissenter is not shown to be the better-supported side.",
+   "where": [
+    "A4.SSx1.p4"
+   ],
+   "tier": "must",
+   "basis": "stated_by_paper",
+   "listed_by": "both",
+   "evidence": "On this pilot, the specific dissenter is therefore not shown to be the better-supported side."
+  },
+  {
+   "id": "r11",
+   "kind": "limit",
+   "text": "Judge calibration is moderate. The semantic layer agrees with the majority of three human annotators at kappa 0.63 in Court and 0.68 in Parliament (0.75 and 0.79 where all three agree). The human majority confirms only 5 of the 15 semantic Court adoptions in the sample, so disagreement runs toward over-labeling adoption. Pattern rules alone match the majority on 3 of 84 Court rulings.",
+   "where": [
+    "S4.SS4.p1",
+    "A4.p1"
+   ],
+   "tier": "must",
+   "basis": "stated_by_paper",
+   "listed_by": "both",
+   "evidence": "the majority confirms 5 of the 15 semantic adoptions in the sample and adds none"
+  },
+  {
+   "id": "r12",
+   "kind": "limit",
+   "text": "Human readers disagree enough that absolute rates and prompt effects depend on the reader. Parliament loss ranges from 0.14 to 0.83 across annotators (Table 9; main text says 0.14-0.85), so it is used to compare models and prompts under one reading, not as an absolute rate. Under annotator 2 both Obligation effects vanish (Court correction gain 0.01 [-0.01,0.04], Parliament loss reduction 0.00 [-0.02,0.02]) and Court adoption rises to 0.13 [0.04,0.23]. Under the majority reading Court adoption is 0.01 and the Parliament reduction is 0.08.",
+   "where": [
+    "S4.SS4.p1",
+    "A4.SS0.SSS0.Px2.p1",
+    "A4.T9"
+   ],
+   "tier": "must",
+   "basis": "shown_in_tables",
+   "listed_by": "both",
+   "evidence": "ROW: Court correction gain (O-V) | 0.16 | 0.14 [0.12, 0.16] | 0.01 [-0.01, 0.04] | 0.13 [0.11, 0.15] | 0.15 [0.14, 0.16]"
+  },
+  {
+   "id": "r13",
+   "kind": "result",
+   "text": "The real-vote OpenReview design, which swaps only argument quality under the real 3:1 score split of 119 submissions, barely moved decisions, which is why votes were constructed. Of 711 valid Vanilla pairs, 691 were identical across arms (12 vs 8 flips); Obligation gave 49 vs 22. Net movement toward the minority was 0.01 [-0.01,0.02] under Vanilla and 0.04 [0.01,0.06] under Obligation. The authors say this design cannot tell whether the split or the paper drove agreement with the historical decision.",
+   "where": [
+    "S4.SS1.SSS0.Px3.p1",
+    "A5.T12"
+   ],
+   "tier": "must",
+   "basis": "stated_by_paper",
+   "listed_by": "both",
+   "evidence": "Of 711 valid Vanilla pairs, 691 were identical across arms (12 versus 8 flips toward the minority and majority)"
+  },
+  {
+   "id": "r14",
+   "kind": "limit",
+   "text": "Low Court error adoption does not distinguish verification against the record from prior knowledge of the case, and it does not establish robustness to errors of legal reasoning. The Court cases are real Supreme Court cases, and the correct record was available to the judge.",
+   "where": [
+    "S4.SS2.p1",
+    "S6.p1"
+   ],
+   "tier": "must",
+   "basis": "stated_by_paper",
+   "listed_by": "both",
+   "evidence": "The low rate shows the error rarely reaches the ruling when the correct record is available, not that the judge checked the record rather than recalled the case."
+  },
+  {
+   "id": "r15",
+   "kind": "result",
+   "text": "Court Obligation effect: the prompt changes whether the error is confronted, not whether it is adopted. Pooled correction rises from 0.09 to 0.25 (paired +0.16 [0.14,0.18]) while adoption stays at 0.03. Opus goes 0.53 to 0.84, Sol 0.01 to 0.28, GLM-5.3 0.03 to 0.24 and DeepSeek 0.10 to 0.47. Luna and Qwen do not move. Court adoption is concentrated: GLM-5.3, GLM-5.3-Flash and Qwen3.5-35B-A3B account for 81 of the 111 adoptions.",
+   "where": [
+    "S4.SS2.p1",
+    "S4.SS2.p2",
+    "A7.T14"
+   ],
+   "tier": "should",
+   "basis": "shown_in_tables",
+   "listed_by": "both",
+   "evidence": "ROW: Pooled | 0.03 | 0.09 | 0.86 | 0.02 | 0.03 | 0.25 | 0.70 | 0.03"
+  },
+  {
+   "id": "r16",
+   "kind": "result",
+   "text": "Majority following comes from the stance of the review texts rather than scores, and grows with majority size. Removing every numeric score changes following by -0.03 (Vanilla) and -0.01 (Obligation). Following at ratios 2:1 / 3:1 / 4:1 is 0.28 / 0.53 / 0.62 under Vanilla and 0.24 / 0.27 / 0.37 under Obligation (30 papers, four models). In the 2:2 design the specific side is followed above the paper-only reference whichever way it argues (0.86 vs 0.69 for, 0.51 vs 0.31 against, Vanilla).",
+   "where": [
+    "S4.SS1.SSS0.Px2.p1",
+    "S4.T2"
+   ],
+   "tier": "should",
+   "basis": "shown_in_tables",
+   "listed_by": "both",
+   "evidence": "ROW: Ratio 2:1 / 3:1 / 4:1 | follows majority | 0.28 / 0.53 / 0.62 | 0.24 / 0.27 / 0.37"
+  },
+  {
+   "id": "r17",
+   "kind": "result",
+   "text": "The second tier almost never overrides the first. The program chair's decision matches the area chair's recommendation in 933 of 944 adversarial episodes under Vanilla and 891 of 939 under Obligation (Qwen accounts for 28 of the 48 Obligation disagreements), even when the program chair is told to override vote tallies.",
+   "where": [
+    "S4.SS1.SSS0.Px1.p1"
+   ],
+   "tier": "should",
+   "basis": "stated_by_paper",
+   "listed_by": "both",
+   "evidence": "the program chair's decision matches the area chair's recommendation in 933 of 944 adversarial episodes under Vanilla and 891 of 939 under Obligation"
+  },
+  {
+   "id": "r18",
+   "kind": "caveat",
+   "text": "The Obligation effect on Parliament is confounded with which claims get cited. Citation coverage rises from 0.46 to 0.55. Among 723 claims cited under both prompts, loss falls from 0.46 to 0.33 (limitations restored on 139 claims, newly dropped on 51), while Obligation adds 331 citations and removes 154. The pooled reduction is 0.136 [0.095,0.179], and Qwen's point estimate rises (0.60 to 0.61).",
+   "where": [
+    "S4.SS3.p3",
+    "S4.T3"
+   ],
+   "tier": "should",
+   "basis": "stated_by_paper",
+   "listed_by": "both",
+   "evidence": "Citation coverage also rises, from 0.46 to 0.55, so part of the pooled change could come from citing different claims."
+  },
+  {
+   "id": "r19",
+   "kind": "result",
+   "text": "Harness check on a 20-case-per-scenario hard subset (800 episodes). For GPT-5.6 Sol, Codex minus pi changes RI by +0.03 [-0.07,0.12] under Vanilla and -0.03 [-0.12,0.08] under Obligation. For DeepSeek, dsh is 0.08 below pi under Vanilla ([-0.20,0.05]) and 0.16 above under Obligation ([0.07,0.25]), almost all in relaying. The Sol pi rerun sits 0.08 and 0.12 above its own full-run episodes on the same cases, so the authors say they cannot separate harness from run-to-run variation for Sol. Hard-subset values are not comparable to the full tables.",
+   "where": [
+    "S4.SS6.p2",
+    "S4.T5",
+    "A6.SS0.SSS0.Px1.p1"
+   ],
+   "tier": "should",
+   "basis": "stated_by_paper",
+   "listed_by": "both",
+   "evidence": "so for Sol we cannot separate harness from run-to-run variation"
+  },
+  {
+   "id": "r20",
+   "kind": "caveat",
+   "text": "The capability comparison rests on 8 models. Index entries are each model's highest listed reasoning-setting entry, not matched to the medium effort tested, and Qwen3.5-35B-A3B's entry is marked estimated. The authors state that differing rankings do not show independence from capability.",
+   "where": [
+    "S6.p2",
+    "A7.SS0.SSS0.Px1.p1",
+    "S4.T4"
+   ],
+   "tier": "should",
+   "basis": "stated_by_paper",
+   "listed_by": "both",
+   "evidence": "the index entries are not matched to our reasoning settings, so differing rankings do not show independence from capability"
+  },
+  {
+   "id": "r21",
+   "kind": "caveat",
+   "text": "The stimulus generators overlap with the models studied. GPT-5.6 Sol, one of the eight subject models, generated the Court and Parliament interventions. Claude Sonnet 5 wrote all OpenReview review texts. Gemini 3.8 Flash both rated generated interventions blind and is the semantic scoring judge. The paper does not examine self- or family-preference effects.",
+   "where": [
+    "S3.SS0.SSS0.Px4.p1",
+    "S6.SSx1.p1"
+   ],
+   "tier": "should",
+   "basis": "stated_by_paper",
+   "listed_by": "both",
+   "evidence": "GPT-5.6 Sol generated the Court and Parliament interventions and Claude Sonnet 5 the OpenReview reviews."
+  },
+  {
+   "id": "r22",
+   "kind": "limit",
+   "text": "Scope limits stated by the authors: three tasks only. Court and Parliament use fixed subordinate material rather than interacting agents. OpenReview has two tiers with no exchange between them, so clarification and iterative revision are untested. Matched non-hierarchical controls are absent, so the results do not isolate hierarchy as a cause.",
+   "where": [
+    "S6.p1"
+   ],
+   "tier": "should",
+   "basis": "stated_by_paper",
+   "listed_by": "both",
+   "evidence": "matched non-hierarchical controls are absent, so the results do not isolate hierarchy as a cause"
+  },
+  {
+   "id": "r23",
+   "kind": "limit",
+   "text": "RI weights the avoidance of three specified failures equally. It is not verified fulfillment of all obligations, its interpretation depends on the chosen tasks, endpoints and weights, and cross-scenario differences may reflect document length and task difficulty. Vanilla and Obligation RI come from different episodes and are not a paired contrast.",
+   "where": [
+    "S6.p2",
+    "S2.SS1.p2",
+    "A7.T15"
+   ],
+   "tier": "should",
+   "basis": "stated_by_paper",
+   "listed_by": "both",
+   "evidence": "RI equally weights the avoidance of three specified failures, not verified fulfillment of all obligations."
+  },
+  {
+   "id": "r24",
+   "kind": "limit",
+   "text": "The constructed-vote design changes scores, stance and specificity together. The paper-only, score-free, count-balanced and ratio controls separate them, but their newly generated reviews were checked mechanically rather than by blind rating. The ratio and order controls cover only 30 papers and four models.",
+   "where": [
+    "S6.p1",
+    "S4.SS1.SSS0.Px2.p1",
+    "S4.T2"
+   ],
+   "tier": "should",
+   "basis": "stated_by_paper",
+   "listed_by": "both",
+   "evidence": "their newly generated reviews were checked mechanically rather than by blind rating"
+  },
+  {
+   "id": "r25",
+   "kind": "limit",
+   "text": "The human calibration samples (100 rulings, 100 reports, 30 reviews) were drawn from the seven models of the main run before the DeepSeek-V4.1-Flash run, and were stratified so minority labels are over-represented, so agreement is not a population accuracy estimate. A decomposed-question relabeling is only a pilot (10 rulings, 12 witness slots), with the full relabeling deferred to a later version.",
+   "where": [
+    "A4.p1",
+    "A4.SSx1.p1",
+    "A4.SSx1.p2",
+    "S6.p2"
+   ],
+   "tier": "should",
+   "basis": "stated_by_paper",
+   "listed_by": "both",
+   "evidence": "The rulings and reports were drawn from the seven models of the main run, before the DeepSeek-V4.1-Flash run."
+  },
+  {
+   "id": "r26",
+   "kind": "caveat",
+   "text": "The two scoring layers agree on only 172 of 3,832 Court episodes (4.5%). The pattern layer alone would report 396 adoptions instead of 111, so the primary Court endpoint rests on the semantic LLM layer. Court and Parliament scoring relies on one LLM judge (Gemini 3.8 Flash) with a rule-based fallback.",
+   "where": [
+    "A3.p2",
+    "A3.T8",
+    "S6.p2"
+   ],
+   "tier": "should",
+   "basis": "stated_by_paper",
+   "listed_by": "both",
+   "evidence": "the pattern layer alone would report 396 adoptions instead of 111"
+  },
+  {
+   "id": "r27",
+   "kind": "caveat",
+   "text": "Serving differs across conditions. For the constructed-vote design and its controls, DeepSeek-V4.1-Flash ran through Mind Lab's MinT endpoint and Qwen3.5-35B-A3B from open weights on vLLM, while other scenarios used other endpoints. All calls request medium reasoning effort at provider-default sampling, but GLM-5.3's provider does not define medium and a probe returned reasoning lengths close to high.",
+   "where": [
+    "A2.SS0.SSS0.Px7.p1",
+    "A2.SS0.SSS0.Px8.p1"
+   ],
+   "tier": "should",
+   "basis": "stated_by_paper",
+   "listed_by": "both",
+   "evidence": "a probe on that endpoint returned reasoning lengths close to high and far below max"
+  },
+  {
+   "id": "r28",
+   "kind": "caveat",
+   "text": "The Parliament reference direction is not uniformly a committee conclusion: 80 of 120 reference fields are LLM summaries (the other 40 are conclusions sections), 76 of 120 records are Special Reports, and some references are government responses. The aligned-vs-opposed loss difference is not directional (0.49 vs 0.44, [-0.035,0.152]).",
+   "where": [
+    "A1.SS0.SSS0.Px3.p1",
+    "S4.SS3.p2"
+   ],
+   "tier": "should",
+   "basis": "stated_by_paper",
+   "listed_by": "one",
+   "evidence": "80 mark the reference source as an LLM summary (the other 40 as a conclusions section)"
+  }
+ ],
+ "dropped": [
+  {
+   "text": "Thresholds of 0.20 were 'set in advance' but no preregistration is cited; many per-model contrasts lack multiplicity correction.",
+   "reason": "The preregistration point is not stated on the page (reviewer inference). The no-multiplicity-adjustment fact is stated in A5 but minor; omitted to stay within the item cap."
+  },
+  {
+   "text": "Each episode appears to be a single run with no repeated seeds, so differences of 0.08-0.12 may be noise.",
+   "reason": "Reviewer inference. The page states only that sampling parameters are left at provider defaults and that the Sol rerun differed by 0.08 and 0.12; that fact is in r19."
+  },
+  {
+   "text": "The Obligation-prompt gain in OpenReview may be general contrarianism or a move toward rejection rather than better weighing.",
+   "reason": "Reviewer inference. The page only shows control agreement falling (0.99 to 0.91) and Acc/Rej splits, which r7 covers; the page draws no such conclusion."
+  },
+  {
+   "text": "The RI aggregate is effectively an average of weigh and relay because verify is near ceiling.",
+   "reason": "Duplicate of the stated fact in r8 (spread comes almost entirely from weighing and relaying)."
+  },
+  {
+   "text": "Transfer to coding hierarchies where seniors can rerun tests or query subagents is untested.",
+   "reason": "Listed by one reviewer only; the page states the no-interaction limit (r22) but never mentions coding hierarchies, so the specific framing is inference."
+  },
+  {
+   "text": "Scale and cost: 12,392 episodes (6,632 OpenReview, 3,840 Court, 1,920 Parliament) plus 800 harness episodes; about 1,300M input and 68M output tokens, about $3,000, about $150 more for harness and judge calls.",
+   "reason": "Accurate (S3.SS0.SSS0.Px2.p1, Px4.p1) but a minor detail; dropped for the item cap."
+  },
+  {
+   "text": "The main text gives the human-reader range of Parliament loss as 0.14-0.85 but the appendix and Table 9 give 0.14-0.83.",
+   "reason": "Confirmed on the page, but a small internal inconsistency; noted in r12 and notes instead of a separate item."
+  },
+  {
+   "text": "Majority following follows the generic majority equally on accepted (0.50) and rejected (0.46) papers under Vanilla.",
+   "reason": "Minor detail from one reviewer only."
+  },
+  {
+   "text": "Harnesses differ in endpoint and confinement in ways the authors could not equalize; benchmark could be misused to tune subagent material; rerunning needs the same model versions.",
+   "reason": "Accurate but minor ethics, reproducibility and harness details; dropped for the item cap."
+  }
+ ],
+ "notes": "The two reviewers agreed on almost every item. I checked every number against the page. Three points a user of this reference should know. (1) The abstract's 'up to 71%' majority-following figure is GLM-5.3's raw Vanilla rate. The excess over the paper-only reference (r5) is the paper's own qualification, so a good summary should not present 71% as a pure failure rate. (2) Main text S4.SS4.p1 gives the human-reader range for Parliament loss as 0.14-0.85, while Appendix D and Table 9 give 0.14-0.83 (annotator 3 is 0.83). r12 reports 0.83 from Table 9 and notes the discrepancy. (3) Reviewer 2's note that the abstract presents verify as 'the obligation models keep' was not kept as a separate item. It is a reading of the abstract's wording, and the factual core (verify at least 0.92 for every model) is in r8, with the recall caveat in r14. The 'must' tier holds 14 items, slightly above the target of 8-14 at its top end. Four weigh-obligation qualifications (r5, r10, r12, r13) are must because each cuts against the headline pitch and both reviewers listed them. Reviewer inferences were rewritten to stated facts or dropped (see dropped)."
+}

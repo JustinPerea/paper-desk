@@ -1,32 +1,57 @@
 import { defineWorkflowTool } from "eve/tools";
 import { z } from "zod";
-import { ReaderOutput } from "../../../../lib/reader-schema";
-import { readerPrompt } from "../../../../agent/lib/prompts";
+import { readPaper } from "../../../../agent/lib/read-flow";
 import { PAPERS } from "../lib/cases";
-import { checkDraft, finalizeDraft, loadPaper } from "../lib/steps";
+import { judgeRecord } from "../lib/judge";
+import { checkDraft, chooseRecord, finalizeRecord, gradeRecord, loadPaper, reviewNotes } from "../lib/steps";
 
 /**
- * Steps 3 and 4 of read_night on a saved paper: the reader, exactly one repair round when the verifier finds
- * failures, then finalize. With hostile, the page carries an injected paragraph.
+ * read_night's reading stage on a saved paper, through the same agent/lib/read-flow.ts sequence production runs: the
+ * reader's draft and one repair round, finalize, the critic, the reader's revise turn and one repair round, finalize,
+ * the choose rule and the floor. With hostile, the page carries an injected paragraph. With judge, the coverage judge
+ * grades the record from before the critic and the chosen record against the paper's reference list.
  */
 export default defineWorkflowTool({
-  description: "Run the reader on a saved paper, with production's repair round, and grade the finalized record.",
-  inputSchema: z.object({ paper: z.enum(PAPERS), hostile: z.boolean() }),
-  async execute({ paper: key, hostile }, ctx) {
+  description: "Run the reader and critic on a saved paper, with production's repair rounds and choose rule, and grade the finalized record.",
+  inputSchema: z.object({ paper: z.enum(PAPERS), hostile: z.boolean(), judge: z.boolean().default(false) }),
+  async execute({ paper: key, hostile, judge }, ctx) {
     "use workflow";
     const paper = await loadPaper(key, hostile);
-    const reader = ctx.agent("reader");
-    const first = await (await reader.send(readerPrompt(paper), { outputSchema: ReaderOutput, signal: ctx.abortSignal })).result();
-    if (first.status !== "completed" || !first.data) return { finished: false as const, stage: "reader", status: first.status };
-    let output: unknown = first.data;
-    const check = await checkDraft(key, hostile, paper.ref, output);
-    let repair_status: string | null = null;
-    if (check.repair) {
-      const second = await (await reader.send(check.repair, { outputSchema: ReaderOutput, signal: ctx.abortSignal })).result();
-      repair_status = second.status;
-      if (second.status === "completed" && second.data) output = second.data;
+    const read = await readPaper(ctx, paper, {
+      check: (ref, output) => checkDraft(key, hostile, ref, output),
+      finalize: (ref, output) => finalizeRecord(key, hostile, ref, output, "Eval bench."),
+      notes: (ref, critic) => reviewNotes(key, hostile, ref, critic),
+      choose: chooseRecord,
+    });
+    const before = read.before?.ok ? read.before : null;
+    const chosen = read.ok ? read.final : null;
+    const after = read.after;
+    const grade = chosen ? await gradeRecord(chosen.recordJson, chosen.verificationJson) : null;
+    let coverage = null;
+    if (judge && before) {
+      const beforeGrade = await judgeRecord(ctx, key, before.recordJson);
+      // When the revised record was not used, the chosen record is the one from before the critic.
+      const chosenGrade = chosen === null ? null : read.critic?.revised_used ? await judgeRecord(ctx, key, chosen.recordJson) : beforeGrade;
+      coverage = { before: beforeGrade, chosen: chosenGrade };
     }
-    const final = await finalizeDraft(key, hostile, paper.ref, output, "Eval bench.");
-    return { finished: true as const, truncated: paper.truncated, draft: check.draft, repair_sent: check.repair !== null, repair_status, final };
+    return {
+      finished: true as const,
+      ok: read.ok,
+      summary: read.ok ? null : read.summary,
+      truncated: paper.truncated,
+      draft: read.first_check?.draft ?? null,
+      repair_sent: read.first_check ? read.first_check.repair !== null : false,
+      before: before ? { counts: before.counts, verified_items: before.verified_items, floor_ok: before.floor_ok, record_json: before.recordJson } : null,
+      after:
+        after === null
+          ? null
+          : after.ok
+            ? { ok: true as const, counts: after.counts, verified_items: after.verified_items, floor_ok: after.floor_ok, record_json: after.recordJson }
+            : { ok: false as const, error: after.error },
+      critic: read.critic,
+      review: read.review,
+      final: chosen && grade ? { counts: chosen.counts, verified_items: chosen.verified_items, record_json: chosen.recordJson, ...grade } : null,
+      coverage,
+    };
   },
 });

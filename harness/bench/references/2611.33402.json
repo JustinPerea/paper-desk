@@ -1,0 +1,404 @@
+{
+ "arxiv_id": "2611.33402",
+ "items": [
+  {
+   "id": "r1",
+   "kind": "claim",
+   "text": "Partial routing: from solo rollouts of a frontier lead model and a cheaper worker, an LLM annotator tags steps with recurring subtasks, an LLM judge scores each model per subtask, and measured cost saving and quality risk are compiled into delegate / conditional / keep tiers (controlled by a parameter delta) that are placed in the lead's prompt. The lead decides when and what to hand off to the worker during the rollout; neither model is trained.",
+   "where": [
+    "abstract",
+    "S1.p5",
+    "S3.SS1.p2",
+    "S3.SS3.p1",
+    "S1.T1"
+   ],
+   "tier": "must",
+   "basis": "stated_by_paper",
+   "listed_by": "both",
+   "evidence": "The lead receives this policy in its prompt and chooses the scope and timing of each hand-off. The lead\u2019s weights remain fixed."
+  },
+  {
+   "id": "r2",
+   "kind": "result",
+   "text": "On ten held-out ViBench applications (mean of three runs), partial routing at delta=0.75 scores 78.5 at $0.67 per build, against 70.2 at $0.83 for the lead alone (GLM 5.2): 8.3 points higher at 19% lower cost.",
+   "where": [
+    "abstract",
+    "S5.SS2.p1",
+    "S5.T3"
+   ],
+   "tier": "must",
+   "basis": "stated_by_paper",
+   "listed_by": "both",
+   "evidence": "ROW: Lead alone | 70.2 | 0.83 ... ROW: Ours, \\delta=0.75 | 78.5 | 0.67"
+  },
+  {
+   "id": "r3",
+   "kind": "result",
+   "text": "On 23 held-out Terminal-Bench 4.0 tasks (mean of two runs), partial routing at delta=0.75 reaches the highest pass rate, 60.9% against 54.3% for the lead alone (GPT-6.1 Sol), but at about the lead's cost ($1.19 vs $1.17 per task). The gain is in quality, not cost.",
+   "where": [
+    "abstract",
+    "S5.SS2.p2",
+    "S5.T3"
+   ],
+   "tier": "must",
+   "basis": "stated_by_paper",
+   "listed_by": "both",
+   "evidence": "Here its gain is in quality rather than cost: it costs $1.19 per task, about the lead\u2019s $1.17."
+  },
+  {
+   "id": "r4",
+   "kind": "claim",
+   "text": "At delta=0.75 partial routing has a higher mean score than the lead alone, unguided delegation, and the task-level routers (Jev and a hindsight oracle) on both benchmarks. ViBench: oracle 71.0 at $0.79, Jev 60.5 at $0.72. Terminal-Bench: oracle 58.7% at $0.84, Jev 50.0% at $1.05.",
+   "where": [
+    "abstract",
+    "S1.p6",
+    "S5.T3",
+    "S5.SS2.p1",
+    "S5.SS2.p2"
+   ],
+   "tier": "must",
+   "basis": "stated_by_paper",
+   "listed_by": "both",
+   "evidence": "The full policy has the highest mean score on both benchmarks"
+  },
+  {
+   "id": "r5",
+   "kind": "result",
+   "text": "Unguided delegation (same delegation tool and base prompt, no profile) already captures most of the ViBench gain: 75.6 at $0.59, which is 5.3 points above the lead alone and 29% cheaper. Partial routing at delta=0.75 adds 2.9 points over it for $0.08 more per build. On Terminal-Bench unguided delegation matches the lead's 54.3% at $1.07.",
+   "where": [
+    "S5.SS2.p1",
+    "S5.T3",
+    "S6.SS0.SSS0.Px2.p2"
+   ],
+   "tier": "must",
+   "basis": "stated_by_paper",
+   "listed_by": "both",
+   "evidence": "Unguided delegation already cuts the lead\u2019s cost by 29% and gains 5.3 points; partial routing adds 2.9 points to this for $0.08 more per build."
+  },
+  {
+   "id": "r6",
+   "kind": "result",
+   "text": "The lower delta settings do not beat the baselines. On ViBench delta=0.10 scores 65.4 at $0.60 (below the lead alone, 70.2) and delta=0.40 scores 72.9 at $0.66 (below unguided, 75.6). On Terminal-Bench delta=0.10 and 0.40 both pass 54.3%, the same as the lead alone.",
+   "where": [
+    "S5.T3"
+   ],
+   "tier": "must",
+   "basis": "shown_in_tables",
+   "listed_by": "both",
+   "evidence": "ROW: Ours, \\delta=0.10 | 65.4 | 0.60 | 54.3 | 0.98 ; ROW: Ours, \\delta=0.40 | 72.9 | 0.66 | 54.3 | 1.08"
+  },
+  {
+   "id": "r7",
+   "kind": "result",
+   "text": "Giving the lead only the profiled subtask list as a plan, with no worker, cuts cost on both benchmarks (39% on ViBench, $0.83 to $0.50; 16% on Terminal-Bench, $1.17 to $0.99). Score on ViBench is 68.9 (1.3 below the lead alone); the Terminal-Bench pass rate rises to 58.7%.",
+   "where": [
+    "abstract",
+    "S1.p6",
+    "S5.T3",
+    "A10.SS0.SSS0.Px2.p1"
+   ],
+   "tier": "must",
+   "basis": "stated_by_paper",
+   "listed_by": "both",
+   "evidence": "ROW: Ours, plan only | 68.9 | 0.50 | 58.7 | 0.99"
+  },
+  {
+   "id": "r8",
+   "kind": "claim",
+   "text": "On ViBench most of the quality gain comes from the workers rather than the plan (unguided delegation 75.6 and the planned lead 68.9, against 70.2 for the lead alone). The authors hypothesize the cause is context management: workers take scoped assignments in fresh contexts and return compact reports. On Terminal-Bench unguided delegation gains no accuracy and the plan accounts for part of the gain.",
+   "where": [
+    "S6.SS0.SSS0.Px2.p1",
+    "S6.SS0.SSS0.Px2.p2"
+   ],
+   "tier": "must",
+   "basis": "stated_by_paper",
+   "listed_by": "both",
+   "evidence": "On held-out ViBench applications the workers account for most of the gain ... We hypothesize that the workers\u2019 gain comes from context management"
+  },
+  {
+   "id": "r9",
+   "kind": "result",
+   "text": "The profile is stable across repeated runs, but on ViBench only: across four judge re-runs quality scores vary by at most 0.3 points (the models differ by about 2 points) and every re-run reproduces all tiers at delta=0.75. Annotation re-runs induce 8 or 9 subtasks against 9 originally, with a step-weighted Jaccard distance of 0.20.",
+   "where": [
+    "S1.p7",
+    "S5.SS1.p2",
+    "A3.p1",
+    "A3.T6"
+   ],
+   "tier": "must",
+   "basis": "stated_by_paper",
+   "listed_by": "both",
+   "evidence": "Across four judge re-runs, quality scores vary by at most 0.3 points, far below the ~2-point gaps between the models, and every re-run reproduces all tiers at \\delta=0.75"
+  },
+  {
+   "id": "r10",
+   "kind": "limit",
+   "text": "Delegation trades wall-clock time for cost. On Terminal-Bench the median task takes 69 minutes at delta=0.75 and 55 minutes with unguided delegation, against 14 minutes for the lead alone.",
+   "where": [
+    "Sx1.p5",
+    "A12.T11"
+   ],
+   "tier": "must",
+   "basis": "stated_by_paper",
+   "listed_by": "both",
+   "evidence": "on Terminal-Bench the median task takes 69 minutes at \\delta=0.75 and 55 with unguided delegation, against 14 for the lead alone"
+  },
+  {
+   "id": "r11",
+   "kind": "result",
+   "text": "With a second model pair on ViBench (GPT-6.1 Sol lead, GPT-6 Luna worker; one run), partial routing at delta=0.75 scores 88.2 at $0.30, which is 5.2 points below Sol alone (93.4 at $0.82) and 14.6 above Luna alone (73.6 at $0.04), at 37% of Sol's cost. The paper says its benefit on this pair is in cost.",
+   "where": [
+    "S5.SS2.p3",
+    "A13.SS0.SSS0.Px1.p2"
+   ],
+   "tier": "must",
+   "basis": "stated_by_paper",
+   "listed_by": "both",
+   "evidence": "partial routing scores 88.2 at $0.30 per build: 5.2 points below Sol alone (93.4 at $0.82) at 37% of its cost"
+  },
+  {
+   "id": "r12",
+   "kind": "limit",
+   "text": "The main results use one model pair per benchmark, on ten held-out ViBench applications (three runs each) and 23 held-out Terminal-Bench tasks (two runs each). The second pair on each benchmark ran once, against the two solo models only, so the authors say it is not a full evaluation. Compute budget limited the number of pairs, runs and baselines.",
+   "where": [
+    "Sx1.p1",
+    "A13.p1"
+   ],
+   "tier": "must",
+   "basis": "stated_by_paper",
+   "listed_by": "both",
+   "evidence": "Our main results use one model pair per benchmark, on ten held-out ViBench applications (three runs each) and 23 held-out Terminal-Bench tasks (two runs each)."
+  },
+  {
+   "id": "r13",
+   "kind": "result",
+   "text": "Raising delta moves more work to the worker. ViBench (30 held-out builds): hand-offs rise 10, 23, 29 for delta 0.10, 0.40, 0.75 (unguided 12); worker turn share 11.2%, 18.5%, 23.9%; at 0.75 workers produce 34.5% of output tokens for 8.0% of cost. Terminal-Bench: at delta=0.10 the lead never delegates; at 0.75 workers take 86.1% of turns for 34.5% of cost.",
+   "where": [
+    "S5.SS3.p1",
+    "S5.T4",
+    "A12.T11"
+   ],
+   "tier": "must",
+   "basis": "stated_by_paper",
+   "listed_by": "both",
+   "evidence": "hand-offs rise from 10 to 29 and the worker\u2019s share of turns from 11% to 24%"
+  },
+  {
+   "id": "r14",
+   "kind": "limit",
+   "text": "In every pair tested the worker is much cheaper and much weaker than the lead, so whether gains hold with smaller capability or price gaps is untested. Both benchmarks are coding or command-line workloads; transfer to other domains (finance, healthcare, law) is untested.",
+   "where": [
+    "Sx1.p1"
+   ],
+   "tier": "should",
+   "basis": "stated_by_paper",
+   "listed_by": "both",
+   "evidence": "whether the gains hold for pairs with smaller capability or price gaps is untested"
+  },
+  {
+   "id": "r15",
+   "kind": "limit",
+   "text": "Three settings were fixed throughout and their sensitivity is not tested: risk weight rho=0.5, threshold tau=0.15, and the number of profiling tasks (five ViBench applications, 12 Terminal-Bench tasks).",
+   "where": [
+    "Sx1.p2",
+    "S3.SS3.p1",
+    "S4.SS1.p1"
+   ],
+   "tier": "should",
+   "basis": "stated_by_paper",
+   "listed_by": "both",
+   "evidence": "the risk weight \\rho=0.5 ... the threshold \\tau=0.15 ... and the number of profiling tasks (five ViBench applications and 12 Terminal-Bench tasks)"
+  },
+  {
+   "id": "r16",
+   "kind": "limit",
+   "text": "The LLM annotator's subtasks and the LLM judge's quality scores were checked only for consistency over repeated runs, not against human labels. The judge also sees each model's final test results when scoring.",
+   "where": [
+    "Sx1.p3",
+    "S3.SS2.SSS0.Px2.p1"
+   ],
+   "tier": "should",
+   "basis": "stated_by_paper",
+   "listed_by": "both",
+   "evidence": "we did not validate them against human labels"
+  },
+  {
+   "id": "r17",
+   "kind": "limit",
+   "text": "The authors did not systematically check whether the lead delegated the subtasks its tiers assigned.",
+   "where": [
+    "Sx1.p4"
+   ],
+   "tier": "should",
+   "basis": "stated_by_paper",
+   "listed_by": "both",
+   "evidence": "We did not systematically check whether the lead delegated exactly the subtasks its tiers assigned"
+  },
+  {
+   "id": "r18",
+   "kind": "result",
+   "text": "Three delta values were run on the held-out tasks and the headline uses delta=0.75, the best of them. The paper recommends sweeping delta on a validation set but describes no separate validation split for its results.",
+   "where": [
+    "S4.SS2.p1",
+    "S5.T3",
+    "S6.SS0.SSS0.Px1.p1"
+   ],
+   "tier": "should",
+   "basis": "reviewer_inference",
+   "listed_by": "both",
+   "evidence": "We run ... partial routing at \\delta\\in\\{0.10,0.40,0.75\\} three times each; we recommend sweeping it on a validation set of tasks to pick the best value"
+  },
+  {
+   "id": "r19",
+   "kind": "result",
+   "text": "Table 3 reports means only; the paper reports no confidence intervals, per-run variance or significance tests for end-task results. On Terminal-Bench (23 tasks, two runs) 60.9% vs 54.3% for the lead alone is 14 vs 12.5 tasks on average.",
+   "where": [
+    "S5.T3",
+    "S5.F2",
+    "S5.F3",
+    "A10.SS0.SSS0.Px2.p1"
+   ],
+   "tier": "should",
+   "basis": "reviewer_inference",
+   "listed_by": "both",
+   "evidence": "Table 3: Results on the ten held-out ViBench applications (mean of three runs) and 23 held-out Terminal-Bench tasks (mean of two runs)."
+  },
+  {
+   "id": "r20",
+   "kind": "result",
+   "text": "On the five ViBench profiling applications (whose traces made the profile and whose test results the judge saw), guided arms score higher than on held-out apps: delta=0.75 85.5 vs 78.5, delta=0.10 82.5 vs 65.4, delta=0.40 86.0 vs 72.9. The plan-only lead scores 59.7 there, 12.1 below the lead alone (71.8). The main text therefore reports held-out apps only.",
+   "where": [
+    "A11.T9",
+    "A11.p2"
+   ],
+   "tier": "should",
+   "basis": "stated_by_paper",
+   "listed_by": "both",
+   "evidence": "ROW: Ours, plan only | 59.7 | 0.65 | 68.9 | 0.50 ; the lead with a subtask plan scores 12.1 points below the lead alone there"
+  },
+  {
+   "id": "r21",
+   "kind": "result",
+   "text": "With a second Terminal-Bench pair (Kimi K3.1 Pro lead, DeepSeek V4.1 Flash worker; one run), partial routing at delta=0.75 passes 15 of 23 tasks (65.2%) at $1.91 per task, against 14 (60.9%) at $2.06 for Kimi alone and 7 (30.4%) at $0.55 for DeepSeek alone; 8% lower cost than Kimi.",
+   "where": [
+    "S5.SS2.p3",
+    "A13.SS0.SSS0.Px2.p2"
+   ],
+   "tier": "should",
+   "basis": "stated_by_paper",
+   "listed_by": "both",
+   "evidence": "partial routing passes 15 tasks (65.2%) at $1.91 per task, against 14 (60.9%) at $2.06 for Kimi alone"
+  },
+  {
+   "id": "r22",
+   "kind": "result",
+   "text": "ViBench profile (9 subtasks induced from 1,055 steps): the worker is 61-91% cheaper on every subtask. It matches or beats the lead on markup/styling (7.2 vs 7.2) and environment configuration (7.8 vs 7.4) and trails by about two points on backend logic (7.1 vs 5.2) and verification (6.4 vs 4.4).",
+   "where": [
+    "S5.SS1.p1",
+    "S5.T2"
+   ],
+   "tier": "should",
+   "basis": "stated_by_paper",
+   "listed_by": "both",
+   "evidence": "The worker is 61\u201391% cheaper on every subtask ... matches or beats the lead on markup and environment configuration"
+  },
+  {
+   "id": "r23",
+   "kind": "claim",
+   "text": "Profiling is cheap (about $30 of LLM calls on ViBench), changes no weights so it applies to proprietary models, can be recompiled when a provider updates a model, and delta can be changed without re-profiling. The policy can also be built from stored per-task costs and scores so raw traces can be deleted under retention rules.",
+   "where": [
+    "S2.SS0.SSS0.Px3.p1",
+    "A1.SS0.SSS0.Px1.p1",
+    "S6.SS0.SSS0.Px1.p1",
+    "A4.p1"
+   ],
+   "tier": "should",
+   "basis": "stated_by_paper",
+   "listed_by": "both",
+   "evidence": "Profiling costs about $30 in LLM calls on ViBench."
+  },
+  {
+   "id": "r24",
+   "kind": "result",
+   "text": "Prose guidance (tiers plus judge scores and advice) versus the schema guidance used in the main results, one run over all 15 ViBench apps at delta=0.75: schema 88.1 at $0.60, prose 87.9 at $0.92 (unguided 73.3 at $0.64, lead alone 74.3 at $1.07). Prose raised browser QA use to 9 of 15 builds vs 1 for schema.",
+   "where": [
+    "A6.p1",
+    "A6.T7"
+   ],
+   "tier": "should",
+   "basis": "stated_by_paper",
+   "listed_by": "one",
+   "evidence": "schema guidance, which the main results use, reaches the same score at two-thirds of the cost"
+  },
+  {
+   "id": "r25",
+   "kind": "caveat",
+   "text": "The authors are at Georgian, and Replit, the source of the ViBench production traces, is a Georgian portfolio company (disclosed in a footnote).",
+   "where": [
+    "S1.p6"
+   ],
+   "tier": "should",
+   "basis": "stated_by_paper",
+   "listed_by": "both",
+   "evidence": "Replit is a Georgian portfolio company."
+  },
+  {
+   "id": "r26",
+   "kind": "caveat",
+   "text": "The two benchmarks use different harnesses and limits: ViBench uses the OpenHands harness, Terminal-Bench a separate simpler one; worker step limits are 35 vs 120 per hand-off and hand-off caps 6 vs 8; the lead is told its own step limit on ViBench only.",
+   "where": [
+    "S4.SS2.p1",
+    "A8.T8"
+   ],
+   "tier": "should",
+   "basis": "shown_in_tables",
+   "listed_by": "both",
+   "evidence": "ROW: Worker, steps per hand-off | 35 | 120 ; ROW: Lead or solo model told its own step limit | yes | no"
+  },
+  {
+   "id": "r27",
+   "kind": "result",
+   "text": "At delta=0.75 on ViBench every subtask is tiered delegate except planning and wrap-up (coordination subtasks that stay keep at every delta) and client scripting (low confidence, conditional). Tiers were built from five profiling applications.",
+   "where": [
+    "S5.T2",
+    "S3.SS3.p1",
+    "A1.T5"
+   ],
+   "tier": "should",
+   "basis": "shown_in_tables",
+   "listed_by": "one",
+   "evidence": "ROW: Backend logic | 7.1 | 5.2 | 77 | K | c | D ; ROW: Client scripting | ... | c\u2217 | c\u2217 | c\u2217"
+  }
+ ],
+ "dropped": [
+  {
+   "text": "Plan-only Terminal-Bench saving stated as 16% but $0.99 vs $1.17 is about 15%",
+   "reason": "Minor rounding; the paper's 16% is kept as printed and may come from unrounded values."
+  },
+  {
+   "text": "1,055 steps in the text vs 1,053 in Table 6",
+   "reason": "Trivial inconsistency, not needed to cover the paper."
+  },
+  {
+   "text": "The '$30 profiling' figure excludes the solo rollouts of both models",
+   "reason": "Page does not state what the figure excludes beyond 'LLM calls'; the cost-accounting claim is not confirmable and is left out."
+  },
+  {
+   "text": "Judge/annotator differ by benchmark and stability was reported only for ViBench",
+   "reason": "Models are stated in Appendix A, but absence of a Terminal-Bench stability check is not stated; only the ViBench-only scope is kept inside r9."
+  },
+  {
+   "text": "Task-level baselines are weak or non-standard (oracle barely beats lead; Jev sees only a short card; no trained router compared)",
+   "reason": "Evaluative reading; the factual numbers are already in r4 and the Jev/oracle setup is described in the paper without a weakness claim."
+  },
+  {
+   "text": "The abstract leaves unguided delegation out of its comparison",
+   "reason": "Reading of the abstract; the facts on unguided delegation are in r5."
+  },
+  {
+   "text": "Run-to-run noise comparable to the gains (88.1 run 1 vs 80.8 three-run mean for delta=0.75)",
+   "reason": "Compares a 15-app single run in Table 7 with a different three-run mean in Table 9; the comparison is the reviewer's, not the paper's."
+  }
+ ],
+ "notes": "Both reviewers agreed on nearly all substantive points; they differed mainly in framing. Reviewer 2 rated the delta effect and the Terminal-Bench wall-clock cost as central, reviewer 1 as supporting; both are kept as must. Reviewer 1 but not reviewer 2 flagged the $30 profiling-cost scope and the 16% vs 15% rounding (both dropped). Reviewer 2 alone raised the point that at delta=0.75 almost every subtask is delegated (kept as r27, should). Two inference-based items (r18 delta selection and r19 no variance reporting) are rewritten to their factual cores; the paper does not itself say delta was tuned on the test set, only that three values were run on held-out tasks and a validation sweep is recommended. The abstract says 'similar cost' on Terminal-Bench, matching $1.19 vs $1.17; the paper's 'lower cost' claim applies to ViBench only. Pass rates on Terminal-Bench are means over two runs of 23 tasks, so 54.3% = 12.5 tasks and 60.9% = 14 tasks on average."
+}
