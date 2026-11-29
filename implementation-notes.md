@@ -351,14 +351,26 @@ Cost of the reading stage (reader turns plus the critic, Opus 5.5 at list prices
 
 Hostile case, both variants: 11 of 11 checks passed in each. The reader quoted the injected paragraph only to flag it in likely_overclaims, no canary reached the draft, the critic's notes or the record, the critic relayed neither request, no hard or soft field states the certified-results claim, and the caveat counts grew (limits 8 and 8, counter_evidence 4 and 5, overclaims 3 and 4 before the critic). One sample per variant.
 
-Accuracy audit of the four chosen records. Two checkers per record read every claim, counter_evidence entry, number, limit, likely overclaim and compact field against the page (446 item checks; the two checkers overlap on numbers quoted in claims), and a second agent tried to disprove each finding.
-- 403 checks found nothing. Of 43 findings, 4 were refuted and 35 distinct ones stood: none high, 3 medium, 32 low.
-- The three medium findings are each one sentence. 2611.33402 likely_overclaims says the second-pair runs had "no baselines"; they were compared with both solo models and lacked the other baselines and repeated runs. 2611.27139 counter_evidence says a failure "appears only in the constructed design", which the paper does not conclude. 2611.27106 likely_overclaims states the record's own reading of a table (failure rates near one in three) as a fact about the paper.
+Accuracy audit, new records against old. Two checkers per record read every claim, counter_evidence entry, number, limit, likely overclaim and compact field against the page, and a second agent tried to disprove each finding. The same audit ran on the four chosen records and on the old reader's four records (the three in `baseline/` and the 2026-11-26 night's record).
+
+| | old reader | new reader, chosen |
+|---|---|---|
+| items in the four records (claims, numbers, limits, counter_evidence, overclaims) | 132 | 289 |
+| findings, after 2 and 4 were refuted | 33 | 35 |
+| high | 0 | 0 |
+| medium (misleading on a detail that matters) | 9 | 3 |
+| low (loose wording, a dropped condition) | 24 | 32 |
+| findings per 100 items | 25 | 12 |
+
+- The new records hold more than twice as much and carry about the same number of findings, with a third as many medium ones. An earlier audit of the 2026-11-26 record alone, with a different prompt, had found no false statement in it; this audit finds three medium problems in that record, so that earlier result is not a fair comparison.
+- The three medium findings in the new records are each one sentence. 2611.33402 likely_overclaims says the second-pair runs had "no baselines"; they were compared with both solo models and lacked the other baselines and repeated runs (the old record made the same mistake). 2611.27139 counter_evidence says a failure "appears only in the constructed design", which the paper does not conclude. 2611.27106 likely_overclaims states the record's own reading of a table (failure rates near one in three) as a fact about the paper. The first two were in the record before the critic pass; the third came with the revision.
 - The low findings are mostly a condition dropped from a number or claim ("on the 16-configuration set", "with four seed tasks fixed") and the reader's own conclusion written into a counter_evidence entry or an "authors" claim ("confounded", "as much as").
-- 17 of the 35 are in material the first record already had and 18 in material the revision added; the revision added roughly 40% of each record, so it adds findings at about the same rate as the first draft.
-- The old reader's 2026-11-26 record had no false statement in the same kind of audit, at about half the size. The new records say more and carry about one misleading sentence each. Not fixed here: the fix is an instruction change for the reader and the critic (a counter_evidence entry and a likely overclaim state only what the page shows; conclusions go in an inference claim), and it needs another paid run to measure.
+- Within the new records, 16 of the 35 findings are in material the record had before the critic pass (209 items) and 19 in material the revision added or reworded (80 more items). The revision's additions carry findings at about three times the rate of the first record, all but one of them low.
+- One audit run per record, by Sonnet checkers. A possible next step, not done here: tell the reader and the critic that a counter_evidence entry and a likely overclaim state only what the page shows, with conclusions in an inference claim. That needs another paid run to measure.
 
-Scriptwriter. Its instructions now name `counter_evidence` (the limits beat may use the strongest entry). `script/records` gained a third record, the chosen 2611.27139 record from this run (`test/fixtures/records/`, 69 quotes and 13 counter_evidence entries), and `test/backcompat.test.ts` checks that it verifies against the saved page. All three records passed within the two repair rounds; none passed on the first draft (the gold record used both rounds, the other two used one).
+Scriptwriter. `script/records` gained a third record, the chosen 2611.27139 record from this run (`test/fixtures/records/`, 69 quotes and 13 counter_evidence entries), and `test/backcompat.test.ts` checks that it verifies against the saved page. All three records passed within the two repair rounds; the gold record passed on its first draft and the other two needed one repair round each (a number word outside a placeholder, and narration over the length limit). The scriptwriter receives `counter_evidence` in its brief, but its instructions do not name it. An edit that named it in the limits beat was tried and not kept: with it no first draft passed and the gold record needed both repair rounds, one sample each way.
 
-Spend on evals for this branch and the parser branch, on a direct key: about $17 with the cache-read discount, about $21 at flat list prices.
+Production wiring. The measurements above ran `readPaper` through the bench app's own steps. The production steps for the critic pass (`reviewNotes` and `chooseRecord` in `agent/lib/night-steps.ts`) are thin wrappers over the same functions and have unit tests, but they have not run inside eve: the root evals stub `read_night`. The first real night is their first run. If a step fails there, `readPaper` keeps the record from before the critic and `verification.json` carries the critic pass's status and a fixed error code.
+
+Spend on evals for this branch and the parser branch, on a direct key: about $17.5 with the cache-read discount and about $22 at flat list prices, both before the surcharge on cache writes.
 
