@@ -6,7 +6,7 @@ import { runTool } from "../shared";
 
 type Out = { finished: true; ok: boolean; first_ok: boolean; rounds: number; codes: string[][]; problems: string[]; beats: string[][] } | { finished: false; status: string };
 
-/** One eval per verified record: script/records/0000 is the gold record, 0001 the 2026-11-26 night. */
+/** One eval per verified record: script/records/0000 is the gold record, 0001 the 2026-11-26 night, 0002 a record written with the critic pass. */
 export default RECORD_KEYS.map((record) =>
   defineEval({
     description: `Scriptwriter on the ${record} record: the script passes lib/script.ts within ${SCRIPT_REPAIRS} repair rounds.`,

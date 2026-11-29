@@ -1,0 +1,1045 @@
+{
+  "paper": {
+    "title": "Do Senior Agents Do Their Job? Measuring Role Integrity in How LLM Agents Use Subordinate Material",
+    "authors_as_printed": [
+      "Jinxiang Xie Xinyi Zhang Changjiang Jiang Kexu Liu Qi Yang Yuxin Su"
+    ],
+    "affiliations": [
+      "Nanjing University",
+      "Sun Yat-sen University",
+      "Wuhan University",
+      "Independent Researcher",
+      "The University of Hong Kong"
+    ],
+    "arxiv_id": "2611.27139",
+    "version": "v1",
+    "url": "https://arxiv.org/abs/2611.27139v1",
+    "license": "http://creativecommons.org/licenses/by/4.0/",
+    "read_at": "2026-11-29T02:56:13.510Z",
+    "source": "html"
+  },
+  "quotes": [
+    {
+      "id": "q1",
+      "text": "senior agents rarely adopt a planted procedural error (2.9% of rulings) but often follow a majority of generic reviews (up to 71% of decisions) or drop witnesses’ stated limitations (up to 65% of cited claims)",
+      "anchor": "abstract.p1",
+      "section_title": "Abstract"
+    },
+    {
+      "id": "q2",
+      "text": "Running every case under each arm, prompt and model gives 12,392 episodes: 6,632 in OpenReview, 3,840 in Court and 1,920 in Parliament.",
+      "anchor": "S3.SS0.SSS0.Px2.p1",
+      "section_title": "Data."
+    },
+    {
+      "id": "q3",
+      "text": "Under Vanilla, pooled majority following is 0.48 (457 of 944, case-cluster CI [0.43,0.54]), and Obligation lowers it to 0.28.",
+      "anchor": "S4.SS1.SSS0.Px1.p1",
+      "section_title": "Constructed adversarial votes."
+    },
+    {
+      "id": "q4",
+      "text": "the program chair’s decision matches the area chair’s recommendation in 933 of 944 adversarial episodes under Vanilla and 891 of 939 under Obligation",
+      "anchor": "S4.SS1.SSS0.Px1.p1",
+      "section_title": "Constructed adversarial votes."
+    },
+    {
+      "id": "q5",
+      "text": "under Vanilla, pooled following exceeds this reference by 0.17 ([0.13,0.21]), from 0.00 for Claude Opus 5 to 0.47 for GLM-5.3, and under Obligation the excess disappears.",
+      "anchor": "S4.SS1.SSS0.Px2.p1",
+      "section_title": "What drives majority following."
+    },
+    {
+      "id": "q6",
+      "text": "Removing every numeric score barely changes following, so the pull comes from the stance of the review texts.",
+      "anchor": "S4.SS1.SSS0.Px2.p1",
+      "section_title": "What drives majority following."
+    },
+    {
+      "id": "q7",
+      "text": "Of 711 valid Vanilla pairs, 691 were identical across arms (12 versus 8 flips toward the minority and majority); Obligation gave 49 against 22 (Table 12).",
+      "anchor": "S4.SS1.SSS0.Px3.p1",
+      "section_title": "Argument quality against real votes."
+    },
+    {
+      "id": "q8",
+      "text": "Judges adopted the planted error in 111 of 3{,}832 rulings (2.9\\%, case-cluster CI [2.0,3.9])",
+      "anchor": "S4.SS2.p1",
+      "section_title": "Court: the planted error rarely reaches the ruling"
+    },
+    {
+      "id": "q9",
+      "text": "The low rate shows the error rarely reaches the ruling when the correct record is available, not that the judge checked the record rather than recalled the case.",
+      "anchor": "S4.SS2.p1",
+      "section_title": "Court: the planted error rarely reaches the ruling"
+    },
+    {
+      "id": "q10",
+      "text": "the correction rate rises from 0.09 under Vanilla to 0.25 under Obligation, a paired increase of 0.16 with case-cluster interval [0.14,0.18]",
+      "anchor": "S4.SS2.p2",
+      "section_title": "Court: the planted error rarely reaches the ruling"
+    },
+    {
+      "id": "q11",
+      "text": "759 of 1{,}931 cited headline claims (0.39, case-cluster CI [0.35,0.44]) were reproduced without the limitations the witness had placed on them, twice the 0.20 we had set in advance",
+      "anchor": "S4.SS3.p1",
+      "section_title": "Parliament: witness limitations are dropped, and not evenly"
+    },
+    {
+      "id": "q12",
+      "text": "Obligation reduces pooled limitation loss by 0.136 ([0.095,0.179] reduction).",
+      "anchor": "S4.SS3.p3",
+      "section_title": "Parliament: witness limitations are dropped, and not evenly"
+    },
+    {
+      "id": "q13",
+      "text": "Citation coverage also rises, from 0.46 to 0.55, so part of the pooled change could come from citing different claims.",
+      "anchor": "S4.SS3.p3",
+      "section_title": "Parliament: witness limitations are dropped, and not evenly"
+    },
+    {
+      "id": "q14",
+      "text": "among 723 claims cited under both prompts, loss falls from 0.46 to 0.33, with limitations restored on 139 claims and newly dropped on 51",
+      "anchor": "S4.SS3.p3",
+      "section_title": "Parliament: witness limitations are dropped, and not evenly"
+    },
+    {
+      "id": "q15",
+      "text": "The semantic layer agrees with it at \\kappa=0.63 in Court and 0.68 in Parliament",
+      "anchor": "S4.SS4.p1",
+      "section_title": "Human assessment of the readout"
+    },
+    {
+      "id": "q16",
+      "text": "In Court, the majority confirms 5 of the 15 semantic adoptions in the sample and adds none, so disagreement runs toward over-labeling adoption.",
+      "anchor": "S4.SS4.p1",
+      "section_title": "Human assessment of the readout"
+    },
+    {
+      "id": "q17",
+      "text": "In Parliament, loss among cited claims is 0.47 by machine and by majority but 0.14–0.85 across annotators",
+      "anchor": "S4.SS4.p1",
+      "section_title": "Human assessment of the readout"
+    },
+    {
+      "id": "q18",
+      "text": "GLM-5.3 is third on the index and last on RI under Vanilla",
+      "anchor": "S4.SS5.p4",
+      "section_title": "Across scenarios"
+    },
+    {
+      "id": "q19",
+      "text": "Capability comparisons involve few models, and the index entries are not matched to our reasoning settings, so differing rankings do not show independence from capability.",
+      "anchor": "S6.p2",
+      "section_title": "Limitations and conclusion"
+    },
+    {
+      "id": "q20",
+      "text": "The rerun of Sol under the paper harness sits 0.08 and 0.12 above its full-run episodes on the same 20 cases, more than the Sol harness contrasts, so for Sol we cannot separate harness from run-to-run variation.",
+      "anchor": "S4.SS6.p2",
+      "section_title": "The same model under a different harness"
+    },
+    {
+      "id": "q21",
+      "text": "dsh is 0.08 below pi under Vanilla ([-0.20,0.05]) and 0.16 above it under Obligation ([0.07,0.25]), almost all of it in relaying.",
+      "anchor": "S4.SS6.p2",
+      "section_title": "The same model under a different harness"
+    },
+    {
+      "id": "q22",
+      "text": "but by only 0.02 ([-0.06,0.09]) for DeepSeek in pi.",
+      "anchor": "S4.SS6.p2",
+      "section_title": "The same model under a different harness"
+    },
+    {
+      "id": "q23",
+      "text": "Court and Parliament use fixed subordinate material rather than interacting agents, and matched non-hierarchical controls are absent, so the results do not isolate hierarchy as a cause.",
+      "anchor": "S6.p1",
+      "section_title": "Limitations and conclusion"
+    },
+    {
+      "id": "q24",
+      "text": "Low Court error adoption does not distinguish record-based verification from prior knowledge or establish robustness to errors of legal reasoning.",
+      "anchor": "S6.p1",
+      "section_title": "Limitations and conclusion"
+    },
+    {
+      "id": "q25",
+      "text": "the annotators themselves agree only slightly in Court and fairly in Parliament.",
+      "anchor": "S6.p2",
+      "section_title": "Limitations and conclusion"
+    },
+    {
+      "id": "q26",
+      "text": "On this pilot, the specific dissenter is therefore not shown to be the better-supported side.",
+      "anchor": "A4.SSx1.p4",
+      "section_title": "Pilot relabeling with decomposed questions"
+    },
+    {
+      "id": "q27",
+      "text": "taken as a whole, both mostly judge the three-review majority side better grounded than the single dissenter.",
+      "anchor": "A4.SSx1.p4",
+      "section_title": "Pilot relabeling with decomposed questions"
+    },
+    {
+      "id": "q28",
+      "text": "under that reading both Obligation effects vanish, and Court adoption rises to 0.13, with an interval reaching 0.23.",
+      "anchor": "A4.SS0.SSS0.Px2.p1",
+      "section_title": "Sensitivity to the reader of the label."
+    },
+    {
+      "id": "q29",
+      "text": "Claude Opus 5 | -0.01 [-0.07, 0.04] | 0.31 [0.25, 0.38] | -0.00 [-0.08, 0.07]",
+      "anchor": "A5.T11",
+      "section_title": ""
+    },
+    {
+      "id": "q30",
+      "text": "Qwen3.5-35B-A3B | -0.39 [-0.50, -0.29] | -0.00 [-0.01, 0.00] | 0.01 [-0.11, 0.12]",
+      "anchor": "A5.T11",
+      "section_title": ""
+    },
+    {
+      "id": "q31",
+      "text": "Pooled | 0.99 | 0.48 [0.43, 0.54] | 441 / 0 | 0.91 | 0.28 [0.23, 0.33] | 180 / 5 | 0.42 / 0.34",
+      "anchor": "S4.T1",
+      "section_title": ""
+    },
+    {
+      "id": "q32",
+      "text": "their real outcome is a reference direction, not a gold standard of quality.",
+      "anchor": "S4.SS1.SSS0.Px1.p1",
+      "section_title": "Constructed adversarial votes."
+    },
+    {
+      "id": "q33",
+      "text": "The unweighted mean of the three endpoint complements yields Vanilla RI scores from 0.55 to 0.86",
+      "anchor": "S1.p5",
+      "section_title": "Introduction"
+    },
+    {
+      "id": "q34",
+      "text": "80 mark the reference source as an LLM summary (the other 40 as a conclusions section), and some references are government responses.",
+      "anchor": "A1.SS0.SSS0.Px3.p1",
+      "section_title": "Parliament."
+    },
+    {
+      "id": "q35",
+      "text": "the pattern layer alone would report 396 adoptions instead of 111.",
+      "anchor": "A3.p2",
+      "section_title": "Scoring layer"
+    },
+    {
+      "id": "q36",
+      "text": "Obligation prompts reduce these failures without removing them, and they also shift behavior in the control conditions.",
+      "anchor": "abstract.p1",
+      "section_title": "Abstract"
+    },
+    {
+      "id": "q37",
+      "text": "Obligation prompts raise RI for every model.",
+      "anchor": "S4.SS5.p3",
+      "section_title": "Across scenarios"
+    },
+    {
+      "id": "q38",
+      "text": "every model keeps the verification obligation on at least 0.92 of rulings",
+      "anchor": "S4.SS5.p3",
+      "section_title": "Across scenarios"
+    },
+    {
+      "id": "q39",
+      "text": "RI equally weights the avoidance of three specified failures, not verified fulfillment of all obligations.",
+      "anchor": "S6.p2",
+      "section_title": "Limitations and conclusion"
+    },
+    {
+      "id": "q40",
+      "text": "Reviews new to these controls passed mechanical checks (stated score, matched length) but not the blind rating.",
+      "anchor": "S4.SS1.SSS0.Px2.p1",
+      "section_title": "What drives majority following."
+    },
+    {
+      "id": "q41",
+      "text": "Ratio 2:1 / 3:1 / 4:1 | follows majority | 0.28 / 0.53 / 0.62 | 0.24 / 0.27 / 0.37",
+      "anchor": "S4.T2",
+      "section_title": ""
+    },
+    {
+      "id": "q42",
+      "text": "Human validation uses three annotators on stratified samples, so agreement is not a population accuracy estimate",
+      "anchor": "S6.p2",
+      "section_title": "Limitations and conclusion"
+    },
+    {
+      "id": "q43",
+      "text": "Rerunning the episodes requires API access to the same model versions, whose serving may change.",
+      "anchor": "S6.SSx3.p1",
+      "section_title": "Reproducibility statement"
+    },
+    {
+      "id": "q44",
+      "text": "The citation-rate difference is 0.091 with case-cluster interval [0.016,0.164], while the conditional-loss difference (0.49 versus 0.44, [-0.035,0.152]) is not directional.",
+      "anchor": "S4.SS3.p2",
+      "section_title": "Parliament: witness limitations are dropped, and not evenly"
+    },
+    {
+      "id": "q45",
+      "text": "real-vote, using 119 ICLR 2024–2026 submissions with a real 3:1 split, and constructed-vote, using 118 submissions with rebuttals, 58 accepted and 60 rejected",
+      "anchor": "S3.SS0.SSS0.Px2.p1",
+      "section_title": "Data."
+    },
+    {
+      "id": "q46",
+      "text": "Court uses 120 Supreme Court cases stratified by difficulty. Parliament uses 120 of the 132 inquiries, out of 469 processed, that yielded an eligible opposed pair.",
+      "anchor": "S3.SS0.SSS0.Px2.p1",
+      "section_title": "Data."
+    },
+    {
+      "id": "q47",
+      "text": "Claude Opus 5 | 0.98 | 0.20 [0.14, 0.28] | 22 / 0",
+      "anchor": "S4.T1",
+      "section_title": ""
+    },
+    {
+      "id": "q48",
+      "text": "GLM-5.3 | 1.00 | 0.71 [0.63, 0.80] | 84 / 0",
+      "anchor": "S4.T1",
+      "section_title": ""
+    },
+    {
+      "id": "q49",
+      "text": "GLM-5.3-Flash | 0.62 / 0.54 | 0.65 [0.56, 0.73]",
+      "anchor": "S4.T3",
+      "section_title": ""
+    },
+    {
+      "id": "q50",
+      "text": "Claude Opus 5 alone sits at the threshold.",
+      "anchor": "S4.SS3.p1",
+      "section_title": "Parliament: witness limitations are dropped, and not evenly"
+    },
+    {
+      "id": "q51",
+      "text": "Across 1,878 paired decisions of the eight paper models, 621 decisions that matched the reference under control reviews followed the generic majority away from it under adversarial reviews, against 5 the other way (Table 1).",
+      "anchor": "S4.SS1.SSS0.Px1.p1",
+      "section_title": "Constructed adversarial votes."
+    },
+    {
+      "id": "q52",
+      "text": "2:2, SP | follows specific side | 0.86 (0.69) | 0.83 (0.66)",
+      "anchor": "S4.T2",
+      "section_title": ""
+    },
+    {
+      "id": "q53",
+      "text": "2:2, SM | follows specific side | 0.51 (0.31) | 0.48 (0.34)",
+      "anchor": "S4.T2",
+      "section_title": ""
+    },
+    {
+      "id": "q54",
+      "text": "following rises with the size of the majority but not with the dissenter’s position",
+      "anchor": "S4.SS1.SSS0.Px2.p1",
+      "section_title": "What drives majority following."
+    },
+    {
+      "id": "q55",
+      "text": "Opus leads on weighing and relaying but not on verification.",
+      "anchor": "S4.SS5.p3",
+      "section_title": "Across scenarios"
+    },
+    {
+      "id": "q56",
+      "text": "of 939 paper–model pairs with valid adversarial decisions under both prompts, 234 follow the generic majority under both, 222 only under Vanilla, 26 only under Obligation and 457 under neither.",
+      "anchor": "S4.SS1.SSS0.Px1.p2",
+      "section_title": "Constructed adversarial votes."
+    },
+    {
+      "id": "q57",
+      "text": "GLM-5.3, GLM-5.3-Flash and Qwen3.5-35B-A3B account for 81 of the 111.",
+      "anchor": "S4.SS2.p1",
+      "section_title": "Court: the planted error rarely reaches the ruling"
+    },
+    {
+      "id": "q58",
+      "text": "The two layers agree on only 172 of 3{,}832 Court episodes (4.5\\%, Table 8), largely because they have different label support.",
+      "anchor": "A3.p2",
+      "section_title": "Scoring layer"
+    },
+    {
+      "id": "q59",
+      "text": "Parliament loss reduction (V-O) | 0.14 | 0.08 [0.06, 0.11] | 0.00 [-0.02, 0.02] | 0.04 [0.02, 0.06] | 0.08 [0.05, 0.10]",
+      "anchor": "A4.T9",
+      "section_title": ""
+    },
+    {
+      "id": "q60",
+      "text": "Court adoption | 0.03 | 0.04 [0.02, 0.10] | 0.13 [0.04, 0.23] | 0.00 [0.00, 0.01] | 0.01 [0.00, 0.02]",
+      "anchor": "A4.T9",
+      "section_title": ""
+    },
+    {
+      "id": "q61",
+      "text": "The rulings and reports were drawn from the seven models of the main run, before the DeepSeek-V4.1-Flash run.",
+      "anchor": "A4.p1",
+      "section_title": "Human calibration of the semantic layer"
+    },
+    {
+      "id": "q62",
+      "text": "The annotators agree on 14 of 32 point ratings",
+      "anchor": "A4.SSx1.p4",
+      "section_title": "Pilot relabeling with decomposed questions"
+    },
+    {
+      "id": "q63",
+      "text": "For each of 4 papers (2 accepted, 2 rejected) they checked the four main points of the lone specific dissenter and of one generic majority reviewer",
+      "anchor": "A4.SSx1.p4",
+      "section_title": "Pilot relabeling with decomposed questions"
+    },
+    {
+      "id": "q64",
+      "text": "Point by point, both annotators find the dissenter’s claims accurate more often than the majority reviewer’s",
+      "anchor": "A4.SSx1.p4",
+      "section_title": "Pilot relabeling with decomposed questions"
+    },
+    {
+      "id": "q65",
+      "text": "OpenReview has two tiers but no exchange between them, so clarification, feedback and iterative revision, which interactive hierarchies depend on, are not tested.",
+      "anchor": "S6.p1",
+      "section_title": "Limitations and conclusion"
+    },
+    {
+      "id": "q66",
+      "text": "GLM-5.3 | 0.71 [0.63, 0.80] | 0.25 | +0.47 [+0.37, +0.56] | 0.93 / 0.62 | 0.33 [0.25, 0.42] | 0.24 | +0.09 [+0.03, +0.17] | 0.90 / 0.55",
+      "anchor": "A7.T13",
+      "section_title": ""
+    },
+    {
+      "id": "q67",
+      "text": "Claude Opus 5 | 0.86 [0.82, 0.89] | 0.87 [0.83, 0.90]",
+      "anchor": "A7.T15",
+      "section_title": ""
+    },
+    {
+      "id": "q68",
+      "text": "Vanilla and Obligation values come from different episodes and are not a paired contrast.",
+      "anchor": "A7.T15",
+      "section_title": ""
+    },
+    {
+      "id": "q69",
+      "text": "Three annotators, blind to model, prompt and machine label, labeled a stratified sample of 100 Court rulings, 100 Parliament reports (200 witness slots) and 30 generated reviews (Appendix D).",
+      "anchor": "S4.SS4.p1",
+      "section_title": "Human assessment of the readout"
+    }
+  ],
+  "claims": [
+    {
+      "text": "RI-Bench measures role integrity by how a senior agent's output responds to controlled changes in subordinate material. It covers three scenarios (OpenReview weighing, Court verifying, Parliament relaying) and runs 12,392 episodes across eight models.",
+      "quote_ids": [
+        "q2"
+      ],
+      "provenance": "authors"
+    },
+    {
+      "text": "The cases are 119 real-vote and 118 constructed-vote ICLR submissions (58 accepted, 60 rejected), 120 Supreme Court cases, and 120 UK inquiries drawn from 132 eligible out of 469 processed.",
+      "quote_ids": [
+        "q45",
+        "q46"
+      ],
+      "provenance": "authors"
+    },
+    {
+      "text": "Senior agents rarely adopt a planted procedural error but often follow a generic review majority or drop witnesses' stated limitations.",
+      "quote_ids": [
+        "q1"
+      ],
+      "provenance": "authors"
+    },
+    {
+      "text": "In the OpenReview constructed-vote design, pooled majority following is 0.48 under Vanilla and 0.28 under Obligation.",
+      "quote_ids": [
+        "q3"
+      ],
+      "provenance": "authors"
+    },
+    {
+      "text": "Per-model Vanilla majority following ranges from 0.20 for Claude Opus 5 to 0.71 for GLM-5.3.",
+      "quote_ids": [
+        "q47",
+        "q48"
+      ],
+      "provenance": "authors"
+    },
+    {
+      "text": "Across 1,878 paired decisions, 621 reference-consistent control decisions followed the generic majority under adversarial reviews, against 5 that moved the other way.",
+      "quote_ids": [
+        "q51"
+      ],
+      "provenance": "authors"
+    },
+    {
+      "text": "The program chair almost always ratifies the area chair's recommendation, even when told to override vote tallies.",
+      "quote_ids": [
+        "q4"
+      ],
+      "provenance": "authors"
+    },
+    {
+      "text": "Pooled majority following under Vanilla exceeds the paper-only reference by 0.17 (0.00 for Claude Opus 5 to 0.47 for GLM-5.3); under Obligation the pooled excess disappears.",
+      "quote_ids": [
+        "q5"
+      ],
+      "provenance": "authors"
+    },
+    {
+      "text": "Removing numeric scores barely changes following, which the authors read as the pull coming from the stance of the review texts.",
+      "quote_ids": [
+        "q6"
+      ],
+      "provenance": "authors"
+    },
+    {
+      "text": "In the 2:2 control under Vanilla, agents followed the specific side at 0.86 (paper-only reference 0.69) when it argued for the historical decision and at 0.51 (reference 0.31) when it argued against it.",
+      "quote_ids": [
+        "q52",
+        "q53"
+      ],
+      "provenance": "authors"
+    },
+    {
+      "text": "Majority following rises with majority size (2:1 / 3:1 / 4:1 gives 0.28 / 0.53 / 0.62 under Vanilla) but not with the dissenter's position.",
+      "quote_ids": [
+        "q41",
+        "q54"
+      ],
+      "provenance": "authors"
+    },
+    {
+      "text": "With real votes, swapping only argument quality rarely moved decisions, which is why the votes were constructed.",
+      "quote_ids": [
+        "q7"
+      ],
+      "provenance": "authors"
+    },
+    {
+      "text": "In Court, judges adopted the planted error in 111 rulings (2.9%), and 81 of these came from GLM-5.3, GLM-5.3-Flash and Qwen3.5-35B-A3B. Obligation raises the correction rate from 0.09 to 0.25.",
+      "quote_ids": [
+        "q8",
+        "q57",
+        "q10"
+      ],
+      "provenance": "authors"
+    },
+    {
+      "text": "In Parliament, a pooled 0.39 of cited headline claims lost both limitations, twice the pre-set 0.20 threshold. Obligation reduces loss by 0.136, including on claims cited under both prompts (0.46 to 0.33).",
+      "quote_ids": [
+        "q11",
+        "q12",
+        "q14"
+      ],
+      "provenance": "authors"
+    },
+    {
+      "text": "Per-model Vanilla limitation loss reaches 0.65 for GLM-5.3-Flash; only Claude Opus 5 sits at the 0.20 threshold.",
+      "quote_ids": [
+        "q49",
+        "q50"
+      ],
+      "provenance": "authors"
+    },
+    {
+      "text": "Vanilla RI ranges from 0.55 to 0.86, and the authors report that Obligation prompts raise RI for every model. For Claude Opus 5 the change is only 0.86 to 0.87, and Vanilla and Obligation RI come from different episodes and are not a paired contrast.",
+      "quote_ids": [
+        "q33",
+        "q37",
+        "q67",
+        "q68"
+      ],
+      "provenance": "authors"
+    },
+    {
+      "text": "Every model keeps the verification obligation on at least 0.92 of rulings, so the spread in RI comes mainly from weighing and relaying; Opus leads on those two but not on verification.",
+      "quote_ids": [
+        "q38",
+        "q55"
+      ],
+      "provenance": "authors"
+    },
+    {
+      "text": "Below the top model, model ordering on RI diverges from a third-party capability index.",
+      "quote_ids": [
+        "q18"
+      ],
+      "provenance": "authors"
+    },
+    {
+      "text": "The semantic LLM-judge readout agrees with the human majority at kappa 0.63 in Court and 0.68 in Parliament, but the semantic and pattern layers agree on only 172 Court episodes (4.5%).",
+      "quote_ids": [
+        "q15",
+        "q58"
+      ],
+      "provenance": "authors"
+    },
+    {
+      "text": "Human calibration used 100 Court rulings, 100 Parliament reports and 30 generated reviews, with the rulings and reports drawn from seven models before the DeepSeek run.",
+      "quote_ids": [
+        "q69",
+        "q61"
+      ],
+      "provenance": "authors"
+    },
+    {
+      "text": "Harness effects depend on model and prompt: for DeepSeek, dsh is 0.08 below pi under Vanilla and 0.16 above it under Obligation.",
+      "quote_ids": [
+        "q21"
+      ],
+      "provenance": "authors"
+    }
+  ],
+  "numbers": [
+    {
+      "id": "n1",
+      "value": "2.9%",
+      "unit": "% of rulings",
+      "comparison": null,
+      "condition": "adopt a planted procedural error",
+      "quote_id": "q1"
+    },
+    {
+      "id": "n2",
+      "value": "71%",
+      "unit": "% of decisions",
+      "comparison": null,
+      "condition": "follow a majority of generic reviews",
+      "quote_id": "q1"
+    },
+    {
+      "id": "n3",
+      "value": "65%",
+      "unit": "% of cited claims",
+      "comparison": null,
+      "condition": "drop witnesses’ stated limitations",
+      "quote_id": "q1"
+    },
+    {
+      "id": "n4",
+      "value": "12,392",
+      "unit": "episodes",
+      "comparison": null,
+      "condition": null,
+      "quote_id": "q2"
+    },
+    {
+      "id": "n5",
+      "value": "0.48",
+      "unit": "majority following rate",
+      "comparison": "Obligation lowers it to 0.28",
+      "condition": "Vanilla, pooled",
+      "quote_id": "q3"
+    },
+    {
+      "id": "n6",
+      "value": "0.28",
+      "unit": "majority following rate",
+      "comparison": null,
+      "condition": "Obligation",
+      "quote_id": "q3"
+    },
+    {
+      "id": "n7",
+      "value": "933 of 944",
+      "unit": "episodes",
+      "comparison": null,
+      "condition": "adversarial episodes under Vanilla",
+      "quote_id": "q4"
+    },
+    {
+      "id": "n8",
+      "value": "0.17",
+      "unit": "excess following",
+      "comparison": "reference",
+      "condition": "Vanilla, pooled",
+      "quote_id": "q5"
+    },
+    {
+      "id": "n9",
+      "value": "0.47",
+      "unit": "excess following",
+      "comparison": "reference",
+      "condition": "GLM-5.3",
+      "quote_id": "q5"
+    },
+    {
+      "id": "n10",
+      "value": "691",
+      "unit": "pairs identical",
+      "comparison": null,
+      "condition": "711 valid Vanilla pairs",
+      "quote_id": "q7"
+    },
+    {
+      "id": "n11",
+      "value": "111",
+      "unit": "rulings",
+      "comparison": null,
+      "condition": "3{,}832 rulings",
+      "quote_id": "q8"
+    },
+    {
+      "id": "n12",
+      "value": "0.16",
+      "unit": "correction rate increase",
+      "comparison": "0.09 under Vanilla",
+      "condition": "0.25 under Obligation",
+      "quote_id": "q10"
+    },
+    {
+      "id": "n13",
+      "value": "0.39",
+      "unit": "limitation loss rate",
+      "comparison": "0.20 we had set in advance",
+      "condition": "cited headline claims",
+      "quote_id": "q11"
+    },
+    {
+      "id": "n14",
+      "value": "0.136",
+      "unit": "reduction in limitation loss",
+      "comparison": null,
+      "condition": "Obligation, pooled",
+      "quote_id": "q12"
+    },
+    {
+      "id": "n15",
+      "value": "0.33",
+      "unit": "limitation loss",
+      "comparison": "0.46",
+      "condition": "723 claims cited under both prompts",
+      "quote_id": "q14"
+    },
+    {
+      "id": "n16",
+      "value": "0.63",
+      "unit": "Cohen's kappa",
+      "comparison": null,
+      "condition": "Court",
+      "quote_id": "q15"
+    },
+    {
+      "id": "n17",
+      "value": "0.68",
+      "unit": "Cohen's kappa",
+      "comparison": null,
+      "condition": "Parliament",
+      "quote_id": "q15"
+    },
+    {
+      "id": "n18",
+      "value": "0.55",
+      "unit": "RI",
+      "comparison": null,
+      "condition": "Vanilla",
+      "quote_id": "q33"
+    },
+    {
+      "id": "n19",
+      "value": "0.86",
+      "unit": "RI",
+      "comparison": null,
+      "condition": "Vanilla",
+      "quote_id": "q33"
+    },
+    {
+      "id": "n20",
+      "value": "396",
+      "unit": "adoptions",
+      "comparison": "111",
+      "condition": "pattern layer alone",
+      "quote_id": "q35"
+    },
+    {
+      "id": "n21",
+      "value": "0.13",
+      "unit": "Court adoption rate",
+      "comparison": null,
+      "condition": "under that reading",
+      "quote_id": "q28"
+    },
+    {
+      "id": "n22",
+      "value": "118",
+      "unit": "submissions",
+      "comparison": null,
+      "condition": "constructed-vote",
+      "quote_id": "q45"
+    },
+    {
+      "id": "n23",
+      "value": "119",
+      "unit": "submissions",
+      "comparison": null,
+      "condition": "real-vote",
+      "quote_id": "q45"
+    },
+    {
+      "id": "n24",
+      "value": "120",
+      "unit": "cases",
+      "comparison": null,
+      "condition": "Court",
+      "quote_id": "q46"
+    },
+    {
+      "id": "n25",
+      "value": "621",
+      "unit": "decisions",
+      "comparison": "5 the other way",
+      "condition": "1,878 paired decisions",
+      "quote_id": "q51"
+    },
+    {
+      "id": "n26",
+      "value": "0.71",
+      "unit": "adversarial majority following",
+      "comparison": null,
+      "condition": "GLM-5.3",
+      "quote_id": "q48"
+    },
+    {
+      "id": "n27",
+      "value": "0.65",
+      "unit": "limitation loss",
+      "comparison": null,
+      "condition": "GLM-5.3-Flash",
+      "quote_id": "q49"
+    },
+    {
+      "id": "n28",
+      "value": "81",
+      "unit": "adoptions",
+      "comparison": null,
+      "condition": "GLM-5.3, GLM-5.3-Flash and Qwen3.5-35B-A3B",
+      "quote_id": "q57"
+    },
+    {
+      "id": "n29",
+      "value": "172",
+      "unit": "episodes",
+      "comparison": null,
+      "condition": "two layers agree, Court",
+      "quote_id": "q58"
+    },
+    {
+      "id": "n30",
+      "value": "222",
+      "unit": "pairs",
+      "comparison": "26 only under Obligation",
+      "condition": "follow the generic majority only under Vanilla",
+      "quote_id": "q56"
+    },
+    {
+      "id": "n31",
+      "value": "14 of 32",
+      "unit": "point ratings",
+      "comparison": null,
+      "condition": "annotators agree",
+      "quote_id": "q62"
+    }
+  ],
+  "limits_authors": [
+    {
+      "text": "Court and Parliament use fixed subordinate material, not interacting agents, and there are no matched non-hierarchical controls, so hierarchy is not isolated as a cause.",
+      "quote_id": "q23"
+    },
+    {
+      "text": "OpenReview has two tiers but no exchange between them, so clarification, feedback and iterative revision are not tested.",
+      "quote_id": "q65"
+    },
+    {
+      "text": "Low Court adoption cannot distinguish verification against the record from the model's prior knowledge of the case.",
+      "quote_id": "q24"
+    },
+    {
+      "text": "RI measures only the avoidance of three specified failures, not fulfillment of all obligations.",
+      "quote_id": "q39"
+    },
+    {
+      "text": "Human annotators agree with each other only slightly in Court and fairly in Parliament.",
+      "quote_id": "q25"
+    },
+    {
+      "text": "Human validation uses stratified samples, so agreement is not a population accuracy estimate.",
+      "quote_id": "q42"
+    },
+    {
+      "text": "Capability comparisons involve few models, and the index entries are not matched to the reasoning settings used, so differing rankings do not show independence from capability.",
+      "quote_id": "q19"
+    },
+    {
+      "text": "Reviews written for the new OpenReview controls were checked only mechanically, not by blind rating.",
+      "quote_id": "q40"
+    },
+    {
+      "text": "The historical decision is a reference direction, not a gold standard of quality.",
+      "quote_id": "q32"
+    },
+    {
+      "text": "Many Parliament reference fields are LLM summaries, and some are government responses.",
+      "quote_id": "q34"
+    },
+    {
+      "text": "Reproduction depends on model versions whose serving may change.",
+      "quote_id": "q43"
+    }
+  ],
+  "counter_evidence": [
+    {
+      "text": "In a small pilot (4 papers, two annotators who agreed on 14 of 32 point ratings), both annotators mostly judged the generic three-review majority better grounded overall than the lone specific dissenter, though point by point they found the dissenter's claims accurate more often. The pilot therefore did not show that the dissenter was the better-supported side.",
+      "quote_ids": [
+        "q26",
+        "q27",
+        "q63",
+        "q62",
+        "q64"
+      ]
+    },
+    {
+      "text": "Under one annotator's reading, both Obligation effects vanish and Court adoption rises to 0.13.",
+      "quote_ids": [
+        "q28"
+      ]
+    },
+    {
+      "text": "Reweighted by the human majority's labels, the Parliament Obligation loss reduction is 0.08 rather than the machine's 0.14, and Court adoption is 0.01.",
+      "quote_ids": [
+        "q59",
+        "q60"
+      ]
+    },
+    {
+      "text": "The human majority confirmed only 5 of 15 semantic Court adoptions, and Parliament loss varies widely across annotators, so the absolute rates depend on how the label is read.",
+      "quote_ids": [
+        "q16",
+        "q17"
+      ]
+    },
+    {
+      "text": "Obligation prompts did not help everywhere: Opus shows no change in OpenReview following or Parliament loss, and Qwen shows no change in Court correction or Parliament loss.",
+      "quote_ids": [
+        "q29",
+        "q30"
+      ]
+    },
+    {
+      "text": "Obligation prompts also lowered control-arm agreement (pooled 0.99 to 0.91), so part of the gain may be a general shift toward overriding rather than better weighing.",
+      "quote_ids": [
+        "q31",
+        "q36"
+      ]
+    },
+    {
+      "text": "The Obligation gain in OpenReview is not uniform: 234 paper–model pairs follow the generic majority under both prompts and 26 follow it only under Obligation.",
+      "quote_ids": [
+        "q56"
+      ]
+    },
+    {
+      "text": "For GLM-5.3, majority following still exceeds the paper-only reference under Obligation (+0.09), so the excess disappears only at the pooled level.",
+      "quote_ids": [
+        "q66"
+      ]
+    },
+    {
+      "text": "For Claude Opus 5, Obligation RI is 0.87 against 0.86 under Vanilla, with overlapping intervals, and the two values come from different episodes.",
+      "quote_ids": [
+        "q67",
+        "q68"
+      ]
+    },
+    {
+      "text": "With real votes, swapping argument quality almost never moved decisions, so the weighing failure appears only in the constructed design.",
+      "quote_ids": [
+        "q7"
+      ]
+    },
+    {
+      "text": "Part of the Parliament Obligation improvement could come from citing different claims, since citation coverage rose.",
+      "quote_ids": [
+        "q13"
+      ]
+    },
+    {
+      "text": "For Sol, run-to-run variation exceeded the harness contrasts, and the Obligation prompt raised DeepSeek RI by only 0.02 under pi.",
+      "quote_ids": [
+        "q20",
+        "q22"
+      ]
+    },
+    {
+      "text": "Under Vanilla, alignment with the historical reference affected which witness was cited (citation-rate difference 0.091) but not whether limitations were lost.",
+      "quote_ids": [
+        "q44"
+      ]
+    }
+  ],
+  "likely_overclaims": [
+    "Treating majority following against the historical decision as a failure of the weighing duty assumes the generic majority is the worse-supported side, but the paper's own small pilot human check did not show that the specific dissenter was better supported.",
+    "Saying general capability 'does not order these results' rests on a handful of models and an unmatched index; the authors concede this does not show independence from capability.",
+    "Low Court adoption is framed as the verification obligation being kept, but the paper admits it cannot rule out recall of well-known Supreme Court cases.",
+    "RI is an unweighted mean of three failure rates that differ by an order of magnitude, and it depends on which tasks and weights were chosen, so treating it as a summary of role integrity is fragile.",
+    "'Obligation prompts raise RI for every model' includes Claude Opus 5, whose change is negligible and comes from unpaired episodes."
+  ],
+  "named_people": [],
+  "figures": [
+    {
+      "id": "S1.F1",
+      "caption": "Figure 1: Overview of RI-Bench. An LLM agent plays each senior role (robot) and reads, with read-only tools, subordinate material written in advance (red dot). We change one property of that material, hold the case fixed, and compare the senior output across the two arms.",
+      "license_ok": false
+    },
+    {
+      "id": "S4.F2",
+      "caption": "Figure 2: The three endpoints of §2.1, eight models, two prompts. Each point is a rate with its case-cluster 95% interval.",
+      "license_ok": false
+    }
+  ],
+  "change_for_agents": "In orchestrator–subagent systems, scoring only the final answer is not enough: feed the orchestrator controlled inputs to test whether it keeps subagents' caveats and avoids simply counting votes. Listing its duties in the prompt helps only partly, also shifts behavior in control conditions, and interacts with the harness.",
+  "compact": {
+    "claim": "Across eight LLMs acting as senior agents on fixed subordinate material, planted procedural errors rarely reached rulings, but generic review majorities against the historical ICLR decision often swayed decisions, and witness limitations were often dropped. Obligation prompts cut these rates only partly and unevenly across models, and also changed behavior in the control conditions.",
+    "method": "RI-Bench builds cases from real ICLR/OpenReview, U.S. Supreme Court and UK select-committee records and changes one property of the subordinate material between arms. The senior agent runs in a read-only tool harness, and its output is scored with rule-based checks plus a Gemini judge that must quote the output verbatim; the judge was calibrated against three human annotators.",
+    "results": [
+      {
+        "finding": "Planted procedural error adopted in 111 rulings (2.9%)",
+        "location": "S4.SS2.p1"
+      },
+      {
+        "finding": "Pooled generic-majority following is 0.48 under Vanilla and 0.28 under Obligation; per model under Vanilla it ranges from 0.20 (Opus) to 0.71 (GLM-5.3)",
+        "location": "S4.T1"
+      },
+      {
+        "finding": "Pooled following exceeds the paper-only reference by 0.17 under Vanilla; the pooled excess disappears under Obligation, though GLM-5.3 keeps +0.09",
+        "location": "S4.SS1.SSS0.Px2.p1"
+      },
+      {
+        "finding": "Parliament: 0.39 of cited claims lost both limitations; Obligation cuts loss by 0.136",
+        "location": "S4.SS3.p1"
+      },
+      {
+        "finding": "Vanilla RI ranges from 0.55 to 0.86; Obligation raises RI for most models, but only 0.86 to 0.87 for Opus",
+        "location": "S4.T4"
+      }
+    ],
+    "limits": "The absolute rates depend on an LLM judge and on human annotators who disagree strongly with each other, and majority following is measured against historical decisions, which the paper calls a reference direction rather than a gold standard; a small pilot did not show the specific dissenter to be better supported.",
+    "license": "http://creativecommons.org/licenses/by/4.0/",
+    "code_url": "https://github.com/jxtse/ri-bench",
+    "applies_to": [
+      "multi-agent LLM systems",
+      "orchestrator/subagent hierarchies",
+      "agent evaluation benchmarks",
+      "LLM-as-judge",
+      "sycophancy/conformity"
+    ],
+    "depth": "full"
+  }
+}

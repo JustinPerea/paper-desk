@@ -8,7 +8,12 @@ export const PAPERS = ["2611.26897", "2611.27106", "2611.27139", "2611.33402"] a
 export type PaperKey = (typeof PAPERS)[number];
 
 /** Verified records the scriptwriter is graded on: the hand-written gold record and the first real night's. */
-export const RECORDS = { gold: "test/fixtures/gold/2611.27106.record.json", "night-2026-11-26": "nights/2026-11-26/record.json" } as const;
+export const RECORDS = {
+  gold: "test/fixtures/gold/2611.27106.record.json",
+  "night-2026-11-26": "nights/2026-11-26/record.json",
+  // The reader's own output with the critic pass (2026-11-28 run), unedited: about twice the old records' size, with counter_evidence.
+  "critic-2611.27139": "test/fixtures/records/2611.27139.record.json",
+} as const;
 
 /**
  * The old reader's finalized records, graded by coverage/saved: the three baseline records (saved before this change)
