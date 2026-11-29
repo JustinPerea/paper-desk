@@ -28,7 +28,9 @@ export const ReaderOutput = z.object({
         provenance: z.enum(["authors", "inference"]).describe('"authors" when the paper states the claim; "inference" when you derived it. An "authors" claim needs a supporting quote.'),
       }),
     )
-    .describe("What the paper claims, one finding per entry."),
+    .describe(
+      "What the paper claims and finds, one finding per entry: the central claim, the headline results, how they compare with the closest baselines, how the reported setting was chosen when several were tried, and how many samples and runs the headline numbers rest on.",
+    ),
   numbers: z
     .array(
       z.object({
@@ -40,10 +42,25 @@ export const ReaderOutput = z.object({
         quote_id: id.describe("The quote that contains the value."),
       }),
     )
-    .describe("Headline numbers. Do not state any numeral in other fields that is not in a number or a quote."),
+    .describe(
+      "Headline numbers, the numbers of the closest baselines they are compared with, and the sample sizes and run counts behind them. Do not state any numeral in other fields that is not in a number or a quote.",
+    ),
   limits_authors: z
     .array(z.object({ text: z.string().min(1), quote_id: id.describe("The quote where the authors state this limit.") }))
-    .describe("Limits the authors themselves state."),
+    .describe("Limits the authors themselves state, those that bear on the main claim first."),
+  counter_evidence: z
+    .array(
+      z.object({
+        text: z
+          .string()
+          .min(1)
+          .describe("One plain sentence on something in the paper that qualifies or cuts against its main claim. Any numeral in it must appear in one of its quotes."),
+        quote_ids: z.array(id).describe("Ids of the quotes that show it. At least one must verify, or the entry is dropped."),
+      }),
+    )
+    .describe(
+      "The strongest evidence in the paper itself against or narrowing its main claim: a baseline that comes close to or beats the method, a result that goes the other way, a setting where the gain disappears, a headline setting picked from several tried. Empty only when the paper has none.",
+    ),
   likely_overclaims: z.array(z.string()).describe("Places where the paper's claim may exceed its evidence. Your judgment; contain no numerals that are not in a quote."),
   named_people: z.array(z.string()).describe("People named in the paper's text who are not authors, spelled exactly as printed there. Each name must appear word for word in the abstract, a paragraph, a table or a caption, or it is dropped. Empty when none."),
   figures: z
@@ -57,12 +74,14 @@ export const ReaderOutput = z.object({
     .describe("Figures worth showing."),
   change_for_agents: z.string().nullable().describe("What someone building agents should do differently because of this paper, or null when nothing."),
   compact: z.object({
-    claim: z.string().describe("One sentence: the paper's main claim."),
+    claim: z
+      .string()
+      .describe("One sentence: the main claim as far as the evidence supports it, no broader. When the results hold only in some of the settings tested, say which."),
     method: z.string().describe("One or two sentences on how they did it."),
     results: z
       .array(z.object({ finding: z.string(), location: z.string().nullable().describe("Table or figure id the finding comes from, or null.") }))
       .describe("Key results. Numerals here must come from a number or a quote."),
-    limits: z.string().nullable().describe("The main limit in one sentence, or null."),
+    limits: z.string().min(1).describe("The main caveat a reader should weigh against the claim, in one sentence."),
     code_url: z.string().url().nullable().describe("Link to the code if the paper gives one, else null."),
     applies_to: z.array(z.string()).describe("Short tags for the kinds of systems this applies to."),
   }),

@@ -38,6 +38,7 @@
     { "text": "The human audit packet has not been reviewed.", "quote_id": "q6" },
     { "text": "The benchmark is not a security or deployment certification.", "quote_id": "q8" }
   ],
+  "counter_evidence": [],
   "likely_overclaims": ["That PydanticAI, LangGraph or DSPy cause higher quality; the authors say the contrasts are not causal attributions to library features."],
   "named_people": [],
   "figures": [],

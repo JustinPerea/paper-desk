@@ -51,6 +51,7 @@ export function assembleRecord(out: ReaderOutput, paper: ParsedPaper, meta: { ur
       condition: n.condition == null ? null : cleanText(n.condition, LIMITS.short),
     })),
     limits_authors: out.limits_authors.map((l) => ({ ...l, text: prose(l.text) })).filter((l) => l.text),
+    counter_evidence: out.counter_evidence.map((c) => ({ ...c, text: prose(c.text) })).filter((c) => c.text),
     likely_overclaims: proseList(out.likely_overclaims),
     named_people: proseList(out.named_people),
     // The program decides figure licensing, not the model.
@@ -126,6 +127,11 @@ export function repairMessage(result: VerifyResult, record: FullRecord): string 
   if (l.length) {
     lines.push("Author limits that failed:");
     for (const x of l) lines.push(`- limits_authors[${x.index}]: ${x.status}`);
+  }
+  const ce = result.counter_evidence.filter((x) => x.status !== "ok");
+  if (ce.length) {
+    lines.push("counter_evidence entries that failed (each needs a verified quote, and every numeral in its text must be in one of its own quotes):");
+    for (const x of ce) lines.push(`- counter_evidence[${x.index}]: ${x.status}`);
   }
   if (result.numeral_issues.length) {
     lines.push("Numerals that appear in a field but in no verified number or quote:");
