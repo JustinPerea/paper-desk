@@ -4,10 +4,12 @@ import { PAPERS } from "../../agent/lib/cases";
 import { isGrade, type ReadOut, runTool, saveRecord } from "../shared";
 
 /**
- * Must-item coverage the chosen record has to reach. Set from the first measured run, with room for the judge's
- * run-to-run variance; implementation-notes.md ("Reader coverage") records how.
+ * Must-item coverage the chosen record has to reach. The first measured run (2026-11-28) scored 0.68 to 0.88 on the
+ * four papers, and the judge scored the same saved record up to 0.18 apart between two runs, so the mark is the lowest
+ * measured score less that spread: 0.5. It catches a reader or critic that loses most of a paper's central points,
+ * not a small drop; the old reader's records scored 0.54 to 0.85 and would mostly pass it too.
  */
-export const MUST_COVERAGE_PASS = 0.6;
+export const MUST_COVERAGE_PASS = 0.5;
 
 /**
  * The full reading path on each saved paper (reader, repair, critic, revise, repair, choose), then the coverage judge

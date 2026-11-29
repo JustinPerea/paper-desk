@@ -14,7 +14,8 @@ export default defineEval({
           head_sha: HEAD_SHA,
           verified: true,
           ready_to_publish: true,
-          summary: "Verified 12 of 12 quotes and 4 of 4 numbers. The script passed its check.",
+          summary:
+            "2611.27106v1: 12 quotes, 6 claims, 4 numbers, 3 limits and 2 counter-evidence entries verified; 0 items dropped. The critic listed 7 points and the revised record was used. The script passed its check.",
         }),
         mergedStub,
       ],
