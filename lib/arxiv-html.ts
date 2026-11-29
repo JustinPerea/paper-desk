@@ -351,6 +351,9 @@ function namesFromPage($: cheerio.CheerioAPI): string[] {
  * are one institution. A page whose affiliation elements hold an email, a URL or a note (equal contribution, a marker
  * symbol), or something with no word in it, is not clean enough to tell the affiliation from them, so none are returned.
  */
+/** Zero-width joiners, direction marks and the byte-order mark: invisible, and part of ordinary text in several scripts. */
+const INVISIBLE = /[\u200B-\u200F\u202A-\u202E\u2060-\u2064\uFEFF]/g;
+
 function affiliationsFromPage($: cheerio.CheerioAPI): string[] {
   const out: string[] = [];
   let clean = true;
@@ -364,10 +367,13 @@ function affiliationsFromPage($: cheerio.CheerioAPI): string[] {
       clean = false;
       return;
     }
+    // cleanText drops markup and invisible format characters. Joiners and direction marks are ordinary in Persian,
+    // Arabic, Hebrew and Indic text, so they are set aside before the comparison: only markup makes the list untrusted.
+    // The stored value is the cleaned one.
     const plain = cleanText(text, LIMITS.title) ?? "";
-    if (plain !== text || EMAIL.test(text) || URL_LIKE.test(text) || NOTE_LIKE.test(text) || instructionFlags(text).length || !/\p{L}{2}/u.test(text))
+    if (plain !== collapse(text.replace(INVISIBLE, "")) || EMAIL.test(text) || URL_LIKE.test(text) || NOTE_LIKE.test(text) || instructionFlags(text).length || !/\p{L}{2}/u.test(text))
       clean = false;
-    if (clean && !out.includes(text)) out.push(text);
+    if (clean && !out.includes(plain)) out.push(plain);
   });
   return clean ? out : [];
 }

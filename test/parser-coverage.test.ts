@@ -270,6 +270,11 @@ test("C: clean affiliation elements are returned as printed, one entry per eleme
   assert.deepEqual(parse(para("S1.p1", "x"), { head }).affiliations, ["Invented University", "Example Labs, Nowhere"]);
 });
 
+test("C: an affiliation with a zero-width joiner or a direction mark is kept, without the invisible character", () => {
+  const head = `<div class="ltx_authors">${AFFIL("Invented\u200CUniversity, Nowhere\u200F")}${AFFIL("Example Labs")}</div>`;
+  assert.deepEqual(parse(para("S1.p1", "x"), { head }).affiliations, ["InventedUniversity, Nowhere", "Example Labs"]);
+});
+
 test("C: affiliation elements with an email, URL or note leave the list empty", () => {
   for (const bad of [`Invented University ada${AT}example.org`, "Invented University https://example.org", "Invented University*Equal contribution.", `{ada}${AT}example.org`]) {
     const head = `<div class="ltx_authors">${AFFIL("Fine University")}${AFFIL(bad)}</div>`;
