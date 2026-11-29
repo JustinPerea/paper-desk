@@ -231,7 +231,7 @@ const fin = (o: Partial<Record<string, number>> = {}): Finalized => {
     verified_items: c.quotes + c.claims + c.numbers + c.limits + c.counter_evidence,
   };
 };
-const run: CriticRun = { status: "completed", missing_listed: 4, overstated_listed: 1, missing_sent: 4, overstated_sent: 1, revise_status: "completed", revise_repair_sent: false };
+const run: CriticRun = { status: "completed", missing_listed: 4, overstated_listed: 1, missing_sent: 4, overstated_sent: 1, revise_status: "completed", revise_repair_sent: false, error: null };
 
 test("the floor is at least 3 verified quotes and one verified authors claim", () => {
   assert.equal(MIN_VERIFIED_QUOTES, 3);
@@ -271,6 +271,7 @@ test("chooseWithCritic writes counts only into verification.json and stops under
   const v = JSON.parse(out.final.verificationJson);
   assert.deepEqual(v.critic, out.critic);
   for (const [k, x] of Object.entries(out.critic)) assert.ok(["number", "boolean", "string"].includes(typeof x) || x === null, k);
+  assert.equal(out.critic.error, null);
   assert.ok(["completed", "failed", "cancelled", "no_data", "not_run"].includes(out.critic.status));
 
   const stopped = chooseWithCritic("2611.27106", fin({ author_claims: 0 }), null, run);
@@ -359,4 +360,49 @@ test("readPaper stops under the floor with a counts-only message", async () => {
   const out = await readPaper(ctx, pt, steps([fin({ quotes: 2 })]));
   assert.equal(out.ok, false);
   assert.match(out.ok ? "" : out.summary, /^The record for 2611\.27106 verified 2 quotes and 4 author claims; a night needs at least 3 and 1\.$/);
+});
+
+test("readPaper keeps the record from before when a step or a send throws in the critic pass", async () => {
+  // the notes step rejects (for example, the page can't be re-fetched)
+  const a = fakeCtx({ reader: [{ status: "completed", data: {} }], critic: [critique] });
+  const sa = steps([fin()]);
+  sa.notes = async () => {
+    throw new Error("arXiv HTML -> 503");
+  };
+  const outA = await readPaper(a.ctx, pt, sa);
+  assert.ok(outA.ok);
+  assert.equal(outA.critic?.error, "notes");
+  assert.equal(outA.critic?.revised_used, false);
+  assert.ok(outA.ok && outA.final.recordJson === outA.before.recordJson && outA.final.counts === outA.before.counts);
+
+  // the revise send rejects
+  const b = fakeCtx({ reader: [{ status: "completed", data: {} }], critic: [critique] });
+  const ctxB = b.ctx as unknown as { agent: (n: string) => { send: (m: unknown) => Promise<unknown> } };
+  const agentB = ctxB.agent;
+  let readerSends = 0;
+  ctxB.agent = (n: string) => {
+    const s = agentB(n);
+    if (n !== "reader") return s;
+    return {
+      send: async (m: unknown) => {
+        if (++readerSends === 2) throw new Error("send rejected");
+        return s.send(m);
+      },
+    };
+  };
+  const outB = await readPaper(b.ctx, pt, steps([fin()]));
+  assert.ok(outB.ok);
+  assert.equal(outB.critic?.error, "revise");
+  assert.equal(outB.critic?.revised_used, false);
+
+  // a cancelled run still throws
+  const c = fakeCtx({ reader: [{ status: "completed", data: {} }], critic: [critique] });
+  const ac = new AbortController();
+  (c.ctx as unknown as { abortSignal: AbortSignal }).abortSignal = ac.signal;
+  const sc = steps([fin()]);
+  sc.notes = async () => {
+    ac.abort();
+    throw new Error("cancelled");
+  };
+  await assert.rejects(readPaper(c.ctx, pt, sc), /cancelled/);
 });

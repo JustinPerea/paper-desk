@@ -74,34 +74,46 @@ export async function readPaper<C extends { repair: string | null }, N extends C
     overstated_sent: 0,
     revise_status: "not_run",
     revise_repair_sent: false,
+    error: null,
   };
+  let stage: "critic" | "notes" | "revise" = "critic";
   let after: Finalized | null = null;
   let review: Omit<N, "message"> | null = null;
-  const critique = await (await ctx.agent("critic").send(criticPrompt(paper, before.recordJson), { outputSchema: CriticOutput, signal: ctx.abortSignal })).result();
-  run.status = turnStatus(critique);
-  if (critique.status === "completed" && critique.data) {
-    const { message, ...counts } = await reviewNotes(paper.ref, critique.data);
-    review = counts;
-    const notes = { message, ...counts };
-    run.missing_listed = notes.missing_listed;
-    run.overstated_listed = notes.overstated_listed;
-    run.missing_sent = notes.missing_sent;
-    run.overstated_sent = notes.overstated_sent;
-    // 3. The reader's revise turn, in its own session, then the same repair path as the draft.
-    if (notes.message) {
-      const revised = await turn(reader, notes.message);
-      run.revise_status = turnStatus(revised);
-      if (revised.status === "completed" && revised.data) {
-        let revisedOutput: unknown = revised.data;
-        const revisedCheck = await check(paper.ref, revisedOutput);
-        if (revisedCheck.repair) {
-          run.revise_repair_sent = true;
-          const fixed = await turn(reader, revisedCheck.repair);
-          if (fixed.status === "completed" && fixed.data) revisedOutput = fixed.data;
+  // Anything that throws from here to the second finalize (a step that can't re-fetch the page, a send that rejects)
+  // keeps the record from before: the critic pass may add to a night, never lose it. A cancelled run still stops.
+  try {
+    const critique = await (await ctx.agent("critic").send(criticPrompt(paper, before.recordJson), { outputSchema: CriticOutput, signal: ctx.abortSignal })).result();
+    run.status = turnStatus(critique);
+    if (critique.status === "completed" && critique.data) {
+      stage = "notes";
+      const { message, ...counts } = await reviewNotes(paper.ref, critique.data);
+      review = counts;
+      const notes = { message, ...counts };
+      run.missing_listed = notes.missing_listed;
+      run.overstated_listed = notes.overstated_listed;
+      run.missing_sent = notes.missing_sent;
+      run.overstated_sent = notes.overstated_sent;
+      // 3. The reader's revise turn, in its own session, then the same repair path as the draft.
+      if (notes.message) {
+        stage = "revise";
+        const revised = await turn(reader, notes.message);
+        run.revise_status = turnStatus(revised);
+        if (revised.status === "completed" && revised.data) {
+          let revisedOutput: unknown = revised.data;
+          const revisedCheck = await check(paper.ref, revisedOutput);
+          if (revisedCheck.repair) {
+            run.revise_repair_sent = true;
+            const fixed = await turn(reader, revisedCheck.repair);
+            if (fixed.status === "completed" && fixed.data) revisedOutput = fixed.data;
+          }
+          after = await finalize(paper.ref, revisedOutput);
         }
-        after = await finalize(paper.ref, revisedOutput);
       }
     }
+  } catch (e) {
+    if (ctx.abortSignal?.aborted) throw e;
+    after = null;
+    run.error = stage;
   }
 
   // 4. Choose, and stop under the floor.

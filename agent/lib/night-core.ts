@@ -232,6 +232,8 @@ export interface CriticCounts {
   /** eve's status of the reader's revise turn, or "not_run". */
   revise_status: string;
   revise_repair_sent: boolean;
+  /** Where the critic pass threw, if it did ("critic", "notes" or "revise"); the record from before is kept. */
+  error: "critic" | "notes" | "revise" | null;
   /** "ok", "failed", "under_floor" or "not_run". */
   revised_finalize: string;
   before_items: number | null;
