@@ -41,10 +41,10 @@ async function checkNightFiles(date: string, sha: string): Promise<string[]> {
   });
   if (res.status !== 200) return [`arXiv HTML for ${arxiv_id}${version} returned ${res.status}`];
   // The record's author names come from the abstract page, so the re-parse needs it too.
-  const absRes = await fetch(`https://arxiv.org/abs/${arxiv_id}`, {
+  const absRes = await fetch(`https://arxiv.org/abs/${arxiv_id}${version}`, {
     headers: { "user-agent": `paper-desk (https://github.com/${OWNER}/${REPO})` },
   });
-  if (absRes.status !== 200) return [`arXiv abs page for ${arxiv_id} returned ${absRes.status}`];
+  if (absRes.status !== 200) return [`arXiv abs page for ${arxiv_id}${version} returned ${absRes.status}`];
   const paper = parseArxivHtml(await res.text(), { arxivId: arxiv_id, version, absHtml: await absRes.text() });
   const v = verifyRecord(record, paper);
   const problems: string[] = [];

@@ -1,4 +1,5 @@
 import * as cheerio from "cheerio";
+import { cleanText, instructionFlags, LIMITS } from "./sanitize.ts";
 
 export interface Paragraph {
   id: string;
@@ -67,11 +68,27 @@ const collapse = (s: string) => s.replace(/\s+/g, " ").trim();
 export function parseAbsMeta(absHtml: string): { authors: string[]; abstract: string | null } {
   const $ = cheerio.load(absHtml);
   const authors = $('meta[name="citation_author"]')
-    .map((_, el) => flipName($(el).attr("content") ?? ""))
+    .map((_, el) => personName($(el).attr("content") ?? "", true))
     .get()
-    .filter((n) => n && !EMAIL.test(n));
+    .filter(Boolean);
   const abstract = $('meta[name="citation_abstract"]').first().attr("content")?.trim() || null;
   return { authors, abstract };
+}
+
+/** Longest author name kept. A longer string is not a name, and is dropped instead of cut. */
+const MAX_NAME = 200;
+
+/**
+ * One author name from untrusted text: markup and control characters removed, "Last, First" flipped when `flip` is
+ * set, and "" when the result is too long, holds an email, a link or text that reads as an instruction. The length is
+ * checked first so that no pattern runs on a long string.
+ */
+function personName(raw: string, flip: boolean): string {
+  if (raw.length > 4 * MAX_NAME) return "";
+  const cleaned = cleanText(raw, LIMITS.title) ?? "";
+  const name = flip ? flipName(cleaned) : collapse(cleaned);
+  if (name.length > MAX_NAME || EMAIL.test(name) || URL_LIKE.test(name) || instructionFlags(name).length) return "";
+  return name;
 }
 
 /** arXiv lists "Last, First". One comma flips to "First Last"; anything else (suffixes, no comma) stays as given. */
@@ -83,8 +100,12 @@ function flipName(raw: string): string {
   return last && first ? `${first} ${last}` : s;
 }
 
-/** Text that may not stand in an author or affiliation field. */
-const EMAIL = /\S+@\S+/;
+/**
+ * Text that may not stand in an author or affiliation field. Any "@" counts as an email: a name or an institution has
+ * none, and "name @ host" gets past a test that wants a character on each side. A single character test is linear;
+ * `\S+@\S+` backtracks quadratically on a long run with no "@".
+ */
+const EMAIL = /@/;
 const URL_LIKE = /https?:\/\/|www\./i;
 const NOTE_LIKE = /equal contribution|contributed equally|corresponding|[*†‡§¶]/i;
 
@@ -93,6 +114,23 @@ const BLOCKS =
   "p, div, li, ul, ol, tr, table, figure, section, pre, blockquote, dd, dt, h1, h2, h3, h4, h5, h6, .ltx_minipage, .ltx_inline-logical-block";
 
 const TABULAR = "table.ltx_tabular, span.ltx_tabular";
+
+/** Replaces each svg with the HTML held in its foreignObject elements, one block per element. Everything else in the svg is dropped. */
+function unwrapSvg($: cheerio.CheerioAPI): void {
+  let svg = $("svg").first();
+  while (svg.length) {
+    const holder = $("<div>");
+    svg.find("*").each((_, el: any) => {
+      if (String(el.name).toLowerCase() !== "foreignobject") return;
+      // Only the outermost foreignObject: one inside an inner svg is cloned with its parent, and that svg is unwrapped next.
+      if ($(el).parents().filter((__, a: any) => String(a.name).toLowerCase() === "foreignobject").length) return;
+      const box = $("<div>").append($(el).contents().clone());
+      holder.append(box).append(" ");
+    });
+    svg.replaceWith(holder.contents());
+    svg = $("svg").first();
+  }
+}
 
 /** A cell's text. A cell that holds a table gets a space between that table's cells and rows, so they don't run together. */
 function cellText($: cheerio.CheerioAPI, cell: any): string {
@@ -154,8 +192,12 @@ export function uncapturedText(html: string, opts: { arxivId: string; version: s
 
 function parseMarked(html: string, opts: { arxivId: string; version: string; absHtml?: string }): { paper: ParsedPaper; $: cheerio.CheerioAPI } {
   const $ = cheerio.load(html);
-  // Drop everything that is not paper body. svg holds chart text (axis ticks, legends), which is not quotable.
-  $("script, style, svg, nav, footer, .ltx_page_navbar, .ltx_TOC, .ltx_bibliography, .ltx_page_footer, .modal").remove();
+  // Drop everything that is not paper body.
+  $("script, style, nav, footer, .ltx_page_navbar, .ltx_TOC, .ltx_bibliography, .ltx_page_footer, .modal").remove();
+  // svg holds chart text (text and tspan elements: axis ticks, legends), which is not quotable, so it goes. HTML inside
+  // an svg foreignObject (tikz and tcolorbox output: prose, code, checklists) is content and takes the svg's place, so
+  // the block that owns the svg owns that text.
+  unwrapSvg($);
   // Render math as its alttext, so numbers inside math survive.
   $("math").each((_, el) => {
     const alt = $(el).attr("alttext") ?? "";
@@ -232,25 +274,28 @@ function parseMarked(html: string, opts: { arxivId: string; version: string; abs
     own.children("figcaption").remove();
     $el.find("section[id]").attr("data-nocap", "1");
     take($el);
-    // A table inside a cell belongs to that cell, so only tabulars at the float's top level give rows. LaTeXML writes a
-    // table inside a paragraph as spans (span.ltx_tabular, span.ltx_tr, span.ltx_td), which count the same way.
-    const tabulars = $el
-      .find(TABULAR)
-      .filter((__, t) => !$(t).parents(".ltx_tabular").length && $(t).closest("figure[id]")[0] === el);
+    // Rows come from `own`, the copy without nested floats: a float nested in a cell is its own block, and its text is
+    // not repeated in the row. A table inside a cell belongs to that cell, so only tabulars at the float's top level
+    // give rows. LaTeXML writes a table inside a paragraph as spans (span.ltx_tabular, span.ltx_tr, span.ltx_td),
+    // which count the same way.
+    const tabulars = own.find(TABULAR).filter((__, t) => !$(t).parents(".ltx_tabular").length);
     const tabularNodes = new Set<unknown>(tabulars.toArray());
     const lines = linesOf($, own);
-    if (tabulars.length > 0 || (cls.includes("ltx_table") && lines.length === 0)) {
-      const rows = tabulars
-        .find("tr, span.ltx_tr")
-        .filter((__, tr) => tabularNodes.has($(tr).closest(".ltx_tabular")[0] as any))
-        .map((__, tr) =>
-          $(tr)
-            .children("td, th, span.ltx_td")
-            .map((___, c) => cellText($, c))
-            .get()
-            .join(" | "),
-        )
-        .get();
+    const rows = tabulars
+      .find("tr, span.ltx_tr")
+      .filter((__, tr) => tabularNodes.has($(tr).closest(".ltx_tabular")[0] as any))
+      .map((__, tr) =>
+        $(tr)
+          .children("td, th, span.ltx_td")
+          .map((___, c) => cellText($, c))
+          .get()
+          .join(" | "),
+      )
+      .get();
+    // A tabular that holds only nested floats (subfigures laid out with a tabular) has no text of its own and is layout.
+    const hasCells = rows.some((r) => r.replace(/[|\s]/g, "") !== "");
+    const isTable = tabulars.length > 0 ? hasCells || cls.includes("ltx_table") : cls.includes("ltx_table") && lines.length === 0;
+    if (isTable) {
       // Text beside the tabulars (a note under the table, a panel) follows the rows.
       const rest = own.clone();
       rest.find(TABULAR).remove();
@@ -291,8 +336,8 @@ function namesFromPage($: cheerio.CheerioAPI): string[] {
       c.find("sup, .ltx_note, .ltx_author_notes, .ltx_contact").remove();
       c.find("br").replaceWith("\n");
       const first = c.text().split("\n").map(collapse).find(Boolean) ?? "";
-      const name = first.replace(/^[\s*†‡§¶,;:]+|[\s*†‡§¶,;:]+$/g, "");
-      return /\p{L}/u.test(name) && !EMAIL.test(name) ? name : "";
+      const name = personName(first.replace(/^[\s*†‡§¶,;:]+|[\s*†‡§¶,;:]+$/g, ""), false);
+      return /\p{L}/u.test(name) ? name : "";
     })
     .get()
     .filter(Boolean);
@@ -312,8 +357,15 @@ function affiliationsFromPage($: cheerio.CheerioAPI): string[] {
     c.find(".ltx_contact_name").remove();
     const text = collapse(c.text());
     if (!text) return;
-    if (EMAIL.test(text) || URL_LIKE.test(text) || NOTE_LIKE.test(text) || !/\p{L}{2}/u.test(text)) clean = false;
-    if (!out.includes(text)) out.push(text);
+    // A string over the cap is not an affiliation. No pattern runs on it, and the list is not trusted.
+    if (text.length > LIMITS.title) {
+      clean = false;
+      return;
+    }
+    const plain = cleanText(text, LIMITS.title) ?? "";
+    if (plain !== text || EMAIL.test(text) || URL_LIKE.test(text) || NOTE_LIKE.test(text) || instructionFlags(text).length || !/\p{L}{2}/u.test(text))
+      clean = false;
+    if (clean && !out.includes(text)) out.push(text);
   });
   return clean ? out : [];
 }

@@ -43,16 +43,20 @@ export async function loadPaper(arxivId: string) {
   const version = abs.text.match(new RegExp(`${arxivId.replace(".", "\\.")}(v\\d+)`))?.[1] ?? "v1";
   const html = await fetchText(`https://arxiv.org/html/${arxivId}${version}`);
   if (html.status !== 200) return null;
-  const parsed = parseArxivHtml(html.text, { arxivId, version, absHtml: abs.text });
-  return { parsed, license: licenseFromAbsHtml(abs.text), version };
+  // The unversioned page names the latest version. Names, abstract and license are read from the page of the version
+  // whose HTML is parsed, so a later version cannot change them under the record.
+  const absV = await fetchText(`https://arxiv.org/abs/${arxivId}${version}`);
+  if (absV.status !== 200) return null;
+  const parsed = parseArxivHtml(html.text, { arxivId, version, absHtml: absV.text });
+  return { parsed, license: licenseFromAbsHtml(absV.text), version };
 }
 
 /** Re-parses the same version, so checks run against the page, not against anything the model saw or said. */
 export async function parsedFor(ref: PaperRef) {
   const html = await fetchText(`https://arxiv.org/html/${ref.arxiv_id}${ref.version}`);
   if (html.status !== 200) throw new Error(`arXiv HTML ${ref.arxiv_id}${ref.version} -> ${html.status}`);
-  const abs = await fetchText(`https://arxiv.org/abs/${ref.arxiv_id}`);
-  if (abs.status !== 200) throw new Error(`arXiv abs ${ref.arxiv_id} -> ${abs.status}`);
+  const abs = await fetchText(`https://arxiv.org/abs/${ref.arxiv_id}${ref.version}`);
+  if (abs.status !== 200) throw new Error(`arXiv abs ${ref.arxiv_id}${ref.version} -> ${abs.status}`);
   return parseArxivHtml(html.text, { arxivId: ref.arxiv_id, version: ref.version, absHtml: abs.text });
 }
 
