@@ -113,6 +113,8 @@ export interface RecordCounts {
   numbers: number;
   limits: number;
   counter_evidence: number;
+  /** likely_overclaims entries: the reader's own flags on statements that may exceed the evidence. */
+  overclaims: number;
   dropped: number;
   sentences_cut: number;
 }
@@ -126,11 +128,11 @@ export type Finalized =
       counts: RecordCounts;
       /** Whether the record reaches the floor (MIN_VERIFIED_QUOTES and MIN_AUTHOR_CLAIMS). */
       floor_ok: boolean;
-      /** quotes + claims + numbers + limits + counter_evidence, the measure the choose rule compares. */
+      /** quotes + claims + numbers + limits + counter_evidence, reported for comparison; the choose rule goes by category. */
       verified_items: number;
     };
 
-/** The items the choose rule compares: everything verified that carries content. */
+/** Everything verified that carries content, as one number for reports. The choose rule does not use it. */
 export function verifiedItems(c: RecordCounts): number {
   return c.quotes + c.claims + c.numbers + c.limits + c.counter_evidence;
 }
@@ -174,6 +176,7 @@ export function finalize(ref: PaperRef, output: unknown, pickReasons: string, pa
     numbers: kept.numbers.length,
     limits: kept.limits_authors.length,
     counter_evidence: kept.counter_evidence?.length ?? 0,
+    overclaims: kept.likely_overclaims.length,
     dropped: dropped.length,
     sentences_cut: reported.length,
   };
@@ -208,14 +211,56 @@ export function scriptBrief(recordJson: string): string {
 }
 
 /**
- * The choose rule. The revised record (after the critic's notes) replaces the record from before them only when it
- * finalized, reaches the floor, and has at least as many verified items; a record under the floor is replaced by any
- * revised record that reaches it. So the critic pass can add to a night and never lose one.
+ * How far the choose rule lets the revised record's author claims and numbers shrink: the overstated notes sent that
+ * name each field. A note asked for that statement to be cut back, and deleting it can be the right answer.
  */
-export function chooseFinal(before: Finalized, after: Finalized | null): { final: Finalized; revised_used: boolean } {
-  if (!after || !after.ok || !after.floor_ok) return { final: before, revised_used: false };
-  if (!before.ok || !before.floor_ok || after.verified_items >= before.verified_items) return { final: after, revised_used: true };
-  return { final: before, revised_used: false };
+export interface ChooseAllowance {
+  claims: number;
+  numbers: number;
+}
+
+/** Why the choose rule kept the record it kept. Fixed strings, so they can go into verification.json and evals. */
+export type ChooseReason =
+  | "revised"
+  | "revised_lifts_floor"
+  | "no_revised"
+  | "revised_failed"
+  | "revised_under_floor"
+  | "fewer_limits"
+  | "fewer_counter_evidence"
+  | "fewer_overclaims"
+  | "fewer_author_claims"
+  | "fewer_numbers";
+
+/**
+ * The choose rule, by category. The revised record (after the critic's notes) replaces the record from before them
+ * only when it finalized, reaches the floor, and loses nothing the record from before had:
+ * - author limits, counter_evidence entries and likely overclaims never shrink, whatever the notes said. They are the
+ *   record's caveats, and a note relayed from a hostile page could ask for them to go;
+ * - verified author claims and numbers shrink at most by the overstated notes that named that field;
+ * - quotes and the reader's own inference claims are not compared: a quote is cheap to add and backs nothing by
+ *   itself, and an inference claim needs no quote.
+ * A record under the floor is replaced by any revised record that reaches it. compact.claim and compact.limits are
+ * not compared: code can't tell whether a rewrite says more or less (the verifier still checks their numerals).
+ */
+export function chooseFinal(
+  before: Finalized,
+  after: Finalized | null,
+  allow: ChooseAllowance = { claims: 0, numbers: 0 },
+): { final: Finalized; revised_used: boolean; reason: ChooseReason } {
+  const keep = (reason: ChooseReason) => ({ final: before, revised_used: false, reason });
+  if (!after) return keep("no_revised");
+  if (!after.ok) return keep("revised_failed");
+  if (!after.floor_ok) return keep("revised_under_floor");
+  if (!before.ok || !before.floor_ok) return { final: after, revised_used: true, reason: "revised_lifts_floor" };
+  const b = before.counts;
+  const a = after.counts;
+  if (a.limits < b.limits) return keep("fewer_limits");
+  if (a.counter_evidence < b.counter_evidence) return keep("fewer_counter_evidence");
+  if (a.overclaims < b.overclaims) return keep("fewer_overclaims");
+  if (a.author_claims < b.author_claims - Math.max(0, allow.claims)) return keep("fewer_author_claims");
+  if (a.numbers < b.numbers - Math.max(0, allow.numbers)) return keep("fewer_numbers");
+  return { final: after, revised_used: true, reason: "revised" };
 }
 
 /**
@@ -229,6 +274,9 @@ export interface CriticCounts {
   overstated_listed: number;
   missing_sent: number;
   overstated_sent: number;
+  /** Overstated notes sent that name "claims" and "numbers" (the choose rule's allowance). */
+  overstated_claims_sent: number;
+  overstated_numbers_sent: number;
   /** eve's status of the reader's revise turn, or "not_run". */
   revise_status: string;
   revise_repair_sent: boolean;
@@ -239,9 +287,11 @@ export interface CriticCounts {
   before_items: number | null;
   after_items: number | null;
   revised_used: boolean;
+  /** Why the choose rule kept the record it kept (ChooseReason). */
+  choose_reason: ChooseReason;
 }
 
-export type CriticRun = Omit<CriticCounts, "revised_used" | "before_items" | "after_items" | "revised_finalize">;
+export type CriticRun = Omit<CriticCounts, "revised_used" | "before_items" | "after_items" | "revised_finalize" | "choose_reason">;
 
 /**
  * The chosen record, with the critic pass's counts written into its verification.json, and the stop message when
@@ -253,13 +303,14 @@ export function chooseWithCritic(
   after: Finalized | null,
   critic: CriticRun,
 ): { final: Finalized; critic: CriticCounts; stop: string | null } {
-  const { final, revised_used } = chooseFinal(before, after);
+  const { final, revised_used, reason } = chooseFinal(before, after, { claims: critic.overstated_claims_sent, numbers: critic.overstated_numbers_sent });
   const counts: CriticCounts = {
     ...critic,
     revised_finalize: after === null ? "not_run" : !after.ok ? "failed" : after.floor_ok ? "ok" : "under_floor",
     before_items: before.ok ? before.verified_items : null,
     after_items: after?.ok ? after.verified_items : null,
     revised_used,
+    choose_reason: reason,
   };
   if (!final.ok) return { final, critic: counts, stop: `The record was malformed: ${final.error}` };
   const verification = JSON.parse(final.verificationJson) as Record<string, unknown>;

@@ -128,7 +128,9 @@ export default defineWorkflowTool({
       ready_to_publish: script.ok,
       summary:
         `${paper.ref.arxiv_id}${paper.ref.version}: ${c.quotes} quotes, ${c.claims} claims, ${c.numbers} numbers, ${c.limits} limits and ${c.counter_evidence} counter-evidence entries verified; ${c.dropped} items dropped.` +
-        ` The critic listed ${critic.missing_listed + critic.overstated_listed} points and the revised record was ${critic.revised_used ? "used" : "not used"}.` +
+        (critic.status === "not_run" && critic.error === null
+          ? " The critic pass is off."
+          : ` The critic listed ${critic.missing_listed + critic.overstated_listed} points and the revised record was ${critic.revised_used ? "used" : "not used"}.`) +
         (paper.truncated ? " The paper was longer than the reader's budget and was cut." : "") +
         (script.ok ? " The script passed its check." : ` The script failed its check (${script.codes.join(", ")}), so the PR stays open.`),
     };

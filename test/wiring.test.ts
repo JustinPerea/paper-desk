@@ -37,7 +37,7 @@ test("read_night reads the paper through the shared flow with production's steps
   // the workflow body sends no reader or critic message of its own, and never reads the critic's notes
   assert.doesNotMatch(src, /ctx\.agent\("(reader|critic)"\)|readerPrompt|criticPrompt|criticNotes|\.message\b|review\b/);
   const summary = src.slice(src.indexOf("summary:"));
-  for (const m of summary.matchAll(/critic\.(\w+)/g)) assert.ok(["missing_listed", "overstated_listed", "revised_used"].includes(m[1]!), m[0]);
+  for (const m of summary.matchAll(/critic\.(\w+)/g)) assert.ok(["status", "error", "missing_listed", "overstated_listed", "revised_used"].includes(m[1]!), m[0]);
 });
 
 test("the shared flow takes the reader and critic prompts and the critic's schema from prompts.ts", () => {

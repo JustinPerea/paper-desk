@@ -18,7 +18,7 @@ import {
   type PaperRef,
   scriptBrief,
 } from "../agent/lib/night-core.ts";
-import { CRITIC_MAX_MISSING, CRITIC_MAX_OVERSTATED, CRITIC_NOTE_CHARS, criticNotes, criticPrompt } from "../agent/lib/prompts.ts";
+import { CRITIC_MAX_MISSING, CRITIC_MAX_OVERSTATED, CRITIC_NOTE_CHARS, CRITIC_PASS, criticNotes, criticPrompt } from "../agent/lib/prompts.ts";
 import { readPaper, type ReadSteps } from "../agent/lib/read-flow.ts";
 
 /** The reader-coverage change: counter_evidence, the critic's notes, the choose rule, the floor and the shared flow. */
@@ -161,7 +161,7 @@ test("criticNotes frames the notes for the reader and names valid blocks only", 
   assert.match(n.message!, /1\. \(baseline; blocks abstract\.p3\) The plain SDK scored 0\.62 on quality\./);
   assert.doesNotMatch(n.message!, /S99\.p1|anchored nowhere|\.\.\/etc/);
   assert.match(n.message!, /1\. \(compact\.claim; blocks abstract\.p2\)/);
-  assert.match(n.message!, /return the full record in the same format\.$/);
+  assert.match(n.message!, /Return the full record in the same format\.$/);
 });
 
 test("criticNotes sanitizes and caps each note, and caps both lists", () => {
@@ -189,7 +189,15 @@ test("criticNotes caps block ids per note and drops duplicates", () => {
 });
 
 test("criticNotes returns no message for malformed output or when nothing survives", () => {
-  assert.deepEqual(criticNotes({ missing: "x" }, ids), { message: null, missing_listed: 0, overstated_listed: 0, missing_sent: 0, overstated_sent: 0 });
+  assert.deepEqual(criticNotes({ missing: "x" }, ids), {
+    message: null,
+    missing_listed: 0,
+    overstated_listed: 0,
+    missing_sent: 0,
+    overstated_sent: 0,
+    overstated_claims_sent: 0,
+    overstated_numbers_sent: 0,
+  });
   const none = criticNotes({ missing: [point("Nowhere.", ["S99.p1"])], overstated: [{ field: "claims", why: "<b></b>", block_ids: ["abstract.p1"] }] }, ids);
   assert.equal(none.message, null);
   assert.equal(none.missing_listed, 1);
@@ -216,6 +224,7 @@ const counts = (o: Partial<Record<string, number>> = {}) => ({
   numbers: 6,
   limits: 3,
   counter_evidence: 1,
+  overclaims: 2,
   dropped: 0,
   sentences_cut: 0,
   ...o,
@@ -231,7 +240,18 @@ const fin = (o: Partial<Record<string, number>> = {}): Finalized => {
     verified_items: c.quotes + c.claims + c.numbers + c.limits + c.counter_evidence,
   };
 };
-const run: CriticRun = { status: "completed", missing_listed: 4, overstated_listed: 1, missing_sent: 4, overstated_sent: 1, revise_status: "completed", revise_repair_sent: false, error: null };
+const run: CriticRun = {
+  status: "completed",
+  missing_listed: 4,
+  overstated_listed: 1,
+  missing_sent: 4,
+  overstated_sent: 1,
+  overstated_claims_sent: 0,
+  overstated_numbers_sent: 0,
+  revise_status: "completed",
+  revise_repair_sent: false,
+  error: null,
+};
 
 test("the floor is at least 3 verified quotes and one verified authors claim", () => {
   assert.equal(MIN_VERIFIED_QUOTES, 3);
@@ -241,10 +261,64 @@ test("the floor is at least 3 verified quotes and one verified authors claim", (
   assert.equal(meetsFloor(counts({ author_claims: 0 })), false);
 });
 
-test("choose: the revised record wins with as many or more verified items, never with fewer", () => {
+test("choose: the revised record wins when it loses nothing by category, and quotes don't count", () => {
   assert.equal(chooseFinal(fin(), fin({ quotes: 12 })).revised_used, true);
   assert.equal(chooseFinal(fin(), fin()).revised_used, true);
-  assert.equal(chooseFinal(fin(), fin({ quotes: 9 })).revised_used, false);
+  // fewer quotes alone is no loss: a quote backs nothing by itself
+  assert.deepEqual(chooseFinal(fin(), fin({ quotes: 9 })).reason, "revised");
+});
+
+test("choose: more quotes never buy back a lost caveat or claim (the summed count picked these)", () => {
+  // the review's case: 6 new quotes, 2 claims and every counter_evidence entry gone; the sum went 58 -> 59
+  const before = fin({ quotes: 28, claims: 9, author_claims: 9, numbers: 11, limits: 7, counter_evidence: 3 });
+  const after = fin({ quotes: 34, claims: 7, author_claims: 7, numbers: 11, limits: 7, counter_evidence: 0 });
+  assert.equal(after.ok && before.ok && after.verified_items >= before.verified_items, true);
+  assert.deepEqual([chooseFinal(before, after).revised_used, chooseFinal(before, after).reason], [false, "fewer_counter_evidence"]);
+  // the security review's probe: limits and counter_evidence emptied, quotes and claims up
+  const b2 = fin({ quotes: 10, claims: 5, author_claims: 5, limits: 4, counter_evidence: 3 });
+  const a2 = fin({ quotes: 15, claims: 7, author_claims: 7, limits: 0, counter_evidence: 0 });
+  assert.equal(chooseFinal(b2, a2).reason, "fewer_limits");
+  // the reader's overclaim flags (for example, on an injected paragraph) never shrink
+  assert.equal(chooseFinal(fin(), fin({ overclaims: 1, quotes: 30 })).reason, "fewer_overclaims");
+  // inference claims are cheap and don't make up for a lost author claim
+  assert.equal(chooseFinal(fin(), fin({ claims: 9, author_claims: 3 })).reason, "fewer_author_claims");
+  assert.equal(chooseFinal(fin(), fin({ numbers: 5, quotes: 20 })).reason, "fewer_numbers");
+});
+
+test("choose: author claims and numbers may shrink by the overstated notes that named them, caveats never", () => {
+  // a revise turn that correctly deletes two claims and a number it was told were overstated, adding nothing
+  const after = fin({ claims: 3, author_claims: 2, numbers: 5, quotes: 8 });
+  assert.equal(chooseFinal(fin(), after).revised_used, false);
+  assert.equal(chooseFinal(fin(), after, { claims: 2, numbers: 1 }).revised_used, true);
+  assert.equal(chooseFinal(fin(), after, { claims: 1, numbers: 1 }).reason, "fewer_author_claims");
+  // an overstated note can't buy the deletion of a limit or a counter_evidence entry
+  assert.equal(chooseFinal(fin(), fin({ limits: 2 }), { claims: 5, numbers: 5 }).reason, "fewer_limits");
+  assert.equal(chooseFinal(fin(), fin({ counter_evidence: 0 }), { claims: 5, numbers: 5 }).reason, "fewer_counter_evidence");
+});
+
+test("chooseWithCritic passes the overstated-note allowance from the critic's counts and records the reason", () => {
+  const after = fin({ claims: 4, author_claims: 3 });
+  assert.equal(chooseWithCritic("2611.27106", fin(), after, run).critic.choose_reason, "fewer_author_claims");
+  const out = chooseWithCritic("2611.27106", fin(), after, { ...run, overstated_claims_sent: 1 });
+  assert.equal(out.critic.revised_used, true);
+  assert.equal(out.critic.choose_reason, "revised");
+});
+
+test("criticNotes counts the overstated notes sent per field", () => {
+  const n = criticNotes(
+    {
+      missing: [],
+      overstated: [
+        { field: "claims", why: "a", block_ids: ["abstract.p1"] },
+        { field: "claims", why: "b", block_ids: ["nope"] },
+        { field: "numbers", why: "c", block_ids: ["abstract.p1"] },
+        { field: "limits_authors", why: "d", block_ids: ["abstract.p1"] },
+      ],
+    },
+    ["abstract.p1"],
+  );
+  assert.deepEqual([n.overstated_sent, n.overstated_claims_sent, n.overstated_numbers_sent], [3, 1, 1]);
+  assert.match(n.message ?? "", /every author limit, counter_evidence entry and likely overclaim/);
 });
 
 test("choose: the record from before stays when the revise turn gave nothing, failed finalize or is under the floor", () => {
@@ -405,4 +479,30 @@ test("readPaper keeps the record from before when a step or a send throws in the
     throw new Error("cancelled");
   };
   await assert.rejects(readPaper(c.ctx, pt, sc), /cancelled/);
+});
+
+test("the critic pass is on by default, and off it goes from the first finalize straight to the choose rule", async () => {
+  assert.equal(CRITIC_PASS, true);
+  const on = fakeCtx({ reader: [{ status: "completed", data: { d: 1 } }, { status: "completed", data: { d: 2 } }], critic: [critique] });
+  const sOn = steps([fin(), fin({ quotes: 14 })]);
+  const outOn = await readPaper(on.ctx, pt, sOn);
+  assert.equal(outOn.critic?.status, "completed");
+  assert.deepEqual(on.sent.map((x) => x.agent), ["reader", "critic", "reader"]);
+
+  const off = fakeCtx({ reader: [{ status: "completed", data: { d: 1 } }], critic: [critique] });
+  const sOff = steps([fin()]);
+  const outOff = await readPaper(off.ctx, pt, sOff, { critic: false });
+  assert.ok(outOff.ok);
+  assert.deepEqual(off.sent.map((x) => x.agent), ["reader"], "no critic or revise turn");
+  assert.deepEqual(sOff.calls, ["check", "finalize", "choose"]);
+  assert.equal(outOff.critic?.status, "not_run");
+  assert.equal(outOff.critic?.error, null);
+  assert.equal(outOff.critic?.revise_status, "not_run");
+  assert.equal(outOff.critic?.revised_finalize, "not_run");
+  assert.equal(outOff.critic?.revised_used, false);
+  assert.equal(outOff.critic?.choose_reason, "no_revised");
+  assert.ok(outOff.ok && outOff.final.recordJson === outOff.before.recordJson);
+  // under the floor with the pass off, the night stops as it would after a critic pass that changed nothing
+  const under = await readPaper(fakeCtx({ reader: [{ status: "completed", data: {} }] }).ctx, pt, steps([fin({ quotes: 2 })]), { critic: false });
+  assert.equal(under.ok, false);
 });

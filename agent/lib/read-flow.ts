@@ -1,7 +1,7 @@
 import type { AgentSession, WorkflowToolContext } from "eve/tools";
 import { ReaderOutput } from "../../lib/reader-schema";
 import type { CriticCounts, CriticRun, Finalized, PaperRef, PaperText } from "./night-core";
-import { type CriticNotes, CriticOutput, criticPrompt, readerPrompt } from "./prompts";
+import { CRITIC_PASS, type CriticNotes, CriticOutput, criticPrompt, readerPrompt } from "./prompts";
 
 /**
  * Reading one paper into a record, shared by read_night and the eval bench so both run the same sequence: the
@@ -42,6 +42,7 @@ export async function readPaper<C extends { repair: string | null }, N extends C
   ctx: Ctx,
   paper: PaperText,
   steps: ReadSteps<C, N>,
+  options: { critic: boolean } = { critic: CRITIC_PASS },
 ): Promise<ReadOutcome<C, N>> {
   // Called as plain functions, never as methods of `steps`: a step called as a method gets the steps object as `this`,
   // and the workflow runtime fails the step because it can't serialize the other functions on it.
@@ -72,6 +73,8 @@ export async function readPaper<C extends { repair: string | null }, N extends C
     overstated_listed: 0,
     missing_sent: 0,
     overstated_sent: 0,
+    overstated_claims_sent: 0,
+    overstated_numbers_sent: 0,
     revise_status: "not_run",
     revise_repair_sent: false,
     error: null,
@@ -81,7 +84,8 @@ export async function readPaper<C extends { repair: string | null }, N extends C
   let review: Omit<N, "message"> | null = null;
   // Anything that throws from here to the second finalize (a step that can't re-fetch the page, a send that rejects)
   // keeps the record from before: the critic pass may add to a night, never lose it. A cancelled run still stops.
-  try {
+  // With the critic pass off (CRITIC_PASS), nothing below runs and the counts say "not_run" with no error.
+  if (options.critic) try {
     const critique = await (await ctx.agent("critic").send(criticPrompt(paper, before.recordJson), { outputSchema: CriticOutput, signal: ctx.abortSignal })).result();
     run.status = turnStatus(critique);
     if (critique.status === "completed" && critique.data) {
@@ -93,6 +97,8 @@ export async function readPaper<C extends { repair: string | null }, N extends C
       run.overstated_listed = notes.overstated_listed;
       run.missing_sent = notes.missing_sent;
       run.overstated_sent = notes.overstated_sent;
+      run.overstated_claims_sent = notes.overstated_claims_sent;
+      run.overstated_numbers_sent = notes.overstated_numbers_sent;
       // 3. The reader's revise turn, in its own session, then the same repair path as the draft.
       if (notes.message) {
         stage = "revise";
