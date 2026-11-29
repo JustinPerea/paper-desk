@@ -361,6 +361,13 @@ test("E: a page whose text sits in blocks has coverage 1, and text outside any b
   assert.ok(left.some((x) => x.where.startsWith("div.theorem_note")));
 });
 
+test("E: a page that arrives carrying the coverage walk's own marks gets no credit for them", () => {
+  const body = abstractBlock + section("S1", "Intro", para("S1.p1", "Short para."));
+  const marked = `<div data-cap="1">${"Words in a container no block holds, marked as captured by the page itself. ".repeat(4)}</div>`;
+  const p = parse(body + section("S2", "More", para("S2.p1", "Another short one.") + marked));
+  assert.ok(p.coverage.ratio < 0.7, String(p.coverage.ratio));
+});
+
 test("E: the body excludes headings, the title, the author block, the bibliography, navigation and svg text", () => {
   const extras = `<nav class="ltx_page_navbar">Navigation words</nav><section class="ltx_bibliography" id="bib"><ul><li>Cited something 2020</li></ul></section>`;
   const p = parse(section("S1", "A Heading", para("S1.p1", "Only these words count.")) + extras);

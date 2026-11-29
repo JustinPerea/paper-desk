@@ -194,6 +194,8 @@ function parseMarked(html: string, opts: { arxivId: string; version: string; abs
   const $ = cheerio.load(html);
   // Drop everything that is not paper body.
   $("script, style, nav, footer, .ltx_page_navbar, .ltx_TOC, .ltx_bibliography, .ltx_page_footer, .modal").remove();
+  // The coverage walk reads these two attributes as its own marks, so a page must not arrive with them already set.
+  $("[data-cap], [data-nocap]").removeAttr("data-cap").removeAttr("data-nocap");
   // svg holds chart text (text and tspan elements: axis ticks, legends), which is not quotable, so it goes. HTML inside
   // an svg foreignObject (tikz and tcolorbox output: prose, code, checklists) is content and takes the svg's place, so
   // the block that owns the svg owns that text.
