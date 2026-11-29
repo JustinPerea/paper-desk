@@ -64,3 +64,27 @@ test("the bench reads papers through the same shared flow", () => {
   assert.match(src, /await readPaper\(ctx, paper, \{/);
   assert.match(read("harness/bench/agent/lib/steps.ts"), /const notes = criticNotes\(critic, core\.blockIds\(/);
 });
+
+test("the root's usage cap covers every subagent's cap plus its own turns, since eve counts a child's usage in the parent", async () => {
+  type Limits = { limits: { sessionUsage: (u: { window: { inputTokens: number; cacheReadTokens: number; outputTokens: number } }) => boolean } };
+  const load = async (p: string) => ((await import(`../${p}`)) as { default: Limits }).default;
+  // The smallest count that trips the cap, found by bisection, for new input (no output) and for output (no input).
+  const cap = (a: Limits, kind: "input" | "output") => {
+    let lo = 0;
+    let hi = 10_000_000;
+    const trips = (n: number) =>
+      a.limits.sessionUsage({ window: { inputTokens: kind === "input" ? n : 0, cacheReadTokens: 0, outputTokens: kind === "output" ? n : 0 } });
+    assert.ok(trips(hi), `${kind} cap above ${hi}`);
+    while (hi - lo > 1) {
+      const mid = Math.floor((lo + hi) / 2);
+      if (trips(mid)) hi = mid;
+      else lo = mid;
+    }
+    return hi;
+  };
+  const root = await load("agent/agent.ts");
+  const subs = await Promise.all(["picker", "reader", "critic", "scriptwriter"].map((s) => load(`agent/subagents/${s}/agent.ts`)));
+  const sum = (kind: "input" | "output") => subs.reduce((n, s) => n + cap(s, kind), 0);
+  assert.ok(cap(root, "input") >= sum("input") + 50_000, `root input cap ${cap(root, "input")} vs subagents ${sum("input")}`);
+  assert.ok(cap(root, "output") >= sum("output") + 10_000, `root output cap ${cap(root, "output")} vs subagents ${sum("output")}`);
+});

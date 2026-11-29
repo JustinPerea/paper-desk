@@ -11,9 +11,12 @@ export default defineAgent({
   // with bash could push to the repo outside publish_night's checks. The only tools are read_night and publish_night.
   defaultTools: false,
   limits: {
-    // eve reports dollar cost only through AI Gateway, so on a direct key this cap counts tokens.
-    // Sized to about $3 a night at list prices; revisited after three real nights.
+    // eve reports dollar cost only through AI Gateway, so on a direct key this cap counts tokens. eve counts every
+    // ctx.agent session read_night starts (picker, reader, critic, scriptwriter) in the root's usage, so the cap is
+    // the sum of their caps (900k new input, 110k output) plus room for the root's own turns; a smaller cap could
+    // trip at the model call that should call publish_night. test/wiring.test.ts checks the sum. A night measured
+    // $1.10 to $1.60; this cap allows about $8 at list prices before the night stops.
     sessionUsage: ({ window }) =>
-      window.inputTokens - window.cacheReadTokens >= 400_000 || window.outputTokens >= 60_000,
+      window.inputTokens - window.cacheReadTokens >= 1_000_000 || window.outputTokens >= 125_000,
   },
 });
