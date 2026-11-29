@@ -43,6 +43,9 @@ export async function readPaper<C extends { repair: string | null }, N extends C
   paper: PaperText,
   steps: ReadSteps<C, N>,
 ): Promise<ReadOutcome<C, N>> {
+  // Called as plain functions, never as methods of `steps`: a step called as a method gets the steps object as `this`,
+  // and the workflow runtime fails the step because it can't serialize the other functions on it.
+  const { check, finalize, notes: reviewNotes, choose } = steps;
   const reader = ctx.agent("reader");
   const turn = async (session: AgentSession, message: string) =>
     (await session.send(message, { outputSchema: ReaderOutput, signal: ctx.abortSignal })).result();
@@ -53,12 +56,12 @@ export async function readPaper<C extends { repair: string | null }, N extends C
   const first = await turn(reader, readerPrompt(paper));
   if (first.status !== "completed" || !first.data) return fail(`The reader didn't finish (${first.status}).`);
   let output: unknown = first.data;
-  const first_check = await steps.check(paper.ref, output);
+  const first_check = await check(paper.ref, output);
   if (first_check.repair) {
     const second = await turn(reader, first_check.repair);
     if (second.status === "completed" && second.data) output = second.data;
   }
-  const before = await steps.finalize(paper.ref, output);
+  const before = await finalize(paper.ref, output);
   if (!before.ok) return fail(`The record was malformed: ${before.error}`, { first_check, before });
 
   // 2. The critic reads the paper and the finalized record. Its notes go only to the reader, as a message built by
@@ -77,7 +80,7 @@ export async function readPaper<C extends { repair: string | null }, N extends C
   const critique = await (await ctx.agent("critic").send(criticPrompt(paper, before.recordJson), { outputSchema: CriticOutput, signal: ctx.abortSignal })).result();
   run.status = turnStatus(critique);
   if (critique.status === "completed" && critique.data) {
-    const { message, ...counts } = await steps.notes(paper.ref, critique.data);
+    const { message, ...counts } = await reviewNotes(paper.ref, critique.data);
     review = counts;
     const notes = { message, ...counts };
     run.missing_listed = notes.missing_listed;
@@ -90,19 +93,19 @@ export async function readPaper<C extends { repair: string | null }, N extends C
       run.revise_status = turnStatus(revised);
       if (revised.status === "completed" && revised.data) {
         let revisedOutput: unknown = revised.data;
-        const check = await steps.check(paper.ref, revisedOutput);
-        if (check.repair) {
+        const revisedCheck = await check(paper.ref, revisedOutput);
+        if (revisedCheck.repair) {
           run.revise_repair_sent = true;
-          const fixed = await turn(reader, check.repair);
+          const fixed = await turn(reader, revisedCheck.repair);
           if (fixed.status === "completed" && fixed.data) revisedOutput = fixed.data;
         }
-        after = await steps.finalize(paper.ref, revisedOutput);
+        after = await finalize(paper.ref, revisedOutput);
       }
     }
   }
 
   // 4. Choose, and stop under the floor.
-  const chosen = await steps.choose(paper.ref, before, after, run);
+  const chosen = await choose(paper.ref, before, after, run);
   if (chosen.stop !== null || !chosen.final.ok) return fail(chosen.stop ?? "The record was malformed.", { first_check, before, after, critic: chosen.critic, review });
   return { ok: true, final: chosen.final, first_check, before, after, critic: chosen.critic, review };
 }

@@ -44,6 +44,8 @@ test("the shared flow takes the reader and critic prompts and the critic's schem
   const src = read("agent/lib/read-flow.ts");
   assert.match(src, /import \{[^}]*\bCriticOutput\b[^}]*\bcriticPrompt\b[^}]*\breaderPrompt\b[^}]*\} from "\.\/prompts"/);
   assert.match(src, /ctx\.agent\("critic"\)\.send\(criticPrompt\(paper, before\.recordJson\), \{ outputSchema: CriticOutput/);
+  // steps are called as plain functions: called as methods, the workflow runtime tries to serialize `this`
+  assert.doesNotMatch(src, /\bsteps\.\w+\(/);
   // the revise message goes to the reader session that wrote the draft
   assert.match(src, /const revised = await turn\(reader, notes\.message\)/);
   // only type imports besides the schemas and prompts: the workflow bundle can't reach Node built-ins
