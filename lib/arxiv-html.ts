@@ -6,25 +6,145 @@ export interface Paragraph {
   section_title: string;
   text: string;
 }
+
+/**
+ * What a figure block holds. `figure` has a caption only; the others carry text from the float's body in `body`:
+ * an algorithm box, a code or prompt listing, text inside a figure (a minipage, an inline text box), or a table
+ * float whose content is panels of paragraphs instead of rows.
+ */
+export type FigureKind = "figure" | "algorithm" | "listing" | "figure_text" | "table_text";
+/** The label the reader sees in front of a figure block. */
+export const FIGURE_LABELS: Record<FigureKind, string> = {
+  figure: "Figure",
+  algorithm: "Algorithm",
+  listing: "Listing",
+  figure_text: "Figure text",
+  table_text: "Table text",
+};
+export interface Figure {
+  id: string;
+  caption: string;
+  kind: FigureKind;
+  /** The float's own text, one line per listing line or paragraph. Empty for a caption-only figure. */
+  body: string;
+}
+
+/** How much of the page's body text ended up inside a quotable block. */
+export interface Coverage {
+  /** Non-whitespace characters of body text: the article without navigation, bibliography, svg text, title, author block and headings. */
+  body_chars: number;
+  /** Of those, the characters that sit inside an abstract, paragraph, table or figure block. */
+  captured_chars: number;
+  /** captured_chars / body_chars, 0 to 1; 0 when the page has no body text. */
+  ratio: number;
+}
+
 export interface ParsedPaper {
   arxiv_id: string;
   version: string;
   title: string;
   authors_as_printed: string[];
+  /** Only when the page marks each affiliation up as its own element with no email, URL or note in it; otherwise empty. */
+  affiliations: string[];
   abstract: Paragraph[];
   sections: { id: string; title: string }[];
   paragraphs: Paragraph[];
   tables: { id: string; caption: string; text: string }[];
-  figures: { id: string; caption: string }[];
+  figures: Figure[];
+  coverage: Coverage;
 }
+
+/**
+ * A page whose blocks hold less than this share of its body text is treated as unreadable: the run moves to the next
+ * ranked paper, or stops when Justin named the paper. Chosen from the 36-paper measurement in implementation-notes.md;
+ * `scripts/parser-coverage.ts` re-measures it.
+ */
+export const MIN_COVERAGE = 0.95;
 
 const collapse = (s: string) => s.replace(/\s+/g, " ").trim();
 
-/** Parse arXiv's LaTeXML HTML into addressable paragraphs. The text is untrusted data. */
-export function parseArxivHtml(html: string, opts: { arxivId: string; version: string }): ParsedPaper {
+/** Names and abstract from arXiv's abstract page (`citation_author` and `citation_abstract` meta tags). */
+export function parseAbsMeta(absHtml: string): { authors: string[]; abstract: string | null } {
+  const $ = cheerio.load(absHtml);
+  const authors = $('meta[name="citation_author"]')
+    .map((_, el) => flipName($(el).attr("content") ?? ""))
+    .get()
+    .filter((n) => n && !EMAIL.test(n));
+  const abstract = $('meta[name="citation_abstract"]').first().attr("content")?.trim() || null;
+  return { authors, abstract };
+}
+
+/** arXiv lists "Last, First". One comma flips to "First Last"; anything else (suffixes, no comma) stays as given. */
+function flipName(raw: string): string {
+  const s = collapse(raw);
+  const parts = s.split(",");
+  if (parts.length !== 2) return s;
+  const [last, first] = [parts[0]!.trim(), parts[1]!.trim()];
+  return last && first ? `${first} ${last}` : s;
+}
+
+/** Text that may not stand in an author or affiliation field. */
+const EMAIL = /\S+@\S+/;
+const URL_LIKE = /https?:\/\/|www\./i;
+const NOTE_LIKE = /equal contribution|contributed equally|corresponding|[*†‡§¶]/i;
+
+/** Block-level elements: a line break goes before and after each when a float's body is cut into lines. */
+const BLOCKS =
+  "p, div, li, ul, ol, tr, table, figure, section, pre, blockquote, dd, dt, h1, h2, h3, h4, h5, h6, .ltx_minipage, .ltx_inline-logical-block";
+
+/**
+ * The lines of text inside an element. Block elements and `br` start a new line, a `pre` keeps its own line breaks,
+ * and everything else is collapsed to single spaces. Math is already alttext by the time this runs.
+ */
+function linesOf($: cheerio.CheerioAPI, el: cheerio.Cheerio<any>): string[] {
+  const c = el.clone();
+  c.find("*")
+    .addBack()
+    .contents()
+    .each((_, n: any) => {
+      if (n.type === "text" && !$(n).parents("pre").length) n.data = String(n.data).replace(/\s+/g, " ");
+    });
+  c.find("br").replaceWith("\n");
+  c.find("td, th").after(" ");
+  c.find(BLOCKS).each((_, b) => {
+    $(b).prepend("\n");
+    $(b).append("\n");
+  });
+  return c
+    .text()
+    .split("\n")
+    .map(collapse)
+    .filter(Boolean);
+}
+
+/**
+ * Parse arXiv's LaTeXML HTML into addressable blocks. The text is untrusted data. When `absHtml` (the paper's
+ * abstract page) is given, author names come from its `citation_author` tags and a missing abstract block is filled
+ * from `citation_abstract`.
+ */
+export function parseArxivHtml(html: string, opts: { arxivId: string; version: string; absHtml?: string }): ParsedPaper {
+  return parseMarked(html, opts).paper;
+}
+
+/** The page's body text that no block holds, as runs of text with the tag and classes of their parent element. For `scripts/parser-coverage.ts --why`. */
+export function uncapturedText(html: string, opts: { arxivId: string; version: string }): { where: string; chars: number; sample: string }[] {
+  const { $ } = parseMarked(html, opts);
+  const out: { where: string; chars: number; sample: string }[] = [];
+  walkBody($, (node, captured) => {
+    if (captured) return;
+    const chars = String(node.data).replace(/\s+/g, "").length;
+    if (chars === 0) return;
+    const parent = node.parent;
+    const where = parent ? `${parent.name}.${String(parent.attribs?.class ?? "").replace(/ltx_/g, "").replace(/\s+/g, ".")}` : "";
+    out.push({ where, chars, sample: collapse(String(node.data)).slice(0, 70) });
+  });
+  return out;
+}
+
+function parseMarked(html: string, opts: { arxivId: string; version: string; absHtml?: string }): { paper: ParsedPaper; $: cheerio.CheerioAPI } {
   const $ = cheerio.load(html);
-  // Drop everything that is not paper body.
-  $("script, style, nav, footer, .ltx_page_navbar, .ltx_TOC, .ltx_bibliography, .ltx_page_footer, .modal").remove();
+  // Drop everything that is not paper body. svg holds chart text (axis ticks, legends), which is not quotable.
+  $("script, style, svg, nav, footer, .ltx_page_navbar, .ltx_TOC, .ltx_bibliography, .ltx_page_footer, .modal").remove();
   // Render math as its alttext, so numbers inside math survive.
   $("math").each((_, el) => {
     const alt = $(el).attr("alttext") ?? "";
@@ -37,11 +157,10 @@ export function parseArxivHtml(html: string, opts: { arxivId: string; version: s
     return collapse(h.text());
   };
 
+  const abs = opts.absHtml ? parseAbsMeta(opts.absHtml) : null;
   const title = collapse($("h1.ltx_title_document").first().text()) || collapse($("title").text());
-  const authors_as_printed = $(".ltx_authors .ltx_personname")
-    .map((_, el) => collapse($(el).text()))
-    .get()
-    .filter(Boolean);
+  const authors_as_printed = abs && abs.authors.length > 0 ? abs.authors : namesFromPage($);
+  const affiliations = affiliationsFromPage($);
 
   const sections: { id: string; title: string }[] = [];
   $("section[id]").each((_, el) => {
@@ -49,32 +168,69 @@ export function parseArxivHtml(html: string, opts: { arxivId: string; version: s
   });
   const titleOf = new Map(sections.map((s) => [s.id, s.title]));
 
+  // Coverage bookkeeping: a block marks the element whose text it holds. Text counts as captured when its nearest
+  // marked ancestor says so (a section LaTeXML swallowed into a float is marked off, and its paragraphs mark back on).
+  const take = (el: cheerio.Cheerio<any>) => el.attr("data-cap", "1");
+
   const abstract: Paragraph[] = [];
-  $(".ltx_abstract p.ltx_p").each((i, el) => {
+  $(".ltx_abstract p.ltx_p").each((_, el) => {
     const text = collapse($(el).text());
-    if (text) abstract.push({ id: `abstract.p${abstract.length + 1}`, section_id: "abstract", section_title: "Abstract", text });
+    if (!text) return;
+    abstract.push({ id: `abstract.p${abstract.length + 1}`, section_id: "abstract", section_title: "Abstract", text });
+    take($(el));
   });
+  // Some pages carry no abstract block; the abstract page's own text stands in for it.
+  if (abstract.length === 0 && abs?.abstract) {
+    for (const part of abs.abstract.split(/\n\s*\n/)) {
+      const text = collapse(part);
+      if (text) abstract.push({ id: `abstract.p${abstract.length + 1}`, section_id: "abstract", section_title: "Abstract", text });
+    }
+  }
 
   const paragraphs: Paragraph[] = [];
   $("div.ltx_para[id]").each((_, el) => {
     const $el = $(el);
-    if ($el.parents(".ltx_para, figure, .ltx_abstract, .ltx_bibliography").length) return; // outermost body paragraphs only
-    const sec = $el.closest("section[id]");
+    if ($el.parents(".ltx_abstract, .ltx_bibliography").length) return;
+    const sec: cheerio.Cheerio<any> = $el.closest("section[id]");
     const section_id = sec.attr("id") ?? "";
     if (!section_id) return; // LaTeXML leaks preamble junk as top-level paragraphs outside any section
-    const text = collapse($el.text());
+    // Outermost body paragraphs only: a paragraph inside another paragraph or inside a float, with no section between,
+    // is part of that block. A section LaTeXML swallowed into a float is body text, and its paragraphs stay.
+    if ($el.parentsUntil(sec).filter(".ltx_para, figure").length) return;
+    // LaTeXML sometimes leaves a float or the rest of the paper's sections inside a paragraph (after an error in a
+    // prompt box, for one). Those are blocks of their own, so their text is not repeated here.
+    const own = $el.clone();
+    own.find("figure[id], section[id]").remove();
+    $el.find("section[id]").attr("data-nocap", "1");
+    const text = collapse(own.text());
     if (!text) return;
     paragraphs.push({ id: $el.attr("id")!, section_id, section_title: titleOf.get(section_id) ?? "", text });
+    take($el);
   });
 
   const tables: ParsedPaper["tables"] = [];
-  const figures: ParsedPaper["figures"] = [];
+  const figures: Figure[] = [];
   $("figure[id]").each((_, el) => {
     const $el = $(el);
+    const id = $el.attr("id")!;
     const caption = collapse($el.children("figcaption").text());
-    if ($el.hasClass("ltx_table")) {
-      const rows = $el
+    const cls = $el.attr("class") ?? "";
+    // What this float owns: its own text, not that of a float or a section nested inside it.
+    const own = $el.clone();
+    own.find("figure[id], section[id]").remove();
+    own.children("figcaption").remove();
+    $el.find("section[id]").attr("data-nocap", "1");
+    take($el);
+    // A table inside a cell belongs to that cell, so only tabulars at the float's top level give rows.
+    const tabulars = $el
+      .find("table.ltx_tabular")
+      .filter((__, t) => !$(t).parents("table.ltx_tabular").length && $(t).closest("figure[id]")[0] === el);
+    const tabularNodes = new Set<unknown>(tabulars.toArray());
+    const lines = linesOf($, own);
+    if (tabulars.length > 0 || (cls.includes("ltx_table") && lines.length === 0)) {
+      const rows = tabulars
         .find("tr")
+        .filter((__, tr) => tabularNodes.has($(tr).closest("table")[0] as any))
         .map((__, tr) =>
           $(tr)
             .children("td,th")
@@ -83,11 +239,95 @@ export function parseArxivHtml(html: string, opts: { arxivId: string; version: s
             .join(" | "),
         )
         .get();
-      tables.push({ id: $el.attr("id")!, caption, text: rows.join("\n") });
-    } else {
-      figures.push({ id: $el.attr("id")!, caption });
+      // Text beside the tabulars (a note under the table, a panel) follows the rows.
+      const rest = own.clone();
+      rest.find("table.ltx_tabular").remove();
+      tables.push({ id, caption, text: rows.concat(linesOf($, rest)).join("\n") });
+      return;
     }
+    const listing = own.find(".ltx_listing, .ltx_lstlisting, .ltx_verbatim, pre").length > 0 || /ltx_float_listing/.test(cls);
+    const kind: FigureKind =
+      lines.length === 0 ? "figure"
+      : /algorithm/i.test(cls) ? "algorithm"
+      : listing ? "listing"
+      : cls.includes("ltx_table") ? "table_text"
+      : "figure_text";
+    figures.push({ id, caption, kind, body: lines.join("\n") });
   });
 
-  return { arxiv_id: opts.arxivId, version: opts.version, title, authors_as_printed, abstract, sections, paragraphs, tables, figures };
+  const paper: ParsedPaper = {
+    arxiv_id: opts.arxivId,
+    version: opts.version,
+    title,
+    authors_as_printed,
+    affiliations,
+    abstract,
+    sections,
+    paragraphs,
+    tables,
+    figures,
+    coverage: coverageOf($),
+  };
+  return { paper, $ };
+}
+
+/** Names from the page's author block, one per `ltx_personname`: the first line, without marks, notes or contacts. */
+function namesFromPage($: cheerio.CheerioAPI): string[] {
+  return $(".ltx_authors .ltx_personname")
+    .map((_, el) => {
+      const c = $(el).clone();
+      c.find("sup, .ltx_note, .ltx_author_notes, .ltx_contact").remove();
+      c.find("br").replaceWith("\n");
+      const first = c.text().split("\n").map(collapse).find(Boolean) ?? "";
+      const name = first.replace(/^[\s*†‡§¶,;:]+|[\s*†‡§¶,;:]+$/g, "");
+      return /\p{L}/u.test(name) && !EMAIL.test(name) ? name : "";
+    })
+    .get()
+    .filter(Boolean);
+}
+
+/**
+ * Affiliations, when the page gives each one as its own `ltx_role_affiliation` element: one entry per element, as
+ * printed, without repeats. Elements are never merged or split, because the markup does not say whether two of them
+ * are one institution. A page whose affiliation elements hold an email, a URL or a note (equal contribution, a marker
+ * symbol), or something with no word in it, is not clean enough to tell the affiliation from them, so none are returned.
+ */
+function affiliationsFromPage($: cheerio.CheerioAPI): string[] {
+  const out: string[] = [];
+  let clean = true;
+  $(".ltx_authors .ltx_contact.ltx_role_affiliation").each((_, el) => {
+    const c = $(el).clone();
+    c.find(".ltx_contact_name").remove();
+    const text = collapse(c.text());
+    if (!text) return;
+    if (EMAIL.test(text) || URL_LIKE.test(text) || NOTE_LIKE.test(text) || !/\p{L}{2}/u.test(text)) clean = false;
+    if (!out.includes(text)) out.push(text);
+  });
+  return clean ? out : [];
+}
+
+/** Visits every text node of the body: not the title, author block, dates or any heading. `captured` is the nearest marker's verdict. */
+function walkBody($: cheerio.CheerioAPI, visit: (text: any, captured: boolean) => void): void {
+  const root = $("article").first().length ? $("article").first() : $("body").first();
+  const skip = "h1, h2, h3, h4, h5, h6, .ltx_title, .ltx_authors, .ltx_dates, .ltx_page_logo";
+  const walk = (node: any, state: boolean) => {
+    if (node.type === "text") return visit(node, state);
+    if (node.type !== "tag" || $(node).is(skip)) return;
+    const a = node.attribs ?? {};
+    const next = "data-cap" in a ? true : "data-nocap" in a ? false : state;
+    for (const child of node.children ?? []) walk(child, next);
+  };
+  if (root[0]) walk(root[0], false);
+}
+
+/** Body text inside a marked block, as a share of all body text. */
+function coverageOf($: cheerio.CheerioAPI): Coverage {
+  let body = 0;
+  let captured = 0;
+  walkBody($, (node, isCaptured) => {
+    const n = String(node.data).replace(/\s+/g, "").length;
+    body += n;
+    if (isCaptured) captured += n;
+  });
+  return { body_chars: body, captured_chars: captured, ratio: body > 0 ? captured / body : 0 };
 }

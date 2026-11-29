@@ -49,7 +49,7 @@ test("assembleRecord takes the paper from code and fills section titles", () => 
   const r = assembleRecord(o, paper, meta);
   assert.equal(r.paper.title, paper.title);
   assert.deepEqual(r.paper.authors_as_printed, paper.authors_as_printed);
-  assert.deepEqual(r.paper.affiliations, []);
+  assert.deepEqual(r.paper.affiliations, paper.affiliations);
   assert.equal(r.paper.arxiv_id, "2611.27106");
   assert.equal(r.paper.version, "v1");
   assert.equal(r.paper.source, "html");

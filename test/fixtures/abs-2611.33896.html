@@ -1,0 +1,15 @@
+<!-- Excerpt of https://arxiv.org/abs/2611.33896 (fetched 2026-11-28): the citation meta tags and the license block. -->
+<head>
+<meta name="citation_title" content="Looped Models are Fast Multi-Token Predictors" />
+<meta name="citation_author" content="Suleymanzade, Ayhan" />
+<meta name="citation_author" content="McLeish, Sean" />
+<meta name="citation_author" content="Kim, Sehoon" />
+<meta name="citation_author" content="Kim, Jinwoo" />
+<meta name="citation_author" content="Bosselut, Antoine" />
+<meta name="citation_arxiv_id" content="2611.33896" />
+<meta name="citation_abstract" content="Looped language models can adapt computation for predicting a token without a proportional rescaling in unique model parameters by adjusting the number of loops. This property has been used for self-speculative decoding, taking shallow loops as fast drafters and deep loops as verifiers, which is effective since drafting still uses full parameters. In this paper, we show that shallow loops can be also predictive of several future tokens and leverage this to drastically accelerate the inference of looped language models. To that end, we present Floodgates, a simple self-speculative decoding method that appends a block of mask tokens as a suffix and learns via low-rank adaptation to draft these tokens in parallel. Across seven models, five benchmarks, a range of batch sizes, and both greedy and sampled decoding, Floodgates is the fastest lossless decoding method in most cases, attaining up to 7.5x acceleration. Through analysis, we show that this speedup is enabled by all-depth training of looped models, with the shallow drafter&#39;s ability to leverage full-depth computation by conditioning on deep prefix cache evaluated during verification." />
+</head>
+<div class="abs-license"><a href="http://creativecommons.org/licenses/by/4.0/" title="Rights to this article" class="has_license">
+          <img alt="license icon" role="presentation" src="https://arxiv.org/icons/licenses/by-4.0.png"/>
+          <span>view license</span>
+        </a></div>
