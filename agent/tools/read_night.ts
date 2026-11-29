@@ -1,6 +1,5 @@
 import { defineWorkflowTool } from "eve/tools";
 import { z } from "zod";
-import { ReaderOutput } from "../../lib/reader-schema";
 import { ScriptOutput } from "../../lib/script-schema";
 import {
   checkNight,
@@ -8,23 +7,27 @@ import {
   checkScriptOutput,
   checkPick,
   checkRunner,
+  chooseRecord,
   claimNight,
   fetchCandidates,
   fetchPaperText,
   finalizeRecord,
   openNightPr,
   releaseNight,
+  reviewNotes,
   scriptBrief,
   type PaperText,
 } from "../lib/night-steps";
-import { Pick, pickerPrompt, readerPrompt, SCRIPT_REPAIRS, scriptRepairPrompt } from "../lib/prompts";
+import { Pick, pickerPrompt, SCRIPT_REPAIRS, scriptRepairPrompt } from "../lib/prompts";
+import { readPaper } from "../lib/read-flow";
 
 /** How many of the picker's ranked papers to try before giving up (a paper may have no HTML). */
 const TRY_PAPERS = 3;
 
 /**
- * One night: candidates from arXiv, the picker, the reader, the verifier (one repair round), then a PR with the
- * verified record. Everything the root model sees is built here from counts and ids, never the reader's prose.
+ * One night: candidates from arXiv, the picker, the reader and the verifier (one repair round), the critic and the
+ * reader's revise turn (one more repair round), the choose rule and the floor, then a PR with the verified record.
+ * Everything the root model sees is built here from counts and ids, never the reader's or the critic's prose.
  * A workflow tool, so the MCP channel does not publish it.
  */
 export default defineWorkflowTool({
@@ -91,21 +94,16 @@ export default defineWorkflowTool({
     }
     if (!paper) return await stop([noHtml.length ? `No arXiv HTML for ${noHtml.join(", ")}.` : "", ...tooPoor].filter(Boolean).join(" "));
 
-    // 3. The reader, then one repair round if the verifier finds failures.
-    const reader = ctx.agent("reader");
-    const first = await (await reader.send(readerPrompt(paper), { outputSchema: ReaderOutput, signal: ctx.abortSignal })).result();
-    if (first.status !== "completed" || !first.data) return await stop(`The reader didn't finish (${first.status}).`);
-    let output: unknown = first.data;
-    const check = await checkOutput(paper.ref, output);
-    if (check.repair) {
-      const second = await (await reader.send(check.repair, { outputSchema: ReaderOutput, signal: ctx.abortSignal })).result();
-      if (second.status === "completed" && second.data) output = second.data;
-    }
-
-    // 4. Verify, drop failures, and open the PR.
-    const final = await finalizeRecord(paper.ref, output, pickReasons);
-    if (!final.ok) return await stop(`The record was malformed: ${final.error}`);
-    if (final.counts.quotes === 0) return await stop(`Nothing in the reader's record for ${paper.ref.arxiv_id} verified.`);
+    // 3. The reader (draft and repair), the critic, the reader's revise turn (and repair), the choose rule and the
+    // floor (lib/read-flow.ts). The critic's notes reach only the reader; this body gets back its counts.
+    const read = await readPaper(ctx, paper, {
+      check: checkOutput,
+      finalize: (ref, output) => finalizeRecord(ref, output, pickReasons),
+      notes: reviewNotes,
+      choose: chooseRecord,
+    });
+    if (!read.ok) return await stop(read.summary);
+    const { final, critic } = read;
     // 5. The script, from the verified record only, with one repair round.
     const writer = ctx.agent("scriptwriter");
     let script = { ok: false, problems: "", codes: ["not_run"], scriptJson: null as string | null };
@@ -129,7 +127,8 @@ export default defineWorkflowTool({
       verified: true,
       ready_to_publish: script.ok,
       summary:
-        `${paper.ref.arxiv_id}${paper.ref.version}: ${c.quotes} quotes, ${c.claims} claims, ${c.numbers} numbers and ${c.limits} limits verified; ${c.dropped} items dropped.` +
+        `${paper.ref.arxiv_id}${paper.ref.version}: ${c.quotes} quotes, ${c.claims} claims, ${c.numbers} numbers, ${c.limits} limits and ${c.counter_evidence} counter-evidence entries verified; ${c.dropped} items dropped.` +
+        ` The critic listed ${critic.missing_listed + critic.overstated_listed} points and the revised record was ${critic.revised_used ? "used" : "not used"}.` +
         (paper.truncated ? " The paper was longer than the reader's budget and was cut." : "") +
         (script.ok ? " The script passed its check." : ` The script failed its check (${script.codes.join(", ")}), so the PR stays open.`),
     };

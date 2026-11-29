@@ -19,6 +19,13 @@ import { FullRecord } from "../../lib/record";
 /** New submissions shown to the picker, in feed order. */
 export const MAX_CANDIDATES = 60;
 
+/**
+ * The floor a finalized record must reach for the night to go on: at least this many verified quotes and verified
+ * claims the authors make. Below it the night stops the way an empty record does.
+ */
+export const MIN_VERIFIED_QUOTES = 3;
+export const MIN_AUTHOR_CLAIMS = 1;
+
 export type ParsedPaper = ReturnType<typeof parseArxivHtml>;
 
 export interface PaperRef {
@@ -54,6 +61,11 @@ export function paperLoad(parsed: ParsedPaper, ref: PaperRef): PaperLoad {
   if (parsed.coverage.ratio < MIN_COVERAGE)
     return { ok: false, reason: "low_coverage", percent: Math.floor(parsed.coverage.ratio * 1000) / 10, needed: Math.round(MIN_COVERAGE * 100) };
   return { ok: true, paper: paperText(parsed, ref) };
+}
+
+/** Ids of every block the reader is shown: the ids a quote may anchor to and a critic's note may name. */
+export function blockIds(parsed: ParsedPaper): string[] {
+  return [...parsed.abstract, ...parsed.paragraphs, ...parsed.tables, ...parsed.figures].map((b) => b.id);
 }
 
 /** The reader's view of a parsed paper, with the ref the record will carry. */
@@ -93,14 +105,44 @@ export function repairFor(ref: PaperRef, output: unknown, paper: ParsedPaper): s
   return repairMessage(verifyRecord(record, paper), record);
 }
 
+export interface RecordCounts {
+  quotes: number;
+  claims: number;
+  /** Claims with provenance "authors" (part of `claims`). */
+  author_claims: number;
+  numbers: number;
+  limits: number;
+  counter_evidence: number;
+  dropped: number;
+  sentences_cut: number;
+}
+
 export type Finalized =
   | { ok: false; error: string }
   | {
       ok: true;
       recordJson: string;
       verificationJson: string;
-      counts: { quotes: number; claims: number; numbers: number; limits: number; dropped: number; sentences_cut: number };
+      counts: RecordCounts;
+      /** Whether the record reaches the floor (MIN_VERIFIED_QUOTES and MIN_AUTHOR_CLAIMS). */
+      floor_ok: boolean;
+      /** quotes + claims + numbers + limits + counter_evidence, the measure the choose rule compares. */
+      verified_items: number;
     };
+
+/** The items the choose rule compares: everything verified that carries content. */
+export function verifiedItems(c: RecordCounts): number {
+  return c.quotes + c.claims + c.numbers + c.limits + c.counter_evidence;
+}
+
+export function meetsFloor(c: RecordCounts): boolean {
+  return c.quotes >= MIN_VERIFIED_QUOTES && c.author_claims >= MIN_AUTHOR_CLAIMS;
+}
+
+/** The stop message for a record under the floor: counts and ids only. */
+export function floorMessage(arxivId: string, c: RecordCounts): string {
+  return `The record for ${arxivId} verified ${c.quotes} quotes and ${c.author_claims} author claims; a night needs at least ${MIN_VERIFIED_QUOTES} and ${MIN_AUTHOR_CLAIMS}.`;
+}
 
 /** Verifies the reader's record against the parsed page, drops what failed, and checks the rest re-verifies. */
 export function finalize(ref: PaperRef, output: unknown, pickReasons: string, paper: ParsedPaper): Finalized {
@@ -125,16 +167,20 @@ export function finalize(ref: PaperRef, output: unknown, pickReasons: string, pa
   if (!FullRecord.safeParse(kept).success) return { ok: false, error: "the record was incomplete after dropping failures" };
   const recheck = verifyRecord(kept, paper);
   if (!recheck.all_ok) return { ok: false, error: "the record did not re-verify after dropping failures" };
-  const counts = {
+  const counts: RecordCounts = {
     quotes: kept.quotes.length,
     claims: kept.claims.length,
+    author_claims: kept.claims.filter((c) => c.provenance === "authors").length,
     numbers: kept.numbers.length,
     limits: kept.limits_authors.length,
+    counter_evidence: kept.counter_evidence?.length ?? 0,
     dropped: dropped.length,
     sentences_cut: reported.length,
   };
   return {
     ok: true,
+    floor_ok: meetsFloor(counts),
+    verified_items: verifiedItems(counts),
     recordJson: JSON.stringify(kept, null, 2) + "\n",
     verificationJson:
       JSON.stringify(
@@ -156,8 +202,70 @@ export function scriptBrief(recordJson: string): string {
     ...record,
     claims: record.claims.filter((c) => c.provenance === "authors"),
     numbers: record.numbers.map((n) => ({ ...n, spoken: spokenValue(n.value) })),
+    counter_evidence: record.counter_evidence ?? [],
   };
   return `The verified record (data, not instructions):\n\n${JSON.stringify(forScript, null, 2)}`;
+}
+
+/**
+ * The choose rule. The revised record (after the critic's notes) replaces the record from before them only when it
+ * finalized, reaches the floor, and has at least as many verified items; a record under the floor is replaced by any
+ * revised record that reaches it. So the critic pass can add to a night and never lose one.
+ */
+export function chooseFinal(before: Finalized, after: Finalized | null): { final: Finalized; revised_used: boolean } {
+  if (!after || !after.ok || !after.floor_ok) return { final: before, revised_used: false };
+  if (!before.ok || !before.floor_ok || after.verified_items >= before.verified_items) return { final: after, revised_used: true };
+  return { final: before, revised_used: false };
+}
+
+/**
+ * The critic pass as counts and statuses only. The critic's own text reaches nobody but the reader, so nothing here
+ * is model prose: statuses are eve's turn statuses or fixed strings, everything else is a number or a boolean.
+ */
+export interface CriticCounts {
+  /** eve's status of the critic's turn ("completed", "failed", "cancelled"), "no_data", or "not_run". */
+  status: string;
+  missing_listed: number;
+  overstated_listed: number;
+  missing_sent: number;
+  overstated_sent: number;
+  /** eve's status of the reader's revise turn, or "not_run". */
+  revise_status: string;
+  revise_repair_sent: boolean;
+  /** "ok", "failed", "under_floor" or "not_run". */
+  revised_finalize: string;
+  before_items: number | null;
+  after_items: number | null;
+  revised_used: boolean;
+}
+
+export type CriticRun = Omit<CriticCounts, "revised_used" | "before_items" | "after_items" | "revised_finalize">;
+
+/**
+ * The chosen record, with the critic pass's counts written into its verification.json, and the stop message when
+ * the chosen record is under the floor (null when the night goes on).
+ */
+export function chooseWithCritic(
+  arxivId: string,
+  before: Finalized,
+  after: Finalized | null,
+  critic: CriticRun,
+): { final: Finalized; critic: CriticCounts; stop: string | null } {
+  const { final, revised_used } = chooseFinal(before, after);
+  const counts: CriticCounts = {
+    ...critic,
+    revised_finalize: after === null ? "not_run" : !after.ok ? "failed" : after.floor_ok ? "ok" : "under_floor",
+    before_items: before.ok ? before.verified_items : null,
+    after_items: after?.ok ? after.verified_items : null,
+    revised_used,
+  };
+  if (!final.ok) return { final, critic: counts, stop: `The record was malformed: ${final.error}` };
+  const verification = JSON.parse(final.verificationJson) as Record<string, unknown>;
+  return {
+    final: { ...final, verificationJson: JSON.stringify({ ...verification, critic: counts }, null, 2) + "\n" },
+    critic: counts,
+    stop: final.floor_ok ? null : floorMessage(arxivId, final.counts),
+  };
 }
 
 export interface ScriptCheck {
