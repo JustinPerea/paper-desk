@@ -232,3 +232,22 @@ Measured 36 of one day's new papers (cs.AI, cs.CL, cs.LG, cs.MA) with the old pa
 - Rows come from the float's copy without nested floats (`own`), not from the float. A tabular whose cells hold only subfigures has no text of its own, so the outer float stays a `figure` (caption only) and each subfigure is quoted only at its own id. A table float (`ltx_table`) with an empty tabular is still a table. A figure float (`ltx_figure`) that holds a tabular with no cell text is now a figure, where before it was an empty table.
 - `EMAIL` is `/@/`. The old `/\S+@\S+/` backtracked quadratically on a long run with no whitespace (about 0.7 s for 40k characters, 4x per doubling) and missed "name @ host". Author names and affiliations also go through `cleanText` (markup and control characters out) and drop on `URL_LIKE`, `instructionFlags` or `@`. A name over 200 characters is dropped, not cut; an affiliation over `LIMITS.title` (400) makes the whole list untrusted (empty), like an email in one. Length is checked before any pattern runs. Authors were already copied raw before this branch; affiliations are the new public field. The reader prompt header carries names, not affiliations.
 - The abstract page is fetched with the version (`/abs/<id><version>`) in `loadPaper`, `parsedFor` and `publish-check`; `loadPaper` still reads the unversioned page once to learn the latest version. Checked 2026-11-28: `/abs/2611.27106v1` serves `citation_author` and `citation_abstract` tags. A record stamped vN now takes names, abstract and license from vN's page. Not tested against a paper with a changed v2, since none was available.
+
+**Not done.** No Abstract-heading fallback. No change to the reader's text beyond the new labels. `parsedFor` and `publish-check` each fetch the abstract page again, so a paper that gets a new version between the read and the merge could differ in names (the names on the abstract page follow the latest version).
+
+## Reader baseline (2026-11-28)
+
+The reader is about to change, so the current reader's finalized records for the three saved papers are saved in `harness/bench/baseline/<arxiv id>.record.json`, produced on main's reader, instructions and checks.
+
+- **`eval_read` returns the record.** `finalizeDraft` adds `record_json` (night-core's `final.recordJson`) to its ok result, next to the counts. The three `reader/hostile` and `reader/papers` evals log it with the rest of the tool output.
+- **`papers.eval.ts` saves records** when `BENCH_SAVE_RECORDS=1`, into `BENCH_RECORDS_DIR` (default `baseline`, resolved against the working directory, so run the bench from `harness/bench`). Without the variable it writes nothing. The file write lives in the eval file (plain Node), not in a step module.
+- **Token use per reader turn is not on the subagent's result or in the eval's events.** `AgentMessageResult` carries only status, data, reply and sessionEnded. The turn's `usage.recorded` events give the delegated spend as one total on the `eval_read` call, plus the mock root's own small runs. `shared.ts` now logs those events. The per-turn split is in the traces the eval server writes under `harness/bench/.eve/traces`: one `agent.step` span per reader turn (`agent.name` = `reader`, `agent.turn.id` turn_0 and turn_1) with `agent.usage.input_tokens`, `output_tokens`, `cache_read_tokens` and `cache_write_tokens`. `input_tokens` includes the cached tokens.
+- **Run.** `eve eval reader/papers` from `harness/bench`, one run per paper, 2m13s in all, no retries. Results are in the baseline table below.
+
+| paper | repair sent | quotes | claims | numbers | limits | dropped | first draft verified | reader input / output tokens (turn 0, turn 1) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 2611.26897 | no | 25 | 8 | 15 | 6 | 0 | 54/54 | 28,456 / 5,487 (no second turn) |
+| 2611.27106 | yes | 28 | 9 | 11 | 7 | 0 | 53/60, 7 numeral issues | 29,194 / 7,045 then 34,091 / 5,302 |
+| 2611.27139 | yes | 30 | 9 | 16 | 8 | 0 | 63/64, 1 numeral issue | 34,111 / 7,574 then 39,315 / 5,266 |
+
+Totals: 28,456 + 63,285 + 73,426 = 165,167 input tokens and 5,487 + 12,347 + 12,840 = 30,674 output tokens. At a flat $4 and $20 per million that is about $1.27, before the cache discount (the second turn reads most of its input from cache).
