@@ -18,7 +18,7 @@ Missing points (`missing`, at most 10, most important first):
 - `block_ids`: the ids of the blocks where the paper states or shows it, exactly as they appear in brackets. List only points you can anchor to a block.
 
 Overstated statements (`overstated`, at most 5):
-- A statement in the record that says more than the paper supports: a claim broader than the settings tested, a summary that repeats the paper's framing where the results are narrower, a comparison that leaves out a baseline that changes it.
+- A statement in the record that says more than the paper supports: a claim broader than the settings tested, a summary that repeats the paper's framing where the results are narrower, a comparison that leaves out a baseline that changes it, a counter-evidence entry whose sentence gives the record's own conclusion or explanation as something the paper reports (not a conclusion the paper states itself), a likely overclaim that says the paper ran, compared or left out something when its results, tables or method description show otherwise. List those two kinds after the others.
 - `field`: the record field the statement is in.
 - `why`: one plain sentence naming the statement and saying what the paper shows instead.
 - `block_ids`: the blocks that show what the paper supports.

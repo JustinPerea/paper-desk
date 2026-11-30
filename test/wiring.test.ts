@@ -102,3 +102,16 @@ test("the root's usage cap is the owner's per-night limit of $8: 1,000k new inpu
   assert.ok(cap(root, "input") >= sum("input") + 50_000, `root input cap ${cap(root, "input")} vs subagents ${sum("input")}`);
   assert.ok(cap(root, "output") >= sum("output") + 10_000, `root output cap ${cap(root, "output")} vs subagents ${sum("output")}`);
 });
+
+test("the instructions keep the wording the choose rule and the accuracy audit depend on", () => {
+  const reader = read("agent/subagents/reader/instructions.md");
+  // chooseFinal drops a revised record with fewer counter_evidence entries or overclaims, so the revise turn must
+  // rewrite a questioned entry in place.
+  assert.match(reader, /stays in its list as its own entry/);
+  // A counter-evidence entry states what the paper reports; the reader's own conclusion goes in an inference claim.
+  assert.match(reader, /A conclusion that is yours .* goes in a separate claim with `provenance: "inference"`/);
+  assert.match(reader, /when it says the paper left something out, check the whole paper first/);
+  const critic = read("agent/subagents/critic/instructions.md");
+  assert.match(critic, /a counter-evidence entry whose sentence gives the record's own conclusion or explanation as something the paper reports/);
+  assert.match(critic, /a likely overclaim that says the paper ran, compared or left out something when its results, tables or method description show otherwise/);
+});
