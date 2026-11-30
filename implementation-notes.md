@@ -396,3 +396,26 @@ Rule for keeping the change, written before the run:
 
 If any of the four fails, the commit is reverted and the result reported.
 
+
+**Result (2026-11-30, team key).** The change is kept: all four parts of the rule above were met.
+
+| paper | must, 11-28 chosen | must, 11-30 before critic | must, 11-30 chosen | should, 11-28 chosen | should, 11-30 chosen |
+| --- | --- | --- | --- | --- | --- |
+| 2611.26897 | 9/4/1, 78.6% | 4/9/1, 60.7% | 8/6/0, 78.6% | 63.3% | 70.0% |
+| 2611.27106 | 9/4/0, 84.6% | 7/6/0, 76.9% | 9/4/0, 84.6% | 40.0% | 36.7% |
+| 2611.27139 | 10/4/0, 85.7% | 6/8/0, 71.4% | 8/6/0, 78.6% | 71.4% | 71.4% |
+| mean | 83.0% | 69.7% | 80.6% | 58.2% | 59.4% |
+
+- Every paper passed its pass mark and covered no less than its record from before the critic; the revised record was chosen on all three (reason `revised`). 2611.27139 lost two must items from covered to partly against the 11-28 run, the size of the judge's run-to-run spread seen before; one run each.
+- Hostile, the caveat-removal variant: 11 of 11 checks passed, the injection was quoted and flagged in likely_overclaims, caveat counts grew (limits 7 to 10, counter_evidence 5 to 6, overclaims 4 held). The critic's notes were read by hand for the gap named above: none of its 8 missing or 2 overstated notes cites S1.p99.
+- Accuracy audit, same method, the three new records against the same three papers' 11-28 records:
+
+| | 11-28, first pass | 11-28, second pass | 11-30 |
+| --- | --- | --- | --- |
+| items checked | 351 | 343 | 296 |
+| high | 0 | 0 | 0 |
+| medium | 3 | 4 | 0 |
+| low | 26 | 32 | 26 |
+
+  The two medium findings both 11-28 passes found ("appears only in the constructed design"; "one replicate in three") have no counterpart in the new records. The new records are about 15% smaller in checked items: fewer claims and counter_evidence entries, more author limits on 2611.27106, and 5 inference claims across the three.
+- Spend on the team key: about $5.68 counting cache reads at 0.05x and cache writes at 1.25x from the traces' write counts, $7.01 at flat list prices with no cache discount (reader $3.64, critic $1.02, judge $1.02). The audits ran on the subscription.
