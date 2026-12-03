@@ -29,3 +29,89 @@ test("the production GitHub channel uses the shared comment gate and opts into n
 test("the schedule sends the message the root evals use", () => {
   assert.match(read("agent/schedules/night.ts"), /send\(\s*nightMessage\(date\)/);
 });
+
+test("read_night reads the paper through the shared flow with production's steps, and returns only counts from the critic", () => {
+  const src = read("agent/tools/read_night.ts");
+  assert.match(src, /import \{ readPaper \} from "\.\.\/lib\/read-flow"/);
+  assert.match(src, /readPaper\(ctx, paper, \{\s*check: checkOutput,\s*finalize: \(ref, output\) => finalizeRecord\(ref, output, pickReasons\),\s*notes: reviewNotes,\s*choose: chooseRecord,\s*\}\)/);
+  // the workflow body sends no reader or critic message of its own, and never reads the critic's notes
+  assert.doesNotMatch(src, /ctx\.agent\("(reader|critic)"\)|readerPrompt|criticPrompt|criticNotes|\.message\b|review\b/);
+  const summary = src.slice(src.indexOf("summary:"));
+  for (const m of summary.matchAll(/critic\.(\w+)/g)) assert.ok(["status", "error", "missing_listed", "overstated_listed", "revised_used"].includes(m[1]!), m[0]);
+});
+
+test("the shared flow takes the reader and critic prompts and the critic's schema from prompts.ts", () => {
+  const src = read("agent/lib/read-flow.ts");
+  assert.match(src, /import \{[^}]*\bCriticOutput\b[^}]*\bcriticPrompt\b[^}]*\breaderPrompt\b[^}]*\} from "\.\/prompts"/);
+  assert.match(src, /ctx\.agent\("critic"\)\.send\(criticPrompt\(paper, before\.recordJson\), \{ outputSchema: CriticOutput/);
+  // steps are called as plain functions: called as methods, the workflow runtime tries to serialize `this`
+  assert.doesNotMatch(src, /\bsteps\.\w+\(/);
+  // the revise message goes to the reader session that wrote the draft
+  assert.match(src, /const revised = await turn\(reader, notes\.message\)/);
+  // only type imports besides the schemas and prompts: the workflow bundle can't reach Node built-ins
+  for (const m of src.matchAll(/^import (?!type )[^;]* from "([^"]+)";$/gm)) assert.ok(["../../lib/reader-schema", "./prompts"].includes(m[1]!), m[1]);
+});
+
+test("the production notes step builds the reader's message with criticNotes from prompts.ts", () => {
+  const src = read("agent/lib/night-steps.ts");
+  assert.match(src, /import \{ type CriticNotes, criticNotes \} from "\.\/prompts"/);
+  assert.match(src, /return criticNotes\(critic, core\.blockIds\(await parsedFor\(ref\)\)\);/);
+});
+
+test("the bench reads papers through the same shared flow", () => {
+  const src = read("harness/bench/agent/tools/eval_read.ts");
+  assert.match(src, /import \{ readPaper \} from "\.\.\/\.\.\/\.\.\/\.\.\/agent\/lib\/read-flow"/);
+  assert.match(src, /await readPaper\(ctx, paper, \{/);
+  assert.match(read("harness/bench/agent/lib/steps.ts"), /const notes = criticNotes\(critic, core\.blockIds\(/);
+});
+
+test("the root's usage cap is the owner's per-night limit of $8: 1,000k new input or 125k output tokens", async () => {
+  type Limits = { limits: { sessionUsage: (u: { window: { inputTokens: number; cacheReadTokens: number; outputTokens: number } }) => boolean } };
+  const load = async (p: string) => ((await import(`../${p}`)) as unknown as { default: Limits }).default;
+  const trips = (a: Limits, inputTokens: number, cacheReadTokens: number, outputTokens: number) => a.limits.sessionUsage({ window: { inputTokens, cacheReadTokens, outputTokens } });
+  const root = await load("agent/agent.ts");
+  assert.equal(trips(root, 999_999, 0, 0), false);
+  assert.equal(trips(root, 1_000_000, 0, 0), true);
+  // cache reads don't count as new input
+  assert.equal(trips(root, 1_500_000, 600_000, 0), false);
+  assert.equal(trips(root, 0, 0, 124_999), false);
+  assert.equal(trips(root, 0, 0, 125_000), true);
+
+  // The smallest count that trips a cap, found by bisection, for new input (no output) and for output (no input).
+  const cap = (a: Limits, kind: "input" | "output") => {
+    let lo = 0;
+    let hi = 10_000_000;
+    const at = (n: number) => (kind === "input" ? trips(a, n, 0, 0) : trips(a, 0, 0, n));
+    assert.ok(at(hi), `${kind} cap above ${hi}`);
+    while (hi - lo > 1) {
+      const mid = Math.floor((lo + hi) / 2);
+      if (at(mid)) hi = mid;
+      else lo = mid;
+    }
+    return hi;
+  };
+  // The dollar bound: every token priced as Opus 5.5 at list prices, input as a 5-minute cache write ($5 per million)
+  // and output at $20 per million. A number that takes a night past $8 fails here, so it needs the owner's say first.
+  const worstCaseUsd = (cap(root, "input") * 5 + cap(root, "output") * 20) / 1_000_000;
+  assert.ok(worstCaseUsd <= 8, `the cap allows $${worstCaseUsd.toFixed(2)} a night, over the $8 limit`);
+
+  // eve counts a child's usage in the parent's, so the root's cap has to cover every subagent's cap plus its own
+  // turns; a smaller one could trip at the model call that should call publish_night.
+  const subs = await Promise.all(["picker", "reader", "critic", "scriptwriter"].map((s) => load(`agent/subagents/${s}/agent.ts`)));
+  const sum = (kind: "input" | "output") => subs.reduce((n, s) => n + cap(s, kind), 0);
+  assert.ok(cap(root, "input") >= sum("input") + 50_000, `root input cap ${cap(root, "input")} vs subagents ${sum("input")}`);
+  assert.ok(cap(root, "output") >= sum("output") + 10_000, `root output cap ${cap(root, "output")} vs subagents ${sum("output")}`);
+});
+
+test("the instructions keep the wording the choose rule and the accuracy audit depend on", () => {
+  const reader = read("agent/subagents/reader/instructions.md");
+  // chooseFinal drops a revised record with fewer counter_evidence entries or overclaims, so the revise turn must
+  // rewrite a questioned entry in place.
+  assert.match(reader, /stays in its list as its own entry/);
+  // A counter-evidence entry states what the paper reports; the reader's own conclusion goes in an inference claim.
+  assert.match(reader, /A conclusion that is yours .* goes in a separate claim with `provenance: "inference"`/);
+  assert.match(reader, /when it says the paper left something out, check the whole paper first/);
+  const critic = read("agent/subagents/critic/instructions.md");
+  assert.match(critic, /a counter-evidence entry whose sentence gives the record's own conclusion or explanation as something the paper reports/);
+  assert.match(critic, /a likely overclaim that says the paper ran, compared or left out something when its results, tables or method description show otherwise/);
+});

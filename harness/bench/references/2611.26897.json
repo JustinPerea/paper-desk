@@ -1,0 +1,454 @@
+{
+ "arxiv_id": "2611.26897",
+ "items": [
+  {
+   "id": "r1",
+   "kind": "claim",
+   "text": "ProbeAgent is an automated framework with three linked stages: Establish failures (build and validate executable probes from benchmark tasks, then explain failed trajectories), Test failure recurrence (build sibling tasks that keep the suspected trigger while changing domain, data or output format, and rerun the same agent to see whether the error recurs), and Discover failure modes (group failures by cause and write descriptions that distinguish their errors). The motivating point is that the same failed outcome can come from task difficulty or from an error the agent repeats.",
+   "where": [
+    "S1.p1",
+    "S1.p5",
+    "S3.p1",
+    "S3.F2"
+   ],
+   "tier": "must",
+   "basis": "stated_by_paper",
+   "listed_by": "both",
+   "evidence": "It connects three stages. Establish failures constructs executable probes ... Test failure recurrence constructs sibling tasks ... Discover failure modes groups failures by their causes and generates descriptions"
+  },
+  {
+   "id": "r2",
+   "kind": "result",
+   "text": "Corpus scale: 22 agent configurations (15 models x 7 harnesses), 14 seed tasks from 10 benchmarks, 347 generated environments, 1,244 explained failures, 565 induced groups, 536 with distinguishing descriptions (29 of 565 groups unresolved, including 2 of the 27 shared groups).",
+   "where": [
+    "S4.SS1.p1",
+    "S4.SS1.p2",
+    "S4.SS2.p1",
+    "S4.T2",
+    "A2.SS4.p1"
+   ],
+   "tier": "must",
+   "basis": "stated_by_paper",
+   "listed_by": "both",
+   "evidence": "ROW: Corpus [spans 2 cols] | 1,244 | 565 | 27 | 15; \"Overall, 29 of 565 groups are unresolved ... The other 536 groups have distinguishing claims.\""
+  },
+  {
+   "id": "r3",
+   "kind": "result",
+   "text": "Human evaluation: two annotators judged 30 held-out failures, each shown the assigned description and one similar alternative (120 judgments in total). They accepted 28/30 and 26/30 assigned descriptions and each correctly rejected 25/30 alternatives, giving mean acceptance 90.0% and mean correct rejection 83.3%.",
+   "where": [
+    "S4.SS3.p2",
+    "A3.SS5.p1",
+    "S1.p6"
+   ],
+   "tier": "must",
+   "basis": "stated_by_paper",
+   "listed_by": "both",
+   "evidence": "They accept 28 and 26 assigned descriptions, respectively, and each correctly rejects 25 alternatives, giving mean acceptance and rejection rates of 90.0% and 83.3%."
+  },
+  {
+   "id": "r4",
+   "kind": "result",
+   "text": "Model-judged held-out agreement with 25% of failures held out before induction: 88.5% on the 1,244-failure corpus at mu=0.02 (89.3% at mu=0.05). Agreement is counted only among failures the classifier assigned to a description; no-match outputs and failed classification calls are excluded from the counts, and the paper does not report how many were excluded.",
+   "where": [
+    "S4.SS3.p1",
+    "S4.SS6.p4",
+    "A1.SS2.p5",
+    "A3.SS1.p4"
+   ],
+   "tier": "must",
+   "basis": "stated_by_paper",
+   "listed_by": "both",
+   "evidence": "ProbeAgent achieves 88.5% agreement on the 1,244-failure corpus at \\mu=0.02; \"No-match outputs and failed classification calls do not enter these counts.\""
+  },
+  {
+   "id": "r5",
+   "kind": "caveat",
+   "text": "The held-out accuracy figures are not independent of the pipeline: GPT-5.6-sol is configured for probe construction, semantic review, trajectory analysis, pairwise judging and claim generation, and the induction judge also classifies held-out failures and confirms them against the selected group's first member. The paper states the reference labels are model-based pair comparisons. GPT-5.6-sol is also one of the target agents in Table 2 (Terminus 2 and Codex).",
+   "where": [
+    "A1.p1",
+    "A1.SS2.p5",
+    "S4.SS3.p1",
+    "S4.T2"
+   ],
+   "tier": "must",
+   "basis": "stated_by_paper",
+   "listed_by": "both",
+   "evidence": "\"Both classification and pairwise confirmation use the induction judge model. The reference labels are therefore supplied by model-based pair comparisons.\"; \"assigns GPT-5.6-sol to probe construction, semantic review, trajectory analysis, pairwise judging, and claim generation\""
+  },
+  {
+   "id": "r6",
+   "kind": "result",
+   "text": "Most induced groups are single failures and few span configurations: of 565 groups, 361 (63.9%) have one failure, 177 (31.3%) have two or more failures from one configuration, 22 (3.9%) span two configurations and 5 (0.9%) span three or more (27 shared in total). The largest group has 15 failures.",
+   "where": [
+    "A2.T6",
+    "A2.SS4.p1"
+   ],
+   "tier": "must",
+   "basis": "shown_in_tables",
+   "listed_by": "both",
+   "evidence": "ROW: One failure | 361 | 63.9%; ROW: Two or more failures, spanning two configurations | 22 | 3.9%; ROW: ... three or more | 5 | 0.9%"
+  },
+  {
+   "id": "r7",
+   "kind": "result",
+   "text": "Sibling testing confirmed few explanations as recurring agent behavior: of 239 proposed failure explanations, 120 were not tested within budget and 119 reached sibling testing. Of those 119, 20 (16.8%) met the agent-behavior criterion, 26 (21.8%) recurred weakly, 48 (40.3%) were task-specific (reproduced in no sibling) and 25 (21.0%) were unverified (fewer than three tested siblings).",
+   "where": [
+    "S4.SS5.p1",
+    "S4.F6"
+   ],
+   "tier": "must",
+   "basis": "stated_by_paper",
+   "listed_by": "both",
+   "evidence": "Among those tested, 48 (40.3%) reproduced in no sibling, 20 (16.8%) met the agent-behavior criterion, and 26 (21.8%) reproduced weakly. The remaining 25 (21.0%) had fewer than three tested siblings."
+  },
+  {
+   "id": "r8",
+   "kind": "result",
+   "text": "At the group level, 404 of 565 groups (71.5%) have no linked sibling test; only 161 (28.5%) are linked to sibling tests, and only 33 groups (5.8%) carry an agent-behavior verdict (weak 32, task-specific 53, unverified 43).",
+   "where": [
+    "A2.T6",
+    "A2.SS3.p2"
+   ],
+   "tier": "must",
+   "basis": "shown_in_tables",
+   "listed_by": "both",
+   "evidence": "ROW: agent behavior | 33 | 5.8%; ROW: Groups without sibling tests | 404 | 71.5%"
+  },
+  {
+   "id": "r9",
+   "kind": "result",
+   "text": "Probe admission requires three checks (executed: the reference passes and a no-op fails; read: static checker inspection; reviewed: a separate read-only LLM agent checks for shortcuts, missing requirements and solution leakage). Over 1,451 build rounds the execution gate rejected 349 candidates, the reviewer rejected a further 638 after the executable controls passed, and the static read gate recorded 0 rejections. The paper says neither the reference nor the null run attempts the shortcuts the reviewer found.",
+   "where": [
+    "S3.SS1.p3",
+    "S4.SS4.p1",
+    "A5.T7",
+    "A5.SS1.p1"
+   ],
+   "tier": "must",
+   "basis": "stated_by_paper",
+   "listed_by": "both",
+   "evidence": "ROW: Executed: reference and null controls | 349 | two rollouts; ROW: Read: static checker inspection | 0 | no rollout; ROW: Reviewed: separate read-only agent | 638 | one review pass"
+  },
+  {
+   "id": "r10",
+   "kind": "limit",
+   "text": "Manual audit of 20 uniformly sampled admitted environments: 1 had a hard ground-truth (expected-value) error (5%), and 6 of 20 (30%) had a wrong expected value or an ambiguous output format (for example byte-exact checks on separator spacing or key order that the instruction does not specify).",
+   "where": [
+    "A5.SS2.p1",
+    "A5.T8"
+   ],
+   "tier": "must",
+   "basis": "stated_by_paper",
+   "listed_by": "both",
+   "evidence": "ROW: Hard ground-truth errors | unbiased sample of 20 environments, manual | 5%; ROW: Wrong or format-ambiguous | same sample | 30%"
+  },
+  {
+   "id": "r11",
+   "kind": "result",
+   "text": "The group-level density constraint is the component that prevents over-merging. On 961 failures at mu=0.05, removing it collapses 505 groups to 23 (one component holds 650 of 961 failures) and lowers held-out agreement from 91.8% to 78.0%. A second evaluation gives 91.4% with the constraint and 70.7% without it.",
+   "where": [
+    "S4.SS6.p2",
+    "S4.SS6.p3",
+    "S4.F8"
+   ],
+   "tier": "must",
+   "basis": "stated_by_paper",
+   "listed_by": "both",
+   "evidence": "Removing the constraint reduces 505 groups to 23, including a component containing 650 of 961 failures, and lowers held-out agreement from 91.8% to 78.0%."
+  },
+  {
+   "id": "r12",
+   "kind": "result",
+   "text": "Other ablations change agreement little, and cheaper variants match or exceed the full method (91.8%, 7,449 judge calls, 505 groups): fixed thresholds 90.8% (6,789 calls), knn=5 93.3% (2,614 calls), knn=30 92.4% (14,297 calls), and a single threshold 92.1% with 0 judge calls. So the pairwise-judge machinery shows no measured accuracy gain over a single threshold in this table.",
+   "where": [
+    "S4.F8"
+   ],
+   "tier": "must",
+   "basis": "shown_in_tables",
+   "listed_by": "both",
+   "evidence": "Single threshold 92.1% +0.3 0 judge calls 500 groups 11 shared; Neighbors knn = 5 93.3% +1.5 2,614; Full method 91.8% 7,449"
+  },
+  {
+   "id": "r13",
+   "kind": "result",
+   "text": "Against a baseline that assigns the same 961 failures to eight fixed categories, induction is much finer: 505 groups versus 8; largest group 11 failures (1.1%) versus 264 (27.5%); median size 1 versus 94; 381 singleton groups; the baseline leaves 5 unassigned. The 'incomplete work' category (264 failures) spans 163 induced groups; instruction violation spans 107 and verification failure 102.",
+   "where": [
+    "S4.SS2.p3",
+    "S4.SS2.p4",
+    "S4.F3",
+    "A3.SS2.p1"
+   ],
+   "tier": "must",
+   "basis": "shown_in_tables",
+   "listed_by": "both",
+   "evidence": "The incomplete category contains 264 failures (27.5% of the set), spanning 163 induced groups. ... 107 and 102 induced groups"
+  },
+  {
+   "id": "r14",
+   "kind": "claim",
+   "text": "Sibling recurrence criteria: for each explanation the same agent is run on sibling environments and an LLM recurrence judge H decides whether the same error recurs; recurrence is counted once per environment. With m0=3 siblings required and threshold 2/3, the verdict is agent behavior (at least 3 siblings, recurrence in at least 2/3), task-specific (at least 3 siblings, none recur), weak (at least 3 siblings, some but under 2/3), or unverified (fewer than 3 siblings).",
+   "where": [
+    "S3.SS2.p3",
+    "S2.Thmdefinition5.p1",
+    "S4.SS5.p1"
+   ],
+   "tier": "must",
+   "basis": "stated_by_paper",
+   "listed_by": "both",
+   "evidence": "With m_{0}=3 and \\theta=2/3, the test outcome is v(r)= agent behavior (m>=m_0, rho/m>=theta), task-specific (rho=0), weak, unverified (m<m_0)"
+  },
+  {
+   "id": "r15",
+   "kind": "claim",
+   "text": "Grouping method: failure text (summary plus cause, correction, trigger, stage) is embedded, mean-centered and normalized; thresholds are calibrated against an LLM pairwise judge (target precision 0.90 to join, 0.98 to separate); pairs in the ambiguous band among each failure's 15 nearest neighbors go to the judge; then a group-level density constraint (mean within-group similarity minus maximum outside similarity at least mu) greedily splits groups. A description is accepted only if it covers every group member and excludes the nearest non-members.",
+   "where": [
+    "S3.SS3.p2",
+    "S3.SS3.p3",
+    "S3.SS3.p4",
+    "A1.SS2"
+   ],
+   "tier": "should",
+   "basis": "stated_by_paper",
+   "listed_by": "both",
+   "evidence": "d_in(K) - d_out(K) >= mu; \"We accept c when it covers every failure in R and excludes every failure in B\""
+  },
+  {
+   "id": "r16",
+   "kind": "limit",
+   "text": "The only baseline comparison reported in Section 4 is the eight-category fixed taxonomy (Figure 3), which is compared on granularity (group counts and sizes), not on accuracy. Prior trajectory-diagnosis methods (AgentRx, AgentDebug, MAST, Who&When) appear only in related work, with no experimental comparison shown.",
+   "where": [
+    "S4.SS2.p3",
+    "S4.F3",
+    "S5.p3"
+   ],
+   "tier": "should",
+   "basis": "reviewer_inference",
+   "listed_by": "both",
+   "evidence": "\"We compare our groups with a baseline that assigns failures to eight fixed categories\"; related work: \"These methods organize or locate errors in observed trajectories.\""
+  },
+  {
+   "id": "r17",
+   "kind": "limit",
+   "text": "Seed coverage is uneven: five seed entries account for approximately 94% of the reported group counts; one tau3-bench banking task (task-081) contributes 234 records and 162 groups, and the paper says banking-support dialogue and data-pipeline repair contribute many observations.",
+   "where": [
+    "A2.SS2.p1",
+    "A2.T5"
+   ],
+   "tier": "should",
+   "basis": "stated_by_paper",
+   "listed_by": "both",
+   "evidence": "\"Five entries account for approximately 94% of the reported group counts.\"; ROW: tau3-bench | banking_knowledge task-081 | 162 | 234 | 7"
+  },
+  {
+   "id": "r18",
+   "kind": "result",
+   "text": "Related configurations share induced groups more often: 4 of 9 related pairs (three model-version pairs under Terminus 2, six Sonnet 5 harness pairs) share at least one group versus 26 of 181 other pairs (44.4% vs 14.4%, labeled 3.1x). Mean overlap is 0.67 vs 0.19 groups per pair at mu=0.02. The authors state pairs reuse configurations so this is descriptive, not independent replicates; restricting to completed rollouts lowers the two nonzero harness-pair overlaps from 2 and 1 to 1 and 0.",
+   "where": [
+    "S4.SS2.p5",
+    "S4.F4",
+    "A4.SS2.p3",
+    "A4.SS2.p4"
+   ],
+   "tier": "should",
+   "basis": "stated_by_paper",
+   "listed_by": "both",
+   "evidence": "Four of these nine pairs (44.4%) share at least one induced group, compared with 26 of the other 181 pairs (14.4%)"
+  },
+  {
+   "id": "r19",
+   "kind": "result",
+   "text": "Matched replay on 18 trials per configuration over five environments gives failure rates from 22.2% (Kimi K3, Terminus 2) to 94.4% (GPT-5.4-nano, Terminus 2). Paired tests are not significant: Opus 4.8 vs Opus 5 (discordant 6 and 1) exact p=0.13, Sonnet and GLM version pairs p=0.38 and p=0.45, GPT-5.6-sol Codex vs Terminus 2 p=0.73. The paper notes intervals are wide and the pool was selected for discriminating failures.",
+   "where": [
+    "S4.SS5.p4",
+    "S4.F7",
+    "A4.SS1.p3"
+   ],
+   "tier": "should",
+   "basis": "stated_by_paper",
+   "listed_by": "both",
+   "evidence": "failure rates range from 22.2% for Kimi K3 to 94.4% for GPT-5.4-nano ... The Opus 4.8/Opus 5 paired comparison has discordant counts of six and one, with exact p=0.13."
+  },
+  {
+   "id": "r20",
+   "kind": "result",
+   "text": "Replay token use varies 31-fold: mean input tokens per rollout span 112k (Sonnet 5, Terminus 2) to 3.49M (Sonnet 4.5, Claude Code) across 15 configurations. Among 13 Terminus 2 configurations, Spearman rho=0.50 (p=0.08) between token use and failure rate; the paper says this does not show whether more tokens contribute to failure or result from long attempts on hard tasks.",
+   "where": [
+    "S4.SS5.p3",
+    "A4.SS3.p1",
+    "S4.F6"
+   ],
+   "tier": "should",
+   "basis": "stated_by_paper",
+   "listed_by": "both",
+   "evidence": "For the Terminus 2 configurations, Spearman correlation is \\rho=0.50 (p=0.08)."
+  },
+  {
+   "id": "r21",
+   "kind": "result",
+   "text": "Margin tradeoff: lowering mu from 0.05 to 0.02 raises shared (cross-configuration) groups from 13 to 27 on the 1,244-failure corpus while held-out agreement goes from 89.3% to 88.5%; mu=0.02 was chosen for the main analysis. On 961 failures agreement rises with mu (87.4% at mu=0 to 93.1% at mu=0.20), but at mu=0.20 there are 665 groups, only 38 with multiple failures and none spanning configurations.",
+   "where": [
+    "S4.SS6.p4",
+    "A3.SS1.p3",
+    "A3.SS1.p4",
+    "S4.F9"
+   ],
+   "tier": "should",
+   "basis": "stated_by_paper",
+   "listed_by": "both",
+   "evidence": "At \\mu=0.20, only 38 of the 665 groups contain multiple failures.; \"Reducing \\mu from 0.05 to 0.02 increases shared groups from 13 to 27\""
+  },
+  {
+   "id": "r22",
+   "kind": "result",
+   "text": "Failure and environment quality checks: 95.0% of 940 failures classified as substantive, 3.1% harness-related, 1.9% format-related; reference solutions pass in all 9 audited environments that every tested agent failed; 2.2% of 222 eligible variants change their seed's expected answer; judge reference-verdict spread is 0.000 over 225 reference replays across 72 judged environments (measured on reference replays only).",
+   "where": [
+    "S4.SS4.p2",
+    "A5.SS2.p2",
+    "A5.T8"
+   ],
+   "tier": "should",
+   "basis": "stated_by_paper",
+   "listed_by": "one",
+   "evidence": "ROW: Records that are substantive | per-failure classification, all 940 | 95.0%; ROW: Judge self-consistency | 225 oracle replays over 72 judged environments | spread 0.000"
+  },
+  {
+   "id": "r23",
+   "kind": "result",
+   "text": "Semantic-review findings over 1,451 rounds (a round can have several): rewarded shortcut 565, checker does not evaluate the requested outcome 323, unstated requirement 255, instruction omits a needed rule 220, instruction cannot be followed 92, task claim lacks mechanism 81, checker assertions inaccessible to reviewer 59, environment leaks its solution 51.",
+   "where": [
+    "S4.T3",
+    "S4.SS4.p1"
+   ],
+   "tier": "should",
+   "basis": "shown_in_tables",
+   "listed_by": "both",
+   "evidence": "ROW: A shortcut receives reward without completing the intended work | 565"
+  },
+  {
+   "id": "r24",
+   "kind": "result",
+   "text": "Two of 22 configurations yielded no failures: GPT-5.4-nano with Codex and Sonnet 5 with Aider (0 failures, 0 groups); GPT-5.4-nano/Codex also has no valid replay executions. The paper does not explain why.",
+   "where": [
+    "S4.T2",
+    "A4.SS1.p2"
+   ],
+   "tier": "should",
+   "basis": "shown_in_tables",
+   "listed_by": "one",
+   "evidence": "ROW: GPT-5.4-nano | Codex | 0 | 0 | 0 | 0; \"The Codex/GPT-5.4-nano configuration has no valid replay executions\""
+  },
+  {
+   "id": "r25",
+   "kind": "limit",
+   "text": "Harness comparison is confounded by timeouts and cost: Terminus 2 with Sonnet 5 contributes 105 failures versus 30-40 for the other three harnesses, times out on 46% of rollouts versus 12-13%, and uses 19.8M input tokens per rollout versus 3.2-8.6M. Group counts per configuration come from adaptive discovery campaigns (one campaign per configuration), not matched comparisons.",
+   "where": [
+    "A4.SS2.p4",
+    "S4.SS2.p6",
+    "A2.SS1.p1",
+    "A2.SS1.p2"
+   ],
+   "tier": "should",
+   "basis": "stated_by_paper",
+   "listed_by": "both",
+   "evidence": "\"These counts describe adaptive discovery campaigns, not matched comparisons\"; \"times out on 46% of rollouts versus 12-13%\""
+  },
+  {
+   "id": "r26",
+   "kind": "limit",
+   "text": "Seed eligibility is restrictive: of twelve candidate SWE-bench Verified/Pro tasks, six were solved by the target and six could not be built; other candidate suites gave no usable seeds because tasks were saturated, produced no rewards, or had failing reference solutions.",
+   "where": [
+    "A2.SS2.p2"
+   ],
+   "tier": "should",
+   "basis": "stated_by_paper",
+   "listed_by": "one",
+   "evidence": "Among twelve candidate tasks drawn from SWE-bench Verified and SWE-bench Pro, six were solved by the target and six could not be built."
+  },
+  {
+   "id": "r27",
+   "kind": "limit",
+   "text": "Recurrence outcomes rest on LLMs: sibling tasks are built by an LLM builder and recurrence is decided by an LLM judge H comparing the trajectory to the failure explanation. The paper's reported evaluations (human study, held-out agreement, audits) do not include a check of H's recurrence labels against human labels.",
+   "where": [
+    "S3.SS2.p2",
+    "S3.SS2.p3",
+    "S4.SS3.p2"
+   ],
+   "tier": "should",
+   "basis": "reviewer_inference",
+   "listed_by": "both",
+   "evidence": "\"An LLM recurrence judge H(r,z_{j,t}) in {0,1} compares the trajectory with r's failure explanation and corrective action.\""
+  },
+  {
+   "id": "r28",
+   "kind": "limit",
+   "text": "The experiments reported measure failure discovery, description accuracy, probe validation, sibling recurrence and replay cost; none reports changing an agent or harness based on a discovered failure mode and measuring the effect. The conclusion says ProbeAgent 'helps identify specific agent errors and the task conditions in which they arise.'",
+   "where": [
+    "S4",
+    "S6.p1"
+   ],
+   "tier": "should",
+   "basis": "reviewer_inference",
+   "listed_by": "one",
+   "evidence": "\"ProbeAgent helps identify specific agent errors and the task conditions in which they arise.\""
+  },
+  {
+   "id": "r29",
+   "kind": "caveat",
+   "text": "Search uses three rollouts per environment and generative roles default to temperature zero, with one discovery campaign per configuration; the density-constraint comparison is reported from two evaluations (91.8%/91.4% with, 78.0%/70.7% without) and no confidence intervals are given for agreement figures.",
+   "where": [
+    "S4.SS1.p2",
+    "A1.p1",
+    "A2.SS1.p1",
+    "S4.SS6.p3"
+   ],
+   "tier": "should",
+   "basis": "reviewer_inference",
+   "listed_by": "both",
+   "evidence": "\"Search uses three rollouts per environment.\"; \"Generative roles default to temperature zero.\""
+  }
+ ],
+ "dropped": [
+  {
+   "text": "Table 1 and Fig 3 give a largest group of 11 while Table 2 gives 15 (reviewer 1 caveat).",
+   "reason": "Not an inconsistency: Fig 3 is on the 961-failure set (largest 11) and Table 2 is the 1,244 corpus (largest 15). Folded into notes."
+  },
+  {
+   "text": "Centering is justified on only 12 failures from 3 hand-labeled modes.",
+   "reason": "Minor detail; the fact (gap 0.048 to 0.162) is true but not needed to summarize the paper."
+  },
+  {
+   "text": "The paper does not say who or what produced the 95.0%/3.1%/1.9% classification of 940 failures.",
+   "reason": "Absence claim; page says 'Classification of 940 failures' and 'per-failure classification' without naming the classifier. Kept the figures in r22 without the speculation."
+  },
+  {
+   "text": "Token figures for Sonnet 5 on Terminus 2 differ by over 100x (19.8M in discovery vs 112k in replay) and are not reconciled.",
+   "reason": "Both numbers are on the page but they measure different settings (discovery campaign vs replay); the 'unreconciled' framing is a reviewer reading. Numbers kept in r20 and r25."
+  },
+  {
+   "text": "Agreement rises as groups fragment, so agreement alone can reward over-splitting.",
+   "reason": "Interpretive; the underlying numbers (87.4% to 93.1%, 665 groups, 38 multi-failure) are kept in r21."
+  },
+  {
+   "text": "Probes could be biased for or against GPT-5.6-sol's own model family.",
+   "reason": "Speculation not supported by the page; the factual core (GPT-5.6-sol is both internal model and a target) is in r5."
+  },
+  {
+   "text": "Human evaluation has no inter-annotator agreement statistic, no count of 'insufficient information' answers, and only one (nearest) alternative per failure.",
+   "reason": "The nearest-alternative design is stated (in r3 source) but absences are not checkable as statements on the page; omitted to keep every item true to the page."
+  },
+  {
+   "text": "Fixed-taxonomy baseline is finer-grained by construction.",
+   "reason": "Reviewer inference with no factual remainder beyond r13 and r16."
+  },
+  {
+   "text": "Coverage-based allocation rule suits campaigns with tens of expensive builds; Terminus 2 vs other model/harness ranges; token totals 365M input/7.3M output.",
+   "reason": "Minor implementation detail."
+  },
+  {
+   "text": "Cheaper settings: threshold calibration raises matching fraction in ambiguous band from 9% to 41%, kNN trimming cuts judged pairs 75.5%, cache answers 7,150 of 8,655 pairs.",
+   "reason": "Efficiency detail; verified on page (S4.SS6.p5) but minor relative to the cap."
+  }
+ ],
+ "notes": "Reviewers agreed on nearly all items; items marked listed_by one are r22 (quality checks, only R1 listed the 95/3.1/1.9 and 2.2%; R2 also listed them, but R1 alone flagged judge self-consistency scope), r24 (two zero-failure configs, R2 only), r26 (seed eligibility, both listed it as a limit but only as detail; set to one), r28 (no downstream fix experiment, R2 only). The must tier has 14 items; grouping-method detail (r15) and the missing prior-method baseline (r16) were held to should only because of the cap, though both reviewers listed them. Numbers differ by corpus: 1,244 failures (main corpus, mu=0.02, 565 groups), 961 failures (ablations and taxonomy comparison, mu=0.05, 505 groups, largest group 11), 940 failures (audit set, 491 groups), so the intro's 91.8% vs 78.0% is from the 961 set, not the main corpus. The 91.8% reference is described as 'the model-based reference'. In r12, the full method's Figure 8 row shows 505 groups and 11 shared; fixed thresholds 500 groups, knn=5 506, single threshold 500 per the figure data. Table 6 rounds 3.9% for 22/565. Sibling-verdict counts differ by level: explanation-level (20/26/48/25 of 119) versus group-level (33/32/53/43 of 161 linked groups); 27 tests outside the 119-candidate experiment exist (A2.SS3.p2). Several items (r16, r27, r28, r29) are reviewer_inference rewritten to factual cores and therefore stay in should. The paper reports no inter-annotator agreement statistic, but this is an absence and is not listed as an item."
+}

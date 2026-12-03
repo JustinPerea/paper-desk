@@ -34,6 +34,12 @@ export const FullRecord = z
         .strict(),
     ),
     limits_authors: z.array(z.object({ text: z.string().min(1), quote_id: id }).strict()),
+    /**
+     * The strongest things in the paper that qualify or cut against its main claim, each backed by quotes. Optional
+     * because records published before the field existed (nights/2026-11-26) must still parse; the reader always
+     * returns it.
+     */
+    counter_evidence: z.array(z.object({ text: z.string().min(1), quote_ids: z.array(id) }).strict()).optional(),
     likely_overclaims: z.array(z.string()),
     named_people: z.array(z.string()),
     figures: z.array(z.object({ id, caption: z.string(), license_ok: z.boolean() }).strict()),
@@ -72,6 +78,7 @@ export const FullRecord = z
     r.numbers.forEach((n, i) => ref(["numbers", i, "quote_id"], n.quote_id));
     r.limits_authors.forEach((l, i) => ref(["limits_authors", i, "quote_id"], l.quote_id));
     r.claims.forEach((c, i) => c.quote_ids.forEach((id, j) => ref(["claims", i, "quote_ids", j], id)));
+    (r.counter_evidence ?? []).forEach((c, i) => c.quote_ids.forEach((id, j) => ref(["counter_evidence", i, "quote_ids", j], id)));
   });
 
 export type FullRecord = z.infer<typeof FullRecord>;

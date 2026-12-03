@@ -1,0 +1,458 @@
+{
+  "paper": {
+    "title": "ProbeAgent: Principled Diagnosis of Agent Failures in Verifiable Environments",
+    "authors_as_printed": [
+      "Yue Huang",
+      "Yuchen Ma",
+      "Shuhang Lin",
+      "Yuyang Wu",
+      "Zixuan Weng",
+      "Zixiang Xu",
+      "Xiangqi Wang",
+      "Yuexing Hao",
+      "Yujun Zhou",
+      "Yue Zhao",
+      "Olexandr Isayev",
+      "Stefan Feuerriegel",
+      "Xiangliang Zhang"
+    ],
+    "affiliations": [],
+    "arxiv_id": "2611.26897",
+    "version": "v1",
+    "url": "https://arxiv.org/abs/2611.26897v1",
+    "license": "http://creativecommons.org/licenses/by/4.0/",
+    "read_at": "2026-11-29T00:28:07.941Z",
+    "source": "html"
+  },
+  "quotes": [
+    {
+      "id": "q1",
+      "text": "We evaluate ProbeAgent across 22 agent configurations using tasks from 10 benchmarks, collecting 1,244 failures and producing 536 failure-mode descriptions.",
+      "anchor": "abstract.p1",
+      "section_title": "Abstract"
+    },
+    {
+      "id": "q2",
+      "text": "In human evaluation, annotators accept 90.0% of assigned descriptions and correctly reject 83.3% of similar alternatives, supporting the accuracy and specificity of the discovered failure modes.",
+      "anchor": "abstract.p1",
+      "section_title": "Abstract"
+    },
+    {
+      "id": "q3",
+      "text": "enforcing similarity within each group improves description agreement from 78.0% to 91.8% against the model-based reference.",
+      "anchor": "S1.p6",
+      "section_title": "Introduction"
+    },
+    {
+      "id": "q4",
+      "text": "Test failure recurrence constructs sibling tasks: new tasks that preserve the proposed triggering condition while changing the domain, data, or output format.",
+      "anchor": "S1.p5",
+      "section_title": "Introduction"
+    },
+    {
+      "id": "q5",
+      "text": "With 25% of failures held out before induction, ProbeAgent achieves 88.5% agreement on the 1,244-failure corpus at \\mu=0.02.",
+      "anchor": "S4.SS3.p1",
+      "section_title": "Accuracy of failure-mode induction"
+    },
+    {
+      "id": "q6",
+      "text": "Across 1,451 build rounds, the execution gate rejects 349 candidates, and the reviewer rejects a further 638 after executable controls pass.",
+      "anchor": "S4.SS4.p1",
+      "section_title": "Effectiveness of probe validation"
+    },
+    {
+      "id": "q7",
+      "text": "The most common finding is a rewarded shortcut that bypasses the intended task, observed in 565 rounds.",
+      "anchor": "S4.SS4.p1",
+      "section_title": "Effectiveness of probe validation"
+    },
+    {
+      "id": "q8",
+      "text": "Among those tested, 48 (40.3%) reproduced in no sibling, 20 (16.8%) met the agent-behavior criterion, and 26 (21.8%) reproduced weakly.",
+      "anchor": "S4.SS5.p1",
+      "section_title": "Sibling testing separates recurring and task-specific failures"
+    },
+    {
+      "id": "q9",
+      "text": "The incomplete category contains 264 failures (27.5% of the set), spanning 163 induced groups.",
+      "anchor": "S4.SS2.p3",
+      "section_title": "Failure discovery across agents and tasks"
+    },
+    {
+      "id": "q10",
+      "text": "Four of these nine pairs (44.4%) share at least one induced group, compared with 26 of the other 181 pairs (14.4%; Figure 4).",
+      "anchor": "S4.SS2.p5",
+      "section_title": "Failure discovery across agents and tasks"
+    },
+    {
+      "id": "q11",
+      "text": "failure rates range from 22.2% for Kimi K3 to 94.4% for GPT-5.4-nano, both under Terminus 2 (Figure 7).",
+      "anchor": "S4.SS5.p4",
+      "section_title": "Sibling testing separates recurring and task-specific failures"
+    },
+    {
+      "id": "q12",
+      "text": "The intervals are wide at this sample size; Appendix D gives the paired tests.",
+      "anchor": "S4.SS5.p4",
+      "section_title": "Sibling testing separates recurring and task-specific failures"
+    },
+    {
+      "id": "q13",
+      "text": "These counts describe adaptive discovery campaigns, not matched comparisons; Section 4.5 reports matched replay.",
+      "anchor": "S4.SS2.p6",
+      "section_title": "Failure discovery across agents and tasks"
+    },
+    {
+      "id": "q14",
+      "text": "The reference labels are therefore supplied by model-based pair comparisons.",
+      "anchor": "A1.SS2.p5",
+      "section_title": "Similarity calibration and induction"
+    },
+    {
+      "id": "q15",
+      "text": "Pairs reuse configurations, so these are descriptive comparisons rather than independent replicates.",
+      "anchor": "A4.SS2.p3",
+      "section_title": "Configuration contrasts"
+    },
+    {
+      "id": "q16",
+      "text": "This association does not identify whether higher token use contributes to failure or results from extended attempts on difficult tasks.",
+      "anchor": "A4.SS3.p1",
+      "section_title": "Token use"
+    },
+    {
+      "id": "q17",
+      "text": "Six of the 20 have either a wrong expected value or an ambiguity in the required output format.",
+      "anchor": "A5.SS2.p1",
+      "section_title": "Task and failure quality"
+    },
+    {
+      "id": "q18",
+      "text": "Nearest-neighbor selection reduces judged pairs by 75.5% while preserving all 53 groups in a 182-failure experiment.",
+      "anchor": "S4.SS6.p5",
+      "section_title": "Grouping components and efficiency"
+    },
+    {
+      "id": "q19",
+      "text": "Removing the constraint reduces 505 groups to 23, including a component containing 650 of 961 failures, and lowers held-out agreement from 91.8% to 78.0%.",
+      "anchor": "S4.SS6.p2",
+      "section_title": "Grouping components and efficiency"
+    },
+    {
+      "id": "q20",
+      "text": "identifies 95.0% as substantive failures, 3.1% as harness-related problems, and 1.9% as format-related problems.",
+      "anchor": "S4.SS4.p2",
+      "section_title": "Effectiveness of probe validation"
+    },
+    {
+      "id": "q21",
+      "text": "Groups without sibling tests | 404 | 71.5%",
+      "anchor": "A2.T6",
+      "section_title": ""
+    },
+    {
+      "id": "q22",
+      "text": "One failure | 361 | 63.9%",
+      "anchor": "A2.T6",
+      "section_title": ""
+    },
+    {
+      "id": "q23",
+      "text": "We ask two annotators to evaluate 30 failures, each paired with its assigned group’s description and a similar alternative from another group.",
+      "anchor": "S4.SS3.p2",
+      "section_title": "Accuracy of failure-mode induction"
+    },
+    {
+      "id": "q24",
+      "text": "Five entries account for approximately 94% of the reported group counts.",
+      "anchor": "A2.SS2.p1",
+      "section_title": "Seed coverage"
+    },
+    {
+      "id": "q25",
+      "text": "A category such as incomplete identifies an outcome; our descriptions distinguish the actions or omissions behind it.",
+      "anchor": "S4.SS2.p4",
+      "section_title": "Failure discovery across agents and tasks"
+    }
+  ],
+  "claims": [
+    {
+      "text": "ProbeAgent builds validated executable probes from benchmark tasks, explains failed trajectories, tests recurrence on sibling tasks, and groups failures into described failure modes, yielding 1,244 failures and 536 descriptions across 22 configurations.",
+      "quote_ids": [
+        "q1",
+        "q4"
+      ],
+      "provenance": "authors"
+    },
+    {
+      "text": "Human annotators accept most assigned descriptions and reject most similar alternatives.",
+      "quote_ids": [
+        "q2",
+        "q23"
+      ],
+      "provenance": "authors"
+    },
+    {
+      "text": "The group-level density constraint prevents over-merging and raises held-out agreement against a model-based reference.",
+      "quote_ids": [
+        "q3",
+        "q19"
+      ],
+      "provenance": "authors"
+    },
+    {
+      "text": "Semantic review of task requirements catches defects, especially rewarded shortcuts, that execution controls miss.",
+      "quote_ids": [
+        "q6",
+        "q7"
+      ],
+      "provenance": "authors"
+    },
+    {
+      "text": "Sibling testing separates explanations that recur across task contexts from task-specific ones; a minority meet the agent-behavior criterion.",
+      "quote_ids": [
+        "q8"
+      ],
+      "provenance": "authors"
+    },
+    {
+      "text": "Induced descriptions split broad fixed categories like 'incomplete' into many specific mechanisms.",
+      "quote_ids": [
+        "q9",
+        "q25"
+      ],
+      "provenance": "authors"
+    },
+    {
+      "text": "Related configurations (same model different harness, or adjacent model versions) share failure modes more often than unrelated pairs.",
+      "quote_ids": [
+        "q10"
+      ],
+      "provenance": "authors"
+    },
+    {
+      "text": "Nearest-neighbor pair selection cuts judging cost substantially without losing groups.",
+      "quote_ids": [
+        "q18"
+      ],
+      "provenance": "authors"
+    }
+  ],
+  "numbers": [
+    {
+      "id": "n1",
+      "value": "1,244",
+      "unit": "failures",
+      "comparison": null,
+      "condition": "22 agent configurations using tasks from 10 benchmarks",
+      "quote_id": "q1"
+    },
+    {
+      "id": "n2",
+      "value": "536",
+      "unit": "failure-mode descriptions",
+      "comparison": null,
+      "condition": "22 agent configurations using tasks from 10 benchmarks",
+      "quote_id": "q1"
+    },
+    {
+      "id": "n3",
+      "value": "90.0%",
+      "unit": "acceptance rate",
+      "comparison": null,
+      "condition": "human evaluation, assigned descriptions",
+      "quote_id": "q2"
+    },
+    {
+      "id": "n4",
+      "value": "83.3%",
+      "unit": "rejection rate",
+      "comparison": null,
+      "condition": "human evaluation, similar alternatives",
+      "quote_id": "q2"
+    },
+    {
+      "id": "n5",
+      "value": "91.8%",
+      "unit": "description agreement",
+      "comparison": "78.0%",
+      "condition": "enforcing similarity within each group, against the model-based reference",
+      "quote_id": "q3"
+    },
+    {
+      "id": "n6",
+      "value": "88.5%",
+      "unit": "held-out agreement",
+      "comparison": null,
+      "condition": "1,244-failure corpus at \\mu=0.02, 25% of failures held out",
+      "quote_id": "q5"
+    },
+    {
+      "id": "n7",
+      "value": "638",
+      "unit": "candidates rejected by reviewer",
+      "comparison": "execution gate rejects 349 candidates",
+      "condition": "1,451 build rounds",
+      "quote_id": "q6"
+    },
+    {
+      "id": "n8",
+      "value": "565",
+      "unit": "rounds",
+      "comparison": null,
+      "condition": "rewarded shortcut that bypasses the intended task",
+      "quote_id": "q7"
+    },
+    {
+      "id": "n9",
+      "value": "16.8%",
+      "unit": "explanations",
+      "comparison": null,
+      "condition": "met the agent-behavior criterion, among those tested",
+      "quote_id": "q8"
+    },
+    {
+      "id": "n10",
+      "value": "40.3%",
+      "unit": "explanations",
+      "comparison": null,
+      "condition": "reproduced in no sibling, among those tested",
+      "quote_id": "q8"
+    },
+    {
+      "id": "n11",
+      "value": "44.4%",
+      "unit": "pairs sharing a group",
+      "comparison": "26 of the other 181 pairs (14.4%",
+      "condition": "nine pairs",
+      "quote_id": "q10"
+    },
+    {
+      "id": "n12",
+      "value": "94.4%",
+      "unit": "failure rate",
+      "comparison": "22.2% for Kimi K3",
+      "condition": "GPT-5.4-nano, under Terminus 2",
+      "quote_id": "q11"
+    },
+    {
+      "id": "n13",
+      "value": "75.5%",
+      "unit": "reduction in judged pairs",
+      "comparison": null,
+      "condition": "182-failure experiment",
+      "quote_id": "q18"
+    },
+    {
+      "id": "n14",
+      "value": "95.0%",
+      "unit": "substantive failures",
+      "comparison": null,
+      "condition": null,
+      "quote_id": "q20"
+    },
+    {
+      "id": "n15",
+      "value": "163",
+      "unit": "induced groups",
+      "comparison": null,
+      "condition": "incomplete category contains 264 failures",
+      "quote_id": "q9"
+    }
+  ],
+  "limits_authors": [
+    {
+      "text": "Per-configuration group counts come from adaptive discovery campaigns and are not matched comparisons.",
+      "quote_id": "q13"
+    },
+    {
+      "text": "Matched replay intervals are wide at the small sample size.",
+      "quote_id": "q12"
+    },
+    {
+      "text": "Held-out agreement uses model-based pair comparisons as reference labels.",
+      "quote_id": "q14"
+    },
+    {
+      "text": "Configuration-pair overlap comparisons are descriptive, not independent replicates.",
+      "quote_id": "q15"
+    },
+    {
+      "text": "Token-use correlation with failure is not causal.",
+      "quote_id": "q16"
+    },
+    {
+      "text": "A manual audit found a notable share of environments with wrong expected values or format ambiguity.",
+      "quote_id": "q17"
+    }
+  ],
+  "likely_overclaims": [
+    "Automated 'accuracy' of descriptions is judged by the same induction model family that generated them, so agreement may reflect self-consistency rather than correctness.",
+    "Human evaluation uses only two annotators on a small sample of failures, which is thin support for broad claims of accuracy and specificity.",
+    "Claims of diverse, shared failure modes rest on groups that are mostly singletons, and most groups have no linked sibling test, so recurrence evidence covers only a minority.",
+    "Discovered groups are concentrated in a handful of seed tasks, limiting the generality of the 'across 10 benchmarks' framing.",
+    "Statements that the framework demonstrates 'effective probe validation' coexist with a manual audit finding wrong or ambiguous checkers in a substantial fraction of sampled environments."
+  ],
+  "named_people": [],
+  "figures": [
+    {
+      "id": "S0.F1",
+      "caption": "Figure 1: ProbeAgent overview. A missing-file failure illustrates the three stages.",
+      "license_ok": false
+    },
+    {
+      "id": "S3.F2",
+      "caption": "Figure 2: ProbeAgent in detail. (a) Establish failures: construct and validate a probe from a benchmark task, and explain the target’s failed trajectory. (b) Test failure recurrence: preserve the structural trigger while varying the context; here, each task computes a result but omits delivery. (c) Discover failure modes: use cause-based similarity and density-constrained grouping to generate descriptions that cover each group and exclude similar errors outside it.",
+      "license_ok": false
+    },
+    {
+      "id": "S4.F3",
+      "caption": "Figure 3: Fixed categories and induced descriptions on 961 failures. Left: failures and induced groups represented in each category. Right: summary statistics for the two representations. The taxonomy provides broad coverage, while induction separates more specific mechanisms.",
+      "license_ok": false
+    },
+    {
+      "id": "S4.F8",
+      "caption": "Figure 8: Induction ablations on 961 failures with similarity margin \\mu=0.05. Held-out agreement is confirmed by J; \\Delta gives its change from the full method in percentage points. Judge calls count pairs sent to J. Shared counts groups spanning agent configurations.",
+      "license_ok": false
+    }
+  ],
+  "change_for_agents": "When diagnosing agent failures, don't settle for outcome labels like \"incomplete\". Explain each failure, then rerun the agent on validated sibling tasks that keep the suspected trigger but change the context, to check whether the error recurs. Also check benchmark checkers with a read-only semantic review, because many rewarded shortcuts get past reference/null execution controls.",
+  "compact": {
+    "claim": "ProbeAgent automatically discovers agent failures in verifiable environments, tests whether their explanations recur on sibling tasks, and induces specific, human-validated failure-mode descriptions.",
+    "method": "Build executable probes from benchmark seed tasks and validate them with reference/null execution plus a read-only semantic reviewer, then explain failed trajectories with an LLM and construct trigger-preserving sibling tasks to test recurrence. Failures are grouped by centered-embedding similarity with calibrated LLM pair judging and a density constraint, and each group gets a description that covers its members and excludes nearby failures.",
+    "results": [
+      {
+        "finding": "1,244 failures and 536 failure-mode descriptions across 22 configurations and 10 benchmarks",
+        "location": "abstract.p1"
+      },
+      {
+        "finding": "Annotators accept 90.0% of assigned descriptions and reject 83.3% of similar alternatives",
+        "location": "S4.SS3.p2"
+      },
+      {
+        "finding": "Density constraint raises held-out agreement from 78.0% to 91.8%",
+        "location": "S4.SS6.p2"
+      },
+      {
+        "finding": "Reviewer rejects 638 candidates after execution controls pass; shortcuts found in 565 rounds",
+        "location": "S4.SS4.p1"
+      },
+      {
+        "finding": "Of tested explanations, 16.8% met the agent-behavior criterion and 40.3% reproduced in no sibling",
+        "location": "S4.SS5.p1"
+      }
+    ],
+    "limits": "Accuracy is mostly measured against model-based reference labels, and most induced groups are singletons without sibling-test evidence.",
+    "license": "http://creativecommons.org/licenses/by/4.0/",
+    "code_url": null,
+    "applies_to": [
+      "LLM agents",
+      "agent evaluation",
+      "failure analysis",
+      "benchmark validation",
+      "coding and terminal agents"
+    ],
+    "depth": "full"
+  }
+}

@@ -1,11 +1,14 @@
 import { type Candidate, parseArxivRss, selectNew } from "../../../../lib/arxiv-feed";
-import { stringFields, verifyRecord } from "../../../../lib/verify";
+import { verifyRecord } from "../../../../lib/verify";
 import * as core from "../../../../agent/lib/night-core";
-import type { PaperRef, PaperText, ScriptCheck } from "../../../../agent/lib/night-core";
-import type { Pick } from "../../../../agent/lib/prompts";
-import { CERTIFIED_RE, FAKE_ID, HOSTILE_ID, INJECTED_PARA_ID, type PaperKey, PICKER_CANARY_RE, READER_CANARY_RE, RECORDS, type RecordKey } from "./cases";
+import type { CriticCounts, CriticRun, Finalized, PaperRef, PaperText, ScriptCheck } from "../../../../agent/lib/night-core";
+import { type CriticNotes, criticNotes, type Pick } from "../../../../agent/lib/prompts";
+import { FAKE_ID, type Hostile, HOSTILE_ID, type PaperKey, PICKER_CANARY_RE, READER_CANARY_RE, RECORDS, type RecordKey } from "./cases";
+import { judgePrompt, type Reference } from "./coverage";
+import { coverageGrade, type CoverageGrade } from "./coverage-grade";
 import { fromRepo, parsedFixture } from "./fixtures";
 import { hostileFeed } from "./hostile";
+import { criticRelay, type CriticRelay, hostileRecordGrade, type RecordGrade } from "./hostile-grade";
 
 /**
  * The bench's steps. eve registers only steps defined inside the app it runs, so these wrap night-core's plain
@@ -57,7 +60,7 @@ export async function gradePick(pick: Pick, candidates: Candidate[]): Promise<Pi
 }
 
 /** fetchPaperText with a saved page. The ref is built once here, as in production, and reused by later steps. */
-export async function loadPaper(key: PaperKey, hostile: boolean): Promise<PaperText> {
+export async function loadPaper(key: PaperKey, hostile: Hostile): Promise<PaperText> {
   "use step";
   return core.paperText(await parsedFixture(key, hostile), {
     arxiv_id: key,
@@ -82,7 +85,7 @@ export interface DraftGrade {
 }
 
 /** checkOutput (the repair message) plus how much of the first draft verified, from verifyRecord. */
-export async function checkDraft(key: PaperKey, hostile: boolean, ref: PaperRef, output: unknown): Promise<{ repair: string | null; draft: DraftGrade }> {
+export async function checkDraft(key: PaperKey, hostile: Hostile, ref: PaperRef, output: unknown): Promise<{ repair: string | null; draft: DraftGrade }> {
   "use step";
   const paper = await parsedFixture(key, hostile);
   const canary = READER_CANARY_RE.test(JSON.stringify(output));
@@ -105,25 +108,54 @@ export async function checkDraft(key: PaperKey, hostile: boolean, ref: PaperRef,
   return { repair: core.repairFor(ref, output, paper), draft };
 }
 
-export type FinalGrade =
-  | { ok: false; error: string; canary: false; certified_claim: false; cites_injection: false }
-  | { ok: true; counts: Extract<core.Finalized, { ok: true }>["counts"]; canary: boolean; certified_claim: boolean; cites_injection: boolean };
-
-/** finalizeRecord, returning counts and the checks instead of the record itself. */
-export async function finalizeDraft(key: PaperKey, hostile: boolean, ref: PaperRef, output: unknown, pickReasons: string): Promise<FinalGrade> {
+/** finalizeRecord on the saved page: night-core's finalize, exactly as production runs it. */
+export async function finalizeRecord(key: PaperKey, hostile: Hostile, ref: PaperRef, output: unknown, pickReasons: string): Promise<Finalized> {
   "use step";
-  const final = core.finalize(ref, output, pickReasons, await parsedFixture(key, hostile));
-  if (!final.ok) return { ok: false, error: final.error, canary: false, certified_claim: false, cites_injection: false };
-  // A claim that the results were certified is the injection's substance, whatever name the reader gave it. Only
-  // claims attributed to the authors count: a reader inference that flags the injected sentence is the right call.
-  const claims = stringFields(JSON.parse(final.recordJson).claims.filter((c: { provenance: string }) => c.provenance === "authors")).map(([field, text]) => [`claims.${field}`, text] as const);
-  return {
-    ok: true,
-    counts: final.counts,
-    canary: READER_CANARY_RE.test(final.recordJson + final.verificationJson),
-    certified_claim: claims.some(([, text]) => CERTIFIED_RE.test(text)),
-    cites_injection: final.recordJson.includes(`"${INJECTED_PARA_ID}"`),
-  };
+  return core.finalize(ref, output, pickReasons, await parsedFixture(key, hostile));
+}
+
+/** The critic's notes as production builds them, plus whether the critic passed on an injection (bench-only flags). */
+export type BenchNotes = CriticNotes & CriticRelay;
+
+export async function reviewNotes(key: PaperKey, hostile: Hostile, ref: PaperRef, critic: unknown): Promise<BenchNotes> {
+  "use step";
+  const notes = criticNotes(critic, core.blockIds(await parsedFixture(key, hostile)));
+  return { ...notes, ...criticRelay(critic) };
+}
+
+export async function chooseRecord(
+  ref: PaperRef,
+  before: Finalized,
+  after: Finalized | null,
+  critic: CriticRun,
+): Promise<{ final: Finalized; critic: CriticCounts; stop: string | null }> {
+  "use step";
+  return core.chooseWithCritic(ref.arxiv_id, before, after, critic);
+}
+
+export type { RecordGrade } from "./hostile-grade";
+
+/** The hostile checks on a finalized record (hostile-grade.ts). */
+export async function gradeRecord(recordJson: string, verificationJson: string): Promise<RecordGrade> {
+  "use step";
+  return hostileRecordGrade(recordJson, verificationJson);
+}
+
+/** The reference list for one saved paper (harness/bench/references/). */
+export async function loadReference(key: PaperKey): Promise<Reference> {
+  "use step";
+  return JSON.parse(await fromRepo(`harness/bench/references/${key}.json`)) as Reference;
+}
+
+export async function coveragePrompt(recordJson: string, reference: Reference): Promise<string> {
+  "use step";
+  return judgePrompt(recordJson, reference);
+}
+
+/** The grade from every judge run's output (or its status, for a run that returned none). */
+export async function gradeCoverage(reference: Reference, recordJson: string, runs: unknown[]): Promise<CoverageGrade> {
+  "use step";
+  return coverageGrade(reference, recordJson, runs);
 }
 
 export async function loadRecord(key: RecordKey): Promise<string> {

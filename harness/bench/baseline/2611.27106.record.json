@@ -1,0 +1,436 @@
+{
+  "paper": {
+    "title": "Schema-Validated LLM Workflows: A Benchmark Protocol and Comparative Evaluation Across Six Python Implementations",
+    "authors_as_printed": [
+      "Sidney Shapiro",
+      "Sanad Al-Khatib",
+      "Aurora Pinzón Arzola",
+      "Emiliano Sebastian Gonzalez Venegas",
+      "Daniel Pearson"
+    ],
+    "affiliations": [],
+    "arxiv_id": "2611.27106",
+    "version": "v1",
+    "url": "https://arxiv.org/abs/2611.27106v1",
+    "license": "http://creativecommons.org/licenses/by/4.0/",
+    "read_at": "2026-11-29T00:28:08.028Z",
+    "source": "html"
+  },
+  "quotes": [
+    {
+      "id": "q1",
+      "text": "In the eligible confirmatory run, overall schema validity was 0.684 and mean automated quality was 0.638.",
+      "anchor": "abstract.p3",
+      "section_title": "Abstract"
+    },
+    {
+      "id": "q2",
+      "text": "PydanticAI, LangGraph, and DSPy retained near-ceiling schema validity with mean quality 0.91–0.94, while the plain SDK, Agno, and CrewAI conditions were substantially lower in this package and model configuration.",
+      "anchor": "abstract.p3",
+      "section_title": "Abstract"
+    },
+    {
+      "id": "q3",
+      "text": "PydanticAI and LangGraph achieved ceiling schema validity (100%) with mean quality 0.935–0.940; DSPy was nearly identical (99.8% schema validity; quality 0.911).",
+      "anchor": "S8.SS1.p2",
+      "section_title": "Confirmatory Primary Matrix (RQ1–RQ3)"
+    },
+    {
+      "id": "q4",
+      "text": "while CrewAI was lowest overall (32.8% schema validity; quality 0.308), including a complete structural collapse on the workflow task (0% schema-valid).",
+      "anchor": "S8.SS1.p2",
+      "section_title": "Confirmatory Primary Matrix (RQ1–RQ3)"
+    },
+    {
+      "id": "q5",
+      "text": "especially extraction (642 flags among 1,194 schema-valid rows) and compliance QA (370 among 609)",
+      "anchor": "S8.SS2.p1",
+      "section_title": "Hypothesis Checks: Separability and Interactions"
+    },
+    {
+      "id": "q6",
+      "text": "Summarization is the exception: high schema validity coincides with few flags and the highest mean quality (0.817).",
+      "anchor": "S8.SS2.p1",
+      "section_title": "Hypothesis Checks: Separability and Interactions"
+    },
+    {
+      "id": "q7",
+      "text": "Second, CrewAI’s workflow residual (-0.243) and DSPy’s SQL residual (-0.076) show that failures concentrate in particular condition–task cells rather than as uniform level shifts.",
+      "anchor": "S8.SS2.p2",
+      "section_title": "Hypothesis Checks: Separability and Interactions"
+    },
+    {
+      "id": "q8",
+      "text": "PydanticAI minus plain SDK had mean difference 0.568 with 95% bootstrap CI [0.550,0.585]",
+      "anchor": "S8.SS3.p1",
+      "section_title": "Paired Contrasts versus the SDK Reference"
+    },
+    {
+      "id": "q9",
+      "text": "Agno was statistically compatible with the SDK (-0.002 [-0.006,0.002]), while CrewAI was worse (-0.059 [-0.073,-0.045]).",
+      "anchor": "S8.SS3.p1",
+      "section_title": "Paired Contrasts versus the SDK Reference"
+    },
+    {
+      "id": "q10",
+      "text": "Retries are therefore a cost center for fragile adapters, not a substitute for a reliable structured-output binding.",
+      "anchor": "S8.SS4.p2",
+      "section_title": "Ablations for Mechanism Evidence (RQ4)"
+    },
+    {
+      "id": "q11",
+      "text": "These mechanism increments are an order of magnitude smaller than the confirmatory gap between strong and weak binders",
+      "anchor": "S8.SS4.p3",
+      "section_title": "Ablations for Mechanism Evidence (RQ4)"
+    },
+    {
+      "id": "q12",
+      "text": "The confirmatory run uses openai:gpt-4o-mini, six implementation conditions, five task families, and three nested replicates",
+      "anchor": "S6.SS1.p1",
+      "section_title": "Confirmatory Configuration"
+    },
+    {
+      "id": "q13",
+      "text": "Rows below the 0.99 quality threshold are reported as metric-flagged candidates, not confirmed semantic errors, until blinded human adjudication is complete.",
+      "anchor": "S6.SS1.p3",
+      "section_title": "Confirmatory Configuration"
+    },
+    {
+      "id": "q14",
+      "text": "It should not be read as a claim that any library’s marketed features caused the difference",
+      "anchor": "S9.SS1.p2",
+      "section_title": "From Hypotheses to Discriminating Contrasts"
+    },
+    {
+      "id": "q15",
+      "text": "External validity is limited to synthetic business tasks, the primary model family, and the package state recorded in eligible run provenance.",
+      "anchor": "S11.p5",
+      "section_title": "Threats to Validity and Limitations"
+    },
+    {
+      "id": "q16",
+      "text": "The current human-audit packet is unreviewed.",
+      "anchor": "S11.p3",
+      "section_title": "Threats to Validity and Limitations"
+    },
+    {
+      "id": "q17",
+      "text": "Ablation pilots with smaller per-cell n support directional mechanism evidence, not the same precision as the primary matrix.",
+      "anchor": "S11.p4",
+      "section_title": "Threats to Validity and Limitations"
+    },
+    {
+      "id": "q18",
+      "text": "Researcher familiarity may also make one adapter more idiomatic than another.",
+      "anchor": "S11.p2",
+      "section_title": "Threats to Validity and Limitations"
+    },
+    {
+      "id": "q19",
+      "text": "Updated zero-retry versus final-after-budget ablation (pilot matrix: 5 samples \\times 5 tasks, one replicate).",
+      "anchor": "S8.T11",
+      "section_title": ""
+    },
+    {
+      "id": "q20",
+      "text": "Plain SDK | 33.3 | 33.3 | 64.0 | 35.3 | 33.3 | 38.8",
+      "anchor": "S8.T7",
+      "section_title": ""
+    },
+    {
+      "id": "q21",
+      "text": "Provider JSON Schema response format followed by Pydantic parsing",
+      "anchor": "S5.T4",
+      "section_title": ""
+    },
+    {
+      "id": "q23",
+      "text": "No maintainability result is claimed in this manuscript.",
+      "anchor": "A2.SS5.p1",
+      "section_title": "Schema-Change Exercise"
+    },
+    {
+      "id": "q24",
+      "text": "all 30 implementation–task cells entered the shared reporting pipeline.",
+      "anchor": "S8.SS1.p1",
+      "section_title": "Confirmatory Primary Matrix (RQ1–RQ3)"
+    },
+    {
+      "id": "q25",
+      "text": "LangGraph 0.573 [0.556,0.590]; DSPy 0.544 [0.522,0.566].",
+      "anchor": "S8.SS3.p1",
+      "section_title": "Paired Contrasts versus the SDK Reference"
+    },
+    {
+      "id": "q26",
+      "text": "log what the provider returned, what the local schema accepted, and what the task scorer or reviewer decided, as three separate events.",
+      "anchor": "S9.SS2.p6",
+      "section_title": "What the Technology Stack Is Doing"
+    },
+    {
+      "id": "q27",
+      "text": "schema | 100.0 | 100.0 | 80.0 | 100.0 | 80.0 | 60.0",
+      "anchor": "S8.T11",
+      "section_title": ""
+    },
+    {
+      "id": "q28",
+      "text": "Schema acceptance therefore cannot be read as task success.",
+      "anchor": "S8.SS2.p1",
+      "section_title": "Hypothesis Checks: Separability and Interactions"
+    },
+    {
+      "id": "q29",
+      "text": "yielding a 5,400-row primary matrix with equivalence margins and Holm-adjusted contrasts against the SDK reference",
+      "anchor": "abstract.p2",
+      "section_title": "Abstract"
+    }
+  ],
+  "claims": [
+    {
+      "text": "Schema validity and task correctness can be measured separately: many rows that pass the schema still fall below the automated quality threshold, especially in extraction and compliance QA (the separability hypothesis).",
+      "quote_ids": [
+        "q5",
+        "q28"
+      ],
+      "provenance": "authors"
+    },
+    {
+      "text": "With the same model and a shared lowest-common-denominator structured-output contract, PydanticAI, LangGraph and DSPy came close to full schema validity and high quality, while the plain SDK, Agno and CrewAI conditions scored much lower (the binding-path heterogeneity hypothesis).",
+      "quote_ids": [
+        "q2",
+        "q3",
+        "q4"
+      ],
+      "provenance": "authors"
+    },
+    {
+      "text": "Overall in the confirmatory run, schema validity was 0.684 and mean automated quality was 0.638.",
+      "quote_ids": [
+        "q1"
+      ],
+      "provenance": "authors"
+    },
+    {
+      "text": "The condition×task interactions are large. Failures concentrate in specific cells, such as CrewAI on workflow and DSPy on SQL, while summarization shrinks the gap between conditions (the interaction hypothesis).",
+      "quote_ids": [
+        "q6",
+        "q7"
+      ],
+      "provenance": "authors"
+    },
+    {
+      "text": "In paired contrasts against the plain SDK, PydanticAI, LangGraph and DSPy were far better on quality, Agno was statistically compatible, and CrewAI was worse.",
+      "quote_ids": [
+        "q8",
+        "q25",
+        "q9"
+      ],
+      "provenance": "authors"
+    },
+    {
+      "text": "In ablations, retry budgets add provider calls for weaker adapters without closing the gap. PydanticAI validators and typed dependencies gave increments about an order of magnitude smaller than the strong-vs-weak binder gap.",
+      "quote_ids": [
+        "q10",
+        "q11"
+      ],
+      "provenance": "authors"
+    },
+    {
+      "text": "The contrasts are findings about system configurations. They are not causal attributions to library features.",
+      "quote_ids": [
+        "q14"
+      ],
+      "provenance": "authors"
+    },
+    {
+      "text": "All 30 implementation–task cells completed and entered the shared reporting pipeline, which answers the execution-coverage question.",
+      "quote_ids": [
+        "q24"
+      ],
+      "provenance": "authors"
+    },
+    {
+      "text": "The plain SDK condition used the provider's JSON Schema response format, yet reached only about a third schema validity on most tasks in the confirmatory run. In the pilot ablation, by contrast, it reached full schema validity. This suggests the low result may be an artifact of the harness or a replicate rather than of the binding.",
+      "quote_ids": [
+        "q20",
+        "q21",
+        "q27",
+        "q19"
+      ],
+      "provenance": "inference"
+    }
+  ],
+  "numbers": [
+    {
+      "id": "n1",
+      "value": "0.684",
+      "unit": "schema validity",
+      "comparison": null,
+      "condition": "eligible confirmatory run",
+      "quote_id": "q1"
+    },
+    {
+      "id": "n2",
+      "value": "0.638",
+      "unit": "mean automated quality",
+      "comparison": null,
+      "condition": "eligible confirmatory run",
+      "quote_id": "q1"
+    },
+    {
+      "id": "n3",
+      "value": "0.568",
+      "unit": "mean quality difference",
+      "comparison": "plain SDK",
+      "condition": null,
+      "quote_id": "q8"
+    },
+    {
+      "id": "n4",
+      "value": "-0.243",
+      "unit": "interaction residual",
+      "comparison": null,
+      "condition": "CrewAI’s workflow",
+      "quote_id": "q7"
+    },
+    {
+      "id": "n5",
+      "value": "642",
+      "unit": "flagged rows",
+      "comparison": null,
+      "condition": "extraction",
+      "quote_id": "q5"
+    },
+    {
+      "id": "n6",
+      "value": "370",
+      "unit": "flagged rows",
+      "comparison": null,
+      "condition": "compliance QA",
+      "quote_id": "q5"
+    },
+    {
+      "id": "n7",
+      "value": "0.817",
+      "unit": "mean quality",
+      "comparison": null,
+      "condition": "Summarization",
+      "quote_id": "q6"
+    },
+    {
+      "id": "n8",
+      "value": "-0.059",
+      "unit": "mean quality difference",
+      "comparison": "SDK",
+      "condition": null,
+      "quote_id": "q9"
+    },
+    {
+      "id": "n9",
+      "value": "32.8%",
+      "unit": "schema validity",
+      "comparison": null,
+      "condition": null,
+      "quote_id": "q4"
+    },
+    {
+      "id": "n10",
+      "value": "99.8%",
+      "unit": "schema validity",
+      "comparison": null,
+      "condition": null,
+      "quote_id": "q3"
+    },
+    {
+      "id": "n11",
+      "value": "5,400",
+      "unit": "rows",
+      "comparison": null,
+      "condition": null,
+      "quote_id": "q29"
+    }
+  ],
+  "limits_authors": [
+    {
+      "text": "External validity is limited to synthetic tasks, a single primary model family, and the recorded package state.",
+      "quote_id": "q15"
+    },
+    {
+      "text": "The human audit has not been reviewed. Flags are candidates, not confirmed semantic errors.",
+      "quote_id": "q16"
+    },
+    {
+      "text": "Rows below the quality threshold count only as metric-flagged candidates until blinded adjudication.",
+      "quote_id": "q13"
+    },
+    {
+      "text": "Ablation pilots have small n and give only directional mechanism evidence.",
+      "quote_id": "q17"
+    },
+    {
+      "text": "Researcher familiarity may have made some adapters more idiomatic than others.",
+      "quote_id": "q18"
+    },
+    {
+      "text": "No maintainability result is claimed.",
+      "quote_id": "q23"
+    },
+    {
+      "text": "Contrasts are not causal attributions to marketed library features.",
+      "quote_id": "q14"
+    }
+  ],
+  "likely_overclaims": [
+    "The plain SDK condition enforces the provider's JSON Schema response format, yet its schema validity is near one third on most tasks, nearly identical to Agno. In the pilot retry ablation it reaches full schema validity. The paper never explains this, and the gap between 'strong' and 'weak' binders may reflect a harness or replicate artifact rather than a real difference in binding paths.",
+    "Repeated values of about one third across tasks and conditions suggest that only one of three replicates passed. The paper reads this as support for binding-path heterogeneity without investigating it.",
+    "The engineering and business guidance (layered stacks, procurement language) draws on a single model, synthetic tasks, and unadjudicated automated flags.",
+    "Calling the mechanism increments 'an order of magnitude smaller' compares pilot-scale ablations on PydanticAI alone with a confirmatory gap whose origin is unexplained."
+  ],
+  "named_people": [],
+  "figures": [
+    {
+      "id": "S2.F1",
+      "caption": "Figure 1: Layered evaluation path (conceptual figure). Provider constraints, framework behavior, application validation, and task scoring are distinct mechanisms. Feature-using ablations exercise validators, typed dependencies, stateful orchestration, and optimization beyond the lowest-common-denominator structured-output path.",
+      "license_ok": false
+    }
+  ],
+  "change_for_agents": "Log three things as separate events and score them independently: what the provider returned, what the local schema accepted after revalidation, and what the task scorer decided. Keep a plain-SDK baseline. Schema validity alone does not tell you whether the output is correct, and the adapter or framework binding can itself break structured output.",
+  "compact": {
+    "claim": "Schema validity and task correctness diverge in LLM business workflows, and implementation binding paths differ sharply under a shared model and structured-output contract.",
+    "method": "A 5,400-row confirmatory live-API matrix using gpt-4o-mini, run under a frozen analysis plan: six Python implementation conditions (PydanticAI, LangGraph, DSPy, CrewAI, Agno, plain SDK) × five synthetic business tasks × three replicates. Outputs were revalidated at the harness boundary and scored by deterministic task scorers, with Holm-adjusted paired contrasts against the SDK and labeled ablations.",
+    "results": [
+      {
+        "finding": "Overall schema validity 0.684, mean automated quality 0.638.",
+        "location": "abstract.p3"
+      },
+      {
+        "finding": "PydanticAI and LangGraph reached full schema validity and DSPy 99.8%. CrewAI was lowest at 32.8%, with 0% on workflow.",
+        "location": "S8.SS1.p2"
+      },
+      {
+        "finding": "Many schema-valid rows were flagged: 642 of 1,194 in extraction and 370 of 609 in compliance QA.",
+        "location": "S8.SS2.p1"
+      },
+      {
+        "finding": "PydanticAI minus plain SDK quality difference was 0.568. Agno was compatible with the SDK, and CrewAI was worse at -0.059.",
+        "location": "S8.SS3.p1"
+      },
+      {
+        "finding": "Retries add calls for weak adapters without closing the gap. Validator and typed-dependency gains are small.",
+        "location": "S8.SS4.p2"
+      }
+    ],
+    "limits": "Synthetic tasks, one model, package-sensitive adapters, an unreviewed human audit, and pilot-scale mechanism ablations. The unexplained low schema validity of the plain SDK also weakens the binding-path reading.",
+    "license": "http://creativecommons.org/licenses/by/4.0/",
+    "code_url": "https://github.com/ULDataProfessor/schema-validated-llm-workflows",
+    "applies_to": [
+      "structured output",
+      "LLM agent frameworks",
+      "benchmarking",
+      "business workflows",
+      "evaluation methodology"
+    ],
+    "depth": "full"
+  }
+}

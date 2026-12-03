@@ -59,6 +59,8 @@ async function checkNightFiles(date: string, sha: string): Promise<string[]> {
   for (const n of v.numbers) if (n.status !== "ok") problems.push(`number ${n.id}: ${n.status}`);
   for (const c of v.claims) if (c.status === "no_ok_quote") problems.push(`claim ${c.index}: no_ok_quote`);
   for (const l of v.limits_authors) if (l.status !== "ok") problems.push(`limit ${l.index}: ${l.status}`);
+  for (const c of v.counter_evidence) if (c.status !== "ok") problems.push(`counter_evidence ${c.index}: ${c.status}`);
+  for (const p of v.people) if (p.status !== "ok") problems.push(`person ${p.index}: ${p.status}`);
   for (const i of v.numeral_issues) problems.push(`unverified numeral in ${i.field}`);
   if (problems.length) return problems;
   const scr = Script.safeParse(await fileAt(`nights/${date}/script.json`, sha));

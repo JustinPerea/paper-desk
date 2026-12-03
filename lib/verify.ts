@@ -82,11 +82,15 @@ export interface QuoteResult {
 export type NumberStatus = "ok" | "value_not_in_quote" | "quote_not_ok" | "quote_missing" | "context_not_in_quote";
 export type PersonStatus = "ok" | "not_on_page";
 export type ClaimStatus = "ok" | "inference" | "no_ok_quote";
+/** A counter_evidence entry needs an ok quote, and every numeral in its text must be in one of its own ok quotes. */
+export type CounterStatus = "ok" | "no_ok_quote" | "numeral_not_in_quotes";
 export interface VerifyResult {
   quotes: QuoteResult[];
   numbers: { id: string; status: NumberStatus }[];
   claims: { index: number; status: ClaimStatus }[];
   limits_authors: { index: number; status: "ok" | "quote_not_ok" | "quote_missing" }[];
+  /** Empty for a record without the field (published before it existed). */
+  counter_evidence: { index: number; status: CounterStatus }[];
   /** named_people entries: each must appear verbatim in the parsed page text. */
   people: { index: number; status: PersonStatus }[];
   inference_claims: number;
@@ -101,7 +105,7 @@ export interface NumeralIssue {
   numeral: string;
 }
 export interface Dropped {
-  kind: "quote" | "number" | "claim" | "limit" | "result" | "overclaim" | "person" | "figure" | "applies_to";
+  kind: "quote" | "number" | "claim" | "limit" | "counter_evidence" | "result" | "overclaim" | "person" | "figure" | "applies_to";
   id: string;
   reason: string;
 }
@@ -221,6 +225,7 @@ const EXEMPT_FIELDS: RegExp[] = [
   /^paper\.(arxiv_id|version|url|license|read_at|source)$/,
   /^quotes\[\d+\]\.(id|text|anchor)$/,
   /^claims\[\d+\]\.(quote_ids\[\d+\]|provenance)$/,
+  /^counter_evidence\[\d+\]\.quote_ids\[\d+\]$/,
   /^numbers\[\d+\]\.(id|value|quote_id)$/,
   /^limits_authors\[\d+\]\.quote_id$/,
   /^figures\[\d+\]\.id$/,
@@ -276,6 +281,19 @@ export function verifyRecord(record: FullRecord, paper: ParsedPaper): VerifyResu
     return { index, status: st === undefined ? ("quote_missing" as const) : st === "ok" ? ("ok" as const) : ("quote_not_ok" as const) };
   });
 
+  // Like an "authors" claim, plus a stricter numeral rule: the numerals of the entry must be in its own ok quotes,
+  // not merely somewhere in the record, because each entry is presented as what those quotes show.
+  const counter_evidence = (record.counter_evidence ?? []).map((c, index) => {
+    const own = c.quote_ids.filter((id) => qStatus.get(id) === "ok");
+    let status: CounterStatus = "ok";
+    if (own.length === 0) status = "no_ok_quote";
+    else {
+      const backed = new Set(own.flatMap((id) => numerals(qText.get(id)!)));
+      if (numerals(c.text.split(paper.arxiv_id).join(" ")).some((t) => !backed.has(t))) status = "numeral_not_in_quotes";
+    }
+    return { index, status };
+  });
+
   const pages = pageTexts(paper);
   const people = record.named_people.map((name, index) => ({ index, status: containsName(pages, name) ? ("ok" as const) : ("not_on_page" as const) }));
 
@@ -309,8 +327,9 @@ export function verifyRecord(record: FullRecord, paper: ParsedPaper): VerifyResu
     numbers.every((n) => n.status === "ok") &&
     claims.every((c) => c.status !== "no_ok_quote") &&
     limits_authors.every((l) => l.status === "ok") &&
+    counter_evidence.every((c) => c.status === "ok") &&
     people.every((p) => p.status === "ok");
-  return { quotes, numbers, claims, limits_authors, people, inference_claims: claims.filter((c) => c.status === "inference").length, numeral_issues, paper_match, all_ok };
+  return { quotes, numbers, claims, limits_authors, counter_evidence, people, inference_claims: claims.filter((c) => c.status === "inference").length, numeral_issues, paper_match, all_ok };
 }
 
 /** Drop what failed. A dropped quote takes its numbers and limits with it; claims lose its id from quote_ids. */
@@ -365,6 +384,20 @@ export function applyVerification(
     }
     return st === "ok";
   });
+  const badCounter = badAt("counter_evidence");
+  const counter_evidence: NonNullable<FullRecord["counter_evidence"]> = [];
+  for (const [i, c] of (record.counter_evidence ?? []).entries()) {
+    const st = result.counter_evidence[i]?.status ?? "no_ok_quote";
+    if (st !== "ok") {
+      dropped.push({ kind: "counter_evidence", id: `counter_evidence[${i}]`, reason: st });
+      continue;
+    }
+    if (badCounter.has(i)) {
+      dropped.push({ kind: "counter_evidence", id: `counter_evidence[${i}]`, reason: `unverified_numeral ${badCounter.get(i)!.join(", ")}` });
+      continue;
+    }
+    counter_evidence.push({ ...c, quote_ids: c.quote_ids.filter((id) => okQuotes.has(id)) });
+  }
   const results = record.compact.results.filter((r, i) => {
     if (!badResult.has(i)) return true;
     dropped.push({ kind: "result", id: `compact.results[${i}]`, reason: `unverified_numeral ${badResult.get(i)!.join(", ")}` });
@@ -390,7 +423,7 @@ export function applyVerification(
   const figures = dropEntries(record.figures, "figures", "figure", "figures");
   const applies_to = dropEntries(record.compact.applies_to, "compact\\.applies_to", "applies_to", "compact.applies_to");
   const reported = result.numeral_issues.filter(
-    (i) => !/^(claims|limits_authors|numbers|compact\.results|likely_overclaims|named_people|figures|compact\.applies_to)\[/.test(i.field),
+    (i) => !/^(claims|limits_authors|counter_evidence|numbers|compact\.results|likely_overclaims|named_people|figures|compact\.applies_to)\[/.test(i.field),
   );
   return {
     record: {
@@ -399,6 +432,8 @@ export function applyVerification(
       numbers,
       claims,
       limits_authors,
+      // A record published without the field stays without it, so it still parses and verifies the same way.
+      ...(record.counter_evidence === undefined ? {} : { counter_evidence }),
       likely_overclaims,
       named_people,
       figures,

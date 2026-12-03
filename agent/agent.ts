@@ -12,8 +12,15 @@ export default defineAgent({
   defaultTools: false,
   limits: {
     // eve reports dollar cost only through AI Gateway, so on a direct key this cap counts tokens.
-    // Sized to about $3 a night at list prices; revisited after three real nights.
+    // Sized to the owner's per-night spend limit of $8 (raised from $3 on 2026-11-30, with the critic pass on).
+    // 1,000k new input and 125k output cost at most $7.50 at list prices if every token were Opus 5.5 and every
+    // input token a 5-minute cache write ($5 and $20 per million). Cache reads are not counted ($0.20 per million).
+    // eve counts every ctx.agent session read_night starts (picker, reader, critic, scriptwriter) in the root's
+    // usage, so this is the cap on the whole night. It is the subagents' own caps summed (900k / 110k) plus room for
+    // the root's turns, so a subagent stops at its own cap before the night does. A night with the critic pass
+    // measured about 36k output tokens before the scriptwriter. When the cap trips, the session pauses and asks on
+    // the night's issue. test/wiring.test.ts pins the two numbers, the sum and the dollar bound.
     sessionUsage: ({ window }) =>
-      window.inputTokens - window.cacheReadTokens >= 400_000 || window.outputTokens >= 60_000,
+      window.inputTokens - window.cacheReadTokens >= 1_000_000 || window.outputTokens >= 125_000,
   },
 });

@@ -41,3 +41,14 @@ test("back-compat: the 2026-11-26 night's record parses and verifies cleanly aga
   // the published names are what the page's own author block gives
   assert.deepEqual(page.authors_as_printed, record.paper.authors_as_printed);
 });
+
+test("a record from the reader with the critic pass (counter_evidence, 2026-11-28 run) parses and verifies cleanly against 2611.27139", () => {
+  const raw = JSON.parse(readFileSync(new URL("./fixtures/records/2611.27139.record.json", import.meta.url), "utf8"));
+  const parsed = FullRecord.safeParse(raw);
+  assert.ok(parsed.success, parsed.success ? "" : JSON.stringify(parsed.error.issues.slice(0, 3)));
+  const record = parsed.data!;
+  assert.ok((record.counter_evidence ?? []).length > 0);
+  const v = verifyRecord(record, parseFixture("2611.27139"));
+  assertAllOk(v);
+  assert.ok((v.counter_evidence ?? []).every((c) => c.status === "ok"), JSON.stringify(v.counter_evidence));
+});

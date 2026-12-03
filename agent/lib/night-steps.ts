@@ -2,7 +2,8 @@ import { type Candidate, parseArxivRss, selectNew } from "../../lib/arxiv-feed";
 import { requireNightRunner } from "./caller";
 import { gh, OWNER, REPO, repoPath } from "./github";
 import * as core from "./night-core";
-import type { PaperLoad, PaperRef, PaperText, ScriptCheck } from "./night-core";
+import type { CriticCounts, CriticRun, Finalized, PaperLoad, PaperRef, PaperText, ScriptCheck } from "./night-core";
+import { type CriticNotes, criticNotes } from "./prompts";
 import { alreadyRead, CATEGORIES, fetchText, loadPaper, MAX_CANDIDATES, nightState, parsedFor } from "./night-io";
 
 export type { PaperLoad, PaperRef, PaperText } from "./night-core";
@@ -55,6 +56,23 @@ export async function finalizeRecord(ref: PaperRef, output: unknown, pickReasons
   return core.finalize(ref, output, pickReasons, await parsedFor(ref));
 }
 
+/** The reader's revise message from the critic's output. Block ids are checked against a fresh parse of the page. */
+export async function reviewNotes(ref: PaperRef, critic: unknown): Promise<CriticNotes> {
+  "use step";
+  return criticNotes(critic, core.blockIds(await parsedFor(ref)));
+}
+
+/** The choose rule and the floor (night-core.ts), with the critic pass's counts written into verification.json. */
+export async function chooseRecord(
+  ref: PaperRef,
+  before: Finalized,
+  after: Finalized | null,
+  critic: CriticRun,
+): Promise<{ final: Finalized; critic: CriticCounts; stop: string | null }> {
+  "use step";
+  return core.chooseWithCritic(ref.arxiv_id, before, after, critic);
+}
+
 /** Idempotent: a retried step reuses the branch, overwrites the files and finds the open PR. */
 export async function openNightPr(
   date: string,
@@ -62,7 +80,7 @@ export async function openNightPr(
   recordJson: string,
   verificationJson: string,
   script: { scriptJson: string | null; codes: string[]; problems: string },
-  counts: Record<string, number>,
+  counts: core.RecordCounts,
 ): Promise<{ number: number; url: string; head_sha: string }> {
   "use step";
   const { scriptJson } = script;
@@ -123,7 +141,7 @@ export async function openNightPr(
     `Paper: ${ref.url}`,
     `License: ${ref.license ?? "not stated"}`,
     "",
-    `Verified: ${counts.quotes} quotes, ${counts.claims} claims, ${counts.numbers} numbers, ${counts.limits} limits. Dropped: ${counts.dropped}.`,
+    `Verified: ${counts.quotes} quotes, ${counts.claims} claims, ${counts.numbers} numbers, ${counts.limits} limits, ${counts.counter_evidence} counter-evidence entries. Dropped: ${counts.dropped}.`,
     scriptJson
       ? "Script: passed its check (every number traces to a verified number)."
       : `Script: none, it failed its check (${script.codes.join(", ")}). This PR can't merge.`,
