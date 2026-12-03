@@ -1,11 +1,20 @@
 # Fixtures
 
-arXiv LaTeXML HTML pages, fetched with curl from `https://arxiv.org/html/<id>` on 2026-11-24. Each is licensed CC BY 4.0, as stated on its arXiv abstract page (checked 2026-11-24). The files are unmodified copies, kept so the tests run offline.
+arXiv LaTeXML HTML pages, fetched with curl from `https://arxiv.org/html/<id>` on 2026-11-24 (2611.33402v1, 2611.33791v1 and 2611.33896v1 on 2026-11-28). Each is licensed CC BY 4.0, as stated on its arXiv abstract page (checked on the day it was fetched). The files are unmodified copies, kept so the tests run offline.
 
 | arXiv id | License | Title | Authors |
 |---|---|---|---|
 | [2611.27106v1](https://arxiv.org/abs/2611.27106v1) | [CC BY 4.0](http://creativecommons.org/licenses/by/4.0/) | Schema-Validated LLM Workflows: A Benchmark Protocol and Comparative Evaluation Across Six Python Implementations | Sidney Shapiro, Sanad Al-Khatib, Aurora Pinzón Arzola, Emiliano Sebastian Gonzalez Venegas, Daniel Pearson |
 | [2611.27139v1](https://arxiv.org/abs/2611.27139v1) | [CC BY 4.0](http://creativecommons.org/licenses/by/4.0/) | Do Senior Agents Do Their Job? Measuring Role Integrity in How LLM Agents Use Subordinate Material | Jinxiang Xie, Xinyi Zhang, Changjiang Jiang, Kexu Liu, Qi Yang, Yuxin Su |
 | [2611.26897v1](https://arxiv.org/abs/2611.26897v1) | [CC BY 4.0](http://creativecommons.org/licenses/by/4.0/) | ProbeAgent: Principled Diagnosis of Agent Failures in Verifiable Environments | Yue Huang, Yuchen Ma, Shuhang Lin, Yuyang Wu, Zixuan Weng, Zixiang Xu, Xiangqi Wang, Yuexing Hao, Yujun Zhou, Yue Zhao, Olexandr Isayev, Stefan Feuerriegel, Xiangliang Zhang |
+| [2611.33402v1](https://arxiv.org/abs/2611.33402v1) | [CC BY 4.0](http://creativecommons.org/licenses/by/4.0/) | Partial Routing: Trace-Tuned Delegation for Resource-Efficient Agentic Workflows | Siddharth Arya, Kshitij Jain |
+| [2611.33791v1](https://arxiv.org/abs/2611.33791v1) | [CC BY 4.0](http://creativecommons.org/licenses/by/4.0/) | ExtractBench Pro: The Long Tail of Document Extraction | Boyang Zhang, Justin Xu, Adrian Lyjak, Eli Stewart, Simon Suo |
+| [2611.33896v1](https://arxiv.org/abs/2611.33896v1) | [CC BY 4.0](http://creativecommons.org/licenses/by/4.0/) | Looped Models are Fast Multi-Token Predictors | Ayhan Suleymanzade, Sean McLeish, Sehoon Kim, Jinwoo Kim, Antoine Bosselut |
 
 `gold/` holds a hand-written `FullRecord` and `Script` for 2611.27106 (read from the parsed paragraphs).
+
+2611.33791 is a page with no abstract block (its abstract is only on the abstract page) and starred author names; 2611.33896 has an author block with no names in it, so its names come from the abstract page. Both also hold algorithm boxes or text inside figures.
+
+`abs-2611.33791.html` and `abs-2611.33896.html` are excerpts of the abstract pages (fetched 2026-11-28): the `citation_title`, `citation_author`, `citation_abstract` and `citation_arxiv_id` meta tags and the license block, with the rest of each page left out. Their licenses are the same as the papers' (CC BY 4.0, from the `abs-license` block). `abs-2611.27106.html` is an excerpt of the same kind with the license block only.
+
+Other parser cases (nested tables, listings, panel tables, swallowed sections, author blocks with affiliation text) use short synthetic snippets in `test/parser-coverage.test.ts`: class names and nesting copied from real pages, text invented.

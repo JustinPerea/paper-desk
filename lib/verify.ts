@@ -111,7 +111,7 @@ function anchorTexts(paper: ParsedPaper): Map<string, string> {
   for (const p of paper.abstract) m.set(p.id, p.text);
   for (const p of paper.paragraphs) m.set(p.id, p.text);
   for (const t of paper.tables) m.set(t.id, `${t.caption}\n${t.text}`);
-  for (const f of paper.figures) m.set(f.id, f.caption);
+  for (const f of paper.figures) m.set(f.id, f.body ? `${f.caption}\n${f.body}` : f.caption);
   return m;
 }
 
@@ -290,7 +290,7 @@ export function verifyRecord(record: FullRecord, paper: ParsedPaper): VerifyResu
   // Paper metadata (title, authors, section titles, captions) may carry numerals the quotes don't, such as
   // "Section 4.2" or an affiliation mark. Those fields are checked against the parsed page instead.
   const fromPage = new Set(allowed);
-  [paper.title, ...paper.authors_as_printed, ...paper.sections.map((x) => x.title), ...paper.tables.map((t) => t.caption), ...paper.figures.map((f) => f.caption)]
+  [paper.title, ...paper.authors_as_printed, ...paper.affiliations, ...paper.sections.map((x) => x.title), ...paper.tables.map((t) => t.caption), ...paper.figures.map((f) => f.caption)]
     .forEach((t) => numerals(t).forEach((n) => fromPage.add(n)));
   // Anchor ids ("S4.T1") are page text too: a location may name one.
   texts.forEach((_, anchor) => numerals(anchor).forEach((n) => fromPage.add(n)));

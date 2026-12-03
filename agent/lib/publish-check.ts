@@ -40,7 +40,12 @@ async function checkNightFiles(date: string, sha: string): Promise<string[]> {
     headers: { "user-agent": `paper-desk (https://github.com/${OWNER}/${REPO})` },
   });
   if (res.status !== 200) return [`arXiv HTML for ${arxiv_id}${version} returned ${res.status}`];
-  const paper = parseArxivHtml(await res.text(), { arxivId: arxiv_id, version });
+  // The record's author names come from the abstract page, so the re-parse needs it too.
+  const absRes = await fetch(`https://arxiv.org/abs/${arxiv_id}${version}`, {
+    headers: { "user-agent": `paper-desk (https://github.com/${OWNER}/${REPO})` },
+  });
+  if (absRes.status !== 200) return [`arXiv abs page for ${arxiv_id}${version} returned ${absRes.status}`];
+  const paper = parseArxivHtml(await res.text(), { arxivId: arxiv_id, version, absHtml: await absRes.text() });
   const v = verifyRecord(record, paper);
   const problems: string[] = [];
   if (!v.paper_match) problems.push("record names a different paper");
@@ -48,6 +53,8 @@ async function checkNightFiles(date: string, sha: string): Promise<string[]> {
   if (norm(record.paper.title) !== norm(paper.title)) problems.push("record title differs from the page");
   if (JSON.stringify(record.paper.authors_as_printed.map(norm)) !== JSON.stringify(paper.authors_as_printed.map(norm)))
     problems.push("record authors differ from the page");
+  if (JSON.stringify(record.paper.affiliations.map(norm)) !== JSON.stringify(paper.affiliations.map(norm)))
+    problems.push("record affiliations differ from the page");
   for (const q of v.quotes) if (q.status !== "ok") problems.push(`quote ${q.id}: ${q.status}`);
   for (const n of v.numbers) if (n.status !== "ok") problems.push(`number ${n.id}: ${n.status}`);
   for (const c of v.claims) if (c.status === "no_ok_quote") problems.push(`claim ${c.index}: no_ok_quote`);

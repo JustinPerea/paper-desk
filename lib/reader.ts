@@ -1,5 +1,5 @@
 import * as cheerio from "cheerio";
-import type { ParsedPaper } from "./arxiv-html.ts";
+import { FIGURE_LABELS, type ParsedPaper } from "./arxiv-html.ts";
 import { FullRecord } from "./record.ts";
 import type { VerifyResult } from "./verify.ts";
 
@@ -15,7 +15,7 @@ export function paperForReader(paper: ParsedPaper, maxChars = 300_000): { text: 
     ...paper.abstract.map((p) => `[${p.id}] (Abstract) ${p.text}`),
     ...paper.paragraphs.map((p) => `[${p.id}] (${p.section_title}) ${p.text}`),
     ...paper.tables.map((t) => `[${t.id}] (Table) ${t.caption}\n${t.text}`),
-    ...paper.figures.map((f) => `[${f.id}] (Figure) ${f.caption}`),
+    ...paper.figures.map((f) => `[${f.id}] (${FIGURE_LABELS[f.kind]}) ${f.caption}${f.body ? `\n${f.body}` : ""}`),
   ];
   let truncated = false;
   for (const b of blocks) {
@@ -59,7 +59,7 @@ export function assembleRecord(out: ReaderOutput, paper: ParsedPaper, meta: { ur
     paper: {
       title: paper.title,
       authors_as_printed: paper.authors_as_printed,
-      affiliations: [],
+      affiliations: paper.affiliations,
       arxiv_id: paper.arxiv_id,
       version: paper.version,
       url: meta.url,
@@ -95,7 +95,7 @@ export function codeUrlOnPage(url: string | null, paper: ParsedPaper): string | 
   }
   if (u.protocol !== "https:") return null;
   const bare = url.replace(/^https:\/\//, "").replace(/\/$/, "");
-  const page = [...paper.abstract, ...paper.paragraphs].map((p) => p.text).concat(paper.tables.map((x) => `${x.caption} ${x.text}`), paper.figures.map((f) => f.caption)).join("\n");
+  const page = [...paper.abstract, ...paper.paragraphs].map((p) => p.text).concat(paper.tables.map((x) => `${x.caption} ${x.text}`), paper.figures.map((f) => `${f.caption} ${f.body}`)).join("\n");
   return page.includes(bare) ? url : null;
 }
 

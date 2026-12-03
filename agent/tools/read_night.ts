@@ -74,13 +74,22 @@ export default defineWorkflowTool({
       pickReasons = checked.reasons;
     }
 
-    // 2. The first ranked paper with arXiv HTML.
+    // 2. The first ranked paper whose arXiv HTML is there and parses well. A named paper is the only one tried. The stop
+    // message holds ids and numbers only, never paper text.
     let paper: PaperText | null = null;
+    const noHtml: string[] = [];
+    const tooPoor: string[] = [];
     for (const id of ranked.slice(0, TRY_PAPERS)) {
-      paper = await fetchPaperText(id);
-      if (paper) break;
+      const loaded = await fetchPaperText(id);
+      if (loaded.ok) {
+        paper = loaded.paper;
+        break;
+      }
+      if (loaded.reason === "low_coverage")
+        tooPoor.push(`The page for ${id} could not be parsed well enough (${loaded.percent}% of its text captured, ${loaded.needed}% needed).`);
+      else noHtml.push(id);
     }
-    if (!paper) return await stop(`No arXiv HTML for ${ranked.slice(0, TRY_PAPERS).join(", ")}.`);
+    if (!paper) return await stop([noHtml.length ? `No arXiv HTML for ${noHtml.join(", ")}.` : "", ...tooPoor].filter(Boolean).join(" "));
 
     // 3. The reader, then one repair round if the verifier finds failures.
     const reader = ctx.agent("reader");
