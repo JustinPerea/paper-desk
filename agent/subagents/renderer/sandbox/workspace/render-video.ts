@@ -1,11 +1,13 @@
 /**
- * Render spike: turns a night's script.json into an MP4 with no npm dependencies.
+ * Turns a night's script.json into an MP4 with no npm dependencies. It is a workspace seed of the renderer
+ * subagent's sandbox, so it runs there with no network, and it runs the same way on a laptop.
  * Each caption chunk becomes one HTML page, headless Chromium screenshots it, and ffmpeg joins the stills with
- * short crossfades (and an optional narration track). Runs on Node 24+ (type stripping) locally and in a sandbox.
+ * short crossfades (and an optional narration track). Runs on Node 22.18+ (type stripping).
  *
- *   node scripts/render-video.ts --script nights/<date>/script.json --record nights/<date>/record.json \
- *     --out <dir>/video.mp4 --work <dir>/frames --chrome <chromium binary> [--fonts <dir with Inter TTFs>] \
- *     [--format vertical|horizontal] [--audio narration.wav --timings beat-seconds.json]
+ *   node agent/subagents/renderer/sandbox/workspace/render-video.ts --script nights/<date>/script.json \
+ *     --record nights/<date>/record.json --out <dir>/video.mp4 --work <dir>/frames --chrome <chromium binary> \
+ *     [--fonts <dir with Inter TTFs>] [--format vertical|horizontal] [--audio narration.wav --timings beat-seconds.json] \
+ *     [--comment <metadata comment>]
  */
 import { execFile } from "node:child_process";
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
@@ -60,10 +62,16 @@ const ACCENTS: Record<string, string> = {
   credits: "#7cc4ff",
 };
 const LICENSES: Record<string, string> = {
-  "https://creativecommons.org/licenses/by/4.0/": "CC BY 4.0",
-  "https://creativecommons.org/licenses/by-sa/4.0/": "CC BY-SA 4.0",
-  "https://creativecommons.org/publicdomain/zero/1.0/": "CC0 1.0",
+  "creativecommons.org/licenses/by/4.0/": "CC BY 4.0",
+  "creativecommons.org/licenses/by-sa/4.0/": "CC BY-SA 4.0",
+  "creativecommons.org/publicdomain/zero/1.0/": "CC0 1.0",
 };
+
+/** The short name of a record's license URL (arXiv prints them with http or https), or null for any other license. */
+export function licenseLabel(url: string | null | undefined): string | null {
+  const key = (url ?? "").trim().replace(/^https?:\/\//, "");
+  return LICENSES[key.endsWith("/") ? key : `${key}/`] ?? null;
+}
 
 const esc = (s: string) =>
   s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c] ?? c);
@@ -116,7 +124,7 @@ export function segmentsFor(script: ScriptJson, record?: RecordJson, timings?: n
 
 const FONT_FILES = [["Regular", 400], ["Medium", 500], ["SemiBold", 600], ["Bold", 700], ["ExtraBold", 800]] as const;
 
-function page(seg: Segment, script: ScriptJson, license: string | null, size: { w: number; h: number }, fontDir?: string): string {
+export function page(seg: Segment, script: ScriptJson, license: string | null, size: { w: number; h: number }, fontDir?: string): string {
   const vertical = size.h > size.w;
   const accent = ACCENTS[seg.kind] ?? "#7cc4ff";
   const fontFace = fontDir
@@ -186,6 +194,7 @@ async function main() {
       timings: { type: "string" },
       jobs: { type: "string", default: "4" },
       preset: { type: "string", default: "veryfast" },
+      comment: { type: "string" },
     },
   });
   if (!a.script || !a.out || !a.work || !a.chrome) throw new Error("--script, --out, --work and --chrome are required");
@@ -196,7 +205,7 @@ async function main() {
   if (!Array.isArray(script.beats) || script.beats.length === 0) throw new Error("script has no beats");
   const record = a.record ? (JSON.parse(await readFile(a.record, "utf8")) as RecordJson) : undefined;
   if (record && record.paper?.arxiv_id !== script.paper.arxiv_id) throw new Error("record and script name different papers");
-  const license = LICENSES[record?.paper?.license ?? ""] ?? null;
+  const license = licenseLabel(record?.paper?.license);
   const timings = a.timings ? (JSON.parse(await readFile(a.timings, "utf8")) as number[]) : undefined;
   const size = a.format === "horizontal" ? { w: 1920, h: 1080 } : { w: 1080, h: 1920 };
   const fonts = a.fonts ? resolve(a.fonts) : undefined;
@@ -260,7 +269,7 @@ async function main() {
       "-map", "[vout]",
       ...(a.audio ? ["-map", `${segs.length}:a`, "-c:a", "aac", "-b:a", "128k"] : []),
       "-c:v", "libx264", "-preset", a.preset!, "-crf", "20", "-tune", "stillimage", "-r", String(FPS),
-      "-t", total.toFixed(3), "-movflags", "+faststart", a.out,
+      "-t", total.toFixed(3), ...(a.comment ? ["-metadata", `comment=${a.comment}`] : []), "-movflags", "+faststart", a.out,
     ],
     { maxBuffer: 1 << 24 },
   );

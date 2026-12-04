@@ -97,10 +97,34 @@ test("the root's usage cap is the owner's per-night limit of $8: 1,000k new inpu
 
   // eve counts a child's usage in the parent's, so the root's cap has to cover every subagent's cap plus its own
   // turns; a smaller one could trip at the model call that should call publish_night.
-  const subs = await Promise.all(["picker", "reader", "critic", "scriptwriter"].map((s) => load(`agent/subagents/${s}/agent.ts`)));
+  const subs = await Promise.all(["picker", "reader", "critic", "scriptwriter", "renderer"].map((s) => load(`agent/subagents/${s}/agent.ts`)));
   const sum = (kind: "input" | "output") => subs.reduce((n, s) => n + cap(s, kind), 0);
   assert.ok(cap(root, "input") >= sum("input") + 50_000, `root input cap ${cap(root, "input")} vs subagents ${sum("input")}`);
   assert.ok(cap(root, "output") >= sum("output") + 10_000, `root output cap ${cap(root, "output")} vs subagents ${sum("output")}`);
+});
+
+test("read_night renders the video only after the PR is open with a passing script, and returns the sha after it", () => {
+  const src = read("agent/tools/read_night.ts");
+  assert.match(src, /import \{ addNightVideo \} from "\.\.\/lib\/video-flow"/);
+  const open = src.indexOf("await openNightPr(");
+  const video = src.indexOf("addNightVideo(ctx, date, pr)");
+  assert.ok(open > 0 && video > open);
+  assert.match(src, /const video = script\.ok \? await addNightVideo\(ctx, date, pr\)/);
+  assert.match(src, /head_sha: video\.head_sha,/);
+  // the only renderer turn is in video-flow.ts, and nothing the renderer writes reaches the summary but codes
+  assert.doesNotMatch(src, /ctx\.agent\("renderer"\)/);
+  const flow = read("agent/lib/video-flow.ts");
+  assert.match(flow, /error: z\.enum\(RENDER_ERRORS\)\.nullable\(\)/);
+  for (const m of flow.matchAll(/^import (?!type )[^;]* from "([^"]+)";$/gm)) assert.ok(["zod", "./video-config", "./video-steps"].includes(m[1]!), m[1]);
+});
+
+test("the renderer has no default tools, can't be called by the root model, and opens its own sandbox with no network", () => {
+  const agent = read("agent/subagents/renderer/agent.ts");
+  assert.match(agent, /tool: false,/);
+  assert.match(agent, /defaultTools: false,/);
+  const sandbox = read("agent/subagents/renderer/sandbox/sandbox.ts");
+  assert.match(sandbox, /environment\.open\(\{ networkPolicy: "deny-all"/);
+  assert.doesNotMatch(sandbox, /defineParentSandbox|networkPolicy: \{/);
 });
 
 test("the instructions keep the wording the choose rule and the accuracy audit depend on", () => {

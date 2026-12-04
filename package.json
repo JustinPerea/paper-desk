@@ -8,6 +8,7 @@
   "scripts": {
     "test": "node --import tsx --test 'test/**/*.test.ts'",
     "typecheck": "tsc -p tsconfig.json --noEmit",
+    "night:local": "tsx scripts/local-night.ts",
     "eval:root": "eve eval",
     "eval:bench": "cd harness/bench && eve eval",
     "eval:gate": "cd harness/github-gate && eve eval"
