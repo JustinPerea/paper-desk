@@ -51,7 +51,8 @@ case $stage in
     date=$(TZ=America/New_York date +%F)
     mkdir -p .eve
     log=.eve/prove-dev.log
-    npx eve dev >"$log" 2>&1 &
+    # Nightly runs are off in code (agent/lib/nightly.ts); this variable lets the hand-fired night run outside production.
+    PAPER_DESK_MANUAL_NIGHT=1 npx eve dev >"$log" 2>&1 &
     dev=$!
     trap 'kill $dev 2>/dev/null || true' EXIT
     for _ in $(seq 1 60); do curl -fsS -o /dev/null http://localhost:2000/eve/v1/info 2>/dev/null && break; sleep 2; done
