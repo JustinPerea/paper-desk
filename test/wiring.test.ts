@@ -92,7 +92,13 @@ test("the root's usage cap is the owner's per-night limit of $8: 1,000k new inpu
   };
   // The dollar bound: every token priced as Opus 5.5 at list prices, input as a 5-minute cache write ($5 per million)
   // and output at $20 per million. A number that takes a night past $8 fails here, so it needs the owner's say first.
-  const worstCaseUsd = (cap(root, "input") * 5 + cap(root, "output") * 20) / 1_000_000;
+  // The prices are the dearest model's under either provider (lib/models.ts), so the bound holds through OpenRouter.
+  const { PRICES } = await import("../agent/lib/models");
+  const all = Object.values(PRICES).flatMap((p) => Object.values(p));
+  const inputPrice = Math.max(...all.map((p) => Math.max(p.input, p.cacheWrite)));
+  const outputPrice = Math.max(...all.map((p) => p.output));
+  assert.deepEqual([inputPrice, outputPrice], [5, 20]);
+  const worstCaseUsd = (cap(root, "input") * inputPrice + cap(root, "output") * outputPrice) / 1_000_000;
   assert.ok(worstCaseUsd <= 8, `the cap allows $${worstCaseUsd.toFixed(2)} a night, over the $8 limit`);
 
   // eve counts a child's usage in the parent's, so the root's cap has to cover every subagent's cap plus its own

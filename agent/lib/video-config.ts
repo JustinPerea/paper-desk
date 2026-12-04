@@ -1,3 +1,5 @@
+import type { ModelName } from "./models";
+
 /**
  * The night video's settings, one value each, so a choice can be flipped without touching the code that uses it.
  * Changing `narration` or `vcpus` changes the render sandbox, so the next deploy builds a new snapshot.
@@ -12,7 +14,7 @@ export const VIDEO = {
   /** "vertical" is 1080x1920 (Shorts, Reels, X); "horizontal" is 1920x1080. */
   format: "vertical" as "vertical" | "horizontal",
   /** The renderer subagent's model: it makes one tool call a night. */
-  model: "claude-haiku-5-5",
+  model: "haiku" as ModelName,
   /** vCPUs for the render sandbox. 4 keeps narration and render each well under a minute; 2 roughly doubles both. */
   vcpus: 4,
 };

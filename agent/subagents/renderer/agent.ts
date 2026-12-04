@@ -1,5 +1,5 @@
 import { defineAgent } from "eve";
-import { anthropic } from "eve/models/anthropic";
+import { model, modelSettings } from "../../lib/models";
 import { VIDEO } from "../../lib/video-config";
 
 /**
@@ -9,7 +9,8 @@ import { VIDEO } from "../../lib/video-config";
  */
 export default defineAgent({
   description: "Render a night's video from its verified script in an isolated sandbox.",
-  model: anthropic(VIDEO.model),
+  model: model(VIDEO.model),
+  ...modelSettings,
   tool: false,
   defaultTools: false,
   limits: {

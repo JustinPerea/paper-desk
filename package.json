@@ -17,6 +17,7 @@
     "node": ">=24"
   },
   "dependencies": {
+    "@openrouter/ai-sdk-provider": "3.1.0",
     "@types/node": "24.19.4",
     "@vercel/connect": "2.9.6",
     "ai": "7.0.183",

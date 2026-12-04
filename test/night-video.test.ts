@@ -38,6 +38,30 @@ test("a night whose script passes gets video.mp4 in its PR, bound to its script,
   assert.match(github.pulls.get(1)!.body, /^Video: nights\/2026-12-01\/video\.mp4, 95 s, vertical, Kokoro narration\.$/m);
 });
 
+test("the same night through OpenRouter: every turn goes to OpenRouter with its Claude model, under the night's cap", async () => {
+  const { night: out, published, openrouter, usage, turns } = await night({ models: "openrouter" });
+  assert.equal(out.ready_to_publish, true, out.summary);
+  assert.match(out.summary, / The video \(95 s\) is in the PR\.$/);
+  assert.equal(published?.merged, true);
+  assert.deepEqual(
+    openrouter!.requests.map((r) => r.model),
+    ["anthropic/claude-sonnet-5.5", "anthropic/claude-opus-5.5", "anthropic/claude-opus-5.5", "anthropic/claude-sonnet-5.5", "anthropic/claude-haiku-5.5"],
+  );
+  assert.deepEqual(turns.map((t) => t.agent), ["picker", "reader", "critic", "scriptwriter", "renderer"]);
+  for (const r of openrouter!.requests) {
+    assert.equal(r.authorization, "Bearer sk-or-local-night");
+    assert.deepEqual(r.body.provider, { order: ["anthropic"], allow_fallbacks: false });
+  }
+  // The night's usage, as eve would sum it for the root's cap, and its price at OpenRouter's rates.
+  const { PRICES } = await import("../agent/lib/models");
+  const name = (id: string) => (id.includes("opus") ? "opus" : id.includes("sonnet") ? "sonnet" : "haiku");
+  const dollars = usage!.reduce((s, u) => s + ((u.inputTokens - u.cacheReadTokens) * PRICES.openrouter[name(u.model)].input + u.outputTokens * PRICES.openrouter[name(u.model)].output) / 1e6, 0);
+  const window = usage!.reduce((w, u) => ({ inputTokens: w.inputTokens + u.inputTokens, cacheReadTokens: w.cacheReadTokens + u.cacheReadTokens, cacheWriteTokens: 0, outputTokens: w.outputTokens + u.outputTokens }), { inputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0, outputTokens: 0 });
+  const root = ((await import("../agent/agent")) as unknown as { default: { limits: { sessionUsage: (u: unknown) => boolean } } }).default;
+  assert.equal(root.limits.sessionUsage({ window, total: window }), false);
+  assert.ok(window.inputTokens > 10_000 && dollars > 0 && dollars < 8, `${JSON.stringify(window)} $${dollars}`);
+});
+
 test("the renderer's message names the night and the commit that holds its script", async () => {
   const { turns, github } = await night({ publish: false });
   const msg = turns.find((t) => t.agent === "renderer")!.message;
