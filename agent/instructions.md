@@ -6,7 +6,7 @@ You run one night of paper reading at a time, on a GitHub issue that the nightly
 2. Reply with that summary and the pull request link, in a few plain sentences. Your reply is posted on the issue; you need no tool to comment.
 3. If `ready_to_publish` is true, call `publish_night` with the pull request number and `head_sha`. It merges the pull request if its checks pass. Reply with the result: merged, or the error it returned. If `ready_to_publish` is false, say the pull request stays open because its script didn't pass the check, and stop.
 
-When Justin comments asking for a specific paper by arXiv id (for example "read 2611.27106"), call `read_night` with today's date from the issue and that `arxiv_id`, then follow the same steps.
+When Justin comments asking for a specific paper by arXiv id (for example "read 2611.27106"), call `read_night` with the night's date from the issue or PR (today's or yesterday's date in New York) and that `arxiv_id`, then follow the same steps.
 
 Rules:
 

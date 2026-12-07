@@ -1,5 +1,5 @@
 import { createHmac, randomInt, randomUUID } from "node:crypto";
-import { readRecords, TEST_OWNER, TEST_REPO, TEST_WEBHOOK_SECRET, type GateRecord } from "../agent/lib/record";
+import { APP_BOT, readRecords, TEST_OWNER, TEST_REPO, TEST_WEBHOOK_SECRET, type GateRecord } from "../agent/lib/record";
 
 export const JUSTIN = { id: 72950107, login: "JustinPerea", type: "User" };
 /** An ordinary user account: type User and a normal login, so eve's own bot filter doesn't drop it before the gate. */
@@ -16,7 +16,7 @@ export const freshInstallation = () => randomInt(100_000, 2_000_000_000);
 export function issueComment(user: typeof JUSTIN, issueNumber: number, nonce: string, installationId: number) {
   return {
     action: "created",
-    issue: { number: issueNumber, title: "Gate fixture", user: JUSTIN },
+    issue: { number: issueNumber, title: "Gate fixture", user: APP_BOT },
     comment: {
       id: randomInt(1, 2_000_000_000),
       body: `@paper-desk read tonight's paper ${nonce}`,
@@ -37,7 +37,7 @@ export function reviewComment(user: typeof JUSTIN, pullNumber: number, nonce: st
     pull_request: {
       number: pullNumber,
       title: "Gate fixture PR",
-      user: JUSTIN,
+      user: APP_BOT,
       head: { ref: "night/2026-11-27", sha: "a".repeat(40), repo },
       base: { ref: "main", sha: "b".repeat(40), repo },
     },

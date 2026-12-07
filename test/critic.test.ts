@@ -236,7 +236,7 @@ const fin = (o: Partial<Record<string, number>> = {}): Finalized => {
   return {
     ok: true,
     recordJson: "{}",
-    verificationJson: JSON.stringify({ counts: c }),
+    verificationJson: JSON.stringify({ arxiv_id: "2611.00001", version: "v1", counts: c, dropped: [], reported: [], pick_reasons: "" }),
     counts: c,
     floor_ok: meetsFloor(c),
     verified_items: c.quotes + c.claims + c.numbers + c.limits + c.counter_evidence,

@@ -1,9 +1,10 @@
+import { z } from "zod";
 import { type Candidate, validatePick } from "../../lib/arxiv-feed";
-import { MIN_COVERAGE, type parseArxivHtml } from "../../lib/arxiv-html";
+import { type Coverage, MIN_COVERAGE, type parseArxivHtml } from "../../lib/arxiv-html";
 import { assembleRecord, paperForReader, ReaderOutput, repairMessage } from "../../lib/reader";
 import { ScriptOutput } from "../../lib/script-schema";
 import { cleanText } from "../../lib/sanitize";
-import { applyVerification, stripReported, verifyRecord } from "../../lib/verify";
+import { applyVerification, type Dropped, type NumeralIssue, stripReported, verifyRecord } from "../../lib/verify";
 import { assembleScript, checkScript } from "../../lib/script";
 import { RenderError, renderTemplate } from "../../lib/script-template";
 import { spokenValue } from "../../lib/number-render";
@@ -134,6 +135,91 @@ export type Finalized =
       verified_items: number;
     };
 
+const nonNegInt = z.number().int().min(0);
+
+/**
+ * The shape of verification.json, defined next to the code that builds it. finalize, chooseWithCritic and
+ * openNightPr each write their part through `verificationJson`, so a change to what they produce fails there (and in
+ * the tests and the night-video end-to-end test) rather than at publish; publish-check parses the file in the PR with
+ * the same schema. The top level is strict. The nested parts that come from lib/ (coverage, dropped and reported items)
+ * and the critic's status strings are checked for shape only, so a new value from lib/ doesn't need an edit here; the
+ * type checks below catch a field that lib/ renames or drops. The older fields are optional because merged nights
+ * from before they existed (2026-11-26) still have to parse.
+ */
+export const VerificationFile = z
+  .object({
+    arxiv_id: z.string().regex(/^\d{4}\.\d{4,5}$/),
+    version: z.string().regex(/^v\d+$/),
+    counts: z
+      .object({
+        quotes: nonNegInt,
+        claims: nonNegInt,
+        author_claims: nonNegInt.optional(),
+        numbers: nonNegInt,
+        limits: nonNegInt,
+        counter_evidence: nonNegInt.optional(),
+        overclaims: nonNegInt.optional(),
+        compact_results: nonNegInt.optional(),
+        dropped: nonNegInt,
+        sentences_cut: nonNegInt,
+      })
+      .strict(),
+    coverage: z.looseObject({ body_chars: nonNegInt, captured_chars: nonNegInt, ratio: z.number().min(0).max(1) }).optional(),
+    dropped: z.array(z.looseObject({ kind: z.string().max(40), id: z.string().max(200), reason: z.string().max(2000) })).max(2000),
+    reported: z.array(z.looseObject({ field: z.string().max(200), numeral: z.string().max(200) })).max(2000),
+    // checkPick cleans the picker's reasons to 600 characters.
+    pick_reasons: z.string().max(600),
+    // Written by chooseWithCritic, after the first write: a record from before the critic pass has none, and the
+    // reader's first write (finalize) is validated before it is added.
+    critic: z
+      .object({
+        status: z.string().max(40),
+        missing_listed: nonNegInt,
+        overstated_listed: nonNegInt,
+        missing_sent: nonNegInt,
+        overstated_sent: nonNegInt,
+        overstated_claims_sent: nonNegInt,
+        overstated_numbers_sent: nonNegInt,
+        overstated_compact_results_sent: nonNegInt,
+        revise_status: z.string().max(40),
+        revise_repair_sent: z.boolean(),
+        error: z.enum(["critic", "notes", "revise"]).nullable(),
+        revised_finalize: z.string().max(40),
+        before_items: nonNegInt.nullable(),
+        after_items: nonNegInt.nullable(),
+        revised_used: z.boolean(),
+        choose_reason: z.string().max(40),
+      })
+      .strict()
+      .optional(),
+    // Written by openNightPr, after the first write (finalize and chooseWithCritic validate without it).
+    // problems is cut to 4000 characters where it is written.
+    script: z
+      .object({ passed: z.boolean(), codes: z.array(z.string().max(80)).max(50), problems: z.string().max(4000) })
+      .strict()
+      .optional(),
+  })
+  .strict();
+export type VerificationFile = z.infer<typeof VerificationFile>;
+
+type Assignable<A extends B, B> = A;
+/** A loose object's named keys, without its catch-all index signature. */
+type Named<T> = { [K in keyof T as string extends K ? never : K]: T[K] };
+/** Compile-time drift guards: what the producers build must still fit the schema. */
+export type VerificationDrift = [
+  Assignable<RecordCounts, VerificationFile["counts"]>,
+  Assignable<Coverage, Named<NonNullable<VerificationFile["coverage"]>>>,
+  Assignable<Dropped, Named<VerificationFile["dropped"][number]>>,
+  Assignable<NumeralIssue, Named<VerificationFile["reported"][number]>>,
+  Assignable<CriticCounts, NonNullable<VerificationFile["critic"]>>,
+];
+
+/** Serializes a verification.json value, throwing when it doesn't fit VerificationFile. */
+export function verificationJson(value: unknown): string {
+  VerificationFile.parse(value);
+  return JSON.stringify(value, null, 2) + "\n";
+}
+
 /** Everything verified that carries content, as one number for reports. The choose rule does not use it. */
 export function verifiedItems(c: RecordCounts): number {
   return c.quotes + c.claims + c.numbers + c.limits + c.counter_evidence;
@@ -188,12 +274,15 @@ export function finalize(ref: PaperRef, output: unknown, pickReasons: string, pa
     floor_ok: meetsFloor(counts),
     verified_items: verifiedItems(counts),
     recordJson: JSON.stringify(kept, null, 2) + "\n",
-    verificationJson:
-      JSON.stringify(
-        { arxiv_id: ref.arxiv_id, version: ref.version, counts, coverage: paper.coverage, dropped, reported, pick_reasons: pickReasons },
-        null,
-        2,
-      ) + "\n",
+    verificationJson: verificationJson({
+      arxiv_id: ref.arxiv_id,
+      version: ref.version,
+      counts,
+      coverage: paper.coverage,
+      dropped,
+      reported,
+      pick_reasons: pickReasons,
+    }),
     counts,
   };
 }
@@ -328,7 +417,7 @@ export function chooseWithCritic(
   if (!final.ok) return { final, critic: counts, stop: `The record was malformed: ${final.error}` };
   const verification = JSON.parse(final.verificationJson) as Record<string, unknown>;
   return {
-    final: { ...final, verificationJson: JSON.stringify({ ...verification, critic: counts }, null, 2) + "\n" },
+    final: { ...final, verificationJson: verificationJson({ ...verification, critic: counts }) },
     critic: counts,
     stop: final.floor_ok ? null : floorMessage(arxivId, final.counts),
   };

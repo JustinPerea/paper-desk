@@ -13,6 +13,8 @@ interface Commit {
   tree: string;
   parents: string[];
   message: string;
+  /** ms since the epoch, as the committer date GitHub reports. */
+  date: number;
 }
 interface Pull {
   number: number;
@@ -34,6 +36,11 @@ export class FakeGitHub {
   refs = new Map<string, string>();
   pulls = new Map<number, Pull>();
   calls: string[] = [];
+  /**
+   * Runs before each request, so a test can change the repo between two calls of one step (a ref that vanishes, a
+   * second run that gets in first). Returning a response answers the request with it instead of handling it.
+   */
+  intercept?: (method: string, path: string, body: any) => { status: number; json?: unknown } | void;
   private n = 0;
 
   constructor(files: Record<string, string | Uint8Array> = {}) {
@@ -52,10 +59,24 @@ export class FakeGitHub {
     this.trees.set(sha, new Map(tree));
     return sha;
   }
-  private makeCommit(tree: string, parents: string[], message: string): string {
+  private makeCommit(tree: string, parents: string[], message: string, date = Date.now()): string {
     const sha = sha1(`${tree}${parents.join()}${message}${this.n++}`);
-    this.commits.set(sha, { tree, parents, message });
+    this.commits.set(sha, { tree, parents, message, date });
     return sha;
+  }
+  /** Plants the lock ref `night-lock/<date>` on a commit made `ageMs` ago, as a run that died would have left it. */
+  plantLock(date: string, ageMs: number): string {
+    const sha = this.makeCommit(this.commits.get(this.refs.get("main")!)!.tree, [this.refs.get("main")!], `Lock for the night ${date}`, Date.now() - ageMs);
+    this.refs.set(`night-lock/${date}`, sha);
+    return sha;
+  }
+  /** Makes a lock commit whose parent is the ref's current commit, as a heartbeat or takeover would, without moving the ref. */
+  childOf(sha: string, message: string, date = Date.now()): string {
+    return this.makeCommit(this.commits.get(sha)!.tree, [sha], message, date);
+  }
+  /** Names of the lock refs now held. */
+  locks(): string[] {
+    return [...this.refs.keys()].filter((r) => r.startsWith("night-lock/"));
   }
   /** A branch name or a commit sha to a commit sha. */
   private resolve(ref: string): string | undefined {
@@ -89,7 +110,21 @@ export class FakeGitHub {
   }
   private pullJson(p: Pull) {
     const repo = { full_name: REPO_FULL };
-    return { number: p.number, title: p.title, body: p.body, state: p.state, merged: p.merged, user: { login: APP_LOGIN }, head: { ref: p.head, sha: this.refs.get(p.head) ?? null, repo }, base: { ref: p.base, repo } };
+    const headSha = this.refs.get(p.head) ?? null;
+    const before = this.treeAt(p.baseSha);
+    const after = headSha ? this.treeAt(headSha) : before;
+    const changed = [...new Set([...before.keys(), ...after.keys()])].filter((f) => before.get(f) !== after.get(f));
+    return {
+      number: p.number,
+      title: p.title,
+      body: p.body,
+      state: p.state,
+      merged: p.merged,
+      changed_files: changed.length,
+      user: { login: APP_LOGIN },
+      head: { ref: p.head, sha: headSha, repo },
+      base: { ref: p.base, sha: p.baseSha, repo },
+    };
   }
 
   /** One API request. Returns the status and the JSON body. */
@@ -99,6 +134,8 @@ export class FakeGitHub {
     if (!u.pathname.startsWith(prefix)) return { status: 404, json: { message: "Not Found" } };
     const path = decodeURIComponent(u.pathname.slice(prefix.length));
     this.calls.push(`${method} ${path}`);
+    const forced = this.intercept?.(method, path, body);
+    if (forced) return forced;
     const ok = (json: unknown, status = 200) => ({ status, json });
     const notFound = { status: 404, json: { message: "Not Found" } };
     let m: RegExpExecArray | null;
@@ -118,6 +155,8 @@ export class FakeGitHub {
       if (!this.refs.has(name)) return { status: 422, json: { message: "Reference does not exist" } };
       if (method === "DELETE") return this.refs.delete(name), { status: 204 };
       if (method === "PATCH") {
+        // GitHub's rule for force:false: the new commit must exist and its parent chain must reach the ref's current commit.
+        if (!this.commits.has(body.sha)) return { status: 422, json: { message: "Object does not exist" } };
         if (!body.force && !this.isAncestor(this.refs.get(name)!, body.sha)) return { status: 422, json: { message: "Update is not a fast forward" } };
         this.refs.set(name, body.sha);
         return ok({ object: { sha: body.sha } });
@@ -125,7 +164,7 @@ export class FakeGitHub {
     }
     if ((m = /^\/git\/commits\/([0-9a-f]{40})$/.exec(path)) && method === "GET") {
       const c = this.commits.get(m[1]!);
-      return c ? ok({ sha: m[1], tree: { sha: c.tree }, parents: c.parents.map((sha) => ({ sha })), message: c.message }) : notFound;
+      return c ? ok({ sha: m[1], tree: { sha: c.tree }, parents: c.parents.map((sha) => ({ sha })), message: c.message, committer: { date: new Date(c.date).toISOString() } }) : notFound;
     }
     if (path === "/git/commits" && method === "POST") {
       if (!this.trees.has(body.tree) || body.parents.some((p: string) => !this.commits.has(p))) return { status: 422, json: {} };
@@ -192,6 +231,26 @@ export class FakeGitHub {
       const number = this.pulls.size + 1;
       this.pulls.set(number, { number, title: body.title, body: body.body, head: body.head, base: body.base, state: "open", merged: false, baseSha: this.refs.get(body.base)! });
       return ok({ number }, 201);
+    }
+    if ((m = /^\/compare\/([0-9a-f]{40})\.\.\.([0-9a-f]{40})$/.exec(path)) && method === "GET") {
+      const baseSha = m[1]!;
+      const headSha = m[2]!;
+      if (!this.commits.has(baseSha) || !this.commits.has(headSha)) return notFound;
+      const before = this.treeAt(baseSha);
+      const after = this.treeAt(headSha);
+      const files = [...new Set([...before.keys(), ...after.keys()])]
+        .filter((f) => before.get(f) !== after.get(f))
+        .map((filename) => ({
+          filename,
+          status: !before.has(filename) ? "added" : !after.has(filename) ? "removed" : "modified",
+        }));
+      const commits: { sha: string }[] = [];
+      let cur: string | undefined = headSha;
+      while (cur && cur !== baseSha) {
+        commits.push({ sha: cur });
+        cur = this.commits.get(cur)?.parents[0];
+      }
+      return ok({ status: commits.length ? "ahead" : "identical", total_commits: commits.length, commits, files });
     }
     if ((m = /^\/pulls\/(\d+)(\/files|\/merge)?$/.exec(path))) {
       const p = this.pulls.get(Number(m[1]));

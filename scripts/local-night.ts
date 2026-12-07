@@ -17,11 +17,12 @@
  */
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { todayInNewYork } from "../agent/lib/night-io";
 import { mp4Seconds } from "../lib/video-check";
 import { LocalSandbox } from "../test/support/local-sandbox";
 import { runNight } from "../test/support/night-sim";
 
-const [outDir, date = "2026-12-01", models = "fixtures"] = process.argv.slice(2);
+const [outDir, date = todayInNewYork(), models = "fixtures"] = process.argv.slice(2);
 if (!outDir) throw new Error("usage: tsx scripts/local-night.ts <out dir> [date] [fixtures|openrouter]");
 if (models !== "fixtures" && models !== "openrouter") throw new Error("models must be fixtures or openrouter");
 if (!process.env.RENDER_CHROME) throw new Error("set RENDER_CHROME to a Chrome or chrome-headless-shell binary");
