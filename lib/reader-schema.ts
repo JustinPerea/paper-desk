@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { FIGURE_ID_RE, MAX_UNIT_LENGTH, NUMBER_ID_RE } from "./record.ts";
 
 const id = z.string().min(1);
 
@@ -34,9 +35,9 @@ export const ReaderOutput = z.object({
   numbers: z
     .array(
       z.object({
-        id: id.describe('Number id: "n1", "n2", ... unique within the record.'),
-        value: z.string().min(1).describe("The number exactly as it is written in the quote, e.g. \"26.8%\" or \"0.68\". It must appear in the quote's text."),
-        unit: z.string().describe('Unit or metric, e.g. "%", "accuracy", "ms". Empty string when none.'),
+        id: z.string().regex(NUMBER_ID_RE).describe('Number id: "n1", "n2", ... unique within the record.'),
+        value: z.string().min(1).describe("The number exactly as it is written in the quote, e.g. \"26.8%\" or \"0.68\". It must appear in the quote's text. Keep its sign, comparator, currency and attached unit or scale exactly as printed: \"<0.05\", \"5ms\", \"~100\", \"$5 million\"."),
+        unit: z.string().max(MAX_UNIT_LENGTH).describe('Unit or metric, at most 40 characters of letters, digits, spaces and symbols such as % $ / - . No links. E.g. "%", "accuracy", "ms". Empty string when none.'),
         comparison: z.string().nullable().describe("What it is compared with (baseline, prior work), in the quote's own words: every content word must appear in the quote, or the number is dropped. Null when the quote names no comparison."),
         condition: z.string().nullable().describe("The setting it holds in (dataset, model size), in the quote's own words: every content word must appear in the quote, or the number is dropped. Null when the quote names none."),
         quote_id: id.describe("The quote that contains the value."),
@@ -66,7 +67,7 @@ export const ReaderOutput = z.object({
   figures: z
     .array(
       z.object({
-        id: id.describe("A figure id from the paper text."),
+        id: z.string().regex(FIGURE_ID_RE).describe("A figure id from the paper text."),
         caption: z.string(),
         license_ok: z.boolean().describe("True only when the paper states the figure is under a license that allows reuse. When unsure, false."),
       }),

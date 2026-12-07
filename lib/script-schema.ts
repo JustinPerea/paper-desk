@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+export const MAX_NEVER_SAY_ITEMS = 20;
+export const MAX_NEVER_SAY_CHARS = 80;
 export const BEAT_KINDS = ["cold_open", "setup", "method", "result", "limits", "credits"] as const;
 
 const TEMPLATE_RULES =
@@ -28,6 +30,9 @@ export const ScriptOutput = z.object({
     .describe(
       "5 to 6 beats in order: cold_open, setup, method (may repeat), result, limits, credits. All narration together runs about 150 to 275 words once the placeholders are filled in (60 to 110 seconds at 2.5 words per second).",
     ),
-  never_say: z.array(z.string()).describe("Extra phrases to avoid, beyond the built-in list (solved, proved, breakthrough and similar)."),
+  never_say: z
+    .array(z.string().max(MAX_NEVER_SAY_CHARS))
+    .max(MAX_NEVER_SAY_ITEMS)
+    .describe(`Extra phrases to avoid, beyond the built-in list (solved, proved, breakthrough and similar). At most ${MAX_NEVER_SAY_ITEMS} phrases of ${MAX_NEVER_SAY_CHARS} characters.`),
 });
 export type ScriptOutput = z.infer<typeof ScriptOutput>;

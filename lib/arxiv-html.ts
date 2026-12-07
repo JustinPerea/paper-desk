@@ -70,13 +70,16 @@ export function parseAbsMeta(absHtml: string): { authors: string[]; abstract: st
   const authors = $('meta[name="citation_author"]')
     .map((_, el) => personName($(el).attr("content") ?? "", true))
     .get()
-    .filter(Boolean);
+    .filter(Boolean)
+    .slice(0, MAX_AUTHORS);
   const abstract = $('meta[name="citation_abstract"]').first().attr("content")?.trim() || null;
   return { authors, abstract };
 }
 
 /** Longest author name kept. A longer string is not a name, and is dropped instead of cut. */
 const MAX_NAME = 200;
+/** Maximum number of authors kept from a page or abstract metadata. */
+export const MAX_AUTHORS = 100;
 
 /**
  * One author name from untrusted text: markup and control characters removed, "Last, First" flipped when `flip` is
@@ -84,7 +87,7 @@ const MAX_NAME = 200;
  * checked first so that no pattern runs on a long string.
  */
 function personName(raw: string, flip: boolean): string {
-  if (raw.length > 4 * MAX_NAME) return "";
+  if (raw.length > 4 * MAX_NAME || EMAIL.test(raw) || URL_LIKE.test(raw)) return "";
   const cleaned = cleanText(raw, LIMITS.title) ?? "";
   const name = flip ? flipName(cleaned) : collapse(cleaned);
   if (name.length > MAX_NAME || EMAIL.test(name) || URL_LIKE.test(name) || instructionFlags(name).length) return "";
@@ -213,7 +216,7 @@ function parseMarked(html: string, opts: { arxivId: string; version: string; abs
   };
 
   const abs = opts.absHtml ? parseAbsMeta(opts.absHtml) : null;
-  const title = collapse($("h1.ltx_title_document").first().text()) || collapse($("title").text());
+  const title = cleanText($("h1.ltx_title_document").first().text(), LIMITS.title) || cleanText($("title").text(), LIMITS.title) || "";
   const authors_as_printed = abs && abs.authors.length > 0 ? abs.authors : namesFromPage($);
   const affiliations = affiliationsFromPage($);
 
@@ -342,7 +345,8 @@ function namesFromPage($: cheerio.CheerioAPI): string[] {
       return /\p{L}/u.test(name) ? name : "";
     })
     .get()
-    .filter(Boolean);
+    .filter(Boolean)
+    .slice(0, MAX_AUTHORS);
 }
 
 /**
