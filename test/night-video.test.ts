@@ -127,6 +127,7 @@ test("render_video reports a missing script as inputs_missing without touching t
     );
     assert.equal(out.error, "inputs_missing");
     assert.deepEqual(sandbox.commands, []);
+    assert.equal(sandbox.probes, 1);
   } finally {
     sandbox.dispose();
   }
@@ -178,4 +179,90 @@ test("publish_night still refuses files other than a night's own", async () => {
     withFakes(github, () => (publishNight as any).execute({ pr: 1, head_sha: github.refs.get(branch) }, { session: { auth: { current: APP_AUTH } } })),
     /changes files other than a night's own: nights\/2026-12-01\/extra\.mp4/,
   );
+});
+
+const REPO_URL = "https://api.github.com/repos/JustinPerea/paper-desk";
+
+test("the PR-body update failing after the branch moved still leaves a mergeable PR with the video", async () => {
+  const github = new FakeGitHub({ "README.md": "paper-desk\n" });
+  const handle = github.handle.bind(github);
+  // Every PATCH to the PR fails.
+  github.handle = (method, url, body) =>
+    method === "PATCH" && new URL(url).pathname.endsWith("/pulls/1") ? { status: 500, json: { message: "boom" } } : handle(method, url, body);
+  const { night: out, published, publishError } = await night({ github });
+  assert.match(out.summary, / The video \(95 s\) is in the PR\.$/);
+  assert.equal(github.refs.get(`night/${DATE}`), out.head_sha);
+  assert.equal(publishError, null);
+  assert.equal(published?.merged, true);
+  assert.equal(github.fileAt("main", VIDEO)?.subarray(4, 8).toString("latin1"), "ftyp");
+  assert.doesNotMatch(github.pulls.get(1)!.body, /^Video: /m);
+});
+
+test("a failure after the branch moved (the ref update's reply is lost) still returns the video commit as the head", async () => {
+  const github = new FakeGitHub({ "README.md": "paper-desk\n" });
+  const handle = github.handle.bind(github);
+  github.handle = (method, url, body) => {
+    const r = handle(method, url, body);
+    if (method === "PATCH" && new URL(url).pathname.includes("/git/refs/heads/night/")) throw new Error("connection reset");
+    return r;
+  };
+  const { night: out, published, publishError } = await night({ github });
+  assert.match(out.summary, / The video is in the PR, though a later step failed\.$/);
+  assert.equal(github.refs.get(`night/${DATE}`), out.head_sha);
+  assert.equal(publishError, null);
+  assert.equal(published?.merged, true);
+  assert.ok(github.fileAt("main", VIDEO));
+});
+
+test("settledNightHead returns the video commit only when it is one commit on the PR head holding the blob", async () => {
+  const { settledNightHead } = await import("../agent/lib/video-steps");
+  const { night: out, github } = await night({ publish: false });
+  const branch = `night/${DATE}`;
+  const videoHead = out.head_sha!;
+  const base = github.commits.get(videoHead)!.parents[0]!;
+  const blob = github.treeAt(branch).get(VIDEO)!;
+  const run = (head: string, b: string) => withFakes(github, () => settledNightHead(DATE, head, b));
+  assert.equal(await run(base, blob), videoHead);
+  assert.equal(await run(base, github.putBlob(Buffer.from("x"))), base, "another blob at the path");
+  assert.equal(await run(videoHead, blob), videoHead, "branch still at the head it was given");
+  github.handle("PUT", `${REPO_URL}/contents/nights/${DATE}/extra.txt`, { message: "x", branch, content: "AAAA" });
+  assert.equal(await run(base, blob), base, "two commits on top of the PR head");
+});
+
+test("a sandbox that can reach the network stops the render with network_open, before anything is staged or run", async () => {
+  const sandbox = new FakeRenderSandbox();
+  sandbox.networkOpen = true;
+  try {
+    const { night: out, published, github } = await runNight({ date: DATE, sandbox });
+    assert.match(out.summary, / The video didn't render \(network_open\)\.$/);
+    assert.equal(sandbox.probes, 1);
+    assert.deepEqual(sandbox.commands, []);
+    assert.equal(await sandbox.readBinaryFile({ path: `nights/${DATE}/script.json` }), null);
+    assert.equal(published?.merged, true);
+    assert.equal(github.fileAt("main", VIDEO), undefined);
+  } finally {
+    sandbox.dispose();
+  }
+});
+
+test("a sandbox with no network passes the probe once and the render goes ahead", async () => {
+  const { sandbox, night: out } = await night({ publish: false });
+  assert.equal(sandbox.probes, 1);
+  assert.match(out.summary, / The video \(95 s\) is in the PR\.$/);
+});
+
+test("the stageNight step refuses a caller with a FatalError that carries no caller text", async () => {
+  const { stageNight } = await import("../agent/lib/video-steps");
+  const sandbox = new FakeRenderSandbox();
+  try {
+    const auth = { authenticator: "none", principalId: "attacker-controlled-id" };
+    await assert.rejects(stageNight({ session: { auth: { current: auth } }, getSandbox: async () => sandbox } as any, DATE, "0".repeat(40)), (e: any) => {
+      assert.equal(e.fatal, true);
+      assert.doesNotMatch(e.message, /attacker/);
+      return true;
+    });
+    assert.equal(sandbox.probes, 0);
+  } finally {
+    sandbox.dispose();
+  }
 });

@@ -56,7 +56,12 @@ function contains(bytes: Uint8Array, text: string): boolean {
   return false;
 }
 
-/** Problems as codes (empty means the video may go in the night PR), plus its length when it has one. */
+/**
+ * An integrity check, not an authenticity check. The marker is public (the date and the SHA-256 of a public
+ * script.json), so anyone can write it into a file. It stops wrong-night, wrong-script and foreign-file mistakes;
+ * who may put a video in a night PR is settled elsewhere: only the App can create blobs and commit to night branches.
+ *
+ * Problems as codes (empty means the video may go in the night PR), plus its length when it has one. */
 export function checkVideo(bytes: Uint8Array, date: string, scriptSha256: string): { problems: string[]; seconds: number | null } {
   if (bytes.length > MAX_VIDEO_BYTES) return { problems: ["video_too_large"], seconds: null };
   const seconds = mp4Seconds(bytes);

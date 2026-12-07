@@ -18,6 +18,7 @@ export default defineWorkflowTool({
   async execute({ date, head_sha }, ctx): Promise<RenderResult> {
     "use workflow";
     const staged = await stageNight(ctx, date, head_sha);
+    if (staged.networkOpen) return { rendered: false, blob_sha: null, bytes: null, seconds: null, narrated: false, error: "network_open" };
     if (!staged.scriptSha256) return { rendered: false, blob_sha: null, bytes: null, seconds: null, narrated: false, error: "inputs_missing" };
     const narrated = VIDEO.narration === "kokoro" ? await narrateNight(ctx, date) : false;
     if (!(await renderNight(ctx, date, staged.scriptSha256, narrated)))

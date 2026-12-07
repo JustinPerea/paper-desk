@@ -21,3 +21,10 @@ export const VIDEO = {
 
 /** Kokoro voice. af_heart is the voice the render spike used. */
 export const VOICE = "af_heart";
+
+/**
+ * Run inside the render sandbox before anything is staged. The sandbox opens with no network, so the fetch must fail:
+ * exit 0 means it did. Any other exit (the fetch worked, or node isn't there to tell) stops the render. Output is dropped.
+ */
+export const NETWORK_PROBE =
+  "node -e 'fetch(\"https://api.github.com\",{signal:AbortSignal.timeout(3000)}).then(()=>process.exit(3),()=>process.exit(0))' >/dev/null 2>&1";

@@ -1,8 +1,9 @@
 import type { WorkflowStepToolContext } from "eve/tools";
+import { FatalError } from "eve/workflow";
 import { checkVideo, videoMarker } from "../../lib/video-check";
 import { requireNightRunner } from "./caller";
 import { gh, repoPath } from "./github";
-import { VIDEO, VOICE } from "./video-config";
+import { NETWORK_PROBE, VIDEO, VOICE } from "./video-config";
 import type { RenderResult } from "./video-flow";
 import { blobBytes, createBlob, fileBytesAt, sha256 } from "./video-io";
 
@@ -15,10 +16,24 @@ import { blobBytes, createBlob, fileBytesAt, sha256 } from "./video-io";
 
 const nightDir = (date: string) => `nights/${date}`;
 
-/** Copies the night's script.json and record.json at head_sha into the sandbox. Checks the caller first. */
-export async function stageNight(ctx: WorkflowStepToolContext, date: string, headSha: string): Promise<{ scriptSha256: string | null }> {
+/**
+ * Copies the night's script.json and record.json at head_sha into the sandbox. Checks the caller first (a refused
+ * caller gets a FatalError, so eve doesn't retry the step), then runs the network probe in the sandbox before any
+ * input goes in: `networkOpen` means the sandbox can reach the internet and the render must stop.
+ */
+export async function stageNight(
+  ctx: WorkflowStepToolContext,
+  date: string,
+  headSha: string,
+): Promise<{ scriptSha256: string | null; networkOpen?: true }> {
   "use step";
-  requireNightRunner(ctx.session.auth.current as Parameters<typeof requireNightRunner>[0], "render_video");
+  try {
+    requireNightRunner(ctx.session.auth.current as Parameters<typeof requireNightRunner>[0], "render_video");
+  } catch {
+    throw new FatalError("render_video runs only in the nightly session or for Justin");
+  }
+  const probe = await (await ctx.getSandbox()).run({ command: NETWORK_PROBE });
+  if (probe.exitCode !== 0) return { scriptSha256: null, networkOpen: true };
   const [script, record] = await Promise.all([fileBytesAt(`${nightDir(date)}/script.json`, headSha), fileBytesAt(`${nightDir(date)}/record.json`, headSha)]);
   if (!script || !record) return { scriptSha256: null };
   const sandbox = await ctx.getSandbox();
@@ -106,9 +121,29 @@ export async function commitNightVideo(
     await gh("PATCH", repoPath(`/git/refs/heads/${branch}`), { sha: commit.sha, force: false });
     newHead = commit.sha;
   }
-  const p = await gh<{ body: string | null }>("GET", repoPath(`/pulls/${pr}`));
-  const line = `Video: nights/${date}/video.mp4, ${seconds} s, ${VIDEO.format}, ${narrated ? "Kokoro narration" : "captions only"}.`;
-  const body = [...(p.body ?? "").split("\n").filter((l) => !l.startsWith("Video: ")), line].join("\n");
-  await gh("PATCH", repoPath(`/pulls/${pr}`), { body });
+  // The branch now holds the video. The note in the PR body is best-effort: if it fails, the head returned is still
+  // the video commit, or publish_night would refuse a PR whose head moved.
+  try {
+    const p = await gh<{ body: string | null }>("GET", repoPath(`/pulls/${pr}`));
+    const line = `Video: nights/${date}/video.mp4, ${seconds} s, ${VIDEO.format}, ${narrated ? "Kokoro narration" : "captions only"}.`;
+    const body = [...(p.body ?? "").split("\n").filter((l) => !l.startsWith("Video: ")), line].join("\n");
+    await gh("PATCH", repoPath(`/pulls/${pr}`), { body });
+  } catch (e) {
+    console.warn(`read_night: the video is committed but the PR body update failed: ${String(e).slice(0, 300)}`);
+  }
   return { ok: true, head_sha: newHead, seconds };
+}
+
+/**
+ * After a failure past the point where the branch may have moved: the branch's real head when it is exactly one
+ * commit on top of headSha and holds blobSha at the video path, otherwise headSha.
+ */
+export async function settledNightHead(date: string, headSha: string, blobSha: string): Promise<string> {
+  "use step";
+  const head = (await gh<{ object: { sha: string } }>("GET", repoPath(`/git/ref/heads/night/${date}`))).object.sha;
+  if (head === headSha) return headSha;
+  const commit = await gh<{ parents: { sha: string }[] }>("GET", repoPath(`/git/commits/${head}`));
+  if (commit.parents.length !== 1 || commit.parents[0]!.sha !== headSha) return headSha;
+  const meta = await gh<{ sha: string }>("GET", repoPath(`/contents/${nightDir(date)}/video.mp4?ref=${head}`)).catch(() => null);
+  return meta?.sha === blobSha ? head : headSha;
 }

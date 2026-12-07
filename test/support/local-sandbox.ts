@@ -3,6 +3,7 @@ import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } f
 import { tmpdir } from "node:os";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { NETWORK_PROBE } from "../../agent/lib/video-config";
 
 /** The renderer's workspace seeds, which eve bakes into the render sandbox's snapshot. */
 export const SEED_DIR = resolve(dirname(fileURLToPath(import.meta.url)), "../../agent/subagents/renderer/sandbox/workspace");
@@ -14,6 +15,10 @@ export const SEED_DIR = resolve(dirname(fileURLToPath(import.meta.url)), "../../
 export class LocalSandbox {
   readonly root: string;
   commands: string[] = [];
+  /** Simulates a sandbox that can reach the internet: the network probe then fails the way the real one would. */
+  networkOpen = false;
+  /** How many times the network probe ran. It is not in `commands`. */
+  probes = 0;
 
   constructor(readonly env: Record<string, string> = {}) {
     this.root = mkdtempSync(join(tmpdir(), "paper-desk-render-"));
@@ -40,6 +45,11 @@ export class LocalSandbox {
   }
 
   run({ command, env }: { command: string; env?: Record<string, string> }): Promise<{ exitCode: number; stdout: string; stderr: string }> {
+    // The probe never runs for real here: this machine has a network, the render sandbox does not.
+    if (command === NETWORK_PROBE) {
+      this.probes++;
+      return Promise.resolve({ exitCode: this.networkOpen ? 3 : 0, stdout: "", stderr: "" });
+    }
     this.commands.push(command);
     return new Promise((done) => {
       const child = spawn("bash", ["-c", command], { cwd: this.root, env: { ...process.env, ...this.env, ...env } });
@@ -77,7 +87,8 @@ export function syntheticMp4(seconds: number, comment: string): Uint8Array {
  * files and `render-night.sh video` writes a synthetic MP4 carrying the marker the command passes. For tests.
  */
 export class FakeRenderSandbox extends LocalSandbox {
-  override async run({ command }: { command: string }) {
+  override async run({ command, env }: { command: string; env?: Record<string, string> }) {
+    if (command === NETWORK_PROBE) return super.run({ command, env });
     this.commands.push(command);
     const narrate = /^bash render-night\.sh narrate (nights\/[\d-]+)$/.exec(command);
     if (narrate) {
