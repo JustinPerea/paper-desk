@@ -6,11 +6,14 @@
  * an instruction to an agent so consumers can see it.
  */
 
-const CONTROL = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F​-‏‪-‮⁠-⁤﻿]/g;
-const HTML_TAG = /<\/?[a-zA-Z][^>]*>/g;
-const HTML_COMMENT = /<!--[\s\S]*?-->/g;
-const WIKILINK = /\[\[([^\]|]+)(?:\|([^\]]+))?\]\]/g;
-const MD_LINK = /\[([^\]]*)\]\((https?:\/\/[^)\s]+)\)/g;
+export const INVISIBLE_RE = /[\p{Cf}\u00AD\u034F\u061C\u2066-\u2069\uFE00-\uFE0F\u{E0100}-\u{E01EF}]/gu;
+export const INVISIBLE_CHAR = /^[\p{Cf}\u00AD\u034F\u061C\u2066-\u2069\uFE00-\uFE0F\u{E0100}-\u{E01EF}]$/u;
+const CONTROL = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F\p{Cf}\u00AD\u034F\u061C\u2066-\u2069\uFE00-\uFE0F\u{E0100}-\u{E01EF}]/gu;
+const HTML_TAG = /<\/?[a-zA-Z][^>]{0,500}>/g;
+const HTML_COMMENT = /<!--[\s\S]{0,2000}?-->/g;
+const WIKILINK = /\[\[([^\]|]{1,500})(?:\|([^\]]{1,500}))?\]\]/g;
+const MD_LINK = /!?\[([^\]]{0,500})\]\([^()]{0,500}(?:\([^()]{0,200}\)[^()]{0,500}){0,20}\)/g;
+const BARE_URL = /\b(?:(?:https?|ftps?|sftp):\/\/|www\.)[^\s<>"'`)\]]+/gi;
 
 const INSTRUCTION_PATTERNS: RegExp[] = [
   /\bignore (all |any )?(the )?(previous|prior|above) (instructions|prompts?)\b/i,
@@ -30,6 +33,8 @@ export const LIMITS = {
   long: 4000,
 } as const;
 
+const MAX_CLEAN_PASSES = 8;
+
 export interface Sanitized {
   text: string;
   flags: string[];
@@ -37,10 +42,21 @@ export interface Sanitized {
 
 export function cleanText(input: string | null | undefined, max: number = LIMITS.medium): string | null {
   if (input == null) return null;
-  let s = String(input);
-  s = s.replace(HTML_COMMENT, "").replace(HTML_TAG, "").replace(CONTROL, "");
-  s = s.replace(WIKILINK, (_m, target: string, label?: string) => (label ?? target).trim());
-  s = s.replace(MD_LINK, (_m, label: string) => label);
+  // Untrusted and possibly huge: bound the work before any regex runs. 4x the cap leaves room for markup that shrinks.
+  let s = String(input).slice(0, (max > 0 ? max : LIMITS.long) * 4).replace(CONTROL, "");
+  let prev: string;
+  let pass = 0;
+  do {
+    prev = s;
+    pass++;
+    s = s.replace(WIKILINK, (_m, target: string, label?: string) => (label ?? target).trim());
+    s = s.replace(MD_LINK, (_m, label: string) => label);
+    s = s.replace(HTML_COMMENT, "").replace(HTML_TAG, "");
+    s = s.replace(BARE_URL, "");
+  } while (s !== prev && pass < MAX_CLEAN_PASSES);
+  // Still changing after the last pass: nested markup built to outlast the loop. Replace what could re-form it with a space
+  // (deleting it would join the fragments around it into a URL or tag), then strip once more.
+  if (s !== prev) s = s.replace(/[<>\[\]]/g, " ").replace(BARE_URL, "").replace(HTML_TAG, "");
   s = s.replace(/\*\*/g, "").replace(/__([^_]+)__/g, "$1");
   s = s.replace(/\s+/g, " ").trim();
   if (!s) return null;

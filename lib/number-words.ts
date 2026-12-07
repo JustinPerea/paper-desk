@@ -1,5 +1,6 @@
 import { normalizeText, numerals } from "./verify.ts";
 import { shiftDecimal } from "./number-render.ts";
+import { INVISIBLE_RE } from "./sanitize.ts";
 
 const UNITS: Record<string, number> = {
   zero: 0, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11,
@@ -18,7 +19,7 @@ const isNumberWord = (w: string | undefined): boolean =>
 export function spokenNumbers(textIn: string): string[] {
   // Format characters (zero-width space and joiners, soft hyphen) are invisible but split or hide words; drop them.
   // normalizeText folds every dash to "-", so a non-breaking hyphen cannot split "twenty-one".
-  const text = normalizeText(textIn.replace(/[\p{Cf}\u00AD]/gu, ""));
+  const text = normalizeText(textIn.replace(INVISIBLE_RE, ""));
   const out = numerals(text);
   // Words, plus single punctuation/digit marks that break a number; hyphens and spaces join.
   const toks = text.toLowerCase().match(/[a-z]+|[^a-z\s-]/g) ?? [];

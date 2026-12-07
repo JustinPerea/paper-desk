@@ -1,6 +1,6 @@
 import * as cheerio from "cheerio";
 import { FIGURE_LABELS, type ParsedPaper } from "./arxiv-html.ts";
-import { FullRecord } from "./record.ts";
+import { FIGURE_ID_RE, FullRecord, MAX_UNIT_LENGTH } from "./record.ts";
 import type { VerifyResult } from "./verify.ts";
 
 import { ReaderOutput } from "./reader-schema.ts";
@@ -35,6 +35,16 @@ export function assembleRecord(out: ReaderOutput, paper: ParsedPaper, meta: { ur
   for (const p of paper.paragraphs) sectionOf.set(p.id, p.section_title);
   for (const t of paper.tables) sectionOf.set(t.id, "");
   for (const f of paper.figures) sectionOf.set(f.id, "");
+  const figureById = new Map(paper.figures.map((f) => [f.id, f]));
+  const seenFigs = new Set<string>();
+  const figures = out.figures.flatMap((f) => {
+    // Let malformed ids reach FullRecord.parse so they fail with ZodError instead of being silently dropped.
+    if (!FIGURE_ID_RE.test(f.id)) return [{ ...f, caption: "", license_ok: false }];
+    const parsed = figureById.get(f.id);
+    if (!parsed || seenFigs.has(f.id)) return [];
+    seenFigs.add(f.id);
+    return [{ id: parsed.id, caption: cleanText(parsed.caption, LIMITS.long) ?? "", license_ok: false }];
+  });
   // Prose the reader wrote from attacker-controlled text: strip markup and links, cap length. Quotes and number
   // values are left alone; the verifier checks them against the page word for word.
   const prose = (s: string) => cleanText(s, LIMITS.long) ?? "";
@@ -46,7 +56,7 @@ export function assembleRecord(out: ReaderOutput, paper: ParsedPaper, meta: { ur
     claims: out.claims.map((c) => ({ ...c, text: prose(c.text) })).filter((c) => c.text),
     numbers: out.numbers.map((n) => ({
       ...n,
-      unit: cleanText(n.unit, LIMITS.short) ?? "",
+      unit: cleanText(n.unit, MAX_UNIT_LENGTH) ?? "",
       comparison: n.comparison == null ? null : cleanText(n.comparison, LIMITS.short),
       condition: n.condition == null ? null : cleanText(n.condition, LIMITS.short),
     })),
@@ -54,8 +64,8 @@ export function assembleRecord(out: ReaderOutput, paper: ParsedPaper, meta: { ur
     counter_evidence: out.counter_evidence.map((c) => ({ ...c, text: prose(c.text) })).filter((c) => c.text),
     likely_overclaims: proseList(out.likely_overclaims),
     named_people: proseList(out.named_people),
-    // The program decides figure licensing, not the model.
-    figures: out.figures.map((f) => ({ ...f, caption: cleanText(f.caption, LIMITS.long) ?? "", license_ok: false })),
+    // The program decides figure licensing and fills captions from the parsed paper, not the model.
+    figures,
     change_for_agents: proseOrNull(out.change_for_agents),
     paper: {
       title: paper.title,
@@ -85,19 +95,42 @@ export function assembleRecord(out: ReaderOutput, paper: ParsedPaper, meta: { ur
   });
 }
 
-/** The reader's code link, kept only if it is https and printed somewhere in the paper's own text. */
-export function codeUrlOnPage(url: string | null, paper: ParsedPaper): string | null {
-  if (!url) return null;
+const DOTTED_HOST = /^[a-z0-9-]+(?:\.[a-z0-9-]+)+$/i;
+const PAGE_URL_CANDIDATE = /(?:https?:\/\/[^\s<>"'`)\]]+|(?<![A-Za-z0-9._/@-])[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+\/[^\s<>"'`)\]]+)/gi;
+
+function normalizeCodeUrl(raw: string, allowHttp = false): string | null {
   let u: URL;
   try {
-    u = new URL(url);
+    u = new URL(raw);
   } catch {
     return null;
   }
-  if (u.protocol !== "https:") return null;
-  const bare = url.replace(/^https:\/\//, "").replace(/\/$/, "");
-  const page = [...paper.abstract, ...paper.paragraphs].map((p) => p.text).concat(paper.tables.map((x) => `${x.caption} ${x.text}`), paper.figures.map((f) => `${f.caption} ${f.body}`)).join("\n");
-  return page.includes(bare) ? url : null;
+  if (u.protocol !== "https:" && !(allowHttp && u.protocol === "http:")) return null;
+  if (u.username || u.password) return null;
+  if (!DOTTED_HOST.test(u.hostname)) return null;
+  u.protocol = "https:";
+  const path = u.pathname.replace(/\/+$/, "");
+  return `${u.origin}${path}${u.search}${u.hash}`;
+}
+
+/** The reader's code link, kept only if it is https and matches a URL printed in the paper's own text. */
+export function codeUrlOnPage(url: string | null, paper: ParsedPaper): string | null {
+  if (!url) return null;
+  const want = normalizeCodeUrl(url.trim(), false);
+  if (!want) return null;
+  const page = [...paper.abstract, ...paper.paragraphs]
+    .map((p) => p.text)
+    .concat(
+      paper.tables.map((x) => `${x.caption} ${x.text}`),
+      paper.figures.map((f) => `${f.caption} ${f.body}`),
+    )
+    .join("\n");
+  for (const m of page.matchAll(PAGE_URL_CANDIDATE)) {
+    const cleaned = m[0].replace(/[.,;:!?]+$/, "");
+    const cand = /^https?:\/\//i.test(cleaned) ? cleaned : `https://${cleaned}`;
+    if (normalizeCodeUrl(cand, true) === want) return want;
+  }
+  return null;
 }
 
 /** One repair round's message, or null when nothing failed. */
@@ -117,6 +150,7 @@ export function repairMessage(result: VerifyResult, record: FullRecord): string 
   if (n.length) {
     lines.push("Numbers that failed:");
     for (const x of n) lines.push(`- ${x.id}: ${x.status}`);
+    lines.push('A number\'s value keeps its sign, comparator, currency and attached unit or scale exactly as printed in the quote ("<0.05", "5ms", "~100", "$5 million"). A unit is at most 40 characters of letters, digits, spaces and symbols, with no link.');
   }
   const c = result.claims.filter((x) => x.status === "no_ok_quote");
   if (c.length) {
@@ -132,6 +166,11 @@ export function repairMessage(result: VerifyResult, record: FullRecord): string 
   if (ce.length) {
     lines.push("counter_evidence entries that failed (each needs a verified quote, and every numeral in its text must be in one of its own quotes):");
     for (const x of ce) lines.push(`- counter_evidence[${x.index}]: ${x.status}`);
+  }
+  const figs = result.figures.filter((x) => x.status !== "ok");
+  if (figs.length) {
+    lines.push("Figures that failed:");
+    for (const x of figs) lines.push(`- ${x.id}: ${x.status}`);
   }
   if (result.numeral_issues.length) {
     lines.push("Numerals that appear in a field but in no verified number or quote:");

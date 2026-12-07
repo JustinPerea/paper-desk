@@ -258,7 +258,7 @@ test("ordinary words pass, including words one edit from a number word", () => {
     "He said \u201C{{n1}}\u201D and left; we ran it many times.",
     "{{n1}} schema validity, {{n2}} quality",
     "Validity {{n1}} and quality {{n2}}.",
-    "Naïve and Łukasz, Ñandú and Đặng said so.",
+    "Naïve and Łukasz said so; Ñandú and Đặng agreed.",
     "Validity, {{n1}}. Quality, {{n2}}.",
     "A café, a naïve façade and Łukasz.",
     "Mix it up (a bit) & see: yes/no? Fine; “quoted” and ‘single’ — done – ok!",

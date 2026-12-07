@@ -1,5 +1,36 @@
-import type { FullRecord } from "./record.ts";
+import { MAX_UNIT_LENGTH, type FullRecord } from "./record.ts";
 import type { ParsedPaper } from "./arxiv-html.ts";
+import { cleanText, INVISIBLE_CHAR, INVISIBLE_RE, LIMITS } from "./sanitize.ts";
+import { linkIssues } from "./script-template.ts";
+
+const UNIT_SUFFIX = String.raw`(?:%|×|x|pp|pts?|bps|°[CF]?|bn|mn|mil|mm|[KkMBT]|ns|us|[µμ]s|ms|secs?|mins?|hrs?|[shd]|yrs?|Ki?B|Mi?B|Gi?B|Ti?B|PB|[kMG]?Hz|kbps|Mbps|Gbps|[GTM]?FLOPs?|px|fps|tok(?:\/s)?|ms\/tok|t\/s|nm|[µμ]m|cm|km|mg|kg|g|m|mW|kW|MW|W|mV|V|mA|A|kJ|J|dB|USD|EUR|GBP|JPY|CNY)`;
+const NUM_PREFIX = String.raw`(?:(?:<=|>=|[~≈<>≤≥±])\s?|[+\-])?`;
+const NUM_CURRENCY = String.raw`(?:US\$|[$€£¥])?`;
+const NUM_CORE = String.raw`(?:\d+(?:\.\d+)?|\.\d+)(?:[eE][+\-]?\d+)?`;
+const NUM_PART = `${NUM_PREFIX}${NUM_CURRENCY}${NUM_CORE}(?:\\s?${UNIT_SUFFIX})?`;
+const NUM_VALUE_RE = new RegExp(`^${NUM_PART}(?:(?:\\s*[-/±:]\\s*|\\s+(?:to|of|out of)\\s+)${NUM_PART})?$`);
+const MAX_NUMBER_VALUE_LEN = 48;
+
+/**
+ * Strict numeric-value grammar for numbers[].value: at least one numeral, optional leading sign/comparator,
+ * optional currency, numerals (with valid thousands grouping collapsed), optional single range/ratio connector,
+ * and optional unit or scale suffix from a bounded allowlist. Rejects invisible chars and non-decimal \p{N}.
+ */
+export function isValidNumberValue(value: string): boolean {
+  if (!value || value.length > MAX_NUMBER_VALUE_LEN) return false;
+  // Reject invisible format/combining characters and non-decimal Unicode number characters (e.g. U+277E, ½, ①, Ⅻ, ²).
+  for (const ch of value) {
+    if (INVISIBLE_CHAR.test(ch)) return false;
+    if (/\p{N}/u.test(ch) && !/\p{Nd}/u.test(ch)) return false;
+  }
+  let n: string;
+  try {
+    n = normalizeNumberText(value);
+  } catch {
+    return false;
+  }
+  return n.length > 0 && numerals(n).length > 0 && NUM_VALUE_RE.test(n);
+}
 
 /** NFKC, straight quotes, one dash, collapsed whitespace. Everything else is exact and case-sensitive. */
 export function normalizeText(s: string): string {
@@ -16,7 +47,11 @@ export function normalizeText(s: string): string {
 export function normalizeNumberText(s: string): string {
   // Fold every Unicode decimal digit (Arabic-Indic, Devanagari, ...) to ASCII; NFKC leaves many of them alone.
   // NFKC first, so compatibility digits (fullwidth, mathematical) are already ASCII before the fold.
-  const ascii = s.normalize("NFKC").replace(/\p{Nd}/gu, (d) => String(digitValue(d)));
+  const ascii = s
+    .replace(INVISIBLE_RE, "")
+    .normalize("NFKC")
+    .replace(INVISIBLE_RE, "")
+    .replace(/\p{Nd}/gu, (d) => String(digitValue(d)));
   let t = normalizeText(ascii.replace(/\u066B/g, ".").replace(/\u066C/g, ",")).replace(/\s+%/g, "%");
   t = t.replace(/(\d),(?=\d{3}(?!\d))/g, "$1");
   return t;
@@ -48,28 +83,87 @@ export function numerals(s: string): string[] {
 export const MIN_QUOTE_WORDS = 6;
 export const MIN_TABLE_QUOTE_TOKENS = 3;
 
+/** A scale word or letter after one optional space: "1.2 B", "$5 million", "30 k". Not part of the needle, so the number is not what was printed. */
+// After a space only K, M, B, bn and the scale words count; a lone "T" counts only when glued ("5 T cells" is not a scale).
+const SCALE_AFTER = /^(?: ?(?:thousand|million|billion|trillion|bn|[KkMB])|T)(?![\p{L}\p{N}])/u;
+
 /**
  * True when the needle (a number's value) is in the haystack (its quote): every numeral of the needle is a whole
  * numeral token of the haystack, and the needle's text appears with no digit glued to either side ("0.68" is not
  * in "0.684", ".5" is not in "10.5", "26" is not in "26.8").
  */
 export function containsNumber(haystack: string, needle: string): boolean {
+  if (!isValidNumberValue(needle)) return false;
   const h = normalizeNumberText(haystack);
   const n = normalizeNumberText(needle);
   if (!n) return false;
+  const nTokens = numerals(n);
+  if (nTokens.length === 0) return false;
   const hTokens = new Set(numerals(h));
-  if (!numerals(n).every((t) => hTokens.has(t))) return false;
+  if (!nTokens.every((t) => hTokens.has(t))) return false;
   const digit = (c: string | undefined) => c !== undefined && /\d/.test(c);
   let from = 0;
   for (;;) {
     const i = h.indexOf(n, from);
     if (i < 0) return false;
     const end = i + n.length;
-    const gluedLeft = digit(h[i - 1]) || (/[.,]/.test(h[i - 1] ?? "") && digit(h[i - 2]) && digit(n[0]));
-    const gluedRight = digit(h[end]) || (/[.,]/.test(h[end] ?? "") && digit(h[end + 1]) && digit(n[n.length - 1]));
+    const left = h[i - 1];
+    const left2 = h[i - 2];
+    const right = h[end];
+    const right2 = h[end + 1];
+    const gluedLeft =
+      digit(left) ||
+      (/[.,]/.test(left ?? "") && digit(left2) && digit(n[0])) ||
+      /[+\-±~≈<>≤≥$€£¥]/.test(left ?? "") ||
+      (left === "=" && /[<>!]/.test(left2 ?? "")) ||
+      // A comparison sign in the needle marks its own start, so a letter before it ("p<0.05") is not glued. A currency sign keeps the test ("A$5", "NT$5").
+      (left !== undefined && /\p{L}/u.test(left) && !/^[<>≤≥~≈]/.test(n)) ||
+      // An exponent, ratio or time operator on the left, with one optional space: "6" in "10^6", "2" in "1/2" or "4 / 5", "30" in "2:30" or "2 : 30".
+      // A colon glues only after a digit, so a table cell "BLEU:28.4" is fine.
+      leftOperatorGlues(h, i) ||
+      /\d ?[x×] ?$/.test(h.slice(Math.max(0, i - 4), i));
+    const after = h.slice(end, end + 12);
+    const gluedRight =
+      digit(right) ||
+      (/[.,]/.test(right ?? "") && digit(right2) && digit(n[n.length - 1])) ||
+      (right !== undefined && (/\p{L}/u.test(right) || /[%×°]/.test(right))) ||
+      // A scale across a space ("1.2 B", "$5 million"), or an exponent, ratio, time or product ("5 x 10^9", "1/2", "2:30").
+      SCALE_AFTER.test(after) ||
+      /^(?:[\/:]\d| ?\/ ?\d| : ?\d| ?\^ ?\d| ?[x×] ?\d)/.test(after);
     if (!gluedLeft && !gluedRight) return true;
     from = i + 1;
   }
+}
+
+/** True when `^`, `/` or `:` (one optional space between) sits before index i and glues the match to what precedes it. */
+function leftOperatorGlues(h: string, i: number): boolean {
+  const spaceAfter = h[i - 1] === " ";
+  const k = spaceAfter ? i - 2 : i - 1;
+  const op = h[k];
+  if (op === "^" || op === "/") return true;
+  if (op !== ":") return false;
+  const spaceBefore = h[k - 1] === " ";
+  // "Table 3: 30" is a caption; "2:30", "2 :30" and "2 : 30" are times.
+  if (spaceAfter && !spaceBefore) return false;
+  const before = spaceBefore ? h[k - 2] : h[k - 1];
+  return before !== undefined && /\d/.test(before);
+}
+
+/** Letters, digits, spaces and the symbols a unit uses: % $ € £ ¥ / . , - ( ) × ° µ @ ² ³ → ← ↔ + # = and apostrophes ("Cohen's kappa"). */
+const UNIT_CHARS = /^[\p{L}\p{M}\p{Nd} %$€£¥/.,\-()×°µ'’@²³→←↔+#=]*$/u;
+
+/**
+ * Problems with a number's unit, as short messages (empty when clean). The unit is model text published as written, so it
+ * is capped, may hold no link or domain name, and may use only the characters above. It is not matched against the
+ * number's quote: real units are often generic ("score", "pass rate") or a symbol's name ("USD" for "$").
+ */
+export function unitIssues(unit: string): string[] {
+  const issues: string[] = [];
+  if (unit.length > MAX_UNIT_LENGTH) issues.push(`unit is longer than ${MAX_UNIT_LENGTH} characters`);
+  const clean = unit.replace(INVISIBLE_RE, "");
+  if (clean !== unit || !UNIT_CHARS.test(unit)) issues.push("unit has characters that a unit does not use");
+  issues.push(...linkIssues(unit));
+  return issues;
 }
 
 export type QuoteStatus = "ok" | "wrong_anchor" | "not_found" | "anchor_missing" | "too_short";
@@ -79,8 +173,9 @@ export interface QuoteResult {
   /** For wrong_anchor: ids where the text really is (repair hint). */
   found_in?: string[];
 }
-export type NumberStatus = "ok" | "value_not_in_quote" | "quote_not_ok" | "quote_missing" | "context_not_in_quote";
+export type NumberStatus = "ok" | "unit_invalid" | "value_not_in_quote" | "quote_not_ok" | "quote_missing" | "context_not_in_quote";
 export type PersonStatus = "ok" | "not_on_page";
+export type FigureStatus = "ok" | "not_on_page" | "caption_mismatch";
 export type ClaimStatus = "ok" | "inference" | "no_ok_quote";
 /** A counter_evidence entry needs an ok quote, and every numeral in its text must be in one of its own ok quotes. */
 export type CounterStatus = "ok" | "no_ok_quote" | "numeral_not_in_quotes";
@@ -93,6 +188,8 @@ export interface VerifyResult {
   counter_evidence: { index: number; status: CounterStatus }[];
   /** named_people entries: each must appear verbatim in the parsed page text. */
   people: { index: number; status: PersonStatus }[];
+  /** figures entries: each id must exist in paper.figures and its caption must match the parsed figure's caption. */
+  figures: { id: string; status: FigureStatus }[];
   inference_claims: number;
   /** Numerals in any string field that match no verified number or ok quote (or, for paper metadata, the page). */
   numeral_issues: NumeralIssue[];
@@ -141,7 +238,7 @@ const POLARITY_WORDS = new Set(
 
 /** "don't" and "cannot" are said with a "not": split them out so the polarity rule sees it. */
 const plainWords = (s: string): string[] =>
-  normalizeText(s)
+  normalizeText(s.replace(INVISIBLE_RE, ""))
     .replace(/n['’]t\b/gi, " not")
     .replace(/\bcannot\b/gi, "can not")
     .normalize("NFD")
@@ -172,16 +269,29 @@ function sameStem(a: string, b: string): boolean {
   return i >= Math.max(5, Math.min(a.length, b.length) - 1);
 }
 
+/** Short all-caps acronyms (2-3 uppercase letters, e.g. GPU, SDK, API, LLM, RI) in a context string. */
+const shortAcronyms = (s: string): string[] =>
+  (
+    normalizeText(s.replace(INVISIBLE_RE, ""))
+      .normalize("NFD")
+      .replace(/\p{M}/gu, "")
+      .match(/\p{L}+/gu) ?? []
+  )
+    .filter((w) => w.length >= 2 && w.length < 4 && /^\p{Lu}+$/u.test(w))
+    .map((w) => w.toLowerCase());
+
 /**
  * A number's `comparison` or `condition` must come from its quote. A negation or direction word (any length) must be
- * in the quote as the same word. Every other content word (letters only, four or more of them, not a stopword) must
- * share a stem with some word of the quote: "conditions" matches "condition", "primarily" matches "primary",
- * "accurate" matches "accuracy", but "increase" does not match "increment". Null and empty are grounded.
+ * in the quote as the same word. Short all-caps acronyms (2-3 uppercase letters) must also appear in the quote. Every
+ * other content word (letters only, four or more of them, not a stopword) must share a stem with some word of the
+ * quote: "conditions" matches "condition", "primarily" matches "primary", "accurate" matches "accuracy", but
+ * "increase" does not match "increment". Null and empty are grounded.
  */
 export function contextInQuote(context: string | null, quote: string): boolean {
   if (!context) return true;
   const q = plainWords(quote);
   const qSet = new Set(q);
+  if (!shortAcronyms(context).every((ac) => qSet.has(ac))) return false;
   const qWords = q.filter((x) => x.length >= 4).map((x) => [x, stem(x)] as const);
   return plainWords(context).every((w) => {
     if (POLARITY_WORDS.has(w)) return qSet.has(w);
@@ -262,7 +372,8 @@ export function verifyRecord(record: FullRecord, paper: ParsedPaper): VerifyResu
   const numbers = record.numbers.map((n) => {
     const st = qStatus.get(n.quote_id);
     let status: NumberStatus;
-    if (st === undefined) status = "quote_missing";
+    if (unitIssues(n.unit).length > 0) status = "unit_invalid";
+    else if (st === undefined) status = "quote_missing";
     else if (st !== "ok") status = "quote_not_ok";
     else if (!containsNumber(qText.get(n.quote_id)!, n.value)) status = "value_not_in_quote";
     else if (!contextInQuote(n.comparison, qText.get(n.quote_id)!) || !contextInQuote(n.condition, qText.get(n.quote_id)!)) status = "context_not_in_quote";
@@ -289,13 +400,24 @@ export function verifyRecord(record: FullRecord, paper: ParsedPaper): VerifyResu
     if (own.length === 0) status = "no_ok_quote";
     else {
       const backed = new Set(own.flatMap((id) => numerals(qText.get(id)!)));
-      if (numerals(c.text.split(paper.arxiv_id).join(" ")).some((t) => !backed.has(t))) status = "numeral_not_in_quotes";
+      const cleaned = c.text.split(paper.arxiv_id).join(" ");
+      if (numerals(cleaned).some((t) => !backed.has(t)) || /(?![0-9])\p{N}/u.test(cleaned)) status = "numeral_not_in_quotes";
     }
     return { index, status };
   });
 
   const pages = pageTexts(paper);
   const people = record.named_people.map((name, index) => ({ index, status: containsName(pages, name) ? ("ok" as const) : ("not_on_page" as const) }));
+
+  const figureById = new Map(paper.figures.map((f) => [f.id, f]));
+  const figures = record.figures.map((f) => {
+    const pf = figureById.get(f.id);
+    if (!pf) return { id: f.id, status: "not_on_page" as const };
+    const want = normalizeText(f.caption);
+    const parsedClean = normalizeText(cleanText(pf.caption, LIMITS.long) ?? "");
+    const captionOk = want ? parsedClean.includes(want) : parsedClean === "";
+    return { id: f.id, status: captionOk ? ("ok" as const) : ("caption_mismatch" as const) };
+  });
 
   // Numerals in free text must come from a verified number or an ok quote (years included: no carve-out).
   const allowed = new Set<string>();
@@ -317,7 +439,23 @@ export function verifyRecord(record: FullRecord, paper: ParsedPaper): VerifyResu
     if (EXEMPT_FIELDS.some((re) => re.test(field))) continue;
     const ok = PAGE_FIELDS.some((re) => re.test(field)) ? fromPage : allowed;
     // The parsed paper's id is the trusted identity (paper_match checks the record's); the record's is not exempt.
-    for (const t of numerals(text.split(paper.arxiv_id).join(" "))) if (!ok.has(t)) numeral_issues.push({ field, numeral: t });
+    const cleaned = text.split(paper.arxiv_id).join(" ");
+    const badTokens = new Set<string>();
+    for (const t of numerals(cleaned)) {
+      if (!ok.has(t)) {
+        badTokens.add(t);
+        numeral_issues.push({ field, numeral: t });
+      }
+    }
+    for (const m of cleaned.matchAll(/\p{N}+/gu)) {
+      const run = m[0];
+      if (/^[0-9]+$/.test(run)) continue;
+      if (/^\p{Nd}+$/u.test(run)) {
+        const folded = numerals(run);
+        if (folded.length > 0 && folded.every((t) => badTokens.has(t))) continue;
+      }
+      numeral_issues.push({ field, numeral: run });
+    }
   }
 
   const all_ok =
@@ -328,8 +466,9 @@ export function verifyRecord(record: FullRecord, paper: ParsedPaper): VerifyResu
     claims.every((c) => c.status !== "no_ok_quote") &&
     limits_authors.every((l) => l.status === "ok") &&
     counter_evidence.every((c) => c.status === "ok") &&
-    people.every((p) => p.status === "ok");
-  return { quotes, numbers, claims, limits_authors, counter_evidence, people, inference_claims: claims.filter((c) => c.status === "inference").length, numeral_issues, paper_match, all_ok };
+    people.every((p) => p.status === "ok") &&
+    figures.every((f) => f.status === "ok");
+  return { quotes, numbers, claims, limits_authors, counter_evidence, people, figures, inference_claims: claims.filter((c) => c.status === "inference").length, numeral_issues, paper_match, all_ok };
 }
 
 /** Drop what failed. A dropped quote takes its numbers and limits with it; claims lose its id from quote_ids. */
@@ -420,7 +559,13 @@ export function applyVerification(
     else if (badNames.has(i)) dropped.push({ kind: "person", id: `named_people[${i}]`, reason: `unverified_numeral ${badNames.get(i)!.join(", ")}` });
     return st === "ok" && !badNames.has(i);
   });
-  const figures = dropEntries(record.figures, "figures", "figure", "figures");
+  const badFigs = badAt("figures");
+  const figures = record.figures.filter((f, i) => {
+    const st = result.figures[i]?.status;
+    if (st && st !== "ok") dropped.push({ kind: "figure", id: f.id, reason: st });
+    else if (badFigs.has(i)) dropped.push({ kind: "figure", id: `figures[${i}]`, reason: `unverified_numeral ${badFigs.get(i)!.join(", ")}` });
+    return (!st || st === "ok") && !badFigs.has(i);
+  });
   const applies_to = dropEntries(record.compact.applies_to, "compact\\.applies_to", "applies_to", "compact.applies_to");
   const reported = result.numeral_issues.filter(
     (i) => !/^(claims|limits_authors|counter_evidence|numbers|compact\.results|likely_overclaims|named_people|figures|compact\.applies_to)\[/.test(i.field),
@@ -466,7 +611,9 @@ export function stripReported(record: FullRecord, reported: NumeralIssue[]): Ful
     const last = keys[keys.length - 1]!;
     const cur = parent?.[last];
     if (typeof cur !== "string") continue;
-    const kept = splitSentences(cur).filter((sent) => !nums.some((n) => containsNumber(sent, n)));
+    const kept = splitSentences(cur).filter(
+      (sent) => !nums.some((n) => (/^[0-9]+(?:\.[0-9]+)?$/.test(n) ? numerals(sent).includes(n) : sent.includes(n))),
+    );
     parent[last] = kept.length ? kept.join(" ") : NULLABLE_FIELDS.has(field) ? null : "";
   }
   return out as unknown as FullRecord;

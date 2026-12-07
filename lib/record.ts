@@ -1,6 +1,10 @@
 import { z } from "zod";
 
 const id = z.string().min(1);
+export const NUMBER_ID_RE = /^n\d+$/;
+/** Longest numbers[].unit: a short label, not a sentence. */
+export const MAX_UNIT_LENGTH = 40;
+export const FIGURE_ID_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
 
 export const FullRecord = z
   .object({
@@ -24,9 +28,9 @@ export const FullRecord = z
     numbers: z.array(
       z
         .object({
-          id,
+          id: z.string().regex(NUMBER_ID_RE),
           value: z.string().min(1),
-          unit: z.string(),
+          unit: z.string().max(MAX_UNIT_LENGTH),
           comparison: z.string().nullable(),
           condition: z.string().nullable(),
           quote_id: id,
@@ -42,7 +46,7 @@ export const FullRecord = z
     counter_evidence: z.array(z.object({ text: z.string().min(1), quote_ids: z.array(id) }).strict()).optional(),
     likely_overclaims: z.array(z.string()),
     named_people: z.array(z.string()),
-    figures: z.array(z.object({ id, caption: z.string(), license_ok: z.boolean() }).strict()),
+    figures: z.array(z.object({ id: z.string().regex(FIGURE_ID_RE), caption: z.string(), license_ok: z.boolean() }).strict()),
     change_for_agents: z.string().nullable(),
     /** The compact fields of docs/records-contract.md, served at depth "full". */
     compact: z
