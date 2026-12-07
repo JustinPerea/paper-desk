@@ -1,12 +1,14 @@
 import { defineAgent } from "eve";
-import { anthropic } from "eve/models/anthropic";
+import { model, modelSettings } from "./lib/models";
 
 /**
- * Root agent. Models are direct Anthropic instances (Justin's own key, card #3479), never Gateway strings:
- * a model string routes through AI Gateway even when the parent uses a direct provider (eve 1.5.0 changelog).
+ * Root agent. Every agent's model comes from lib/models.ts: an OpenRouter or direct Anthropic instance, never a
+ * Gateway string, since a model string routes through AI Gateway even when the parent uses a direct provider
+ * (eve 1.5.0 changelog).
  */
 export default defineAgent({
-  model: anthropic("claude-sonnet-5-5"),
+  model: model("sonnet"),
+  ...modelSettings,
   // No bash, file, web or agent tools. The sandbox adds the GitHub App's auth to outbound git, so a model
   // with bash could push to the repo outside publish_night's checks. The only tools are read_night and publish_night.
   defaultTools: false,

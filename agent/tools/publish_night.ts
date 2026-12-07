@@ -3,14 +3,15 @@ import { z } from "zod";
 import { requireNightRunner } from "../lib/caller";
 import { APP_LOGIN, gh, NIGHT_BRANCH, repoPath } from "../lib/github";
 import { checkNight } from "../lib/publish-check";
+import { nightVideoProblems } from "../lib/video-io";
 
 /**
  * The only side effect that publishes: merging a night PR. There is no human approval step (Justin's choice,
  * 2026-11-26): the merge happens only when the deterministic checks below pass, so the model can't publish
  * anything else. Justin reviews nights after they land and can revert one.
  */
-/** The only files a night PR may change. video.mp4 joins in piece 7, together with a check that binds it to script.json. */
-const NIGHT_FILES = ["record.json", "verification.json", "script.json"];
+/** The only files a night PR may change. video.mp4 is optional and must pass nightVideoProblems, which binds it to script.json. */
+const NIGHT_FILES = ["record.json", "verification.json", "script.json", "video.mp4"];
 
 export default defineTool({
   description: "Merge a night pull request once its checks pass.",
@@ -38,6 +39,7 @@ export default defineTool({
     // With no human gate this is the content check: the record must verify cleanly against the paper's page,
     // fetched again here, and the script must pass its check against that record. Both are read at head_sha.
     const problems = await checkNight(night[1]!, head_sha);
+    if (!problems.length && names.has("video.mp4")) problems.push(...(await nightVideoProblems(night[1]!, head_sha)));
     if (problems.length) throw new Error(`PR #${pr} failed the final check: ${problems.slice(0, 6).join("; ")}`);
     // `sha` makes GitHub refuse the merge if the head moved after the checks above.
     const merged = await gh<{ merged: boolean; sha: string }>("PUT", repoPath(`/pulls/${pr}/merge`), { merge_method: "squash", sha: head_sha });

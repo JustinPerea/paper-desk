@@ -20,13 +20,15 @@ import {
 } from "../lib/night-steps";
 import { Pick, pickerPrompt, SCRIPT_REPAIRS, scriptRepairPrompt } from "../lib/prompts";
 import { readPaper } from "../lib/read-flow";
+import { addNightVideo } from "../lib/video-flow";
 
 /** How many of the picker's ranked papers to try before giving up (a paper may have no HTML). */
 const TRY_PAPERS = 3;
 
 /**
  * One night: candidates from arXiv, the picker, the reader and the verifier (one repair round), the critic and the
- * reader's revise turn (one more repair round), the choose rule and the floor, then a PR with the verified record.
+ * reader's revise turn (one more repair round), the choose rule and the floor, then a PR with the verified record,
+ * and, when the script passed, the video the renderer subagent makes from it.
  * Everything the root model sees is built here from counts and ids, never the reader's or the critic's prose.
  * A workflow tool, so the MCP channel does not publish it.
  */
@@ -119,11 +121,13 @@ export default defineWorkflowTool({
     }
 
     const pr = await openNightPr(date, paper.ref, final.recordJson, final.verificationJson, script, final.counts);
+    // 6. The video, from the script that passed (lib/video-flow.ts). It can add a commit, so head_sha comes from it.
+    const video = script.ok ? await addNightVideo(ctx, date, pr) : { head_sha: pr.head_sha, note: "" };
     const c = final.counts;
     return {
       pr: pr.number,
       url: pr.url,
-      head_sha: pr.head_sha,
+      head_sha: video.head_sha,
       verified: true,
       ready_to_publish: script.ok,
       summary:
@@ -132,7 +136,8 @@ export default defineWorkflowTool({
           ? " The critic pass is off."
           : ` The critic listed ${critic.missing_listed + critic.overstated_listed} points and the revised record was ${critic.revised_used ? "used" : "not used"}.`) +
         (paper.truncated ? " The paper was longer than the reader's budget and was cut." : "") +
-        (script.ok ? " The script passed its check." : ` The script failed its check (${script.codes.join(", ")}), so the PR stays open.`),
+        (script.ok ? " The script passed its check." : ` The script failed its check (${script.codes.join(", ")}), so the PR stays open.`) +
+        video.note,
     };
   },
 });

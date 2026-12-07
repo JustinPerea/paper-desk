@@ -1,5 +1,5 @@
 import { defineAgent } from "eve";
-import { anthropic } from "eve/models/anthropic";
+import { model, modelSettings } from "../../lib/models";
 
 /**
  * Writes the video script from the verified record only, never from the paper. No tools; lib/script.ts checks
@@ -7,7 +7,8 @@ import { anthropic } from "eve/models/anthropic";
  */
 export default defineAgent({
   description: "Write a 60 to 110 second video script from a verified paper record.",
-  model: anthropic("claude-sonnet-5-5"),
+  model: model("sonnet"),
+  ...modelSettings,
   tool: false,
   defaultTools: false,
   limits: {

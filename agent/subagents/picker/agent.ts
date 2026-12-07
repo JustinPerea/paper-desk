@@ -1,5 +1,5 @@
 import { defineAgent } from "eve";
-import { anthropic } from "eve/models/anthropic";
+import { model, modelSettings } from "../../lib/models";
 
 /**
  * Ranks tonight's candidates. It sees only titles and abstracts (untrusted text) and has no tools, so a hostile
@@ -8,7 +8,8 @@ import { anthropic } from "eve/models/anthropic";
  */
 export default defineAgent({
   description: "Rank tonight's new arXiv papers for a full read.",
-  model: anthropic("claude-sonnet-5-5"),
+  model: model("sonnet"),
+  ...modelSettings,
   tool: false,
   defaultTools: false,
   limits: {

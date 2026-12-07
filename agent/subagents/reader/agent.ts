@@ -1,5 +1,5 @@
 import { defineAgent } from "eve";
-import { anthropic } from "eve/models/anthropic";
+import { model, modelSettings } from "../../lib/models";
 
 /**
  * Reads one paper into a record. The paper text is hostile data: the reader has no tools at all, and everything it
@@ -7,7 +7,8 @@ import { anthropic } from "eve/models/anthropic";
  */
 export default defineAgent({
   description: "Read one paper's text into a structured record of claims, quotes and numbers.",
-  model: anthropic("claude-opus-5-5"),
+  model: model("opus"),
+  ...modelSettings,
   tool: false,
   defaultTools: false,
   limits: {

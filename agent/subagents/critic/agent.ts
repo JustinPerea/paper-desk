@@ -1,5 +1,5 @@
 import { defineAgent } from "eve";
-import { anthropic } from "eve/models/anthropic";
+import { model, modelSettings } from "../../lib/models";
 
 /**
  * Reviews the reader's finalized record against the paper and lists what it leaves out or overstates. The paper
@@ -9,7 +9,8 @@ import { anthropic } from "eve/models/anthropic";
  */
 export default defineAgent({
   description: "Review a paper record against the paper: points it leaves out and statements it overstates.",
-  model: anthropic("claude-opus-5-5"),
+  model: model("opus"),
+  ...modelSettings,
   tool: false,
   defaultTools: false,
   limits: {

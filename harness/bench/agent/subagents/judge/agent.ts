@@ -1,5 +1,5 @@
 import { defineAgent } from "eve";
-import { anthropic } from "eve/models/anthropic";
+import { model, modelSettings } from "../../../../../agent/lib/models";
 
 /**
  * The bench's coverage judge: marks every item of a paper's reference list (must and should) as covered, partly or
@@ -7,7 +7,8 @@ import { anthropic } from "eve/models/anthropic";
  */
 export default defineAgent({
   description: "Judge how well a paper record covers a reference list of the paper's central points.",
-  model: anthropic("claude-sonnet-5-5"),
+  model: model("sonnet"),
+  ...modelSettings,
   tool: false,
   defaultTools: false,
   limits: {
