@@ -17,7 +17,9 @@
 # Before the first run: Node 24 or later, `npx vercel link` to the paper-desk project and `npx vercel env pull
 # .env.local` (eve dev reads the model key, the Vercel OIDC token and the GitHub App connection from it). `night`
 # needs the key of the provider agent/lib/models.ts selects: OPENROUTER_API_KEY by default, ANTHROPIC_API_KEY for
-# "anthropic". Add it to the project's Development environment before the pull.
+# "anthropic". Either have it set in the environment of the run (for example `with-key <name> -- scripts/prove-render.sh
+# night --yes`; eve dev lets the process environment win over .env.local) or add it to the project's Development
+# environment before the pull.
 # What `night` doesn't show: the server runs on this machine, not in a Vercel Function, so the function and step
 # time limits are only exercised by a deployed night.
 set -euo pipefail
@@ -47,7 +49,12 @@ case $stage in
     [ -f .env.local ] || { echo "run npx vercel link and npx vercel env pull .env.local first" >&2; exit 1; }
     provider=$(sed -n 's/^export const PROVIDER: .* = "\(.*\)";$/\1/p' agent/lib/models.ts)
     keyname=$([ "$provider" = anthropic ] && echo ANTHROPIC_API_KEY || echo OPENROUTER_API_KEY)
-    grep -q "^$keyname=" .env.local || { echo "$keyname is not in .env.local; add it to the Development environment and pull again" >&2; exit 1; }
+    # The key may come from the environment (injected by a wrapper) or from .env.local. eve dev lets a variable that is
+    # already in the process environment win over .env.local, even an empty one, so an empty value is removed here.
+    if [ -z "${!keyname:-}" ]; then
+      unset "$keyname"
+      grep -q "^$keyname=." .env.local || { echo "$keyname is neither set in the environment nor in .env.local; export it (for example with-key <name> -- $0 night --yes) or add it to the Development environment and pull again" >&2; exit 1; }
+    fi
     date=$(TZ=America/New_York date +%F)
     mkdir -p .eve
     log=.eve/prove-dev.log
