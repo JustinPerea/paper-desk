@@ -1,7 +1,7 @@
 import { generateKeyPairSync } from "node:crypto";
 import { githubChannel } from "eve/channels/github";
 import { justinOnlyComments } from "../../../../agent/lib/comment-gate";
-import { record, TEST_WEBHOOK_SECRET } from "../lib/record";
+import { APP_BOT, record, STRANGER_OPENED_ISSUE, TEST_WEBHOOK_SECRET } from "../lib/record";
 
 /**
  * The production GitHub channel's gate behind self-managed test credentials. Production verifies webhooks with
@@ -30,6 +30,10 @@ async function fakeGitHub(input: string | URL | Request, init?: RequestInit): Pr
     return json(201, { token: "ghs_gate_harness_fake", expires_at: new Date(Date.now() + 3_600_000).toISOString() });
   if (method === "POST" && /\/issues\/\d+\/comments$/.test(url.pathname))
     return json(201, { id: Date.now(), body: JSON.parse(body || "{}").body, html_url: `https://example.invalid${url.pathname}` });
+  // The gate asks who opened the issue or PR. The App did, except for the one issue a stranger is said to have opened.
+  const opener = /\/(?:issues|pulls)\/(\d+)$/.exec(url.pathname);
+  if (method === "GET" && opener)
+    return json(200, { number: Number(opener[1]), user: Number(opener[1]) === STRANGER_OPENED_ISSUE ? { login: "octocat", type: "User" } : APP_BOT });
   if (method === "POST" && /\/reactions$/.test(url.pathname)) return json(201, { id: 1, content: "eyes" });
   return json(404, { message: "not stubbed" });
 }
@@ -38,8 +42,8 @@ export default githubChannel({
   botName: "paper-desk",
   credentials: { appId: "1", privateKey, webhookSecret: TEST_WEBHOOK_SECRET },
   api: { apiBaseUrl: "https://api.github.invalid", fetch: fakeGitHub as typeof fetch },
-  onComment: (ctx, comment) => {
-    const result = justinOnlyComments(ctx, comment);
+  onComment: async (ctx, comment) => {
+    const result = await justinOnlyComments(ctx, comment);
     record({
       kind: "gate",
       deliveryId: ctx.delivery.id,

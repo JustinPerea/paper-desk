@@ -34,8 +34,8 @@ test("a night whose script passes gets video.mp4 in its PR, bound to its script,
   assert.equal(github.fileAt("main", VIDEO)?.subarray(4, 8).toString("latin1"), "ftyp");
   // narration, then the render with this night's marker and the narration track
   assert.deepEqual(sandbox.commands.map((c) => c.split(" ").slice(0, 3).join(" ")), ["bash render-night.sh narrate", "bash render-night.sh video"]);
-  assert.match(sandbox.commands[1]!, / vertical 'paper-desk night 2026-12-01 script-sha256 [0-9a-f]{64}' 1$/);
-  assert.match(github.pulls.get(1)!.body, /^Video: nights\/2026-12-01\/video\.mp4, 95 s, vertical, Kokoro narration\.$/m);
+  assert.match(sandbox.commands[1]!, new RegExp(` vertical 'paper-desk night ${DATE} script-sha256 [0-9a-f]{64}' 1$`));
+  assert.match(github.pulls.get(1)!.body, new RegExp(`^Video: nights/${DATE}/video\\.mp4, 95 s, vertical, Kokoro narration\\.$`, "m"));
 });
 
 test("the same night through OpenRouter: every turn goes to OpenRouter with its Claude model, under the night's cap", async () => {
@@ -177,7 +177,7 @@ test("publish_night still refuses files other than a night's own", async () => {
   void out;
   await assert.rejects(
     withFakes(github, () => (publishNight as any).execute({ pr: 1, head_sha: github.refs.get(branch) }, { session: { auth: { current: APP_AUTH } } })),
-    /changes files other than a night's own: nights\/2026-12-01\/extra\.mp4/,
+    new RegExp(`changes 1 file other than a night's own: nights/${DATE}/extra\\.mp4`),
   );
 });
 

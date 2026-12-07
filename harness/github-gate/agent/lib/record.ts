@@ -3,9 +3,12 @@ import { dirname, resolve } from "node:path";
 
 /** The webhook secret the harness channel and the evals share. A test string, not a credential. */
 export const TEST_WEBHOOK_SECRET = "paper-desk-github-gate-test-secret";
-/** A repo that does not exist, so no payload names the real one. */
-export const TEST_OWNER = "paper-desk-gate-test";
-export const TEST_REPO = "gate-fixture";
+/** The production gate admits only this repository, so every payload names it. The API behind it is the fake in channels/github.ts, never GitHub. */
+export const TEST_OWNER = "JustinPerea";
+export const TEST_REPO = "paper-desk";
+/** The App's own login, which opens night issues and PRs in production, and the number of an issue a stranger opened. */
+export const APP_BOT = { login: "paper-desk[bot]", type: "Bot" };
+export const STRANGER_OPENED_ISSUE = 4242;
 
 /**
  * What the channel did, one JSON line each. The dev server and the eval run as separate processes from the same

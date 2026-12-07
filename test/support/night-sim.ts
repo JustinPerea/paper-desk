@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { credentials } from "../../agent/lib/github";
+import { setClock } from "../../agent/lib/night-io";
 import { ReaderOutput } from "../../lib/reader-schema";
 import publishNight from "../../agent/tools/publish_night";
 import readNight from "../../agent/tools/read_night";
@@ -29,6 +30,10 @@ type Turn = (message: string) => Promise<unknown>;
 
 export interface NightSimOptions {
   date: string;
+  /** Makes this a rerun Justin asked for: the night's date checks allow yesterday, and the picker is skipped. */
+  arxiv_id?: string;
+  /** The moment the date checks see. Defaults to noon UTC on `date`, so the run is for "today" whatever day the test runs. */
+  now?: Date;
   sandbox: LocalSandbox;
   /** Starts from this repo instead of an empty one. */
   github?: FakeGitHub;
@@ -150,8 +155,10 @@ export async function runNight(opts: NightSimOptions) {
     }),
   };
 
+  const now = opts.now ?? new Date(`${opts.date}T17:00:00Z`);
+  setClock(() => now);
   return withFakes(github, async () => {
-    const night = (await (readNight as any).execute({ date: opts.date }, ctx)) as {
+    const night = (await (readNight as any).execute({ date: opts.date, ...(opts.arxiv_id ? { arxiv_id: opts.arxiv_id } : {}) }, ctx)) as {
       pr: number | null;
       head_sha: string | null;
       summary: string;
@@ -167,5 +174,5 @@ export async function runNight(opts: NightSimOptions) {
       }
     }
     return { night, published, publishError, github, turns, openrouter, usage };
-  }, openrouter);
+  }, openrouter).finally(() => setClock(null));
 }
