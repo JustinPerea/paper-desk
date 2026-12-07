@@ -462,7 +462,7 @@ function renderErrors(out: ScriptOutput, record: FullRecord): { code: string; li
   out.beats.forEach((b, i) => {
     for (const [tpl, mode] of [[b.narration, "spoken"], [b.on_screen, "screen"]] as const) {
       // One placeholder at a time, so a template with two bad ids reports both.
-      for (const m of tpl.matchAll(/\{\{[^{}]*\}\}/g)) try {
+      for (const m of tpl.matchAll(/\{\{(n\d+)\}\}/g)) try {
         renderTemplate(m[0], byId, mode);
       } catch (e) {
         if (!(e instanceof RenderError)) throw e;
