@@ -3,6 +3,7 @@ import { FatalError } from "eve/workflow";
 import { requireNightRunner } from "./caller";
 import { MAX_RSS_BYTES } from "./fetch";
 import { gh, GitHubError, OWNER, REPO, repoPath } from "./github";
+import { LOCK_STALE_MS, lockCommit, lockMessage, lockRef, lockToken } from "./night-lock";
 import * as core from "./night-core";
 import type { CriticCounts, CriticRun, Finalized, PaperLoad, PaperRef, PaperText, ScriptCheck } from "./night-core";
 import { type CriticNotes, criticNotes } from "./prompts";
@@ -186,38 +187,6 @@ export async function claimNight(date: string): Promise<string | null> {
     return main.object.sha;
   } catch (e) {
     if (e instanceof GitHubError && e.status === 422) return null;
-    throw e;
-  }
-}
-
-/** A lock whose last heartbeat is older than this is a run that died without releasing it. */
-const LOCK_STALE_MS = 90 * 60 * 1000;
-
-const lockMessage = (date: string, token: string) => `Lock for the night ${date}\n\nrun: ${token}`;
-/** The run token a lock commit's message carries, or null. */
-const lockToken = (message: string | undefined): string | null => /^run: (\S+)$/m.exec(message ?? "")?.[1] ?? null;
-
-interface LockCommit {
-  tree: { sha: string };
-  message?: string;
-  committer?: { date?: string };
-}
-
-/** The ref's commit sha, or null when the ref doesn't exist. */
-async function lockRef(date: string): Promise<string | null> {
-  try {
-    return (await gh<{ object: { sha: string } }>("GET", repoPath(`/git/ref/heads/night-lock/${date}`))).object.sha;
-  } catch (e) {
-    if (e instanceof GitHubError && e.status === 404) return null;
-    throw e;
-  }
-}
-
-async function lockCommit(sha: string): Promise<LockCommit | null> {
-  try {
-    return await gh<LockCommit>("GET", repoPath(`/git/commits/${sha}`));
-  } catch (e) {
-    if (e instanceof GitHubError && e.status === 404) return null;
     throw e;
   }
 }
