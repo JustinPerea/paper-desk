@@ -15,6 +15,40 @@ import { blobBytes, createBlob, sha256 } from "./video-io";
  */
 
 type ExtractError = NonNullable<ExtractResult["error"]>;
+type Sandbox = Awaited<ReturnType<WorkflowStepToolContext["getSandbox"]>>;
+
+/**
+ * A sandbox file read as a stream that stops once it passes `max` bytes, so a file that grew after it was listed
+ * never sits whole in this server's memory. Null when the file is missing; "too_large" past the cap.
+ */
+async function readBounded(sandbox: Sandbox, path: string, max: number): Promise<Uint8Array | null | "too_large"> {
+  const stream = await sandbox.readFile({ path });
+  if (!stream) return null;
+  const reader = stream.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > max) {
+        await reader.cancel().catch(() => {});
+        return "too_large";
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  const bytes = new Uint8Array(total);
+  let offset = 0;
+  for (const c of chunks) {
+    bytes.set(c, offset);
+    offset += c.byteLength;
+  }
+  return bytes;
+}
 
 function requireId(id: string): void {
   if (!core.ARXIV_VERSIONED_ID.test(id)) throw new FatalError("a paper extraction takes a versioned arXiv id");
@@ -84,7 +118,10 @@ export async function stagePaper(
   return { ok: true, pdf_sha256: pdf.sha256, pdf_bytes: pdf.bytes.length };
 }
 
-/** The harness's one command, then its verdict from the report. `run` exits 1 for FAIL and for a crash alike. */
+/**
+ * The harness's one command, its output kept in the sandbox's run log, then its verdict from the report. `run` exits
+ * 1 for FAIL and for a crash alike.
+ */
 export async function runExtraction(
   ctx: WorkflowStepToolContext,
   id: string,
@@ -92,10 +129,11 @@ export async function runExtraction(
   "use step";
   requireId(id);
   const sandbox = await ctx.getSandbox();
-  const r = await sandbox.run({ command: core.extractCommand(id), env: { ...core.EXTRACT_ENV } });
-  const report = await sandbox.readBinaryFile({ path: `${core.bundleDir(id)}/validation_report.md` });
-  if (!report) {
-    console.warn(`extract_pdf: no validation report (exit ${r.exitCode}): ${r.stderr.slice(-1000)}`);
+  const r = await sandbox.run({ command: core.runCommand(id), env: { ...core.EXTRACT_ENV } });
+  const report = await readBounded(sandbox, `${core.bundleDir(id)}/validation_report.md`, core.MAX_REPORT_BYTES);
+  if (!(report instanceof Uint8Array)) {
+    const tail = await sandbox.run({ command: `tail -c 1000 ${core.RUN_LOG}` });
+    console.warn(`extract_pdf: no readable validation report (exit ${r.exitCode}): ${tail.stdout}`);
     return { verdict: "MISSING", accounted: null, exact: null };
   }
   const parsed = core.parseReport(new TextDecoder().decode(report));
@@ -115,10 +153,11 @@ export async function uploadBundle(ctx: WorkflowStepToolContext, id: string, pdf
   const refuse = (error: ExtractError): ExtractResult => ({ extracted: false, tree_sha: null, verdict: "PASS", files: null, error });
   const sandbox = await ctx.getSandbox();
   const dir = core.bundleDir(id);
+  // The listing is cut at one byte past its cap, so a longer one is seen and refused rather than read whole.
   const ls = await sandbox.run({
-    command: `find ${dir} -mindepth 1 \\( -type d -printf 'd\\t0\\t%P\\n' \\) -o \\( -type f -printf 'f\\t%s\\t%P\\n' \\) -o -printf 'x\\t0\\t%P\\n'`,
+    command: `set -o pipefail; find ${dir} -mindepth 1 \\( -type d -printf 'd\\t0\\t%P\\n' \\) -o \\( -type f -printf 'f\\t%s\\t%P\\n' \\) -o -printf 'x\\t0\\t%P\\n' | head -c ${core.MAX_LISTING_BYTES + 1}`,
   });
-  if (ls.exitCode !== 0) return refuse("extraction_failed");
+  if (ls.exitCode !== 0 || ls.stdout.length > core.MAX_LISTING_BYTES) return refuse("extraction_failed");
   const keep: { path: string; size: number }[] = [];
   const crops: string[] = [];
   for (const line of ls.stdout.split("\n").filter(Boolean)) {
@@ -144,8 +183,9 @@ export async function uploadBundle(ctx: WorkflowStepToolContext, id: string, pdf
 
   const files: { path: string; bytes: Uint8Array }[] = [];
   for (const k of keep.sort((a, b) => a.path.localeCompare(b.path))) {
-    const bytes = await sandbox.readBinaryFile({ path: `${dir}/${k.path}` });
-    if (!bytes || bytes.length !== k.size) return refuse("bundle_rejected");
+    // read no more than the size the listing gave: together those stay within MAX_BUNDLE_BYTES
+    const bytes = await readBounded(sandbox, `${dir}/${k.path}`, k.size);
+    if (!(bytes instanceof Uint8Array) || bytes.length !== k.size) return refuse("bundle_rejected");
     files.push({ path: k.path, bytes });
   }
   const text = (p: string) => new TextDecoder().decode(files.find((f) => f.path === p)!.bytes);

@@ -52,6 +52,8 @@ export class FakeExtractSandbox {
   commands: string[] = [];
   envs: (Record<string, string> | undefined)[] = [];
   probes = 0;
+  /** Runs right after the bundle listing, to change the files between the listing and the reads. */
+  afterList?: (out: string) => void;
   networkOpen = false;
   /** Changes the bundle the extract command writes; a symlink is written for a value of { symlink: target }. */
   bundle: (stem: string) => Record<string, string | Uint8Array | { symlink: string }> = syntheticBundle;
@@ -67,6 +69,28 @@ export class FakeExtractSandbox {
       writeFileSync(this.at(f.path), f.content);
     }
   }
+
+  /** The file as a stream of 64 KiB chunks, as eve's readFile gives it; null when missing. */
+  async readFile({ path }: { path: string }): Promise<ReadableStream<Uint8Array> | null> {
+    let bytes: Uint8Array;
+    try {
+      bytes = readFileSync(this.at(path));
+    } catch {
+      return null;
+    }
+    let at = 0;
+    this.streamed.push(path);
+    return new ReadableStream({
+      pull: (c) => {
+        if (at >= bytes.length) return c.close();
+        c.enqueue(bytes.subarray(at, at + 65536));
+        at += 65536;
+        this.chunksRead++;
+      },
+    });
+  }
+  streamed: string[] = [];
+  chunksRead = 0;
 
   async readBinaryFile({ path }: { path: string }): Promise<Uint8Array | null> {
     try {
@@ -89,10 +113,11 @@ export class FakeExtractSandbox {
       mkdirSync(this.at("extract"), { recursive: true });
       return done(0);
     }
-    const run = /^\/opt\/paper-extract\/venv\/bin\/paper-extract run extract\/(\S+)\.pdf --route pdf --out extract\/out$/.exec(command);
+    const run = /^\/opt\/paper-extract\/venv\/bin\/paper-extract run extract\/(\S+)\.pdf --route pdf --out extract\/out > extract\/run\.log 2>&1$/.exec(command);
     if (run) {
       const stem = run[1]!;
       readFileSync(this.at(`extract/${stem}.pdf`));
+      writeFileSync(this.at("extract/run.log"), `run ${stem}: done\n`);
       const out = this.at(`extract/out/${stem}/out`);
       for (const [rel, content] of Object.entries(this.bundle(stem))) {
         mkdirSync(dirname(join(out, rel)), { recursive: true });
@@ -101,7 +126,9 @@ export class FakeExtractSandbox {
       }
       return done(/Verdict: PASS/.test(String(this.bundle(stem)["validation_report.md"] ?? "")) ? 0 : 1);
     }
-    const find = /^find (extract\/out\/\S+\/out) -mindepth 1 /.exec(command);
+    const tail = /^tail -c (\d+) extract\/run\.log$/.exec(command);
+    if (tail) return done(0, readFileSync(this.at("extract/run.log"), "utf8").slice(-Number(tail[1])));
+    const find = /^set -o pipefail; find (extract\/out\/\S+\/out) -mindepth 1 .* \| head -c (\d+)$/.exec(command);
     if (find) {
       const base = this.at(find[1]!);
       const lines: string[] = [];
@@ -121,7 +148,11 @@ export class FakeExtractSandbox {
       } catch {
         return done(1, "", "find: no such directory");
       }
-      return done(0, lines.map((l) => `${l}\n`).join(""));
+      this.afterList?.(base);
+      // head -c cuts the listing; find then dies of SIGPIPE, and pipefail reports it
+      const listing = lines.map((l) => `${l}\n`).join("");
+      const max = Number(find[2]);
+      return listing.length > max ? done(141, listing.slice(0, max)) : done(0, listing);
     }
     return done(127, "", `unexpected command: ${command}`);
   }

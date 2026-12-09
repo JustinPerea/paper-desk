@@ -50,6 +50,8 @@ test("the extractor runs exactly one command, with the paths and environment its
     core.extractCommand("2611.33791v1"),
     "/opt/paper-extract/venv/bin/paper-extract run extract/2611.33791v1.pdf --route pdf --out extract/out",
   );
+  // the sandbox runs it with its output sent to a log file, so eve never holds the harness's output in memory
+  assert.equal(core.runCommand("2611.33791v1"), `${core.extractCommand("2611.33791v1")} > extract/run.log 2>&1`);
   assert.equal(core.bundleDir("2611.33791v1"), "extract/out/2611.33791v1/out");
   // extract-core.ts holds copies so the steps don't import sandbox.ts; these must match the template's.
   assert.equal(core.PAPER_EXTRACT_BIN, PAPER_EXTRACT_BIN);

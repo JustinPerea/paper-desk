@@ -20,6 +20,14 @@ export const bundleDir = (id: string) => `extract/out/${id}/out`;
 
 /** The one command the extractor runs. Pinned by test/extract.test.ts. */
 export const extractCommand = (id: string) => `${PAPER_EXTRACT_BIN} run ${pdfPath(id)} --route pdf --out extract/out`;
+/** Where the harness's output goes: eve keeps a command's whole stdout and stderr in memory, so they stay in the sandbox. */
+export const RUN_LOG = "extract/run.log";
+/** The command the extractor's sandbox runs: the harness command, its output sent to RUN_LOG. */
+export const runCommand = (id: string) => `${extractCommand(id)} > ${RUN_LOG} 2>&1`;
+/** The bundle listing's longest output; a longer one is refused, not cut short. */
+export const MAX_LISTING_BYTES = 256 * 1024;
+/** The validation report's largest size. */
+export const MAX_REPORT_BYTES = 1024 * 1024;
 
 // ---- licence -----------------------------------------------------------------------------------------------------
 

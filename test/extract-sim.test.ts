@@ -1,5 +1,8 @@
 import assert from "node:assert/strict";
+import { appendFileSync } from "node:fs";
+import { join } from "node:path";
 import { afterEach, test } from "node:test";
+import { MAX_REPORT_BYTES } from "../agent/lib/extract-core";
 import { gatePaper, openPaperPr } from "../agent/lib/extract-steps";
 import publishNight from "../agent/tools/publish_night";
 import { FakeGitHub } from "./support/fake-github";
@@ -75,7 +78,7 @@ test("a CC BY paper becomes a PR adding papers/<id>/ with its attribution; nothi
   // In the sandbox: the probe before any input, then a clean folder, the PDF under its versioned id, the one command.
   assert.equal(box.probes, 1);
   assert.equal(box.commands[0], "rm -rf extract && mkdir -p extract");
-  assert.equal(box.commands[1], `/opt/paper-extract/venv/bin/paper-extract run extract/${ID}.pdf --route pdf --out extract/out`);
+  assert.equal(box.commands[1], `/opt/paper-extract/venv/bin/paper-extract run extract/${ID}.pdf --route pdf --out extract/out > extract/run.log 2>&1`);
   assert.deepEqual(box.envs[1], { TIKTOKEN_CACHE_DIR: "/opt/paper-extract/tiktoken" });
   assert.deepEqual(new Uint8Array((await box.readBinaryFile({ path: `extract/${ID}.pdf` }))!), FAKE_PDF);
 
@@ -157,6 +160,34 @@ test("only a PASS bundle that names this paper, with nothing but allowed files, 
     assert.match(result.summary, expected, name);
     assert.deepEqual([...github.refs.keys()], ["main"], name);
   }
+});
+
+test("reads from the sandbox are bounded: a file that grows after the listing, an oversized report, an overlong listing", async () => {
+  // paper.md grows by 8 MB between the listing and the reads: the read stops at the listed size.
+  const grown = sandbox();
+  grown.afterList = (out) => appendFileSync(join(out, "paper.md"), new Uint8Array(8 * 1024 * 1024));
+  const a = await runExtract({ sandbox: grown });
+  assert.match(a.result.summary, /\(bundle_rejected\)/);
+  assert.ok(grown.chunksRead <= 2 + grown.streamed.length, `read ${grown.chunksRead} chunks of 64 KiB`);
+  assert.deepEqual([...a.github.refs.keys()], ["main"]);
+
+  // A report over its cap is not read whole, and counts as no report.
+  const report = sandbox();
+  report.bundle = (s) => ({ ...syntheticBundle(s), "validation_report.md": `**Verdict: PASS**\n${"x".repeat(MAX_REPORT_BYTES)}` });
+  const b = await runExtract({ sandbox: report });
+  assert.match(b.result.summary, /\(extraction_failed\)/);
+  assert.ok(report.chunksRead <= 1 + MAX_REPORT_BYTES / 65536, `read ${report.chunksRead} chunks`);
+
+  // Thousands of crops make the listing longer than its cap: refused, not read whole.
+  const crowded = sandbox();
+  crowded.bundle = (s) => {
+    const b: Record<string, string | Uint8Array> = syntheticBundle(s);
+    for (let i = 0; i < 3000; i++) b[`figures/${String(i).padStart(76, "0")}.png`] = "png";
+    return b;
+  };
+  const c = await runExtract({ sandbox: crowded });
+  assert.match(c.result.summary, /\(extraction_failed\)/);
+  assert.deepEqual(crowded.streamed, [`extract/out/${ID}/out/validation_report.md`]);
 });
 
 test("the bundle is bound to the PDF the root hashed itself, not to anything the model relays", async () => {

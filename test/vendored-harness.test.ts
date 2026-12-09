@@ -61,7 +61,7 @@ test("safe_exec allows the harness's own Python and a fixed list of tools from P
   const src = read(join(HARNESS, "safe_exec.py"));
   const block = /^TOOLS = frozenset\(\{([\s\S]*?)\}\)/m.exec(src);
   assert.ok(block, "TOOLS is a frozenset literal");
-  const tools = [...block[1].matchAll(/"([^"]+)"/g)].map((m) => m[1]).sort();
+  const tools = [...block[1]!.matchAll(/"([^"]+)"/g)].map((m) => m[1]).sort();
   assert.deepEqual(tools, ["biber", "bibtex", "docling", "lualatex", "ocrmypdf", "pandoc", "pdfinfo", "pdflatex", "pdftoppm", "tesseract", "xelatex"]);
   assert.match(src, /if kwargs\.get\("shell"\):\n\s+raise PermissionError/);
   assert.match(src, /if exe != sys\.executable:/);
