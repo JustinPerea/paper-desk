@@ -25,6 +25,8 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 REPO=JustinPerea/paper-desk
+# shellcheck source=scripts/sandbox-template.sh
+. scripts/sandbox-template.sh
 stage=${1:-}
 
 need_node24() {
@@ -39,7 +41,8 @@ case $stage in
     [ -f .env.local ] || { echo "run npx vercel link and npx vercel env pull .env.local first" >&2; exit 1; }
     mkdir -p .eve
     npx eve build 2>&1 | tee .eve/prove-build.log
-    grep -E 'sandbox template "subagents/renderer"' .eve/prove-build.log || { echo "the build prepared no renderer template" >&2; exit 1; }
+    # eve logs the template line only when it builds one; a reused template is silent, so also ask Vercel.
+    renderer_template_present .eve/prove-build.log || exit 1
     echo "Built. The renderer snapshot is listed below; delete it with: npx vercel sandbox snapshots delete <id>"
     npx vercel sandbox snapshots list
     ;;
