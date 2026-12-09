@@ -1,0 +1,87 @@
+import assert from "node:assert/strict";
+import { existsSync, readFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
+import { test } from "node:test";
+import { fileURLToPath } from "node:url";
+import { EXTRACT_ENV, EXTRACT_HOME, INSTALL_COMMANDS, PAPER_EXTRACT_BIN, SMOKE_COMMAND } from "../agent/subagents/extractor/sandbox/sandbox";
+
+/**
+ * The extractor's sandbox: what its template installs, how it is pinned, and how sessions open it. eve's template key
+ * hashes sandbox.ts's own text and the workspace files, not imported modules, so the pins live in sandbox.ts as
+ * literals and are checked here.
+ */
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const read = (p: string) => readFileSync(join(ROOT, p), "utf8");
+const EXTRACTOR = "agent/subagents/extractor";
+const WORKSPACE = `${EXTRACTOR}/sandbox/workspace`;
+const sandboxSrc = read(`${EXTRACTOR}/sandbox/sandbox.ts`);
+
+const literal = (src: string, name: string) => {
+  const m = new RegExp(`^const ${name} = "([^"]+)";$`, "m").exec(src);
+  assert.ok(m, `${name} is not a string literal`);
+  return m[1]!;
+};
+
+test("the extractor pins the same uv build as the renderer, as literals in its own sandbox file", () => {
+  const renderer = read("agent/subagents/renderer/sandbox/sandbox.ts");
+  for (const name of ["UV_VERSION", "UV_SHA256"]) assert.equal(literal(sandboxSrc, name), literal(renderer, name), name);
+  assert.match(literal(sandboxSrc, "UV_SHA256"), /^[0-9a-f]{64}$/);
+  const uv = INSTALL_COMMANDS.find((c) => c.includes("astral-sh/uv/releases/download"));
+  assert.ok(uv, "uv is downloaded");
+  assert.match(uv!, /sha256sum -c -/);
+});
+
+test("the extractor is hidden from the root model, has no default tools and opens its own sandbox with no network", () => {
+  const agent = read(`${EXTRACTOR}/agent.ts`);
+  assert.match(agent, /tool: false,/);
+  assert.match(agent, /defaultTools: false,/);
+  assert.match(sandboxSrc, /environment\.open\(\{\n\s+networkPolicy: "deny-all",/);
+  assert.doesNotMatch(sandboxSrc, /defineParentSandbox/);
+  // A policy on environment() would apply to the template before prepare and change the template key; prepare
+  // switches the template's firewall itself, after the installs.
+  const env = sandboxSrc.slice(sandboxSrc.indexOf("VercelSandbox.environment("), sandboxSrc.indexOf("const DAY_MS"));
+  assert.doesNotMatch(env, /networkPolicy:/);
+  // Each persistent session sandbox keeps at most one snapshot, expiring a day after its last use.
+  assert.match(sandboxSrc, /snapshotExpiration: DAY_MS,/);
+  assert.match(sandboxSrc, /keepLastSnapshots: \{ count: 1, expiration: DAY_MS, deleteEvicted: true \}/);
+  assert.match(sandboxSrc, /const DAY_MS = 24 \* 60 \* 60 \* 1000;/);
+});
+
+test("every Python package is installed from a hashed lock, and the harness offline with no build isolation", () => {
+  const installs = INSTALL_COMMANDS.filter((c) => /\bpip install\b/.test(c));
+  assert.equal(installs.length, 2);
+  assert.match(installs[0]!, /pip install -q --require-hashes -r \/workspace\/extract-requirements\.txt -r \/workspace\/extract-build-requirements\.txt$/);
+  assert.match(installs[1]!, /pip install -q --offline --no-deps --no-build-isolation \/tmp\/paper_extract /);
+  for (const lock of ["extract-requirements.txt", "extract-build-requirements.txt"]) {
+    const text = read(`${WORKSPACE}/${lock}`);
+    const pins = [...text.matchAll(/^([A-Za-z0-9_.-]+)==([^ \\\n]+)/gm)];
+    assert.ok(pins.length > 0, `${lock} pins nothing`);
+    // Each requirement is `name==version \` followed by its --hash lines.
+    for (const block of text.split(/\n(?=[A-Za-z0-9_.-]+==)/).filter((b) => /^[A-Za-z0-9_.-]+==/.test(b)))
+      assert.match(block, /--hash=sha256:[0-9a-f]{64}/, `${lock}: ${block.split(" ")[0]} has no hash`);
+  }
+  assert.match(read(`${WORKSPACE}/extract-build-requirements.txt`), /^setuptools==\d/m);
+  // The managed Python is uv's own download, checked against the hashes built into the pinned uv.
+  assert.ok(INSTALL_COMMANDS.some((c) => c.includes("venv -q --python 3.12.16 --python-preference only-managed")));
+});
+
+test("the tiktoken vocabulary is prewarmed into the cache every harness command uses", () => {
+  assert.equal(EXTRACT_ENV.TIKTOKEN_CACHE_DIR, `${EXTRACT_HOME}/tiktoken`);
+  assert.deepEqual(Object.keys(EXTRACT_ENV), ["TIKTOKEN_CACHE_DIR"]);
+  const warm = INSTALL_COMMANDS.find((c) => c.includes("get_encoding"));
+  assert.ok(warm?.startsWith(`TIKTOKEN_CACHE_DIR=${EXTRACT_ENV.TIKTOKEN_CACHE_DIR} `), "prewarm writes the same cache");
+  assert.match(warm!, /get_encoding\("o200k_base"\)/);
+});
+
+test("prepare ends with an offline smoke run of the extractor's own command", () => {
+  const prepare = sandboxSrc.slice(sandboxSrc.indexOf("prepare: async"), sandboxSrc.indexOf("const DAY_MS"));
+  const order = ["for (const command of INSTALL_COMMANDS)", 'setNetworkPolicy("deny-all")', "must(sandbox, NETWORK_PROBE)", "must(sandbox, SMOKE_COMMAND, { ...EXTRACT_ENV })"].map((s) => prepare.indexOf(s));
+  assert.ok(order.every((i) => i >= 0), `prepare is missing a phase: ${order}`);
+  assert.deepEqual([...order].sort((a, b) => a - b), order, "installs, then deny-all, then the probe, then the smoke run");
+  assert.ok(SMOKE_COMMAND.includes(`${PAPER_EXTRACT_BIN} run "$S/smoke.pdf" --route pdf --out "$S/out"`));
+  assert.match(SMOKE_COMMAND, /\["tokenizer"\]; sys\.exit\(0 if t == "o200k_base"/);
+  assert.match(SMOKE_COMMAND, /Verdict: \(PASS\|FAIL\)/);
+  // The smoke input is the harness's own synthetic PDF, which carries no paper's licence.
+  assert.ok(SMOKE_COMMAND.includes("/workspace/paper_extract/harness/tests/chart_panels/synth.pdf"));
+  assert.ok(existsSync(join(ROOT, WORKSPACE, "paper_extract/harness/tests/chart_panels/synth.pdf")));
+});

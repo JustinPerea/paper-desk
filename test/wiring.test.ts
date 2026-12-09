@@ -103,7 +103,7 @@ test("the root's usage cap is the owner's per-night limit of $8: 1,000k new inpu
 
   // eve counts a child's usage in the parent's, so the root's cap has to cover every subagent's cap plus its own
   // turns; a smaller one could trip at the model call that should call publish_night.
-  const subs = await Promise.all(["picker", "reader", "critic", "scriptwriter", "renderer"].map((s) => load(`agent/subagents/${s}/agent.ts`)));
+  const subs = await Promise.all(["picker", "reader", "critic", "scriptwriter", "renderer", "extractor"].map((s) => load(`agent/subagents/${s}/agent.ts`)));
   const sum = (kind: "input" | "output") => subs.reduce((n, s) => n + cap(s, kind), 0);
   assert.ok(cap(root, "input") >= sum("input") + 50_000, `root input cap ${cap(root, "input")} vs subagents ${sum("input")}`);
   assert.ok(cap(root, "output") >= sum("output") + 10_000, `root output cap ${cap(root, "output")} vs subagents ${sum("output")}`);
