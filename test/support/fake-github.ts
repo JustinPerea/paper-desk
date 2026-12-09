@@ -178,6 +178,21 @@ export class FakeGitHub {
       }
       return ok({ sha: this.putTree(tree) }, 201);
     }
+    if ((m = /^\/git\/trees\/([0-9a-f]{40})$/.exec(path)) && method === "GET") {
+      // Always the recursive listing (?recursive=1), as GitHub gives it: a "tree" entry for each folder, then the files.
+      const t = this.trees.get(m[1]!);
+      if (!t) return notFound;
+      const dirs = new Set<string>();
+      for (const p of t.keys()) {
+        const parts = p.split("/");
+        for (let i = 1; i < parts.length; i++) dirs.add(parts.slice(0, i).join("/"));
+      }
+      const tree = [
+        ...[...dirs].sort().map((d) => ({ path: d, mode: "040000", type: "tree", sha: sha1(`tree ${d}`) })),
+        ...[...t].sort().map(([p, sha]) => ({ path: p, mode: "100644", type: "blob", sha, size: this.blobs.get(sha)!.length })),
+      ];
+      return ok({ sha: m[1], truncated: false, tree });
+    }
     if ((m = /^\/git\/blobs\/([0-9a-f]{40})$/.exec(path)) && method === "GET") {
       const b = this.blobs.get(m[1]!);
       return b ? ok({ sha: m[1], size: b.length, encoding: "base64", content: b.toString("base64") }) : notFound;

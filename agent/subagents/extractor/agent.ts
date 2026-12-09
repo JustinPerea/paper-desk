@@ -13,8 +13,8 @@ export default defineAgent({
   tool: false,
   defaultTools: false,
   limits: {
-    // One tool call and a copied answer. The root's cap covers every subagent's cap plus 50k of its own
-    // (test/wiring.test.ts), and the night's subagents already take 930k of its 1,000k, so this one gets 20k.
+    // One extract_pdf call and a copied answer. test/wiring.test.ts holds one extract_paper call, this turn included,
+    // to $3.
     sessionUsage: ({ window }) => window.inputTokens - window.cacheReadTokens >= 20_000 || window.outputTokens >= 2_000,
   },
 });
