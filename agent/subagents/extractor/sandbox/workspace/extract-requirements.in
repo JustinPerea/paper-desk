@@ -1,0 +1,12 @@
+# Input to extract-requirements.txt: the dependencies in paper_extract/pyproject.toml, plus pymupdf4llm, which
+# harness/assemble_pdf.py imports but pyproject.toml does not list.
+pymupdf>=1.24
+numpy>=1.26
+bibtexparser>=1.4
+pylatexenc>=2.10
+tiktoken>=0.7
+fonttools>=4.50
+pyyaml>=6.0
+requests>=2.31
+tabulate>=0.9
+pymupdf4llm

@@ -504,3 +504,12 @@ The stage now asks Vercel: `scripts/sandbox-template.sh` runs `vercel sandbox li
 - Not checked: the SNAPSHOT column. eve stores a template as a stopped, non-persistent sandbox created from a snapshot (`publishTemplatePointer` in eve's `bindings/vercel.js`); the column shows the sandbox's own current snapshot, which may be empty for it, so requiring it risks the same kind of false failure. The snapshot listing that `build` prints after the check shows whether the snapshot exists.
 - Not checked: that the template belongs to the renderer. The name is `eve-sbx-tpl-vercel-` plus a hash of the template inputs, with no agent name, and the list has no tag for it. Any template in the project passes.
 - `test/prove-render-template.test.ts` runs the check against a stub CLI (`VERCEL_BIN`) for a template present, absent, a failing CLI and the log-line fallback.
+
+## Extraction harness vendored (2026-12-09)
+
+`agent/subagents/extractor/sandbox/workspace/paper_extract/` holds Justin's paper-extract harness (commit 2428939, `harness/` and `pyproject.toml` only), so a later extractor subagent can bake it into its sandbox snapshot the way the renderer bakes in `tts.py`. No subagent, sandbox or tool exists yet. `VENDORED.md` there lists what was left out and every local change. Python dependencies are pinned in `workspace/extract-requirements.txt` (22 packages, hashes, Python 3.12, x86_64 Linux) for `uv pip install --require-hashes`.
+
+- The harness imports `pymupdf4llm`, which its `pyproject.toml` does not list, so the lock input `extract-requirements.in` adds it. `bibtexparser` is declared but never imported.
+- The PDF route runs first; the TeX route is vendored but unused.
+- The sandbox must prewarm `TIKTOKEN_CACHE_DIR`: `views.py` catches only `ImportError` and would raise with no network and no cache.
+- Root `tsconfig.json` and the test glob only cover `.ts`, so the Python files are not picked up by `npm test` or `npm run typecheck`.
