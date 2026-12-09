@@ -19,7 +19,7 @@ TEMPLATE_LIST_STATUS=0
 # Runs `vercel sandbox list` and sets TEMPLATE_LIST_STATUS and TEMPLATE_LIST_OUT (the CLI's output).
 run_template_list() {
   TEMPLATE_LIST_STATUS=0
-  TEMPLATE_LIST_OUT=$("${VERCEL_BIN:-node_modules/.bin/vercel}" sandbox list --all --name-prefix "$TEMPLATE_PREFIX" --limit 100 2>&1) || TEMPLATE_LIST_STATUS=$?
+  TEMPLATE_LIST_OUT=$("${VERCEL_BIN:-node_modules/.bin/vercel}" sandbox list --all --name-prefix "$TEMPLATE_PREFIX" --limit 50 2>&1) || TEMPLATE_LIST_STATUS=$?
 }
 
 # Reads the CLI's table on stdin and prints the names of eve template rows, one per line. Colour codes are
