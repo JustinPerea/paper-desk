@@ -17,11 +17,10 @@ route**; papers that arXiv only has as a PDF take the **PDF route** (below), inc
   image-only PDFs (`ocr_pdf.py` via PyMuPDF + Tesseract, writing `work/ocr.pdf` while leaving `raw/paper.pdf` untouched),
   (2) OCR verification of raster/outlined figure text in `meaning.py`, and (3) tick-label OCR in `raster_chart.py`
   and `chart_points.py`.
-- Optional: multimodal chart readers for Stage 4c (`crop_read.py`). `harness/claude_reader.py` (Claude Code CLI)
-  and `harness/codex_reader.py` (Codex CLI) are included and auto-wired during `paper-extract decompose` whenever
-  raster charts exist without `*_reading.json`, running dual-model cross-checks plus targeted 3rd-reader
-  tiebreaking (`--tiebreak`). Override manually with `PAPER_EXTRACT_READER`, `PAPER_EXTRACT_READER_2`, and
-  `PAPER_EXTRACT_READER_3`.
+- Optional: multimodal chart readers for Stage 4c (`crop_read.py`), set with `PAPER_EXTRACT_READER`,
+  `PAPER_EXTRACT_READER_2` and `PAPER_EXTRACT_READER_3`. When they are set, `paper-extract decompose` runs them on
+  raster charts that have no `*_reading.json`, with cross-checks between readers and third-reader tiebreaking
+  (`--tiebreak`).
 
 ## Run
 
@@ -32,7 +31,7 @@ uv pip install -e . --python .venv/bin/python
 # Turnkey CLI (accepts arXiv ID/URL, DOI, landing-page/PDF URL, or local .pdf path)
 .venv/bin/paper-extract run <input> [--out papers_dir] [--route auto|pdf|tex] [--json]
 .venv/bin/paper-extract worklist <paper_dir> [--json]
-.venv/bin/paper-extract decompose <input> [--route auto|pdf|tex] [--max-rounds 3] [--agent auto|droid|claude|codex] [--agent-cmd CMD] [--model MODEL] [--no-auto-readers] [--audit] [--audit-focus figures,tables,claims] [--audit-agent NAME] [--audit-model MODEL]
+.venv/bin/paper-extract decompose <input> [--route auto|pdf|tex] [--max-rounds 3] [--agent-cmd CMD] [--no-auto-readers] [--audit] [--audit-focus figures,tables,claims]
 .venv/bin/paper-extract read <paper_dir> [--status | --index | --slim | --part ID | --section QUERY | --figure ID | --table ID | --equation ID | --search PATTERN]
 .venv/bin/paper-extract extract <paper_dir> [...] (--schema FILE | --cols "Label:Description") [--out-dir DIR] [--model MODEL] [--bundle slim|full] [--strict] [--json]
 
@@ -48,11 +47,10 @@ PAPER_ROUTE=tex harness/run.sh <input>   # strict TeX mode (fail instead of fall
 
 Under `--route auto` (default), if TeX compilation or preparation fails (missing exotic class/package), the pipeline
 automatically falls back to the PDF route, writes `work/tex_fallback.json`, and records a warning in
-`out/validation_report.md`. Under `--agent auto` (default), `paper-extract decompose` tries installed headless CLIs
-(`droid`, `claude`, `codex`) in order, falling through automatically if a CLI fails authentication without writing to
-`agent/`, and embeds exact validation diagnostics into round 2+ prompts. Passing `--audit` (or `--audit-focus figures,tables,claims`)
-runs focused, independent reviewer passes in fresh contexts after PASS under the same SHA-256 protected-file guards
-(with optional `--audit-agent` / `--audit-model` for cross-model auditing), re-validating automatically whenever a reviewer edits `agent/`.
+`out/validation_report.md`. `paper-extract decompose` runs the agent command given by `--agent-cmd` or
+`PAPER_EXTRACT_AGENT` and embeds exact validation diagnostics into round 2+ prompts. Passing `--audit` (or `--audit-focus figures,tables,claims`)
+runs focused, independent reviewer passes in fresh contexts after PASS under the same SHA-256 protected-file guards,
+re-validating automatically whenever a reviewer edits `agent/`.
 `paper-extract extract` (`harness/extract_table.py`) runs multi-paper structured schema extraction over verified `slim`/`full`
 bundles with deterministic verbatim-quote verification and emits JSON, CSV, and an interactive self-contained HTML evidence matrix.
 When a publisher URL hits HTTP 403/429 or a browser challenge, `fetch.py` queries OpenAlex, Crossref, and the arXiv title API

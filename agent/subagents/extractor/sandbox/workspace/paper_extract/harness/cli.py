@@ -19,7 +19,6 @@ import os
 import pathlib
 import re
 import shlex
-import shutil
 import subprocess
 import sys
 
@@ -641,83 +640,19 @@ def _write_audit_prompt(P, focus, wl):
     return pf
 
 
-def _build_builtin_worker(name, P, prompt_file, model=None):
-    """Return (cmd, stdin_text) for a built-in headless CLI worker, or None if unavailable."""
-    m = model or os.environ.get("PAPER_EXTRACT_AGENT_MODEL")
-    if name == "droid":
-        exe = shutil.which("droid") or str(pathlib.Path.home() / ".local/bin/droid")
-        if not pathlib.Path(exe).exists():
-            return None
-        cmd = [exe, "exec", "--auto", "medium", "--cwd", str(P), "-f", str(prompt_file)]
-        if m:
-            cmd += ["-m", m]
-        return cmd, None
-    if name == "claude":
-        exe = shutil.which("claude") or str(pathlib.Path.home() / ".local/bin/claude")
-        if not pathlib.Path(exe).exists():
-            return None
-        cmd = [
-            exe, "-p", "--permission-mode", "acceptEdits",
-            "--allowed-tools", "Read", "Write", "Edit", "Glob", "Grep",
-        ]
-        if m:
-            cmd += ["--model", m]
-        return cmd, prompt_file.read_text()
-    if name == "codex":
-        exe = shutil.which("codex")
-        if not exe:
-            return None
-        cmd = [exe, "exec", "--full-auto", "--skip-git-repo-check", "-C", str(P), "-"]
-        if m:
-            cmd += ["-m", m]
-        return cmd, prompt_file.read_text()
-    return None
-
-
-def _run_agent_worker(P, prompt_file, agent="auto", agent_cmd=None, model=None, quiet=False):
+def _run_agent_worker(P, prompt_file, agent_cmd=None, quiet=False):
     tpl = agent_cmd or os.environ.get("PAPER_EXTRACT_AGENT")
-    if tpl:
-        tokens = shlex.split(tpl)
-        if "{prompt_file}" in tpl or "{paper_dir}" in tpl:
-            cmd = [t.replace("{prompt_file}", str(prompt_file)).replace("{paper_dir}", str(P)) for t in tokens]
-        else:
-            cmd = tokens + [prompt_file.read_text()]
-        if not quiet:
-            print(f"== agent worker: {' '.join(cmd[:6])} ...")
-        cp = subprocess.run(cmd, cwd=str(P), stdout=sys.stderr if quiet else None)
-        return cp.returncode
-
-    order = ["droid", "claude", "codex"] if agent == "auto" else [agent]
-    candidates = []
-    for name in order:
-        spec = _build_builtin_worker(name, P, prompt_file, model=model)
-        if spec:
-            candidates.append((name, spec[0], spec[1]))
-    if not candidates:
-        raise SystemExit(
-            f"decompose: no headless agent CLI found for --agent {agent} (checked: {', '.join(order)}). "
-            "Set PAPER_EXTRACT_AGENT or pass --agent-cmd."
-        )
-
-    last_rc = 1
-    for i, (name, cmd, stdin_text) in enumerate(candidates):
-        before = _agent_snapshot(P)
-        if not quiet:
-            print(f"== agent worker ({name}): {' '.join(cmd[:6])} ...")
-        cp = subprocess.run(
-            cmd,
-            cwd=str(P),
-            input=stdin_text,
-            text=stdin_text is not None,
-            stdout=sys.stderr if quiet else None,
-        )
-        last_rc = cp.returncode
-        after = _agent_snapshot(P)
-        if last_rc == 0 or after != before:
-            return last_rc
-        if i + 1 < len(candidates) and not quiet:
-            print(f"warning: `{name}` exited {last_rc} without writing to agent/; trying `{candidates[i + 1][0]}`")
-    return last_rc
+    if not tpl:
+        raise SystemExit("decompose: no agent command. Set PAPER_EXTRACT_AGENT or pass --agent-cmd.")
+    tokens = shlex.split(tpl)
+    if "{prompt_file}" in tpl or "{paper_dir}" in tpl:
+        cmd = [t.replace("{prompt_file}", str(prompt_file)).replace("{paper_dir}", str(P)) for t in tokens]
+    else:
+        cmd = tokens + [prompt_file.read_text()]
+    if not quiet:
+        print(f"== agent worker: {' '.join(cmd[:6])} ...")
+    cp = subprocess.run(cmd, cwd=str(P), stdout=sys.stderr if quiet else None)
+    return cp.returncode
 
 
 def cmd_run(args):
@@ -795,25 +730,9 @@ def _diff_protected_snapshots(before, after):
     return violations
 
 
-def _auto_reader_env(base_env=None):
-    """Build env with PAPER_EXTRACT_READER(_2) auto-populated from installed vision-capable CLIs."""
-    env = dict(base_env or os.environ)
-    if env.get("PAPER_EXTRACT_READER"):
-        return env
-    readers = []
-    if shutil.which("claude") or (pathlib.Path.home() / ".local/bin/claude").exists():
-        readers.append(f"{shlex.quote(PY)} {shlex.quote(str(HARNESS / 'claude_reader.py'))}")
-    if shutil.which("codex"):
-        readers.append(f"{shlex.quote(PY)} {shlex.quote(str(HARNESS / 'codex_reader.py'))}")
-    if readers:
-        env["PAPER_EXTRACT_READER"] = readers[0]
-        if len(readers) >= 2 and not env.get("PAPER_EXTRACT_READER_2"):
-            env["PAPER_EXTRACT_READER_2"] = readers[1]
-    return env
-
-
 def _maybe_run_auto_readers(P, quiet=False, include_omitted=False):
-    """Run dual-model crop_read.py --tiebreak on pending raster charts (and omitted-plot figures when requested)."""
+    """Run crop_read.py --tiebreak on pending raster charts (and omitted-plot figures when requested), when
+    PAPER_EXTRACT_READER names a reader command."""
     charts_dir = P / "work/charts"
     pending_raster = (
         [
@@ -832,7 +751,7 @@ def _maybe_run_auto_readers(P, quiet=False, include_omitted=False):
     pending = sorted(set(pending_raster) | set(pending_omitted))
     if not pending:
         return False
-    env = _auto_reader_env()
+    env = dict(os.environ)
     if not env.get("PAPER_EXTRACT_READER"):
         return False
     before_readings = {f.name for f in charts_dir.glob("*_reading.json")} if charts_dir.is_dir() else set()
@@ -881,7 +800,7 @@ def cmd_decompose(args):
         pf = _write_decompose_prompt(P, wl, rounds)
         before = _agent_snapshot(P)
         prot_before = _protected_snapshot(P)
-        rc = _run_agent_worker(P, pf, agent=args.agent, agent_cmd=args.agent_cmd, model=args.model, quiet=args.json)
+        rc = _run_agent_worker(P, pf, agent_cmd=args.agent_cmd, quiet=args.json)
         after = _agent_snapshot(P)
         prot_after = _protected_snapshot(P)
         violations = _diff_protected_snapshots(prot_before, prot_after)
@@ -898,7 +817,7 @@ def cmd_decompose(args):
         if rc != 0 and before == after:
             worker_error = (
                 f"agent worker exited {rc} without writing to {P / 'agent'}. "
-                f"Prompt saved at {pf}; check authentication (e.g. FACTORY_API_KEY) or set PAPER_EXTRACT_AGENT."
+                f"Prompt saved at {pf}; check the agent command."
             )
             if not args.json:
                 print(f"error: {worker_error}", file=sys.stderr)
@@ -911,8 +830,6 @@ def cmd_decompose(args):
 
     audit_passes = []
     if audit_focuses and res["verdict"] == "PASS" and not res["missing_agent_files"] and not worker_error:
-        audit_agent = getattr(args, "audit_agent", None) or args.agent
-        audit_model = getattr(args, "audit_model", None) or args.model
         for focus in audit_focuses:
             wl_a = build_worklist(P)
             if not args.json:
@@ -920,9 +837,7 @@ def cmd_decompose(args):
             pf = _write_audit_prompt(P, focus, wl_a)
             before = _agent_snapshot(P)
             prot_before = _protected_snapshot(P)
-            rc = _run_agent_worker(
-                P, pf, agent=audit_agent, agent_cmd=args.agent_cmd, model=audit_model, quiet=args.json
-            )
+            rc = _run_agent_worker(P, pf, agent_cmd=args.agent_cmd, quiet=args.json)
             after = _agent_snapshot(P)
             prot_after = _protected_snapshot(P)
             violations = _diff_protected_snapshots(prot_before, prot_after)
@@ -1171,20 +1086,15 @@ def main(argv=None):
     p_dec.add_argument("--ocr", choices=("auto", "force", "off"), default="auto",
                        help="OCR pre-pass mode (auto: image-only scans; force: re-OCR scan images; off: skip)")
     p_dec.add_argument("--max-rounds", type=int, default=3, help="Max agent authoring/fix rounds (default: 3)")
-    p_dec.add_argument("--agent", choices=("auto", "droid", "claude", "codex"), default="auto",
-                       help="Headless agent CLI to use (default: auto: tries droid, claude, codex)")
-    p_dec.add_argument("--agent-cmd", help="Override headless agent command (supports {prompt_file}, {paper_dir})")
-    p_dec.add_argument("--model", help="Optional model ID passed to the headless agent CLI")
-    p_dec.add_argument("--no-auto-readers", action="store_true", help="Do not auto-run dual-model raster chart readers before authoring")
+    p_dec.add_argument("--agent-cmd", help="Headless agent command (supports {prompt_file}, {paper_dir}); "
+                       "default: $PAPER_EXTRACT_AGENT")
+    p_dec.add_argument("--no-auto-readers", action="store_true",
+                       help="Do not run the $PAPER_EXTRACT_READER chart readers before authoring")
     p_dec.add_argument("--skip-agent", action="store_true", help="Run deterministic stages only")
     p_dec.add_argument("--audit", action="store_true",
                        help="Run focused independent reviewer passes (figures, tables, claims) after PASS")
     p_dec.add_argument("--audit-focus", default=None,
                        help="Comma-separated subset of audit focuses (figures,tables,claims or all); implies --audit")
-    p_dec.add_argument("--audit-agent", choices=("auto", "droid", "claude", "codex"), default=None,
-                       help="Optional independent headless agent CLI for audit passes (defaults to --agent)")
-    p_dec.add_argument("--audit-model", default=None,
-                       help="Optional model ID for audit passes (defaults to --model)")
     p_dec.add_argument("--json", action="store_true")
     p_dec.set_defaults(func=cmd_decompose)
 
