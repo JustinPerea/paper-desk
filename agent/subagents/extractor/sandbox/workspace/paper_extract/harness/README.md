@@ -70,7 +70,7 @@ the `failures: [...]` list.
    Missing figure transcriptions show a placeholder note in the paper, and missing equation files fall back
    to the automatic Unicode rendering. **The first run usually passes**: the checks prove that nothing the
    PDF prints was lost, not that the agent files exist. The extraction is finished when the warning is gone.
-2. An agent writes the files in `papers/<id>/agent/` (below; create the directories), using as evidence:
+2. An agent writes the files in `<papers_root>/<id>/agent/` (below; create the directories), using as evidence:
    - TeX route: `work/manifest.json`, `work/charts/<stem>.json` (one per vector figure file, named after the
      file in `raw/src`; the manifest's `source_file`/`sources` say which figure it belongs to),
      `out/figures/*.png` and `build/<main>.pdf` (named after the main `.tex`, e.g.
@@ -87,7 +87,7 @@ the `failures: [...]` list.
      `work/charts/figN_reading.json` (a model's reading of those charts, stage 4c), `out/equations/eqN.png`
      and the `glyphs` of each display in `out/equations.json`, and `work/glyphs/` when the paper has unknown
      glyphs. There is no `build/`.
-   Put scratch files (page renders, measuring scripts) in `papers/<id>/scratch/`; the harness never reads it.
+   Put scratch files (page renders, measuring scripts) in `<papers_root>/<id>/scratch/`; the harness never reads it.
 3. Run `run.sh` again and read `out/validation_report.md`. Fix anything that is not a known
    formatting difference, then repeat.
 
@@ -114,8 +114,7 @@ detection both routes share.
 `texmath.py` is a shared module (`tex_to_text`, `cell_to_text`, `find_group`, `find_main`) for converting
 LaTeX into Unicode. `meaning.py` holds the meaning checks (below). `qa/` holds the agent reading test.
 
-A fresh run from only `raw/` and `agent/` reproduces `out/` byte for byte (checked on 2611.34624,
-1706.03762, 2305.18290 and 1810.04805; only the validation report differs). `out/figures/` and `out/tables/` are cleared and rebuilt on every run.
+`out/figures/` and `out/tables/` are cleared and rebuilt on every run.
 
 ## What the automated stages handle
 
@@ -209,17 +208,16 @@ more TeX papers (revtex, A&A, econ and ML styles):
   the transcription, and check the overlay (plot boxes blue, markers and bars green) before using a value.
   Checked on 2611.32326 Figure 5 (30 points against Table 5 and its group means: max error 0.25, mean 0.08, on
   a 0.38-unit pixel) and Figure 7 (20 bars against the values printed on them: within their rounding, max
-  0.31 for integers, 0.07 for one decimal), and 2611.32084 Figure 7 (a JPEG: 7.007 and 4.646 for the printed
-  7.00M and 4.59M). Black and grey inks are measured too, one series per lightness band (marked `"neutral"`),
+  0.31 for integers, 0.07 for one decimal), and 2611.32084 Figure 7 (a JPEG; values within the image's precision). Black and grey inks are measured too, one series per lightness band (marked `"neutral"`),
   without printed words, the anti-aliased edges of other inks, short strokes (hatching, frames) and flat ones
-  (dashed gridlines): on 2611.31536 Figure 3b the grey "Stock" line measures 0.798, 0.780, 0.746 at V = 0.25,
-  0.5, 0.75, where the model reading gives 0.797, 0.780, 0.745 (now `confirmed`). Several crossing lines of one
-  grey are one ink, so a track could switch lines at a crossing (2611.32326 Figure 5, panel 6, Participant 1 at
-  90 min measured 14.4 against a printed 10.2). Tracks of one ink are now cut where they meet (`crossings_x`):
+  (dashed gridlines): on 2611.31536 Figure 3b the grey "Stock" line measured by pixels agrees with the model reading to
+  within 0.001 at each of three points (now `confirmed`). Several crossing lines of one
+  grey are one ink, so a track could switch lines at a crossing (2611.32326 Figure 5, panel 6: one participant's
+  point at 90 min measured well off the printed value). Tracks of one ink are now cut where they meet (`crossings_x`):
   the crossing columns get no value, and `crop_read.py` assigns the pieces to series by value, so that point
   has no pixel value instead of a wrong one. Tick labels: a second OCR pass at 4x, a leading "+", and axes found
-  from a drawn spine's tick marks when OCR misses the labels (2611.31536 Figure 3c reads −1, 0, +1; its
-  sensitivities measure 79.4, 39.1, 19.6 against the printed 79, 39, 19); unlabelled plots in a grid take the
+  from a drawn spine's tick marks when OCR misses the labels (2611.31536 Figure 3c: the tick labels are read and
+  its sensitivities measure within 1 unit of the printed values); unlabelled plots in a grid take the
   axes of the panels they line up with (`axes_shared_with`). Panel letters are read glyph by glyph; a lettered
   part with no measured panel is listed in `unread_regions` and still gets a reading packet. Stacked bars give
   only the bottom segment; log axes, horizontal bars and pies are not measured. Images too large for Tesseract are read at a smaller scale (at most 8000 px a side, 40 Mpx). An x-label
@@ -426,12 +424,7 @@ printed numbers `**Eq. (13) to (14).**`, and unnumbered displays `**Unnumbered e
 files add a title after a colon (next section). The validator finds an unnumbered display by its heading,
 so agent files must keep it. Section 3 of the report counts both kinds.
 
-## Agent-authored files (`papers/<id>/agent/`)
-
-Two complete examples: `papers/2611.34624/agent/` (all file types) and `papers/1706.03762/agent/` (written
-by a fresh agent from this README; has unnumbered equations, raster figures and paper inconsistencies).
-PDF route, both written by fresh agents: `papers/2611.34798/agent/` (glyph labels, 35 equation files, vector
-figures measured from the drawing) and `papers/2611.32084/agent/` (raster figures, equations with Word math).
+## Agent-authored files (`<papers_root>/<id>/agent/`)
 
 | File | Content | Rules |
 |---|---|---|
@@ -494,7 +487,7 @@ The report marks each claim `OK`, `DIFF`, `PAPER`,
 `STALE` or `ERROR`. A `DIFF` (recomputed value disagrees) or `ERROR` (expression fails) fails the run. When
 the paper itself is inconsistent, write it up in `overview.md` and set `"expect": "mismatch"`: the claim is
 then reported as `PAPER` and does not fail, and it fails as `STALE` if it ever matches.
-## Output bundle (`papers/<id>/out/`)
+## Output bundle (`<papers_root>/<id>/out/`)
 
 - `paper.md`: the full paper, in reading order, with labeled extraction notes
 - `paper.slim.md`: the same paper with each figure, table, equation block and the reference list replaced
