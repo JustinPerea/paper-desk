@@ -6,7 +6,8 @@ transcriptions (agent/), verbatim prompts and the bibliography into out/paper.md
 sidecar files: references.json, equations.json, source_comments.md, figures/*.png.
 usage: assemble.py <paper_dir>
 """
-import json, pathlib, re, shutil, subprocess, sys
+import json, pathlib, re, shutil, sys
+import safe_exec
 from texmath import tex_to_text
 import latex_tables
 from views import Views, auto_header, count_tokens
@@ -24,7 +25,7 @@ man = json.loads((W / "manifest.json").read_text())
 meta = json.loads((P / "raw/metadata.json").read_text())
 tables = latex_tables.main(P)
 
-subprocess.run(["pandoc", str(W / "body.tex"), "-f", "latex", "-t", "gfm", "--wrap=none",
+safe_exec.run(["pandoc", str(W / "body.tex"), "-f", "latex", "-t", "gfm", "--wrap=none",
                 "--shift-heading-level-by=1", "-o", str(W / "pandoc.md")], check=True)
 md = (W / "pandoc.md").read_text()
 md = re.sub(r"\$`(.+?)`\$", lambda m: tex_to_text(m.group(1).replace("\n", " ")), md, flags=re.S)
@@ -79,18 +80,18 @@ def render_images(f):
             continue
         name = fid if k == 0 else f"{fid}_{k + 1}"
         if src.suffix.lower() == ".pdf":
-            subprocess.run(["pdftoppm", "-png", "-r", "150", "-singlefile", str(src), str(O / f"figures/{name}")], check=True)
+            safe_exec.run(["pdftoppm", "-png", "-r", "150", "-singlefile", str(src), str(O / f"figures/{name}")], check=True)
             images.append(f"figures/{name}.png")
         elif src.suffix.lower() in (".png", ".jpg", ".jpeg"):
             shutil.copy2(src, O / f"figures/{name}{src.suffix.lower()}")
             images.append(f"figures/{name}{src.suffix.lower()}")
     crop = W / "figsrc" / f"{fid}.pdf"           # a figure drawn in the LaTeX, cropped from the PDF by chart_points
     if not images and crop.exists():
-        subprocess.run(["pdftoppm", "-png", "-r", "200", "-singlefile", str(crop), str(O / f"figures/{fid}")], check=True)
+        safe_exec.run(["pdftoppm", "-png", "-r", "200", "-singlefile", str(crop), str(O / f"figures/{fid}")], check=True)
         images.append(f"figures/{fid}.png")
     if not images and f.get("page"):
         p = f["page"]
-        subprocess.run(["pdftoppm", "-png", "-r", "110", "-f", p, "-l", p, "-singlefile", str(P / "raw/paper.pdf"),
+        safe_exec.run(["pdftoppm", "-png", "-r", "110", "-f", p, "-l", p, "-singlefile", str(P / "raw/paper.pdf"),
                         str(O / f"figures/{fid}_page{p}")], check=True)
         images.append(f"figures/{fid}_page{p}.png")
     return images

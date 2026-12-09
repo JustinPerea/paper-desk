@@ -38,11 +38,12 @@ Writes work/charts/<fig>_raster.json and an overlay <fig>_raster.png (plot boxes
 usage: raster_chart.py <paper_dir> <figure id> [--color '#rrggbb' ...]
        raster_chart.py --paper <paper_dir>   (every raster figure; writes only those whose axes it could read)
 """
-import json, os, pathlib, re, shutil, subprocess, sys, tempfile
+import json, os, pathlib, re, sys, tempfile
 import numpy as np
 import pymupdf
+import safe_exec
 
-TESS = os.environ.get("PAPER_EXTRACT_TESSERACT") or shutil.which("tesseract") or "tesseract"
+TESS = safe_exec.which("tesseract") or "tesseract"
 NUM = re.compile(r"^[−–+-]?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?%?$")
 
 
@@ -94,8 +95,8 @@ def ocr_words(arr, scale=2):
     with tempfile.TemporaryDirectory() as d:
         f = os.path.realpath(f"{d}/chart.png")     # Leptonica cannot open some symlinked paths (/tmp on macOS)
         pix.save(f)
-        r = subprocess.run([TESS, f, "stdout", "--psm", "11", "tsv"], capture_output=True, text=True,
-                           stdin=subprocess.DEVNULL)
+        r = safe_exec.run([TESS, f, "stdout", "--psm", "11", "tsv"], capture_output=True, text=True,
+                           stdin=safe_exec.DEVNULL)
         if r.returncode != 0:
             print(f"raster_chart: tesseract failed (exit {r.returncode}): {r.stderr.strip()[:160]}", file=sys.stderr)
         out = r.stdout
@@ -215,8 +216,8 @@ def read_tick(arr, box, want=None):
         for psm, scale in ((7, 3), (6, 3), (7, 2), (7, 4)):
             f = os.path.realpath(f"{d}/tick{psm}{scale}.png")
             pymupdf.Pixmap(base, cw * scale, ch * scale, None).save(f)
-            out = subprocess.run([TESS, f, "stdout", "--psm", str(psm), "-c", "tessedit_char_whitelist=0123456789.+-−%"],
-                                 capture_output=True, text=True, stdin=subprocess.DEVNULL).stdout
+            out = safe_exec.run([TESS, f, "stdout", "--psm", str(psm), "-c", "tessedit_char_whitelist=0123456789.+-−%"],
+                                 capture_output=True, text=True, stdin=safe_exec.DEVNULL).stdout
             out = re.sub(r"(?<=[\d.])\s+(?=[\d.])", "", out)   # one label read as "201 5"
             got += [float(m.replace("−", "-")) for m in re.findall(r"[−-]?\d+(?:\.\d+)?", out)]
             if want is None or any(abs(g - want) < 1e-9 for g in got):
@@ -1198,9 +1199,9 @@ def panel_letters(arr, words, plot_boxes):
             for psm, scale in ((10, 3), (10, 2), (8, 3), (10, 4)):
                 f = os.path.realpath(f"{d}/letter{psm}{scale}.png")
                 pymupdf.Pixmap(pix, crop.shape[1] * scale, crop.shape[0] * scale, None).save(f)
-                out = subprocess.run([TESS, f, "stdout", "--psm", str(psm), "-c",
+                out = safe_exec.run([TESS, f, "stdout", "--psm", str(psm), "-c",
                                       "tessedit_char_whitelist=abcdefghABCDEFGH()"],
-                                     capture_output=True, text=True, stdin=subprocess.DEVNULL).stdout
+                                     capture_output=True, text=True, stdin=safe_exec.DEVNULL).stdout
                 t = out.strip().strip("()").lower()
                 if t and len(set(t)) == 1:   # "Cc" is one c read twice
                     break

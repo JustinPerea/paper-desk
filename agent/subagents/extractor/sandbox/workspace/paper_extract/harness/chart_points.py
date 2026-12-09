@@ -13,10 +13,11 @@ usage: chart_points.py <figure.pdf> [--out file.json]
 Output is evidence for an agent to interpret; semantic labels (which marker is which series)
 are assigned by nearest text and must be checked against the rendered image.
 """
-import collections, itertools, json, math, os, re, shutil, subprocess, sys, tempfile
+import collections, itertools, json, math, os, re, sys, tempfile
 from collections import Counter
 import numpy as np
 import pymupdf
+import safe_exec
 from pdftext import script_words
 
 
@@ -706,7 +707,7 @@ def panels(page, words, H, V):
 
 
 def _tesseract():
-    exe = os.environ.get("PAPER_EXTRACT_TESSERACT") or shutil.which("tesseract") or "tesseract"
+    exe = safe_exec.which("tesseract") or "tesseract"
     return exe if os.path.exists(exe) else None
 
 
@@ -872,7 +873,7 @@ def _tess_line(exe, crop, wl="0123456789.-+"):
         args = [exe, f, "stdout", "--psm", "7"]
         if wl:
             args += ["-c", f"tessedit_char_whitelist={wl}"]
-        return subprocess.run(args, capture_output=True, text=True, stdin=subprocess.DEVNULL).stdout.strip()
+        return safe_exec.run(args, capture_output=True, text=True, stdin=safe_exec.DEVNULL).stdout.strip()
 
 
 def _read_tick_crop(exe, arr, scale, x0, y0, x1, y1, side="left"):
@@ -1064,7 +1065,7 @@ def _header_strip_ocr(exe, arr, scale, x0, y0, x1, y1, xfit):
     with tempfile.TemporaryDirectory() as d:
         f = os.path.realpath(f"{d}/strip.png")
         pix.save(f)
-        r = subprocess.run([exe, f, "stdout", "--psm", "6", "tsv"], capture_output=True, text=True, stdin=subprocess.DEVNULL)
+        r = safe_exec.run([exe, f, "stdout", "--psm", "6", "tsv"], capture_output=True, text=True, stdin=safe_exec.DEVNULL)
     labels = []
     for line in r.stdout.splitlines()[1:]:
         c = line.split("\t")

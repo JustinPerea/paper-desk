@@ -73,6 +73,28 @@ export const SMOKE_COMMAND = [
   'if ! test -s "$B/paper.md" || ! test -s "$B/index.json"; then tail -c 3000 "$S/log"; exit 1; fi',
   `${VENV}/bin/python -I -c 'import json, sys; t = json.load(open(sys.argv[1]))["tokenizer"]; sys.exit(0 if t == "o200k_base" else "tokenizer: " + t)' "$B/index.json"`,
   'grep -Eo "\\*\\*Verdict: (PASS|FAIL)\\*\\*" "$B/validation_report.md"',
+  // The other two subcommands Paper Desk uses; the bundle's id comes from the PDF's file name.
+  `${PAPER_EXTRACT_BIN} worklist "$S/out/smoke" --json >/dev/null`,
+  `${PAPER_EXTRACT_BIN} read "$S/out/smoke" --status --json >"$S/status.json"`,
+  `${VENV}/bin/python -I -c 'import json, sys; i = json.load(open(sys.argv[1]))["id"]; sys.exit(0 if i == "smoke" else "read --status id: " + str(i))' "$S/status.json"`,
+  `if ${PAPER_EXTRACT_BIN} decompose x >/dev/null 2>&1; then echo "decompose is still a subcommand"; exit 1; fi`,
+  // Every program the harness starts goes through safe_exec: an unlisted program, a listed name at another path
+  // and a shell are refused, and a listed tool runs.
+  `${VENV}/bin/python -I -c '
+import sys
+from harness import safe_exec
+def refused(cmd, **kw):
+    try:
+        safe_exec.run(cmd, capture_output=True, **kw)
+    except PermissionError:
+        return True
+    return False
+if not (refused(["sh", "-c", "true"]) and refused(["/tmp/tesseract", "--version"]) and refused(["pdfinfo", "-v"], shell=True)):
+    sys.exit("safe_exec allowed a program outside its list")
+r = safe_exec.run(["tesseract", "--version"], capture_output=True, text=True)
+sys.exit(0 if r.returncode == 0 else "tesseract did not run through safe_exec")
+'`,
+  'echo "worklist, read --status and safe_exec ok"',
   'rm -rf "$S"',
 ].join("\n");
 

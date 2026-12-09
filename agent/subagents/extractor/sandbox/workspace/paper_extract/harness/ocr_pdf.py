@@ -10,6 +10,7 @@ On born-digital PDFs with an embedded text layer, this stage is a fast no-op.
 usage: ocr_pdf.py <paper_dir> [--force] [--dpi 300] [--lang eng]
 """
 import argparse, json, pathlib, re, shutil, sys
+import safe_exec
 import pymupdf
 
 
@@ -74,7 +75,7 @@ def ocr_paper(paper_dir, force=False, dpi=300, lang="eng"):
             print(f"ocr_pdf: born-digital text layer present ({diag['words']} words across {diag['pages']} pages); skipped")
         return {"ran": False, **diag}
 
-    tess = shutil.which("tesseract")
+    tess = safe_exec.which("tesseract")
     if not tess:
         raise SystemExit(
             f"ocr_pdf: {pdf} appears to be a scanned/image-only PDF ({diag['words']} words across {diag['pages']} pages), "

@@ -11,7 +11,8 @@ Copies raw/src to <paper_dir>/build, runs engine -> bibtex/biber -> engine x2, t
 the page count with raw/paper.pdf. Skips work if build/<stem>.aux already exists unless --force.
 usage: build_tex.py <paper_dir> [--force]
 """
-import json, os, pathlib, re, shutil, subprocess, sys
+import json, os, pathlib, re, shutil, sys
+import safe_exec
 
 TEX_TIMEOUT = 120
 _SAFE_ENV_KEYS = ("PATH", "HOME", "TMPDIR", "LANG", "LC_ALL", "LC_CTYPE", "TEXMFHOME", "TEXMFVAR", "TEXMFCACHE", "TEXMFCONFIG")
@@ -30,16 +31,16 @@ def _tex_env():
 def detect_engine(main_src):
     """Choose pdflatex, xelatex, or lualatex from TeX magic comments or Unicode/font packages."""
     m = re.search(r"^\s*%\s*!TEX\s+(?:TS-)?program\s*=\s*(pdflatex|xelatex|lualatex)\b", main_src[:1024], re.I | re.M)
-    if m and shutil.which(m.group(1).lower()):
+    if m and safe_exec.which(m.group(1).lower()):
         return m.group(1).lower()
     # Strip commented lines before inspecting \usepackage
     active = re.sub(r"(?m)(?<!\\)%.*$", "", main_src)
-    if re.search(r"\\usepackage(?:\[[^\]]*\])?\{[^}]*\b(?:luacode|luatexbase|luatextra)\b", active) and shutil.which("lualatex"):
+    if re.search(r"\\usepackage(?:\[[^\]]*\])?\{[^}]*\b(?:luacode|luatexbase|luatextra)\b", active) and safe_exec.which("lualatex"):
         return "lualatex"
     if re.search(r"\\usepackage(?:\[[^\]]*\])?\{[^}]*\b(?:fontspec|unicode-math|xeCJK|polyglossia|xltxtra|xunicode)\b", active):
-        if shutil.which("xelatex"):
+        if safe_exec.which("xelatex"):
             return "xelatex"
-        if shutil.which("lualatex"):
+        if safe_exec.which("lualatex"):
             return "lualatex"
     return "pdflatex"
 
@@ -84,11 +85,11 @@ def main(paper_dir, force=False):
 
     def run(cmd, log, timeout=TEX_TIMEOUT):
         try:
-            r = subprocess.run(cmd, cwd=BUILD, env=env, capture_output=True, text=True,
-                               errors="replace", stdin=subprocess.DEVNULL, timeout=timeout)
+            r = safe_exec.run(cmd, cwd=BUILD, env=env, capture_output=True, text=True,
+                               errors="replace", stdin=safe_exec.DEVNULL, timeout=timeout)
             (BUILD / log).write_text(r.stdout + r.stderr)
             return r.returncode
-        except subprocess.TimeoutExpired as ex:
+        except safe_exec.TimeoutExpired as ex:
             out = (ex.stdout or "") + (ex.stderr or "")
             if isinstance(out, bytes):
                 out = out.decode("utf-8", "replace")
@@ -124,10 +125,10 @@ def main(paper_dir, force=False):
     if codes[0] != 0 and engine == "pdflatex":
         log1 = (BUILD / "l1.log").read_text(errors="ignore")
         retry_eng = None
-        if re.search(r"LuaTeX is required|requires LuaTeX", log1, re.I) and shutil.which("lualatex"):
+        if re.search(r"LuaTeX is required|requires LuaTeX", log1, re.I) and safe_exec.which("lualatex"):
             retry_eng = "lualatex"
         elif re.search(r"fontspec|XeTeX is required|requires XeTeX|XeTeX or LuaTeX", log1, re.I):
-            retry_eng = "xelatex" if shutil.which("xelatex") else ("lualatex" if shutil.which("lualatex") else None)
+            retry_eng = "xelatex" if safe_exec.which("xelatex") else ("lualatex" if safe_exec.which("lualatex") else None)
         if retry_eng:
             engine = retry_eng
             codes = [run(compile_cmd(engine), "l1.log")]
@@ -136,7 +137,7 @@ def main(paper_dir, force=False):
     bib_mode = "shipped .bbl" if use_shipped else "inline/none"
     bcf = BUILD / f"{stem}.bcf"
     if (is_biblatex or bcf.exists()) and not use_shipped:
-        if bcf.exists() and shutil.which("biber"):
+        if bcf.exists() and safe_exec.which("biber"):
             brc = run(["biber", stem], "b.log")
             codes.append(brc)
             if brc == 0:
@@ -164,7 +165,7 @@ def main(paper_dir, force=False):
     def pages(path):
         if not path.exists():
             return None
-        out = subprocess.run(["pdfinfo", "--", str(path)], capture_output=True, text=True, timeout=30).stdout
+        out = safe_exec.run(["pdfinfo", "--", str(path)], capture_output=True, text=True, timeout=30).stdout
         m = re.search(r"Pages:\s+(\d+)", out)
         return int(m.group(1)) if m else None
 

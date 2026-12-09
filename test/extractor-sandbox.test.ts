@@ -84,4 +84,10 @@ test("prepare ends with an offline smoke run of the extractor's own command", ()
   // The smoke input is the harness's own synthetic PDF, which carries no paper's licence.
   assert.ok(SMOKE_COMMAND.includes("/workspace/paper_extract/harness/tests/chart_panels/synth.pdf"));
   assert.ok(existsSync(join(ROOT, WORKSPACE, "paper_extract/harness/tests/chart_panels/synth.pdf")));
+  // It also runs the other subcommands Paper Desk uses and checks the removals and the program allowlist in the image.
+  assert.ok(SMOKE_COMMAND.includes(`${PAPER_EXTRACT_BIN} worklist "$S/out/smoke" --json`));
+  assert.ok(SMOKE_COMMAND.includes(`${PAPER_EXTRACT_BIN} read "$S/out/smoke" --status --json`));
+  assert.match(SMOKE_COMMAND, /\["id"\]; sys\.exit\(0 if i == "smoke"/);
+  assert.ok(SMOKE_COMMAND.includes(`if ${PAPER_EXTRACT_BIN} decompose x >/dev/null 2>&1; then`));
+  assert.ok(SMOKE_COMMAND.includes('refused(["sh", "-c", "true"]) and refused(["/tmp/tesseract", "--version"]) and refused(["pdfinfo", "-v"], shell=True)'));
 });

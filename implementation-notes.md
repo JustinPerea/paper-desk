@@ -526,3 +526,21 @@ The stage now asks Vercel: `scripts/sandbox-template.sh` runs `vercel sandbox li
 - **The build-time smoke run.** After the installs, `prepare` switches the template's firewall to deny-all (`setNetworkPolicy`), runs the renderer's network probe, then runs the extractor's own command on the harness's `tests/chart_panels/synth.pdf`. It checks files, not the exit status, because `run` exits 1 for a FAIL verdict and for a crashed stage alike: `paper.md` and `index.json` exist, `index.json`'s tokenizer is `o200k_base`, and the report has a verdict line. In a hand-made non-persistent sandbox from eve's image every install step passed and the smoke run took 6 s with verdict PASS (100% accounted).
 - **Snapshots.** eve makes session sandboxes persistent, and Vercel snapshots one each time it stops. `open()` sets `snapshotExpiration` to one day and `keepLastSnapshots: { count: 1, expiration: one day, deleteEvicted: true }`, the values eve uses for its own tool sessions. They are set only on `open()`: on `environment()` they would change the template key and the template snapshot's expiry. Not yet seen on a real session; piece 3 checks it.
 - **Usage cap.** The root's cap must cover every subagent's cap plus 50k (`test/wiring.test.ts`). The night's five subagents take 930k of the root's 1,000k, so the extractor gets 20k input and 2k output, against the renderer's 30k. Piece 3's first run will show whether one tool call fits.
+
+## Harness trimmed to `run`, `worklist` and `read` (piece 2, 2026-12-09, branch `extract/pipeline`)
+
+- **Removed.** The agent-CLI chart readers, the `decompose` and `extract` subcommands with their helpers, `extract_table.py` and its test, and the environment settings that named an agent command, a chart-reader command or a model API key. Stage 4c (`crop_read.py`) still writes reading packets and compares saved answers; it runs no reader. `VENDORED.md` lists all of it. `test/vendored-harness.test.ts` fails if any of it comes back. The lock is unchanged: `extract_table.py` used only the standard library.
+- **One way to start a program.** `harness/safe_exec.py` runs the harness's own Python (for stage scripts) and the tools in `TOOLS`, found on `PATH`; any other program, a listed name at another path, or a shell raises `PermissionError`. Every module goes through it, which the same test checks. The TeX route's engine, which a paper's `% !TEX program` comment can choose, is limited to the three LaTeX engines by its regex and to `TOOLS` by `safe_exec.which`. The settings that gave a path to tesseract or ocrmypdf are gone; `PAPER_EXTRACT_DOCLING` only turns docling off.
+- **Template smoke run.** It now also runs `worklist` and `read --status --json` on the smoke bundle, checks that the bundle's id is the PDF's file stem, checks that `decompose` is rejected, and checks `safe_exec` in the image: `sh`, `/tmp/tesseract` and `shell=True` are refused and `tesseract --version` runs.
+- **Five papers, network off, eve's base image, 4 vCPUs.** Two runs, after the first removal and after this one, gave the same results:
+
+  | paper | verdict | accounted % | exact % |
+  |---|---|---|---|
+  | 2611.26897v1 | FAIL | 99.99 | 97.96 |
+  | 2611.27106v1 | PASS | 100.0 | 99.18 |
+  | 2611.27139v1 | PASS | 100.0 | 99.9 |
+  | 2611.33791v1 | PASS | 100.0 | 99.75 |
+  | 2611.33896v1 | FAIL | 99.83 | 98.09 |
+
+  No tracebacks, and `worklist` and `read --status` worked on all five bundles. Times were 14 to 47 s a paper. Peak memory was not measured: the image has no `/usr/bin/time`.
+- **Bundle contents (PDF route).** `out/` holds `paper.md`, `paper.slim.md`, `index.json`, `equations.json`, `references.json`, `validation_report.md`, `parts/*.md`, `tables/*.csv`, and the crops `figures/*.png` and `equations/*.png`. `figures/*.json` and `code/*` appear only when agent-written files exist (part two). Chart measurements stay in `work/charts/`. `index.json`'s `arxiv_id` is the PDF's file stem, so the sandbox names the PDF `<versioned id>.pdf`. Some table parts are empty code blocks (13 bytes, for example four in 2611.27106v1) that the validator still passes.
