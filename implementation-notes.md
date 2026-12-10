@@ -1,5 +1,17 @@
 # Implementation notes
 
+## Repo tidy (2026-12-10)
+
+Branches deleted after their work reached `main`, with the last commit of each:
+
+| branch | last commit | where its work is |
+|---|---|---|
+| `fix/display-big-operators` | `7ab2ef77661e4bfdaa75bad25c25c5aeee05d986` | squash-merged as #36 |
+| `openrouter-provider` | `233aac81de7883e0482cf57c606e1cb2a6b79149` | its tree equals #28's squash, 3523df1 |
+| `extract/live-run` | `47bdc693ef0b7fea49d784cdf955287dc38e0c9f` | an ancestor of `main` (#33) |
+
+`docs/entry` (`8c58ac24e906eabb97824aa42112708f54d872de`) is kept: its README commits are only on open PR #35. New worktrees go in `.worktrees/` inside the repo.
+
 ## Piece 1: deterministic code
 
 Parser, record schema, verifier and script check, with no model calls. Built on a branch of the Agent Research Library repo (last commit there `56c10d2`) and moved here with fresh history on 2026-11-24.
