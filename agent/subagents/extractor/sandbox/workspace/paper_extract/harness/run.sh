@@ -4,8 +4,7 @@
 # Papers with TeX source take the TeX route; PDF-only and non-arXiv papers take the PDF route (assemble_pdf.py).
 # PAPER_ROUTE=pdf forces the PDF route (used to test it against a paper's TeX-route output).
 # Automated stages run every time; agent-authored files in <paper>/agent/ are only read.
-# PAPER_EXTRACT_READER='<command>' lets stage 4c have a model read each raster chart (see crop_read.py); without it
-# the stage only writes the reading packets.
+# Stage 4c writes a reading packet for each raster chart (see crop_read.py); it runs no reader itself.
 # On a new paper, run once, write the agent/ files listed as missing, then run again.
 set -euo pipefail
 SPEC="$1"

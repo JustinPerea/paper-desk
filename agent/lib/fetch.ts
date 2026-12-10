@@ -78,3 +78,65 @@ export async function fetchBoundedText(
   }
   return { status: res.status, ok: res.ok, text };
 }
+
+/**
+ * fetchBoundedText for binary bodies: the response's bytes, capped at maxBytes, and its Location header so a caller
+ * using `redirect: "manual"` can decide where a redirect may go.
+ */
+export async function fetchBoundedBytes(
+  url: string,
+  options: BoundedFetchOptions,
+): Promise<{ status: number; ok: boolean; location: string | null; bytes: Uint8Array }> {
+  const { maxBytes, timeoutMs = FETCH_TIMEOUT_MS, method, headers, body, redirect, onlyReadStatus } = options;
+  const init: RequestInit = {
+    ...(method === undefined ? {} : { method }),
+    ...(headers === undefined ? {} : { headers }),
+    ...(body === undefined ? {} : { body }),
+    ...(redirect === undefined ? {} : { redirect }),
+    signal: AbortSignal.timeout(timeoutMs),
+  };
+  const res = await fetch(url, init);
+  const location = res.headers.get("location");
+  if (onlyReadStatus !== undefined && res.status !== onlyReadStatus) {
+    await res.body?.cancel().catch(() => {});
+    return { status: res.status, ok: res.ok, location, bytes: new Uint8Array(0) };
+  }
+  const contentLength = res.headers.get("content-length");
+  if (contentLength !== null) {
+    const declared = Number(contentLength);
+    if (Number.isFinite(declared) && declared > maxBytes) {
+      await res.body?.cancel().catch(() => {});
+      throw new ResponseTooLargeError(maxBytes);
+    }
+  }
+  if (!res.body) {
+    const buf = new Uint8Array(await res.arrayBuffer());
+    if (buf.byteLength > maxBytes) throw new ResponseTooLargeError(maxBytes);
+    return { status: res.status, ok: res.ok, location, bytes: buf };
+  }
+  const reader = res.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (!value) continue;
+      total += value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel().catch(() => {});
+        throw new ResponseTooLargeError(maxBytes);
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  const bytes = new Uint8Array(total);
+  let offset = 0;
+  for (const c of chunks) {
+    bytes.set(c, offset);
+    offset += c.byteLength;
+  }
+  return { status: res.status, ok: res.ok, location, bytes };
+}

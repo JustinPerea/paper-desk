@@ -19,6 +19,7 @@ work/text.pdf is the PDF with those characters added to its ToUnicode maps; glyp
 usage: glyphs.py <paper_dir>    (assemble_pdf.py calls repair() itself)
 """
 import glob, io, json, os, pathlib, re, sys
+import safe_exec
 import unicodedata
 from collections import Counter
 import pymupdf
@@ -587,14 +588,13 @@ def draw_sheet(glyphs, gaps, out_dir, cols=10):
 
 # ---------- main entry ----------
 def _tesseract():
-    import shutil
-    return os.environ.get("PAPER_EXTRACT_TESSERACT") or shutil.which("tesseract")
+    return safe_exec.which("tesseract")
 
 
 def ocr_reading(doc, where, exe, limit=3):
     """Tesseract's one-character reading (--psm 10) of a glyph at up to `limit` of its occurrences: each glyph box
     from the text layer, rendered at 1200 dpi with a white margin; the most common answer, or None."""
-    import subprocess, tempfile
+    import tempfile
     import numpy as np
     reads = []
     with tempfile.TemporaryDirectory() as d:
@@ -612,7 +612,7 @@ def ocr_reading(doc, where, exe, limit=3):
             a = np.ascontiguousarray(np.pad(a, 60, constant_values=255))
             f = os.path.realpath(f"{d}/g{k}.png")       # Leptonica cannot open some symlinked paths (/tmp on macOS)
             pymupdf.Pixmap(pymupdf.csGRAY, a.shape[1], a.shape[0], a.tobytes(), 0).save(f)
-            r = subprocess.run([exe, f, "stdout", "--psm", "10"], capture_output=True, stdin=subprocess.DEVNULL)
+            r = safe_exec.run([exe, f, "stdout", "--psm", "10"], capture_output=True, stdin=safe_exec.DEVNULL)
             t = r.stdout.decode("utf-8", "replace").strip()
             if r.returncode == 0 and t:
                 reads.append(t)

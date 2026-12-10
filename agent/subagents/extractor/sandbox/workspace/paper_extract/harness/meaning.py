@@ -14,11 +14,12 @@ the same thing as the source:
   words OCR reads in a vector figure that are in neither its text layer (text drawn as outlines) nor the
   transcription.
 """
-import hashlib, json, math, os, re, shutil, statistics as st, subprocess, tempfile, unicodedata
+import hashlib, json, math, re, statistics as st, tempfile, unicodedata
 from collections import Counter
 from pathlib import Path
 
 import pymupdf
+import safe_exec
 from texmath import tex_to_text
 
 FUNCS = {"log", "exp", "max", "min", "Eval", "softmax", "argmax", "argmin", "sin", "cos", "lim", "ln", "tan", "det",
@@ -748,7 +749,7 @@ def _reading_summary(P, n, fid):
     return lines
 
 def _tesseract():
-    exe = os.environ.get("PAPER_EXTRACT_TESSERACT") or shutil.which("tesseract") or "tesseract"
+    exe = safe_exec.which("tesseract") or "tesseract"
     return exe if Path(exe).exists() else None
 
 
@@ -787,8 +788,8 @@ def _ocr_words(img, cache=None):
         if key.exists():
             return json.loads(key.read_text())
     # a resolved path: Leptonica cannot open some symlinked paths (/tmp on macOS) when Tesseract runs from Python
-    r = subprocess.run([exe, str(Path(img).resolve()), "stdout", "--psm", "11", "tsv"], capture_output=True,
-                       stdin=subprocess.DEVNULL)
+    r = safe_exec.run([exe, str(Path(img).resolve()), "stdout", "--psm", "11", "tsv"], capture_output=True,
+                       stdin=safe_exec.DEVNULL)
     if r.returncode != 0:
         err = r.stderr.decode("utf-8", "replace").strip().splitlines()
         WARNINGS.append(f"OCR failed on `{img}` (tesseract exit {r.returncode}: {err[0][:160] if err else 'no message'}); "

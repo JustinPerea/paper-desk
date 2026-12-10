@@ -10,9 +10,21 @@ type Auth = { principalId?: string; authenticator?: string } | null | undefined;
  */
 export function isNightRunner(auth: Auth): boolean {
   if (isScheduleAuth(auth as Parameters<typeof isScheduleAuth>[0])) return true;
-  return auth?.principalId === JUSTIN_PRINCIPAL_ID && auth?.authenticator === "github-webhook";
+  return isJustin(auth);
 }
 
 export function requireNightRunner(auth: Auth, tool: string): void {
   if (!isNightRunner(auth)) throw new Error(`${tool} runs only in the nightly session or for Justin`);
+}
+
+/**
+ * Who may start a paper extraction: Justin through the GitHub channel, and nobody else. Extraction is started by hand,
+ * so the nightly schedule's identity is refused too.
+ */
+export function isJustin(auth: Auth): boolean {
+  return auth?.principalId === JUSTIN_PRINCIPAL_ID && auth?.authenticator === "github-webhook";
+}
+
+export function requireJustin(auth: Auth, tool: string): void {
+  if (!isJustin(auth)) throw new Error(`${tool} runs only for Justin`);
 }

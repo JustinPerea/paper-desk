@@ -1,0 +1,3 @@
+# Build backend for installing paper_extract itself offline (uv pip install --no-build-isolation --offline), so the
+# install fetches nothing that isn't pinned by hash. paper_extract/pyproject.toml asks for setuptools>=68.
+setuptools>=68

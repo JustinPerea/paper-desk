@@ -8,12 +8,9 @@ is trusted alone. This stage:
   1. writes a reading packet per chart in work/reading/<name>/: the figure image (upscaled to at least 2000 px on
      its long side), one crop per panel when the chart has several (with tick labels and title), and a prompt that
      asks for one JSON object of series and points (no prose);
-  2. runs a reader command on each packet RUNS times (default 2), when PAPER_EXTRACT_READER is set, e.g.
-     PAPER_EXTRACT_READER='droid exec -m custom:claude-opus-5-5-0 --enabled-tools Read'
-     (the prompt is passed as the last argument, in the packet directory). PAPER_EXTRACT_READER_2, when set, is
-     used for the even runs, so a second model reads each chart: runs of one model share mistakes.
-     Without a reader the packets are left for an
-     agent to give to subagents: save each answer as work/reading/<name>/panelK.runN.txt and run --compare;
+  2. leaves the packets for an agent to give to readers, RUNS times each (default 2; a second model for the
+     even runs is better, since runs of one model share mistakes): save each answer as
+     work/reading/<name>/panelK.runN.txt and run --compare. This script runs no reader itself;
   3. compares the runs with each other and with the pixel measurement (markers, dotted-line dots, curve tracks and
      bars of work/charts/<name>_raster.json) and writes work/charts/<name>_reading.json. Each point gets a status:
        confirmed     the runs agree and the pixel measurement agrees (each within 0.5% of the y-axis span, and at
@@ -28,7 +25,7 @@ usage: crop_read.py --paper <paper_dir> [--runs N] [--force]     (every chart wi
        crop_read.py <paper_dir> <name> [--runs N] [--force]
        crop_read.py --compare <paper_dir> [<name>]                (only step 3, from saved answers)
 """
-import concurrent.futures as cf, hashlib, json, os, pathlib, re, shlex, statistics as st, subprocess, sys
+import hashlib, json, pathlib, re, statistics as st, sys
 import numpy as np
 import pymupdf
 
@@ -269,17 +266,6 @@ def _run_key(prompt, cmd, n, legacy=False):
 
 def _key_matches(key, prompt, cmd, n):
     return key in (_run_key(prompt, cmd, n), _run_key(prompt, cmd, n, legacy=True))
-
-
-def run_reader(D, k, n, prompt, cmd, force):
-    raw, meta = D / f"{stem(k)}.run{n}.txt", D / f"{stem(k)}.run{n}.meta.json"
-    key = _run_key(prompt, cmd, n)
-    if raw.exists() and meta.exists() and not force and _key_matches(json.loads(meta.read_text()).get("key"), prompt, cmd, n):
-        return "cached"
-    r = subprocess.run(cmd + [prompt], cwd=D, capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=900)
-    raw.write_text(r.stdout)
-    meta.write_text(json.dumps({"key": key, "command": cmd, "exit": r.returncode, "stderr": r.stderr[-6000:]}))
-    return "ok" if r.returncode == 0 and parse_answer(r.stdout) else f"failed (exit {r.returncode})"
 
 
 # ---- comparison -----------------------------------------------------------------------------------------------
@@ -681,11 +667,9 @@ def compare(P, name):
 def main():
     args = sys.argv[1:]
     runs = int(args[args.index("--runs") + 1]) if "--runs" in args else 2
-    force = "--force" in args
-    tiebreak = "--tiebreak" in args or bool(os.environ.get("PAPER_EXTRACT_READER_3"))
     include_omitted = "--omitted" in args
     args = [a for i, a in enumerate(args)
-            if a not in ("--force", "--runs", "--tiebreak", "--omitted") and (i == 0 or args[i - 1] != "--runs")]
+            if a not in ("--force", "--runs", "--omitted") and (i == 0 or args[i - 1] != "--runs")]
     only_compare = args[0] == "--compare"
     if args[0] in ("--paper", "--compare"):
         P = pathlib.Path(args[1]).resolve()
@@ -701,40 +685,13 @@ def main():
         P = pathlib.Path(args[0]).resolve()
         man = json.loads((P / "work/manifest.json").read_text())
         names = args[1:2]
-    cmd = shlex.split(os.environ.get("PAPER_EXTRACT_READER", ""))
-    cmds = [cmd] + ([shlex.split(os.environ["PAPER_EXTRACT_READER_2"])] if cmd and os.environ.get("PAPER_EXTRACT_READER_2") else [])
-    cmd3 = shlex.split(os.environ.get("PAPER_EXTRACT_READER_3", "")) or (cmds[-1] if cmds else [])
-    jobs = []
     if not only_compare:
+        jobs = 0
         for name in names:
-            for k, prompt in packets(P, name, man):
-                jobs += [(P / "work/reading" / name, k, n, prompt) for n in range(1, runs + 1)]
-        if not cmd:
-            print(f"crop_read: {len(names)} charts, {len(jobs) // max(1, runs)} reading packets in work/reading/ "
-                  "(PAPER_EXTRACT_READER not set: give each panelK.prompt.txt to a reader, save the answers as "
-                  "panelK.runN.txt, then run crop_read.py --compare)")
-        else:
-            with cf.ThreadPoolExecutor(int(os.environ.get("PAPER_EXTRACT_READER_JOBS", "6"))) as ex:
-                res = list(ex.map(lambda j: run_reader(*j, cmds[(j[2] - 1) % len(cmds)], force), jobs))
-            bad = [f"{j[0].name} panel{j[1]} run{j[2]}: {r}" for j, r in zip(jobs, res) if r not in ("ok", "cached")]
-            print(f"crop_read: {len(jobs)} reader runs ({res.count('cached')} cached)" + (f"; FAILED: {bad}" if bad else ""))
-    # Optional targeted 3rd-reader tiebreak on panels that still have `check` points
-    if not only_compare and tiebreak and cmd3 and runs == 2:
-        tb_jobs = []
-        for name in names:
-            out0 = compare(P, name)
-            if not out0:
-                continue
-            D = P / "work/reading" / name
-            for p in out0["panels"]:
-                if any(q["status"] == "check" for s in p["series"] for q in s["points"]):
-                    pf = D / f"{stem(p['panel'])}.prompt.txt"
-                    if pf.exists():
-                        tb_jobs.append((D, p["panel"], 3, pf.read_text()))
-        if tb_jobs:
-            with cf.ThreadPoolExecutor(int(os.environ.get("PAPER_EXTRACT_READER_JOBS", "6"))) as ex:
-                res = list(ex.map(lambda j: run_reader(*j, cmd3, force), tb_jobs))
-            print(f"crop_read: {len(tb_jobs)} tiebreak run(s) ({res.count('cached')} cached)")
+            jobs += sum(1 for _ in packets(P, name, man))
+        print(f"crop_read: {len(names)} charts, {jobs} reading packets in work/reading/ (give each "
+              f"panelK.prompt.txt to a reader {runs} times, save the answers as panelK.runN.txt, then run "
+              "crop_read.py --compare)")
     summary = []
     for name in names:
         out = compare(P, name)

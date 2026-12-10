@@ -10,9 +10,10 @@ Writes the same out/ formats as the TeX route (paper.md, paper.slim.md, parts/, 
 references.json, figures/, tables/) plus out/equations/eqN.png crops.
 usage: assemble_pdf.py <paper_dir>
 """
-import csv, io, json, os, pathlib, re, shutil, subprocess, sys, unicodedata
+import csv, io, json, os, pathlib, re, shutil, sys, unicodedata
 from collections import Counter
 import pymupdf
+import safe_exec
 from pymupdf4llm.helpers.document_layout import parse_document
 from texmath import tex_to_text
 from views import Views, auto_header, count_tokens
@@ -62,16 +63,15 @@ if _ocr_out.exists() and _ocr_meta.exists() and json.loads(_ocr_meta.read_text()
 elif not has_text_layer(src_pdf):
     out = W / "ocr.pdf"
     if True:
-        exe = os.environ.get("PAPER_EXTRACT_OCRMYPDF") or shutil.which("ocrmypdf") or "ocrmypdf"
-        if not pathlib.Path(exe).exists():
-            sys.exit("scanned PDF (no text layer) and ocrmypdf not found: install it (pip install "
-                     "ocrmypdf) or set PAPER_EXTRACT_OCRMYPDF")
+        exe = safe_exec.which("ocrmypdf")
+        if not exe:
+            sys.exit("scanned PDF (no text layer) and ocrmypdf not found: install it (pip install ocrmypdf)")
         if not out.exists():
             # ocrmypdf calls tesseract and ghostscript from PATH; keep its own bin directory on PATH too
             env = dict(os.environ, PATH=f"{pathlib.Path(exe).parent}:/usr/local/bin:{os.environ.get('PATH', '')}")
-            subprocess.run([exe, "--skip-text", "--output-type", "pdf", "--quiet", str(src_pdf), str(out)], check=True, env=env)
+            safe_exec.run([exe, "--skip-text", "--output-type", "pdf", "--quiet", str(src_pdf), str(out)], check=True, env=env)
         src_pdf, text_pdf = out, "work/ocr.pdf"
-        ver = subprocess.run([exe, "--version"], capture_output=True, text=True).stdout.strip()
+        ver = safe_exec.run([exe, "--version"], capture_output=True, text=True).stdout.strip()
         ocr = f"ocrmypdf {ver} (Tesseract) added the text layer; every word below is OCR output, not text the PDF stored"
 glyph_fix = {"unmapped": 0}
 if not ocr:      # glyphs the text layer maps to no character: work/text.pdf maps them (glyphs.py)
@@ -124,17 +124,17 @@ def docling_formulas():
     if cache.exists():
         d = json.loads(cache.read_text())
         return d["formulas"], d["engine"]
-    exe = setting or shutil.which("docling") or "docling"
-    if not pathlib.Path(exe).exists():
-        return None, "not installed (set PAPER_EXTRACT_DOCLING to the docling executable to enable)"
+    exe = safe_exec.which("docling")
+    if not exe:
+        return None, "not installed (put the docling executable on PATH to enable)"
     (W / "docling").mkdir(exist_ok=True)
-    r = subprocess.run([exe, str(src_pdf), "--to", "json", "--output", str(W / "docling"), "--enrich-formula",
+    r = safe_exec.run([exe, str(src_pdf), "--to", "json", "--output", str(W / "docling"), "--enrich-formula",
                         "--no-ocr", "--no-tables", "--image-export-mode", "placeholder"], capture_output=True, text=True)
     js = next((f for f in (W / "docling").glob("*.json") if f.name != "formulas.json"), None)
     if r.returncode or js is None:
         return None, f"failed (exit {r.returncode}): {r.stderr.strip().splitlines()[-1] if r.stderr.strip() else ''}"
     d = json.loads(js.read_text())
-    ver = re.search(r"Docling version:\s*(\S+)", subprocess.run([exe, "--version"], capture_output=True, text=True).stdout)
+    ver = re.search(r"Docling version:\s*(\S+)", safe_exec.run([exe, "--version"], capture_output=True, text=True).stdout)
     engine = f"Docling {ver.group(1) if ver else '?'} (formula enrichment model)"
     forms = []
     for t in d["texts"]:
