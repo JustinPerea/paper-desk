@@ -1,5 +1,17 @@
 # Implementation notes
 
+## Repo tidy (2026-12-10)
+
+Branches deleted after their work reached `main`, with the last commit of each:
+
+| branch | last commit | where its work is |
+|---|---|---|
+| `fix/display-big-operators` | `7ab2ef77661e4bfdaa75bad25c25c5aeee05d986` | squash-merged as #36 |
+| `openrouter-provider` | `233aac81de7883e0482cf57c606e1cb2a6b79149` | its tree equals #28's squash, 3523df1 |
+| `extract/live-run` | `47bdc693ef0b7fea49d784cdf955287dc38e0c9f` | an ancestor of `main` (#33) |
+
+`docs/entry` (`8c58ac24e906eabb97824aa42112708f54d872de`) is kept: its README commits are only on open PR #35. New worktrees go in `.worktrees/` inside the repo.
+
 ## Piece 1: deterministic code
 
 Parser, record schema, verifier and script check, with no model calls. Built on a branch of the Agent Research Library repo (last commit there `56c10d2`) and moved here with fresh history on 2026-11-24.
@@ -577,3 +589,26 @@ Justin comments "extract <versioned arXiv id>" on an issue or PR the bot opened;
 - The gaps under "What the checks cover" come from the 2611.27106v1 test bundle: Table 4's rows sit under the Table 3 caption and the run still passed, because the structure check counts table headings. In that bundle's `paper.md`, lines 197 to 218 show it: the Table 3 heading (line 197) is followed by Table 4's header and rows (lines 201 to 208), and the Table 4 heading (line 212) holds an empty `text` block (lines 216 to 218).
 - Status is dated. The agent path has not run live; an HTML comment `<!-- LIVE-RUN: ... -->` marks the sentence to replace with the first live run's result.
 - Fixed stale lines: Node 24 (from `engines`), six fixture papers (from `test/fixtures/README.md`), and the old "No model is called yet" status.
+
+## TeX's big operators and \Big delimiters in the PDF route (2026-12-10, branch `fix/display-big-operators`)
+
+- TeX prints big operators and \Big delimiters from its extension font (cmex10, LM Math Extension). That font has no
+  character map, so the text layer gives each glyph's code as an ASCII character. The vendored harness mapped only `P`,
+  `Q` and `Z`, and the delimiters below 0x30. A display-size ∑ (code `X`) therefore came out as a lone "X" line, with its
+  limit attached to the term before it (2611.27106v1, eqs 1-2). Unmapped \Big brackets (`h`, `i`) split 2611.33896v1's
+  eqs 2 and 5 into two rows.
+- Every big-operator code from `F` to `a` and the \Big delimiters `h` to `o` are now mapped, for the extension fonts only.
+  The codes were checked against the AMS `cmex10.afm`. Latin Modern's `lmex10.afm` lists its glyphs in a different order,
+  but the PDFs follow the TeX font metrics, so the same codes apply.
+- The mapping goes by font, character by character (`eqlayout.cmex_text`). The glyphs an equation is checked against
+  are mapped the same way, so `meaning.glyph_check` no longer equates Σ, Π or ∫ with a letter: a roman X never passes
+  as Σ. The check compares every big operator (`meaning._GLYPH`), so a rendering that drops a ⨁ fails. `texmath`
+  gained the five that printed as their command names (`\bigvee` and others), so a correct proposal still passes.
+- A body-text span in the extension font that holds only operator codes maps character by character: "XX" is ΣΣ.
+- Text inside a figure or algorithm region (`clip_lines`) still keeps the letter. Printing Σ there cost 2611.33896v1
+  an exact match, because the validator turns Σ into a separate "P" and the PDF word is "Pk".
+- `validate.py`'s `CMEX_UNI` and `CMEX_TEX` stay global, the new `U`, `V`, `W` and `F G` spellings included,
+  because the validator matches words with no font attached. They only add accepted spellings for text accounting
+  (a PDF word `X` may match a Σ in paper.md); they never decide whether an equation's rendering is right.
+- Five test papers, run by hand offline, before and after: every verdict and both percentages are unchanged. The only
+  lines that changed are those four displays, which now match their printed layout.

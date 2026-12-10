@@ -20,7 +20,7 @@ from views import Views, auto_header, count_tokens
 from pdftext import footnote_marks, mark_boxes, script_words, text_dict
 from meaning import glyph_check, _letters as meaning_letters
 from glyphs import repair, UNKNOWN, engine_readings, glyph_at, same_letter, _fold as glyph_fold
-from eqlayout import CMEX_CODES, layout as eq_layout, layout_marked as eq_layout_marked
+from eqlayout import CMEX_BIG_OPS, cmex_text, layout as eq_layout, layout_marked as eq_layout_marked
 
 P = pathlib.Path(sys.argv[1]).resolve()
 W, A, O, R = P / "work", P / "agent", P / "out", P / "raw"
@@ -155,17 +155,18 @@ def rect(b):
     return pymupdf.Rect(b.x0, b.y0, b.x1, b.y1)
 
 
-def clean_text(t, font=""):
-    """A span's text without control codes or private-use glyphs (fonts with no usable character map)."""
-    if re.match(r"CMEX|LMMathExtension", font, re.I):
-        t = "".join(CMEX_CODES.get(c, c) for c in t)
+def clean_text(t, font="", big_ops=False):
+    """A span's text without control codes or private-use glyphs (fonts with no usable character map), with
+    extension-font codes mapped. TeX's big operators are mapped only with big_ops, for the glyphs an equation is
+    checked against (Σ, not X); region text keeps the letter, which the validator matches glued (Σ_k → "Pk")."""
+    t = cmex_text(t, font, big_ops)
     return re.sub(r"[\x00-\x08\x0b-\x1f\x7f\ue000-\uf8ff]", "", t)
 
 
 def span_text(s, pno, k, spans):
     t = s["text"]
-    if re.match(r"CMEX|LMMathExtension", s.get("font", ""), re.I) and t.strip() in ("P", "Q", "Z"):
-        return {"P": "Σ", "Q": "Π", "Z": "∫"}[t.strip()]      # TeX's big operators extract as letters
+    if re.match(r"CMEX|LMMathExtension", s.get("font", ""), re.I) and t.strip() and all(c in CMEX_BIG_OPS for c in t.strip()):
+        return cmex_text(t.strip(), s["font"])      # TeX's big operators extract as ASCII characters, in two sizes
     t = clean_text(t, s.get("font", ""))
     for x0, y0, x1, y1, mt in marks.get(pno, []):
         if mt and t.strip() == mt and abs(s["bbox"][0] - x0) < 1 and abs(s["bbox"][1] - y0) < 1:
@@ -1035,7 +1036,7 @@ def equation_block(it):
              if pymupdf.Rect(l["bbox"]).intersect(box).get_area() > 0.5 * pymupdf.Rect(l["bbox"]).get_area()]
     for l in lines:
         for s in l["spans"]:
-            s["text"] = clean_text(s["text"], s["font"])
+            s["text"] = clean_text(s["text"], s["font"], big_ops=True)
     glyphs = " ".join(" ".join("".join(s["text"] for s in l["spans"]) for l in lines).split())
     # glyphs the text layer maps to no character (⍰, see glyphs.py) are left out of the check and counted; a
     # proposal that fails on such a display cannot be told apart from a wrong one, so it is reported as unverifiable

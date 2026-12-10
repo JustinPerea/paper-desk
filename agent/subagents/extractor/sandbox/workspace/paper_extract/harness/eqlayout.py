@@ -16,7 +16,7 @@ usage: eqlayout.py <pdf> <page (1-based)> <x0> <y0> <x1> <y1>
 import re, sys, unicodedata
 import pymupdf
 
-BIG_OPS = set("∑∏∐⋃⋂⨁⨂⨀∫∮⋁⋀ΣΠ")
+BIG_OPS = set("∑∏∐⋃⋂⨄⨆⨁⨂⨀∫∮⋁⋀ΣΠ")
 PIECES = {**dict.fromkeys("⎧⎨⎩⎪", "{"), **dict.fromkeys("⎫⎬⎭", "}"), **dict.fromkeys("⎛⎜⎝", "("),
           **dict.fromkeys("⎞⎟⎠", ")"), **dict.fromkeys("⎡⎢⎣", "["), **dict.fromkeys("⎤⎥⎦", "]"), **dict.fromkeys("⏐⎮", "|")}
 DELIMS = set("()[]{}⟨⟩|‖∥⌊⌋⌈⌉√") | set(PIECES)
@@ -352,12 +352,29 @@ def group(atoms, bars, one_line=False):
 CMEX_CODES = dict(zip(map(chr, range(0x30)), "()[]⌊⌋⌈⌉{}⟨⟩|‖/\\()()[]⌊⌋⌈⌉{}⟨⟩/\\()[]⌊⌋⌈⌉{}⟨⟩/\\/\\"))
 del CMEX_CODES[" "]
 CMEX_CODES.update(zip(map(chr, range(0xF8E6, 0xF8FF)), "⏐⎯   ⎛⎜⎝⎡⎢⎣⎧⎨⎩⎪⎮⎞⎟⎠⎤⎥⎦⎫⎬⎭"))
+# \Big brackets, floors, ceilings and braces sit at 0x68-0x6F and extract as the letters "h" to "o".
+CMEX_CODES.update(zip("hijklmno", "[]⌊⌋⌈⌉{}"))
+# The big operators sit at 0x46-0x61, each in a text size and a display size, and extract as the ASCII character at
+# that code (the OMX encoding, as in the AMS cmex10.afm): ∑ is "P" in text and "X" in display, ∫ "R" and "Z".
+CMEX_BIG_OPS = {
+    "F": "⨆", "G": "⨆", "H": "∮", "I": "∮", "J": "⨀", "K": "⨀", "L": "⨁", "M": "⨁", "N": "⨂", "O": "⨂",
+    "P": "Σ", "Q": "Π", "R": "∫", "S": "⋃", "T": "⋂", "U": "⨄", "V": "⋀", "W": "⋁",
+    "X": "Σ", "Y": "Π", "Z": "∫", "[": "⋃", "\\": "⋂", "]": "⨄", "^": "⋀", "_": "⋁", "`": "∐", "a": "∐",
+}
+
+
+def cmex_text(t, font, big_ops=True):
+    """Text in TeX's extension font (cmex, LM Math Extension) with each code mapped once, character by character
+    (CMEX_BIG_OPS unless big_ops is false, then CMEX_CODES); text in any other font is returned unchanged, so a
+    roman X stays X."""
+    if re.match(r"CMEX|LMMathExtension", font, re.I):
+        return "".join((big_ops and CMEX_BIG_OPS.get(c)) or CMEX_CODES.get(c, c) for c in t)
+    return t
 
 
 def cmex_clean(t, font):
-    """One glyph's text: cmex codes mapped once (big operators print P, Q, Z), control and private-use codes dropped."""
-    if re.match(r"CMEX|LMMathExtension", font, re.I):
-        t = {"P": "Σ", "Q": "Π", "Z": "∫"}.get(t) or "".join(CMEX_CODES.get(c, c) for c in t)
+    """One glyph's text: cmex codes mapped (cmex_text), control and private-use codes dropped."""
+    t = cmex_text(t, font)
     return re.sub(r"[\x00-\x08\x0b-\x1f\x7f\ue000-\uf8ff]", "", t)
 
 
