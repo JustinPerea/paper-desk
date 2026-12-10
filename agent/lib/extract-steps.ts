@@ -215,6 +215,8 @@ export async function uploadBundle(ctx: WorkflowStepToolContext, id: string, pdf
     files.push({ path: k.path, bytes });
   }
   const text = (p: string) => new TextDecoder().decode(files.find((f) => f.path === p)!.bytes);
+  // The default decoder drops a leading byte-order mark; the hidden-text counts keep it.
+  const withBom = new TextDecoder("utf-8", { ignoreBOM: true });
   const index = parseObject(text("index.json"));
   if (!index) return refuse("bundle_rejected");
   if (index.arxiv_id !== id) return refuse("id_mismatch");
@@ -235,7 +237,7 @@ export async function uploadBundle(ctx: WorkflowStepToolContext, id: string, pdf
     omitted_crops: crops.sort(),
     empty_parts: files.filter((f) => f.path.startsWith("parts/") && core.isEmptyPart(text(f.path))).map((f) => f.path),
     hidden_text: files
-      .map((f) => ({ path: f.path, ...core.hiddenTextCounts(text(f.path)) }))
+      .map((f) => ({ path: f.path, ...core.hiddenTextCounts(withBom.decode(f.bytes)) }))
       .filter((h) => h.control || h.format || h.html_comments),
   };
   files.push({ path: core.EXTRACTION_JSON, bytes: new TextEncoder().encode(`${JSON.stringify(extraction, null, 2)}\n`) });
@@ -256,18 +258,23 @@ export async function uploadBundle(ctx: WorkflowStepToolContext, id: string, pdf
 }
 
 /**
- * Removes every bundle tag for this paper (core.isBundleTagFor: `extract-bundle/<id>/<sha256>`, whatever the hash).
- * extract_paper runs it before the extractor's turn, so a tag an earlier run left can't stand in for this run's bundle,
- * and again when the run ends, after the PR branch exists or when the run fails, which also clears a tag named from
- * different PDF bytes than the root read. A tag already gone is fine.
+ * Removes bundle tags. A tag already gone is fine.
+ *
+ * With an id, every tag of that paper (core.isBundleTagFor: `extract-bundle/<id>/<sha256>`, whatever the hash).
+ * extract_paper runs this before the extractor's turn, so a tag an earlier run left can't stand in for this run's bundle.
+ *
+ * Without one, every bundle tag of any paper (core.isBundleTag). extract_paper runs this when the run ends, after the
+ * PR branch exists or on a failure. That clears this paper's tag, one named from different PDF bytes than the root
+ * read, and one for another paper the extractor's turn uploaded. An extraction of another paper running at the same
+ * moment loses its tag too and stops with bundle_missing: it publishes nothing, and Justin can ask again.
  */
-export async function dropBundleTags(id: string): Promise<void> {
+export async function dropBundleTags(id?: string): Promise<void> {
   "use step";
-  requireId(id);
-  const refs = await gh<{ ref?: unknown }[]>("GET", repoPath(`/git/matching-refs/tags/${core.BUNDLE_TAG_PREFIX}/${id}`));
+  if (id !== undefined) requireId(id);
+  const refs = await gh<{ ref?: unknown }[]>("GET", repoPath(`/git/matching-refs/${core.bundleTagListPrefix(id)}`));
   for (const r of Array.isArray(refs) ? refs : []) {
     const ref = typeof r?.ref === "string" ? r.ref : "";
-    if (!core.isBundleTagFor(ref, id)) continue;
+    if (!(id === undefined ? core.isBundleTag(ref) : core.isBundleTagFor(ref, id))) continue;
     try {
       await gh("DELETE", repoPath(`/git/${ref}`));
     } catch (e) {

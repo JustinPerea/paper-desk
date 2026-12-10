@@ -45,6 +45,8 @@ export default defineWorkflowTool({
     await dropBundleTags(arxiv_id);
     try {
       const turn = await (await ctx.agent("extractor").send(extractPrompt(arxiv_id), { outputSchema: ExtractResult, signal: ctx.abortSignal })).result();
+      // A new message on the thread, or a cancel, aborts the call: nothing is published after that.
+      if (ctx.abortSignal?.aborted) return { pr: null, url: null, summary: `Stopped before opening a PR for ${arxiv_id} (aborted).` };
       // The PR step reads the bundle from its tag, whatever the turn answered.
       const pr = await openPaperPr(arxiv_id, gate);
       if (!pr.ok) return none(pr.code === "bundle_missing" ? turnFailure(turn) : `the bundle failed the check before the PR (${pr.code})`);
@@ -58,7 +60,13 @@ export default defineWorkflowTool({
           "It needs a review and a manual merge.",
       };
     } finally {
-      await dropBundleTags(arxiv_id);
+      // Every bundle tag goes (no id: every paper's), this paper's and any other the turn uploaded. A failure here is
+      // logged, not thrown, so a PR that already opened is still reported; the next run's cleanup removes a tag left.
+      try {
+        await dropBundleTags();
+      } catch (e) {
+        console.warn(`extract_paper ${arxiv_id}: removing bundle tags failed, so a tag may be left: ${e instanceof Error ? e.message : String(e)}`);
+      }
     }
   },
 });

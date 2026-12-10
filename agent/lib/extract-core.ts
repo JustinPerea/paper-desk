@@ -30,7 +30,10 @@ export const RUN_LOG = "extract/run.log";
  * The whole command fits inside one workflow step (eve gives its workflow functions Vercel's maximum duration).
  */
 export const HARNESS_TIME_LIMIT = "timeout -k 30 600";
-/** timeout's exit status when it stopped the command: 124 after TERM, 137 (128 + 9) when KILL was needed. */
+/**
+ * timeout's exit status when it stopped the command: 124 after TERM, 137 (128 + 9) when KILL was needed. A process the
+ * kernel kills for running out of memory also exits 137, and is reported as a timeout as well.
+ */
 export const TIMED_OUT_EXIT_CODES: readonly number[] = [124, 137];
 /** The command the extractor's sandbox runs: the harness command under the time limit, its output sent to RUN_LOG. */
 export const runCommand = (id: string) => `${HARNESS_TIME_LIMIT} ${extractCommand(id)} > ${RUN_LOG} 2>&1`;
@@ -70,9 +73,10 @@ export const MAX_REPORT_BYTES = 1024 * 1024;
 /**
  * The tag extract_pdf's code writes for an uploaded bundle: a lightweight tag on a parentless commit of the bundle's
  * tree, named from the paper's id and the PDF's SHA-256. extract_paper builds the same name from its own id and the hash
- * it took itself, and reads the bundle from it, so no value relayed by a model decides which tree is published. Only
- * the GitHub App's token (or a repo owner) can write a tag in this repo. A tag, not a branch: Vercel builds previews
- * of branch pushes, not tags. Every bundle tag of the paper is deleted once the PR branch exists, or when the run fails.
+ * it took itself, and reads the bundle from it, so no value relayed by a model decides which tree is published.
+ * Writing a tag takes write access to the repo, and in the agent's code only uploadBundle writes one. A tag, not a
+ * branch: Vercel builds previews of branch pushes, not tags. When a run ends, after the PR branch exists or on a
+ * failure, every bundle tag is deleted, whichever paper it names.
  */
 export const BUNDLE_TAG_PREFIX = "extract-bundle";
 export function bundleTag(id: string, pdfSha256: string): string {
@@ -83,6 +87,19 @@ export function bundleTag(id: string, pdfSha256: string): string {
 export function isBundleTagFor(ref: string, id: string): boolean {
   const prefix = `refs/tags/${BUNDLE_TAG_PREFIX}/${id}/`;
   return ref.startsWith(prefix) && /^[0-9a-f]{64}$/.test(ref.slice(prefix.length));
+}
+/** Whether a full ref name is a bundle tag of any paper: `refs/tags/extract-bundle/<versioned id>/<sha256>`. */
+export function isBundleTag(ref: string): boolean {
+  const m = new RegExp(`^refs/tags/${BUNDLE_TAG_PREFIX}/([^/]+)/[0-9a-f]{64}$`).exec(ref);
+  return m?.[1] !== undefined && ARXIV_VERSIONED_ID.test(m[1]);
+}
+/**
+ * The prefix to list bundle tags under with GitHub's matching-refs, which matches by string prefix: one paper's, with
+ * a trailing slash so v10 is not listed under v1, or every paper's.
+ */
+export function bundleTagListPrefix(id?: string): string {
+  if (id !== undefined && !ARXIV_VERSIONED_ID.test(id)) throw new Error("bundleTagListPrefix takes a versioned arXiv id");
+  return id === undefined ? `tags/${BUNDLE_TAG_PREFIX}/` : `tags/${BUNDLE_TAG_PREFIX}/${id}/`;
 }
 
 // ---- licence -----------------------------------------------------------------------------------------------------
@@ -171,7 +188,10 @@ export interface HiddenText {
 const CONTROL = /[^\P{Cc}\t\n]/gu;
 const FORMAT = /\p{Cf}/gu;
 
-/** A text file's hidden-text counts. A bundle is never refused for them; they are listed for the person reviewing the PR. */
+/**
+ * A text file's hidden-text counts. A bundle is never refused for them; they are listed for the person reviewing the PR.
+ * Decode the file with its byte-order mark kept (TextDecoder's ignoreBOM: true), so a leading one is counted.
+ */
 export function hiddenTextCounts(text: string): Omit<HiddenText, "path"> {
   const plain = text.replace(/\r\n/g, "\n");
   return {

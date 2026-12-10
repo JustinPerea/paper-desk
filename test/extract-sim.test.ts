@@ -62,6 +62,9 @@ test("a CC BY paper becomes a PR adding papers/<id>/ with its attribution; nothi
   assert.deepEqual(branchFiles(github, "main"), []);
   assert.deepEqual(refsOf(github), ["main", BRANCH]);
   assert.ok(github.calls.includes(`DELETE /git/refs/${TAG_KEY}`), "the tag is deleted");
+  // Before the turn the root lists only this paper's tags; when the run ends, every paper's.
+  assert.ok(github.calls.includes(`GET /git/matching-refs/tags/extract-bundle/${ID}/`));
+  assert.ok(github.calls.includes("GET /git/matching-refs/tags/extract-bundle/"));
   assert.equal(github.pulls.get(1)!.head, BRANCH);
   assert.equal(github.pulls.get(1)!.state, "open");
   assert.ok(!github.calls.some((c) => c.includes("/merge")), "extract_paper never merges");
@@ -281,21 +284,24 @@ test("text a rendered view doesn't show is counted per file and listed for the r
   box.bundle = (s) => ({
     ...syntheticBundle(s),
     "paper.md": "# A synthetic paper\n\nzero​width <!-- a note -->\n",
+    // A byte-order mark at the start of a file is counted: the default decoder would drop it.
+    "references.json": "\ufeff[]\n",
     // CRLF, as the harness writes CSVs, is not counted; the bell character is.
     "tables/table01.csv": "a,b\r\n1,\u00072\r\n",
   });
   const { result, github } = await runExtract({ sandbox: box });
   assert.equal(result.pr, 1, result.summary);
-  assert.match(result.summary, /2 files have text a rendered view doesn't show, listed in ATTRIBUTION\.md\./);
+  assert.match(result.summary, /3 files have text a rendered view doesn't show, listed in ATTRIBUTION\.md\./);
   const extraction = JSON.parse(text(github, BRANCH, `${DIR}/extraction.json`)!);
   assert.deepEqual(extraction.hidden_text, [
     { path: "paper.md", control: 0, format: 1, html_comments: 1 },
+    { path: "references.json", control: 0, format: 1, html_comments: 0 },
     { path: "tables/table01.csv", control: 1, format: 0, html_comments: 0 },
   ]);
   const attribution = text(github, BRANCH, `${DIR}/ATTRIBUTION.md`)!;
   assert.match(attribution, /^- `paper\.md`: 1 format character, 1 HTML comment$/m);
   assert.match(attribution, /^- `tables\/table01\.csv`: 1 control character$/m);
-  assert.match(github.pulls.get(1)!.body, /listed in ATTRIBUTION\.md: 2$/m);
+  assert.match(github.pulls.get(1)!.body, /listed in ATTRIBUTION\.md: 3$/m);
 });
 
 test("a forged tree the turn relays never reaches a PR: the root reads the bundle from the tag extract_pdf's code wrote", async () => {
@@ -338,14 +344,17 @@ test("a forged tree the turn relays never reaches a PR: the root reads the bundl
   assert.deepEqual(refsOf(skipped), ["main"]);
 
   // A tag an earlier run left for this PDF, holding a forged bundle, is dropped before the turn, so a turn that runs
-  // nothing can't publish it. Another version's tag (v10, which a prefix match also finds) is left alone.
+  // nothing can't publish it. Another version's tag (v10) is not listed then; the sweep when the run ends removes it.
   const stale = newRepo();
   const v10 = `tags/extract-bundle/2611.33791v10/${"b".repeat(64)}`;
   stale.refs.set(TAG_KEY, stale.orphanCommit({ "paper.md": "X\n", "validation_report.md": "**Verdict: PASS**\n" }));
   stale.refs.set(v10, stale.orphanCommit({ "paper.md": "another version\n" }));
   const leftover = await runExtract({ sandbox: sandbox(), github: stale, extractor: () => async () => ({ extracted: true, verdict: "PASS", files: 11, error: null }) });
   assert.match(leftover.result.summary, /\(bundle_missing\)/);
-  assert.deepEqual(refsOf(stale), ["main", v10]);
+  const prStep = stale.calls.indexOf(`GET /git/ref/${TAG_KEY}`);
+  assert.ok(prStep > stale.calls.indexOf(`DELETE /git/refs/${TAG_KEY}`), "this paper's old tag was gone before the PR step");
+  assert.ok(stale.calls.indexOf(`DELETE /git/refs/${v10}`) > prStep, "v10's tag was removed only by the sweep at the end");
+  assert.deepEqual(refsOf(stale), ["main"]);
 
   // arXiv serves the extractor other bytes than the root hashed: its tag names the other hash, so the root finds no
   // bundle for its own, and the run still removes that tag.
@@ -360,6 +369,72 @@ test("a forged tree the turn relays never reaches a PR: the root reads the bundl
 
   const malformed = await runExtract({ sandbox: sandbox(), extractor: () => async () => ({ extracted: "yes" }) });
   assert.match(malformed.result.summary, /the extractor's answer was malformed/);
+});
+
+test("when the run ends no bundle tag is left, even one for another paper the turn uploaded", async () => {
+  // The turn runs the real tool for another CC BY paper first, then for this one: the PR is this paper's, and the other
+  // paper's tag, which the root's own-paper cleanup would not list, goes in the sweep at the end.
+  const OTHER = "2611.27106v1";
+  let otherOut: unknown;
+  const both = await runExtract({
+    sandbox: sandbox(),
+    alsoServes: [OTHER],
+    extractor: (real) => async (message) => {
+      otherOut = await real(message.replaceAll(ID, OTHER));
+      return real(message);
+    },
+  });
+  assert.equal(both.result.pr, 1, both.result.summary);
+  assert.deepEqual(otherOut, { extracted: true, verdict: "PASS", files: 10, error: null }, "extract_pdf uploaded the other paper");
+  assert.ok(both.github.calls.some((c) => c.startsWith(`DELETE /git/refs/tags/extract-bundle/${OTHER}/`)), "the other paper was tagged, then untagged");
+  assert.deepEqual(refsOf(both.github), ["main", BRANCH]);
+
+  // A turn that only uploads the other paper: no PR for either, and no tag left.
+  const other = await runExtract({ sandbox: sandbox(), alsoServes: [OTHER], extractor: (real) => async (message) => real(message.replaceAll(ID, OTHER)) });
+  assert.equal(other.result.pr, null);
+  assert.match(other.result.summary, /\(bundle_missing\)/);
+  assert.ok(other.github.calls.some((c) => c.startsWith(`POST /git/refs`)), "the other paper was tagged");
+  assert.deepEqual(refsOf(other.github), ["main"]);
+});
+
+test("a run aborted during the extractor's turn opens no PR, and still removes the tag", async () => {
+  // A new message on the thread aborts the call while the turn runs; the bundle is already tagged by then.
+  const { result, github } = await runExtract({
+    sandbox: sandbox(),
+    extractor: (real, abort) => async (message) => {
+      const out = await real(message);
+      abort.abort();
+      return out;
+    },
+  });
+  assert.deepEqual(result, { pr: null, url: null, summary: `Stopped before opening a PR for ${ID} (aborted).` });
+  assert.ok(!github.calls.some((c) => c.startsWith(`GET /git/ref/${TAG_KEY}`)), "the PR step never ran");
+  assert.equal(github.pulls.size, 0);
+  assert.deepEqual(refsOf(github), ["main"]);
+});
+
+test("a tag cleanup that fails after the PR opened is logged, and the PR is still reported", async () => {
+  const github = newRepo();
+  github.intercept = (method, path) => (method === "DELETE" && path.startsWith("/git/refs/tags/") ? { status: 500, json: { message: "Server Error" } } : undefined);
+  const warnings: string[] = [];
+  const warn = console.warn;
+  console.warn = (...args: unknown[]) => void warnings.push(args.join(" "));
+  try {
+    const { result } = await runExtract({ sandbox: sandbox(), github });
+    assert.equal(result.pr, 1, result.summary);
+    assert.match(result.summary, /^Opened PR #1 adding papers\//);
+  } finally {
+    console.warn = warn;
+  }
+  assert.equal(warnings.length, 1);
+  assert.match(warnings[0]!, /removing bundle tags failed, so a tag may be left: GitHub DELETE .* -> 500/);
+  // The tag is still there; the next run's cleanup removes it (that run finds its own PR #1 again).
+  assert.deepEqual(refsOf(github), ["main", BRANCH, TAG_KEY]);
+  github.intercept = undefined;
+  const next = await runExtract({ sandbox: sandbox(), github });
+  assert.equal(next.result.pr, 1, next.result.summary);
+  assert.equal(github.pulls.size, 1);
+  assert.deepEqual(refsOf(github), ["main", BRANCH]);
 });
 
 /** A bundle as extract_pdf's code would tag it: the synthetic text files and an extraction.json that lists them. */

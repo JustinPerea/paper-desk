@@ -194,6 +194,8 @@ interface FakeArxiv {
   abs?: (url: string) => Response;
   /** arXiv's answer to the n-th PDF request (0 is the root's gate, 1 the extractor's stage step). */
   pdf?: (n: number, url: string) => Response;
+  /** Other ids arXiv serves, with the same abs page and PDF, for a turn that asks for another paper. */
+  alsoServes?: string[];
 }
 
 /**
@@ -212,10 +214,12 @@ export async function withFakeFetch<T>(github: FakeGitHub, arxiv: FakeArxiv, fn:
       const r = github.handle(init?.method ?? "GET", url, init?.body ? JSON.parse(String(init.body)) : undefined);
       return new Response(r.json === undefined ? null : JSON.stringify(r.json), { status: r.status });
     }
-    if (url === `https://arxiv.org/abs/${id}`) return arxiv.abs ? arxiv.abs(url) : new Response(arxiv.absHtml ?? ABS_HTML);
+    const served = [id, ...(arxiv.alsoServes ?? [])];
+    if (served.some((s) => url === `https://arxiv.org/abs/${s}`)) return arxiv.abs ? arxiv.abs(url) : new Response(arxiv.absHtml ?? ABS_HTML);
     if (url.startsWith("https://arxiv.org/pdf/")) {
       const n = pdfRequests++;
-      return arxiv.pdf ? arxiv.pdf(n, url) : url === `https://arxiv.org/pdf/${id}` ? new Response(FAKE_PDF) : new Response("", { status: 404 });
+      if (arxiv.pdf) return arxiv.pdf(n, url);
+      return served.some((s) => url === `https://arxiv.org/pdf/${s}`) ? new Response(FAKE_PDF) : new Response("", { status: 404 });
     }
     return new Response("", { status: 404 });
   }) as typeof fetch;
@@ -232,8 +236,8 @@ export interface ExtractSimOptions extends FakeArxiv {
   sandbox: FakeExtractSandbox;
   github?: FakeGitHub;
   auth?: unknown;
-  /** Replaces the extractor's turn, to test what extract_paper does with a bad answer. */
-  extractor?: (real: Turn) => Turn;
+  /** Replaces the extractor's turn, to test what extract_paper does with a bad answer or an abort during the turn. */
+  extractor?: (real: Turn, abort: AbortController) => Turn;
 }
 
 /** Runs extract_paper once. Returns its result, the fake repo, the extractor's messages and every URL fetched. */
@@ -251,7 +255,7 @@ export async function runExtract(opts: ExtractSimOptions) {
     const extractorCtx = { session: { auth: { current: auth } }, abortSignal: abort.signal, getSandbox: async () => opts.sandbox };
     return (extractPdf as any).execute({ arxiv_id: m[1] }, extractorCtx);
   };
-  const turn = opts.extractor ? opts.extractor(realTurn) : realTurn;
+  const turn = opts.extractor ? opts.extractor(realTurn, abort) : realTurn;
   const ctx = {
     session: { auth: { current: auth } },
     abortSignal: abort.signal,

@@ -102,7 +102,7 @@ test("a PDF redirect may only go to this paper's own /pdf/ path on arxiv.org", (
     assert.ok(!ok(u), u);
 });
 
-test("a bundle's tag is named from the id and the PDF hash, and cleanup matches only that paper's tags", () => {
+test("a bundle's tag is named from the id and the PDF hash; cleanup lists one paper's tags or every paper's", () => {
   const sha = "a".repeat(64);
   assert.equal(core.bundleTag("2611.33791v1", sha), `extract-bundle/2611.33791v1/${sha}`);
   assert.throws(() => core.bundleTag("2611.33791v01", sha));
@@ -112,6 +112,22 @@ test("a bundle's tag is named from the id and the PDF hash, and cleanup matches 
   assert.ok(!core.isBundleTagFor(`refs/tags/extract-bundle/2611.33791v10/${sha}`, "2611.33791v1"));
   assert.ok(!core.isBundleTagFor(`refs/tags/extract-bundle/2611.33791v1/${sha}/x`, "2611.33791v1"));
   assert.ok(!core.isBundleTagFor(`refs/heads/extract-bundle/2611.33791v1/${sha}`, "2611.33791v1"));
+  // The listing prefix ends in a slash, so GitHub doesn't list v10's tags under v1 in the first place.
+  assert.equal(core.bundleTagListPrefix("2611.33791v1"), "tags/extract-bundle/2611.33791v1/");
+  assert.equal(core.bundleTagListPrefix(), "tags/extract-bundle/");
+  assert.throws(() => core.bundleTagListPrefix("2611.33791"));
+  // The end-of-run sweep takes a bundle tag of any paper, and only one of the shape uploadBundle writes.
+  for (const id of ["2611.33791v1", "2611.33791v10", "2611.27106v2"]) assert.ok(core.isBundleTag(`refs/tags/extract-bundle/${id}/${sha}`), id);
+  for (const ref of [
+    `refs/tags/extract-bundle/2611.33791/${sha}`,
+    `refs/tags/extract-bundle/2611.33791v01/${sha}`,
+    `refs/tags/extract-bundle/2611.33791v1/${"A".repeat(64)}`,
+    `refs/tags/extract-bundle/2611.33791v1/${sha}/x`,
+    `refs/tags/extract-bundle/${sha}`,
+    `refs/tags/v1.0`,
+    `refs/heads/extract-bundle/2611.33791v1/${sha}`,
+  ])
+    assert.ok(!core.isBundleTag(ref), ref);
 });
 
 test("hidden text is counted per file: control characters but tab, newline and CRLF; format characters; HTML comments", () => {
@@ -121,6 +137,10 @@ test("hidden text is counted per file: control characters but tab, newline and C
   assert.deepEqual(core.hiddenTextCounts("bell\u0007 lone\r null\u0000 del\u007f"), { control: 4, format: 0, html_comments: 0 });
   assert.deepEqual(core.hiddenTextCounts("zero\u200bwidth \u202eevil\u202c soft\u00adhyphen \ufeff"), { control: 0, format: 5, html_comments: 0 });
   assert.deepEqual(core.hiddenTextCounts("a <!-- hidden --> b <!--x-->"), { control: 0, format: 0, html_comments: 2 });
+  // A byte-order mark at the start of a file is a format character too, when the decoder keeps it.
+  const bom = new Uint8Array([0xef, 0xbb, 0xbf, ...new TextEncoder().encode("text\n")]);
+  assert.deepEqual(core.hiddenTextCounts(new TextDecoder("utf-8", { ignoreBOM: true }).decode(bom)), { control: 0, format: 1, html_comments: 0 });
+  assert.deepEqual(core.hiddenTextCounts(new TextDecoder().decode(bom)), { control: 0, format: 0, html_comments: 0 }, "the default decoder drops it");
 });
 
 test("a bundle keeps the harness's text and data files, leaves out the PNG crops and refuses anything else", () => {
