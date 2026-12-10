@@ -25,7 +25,7 @@ A bundle is a folder, `papers/<arXiv id>/`:
 
 ## How it works
 
-The conversion is done by paper-extract, a Python tool of about 15.7k lines (the "harness") kept in `agent/subagents/extractor/sandbox/workspace/paper_extract/`, where `VENDORED.md` lists what was left out of the copy and every local change. On its PDF route it checks whether the PDF is a scan and runs OCR if so, repairs glyphs that the text layer can't map to letters, rebuilds the text, tables, equations and references from PyMuPDF's view of each page, and then validates its own output against the PDF. Paper Desk runs that copy inside a Vercel Sandbox, a throwaway Linux VM, with the network turned off, because a PDF from the internet is untrusted input.
+The conversion is done by paper-extract, a Python tool of about 13.5k lines (the "harness") kept in `agent/subagents/extractor/sandbox/workspace/paper_extract/`, where `VENDORED.md` lists what was left out of the copy and every local change. On its PDF route it checks whether the PDF is a scan and runs OCR if so, repairs glyphs that the text layer can't map to letters, rebuilds the text, tables, equations and references from PyMuPDF's view of each page, and then validates its own output against the PDF. Paper Desk runs that copy inside a Vercel Sandbox, a throwaway Linux VM, with the network turned off, because a PDF from the internet is untrusted input.
 
 The agent is an eve app deployed on Vercel. Its root agent is the one that reads GitHub comments and calls tools; subagents are smaller agents it hands a task to. It acts on GitHub as its own GitHub App, `paper-desk[bot]`.
 
@@ -66,7 +66,7 @@ A PASS leaves these gaps:
 
 ## Status
 
-As of December 9, 2026:
+As of December 10, 2026:
 
 - **The agent path** (`extract_paper`) is built and tested end to end against a stand-in sandbox, arXiv and GitHub (`test/extract-sim.test.ts`). <!-- LIVE-RUN: replace the next sentence with the first live run's result (issue, PR, paper id, verdict) once it has happened. --> It has not run live yet, so `papers/` is empty.
 - **The harness** was run by hand on five CC BY 4.0 papers three times, each with the PDF route, 4 vCPUs and the network off: once in a Vercel sandbox with Vercel's default image, then twice in eve's sandbox image (Ubuntu 26.04) on the copy of the harness in this repo. All three runs gave the verdicts and percentages below; three of the five papers passed. A paper took 14 to 47 seconds.
@@ -138,7 +138,7 @@ The MP4 carries a marker with the night's date and the SHA-256 of the script it 
 - `lib/record.ts` is the record schema, `lib/verify.ts` the quote and number verifier, and `lib/script.ts` the script schema and its check.
 - `agent/lib/comment-gate.ts` decides whose GitHub comments start a turn.
 - `agent/lib/models.ts` picks the provider for every model turn: OpenRouter (the default) or Anthropic directly, with the same Claude models either way.
-- `lib/sanitize.ts` strips markup, caps lengths, keeps only http(s) URLs, and flags text that reads like an instruction to an agent. It makes suspect text visible; it doesn't make paper text trustworthy.
+- `lib/sanitize.ts` strips markup, caps lengths, keeps only http(s) URLs, and flags text that reads like an instruction to an agent. Paper text is still treated as untrusted after these steps.
 - `implementation-notes.md` has the decisions, measurements and known problems in detail.
 
 ## Licence
