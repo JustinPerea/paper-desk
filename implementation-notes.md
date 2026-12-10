@@ -559,3 +559,10 @@ Justin comments "extract <versioned arXiv id>" on an issue the bot opened; the r
 - **Residual.** A hand-started session is bounded by the root's cap, not by the $3 figure: at Sonnet prices that cap is $3.75. The $3 test covers the designed path, one call and a reply.
 - **Tests.** `test/extract.test.ts` (gate, command, paths, report, tree check, attribution) and `test/extract-sim.test.ts` (the whole tool against a fake sandbox, fake arXiv and FakeGitHub, whose recursive tree read is new). Both pass, and the repo typecheck passes.
 - **Where this stopped (the Mac restarted).** Still to do: the full `npm test`; the eve build of record (not started; the extractor's `sandbox/` is unchanged since 961240e, so any later commit builds the same template); a PR #34 body update; then the report. Part two (the describer) is not started.
+
+## README for the challenge entry (2026-12-09, branch `docs/entry`)
+
+- The README now leads with extraction (Justin's choice of pitch for the eve Builder Challenge): what a bundle holds, the seven steps of `extract_paper`, what the validator checks and what a PASS still misses, status, tests, and the licence and attribution rules. Nights and the video come after, shorter.
+- The gaps under "What the checks cover" come from the 2611.27106v1 test bundle: Table 4's rows sit under the Table 3 caption and the run still passed, because the structure check counts table headings.
+- Status is dated. The agent path has not run live; an HTML comment `<!-- LIVE-RUN: ... -->` marks the sentence to replace with the first live run's result.
+- Fixed stale lines: Node 24 (from `engines`), six fixture papers (from `test/fixtures/README.md`), and the old "No model is called yet" status.
