@@ -119,6 +119,8 @@ const workflowFiles = sourceFiles(join(ROOT, "agent")).filter((f) => /["']use wo
 
 test("workflow bodies exist to check", () => {
   assert.ok(workflowFiles.some((f) => f.endsWith("read_night.ts")), "agent/tools/read_night.ts is a workflow tool");
+  assert.ok(workflowFiles.some((f) => f.endsWith("agent/tools/extract_paper.ts")), "agent/tools/extract_paper.ts is a workflow tool");
+  assert.ok(workflowFiles.some((f) => f.endsWith("agent/subagents/extractor/tools/extract_pdf.ts")), "the extractor's extract_pdf is a workflow tool");
 });
 
 for (const file of workflowFiles) {

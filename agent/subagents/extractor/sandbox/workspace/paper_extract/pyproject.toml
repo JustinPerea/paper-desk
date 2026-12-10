@@ -1,0 +1,28 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "paper-extract"
+version = "0.2.0"
+description = "Verified extraction of research papers into agent-readable Markdown, CSV/JSON tables, calibrated vector chart series, and Unicode equations"
+readme = "harness/README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "pymupdf>=1.24",
+    "numpy>=1.26",
+    "bibtexparser>=1.4",
+    "pylatexenc>=2.10",
+    "tiktoken>=0.7",
+    "fonttools>=4.50",
+    "pyyaml>=6.0",
+    "requests>=2.31",
+    "tabulate>=0.9",
+]
+
+[project.scripts]
+paper-extract = "harness.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["harness", "harness.*"]
+exclude = ["harness.tests*", "harness.qa*"]

@@ -57,12 +57,15 @@ test("every agent in every app has a sandbox file with just-bash auto-install of
       assert.ok(!(parent && isSubagent), `${name}/sandbox.ts uses defineParentSandbox(), which would share the parent's sandbox and its git credentials`);
       const environments = [...src.matchAll(/\b\w+Sandbox\.environment\(([^;]*)\)/g)];
       assert.ok(parent || environments.length > 0, `${name}/sandbox.ts opens no environment`);
-      // A VercelSandbox environment never installs just-bash. The only one is the renderer's, which must also run with
-      // no network.
+      // A VercelSandbox environment never installs just-bash. Only the renderer and the extractor have one, and each
+      // must run with no network.
       for (const [call, args] of environments) {
         if (call.startsWith("VercelSandbox.")) {
-          assert.equal(name, "agent/subagents/renderer", `${name}: only the renderer opens a Vercel Sandbox of its own`);
-          assert.match(src, /environment\.open\(\{ networkPolicy: "deny-all"/, `${name}/sandbox.ts must open with networkPolicy "deny-all"`);
+          assert.ok(
+            ["agent/subagents/renderer", "agent/subagents/extractor"].includes(name),
+            `${name}: only the renderer and the extractor open a Vercel Sandbox of their own`,
+          );
+          assert.match(src, /environment\.open\(\{\s*networkPolicy: "deny-all"/, `${name}/sandbox.ts must open with networkPolicy "deny-all"`);
           continue;
         }
         assert.match(args!, /justBash:\s*\{\s*autoInstall:\s*false\s*\}/, `${name}/sandbox.ts: ${call}`);
@@ -70,8 +73,16 @@ test("every agent in every app has a sandbox file with just-bash auto-install of
       checked.push(name);
     }
   }
-  // The walk found the agents it should: the production root and its five subagents, the bench's six, the gate's root.
-  for (const expected of ["agent", "agent/subagents/reader", "agent/subagents/critic", "agent/subagents/renderer", "harness/bench/agent/subagents/judge", "harness/github-gate/agent"])
+  // The walk found the agents it should: the production root and its six subagents, the bench's six, the gate's root.
+  for (const expected of [
+    "agent",
+    "agent/subagents/reader",
+    "agent/subagents/critic",
+    "agent/subagents/renderer",
+    "agent/subagents/extractor",
+    "harness/bench/agent/subagents/judge",
+    "harness/github-gate/agent",
+  ])
     assert.ok(checked.includes(expected), `walk missed ${expected}`);
-  assert.equal(checked.length, 13);
+  assert.equal(checked.length, 14);
 });
