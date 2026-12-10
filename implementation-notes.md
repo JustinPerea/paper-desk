@@ -569,3 +569,26 @@ Justin comments "extract <versioned arXiv id>" on an issue or PR the bot opened;
 - **#33 alone does not build.** Both previews of `extract/vendor-harness` failed `eve build` with `Subagent "subagents/extractor" must define a non-empty description`: that branch adds the extractor's workspace without its `agent.ts`. #34 has to land in #33's branch before #33 reaches `main`; a failed production build would leave the previous deployment serving.
 - **The template's smoke run proves the code's commands.** Besides the harness, it runs on the image's own tools the commands the extractor's code sends: `timeout -k 1 1 sleep 5` must exit 124, the `pdfinfo` page count, the harness under `timeout -k 30 600`, and the bundle listing (GNU find's `-printf`, sizes checked against the files). Those are literals in `sandbox.ts`, held equal to `extract-core.ts`'s by `test/extractor-sandbox.test.ts`, because a change to them must rebuild the template. It also checks that `safe_exec.run` refuses `executable=` and `preexec_fn=`.
 - **Which thread starts an extraction.** Justin's comment on a bot-opened PR thread that has no session of its own. eve keys a GitHub session by thread (`repo:<id>:issue:<n>` or `repo:<id>:pull:<n>`), sends a comment on a thread that already has a session to that session, and never adds a PR thread to an existing session. A comment on a PR thread also carries eve's PR context (the PR body up to 4,000 characters and up to 20 KB of patches). eve gives a subagent's session the root's current auth (`execution/agent-sessions/start.js`), so `extract_pdf`'s own caller check sees Justin too; `test/extract-sim.test.ts` runs the tool with the auth eve's `defaultGitHubAuth` builds for Justin's comment on a bot PR.
+
+## TeX's big operators and \Big delimiters in the PDF route (2026-12-10, branch `fix/display-big-operators`)
+
+- TeX prints big operators and \Big delimiters from its extension font (cmex10, LM Math Extension). That font has no
+  character map, so the text layer gives each glyph's code as an ASCII character. The vendored harness mapped only `P`,
+  `Q` and `Z`, and the delimiters below 0x30. A display-size ∑ (code `X`) therefore came out as a lone "X" line, with its
+  limit attached to the term before it (2611.27106v1, eqs 1-2). Unmapped \Big brackets (`h`, `i`) split 2611.33896v1's
+  eqs 2 and 5 into two rows.
+- Every big-operator code from `F` to `a` and the \Big delimiters `h` to `o` are now mapped, for the extension fonts only.
+  The codes were checked against the AMS `cmex10.afm`. Latin Modern's `lmex10.afm` lists its glyphs in a different order,
+  but the PDFs follow the TeX font metrics, so the same codes apply.
+- The mapping goes by font, character by character (`eqlayout.cmex_text`). The glyphs an equation is checked against
+  are mapped the same way, so `meaning.glyph_check` no longer equates Σ, Π or ∫ with a letter: a roman X never passes
+  as Σ. The check compares every big operator (`meaning._GLYPH`), so a rendering that drops a ⨁ fails. `texmath`
+  gained the five that printed as their command names (`\bigvee` and others), so a correct proposal still passes.
+- A body-text span in the extension font that holds only operator codes maps character by character: "XX" is ΣΣ.
+- Text inside a figure or algorithm region (`clip_lines`) still keeps the letter. Printing Σ there cost 2611.33896v1
+  an exact match, because the validator turns Σ into a separate "P" and the PDF word is "Pk".
+- `validate.py`'s `CMEX_UNI` and `CMEX_TEX` stay global, the new `U`, `V`, `W` and `F G` spellings included,
+  because the validator matches words with no font attached. They only add accepted spellings for text accounting
+  (a PDF word `X` may match a Σ in paper.md); they never decide whether an equation's rendering is right.
+- Five test papers, run by hand offline, before and after: every verdict and both percentages are unchanged. The only
+  lines that changed are those four displays, which now match their printed layout.

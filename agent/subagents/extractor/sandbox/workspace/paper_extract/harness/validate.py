@@ -537,10 +537,11 @@ def section(start, stops):
 # newtx's txex prints ∑ as "Õ"/"Í" and ∏ as "Ö" (plain() makes them O and I).
 # Tall extensible \sqrt in cmex10 draws top hook "v", repeated vertical stem "u", and bottom "t"
 CMEX_UNI = {"∑": "P X O I", "Σ": "P X O I", "∫": "R Z", "∏": "Q Y O", "Π": "Q Y O", "√": "p q r s t u u u u v", "∮": "H I",
-            "⋃": "S", "⋂": "T", "⨁": "L M", "⨂": "N O", "⨀": "J K", "∐": "a"}
+            "⋃": "S", "⋂": "T", "⨄": "U", "⋀": "V", "⋁": "W", "⨆": "F G", "⨁": "L M", "⨂": "N O", "⨀": "J K", "∐": "a"}
 CMEX_TEX = {"sum": "P X O I", "int": "R Z", "iint": "R R Z Z", "iiint": "R R R Z Z Z", "prod": "Q Y O",
             "sqrt": "p q r s t u u u u v", "oint": "H I", "bigcup": "S", "bigcap": "T", "bigoplus": "L M",
-            "bigotimes": "N O", "bigodot": "J K", "coprod": "a", "widehat": "b c d", "widetilde": "e f g"}
+            "bigotimes": "N O", "bigodot": "J K", "biguplus": "U", "bigwedge": "V", "bigvee": "W", "bigsqcup": "F G",
+            "coprod": "a", "widehat": "b c d", "widetilde": "e f g"}
 
 
 def cmex_uni(t, sep="", lead="", glue=False, size=0):
