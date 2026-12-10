@@ -363,11 +363,12 @@ CMEX_BIG_OPS = {
 }
 
 
-def cmex_text(t, font):
+def cmex_text(t, font, big_ops=True):
     """Text in TeX's extension font (cmex, LM Math Extension) with each code mapped once, character by character
-    (CMEX_BIG_OPS, CMEX_CODES); text in any other font is returned unchanged, so a roman X stays X."""
+    (CMEX_BIG_OPS unless big_ops is false, then CMEX_CODES); text in any other font is returned unchanged, so a
+    roman X stays X."""
     if re.match(r"CMEX|LMMathExtension", font, re.I):
-        return "".join(CMEX_BIG_OPS.get(c) or CMEX_CODES.get(c, c) for c in t)
+        return "".join((big_ops and CMEX_BIG_OPS.get(c)) or CMEX_CODES.get(c, c) for c in t)
     return t
 
 

@@ -155,9 +155,11 @@ def rect(b):
     return pymupdf.Rect(b.x0, b.y0, b.x1, b.y1)
 
 
-def clean_text(t, font=""):
-    """A span's text without control codes or private-use glyphs (fonts with no usable character map)."""
-    t = cmex_text(t, font)      # extension-font codes mapped, so the glyphs checked against a rendering carry Σ, not X
+def clean_text(t, font="", big_ops=False):
+    """A span's text without control codes or private-use glyphs (fonts with no usable character map), with
+    extension-font codes mapped. TeX's big operators are mapped only with big_ops, for the glyphs an equation is
+    checked against (Σ, not X); region text keeps the letter, which the validator matches glued (Σ_k → "Pk")."""
+    t = cmex_text(t, font, big_ops)
     return re.sub(r"[\x00-\x08\x0b-\x1f\x7f\ue000-\uf8ff]", "", t)
 
 
@@ -1034,7 +1036,7 @@ def equation_block(it):
              if pymupdf.Rect(l["bbox"]).intersect(box).get_area() > 0.5 * pymupdf.Rect(l["bbox"]).get_area()]
     for l in lines:
         for s in l["spans"]:
-            s["text"] = clean_text(s["text"], s["font"])
+            s["text"] = clean_text(s["text"], s["font"], big_ops=True)
     glyphs = " ".join(" ".join("".join(s["text"] for s in l["spans"]) for l in lines).split())
     # glyphs the text layer maps to no character (⍰, see glyphs.py) are left out of the check and counted; a
     # proposal that fails on such a display cannot be told apart from a wrong one, so it is reported as unverifiable
