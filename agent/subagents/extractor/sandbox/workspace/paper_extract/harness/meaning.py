@@ -20,6 +20,7 @@ from pathlib import Path
 
 import pymupdf
 import safe_exec
+from eqlayout import CMEX_BIG_OPS
 from texmath import tex_to_text
 
 FUNCS = {"log", "exp", "max", "min", "Eval", "softmax", "argmax", "argmin", "sin", "cos", "lim", "ln", "tan", "det",
@@ -75,8 +76,8 @@ def atoms(text):
 _GLYPH = re.compile(r"[^\W_]|[=+\-<>≤≥≠≈≡∼~∈∉⊂⊆⊃⊇∪∩→←↦⇒⇔∞∂∇∀∃¬∧∨∝≻≺⪰⪯±×·*⋆⊤'ΣΠ∫√]")
 # spacing accents (a hat or tilde printed as its own glyph after the letter) are accents, like combining marks
 _SPACING_ACCENTS = re.compile("[\u02c6\u02dc\u02c7\u02d8\u02d9\u00a8\u00af\u00b4\u02ca\u02cb\u203e]")
-# TeX's big operators come from cmex and extract as letters: Σ → "P", Π → "Q", ∫ → "Z"
-_CMEX = [("Σ", "P"), ("Π", "Q"), ("∫", "Z")]
+# TeX's big operators come from cmex and extract as letters, one per size: Σ → "P" or "X", Π → "Q" or "Y", ∫ → "R" or "Z"
+_CMEX = [(op, code) for code, op in CMEX_BIG_OPS.items() if code.isalpha()]
 
 
 def glyph_chars(s, tags=()):

@@ -20,7 +20,7 @@ from views import Views, auto_header, count_tokens
 from pdftext import footnote_marks, mark_boxes, script_words, text_dict
 from meaning import glyph_check, _letters as meaning_letters
 from glyphs import repair, UNKNOWN, engine_readings, glyph_at, same_letter, _fold as glyph_fold
-from eqlayout import CMEX_CODES, layout as eq_layout, layout_marked as eq_layout_marked
+from eqlayout import CMEX_BIG_OPS, CMEX_CODES, layout as eq_layout, layout_marked as eq_layout_marked
 
 P = pathlib.Path(sys.argv[1]).resolve()
 W, A, O, R = P / "work", P / "agent", P / "out", P / "raw"
@@ -164,8 +164,8 @@ def clean_text(t, font=""):
 
 def span_text(s, pno, k, spans):
     t = s["text"]
-    if re.match(r"CMEX|LMMathExtension", s.get("font", ""), re.I) and t.strip() in ("P", "Q", "Z"):
-        return {"P": "Σ", "Q": "Π", "Z": "∫"}[t.strip()]      # TeX's big operators extract as letters
+    if re.match(r"CMEX|LMMathExtension", s.get("font", ""), re.I) and t.strip() in CMEX_BIG_OPS:
+        return CMEX_BIG_OPS[t.strip()]      # TeX's big operators extract as ASCII characters, in two sizes
     t = clean_text(t, s.get("font", ""))
     for x0, y0, x1, y1, mt in marks.get(pno, []):
         if mt and t.strip() == mt and abs(s["bbox"][0] - x0) < 1 and abs(s["bbox"][1] - y0) < 1:

@@ -16,7 +16,7 @@ usage: eqlayout.py <pdf> <page (1-based)> <x0> <y0> <x1> <y1>
 import re, sys, unicodedata
 import pymupdf
 
-BIG_OPS = set("∑∏∐⋃⋂⨁⨂⨀∫∮⋁⋀ΣΠ")
+BIG_OPS = set("∑∏∐⋃⋂⨄⨆⨁⨂⨀∫∮⋁⋀ΣΠ")
 PIECES = {**dict.fromkeys("⎧⎨⎩⎪", "{"), **dict.fromkeys("⎫⎬⎭", "}"), **dict.fromkeys("⎛⎜⎝", "("),
           **dict.fromkeys("⎞⎟⎠", ")"), **dict.fromkeys("⎡⎢⎣", "["), **dict.fromkeys("⎤⎥⎦", "]"), **dict.fromkeys("⏐⎮", "|")}
 DELIMS = set("()[]{}⟨⟩|‖∥⌊⌋⌈⌉√") | set(PIECES)
@@ -352,12 +352,20 @@ def group(atoms, bars, one_line=False):
 CMEX_CODES = dict(zip(map(chr, range(0x30)), "()[]⌊⌋⌈⌉{}⟨⟩|‖/\\()()[]⌊⌋⌈⌉{}⟨⟩/\\()[]⌊⌋⌈⌉{}⟨⟩/\\/\\"))
 del CMEX_CODES[" "]
 CMEX_CODES.update(zip(map(chr, range(0xF8E6, 0xF8FF)), "⏐⎯   ⎛⎜⎝⎡⎢⎣⎧⎨⎩⎪⎮⎞⎟⎠⎤⎥⎦⎫⎬⎭"))
+# The big operators sit at 0x46-0x61, each in a text size and a display size, and extract as the ASCII character at
+# that code (the OMX encoding, as in the AMS cmex10.afm): ∑ is "P" in text and "X" in display, ∫ "R" and "Z".
+CMEX_BIG_OPS = {
+    "F": "⨆", "G": "⨆", "H": "∮", "I": "∮", "J": "⨀", "K": "⨀", "L": "⨁", "M": "⨁", "N": "⨂", "O": "⨂",
+    "P": "Σ", "Q": "Π", "R": "∫", "S": "⋃", "T": "⋂", "U": "⨄", "V": "⋀", "W": "⋁",
+    "X": "Σ", "Y": "Π", "Z": "∫", "[": "⋃", "\\": "⋂", "]": "⨄", "^": "⋀", "_": "⋁", "`": "∐", "a": "∐",
+}
 
 
 def cmex_clean(t, font):
-    """One glyph's text: cmex codes mapped once (big operators print P, Q, Z), control and private-use codes dropped."""
+    """One glyph's text: cmex codes mapped once (a big operator prints as one ASCII character, CMEX_BIG_OPS), control
+    and private-use codes dropped."""
     if re.match(r"CMEX|LMMathExtension", font, re.I):
-        t = {"P": "Σ", "Q": "Π", "Z": "∫"}.get(t) or "".join(CMEX_CODES.get(c, c) for c in t)
+        t = CMEX_BIG_OPS.get(t) or "".join(CMEX_CODES.get(c, c) for c in t)
     return re.sub(r"[\x00-\x08\x0b-\x1f\x7f\ue000-\uf8ff]", "", t)
 
 
