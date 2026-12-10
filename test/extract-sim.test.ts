@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { appendFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, test } from "node:test";
+import { defaultGitHubAuth, type GitHubInboundContext } from "eve/channels/github";
+import { JUSTIN_GITHUB_ID } from "../agent/lib/comment-gate";
 import { MAX_REPORT_BYTES } from "../agent/lib/extract-core";
 import { gatePaper, openPaperPr } from "../agent/lib/extract-steps";
 import publishNight from "../agent/tools/publish_night";
@@ -111,6 +113,18 @@ test("only Justin or the nightly session may run it", async () => {
   const box = sandbox();
   await assert.rejects(runExtract({ sandbox: box, auth: { authenticator: "none", principalId: "anonymous" } }), /runs only in the nightly session or for Justin/);
   assert.deepEqual(box.commands, []);
+
+  // Justin's comment on a PR the bot opened, with the auth eve's GitHub channel builds for it. eve gives the extractor's
+  // session the root's current auth, so extract_pdf's own check sees the same caller.
+  const justinOnBotPr = defaultGitHubAuth({
+    sender: { id: JUSTIN_GITHUB_ID, login: "JustinPerea", type: "User" },
+    conversation: { kind: "pull_request", issueNumber: 24, pullRequestNumber: 24 },
+    delivery: { id: "delivery-1" },
+    github: { installationId: 1 },
+    repository: { fullName: "JustinPerea/paper-desk", id: 1, owner: "JustinPerea", name: "paper-desk" },
+  } as unknown as GitHubInboundContext);
+  const { result } = await runExtract({ sandbox: sandbox(), auth: justinOnBotPr });
+  assert.equal(result.pr, 1, result.summary);
 });
 
 test("the PDF comes only from arxiv.org, within the cap, and must be a PDF", async () => {
