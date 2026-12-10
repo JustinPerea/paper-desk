@@ -352,6 +352,8 @@ def group(atoms, bars, one_line=False):
 CMEX_CODES = dict(zip(map(chr, range(0x30)), "()[]⌊⌋⌈⌉{}⟨⟩|‖/\\()()[]⌊⌋⌈⌉{}⟨⟩/\\()[]⌊⌋⌈⌉{}⟨⟩/\\/\\"))
 del CMEX_CODES[" "]
 CMEX_CODES.update(zip(map(chr, range(0xF8E6, 0xF8FF)), "⏐⎯   ⎛⎜⎝⎡⎢⎣⎧⎨⎩⎪⎮⎞⎟⎠⎤⎥⎦⎫⎬⎭"))
+# \Big brackets, floors, ceilings and braces sit at 0x68-0x6F and extract as the letters "h" to "o".
+CMEX_CODES.update(zip("hijklmno", "[]⌊⌋⌈⌉{}"))
 # The big operators sit at 0x46-0x61, each in a text size and a display size, and extract as the ASCII character at
 # that code (the OMX encoding, as in the AMS cmex10.afm): ∑ is "P" in text and "X" in display, ∫ "R" and "Z".
 CMEX_BIG_OPS = {

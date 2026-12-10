@@ -42,7 +42,8 @@ import eqlayout, meaning  # noqa: E402
 
 fixture = json.load(open(sys.argv[2], encoding="utf-8"))
 out = {"big_ops": eqlayout.CMEX_BIG_OPS, "equations": [],
-       "clean": {f: eqlayout.cmex_clean("X", f) for f in ("CMEX10", "LMMathExtension10-Regular", "CMR10", "LMRoman10-Regular")}}
+       "clean": {f: eqlayout.cmex_clean("X", f) for f in ("CMEX10", "LMMathExtension10-Regular", "CMR10", "LMRoman10-Regular")},
+       "big_delims": "".join(eqlayout.cmex_clean(c, "CMEX10") for c in "hijklmno")}
 for e in fixture["equations"]:
     page, rect = Page(e["blocks"]), Rect(*e["rect"])
     atoms = eqlayout.atoms_of(page, rect, eqlayout.cmex_clean)

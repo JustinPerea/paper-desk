@@ -18,6 +18,7 @@ const python = spawnSync("python3", ["--version"]).status === 0;
 type Out = {
   big_ops: Record<string, string>;
   clean: Record<string, string>;
+  big_delims: string;
   equations: { number: string; layout: string; raw: string }[];
   glyph_check: [boolean, Record<string, number>, Record<string, number>][];
 };
@@ -53,6 +54,7 @@ test("every cmex big operator maps in both sizes, and only in the extension font
   const expected = Object.fromEntries(OMX.map(([code, , op]) => [String.fromCharCode(code), op]));
   assert.deepEqual(out.big_ops, expected);
   assert.deepEqual(out.clean, { CMEX10: "Σ", "LMMathExtension10-Regular": "Σ", CMR10: "X", "LMRoman10-Regular": "X" });
+  assert.equal(out.big_delims, "[]⌊⌋⌈⌉{}", "the \\Big delimiters at 0x68-0x6F");
 });
 
 test("a display-size sum lays out as Σ with its limit, with no stray X line (2611.27106v1 eq. 1 and 2)", { skip }, () => {
