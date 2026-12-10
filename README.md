@@ -49,7 +49,7 @@ The harness's validator (`harness/validate.py`) passes a run only when:
 
 - every word of the PDF is accounted for in the output. A word counts when it sits in an 8-word run that also appears in `paper.md`, when it moved within its passage or was split at a page, column or footnote break, when it belongs to a figure, table, equation or the title and author block, or when a rule excludes it (page headers and footers);
 - no number is missing and no minus sign is lost;
-- the counts of figures, tables, numbered equations and references match;
+- the counts of figures, tables and numbered equations match (on the PDF route the reference count is not a real check; see the gaps below);
 - no unresolved reference is left over;
 - the body adds no words that the PDF doesn't print at that spot.
 
@@ -59,16 +59,19 @@ Paper Desk's code adds its own checks around the harness: the licence is read fr
 
 A PASS leaves these gaps:
 
-- The validator doesn't check that table cells sit under the right caption. In 2611.27106v1, which passed, the grid under the "Table 3" caption holds Table 4's rows and Table 4's part is empty: the structure check counts table headings, not what is under them. `ATTRIBUTION.md` lists empty table parts.
+- The validator doesn't check that table cells sit under the right caption. In 2611.27106v1, which passed, the grid under the "Table 3" caption holds Table 4's rows and Table 4's part is empty: the structure check counts table headings, not what is under them. 2611.33791v1 passed the same way. Its tables print their captions below the grid, so Table 4's rows were appended to Table 3 (`tables/table03.csv`), Table 7's grid sits under the Table 6 caption (`tables/table06.csv`), and the parts for Tables 4 and 7 are empty. Table 6's own grid appears earlier in `paper.md`, as one-cell bullet lines under a "Table (unnumbered)" label. The report counts tables by heading, and its counts say nothing about this. `ATTRIBUTION.md` lists empty table parts.
+- On the PDF route the reference and citation counts read 0/0, so they can't fail. The PDF route writes an empty bibliography, and the reference count looks for bold `- **[` entries while this route writes plain `- [n]` lines. In 2611.33791v1, `validation_report.md` says references 0/0 while `references.json` holds 26 strings: 25 entries and a stray fragment of one.
+- Two-column reading order is not always kept. Some sentences are split across a column break and land apart, some headings come out of order (4.1 before 4, 5.1 left empty with its text under 4.2), a figure's label and the field paths in the appendix (`holdings[14].value`) become headings, and a footnote lands in the middle of a sentence. `index.json` inherits these as sections.
+- Text cleanup is incomplete. Words hyphenated at a line end can stay split ("con-stitutes"), accents in some author names stay decomposed ("Štˇepán"), a reference whose DOI wrapped at a line end becomes a stray extra entry, and wrapped URLs keep a space.
 - Equations are the glyphs the PDF prints, placed by their position on the page, with `"latex": null`. The sandbox has neither a LaTeX engine nor Docling, the optional tool the harness can use to read equations as LaTeX, so an equation's structure (limits, fractions) is inferred from glyph positions and can be wrong.
 - Figures are not described. The harness has a second step in which a model writes figure descriptions, equation explanations, a header and an overview. Paper Desk doesn't run it, so a bundle has a short note wherever one of those would go, and the report warns that they are missing.
-- The figure and equation image crops are left out of a bundle, so image links in `paper.md` point to files that aren't in the folder.
+- The figure and equation image crops are left out of a bundle. `paper.md` still names the image files in code spans (they are not links), and those files aren't in the folder.
 
 ## Status
 
 As of December 10, 2026:
 
-- **The agent path** (`extract_paper`) is built and tested end to end against a stand-in sandbox, arXiv and GitHub (`test/extract-sim.test.ts`). <!-- LIVE-RUN: replace the next sentence with the first live run's result (issue, PR, paper id, verdict) once it has happened. --> It has not run live yet, so `papers/` is empty.
+- **The agent path** (`extract_paper`) is built and tested end to end against a stand-in sandbox, arXiv and GitHub (`test/extract-sim.test.ts`). Its first live run was on December 10, 2026: a comment of `extract 2611.33791v1` on PR #24, and 75 seconds later the agent opened [PR #38](https://github.com/JustinPerea/paper-desk/pull/38), which adds `papers/2611.33791v1/` with a PASS verdict and waits for a person's review; the agent never merges it. Reviews of that bundle found the gaps listed under "What the checks cover".
 - **The harness** was run by hand on five CC BY 4.0 papers three times, each with the PDF route, 4 vCPUs and the network off: once in a Vercel sandbox with Vercel's default image, then twice in eve's sandbox image (Ubuntu 26.04) on the copy of the harness in this repo. All three runs gave the verdicts and percentages below; three of the five papers passed. A paper took 14 to 47 seconds.
 
   | Paper | Verdict | Words accounted for | Exact 8-word matches |
