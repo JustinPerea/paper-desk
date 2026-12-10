@@ -2,7 +2,7 @@
 
 For agents working in this repo. `README.md` says what Paper Desk does; `implementation-notes.md` holds the measurements and the full reasoning behind each decision. This file says how the parts connect and what has broken before. Rewrite it when it stops being true.
 
-## Shape
+## Overview
 
 Paper Desk is an [eve](https://eve.dev) 1.5.0 app on Vercel with two paths that share an agent, a GitHub App (`paper-desk[bot]`) and little else.
 
@@ -24,11 +24,11 @@ In both, code makes every decision that matters. It reads the licence and the pa
 | `scripts/` | `local-night.ts` (a whole night offline with fakes), `prove-render.sh` and `sandbox-template.sh` (the same path on Vercel), `parser-coverage.ts`. |
 | `test/` | `node:test` through tsx. Runs offline with a fake GitHub, a fake sandbox and CC BY 4.0 fixture papers. |
 
-## Entry points and the two paths
+## Entry points and request flow
 
 **Entry points** (`agent/channels/`, `agent/schedules/`):
 
-- `github.ts` with `lib/comment-gate.ts`: a turn starts only for Justin's comment, in this repo, on an issue or PR that the bot opened. The gate looks up the opener itself, because eve strips `payload.issue` and `payload.pull_request` before `onComment`.
+- `github.ts` with `agent/lib/comment-gate.ts`: a turn starts only for Justin's comment, in this repo, on an issue or PR that the bot opened. The gate looks up the opener itself, because eve strips `payload.issue` and `payload.pull_request` before `onComment`.
 - `schedules/night.ts`: opens the night's issue and starts a session on it.
 - `mcp.ts`: anonymous, serves tools with no model run. eve publishes every ordinary tool that has `execute`, with no opt-out, so `publish_night` checks its caller itself. `get_night` is the one meant for outsiders. Workflow tools are not published.
 - `eve.ts`: local development only; no Vercel OIDC.
@@ -37,7 +37,7 @@ The root agent (Sonnet) has `defaultTools: false`. The GitHub sandbox's firewall
 
 **Extraction** (`agent/tools/extract_paper.ts`, `agent/lib/extract-*.ts`):
 
-1. `checkExtractRunner`: Justin through GitHub only. The schedule is refused.
+1. `checkExtractRunner` admits only Justin through GitHub, so the schedule can't start an extraction.
 2. `gatePaper`: the root reads the abstract page and the PDF itself, allows CC BY 4.0 and CC0 1.0, and keeps the PDF's SHA-256.
 3. The `extractor` subagent (Haiku) makes one call to `extract_pdf`, which converts the PDF in a deny-all Vercel Sandbox (page cap, time limit, bounded reads) and uploads a PASS bundle as a parentless commit tagged `extract-bundle/<id>/<sha256>`.
 4. `openPaperPr` rebuilds that tag name from the root's own id and hash, reads the tree back, checks it again and opens the PR. The extractor's answer only words a failure.
@@ -46,13 +46,13 @@ Nothing from the converted paper reaches a model: the extractor sees the id, and
 
 **Night** (`agent/tools/read_night.ts`, a workflow tool): date lock → branch claim → arXiv RSS → `picker` (Sonnet) → paper parsed from arXiv HTML → `reader` (Opus) → verifier, one repair round → `critic` (Opus) → reader revises → `chooseFinal` keeps the revision only if it loses no caveats, and no verified claims or numbers beyond those the critic called overstated → `scriptwriter` (Sonnet) and script check → PR → `renderer` (Haiku, own sandbox, no network) adds `video.mp4`. The order of the reading stage is `agent/lib/read-flow.ts`, which the bench runs too. `publish_night` then fetches the paper again, verifies the record and script at the exact head commit, restricts the changed files to the night's four, and merges with that head's `sha`.
 
-## Decisions worth keeping
+## Design decisions
 
 - **The verifier is the safety boundary.** It checks that quotes appear at their anchor and that numbers appear in their quote, with a strict value grammar (scale, sign, ratio, unit). It does not judge whether prose says what the paper says; a script can still misstate a claim in words.
 - **The scriptwriter writes no numbers.** Patching a number-word parser could not hold, so it writes `{{n3}}` placeholders and code renders them. The template rules also refuse number words, unprinted names and links.
 - **Critic text never leaves `readPaper`.** It is model text written from an untrusted page. Only counts and status codes come out.
 - **PR bodies, summaries and errors carry codes and counts**, never paper or model prose: an `@name` in a bot's PR body pings people, and zod messages echo input.
-- **Bytes move as git blobs.** A workflow step result is stored in history and a model answer is text, so the video and the bundle never pass through either.
+- **Bytes move as git blobs.** The video and the bundle go to GitHub from inside a step, which keeps their bytes out of workflow history and model answers.
 - **Models** come from `agent/lib/models.ts` (OpenRouter by default, pinned to Anthropic with no fallback). Use model instances: a model string routes through AI Gateway.
 - **Usage caps** count tokens, since eve sees dollars only through AI Gateway. A child session's usage counts against its parent. Raising the root cap is a spending decision for Justin; `test/wiring.test.ts` pins it.
 
@@ -62,13 +62,13 @@ Nothing from the converted paper reaches a model: the extractor sees the id, and
 
 - A `"use workflow"` body must not reach a Node built-in or the GitHub channel through any import, or `eve build` fails. Hence the layers in `agent/`: `tools/*` holds the body, `lib/*-steps.ts` only `"use step"` functions, and `lib/*-io.ts` and `lib/*-core.ts` the plain helpers. A plain helper beside the steps drags its imports into the bundle. `test/workflow-imports.test.ts` checks this without a build.
 - Destructure step functions before calling them. `steps.choose(...)` passes the object as `this`, fails serialization at run time, and unit tests don't see it.
-- Evals only run `"use step"` functions defined in their own app, so the bench shares logic as plain functions (`night-core.ts`, `prompts.ts`), not steps.
-- Every agent needs a `sandbox.ts` with `justBash: { autoInstall: false }`, or a cold `eve dev` runs `npm install` and changes `package.json`.
+- Evals only run `"use step"` functions defined in their own app, so the bench shares the production logic through plain functions in `night-core.ts` and `prompts.ts`.
+- Every agent needs its own sandbox file, or a cold `eve dev` runs `npm install` and changes `package.json`. The renderer and extractor open a deny-all Vercel Sandbox; the others set `justBash: { autoInstall: false }`. `test/sandbox.test.ts` enforces this.
 - A sandbox template is keyed on the text of `sandbox.ts` and its workspace files, not on modules it imports. Changing `VIDEO.narration` alone reuses the old renderer template. The extractor writes its commands as literals, and a test holds them equal to `extract-core.ts`.
 
 **GitHub and Vercel**
 
-- Any comment of Justin's on a bot thread starts a turn, including one posted by `gh`. Close the bot's PRs and issues without a comment.
+- Any comment of Justin's on a bot thread starts a turn, and `gh` posts as Justin. Close the bot's PRs and issues without a comment.
 - A thread that already has a session continues it, on the deployment it started on, so old threads run old code. This once raced two nights, which is why each date now has a lock ref and a heartbeat.
 - Every merge to `main` deploys production. Every pushed branch except `night/*` gets a preview build that runs `eve build` and creates any missing sandbox template.
 - `vercel sandbox list` refuses a limit above 50, and eve prints nothing when it reuses a template, so don't grep build logs for it.
