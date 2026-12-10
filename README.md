@@ -69,7 +69,7 @@ A PASS leaves these gaps:
 As of December 9, 2026:
 
 - **The agent path** (`extract_paper`) is built and tested end to end against a stand-in sandbox, arXiv and GitHub (`test/extract-sim.test.ts`). <!-- LIVE-RUN: replace the next sentence with the first live run's result (issue, PR, paper id, verdict) once it has happened. --> It has not run live yet, so `papers/` is empty.
-- **The harness** was run by hand on five CC BY 4.0 papers in Vercel sandboxes made from eve's sandbox image (Ubuntu 26.04), with the PDF route, 4 vCPUs and the network off for the run. Three passed. Each paper took 14 to 47 seconds.
+- **The harness** was run by hand on five CC BY 4.0 papers three times, each with the PDF route, 4 vCPUs and the network off: once in a Vercel sandbox with Vercel's default image, then twice in eve's sandbox image (Ubuntu 26.04) on the trimmed harness kept here. All three runs gave the verdicts and percentages below; three of the five papers passed. A paper took 14 to 47 seconds.
 
   | Paper | Verdict | Words accounted for | Exact 8-word matches |
   |---|---|---|---|
