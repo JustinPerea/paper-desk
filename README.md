@@ -20,8 +20,8 @@ A bundle is a folder, `papers/<arXiv id>/`:
 | `equations.json` | Each display equation's printed glyphs, number, page and bounding box. |
 | `references.json` | One entry per printed reference, as printed. |
 | `validation_report.md` | The verdict, the share of the PDF's words accounted for, the share in exact 8-word matches, and the failures and warnings. |
-| `extraction.json` | Written by Paper Desk's own code: the PDF's source URL, size and SHA-256, the command that converted it, the commits of the converter and of Paper Desk, the verdict, and every file with its SHA-256. |
-| `ATTRIBUTION.md` | Title, authors, links, licence and the changes made. See [Licences and attribution](#licences-and-attribution). |
+| `extraction.json` | Written by Paper Desk's own code: the PDF's source URL, size and SHA-256, the command that converted it, the commits of the converter and of Paper Desk, the verdict, every file with its SHA-256, the image crops left out, the empty table parts, and the counts of text a rendered view doesn't show. |
+| `ATTRIBUTION.md` | Title, authors, links, licence, the changes made and any text a rendered view doesn't show. See [Licences and attribution](#licences-and-attribution). |
 
 ## How it works
 
@@ -31,17 +31,17 @@ The agent is an eve app deployed on Vercel. Its root agent is the one that reads
 
 Two models take part, and neither writes any of the bundle. The root agent (Sonnet) calls the tool, and the extractor subagent (Haiku) makes one tool call of its own; the extractor is needed because in eve only a subagent's own session can open that subagent's sandbox. The licence check, the PASS or FAIL and the contents of the pull request all come from code.
 
-1. **Request.** Justin Perea, who owns the repo, comments `extract <versioned id>` (for example `extract 2611.33791v1`) on a pull request or issue the bot opened, such as a night's PR. The agent starts a turn only for his comments, and only on PRs and issues that `paper-desk[bot]` opened in this repo, so a stranger's comment can't spend the model budget. The root agent calls `extract_paper`.
-2. **Licence gate.** Code fetches the arXiv abstract page for that exact version and reads the licence link, the title and the authors from it. Only CC BY 4.0 and CC0 1.0 pass. Code then downloads the PDF (at most 50 MB, with a time limit) and keeps its SHA-256.
-3. **Sandbox.** The extractor's one tool, `extract_pdf`, opens a sandbox from the extractor's template (below) with the network policy set to deny-all and 4 vCPUs, and runs a probe that stops the run if the network answers. It checks the licence again, downloads the PDF outside the sandbox and writes it in.
-4. **Convert and validate.** The sandbox runs `paper-extract run extract/<id>.pdf --route pdf --out extract/out`. The harness ends with a verdict of PASS or FAIL, and a FAIL stops the run.
-5. **Upload.** On a PASS, `extract_pdf` reads the bundle back (every read is capped at the size the listing gave, 25 MB in all) and uploads it to GitHub as blobs in one tree. The extractor answers in a fixed shape: codes, counts and the tree's sha.
-6. **Check.** The root's code reads that tree back. It requires allowed paths and sizes, a PASS report, `index.json` and `extraction.json` naming this paper, the PDF hash in `extraction.json` equal to the one it computed in step 2, and a file list that matches the files.
+1. **Request.** Justin Perea, who owns the repo, comments `extract <versioned id>` (for example `extract 2611.33791v1`) on a pull request or issue the bot opened, such as a night's PR. The agent starts a turn only for his comments, and only on PRs and issues that `paper-desk[bot]` opened in this repo, so a stranger's comment can't spend the model budget. The root agent calls `extract_paper`, and both it and the extractor's tool check the caller again: only Justin, through GitHub, can start an extraction, and the nightly schedule can't.
+2. **Licence gate.** Code fetches the arXiv abstract page for that exact version and reads the licence link, the title and the authors from it. Only CC BY 4.0 and CC0 1.0 pass. Code then downloads the PDF (at most 50 MB, with a time limit, following a redirect only to arXiv's PDF address for that id), keeps its SHA-256, and deletes any bundle tag (step 5) that an earlier run left for this paper.
+3. **Sandbox.** The extractor's one tool, `extract_pdf`, opens a sandbox from the extractor's template (below) with the network policy set to deny-all and 4 vCPUs, and runs a probe that stops the run if the network answers. It checks the licence again, downloads the PDF outside the sandbox and writes it in, then counts the pages with `pdfinfo` inside the sandbox. A PDF over 150 pages, or one `pdfinfo` can't read, stops the run.
+4. **Convert and validate.** The sandbox runs `paper-extract run extract/<id>.pdf --route pdf --out extract/out` under a 10-minute limit (`timeout -k 30 600`; the five test papers took 14 to 47 seconds), and a run that reaches it stops as `extraction_timeout`. The harness ends with a verdict of PASS or FAIL. Anything but a PASS with exit status 0 stops the run.
+5. **Upload.** On a PASS, `extract_pdf` reads the bundle back (every read is capped at the size the listing gave, 25 MB in all), writes `extraction.json` from its own values, and uploads the bundle to GitHub as blobs in one tree on a parentless commit, tagged `extract-bundle/<id>/<PDF SHA-256>`. The extractor answers in a fixed shape: codes and counts.
+6. **Check.** The root's code builds the tag's name from its own id and the hash it took in step 2, and reads the bundle from that tag, so no value a model relays decides what is published. It requires allowed paths and sizes, a PASS report, `index.json` and `extraction.json` naming this paper, the PDF hash in `extraction.json` equal to the one it computed in step 2, and a file list that matches the files. When the run ends, every bundle tag is deleted.
 7. **Pull request.** Code creates the branch `paper/<id>` and a PR adding `papers/<id>/`. The agent never merges a bundle PR; it waits for a person to review and merge it.
 
-No paper text reaches a model on this path. The extractor sees the id; the root sees a summary built from counts and codes. The PR body holds ids, counts, the licence and the hash; the paper's title and authors appear only in `ATTRIBUTION.md`, as escaped plain text.
+No paper text reaches a model on this path. The extractor sees the id; the root sees a summary built from counts and codes. The PR body holds ids, counts (among them how many files have text a rendered view doesn't show), the licence and the hash; the paper's title and authors appear only in `ATTRIBUTION.md`, as escaped plain text.
 
-The extractor's sandbox template is prepared once, at `eve build`, and every run starts from its snapshot. It installs poppler-utils, tesseract, Python 3.12 and the harness's 22 Python packages from a lock file with hashes, and stores the tokenizer's vocabulary file so the harness can count tokens offline. Then it turns the network off and runs the harness on a small test PDF, so a broken install fails the build and not a paper.
+The extractor's sandbox template is prepared once, at `eve build`, and every run starts from its snapshot. It installs poppler-utils, tesseract, Python 3.12 and the harness's 22 Python packages from a lock file with hashes, and stores the tokenizer's vocabulary file so the harness can count tokens offline. Then it turns the network off and runs, on a small test PDF, the same commands the extractor's code sends: the time limit, the page count, the harness and the bundle listing. A broken install fails the build and not a paper.
 
 ## What the checks cover
 
@@ -55,7 +55,7 @@ The harness's validator (`harness/validate.py`) passes a run only when:
 
 The share of words in exact 8-word matches is reported but is not a pass condition, because tables, figures and equations are restructured on purpose.
 
-Paper Desk's code adds its own checks around the harness: the licence is read from the abstract page by code, never by a model; the files in the PR are tied by SHA-256 to the PDF the root downloaded; and only a PASS bundle with allowed paths can open a PR.
+Paper Desk's code adds its own checks around the harness: the licence is read from the abstract page by code, never by a model; the files in the PR are tied by SHA-256 to the PDF the root downloaded; and only a PASS bundle with allowed paths can open a PR. It also counts, in every text file, what a rendered view hides: control characters other than tab and newline, Unicode format characters such as zero-width and bidi marks, and HTML comments. The counts go into `extraction.json`, `ATTRIBUTION.md` and the PR body for the person reviewing it; a bundle is not refused for them.
 
 A PASS leaves these gaps:
 
@@ -93,14 +93,14 @@ npm test
 npm run typecheck
 ```
 
-The tests run offline. The night tests use the arXiv HTML of six CC BY 4.0 papers in `test/fixtures/`, listed with their authors and licences in `test/fixtures/README.md`. `test/extract.test.ts` covers the licence gate, the command, the tree check and the attribution, and `test/extract-sim.test.ts` runs the whole `extract_paper` tool against stand-ins. `test/vendored-harness.test.ts` checks that the vendored harness has no command that calls out to another agent, and that every harness module starts outside programs only through its allowlist, `safe_exec.py`. `npm test` doesn't run the Python harness itself; its install and a smoke run happen when the extractor's template is built.
+The tests run offline. The night tests use the arXiv HTML of six CC BY 4.0 papers in `test/fixtures/`, listed with their authors and licences in `test/fixtures/README.md`. `test/extract.test.ts` covers the licence gate, the commands and their time limits, the page count, redirects, the bundle tag, the hidden-text counts, the tree check and the attribution, and `test/extract-sim.test.ts` runs the whole `extract_paper` tool against stand-ins. `test/vendored-harness.test.ts` checks that the vendored harness has no command that calls out to another agent, and that every harness module starts outside programs only through its allowlist, `safe_exec.py`. `npm test` doesn't run the Python harness itself; its install and a smoke run happen when the extractor's template is built.
 
 `npm run eval:root` and `eval:bench` are eve eval suites for the night path; they call models and need a key. `eval:gate` sends signed GitHub webhooks to the comment gate and calls no model.
 
 ## Licences and attribution
 
 - **Which papers.** Code reads the first link in the licence block of the abstract page for the exact version requested, rewrites it to https with no `www.` and a trailing slash, and allows exactly two URLs: `https://creativecommons.org/licenses/by/4.0/` (CC BY 4.0) and `https://creativecommons.org/publicdomain/zero/1.0/` (CC0 1.0). Any other licence stops the run before the PDF is downloaded, including CC BY-SA, CC BY-NC, CC BY-ND and their combinations, and arXiv's own licence, and so does a page with no licence.
-- **`ATTRIBUTION.md`** in each bundle gives the title and authors as the abstract page states them, the arXiv link, the licence name and link, the PDF's URL, size and SHA-256, the harness and Paper Desk commits, and the validation numbers. Its "Changes" section says the folder is the paper converted from its PDF and annotated, how many image crops were left out, and which table parts are empty.
+- **`ATTRIBUTION.md`** in each bundle gives the title and authors as the abstract page states them (a list of more than 50 authors ends with "and N more"), the arXiv link, the licence name and link, the PDF's URL, size and SHA-256, the harness and Paper Desk commits, and the validation numbers. Its "Changes" section says the folder is the paper converted from its PDF and annotated, how many image crops were left out, and which table parts are empty. Its last section lists, file by file, text a rendered view doesn't show, or says there is none.
 - **`extraction.json`** records how the bundle was made, so anyone can check a file against its hash and the PDF against arXiv.
 - The text in `papers/` keeps the paper's own licence.
 
