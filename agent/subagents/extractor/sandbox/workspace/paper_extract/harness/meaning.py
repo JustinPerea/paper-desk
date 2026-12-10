@@ -20,7 +20,6 @@ from pathlib import Path
 
 import pymupdf
 import safe_exec
-from eqlayout import CMEX_BIG_OPS
 from texmath import tex_to_text
 
 FUNCS = {"log", "exp", "max", "min", "Eval", "softmax", "argmax", "argmin", "sin", "cos", "lim", "ln", "tan", "det",
@@ -76,8 +75,6 @@ def atoms(text):
 _GLYPH = re.compile(r"[^\W_]|[=+\-<>≤≥≠≈≡∼~∈∉⊂⊆⊃⊇∪∩→←↦⇒⇔∞∂∇∀∃¬∧∨∝≻≺⪰⪯±×·*⋆⊤'ΣΠ∫√]")
 # spacing accents (a hat or tilde printed as its own glyph after the letter) are accents, like combining marks
 _SPACING_ACCENTS = re.compile("[\u02c6\u02dc\u02c7\u02d8\u02d9\u00a8\u00af\u00b4\u02ca\u02cb\u203e]")
-# TeX's big operators come from cmex and extract as letters, one per size: Σ → "P" or "X", Π → "Q" or "Y", ∫ → "R" or "Z"
-_CMEX = [(op, code) for code, op in CMEX_BIG_OPS.items() if code.isalpha()]
 
 
 def glyph_chars(s, tags=()):
@@ -111,11 +108,10 @@ def glyph_check(rendering, glyphs, tags=(), unmapped=0):
     rendering that the PDF does not print in that letter order are listed in missing as "word «w»".
     unmapped: glyphs the text layer gives no usable character for (already removed from glyphs); the rendering
     may have that many extra characters, which are then unchecked."""
+    # glyphs arrive with TeX's extension-font codes already mapped by font (assemble_pdf.clean_text): a cmex "X" is Σ
+    # there, and a letter X in any other font stays X, so Σ never stands in for a printed letter
     a, g = glyph_chars(rendering, tags), glyph_chars(glyphs, tags)
     missing, extra = g - a, a - g
-    for big, letter in _CMEX:
-        n = min(extra[big], missing[letter])
-        extra[big] -= n; missing[letter] -= n
     missing, extra = +missing, +extra
     if not unmapped:      # with unknown glyphs in the display, a word may span one; letters are still counted
         for w in unprinted_words(rendering, glyphs):

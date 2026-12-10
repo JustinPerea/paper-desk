@@ -20,7 +20,7 @@ from views import Views, auto_header, count_tokens
 from pdftext import footnote_marks, mark_boxes, script_words, text_dict
 from meaning import glyph_check, _letters as meaning_letters
 from glyphs import repair, UNKNOWN, engine_readings, glyph_at, same_letter, _fold as glyph_fold
-from eqlayout import CMEX_BIG_OPS, CMEX_CODES, layout as eq_layout, layout_marked as eq_layout_marked
+from eqlayout import CMEX_BIG_OPS, cmex_text, layout as eq_layout, layout_marked as eq_layout_marked
 
 P = pathlib.Path(sys.argv[1]).resolve()
 W, A, O, R = P / "work", P / "agent", P / "out", P / "raw"
@@ -157,15 +157,14 @@ def rect(b):
 
 def clean_text(t, font=""):
     """A span's text without control codes or private-use glyphs (fonts with no usable character map)."""
-    if re.match(r"CMEX|LMMathExtension", font, re.I):
-        t = "".join(CMEX_CODES.get(c, c) for c in t)
+    t = cmex_text(t, font)      # extension-font codes mapped, so the glyphs checked against a rendering carry Σ, not X
     return re.sub(r"[\x00-\x08\x0b-\x1f\x7f\ue000-\uf8ff]", "", t)
 
 
 def span_text(s, pno, k, spans):
     t = s["text"]
-    if re.match(r"CMEX|LMMathExtension", s.get("font", ""), re.I) and t.strip() in CMEX_BIG_OPS:
-        return CMEX_BIG_OPS[t.strip()]      # TeX's big operators extract as ASCII characters, in two sizes
+    if re.match(r"CMEX|LMMathExtension", s.get("font", ""), re.I) and t.strip() and all(c in CMEX_BIG_OPS for c in t.strip()):
+        return cmex_text(t.strip(), s["font"])      # TeX's big operators extract as ASCII characters, in two sizes
     t = clean_text(t, s.get("font", ""))
     for x0, y0, x1, y1, mt in marks.get(pno, []):
         if mt and t.strip() == mt and abs(s["bbox"][0] - x0) < 1 and abs(s["bbox"][1] - y0) < 1:

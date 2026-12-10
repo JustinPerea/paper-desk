@@ -20,7 +20,9 @@ type Out = {
   clean: Record<string, string>;
   big_delims: string;
   equations: { number: string; layout: string; raw: string }[];
-  glyph_check: [boolean, Record<string, number>, Record<string, number>][];
+  two_sums: string;
+  glyph_check_cmex: [boolean, Record<string, number>, Record<string, number>][];
+  glyph_check_roman: [boolean, Record<string, number>, Record<string, number>][];
 };
 
 function run(): Out {
@@ -55,6 +57,7 @@ test("every cmex big operator maps in both sizes, and only in the extension font
   assert.deepEqual(out.big_ops, expected);
   assert.deepEqual(out.clean, { CMEX10: "Σ", "LMMathExtension10-Regular": "Σ", CMR10: "X", "LMRoman10-Regular": "X" });
   assert.equal(out.big_delims, "[]⌊⌋⌈⌉{}", "the \\Big delimiters at 0x68-0x6F");
+  assert.equal(out.two_sums, "ΣΣ", "a span holding two sums maps character by character");
 });
 
 test("a display-size sum lays out as Σ with its limit, with no stray X line (2611.27106v1 eq. 1 and 2)", { skip }, () => {
@@ -64,6 +67,8 @@ test("a display-size sum lays out as Σ with its limit, with no stray X line (26
   assert.equal(eq2!.layout, "ZRS(f,t) = 1/(|D_{f,t}|) Σ_{i∈D_{f,t}} ⊮[v_i = 1 ∧ c_i = 1], (2)");
 });
 
-test("the meaning check accepts Σ, ∫ and Π for either size of their cmex glyph", { skip }, () => {
-  for (const [ok, missing, extra] of run().glyph_check) assert.deepEqual([ok, missing, extra], [true, {}, {}]);
+test("the meaning check accepts Σ, ∫ and Π for a cmex glyph of either size, and never for a letter", { skip }, () => {
+  const out = run();
+  for (const [ok, missing, extra] of out.glyph_check_cmex) assert.deepEqual([ok, missing, extra], [true, {}, {}]);
+  for (const [ok] of out.glyph_check_roman) assert.equal(ok, false, "a printed letter X, P, R or Y is not Σ, ∫ or Π");
 });

@@ -363,11 +363,17 @@ CMEX_BIG_OPS = {
 }
 
 
-def cmex_clean(t, font):
-    """One glyph's text: cmex codes mapped once (a big operator prints as one ASCII character, CMEX_BIG_OPS), control
-    and private-use codes dropped."""
+def cmex_text(t, font):
+    """Text in TeX's extension font (cmex, LM Math Extension) with each code mapped once, character by character
+    (CMEX_BIG_OPS, CMEX_CODES); text in any other font is returned unchanged, so a roman X stays X."""
     if re.match(r"CMEX|LMMathExtension", font, re.I):
-        t = CMEX_BIG_OPS.get(t) or "".join(CMEX_CODES.get(c, c) for c in t)
+        return "".join(CMEX_BIG_OPS.get(c) or CMEX_CODES.get(c, c) for c in t)
+    return t
+
+
+def cmex_clean(t, font):
+    """One glyph's text: cmex codes mapped (cmex_text), control and private-use codes dropped."""
+    t = cmex_text(t, font)
     return re.sub(r"[\x00-\x08\x0b-\x1f\x7f\ue000-\uf8ff]", "", t)
 
 
