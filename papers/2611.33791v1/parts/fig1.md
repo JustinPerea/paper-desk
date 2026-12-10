@@ -1,0 +1,22 @@
+Text printed inside the figure, machine-extracted from the PDF text layer in block order (positions and meaning not interpreted):
+
+- Interpretation rules
+- (a) Property market bulletin
+- Interpretation rules
+- (b) Mortgage application
+- Custom terminology
+- (c) Subscription-seat review
+- Conditional aggregation
+- (d) Election canvass binder
+- Relational diagrams
+- (e) Fund structure chart
+- Relational diagrams
+- (f) Water network audit
+- Charts and maps
+- (g) Site plan with review marks
+- Charts and maps
+- (h) Subdivision plat
+- Long single pages
+- (i) Wireline log 1
+- Long single pages
+- (j) Borehole core log

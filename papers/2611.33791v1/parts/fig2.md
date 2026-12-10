@@ -1,0 +1,59 @@
+Text printed inside the figure, machine-extracted from the PDF text layer in block order (positions and meaning not interpreted):
+
+- Real references
+- documents, definitions
+- schemas, task requirements
+- Coding agent
+- Verifiers
+- tests, agents, human review
+- fidelity, validity, evidence
+- inspects
+- feedback
+- implements
+- validate
+- Generator deterministic program
+- config
+- seed
+- 42
+- ranges
+- style
+- layout
+- capture
+- Data model
+- Elements
+- Pages
+- Document
+- Brandvold
+- prior: 80 mg
+- time: 21:08
+- beats: 11
+- QT: 340 ms
+- render
+- 1
+- 2
+- 3
+- 4
+- 5
+- 6
+- 7
+- 8
+- 9 10 11
+- 20 pages
+- compute
+- Apply document rules
+- 11 beats in 10 s = 66 bpm
+- QT 340 ms + bpm_band: 50 to 74
+- regular strip + qt_class: A + prior: 80 mg
+- bpm_band: 50 to 74
+- qt_class: A
+- permitted_mg: 120
+- Synthetic task
+- Schema
+- bpm_band: enum
+- qt_class: enum
+- permitted_mg: int
+- Document PDF
+- Ground truth
+- bpm_band: 50 to 74
+- qt_class: A
+- permitted_mg: 120
