@@ -60,4 +60,8 @@ cmex = (("Σ_{i} x_i", ("X", "CMEX10"), " i x i"), ("Σ_{i} x_i", ("P", "CMEX10"
         ("∫ f", ("R", "LMMathExtension10-Regular"), " f"), ("Π_{k} a", ("Y", "CMEX10"), " k a"))
 out["glyph_check_cmex"] = [meaning.glyph_check(r, cmex_text(*g) + rest) for r, g, rest in cmex]
 out["glyph_check_roman"] = [meaning.glyph_check(r, cmex_text(g[0], "CMMI10") + rest) for r, g, rest in cmex]
+# a display ⨁ (code M): a rendering that keeps it passes, one that drops it fails, and so does dropping any operator
+oplus = cmex_text("M", "CMEX10") + " k V k"
+out["oplus"] = [meaning.glyph_check("⨁_{k} V_k", oplus)[0], meaning.glyph_check("{}_{k} V_k", oplus)[0]]
+out["dropped"] = {c: meaning.glyph_check("x", cmex_text(c, "CMEX10") + " x")[0] for c in big_ops}
 print(json.dumps(out, ensure_ascii=False))

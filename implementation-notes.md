@@ -582,9 +582,13 @@ Justin comments "extract <versioned arXiv id>" on an issue or PR the bot opened;
   but the PDFs follow the TeX font metrics, so the same codes apply.
 - The mapping goes by font, character by character (`eqlayout.cmex_text`). The glyphs an equation is checked against
   are mapped the same way, so `meaning.glyph_check` no longer equates Σ, Π or ∫ with a letter: a roman X never passes
-  as Σ. Text inside a figure or algorithm region (`clip_lines`) still keeps the letter. Printing Σ there cost
-  2611.33896v1 an exact match, because the validator turns Σ into a separate "P" and the PDF word is "Pk". `validate.py`'s `CMEX_UNI` and `CMEX_TEX` stay global, because the validator matches words with no font
-  attached. They only add accepted spellings for text accounting (a PDF word `X` may match a Σ in paper.md); they
-  never decide whether an equation's rendering is right.
+  as Σ. The check compares every big operator (`meaning._GLYPH`), so a rendering that drops a ⨁ fails. `texmath`
+  gained the five that printed as their command names (`\bigvee` and others), so a correct proposal still passes.
+- A body-text span in the extension font that holds only operator codes maps character by character: "XX" is ΣΣ.
+- Text inside a figure or algorithm region (`clip_lines`) still keeps the letter. Printing Σ there cost 2611.33896v1
+  an exact match, because the validator turns Σ into a separate "P" and the PDF word is "Pk".
+- `validate.py`'s `CMEX_UNI` and `CMEX_TEX` stay global, the new `U`, `V`, `W` and `F G` spellings included,
+  because the validator matches words with no font attached. They only add accepted spellings for text accounting
+  (a PDF word `X` may match a Σ in paper.md); they never decide whether an equation's rendering is right.
 - Five test papers, run by hand offline, before and after: every verdict and both percentages are unchanged. The only
   lines that changed are those four displays, which now match their printed layout.

@@ -23,6 +23,8 @@ type Out = {
   two_sums: string;
   glyph_check_cmex: [boolean, Record<string, number>, Record<string, number>][];
   glyph_check_roman: [boolean, Record<string, number>, Record<string, number>][];
+  oplus: [boolean, boolean];
+  dropped: Record<string, boolean>;
 };
 
 function run(): Out {
@@ -71,4 +73,11 @@ test("the meaning check accepts Σ, ∫ and Π for a cmex glyph of either size, 
   const out = run();
   for (const [ok, missing, extra] of out.glyph_check_cmex) assert.deepEqual([ok, missing, extra], [true, {}, {}]);
   for (const [ok] of out.glyph_check_roman) assert.equal(ok, false, "a printed letter X, P, R or Y is not Σ, ∫ or Π");
+});
+
+test("the meaning check fails a rendering that drops any big operator", { skip }, () => {
+  const out = run();
+  assert.deepEqual(out.oplus, [true, false], "⨁ kept passes, ⨁ dropped fails");
+  assert.deepEqual(Object.keys(out.dropped).sort(), OMX.map(([code]) => String.fromCharCode(code)).sort());
+  for (const [code, ok] of Object.entries(out.dropped)) assert.equal(ok, false, `dropping ${code} must fail`);
 });

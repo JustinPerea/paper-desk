@@ -72,7 +72,8 @@ def atoms(text):
 # Letters, digits and operators that a rendering must share with the PDF's glyphs. Brackets, bars, slashes, script
 # markers and spacing are layout (a stacked fraction prints no "/" and no parentheses; a tall norm prints as several
 # bar pieces), so they are not compared.
-_GLYPH = re.compile(r"[^\W_]|[=+\-<>≤≥≠≈≡∼~∈∉⊂⊆⊃⊇∪∩→←↦⇒⇔∞∂∇∀∃¬∧∨∝≻≺⪰⪯±×·*⋆⊤'ΣΠ∫√]")
+# the big operators are compared too: the PDF's cmex codes reach the check already mapped (⨁, not "L" or "M")
+_GLYPH = re.compile(r"[^\W_]|[=+\-<>≤≥≠≈≡∼~∈∉⊂⊆⊃⊇∪∩→←↦⇒⇔∞∂∇∀∃¬∧∨∝≻≺⪰⪯±×·*⋆⊤'ΣΠ∫√⋃⋂⨁⨂⨀⨄⨆⋀⋁∮∐]")
 # spacing accents (a hat or tilde printed as its own glyph after the letter) are accents, like combining marks
 _SPACING_ACCENTS = re.compile("[\u02c6\u02dc\u02c7\u02d8\u02d9\u00a8\u00af\u00b4\u02ca\u02cb\u203e]")
 
