@@ -1,7 +1,7 @@
 import { defineWorkflowTool } from "eve/tools";
 import { z } from "zod";
 import { ARXIV_VERSIONED_ID, ExtractResult, extractPrompt } from "../lib/extract-flow";
-import { checkExtractRunner, gatePaper, openPaperPr } from "../lib/extract-steps";
+import { checkExtractRunner, dropBundleTags, gatePaper, openPaperPr } from "../lib/extract-steps";
 
 const GATE_TEXT = {
   abs_unavailable: "arXiv doesn't serve the abstract page for that version",
@@ -13,10 +13,21 @@ const GATE_TEXT = {
 } as const;
 
 /**
+ * Why there is no bundle for the PDF the root read, worded from the extractor's turn. The answer only explains a
+ * failure; it decides nothing. bundle_missing: the turn reported no error, yet no bundle is tagged for this PDF.
+ */
+function turnFailure(turn: { status: string; data?: unknown }): string {
+  if (turn.status !== "completed" || !turn.data) return `the extractor's turn ended ${turn.status}`;
+  const out = ExtractResult.safeParse(turn.data);
+  if (!out.success) return "the extractor's answer was malformed";
+  return `the extraction stopped (${out.data.error ?? "bundle_missing"})`;
+}
+
+/**
  * One paper, by versioned arXiv id: the licence gate and the PDF's hash (the root's own reads), one extractor turn that
- * runs the harness in the extractor's sandbox and uploads a PASS bundle as a git tree, then the root's check of that
- * tree and a PR adding papers/<id>/ with ATTRIBUTION.md. The PR is never merged here.
- * Everything the root model sees is built from counts and codes, never paper text.
+ * runs the harness in the extractor's sandbox and uploads a PASS bundle under a tag named from the id and that hash,
+ * then the root's check of the tagged bundle and a PR adding papers/<id>/ with ATTRIBUTION.md. The PR is never merged
+ * here. Everything the root model sees is built from counts and codes, never paper text.
  */
 export default defineWorkflowTool({
   description:
@@ -30,20 +41,24 @@ export default defineWorkflowTool({
     const none = (why: string) => ({ pr: null, url: null, summary: `No bundle for ${arxiv_id}: ${why}.` });
     const gate = await gatePaper(arxiv_id);
     if (!gate.ok) return none(GATE_TEXT[gate.code]);
-    const turn = await (await ctx.agent("extractor").send(extractPrompt(arxiv_id), { outputSchema: ExtractResult, signal: ctx.abortSignal })).result();
-    if (turn.status !== "completed" || !turn.data) return none(`the extractor's turn ended ${turn.status}`);
-    const out = ExtractResult.safeParse(turn.data);
-    if (!out.success) return none("the extractor's answer was malformed");
-    if (!out.data.extracted || !out.data.tree_sha) return none(`the extraction stopped (${out.data.error ?? "no tree"})`);
-    const pr = await openPaperPr(arxiv_id, out.data.tree_sha, gate);
-    if (!pr.ok) return none(`the bundle failed the check before the PR (${pr.code})`);
-    return {
-      pr: pr.number,
-      url: pr.url,
-      summary:
-        `Opened PR #${pr.number} adding papers/${arxiv_id}/: ${pr.files} files, ${gate.license.name}. ` +
-        `${pr.empty_parts} empty table parts are flagged in ATTRIBUTION.md and ${pr.omitted_crops} image crops were left out. ` +
-        "It needs a review and a manual merge.",
-    };
+    // A tag an earlier run left must not stand in for this run's bundle.
+    await dropBundleTags(arxiv_id);
+    try {
+      const turn = await (await ctx.agent("extractor").send(extractPrompt(arxiv_id), { outputSchema: ExtractResult, signal: ctx.abortSignal })).result();
+      // The PR step reads the bundle from its tag, whatever the turn answered.
+      const pr = await openPaperPr(arxiv_id, gate);
+      if (!pr.ok) return none(pr.code === "bundle_missing" ? turnFailure(turn) : `the bundle failed the check before the PR (${pr.code})`);
+      return {
+        pr: pr.number,
+        url: pr.url,
+        summary:
+          `Opened PR #${pr.number} adding papers/${arxiv_id}/: ${pr.files} files, ${gate.license.name}. ` +
+          `${pr.empty_parts} empty table parts are flagged in ATTRIBUTION.md and ${pr.omitted_crops} image crops were left out. ` +
+          (pr.hidden_text_files ? `${pr.hidden_text_files} files have text a rendered view doesn't show, listed in ATTRIBUTION.md. ` : "") +
+          "It needs a review and a manual merge.",
+      };
+    } finally {
+      await dropBundleTags(arxiv_id);
+    }
   },
 });

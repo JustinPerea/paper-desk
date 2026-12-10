@@ -3,7 +3,8 @@ import { createHash } from "node:crypto";
 /**
  * An in-memory GitHub for the night pipeline: refs, commits, flat trees and blobs, the contents API, the Git Data API
  * and pull requests, with the status codes the agent's helpers branch on (404 for a missing file or ref, 422 for a
- * ref that exists or a non-fast-forward update). Only the endpoints the agent calls are here.
+ * ref that exists or a non-fast-forward update). Only the endpoints the agent calls are here. `refs` keys a branch by
+ * its name and a tag as `tags/<name>`.
  */
 const APP_LOGIN = "paper-desk[bot]";
 const REPO_FULL = "JustinPerea/paper-desk";
@@ -74,6 +75,12 @@ export class FakeGitHub {
   childOf(sha: string, message: string, date = Date.now()): string {
     return this.makeCommit(this.commits.get(sha)!.tree, [sha], message, date);
   }
+  /** Makes a parentless commit of a tree holding these files, as extract_pdf's upload does. */
+  orphanCommit(files: Record<string, string | Uint8Array>, message = "a bundle"): string {
+    const tree: Tree = new Map();
+    for (const [path, content] of Object.entries(files)) tree.set(path, this.putBlob(Buffer.from(content)));
+    return this.makeCommit(this.putTree(tree), [], message);
+  }
   /** Names of the lock refs now held. */
   locks(): string[] {
     return [...this.refs.keys()].filter((r) => r.startsWith("night-lock/"));
@@ -140,18 +147,31 @@ export class FakeGitHub {
     const notFound = { status: 404, json: { message: "Not Found" } };
     let m: RegExpExecArray | null;
 
-    if ((m = /^\/git\/ref\/heads\/(.+)$/.exec(path)) && method === "GET") {
-      const sha = this.refs.get(m[1]!);
-      return sha ? ok({ ref: `refs/heads/${m[1]}`, object: { sha } }) : notFound;
+    if ((m = /^\/git\/matching-refs\/(.+)$/.exec(path)) && method === "GET") {
+      // Every ref whose full name starts with refs/<the given prefix>; GitHub matches by string prefix.
+      const full = (key: string) => (key.startsWith("tags/") ? `refs/${key}` : `refs/heads/${key}`);
+      return ok(
+        [...this.refs]
+          .filter(([key]) => full(key).startsWith(`refs/${m![1]}`))
+          .map(([key, sha]) => ({ ref: full(key), object: { sha, type: "commit" } })),
+      );
+    }
+    if ((m = /^\/git\/ref\/(heads|tags)\/(.+)$/.exec(path)) && method === "GET") {
+      const key = m[1] === "tags" ? `tags/${m[2]}` : m[2]!;
+      const sha = this.refs.get(key);
+      return sha ? ok({ ref: `refs/${m[1]}/${m[2]}`, object: { sha, type: "commit" } }) : notFound;
     }
     if (path === "/git/refs" && method === "POST") {
-      const name = String(body.ref).replace(/^refs\/heads\//, "");
+      const full = String(body.ref);
+      if (!/^refs\/[^/]+\/.+/.test(full)) return { status: 422, json: { message: "Reference name is invalid" } };
+      if (!this.commits.has(body.sha)) return { status: 422, json: { message: "Object does not exist" } };
+      const name = full.startsWith("refs/tags/") ? `tags/${full.slice("refs/tags/".length)}` : full.replace(/^refs\/heads\//, "");
       if (this.refs.has(name)) return { status: 422, json: { message: "Reference already exists" } };
       this.refs.set(name, body.sha);
       return ok({ ref: body.ref, object: { sha: body.sha } }, 201);
     }
-    if ((m = /^\/git\/refs\/heads\/(.+)$/.exec(path))) {
-      const name = m[1]!;
+    if ((m = /^\/git\/refs\/(heads|tags)\/(.+)$/.exec(path))) {
+      const name = m[1] === "tags" ? `tags/${m[2]}` : m[2]!;
       if (!this.refs.has(name)) return { status: 422, json: { message: "Reference does not exist" } };
       if (method === "DELETE") return this.refs.delete(name), { status: 204 };
       if (method === "PATCH") {

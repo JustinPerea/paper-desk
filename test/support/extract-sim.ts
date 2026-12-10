@@ -2,13 +2,14 @@ import { createHash } from "node:crypto";
 import { lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
+import { defaultGitHubAuth, type GitHubInboundContext } from "eve/channels/github";
+import { JUSTIN_GITHUB_ID } from "../../agent/lib/comment-gate";
 import { credentials } from "../../agent/lib/github";
 import { extractPrompt } from "../../agent/lib/extract-flow";
 import { NETWORK_PROBE } from "../../agent/lib/video-config";
 import extractPdf from "../../agent/subagents/extractor/tools/extract_pdf";
 import extractPaper from "../../agent/tools/extract_paper";
 import { FakeGitHub } from "./fake-github";
-import { APP_AUTH } from "./night-sim";
 
 /**
  * Runs extract_paper on this machine with every outside call replaced: arXiv serves the CC BY fixture 2611.33791's abs
@@ -21,6 +22,18 @@ const FIXTURES = new URL("../fixtures/", import.meta.url);
 export const ABS_HTML = readFileSync(new URL("abs-2611.33791.html", FIXTURES), "utf8");
 export const FAKE_PDF = new TextEncoder().encode("%PDF-1.7\n% a stand-in for 2611.33791v1\n%%EOF\n");
 export const sha256 = (b: Uint8Array) => createHash("sha256").update(b).digest("hex");
+
+/**
+ * The auth eve's GitHub channel builds for Justin's comment on a PR the bot opened. eve gives the extractor's session
+ * the root's current auth, so extract_pdf's own check sees the same caller.
+ */
+export const JUSTIN_AUTH = defaultGitHubAuth({
+  sender: { id: JUSTIN_GITHUB_ID, login: "JustinPerea", type: "User" },
+  conversation: { kind: "pull_request", issueNumber: 24, pullRequestNumber: 24 },
+  delivery: { id: "delivery-1" },
+  github: { installationId: 1 },
+  repository: { fullName: "JustinPerea/paper-desk", id: 1, owner: "JustinPerea", name: "paper-desk" },
+} as unknown as GitHubInboundContext);
 
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 const REPORT_PASS = "# Validation report\n\n**Verdict: PASS**\n\n- Exact 8-gram coverage (strictest view): **99.75%**\n- Accounted for: **100.00%**\n";
@@ -44,8 +57,8 @@ export function syntheticBundle(stem: string): Record<string, string | Uint8Arra
 
 /**
  * The extractor's sandbox without the harness: the extract command writes a synthetic bundle named after the PDF's
- * file stem (as the harness does), and the bundle listing is answered from the file system, since this machine's find
- * has no -printf. Anything else fails the way an unknown command would.
+ * file stem (as the harness does), and the bundle listing and pdfinfo's page count are answered from the file system,
+ * since this machine's find has no -printf. Anything else fails the way an unknown command would.
  */
 export class FakeExtractSandbox {
   readonly root = mkdtempSync(join(tmpdir(), "paper-desk-extract-"));
@@ -55,6 +68,10 @@ export class FakeExtractSandbox {
   /** Runs right after the bundle listing, to change the files between the listing and the reads. */
   afterList?: (out: string) => void;
   networkOpen = false;
+  /** The page count pdfinfo reports for the PDF; null makes pdfinfo fail, as it does on a file it can't read. */
+  pages: number | null = 30;
+  /** Replaces the harness command's exit status (124 is what timeout returns when it stopped the run). */
+  harnessExit?: number;
   /** Changes the bundle the extract command writes; a symlink is written for a value of { symlink: target }. */
   bundle: (stem: string) => Record<string, string | Uint8Array | { symlink: string }> = syntheticBundle;
 
@@ -113,7 +130,12 @@ export class FakeExtractSandbox {
       mkdirSync(this.at("extract"), { recursive: true });
       return done(0);
     }
-    const run = /^\/opt\/paper-extract\/venv\/bin\/paper-extract run extract\/(\S+)\.pdf --route pdf --out extract\/out > extract\/run\.log 2>&1$/.exec(command);
+    const info = /^set -o pipefail; timeout -k 5 60 pdfinfo extract\/(\S+)\.pdf 2>\/dev\/null \| grep '\^Pages:' \| head -c 256$/.exec(command);
+    if (info) {
+      readFileSync(this.at(`extract/${info[1]}.pdf`));
+      return this.pages === null ? done(1) : done(0, `Pages:           ${this.pages}\n`);
+    }
+    const run = /^timeout -k 30 600 \/opt\/paper-extract\/venv\/bin\/paper-extract run extract\/(\S+)\.pdf --route pdf --out extract\/out > extract\/run\.log 2>&1$/.exec(command);
     if (run) {
       const stem = run[1]!;
       readFileSync(this.at(`extract/${stem}.pdf`));
@@ -124,7 +146,7 @@ export class FakeExtractSandbox {
         if (typeof content === "object" && "symlink" in content) symlinkSync(content.symlink, join(out, rel));
         else writeFileSync(join(out, rel), content);
       }
-      return done(/Verdict: PASS/.test(String(this.bundle(stem)["validation_report.md"] ?? "")) ? 0 : 1);
+      return done(this.harnessExit ?? (/Verdict: PASS/.test(String(this.bundle(stem)["validation_report.md"] ?? "")) ? 0 : 1));
     }
     const tail = /^tail -c (\d+) extract\/run\.log$/.exec(command);
     if (tail) return done(0, readFileSync(this.at("extract/run.log"), "utf8").slice(-Number(tail[1])));
@@ -168,6 +190,8 @@ interface FakeArxiv {
   arxivId?: string;
   /** The abs page arXiv serves for the id. */
   absHtml?: string;
+  /** Replaces arXiv's answer for the abs page (a redirect, an error); it may throw, as fetch does on a network error. */
+  abs?: (url: string) => Response;
   /** arXiv's answer to the n-th PDF request (0 is the root's gate, 1 the extractor's stage step). */
   pdf?: (n: number, url: string) => Response;
 }
@@ -188,7 +212,7 @@ export async function withFakeFetch<T>(github: FakeGitHub, arxiv: FakeArxiv, fn:
       const r = github.handle(init?.method ?? "GET", url, init?.body ? JSON.parse(String(init.body)) : undefined);
       return new Response(r.json === undefined ? null : JSON.stringify(r.json), { status: r.status });
     }
-    if (url === `https://arxiv.org/abs/${id}`) return new Response(arxiv.absHtml ?? ABS_HTML);
+    if (url === `https://arxiv.org/abs/${id}`) return arxiv.abs ? arxiv.abs(url) : new Response(arxiv.absHtml ?? ABS_HTML);
     if (url.startsWith("https://arxiv.org/pdf/")) {
       const n = pdfRequests++;
       return arxiv.pdf ? arxiv.pdf(n, url) : url === `https://arxiv.org/pdf/${id}` ? new Response(FAKE_PDF) : new Response("", { status: 404 });
@@ -216,7 +240,7 @@ export interface ExtractSimOptions extends FakeArxiv {
 export async function runExtract(opts: ExtractSimOptions) {
   const github = opts.github ?? new FakeGitHub({ "README.md": "paper-desk\n" });
   const id = opts.arxivId ?? ID;
-  const auth = opts.auth ?? APP_AUTH;
+  const auth = opts.auth ?? JUSTIN_AUTH;
   const abort = new AbortController();
   const turns: string[] = [];
   const fetched: string[] = [];

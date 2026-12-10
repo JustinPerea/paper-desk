@@ -1,6 +1,6 @@
 import type { WorkflowStepToolContext } from "eve/tools";
 import { FatalError } from "eve/workflow";
-import { requireNightRunner } from "./caller";
+import { requireJustin } from "./caller";
 import * as core from "./extract-core";
 import type { ExtractResult, PaperGate } from "./extract-flow";
 import { fetchArxivPdf, pdfUrl, readAbs } from "./extract-io";
@@ -9,9 +9,10 @@ import { NETWORK_PROBE } from "./video-config";
 import { blobBytes, createBlob, sha256 } from "./video-io";
 
 /**
- * The "use step" functions of a paper extraction: two for the root's extract_paper (the gate and the PR), and three for
- * the extractor's extract_pdf, which run against the extractor's own sandbox. Steps return codes, hashes, counts and
- * the abs page's names; the PDF's and the bundle's bytes never enter workflow history.
+ * The "use step" functions of a paper extraction: four for the root's extract_paper (the caller check, the gate, the
+ * PR and the bundle tag's removal), and three for the extractor's extract_pdf, which run against the extractor's own
+ * sandbox. Steps return codes, hashes, counts and the abs page's names; the PDF's and the bundle's bytes never enter
+ * workflow history.
  */
 
 type ExtractError = NonNullable<ExtractResult["error"]>;
@@ -54,13 +55,26 @@ function requireId(id: string): void {
   if (!core.ARXIV_VERSIONED_ID.test(id)) throw new FatalError("a paper extraction takes a versioned arXiv id");
 }
 
-/** extract_paper's first step. A refused caller gets a FatalError, so eve doesn't retry the step. */
+/** A JSON object, or null for anything else (JSON.parse also returns null, arrays and plain values). */
+function parseObject(text: string): Record<string, unknown> | null {
+  try {
+    const v: unknown = JSON.parse(text);
+    return v !== null && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * extract_paper's first step. Extraction is started by hand, so only Justin's GitHub comment passes, not the nightly
+ * schedule. A refused caller gets a FatalError, so eve doesn't retry the step.
+ */
 export async function checkExtractRunner(auth: unknown): Promise<void> {
   "use step";
   try {
-    requireNightRunner(auth as Parameters<typeof requireNightRunner>[0], "extract_paper");
+    requireJustin(auth as Parameters<typeof requireJustin>[0], "extract_paper");
   } catch {
-    throw new FatalError("extract_paper runs only in the nightly session or for Justin");
+    throw new FatalError("extract_paper runs only for Justin");
   }
 }
 
@@ -90,7 +104,8 @@ export async function gatePaper(id: string): Promise<PaperGate> {
 /**
  * extract_pdf's first step. Checks the caller, runs the network probe in the sandbox before any input goes in, checks
  * the licence again (the id reached this tool through a model turn), fetches the PDF here on the eve server and writes
- * its bytes into the sandbox as extract/<id>.pdf. The harness takes the bundle's id from that file name.
+ * its bytes into the sandbox as extract/<id>.pdf. The harness takes the bundle's id from that file name. Then poppler
+ * counts the pages in the sandbox, and a PDF over MAX_PAGES, or one it can't read, goes no further.
  */
 export async function stagePaper(
   ctx: WorkflowStepToolContext,
@@ -98,9 +113,9 @@ export async function stagePaper(
 ): Promise<{ ok: true; pdf_sha256: string; pdf_bytes: number } | { ok: false; code: ExtractError }> {
   "use step";
   try {
-    requireNightRunner(ctx.session.auth.current as Parameters<typeof requireNightRunner>[0], "extract_pdf");
+    requireJustin(ctx.session.auth.current as Parameters<typeof requireJustin>[0], "extract_pdf");
   } catch {
-    throw new FatalError("extract_pdf runs only in the nightly session or for Justin");
+    throw new FatalError("extract_pdf runs only for Justin");
   }
   requireId(id);
   const sandbox = await ctx.getSandbox();
@@ -115,49 +130,60 @@ export async function stagePaper(
   const clear = await sandbox.run({ command: "rm -rf extract && mkdir -p extract" });
   if (clear.exitCode !== 0) throw new Error(`extract_pdf: could not clear extract/ (exit ${clear.exitCode})`);
   await sandbox.writeFiles({ files: [{ path: core.pdfPath(id), content: pdf.bytes }] });
+  const info = await sandbox.run({ command: core.pageCountCommand(core.pdfPath(id)) });
+  const pages = info.exitCode === 0 ? core.parsePageCount(info.stdout) : null;
+  if (pages === null) return { ok: false, code: "pdf_unreadable" };
+  if (pages > core.MAX_PAGES) return { ok: false, code: "pdf_too_long" };
   return { ok: true, pdf_sha256: pdf.sha256, pdf_bytes: pdf.bytes.length };
 }
 
+export interface ExtractionRun {
+  verdict: "PASS" | "FAIL" | "MISSING";
+  /** The harness command's exit status. `run` exits 0 only for PASS with a clean validate stage, 1 for FAIL and for a crash. */
+  exit_code: number;
+  timed_out: boolean;
+  accounted: number | null;
+  exact: number | null;
+}
+
 /**
- * The harness's one command, its output kept in the sandbox's run log, then its verdict from the report. `run` exits
- * 1 for FAIL and for a crash alike.
+ * The harness's one command under its time limit, its output kept in the sandbox's run log, then its verdict from
+ * the report. A run the time limit stopped is not read further.
  */
-export async function runExtraction(
-  ctx: WorkflowStepToolContext,
-  id: string,
-): Promise<{ verdict: "PASS" | "FAIL" | "MISSING"; accounted: number | null; exact: number | null }> {
+export async function runExtraction(ctx: WorkflowStepToolContext, id: string): Promise<ExtractionRun> {
   "use step";
   requireId(id);
   const sandbox = await ctx.getSandbox();
   const r = await sandbox.run({ command: core.runCommand(id), env: { ...core.EXTRACT_ENV } });
-  const report = await readBounded(sandbox, `${core.bundleDir(id)}/validation_report.md`, core.MAX_REPORT_BYTES);
+  const timedOut = core.TIMED_OUT_EXIT_CODES.includes(r.exitCode);
+  const report = timedOut ? null : await readBounded(sandbox, `${core.bundleDir(id)}/validation_report.md`, core.MAX_REPORT_BYTES);
   if (!(report instanceof Uint8Array)) {
     const tail = await sandbox.run({ command: `tail -c 1000 ${core.RUN_LOG}` });
-    console.warn(`extract_pdf: no readable validation report (exit ${r.exitCode}): ${tail.stdout}`);
-    return { verdict: "MISSING", accounted: null, exact: null };
+    console.warn(`extract_pdf: ${timedOut ? "the harness hit its time limit" : "no readable validation report"} (exit ${r.exitCode}): ${tail.stdout}`);
+    return { verdict: "MISSING", exit_code: r.exitCode, timed_out: timedOut, accounted: null, exact: null };
   }
   const parsed = core.parseReport(new TextDecoder().decode(report));
   const verdict = parsed.verdict === "PASS" || parsed.verdict === "FAIL" ? parsed.verdict : "MISSING";
-  return { verdict, accounted: parsed.accounted, exact: parsed.exact };
+  return { verdict, exit_code: r.exitCode, timed_out: false, accounted: parsed.accounted, exact: parsed.exact };
 }
 
 /**
- * Reads a PASS bundle back on the eve server and uploads it as git blobs and one tree, which belongs to no commit until
- * the root's openPaperPr checks it. Only allowed paths go in; the PNG crops are left out and listed. A symlink, an
- * unexpected path, a file over the caps or an index.json naming another paper refuses the whole bundle. extraction.json
- * is written here, from this step's own values.
+ * Reads a PASS bundle back on the eve server and uploads it as git blobs and one tree, then a parentless commit of that
+ * tree and the bundle's tag (core.bundleTag: this id and the PDF hash this tool took). The root's openPaperPr finds the
+ * bundle by that tag, never by a value the extractor's turn relays. Only allowed paths go in; the PNG crops are left
+ * out and listed. A symlink, an unexpected path, a file over the caps or an index.json naming another paper refuses
+ * the whole bundle. extraction.json is written here, from this step's own values, with the hidden-text counts of every
+ * file that has any.
  */
 export async function uploadBundle(ctx: WorkflowStepToolContext, id: string, pdf: { sha256: string; bytes: number }): Promise<ExtractResult> {
   "use step";
   requireId(id);
-  const refuse = (error: ExtractError): ExtractResult => ({ extracted: false, tree_sha: null, verdict: "PASS", files: null, error });
+  const refuse = (error: ExtractError): ExtractResult => ({ extracted: false, verdict: "PASS", files: null, error });
   const sandbox = await ctx.getSandbox();
   const dir = core.bundleDir(id);
   // The listing is cut at one byte past its cap, so a longer one is seen and refused rather than read whole.
-  const ls = await sandbox.run({
-    command: `set -o pipefail; find ${dir} -mindepth 1 \\( -type d -printf 'd\\t0\\t%P\\n' \\) -o \\( -type f -printf 'f\\t%s\\t%P\\n' \\) -o -printf 'x\\t0\\t%P\\n' | head -c ${core.MAX_LISTING_BYTES + 1}`,
-  });
-  if (ls.exitCode !== 0 || ls.stdout.length > core.MAX_LISTING_BYTES) return refuse("extraction_failed");
+  const ls = await sandbox.run({ command: core.listingCommand(dir) });
+  if (ls.exitCode !== 0 || Buffer.byteLength(ls.stdout, "utf8") > core.MAX_LISTING_BYTES) return refuse("extraction_failed");
   const keep: { path: string; size: number }[] = [];
   const crops: string[] = [];
   for (const line of ls.stdout.split("\n").filter(Boolean)) {
@@ -189,12 +215,8 @@ export async function uploadBundle(ctx: WorkflowStepToolContext, id: string, pdf
     files.push({ path: k.path, bytes });
   }
   const text = (p: string) => new TextDecoder().decode(files.find((f) => f.path === p)!.bytes);
-  let index: { arxiv_id?: unknown; tokenizer?: unknown };
-  try {
-    index = JSON.parse(text("index.json"));
-  } catch {
-    return refuse("bundle_rejected");
-  }
+  const index = parseObject(text("index.json"));
+  if (!index) return refuse("bundle_rejected");
   if (index.arxiv_id !== id) return refuse("id_mismatch");
   const report = core.parseReport(text("validation_report.md"));
   if (report.verdict !== "PASS") return { ...refuse("verdict_fail"), verdict: report.verdict === "FAIL" ? "FAIL" : "MISSING" };
@@ -212,39 +234,93 @@ export async function uploadBundle(ctx: WorkflowStepToolContext, id: string, pdf
     files: files.map((f) => ({ path: f.path, bytes: f.bytes.length, sha256: sha256(f.bytes) })),
     omitted_crops: crops.sort(),
     empty_parts: files.filter((f) => f.path.startsWith("parts/") && core.isEmptyPart(text(f.path))).map((f) => f.path),
+    hidden_text: files
+      .map((f) => ({ path: f.path, ...core.hiddenTextCounts(text(f.path)) }))
+      .filter((h) => h.control || h.format || h.html_comments),
   };
   files.push({ path: core.EXTRACTION_JSON, bytes: new TextEncoder().encode(`${JSON.stringify(extraction, null, 2)}\n`) });
   const tree: { path: string; mode: "100644"; type: "blob"; sha: string }[] = [];
   for (const f of files) tree.push({ path: f.path, mode: "100644", type: "blob", sha: await createBlob(f.bytes) });
   const t = await gh<{ sha: string }>("POST", repoPath("/git/trees"), { tree });
-  return { extracted: true, tree_sha: t.sha, verdict: "PASS", files: tree.length, error: null };
+  const commit = await gh<{ sha: string }>("POST", repoPath("/git/commits"), { message: `Extracted bundle for ${id}, before review`, tree: t.sha, parents: [] });
+  const tag = core.bundleTag(id, pdf.sha256);
+  try {
+    await gh("POST", repoPath("/git/refs"), { ref: `refs/tags/${tag}`, sha: commit.sha });
+  } catch (e) {
+    if (!(e instanceof GitHubError && e.status === 422)) throw e;
+    // The tag exists: a retry of this step, or a second call in the same turn. Each is this code's own upload of a
+    // bundle from the same PDF, so the latest one replaces it.
+    await gh("PATCH", repoPath(`/git/refs/tags/${tag}`), { sha: commit.sha, force: true });
+  }
+  return { extracted: true, verdict: "PASS", files: tree.length, error: null };
+}
+
+/**
+ * Removes every bundle tag for this paper (core.isBundleTagFor: `extract-bundle/<id>/<sha256>`, whatever the hash).
+ * extract_paper runs it before the extractor's turn, so a tag an earlier run left can't stand in for this run's bundle,
+ * and again when the run ends, after the PR branch exists or when the run fails, which also clears a tag named from
+ * different PDF bytes than the root read. A tag already gone is fine.
+ */
+export async function dropBundleTags(id: string): Promise<void> {
+  "use step";
+  requireId(id);
+  const refs = await gh<{ ref?: unknown }[]>("GET", repoPath(`/git/matching-refs/tags/${core.BUNDLE_TAG_PREFIX}/${id}`));
+  for (const r of Array.isArray(refs) ? refs : []) {
+    const ref = typeof r?.ref === "string" ? r.ref : "";
+    if (!core.isBundleTagFor(ref, id)) continue;
+    try {
+      await gh("DELETE", repoPath(`/git/${ref}`));
+    } catch (e) {
+      if (!(e instanceof GitHubError && (e.status === 404 || e.status === 422))) throw e;
+    }
+  }
 }
 
 export type PaperPr =
-  | { ok: true; number: number; url: string; head_sha: string; files: number; empty_parts: number; omitted_crops: number }
+  | { ok: true; number: number; url: string; head_sha: string; files: number; empty_parts: number; omitted_crops: number; hidden_text_files: number }
   | { ok: false; code: string };
 
 /** Parts at or under this size are read to see whether they are empty; the empty ones the harness writes are 13 bytes. */
 const SMALL_PART_BYTES = 256;
 
 /**
- * extract_paper's last step. The tree sha from the extractor's turn only names which tree to check; nothing in it is
- * trusted. The root reads the tree back from GitHub and requires: allowed paths and sizes, a PASS report, index.json and
- * extraction.json naming this id, and extraction.json's PDF hash equal to the one gatePaper took itself. Then it commits
- * papers/<id>/ with ATTRIBUTION.md (built from the gate's abs-page facts) on top of main, creates paper/<id> at that
- * commit in one atomic call, and opens a PR to main. It never merges: bundle PRs are merged by hand.
+ * One extraction.json hidden_text entry, checked: a path among the bundle's files and three counts. Null when malformed.
  */
-export async function openPaperPr(id: string, treeSha: string, gate: Extract<PaperGate, { ok: true }>): Promise<PaperPr> {
+function hiddenTextEntry(v: unknown, paths: ReadonlySet<string>): core.HiddenText | null {
+  if (v === null || typeof v !== "object") return null;
+  const h = v as Record<string, unknown>;
+  const count = (n: unknown) => (typeof n === "number" && Number.isInteger(n) && n >= 0 ? n : null);
+  const [control, format, comments] = [count(h.control), count(h.format), count(h.html_comments)];
+  if (typeof h.path !== "string" || !paths.has(h.path) || control === null || format === null || comments === null) return null;
+  return { path: h.path, control, format, html_comments: comments };
+}
+
+/**
+ * extract_paper's PR step. The root finds the bundle by its tag, a name it builds from its own id and the PDF hash
+ * gatePaper took itself (core.bundleTag), which only extract_pdf's code writes; nothing the extractor's turn returns
+ * chooses the tree. A missing tag is bundle_missing. Then it reads the tree back from GitHub and requires: allowed paths
+ * and sizes, a PASS report, index.json and extraction.json naming this id, extraction.json's PDF hash equal to the
+ * gate's, and extraction.json's file list equal to the files beside it. Then it commits papers/<id>/ with ATTRIBUTION.md
+ * (built from the gate's abs-page facts and the record's hidden-text counts) on top of main, creates paper/<id> at that
+ * commit in one atomic call, and opens a PR to main. It never merges: bundle PRs are merged by hand. The tag stays
+ * until dropBundleTags, so a retry of this step still finds the bundle.
+ */
+export async function openPaperPr(id: string, gate: Extract<PaperGate, { ok: true }>): Promise<PaperPr> {
   "use step";
   requireId(id);
-  if (!/^[0-9a-f]{40}$/.test(treeSha)) return { ok: false, code: "tree_invalid" };
-  let listing: { truncated?: boolean; tree?: core.TreeEntry[] };
+  const tag = core.bundleTag(id, gate.pdf_sha256);
+  let tagged: { object?: { type?: unknown; sha?: unknown } };
   try {
-    listing = await gh("GET", repoPath(`/git/trees/${treeSha}?recursive=1`));
+    tagged = await gh("GET", repoPath(`/git/ref/tags/${tag}`));
   } catch (e) {
-    if (e instanceof GitHubError && (e.status === 404 || e.status === 422)) return { ok: false, code: "tree_missing" };
+    if (e instanceof GitHubError && e.status === 404) return { ok: false, code: "bundle_missing" };
     throw e;
   }
+  const commitSha = tagged.object?.sha;
+  if (tagged.object?.type !== "commit" || typeof commitSha !== "string" || !/^[0-9a-f]{40}$/.test(commitSha)) return { ok: false, code: "tag_invalid" };
+  const bundleCommit = await gh<{ tree: { sha: string }; parents: unknown[] }>("GET", repoPath(`/git/commits/${commitSha}`));
+  if (bundleCommit.parents.length !== 0) return { ok: false, code: "tag_invalid" };
+  const listing = await gh<{ truncated?: boolean; tree?: core.TreeEntry[] }>("GET", repoPath(`/git/trees/${bundleCommit.tree.sha}?recursive=1`));
   const check = core.checkBundleTree(listing.tree ?? [], listing.truncated === true);
   if (check.problems.length) return { ok: false, code: `tree_rejected (${check.problems.join(", ")})` };
   const blobOf = (p: string) => check.blobs.find((b) => b.path === p)!;
@@ -252,20 +328,26 @@ export async function openPaperPr(id: string, treeSha: string, gate: Extract<Pap
 
   const report = core.parseReport(await text("validation_report.md"));
   if (report.verdict !== "PASS") return { ok: false, code: "report_not_pass" };
-  let index: { arxiv_id?: unknown };
-  let extraction: { arxiv_id?: unknown; pdf?: { sha256?: unknown }; files?: unknown; omitted_crops?: unknown };
-  try {
-    index = JSON.parse(await text("index.json"));
-    extraction = JSON.parse(await text(core.EXTRACTION_JSON));
-  } catch {
-    return { ok: false, code: "bundle_json_invalid" };
-  }
+  const index = parseObject(await text("index.json"));
+  const extraction = parseObject(await text(core.EXTRACTION_JSON));
+  if (!index || !extraction) return { ok: false, code: "bundle_json_invalid" };
   if (index.arxiv_id !== id || extraction.arxiv_id !== id) return { ok: false, code: "id_mismatch" };
-  if (extraction.pdf?.sha256 !== gate.pdf_sha256) return { ok: false, code: "pdf_hash_mismatch" };
+  const pdf = extraction.pdf;
+  if (pdf === null || typeof pdf !== "object" || (pdf as { sha256?: unknown }).sha256 !== gate.pdf_sha256) return { ok: false, code: "pdf_hash_mismatch" };
   // The record lists exactly the files beside it, with their sizes, so it describes what the PR publishes.
-  const recorded = Array.isArray(extraction.files) ? extraction.files.map((f: { path?: unknown; bytes?: unknown }) => `${String(f?.path)} ${String(f?.bytes)}`).sort() : [];
+  const recorded = Array.isArray(extraction.files)
+    ? extraction.files.map((f: unknown) => {
+        const e = (f !== null && typeof f === "object" ? f : {}) as { path?: unknown; bytes?: unknown };
+        return `${String(e.path)} ${String(e.bytes)}`;
+      }).sort()
+    : [];
   const present = check.blobs.filter((b) => b.path !== core.EXTRACTION_JSON).map((b) => `${b.path} ${b.size}`).sort();
   if (recorded.join("\n") !== present.join("\n")) return { ok: false, code: "record_mismatch" };
+  const paths = new Set(check.blobs.map((b) => b.path));
+  const rawHidden = extraction.hidden_text ?? [];
+  if (!Array.isArray(rawHidden) || rawHidden.length > paths.size) return { ok: false, code: "bundle_json_invalid" };
+  const hiddenText = rawHidden.map((h) => hiddenTextEntry(h, paths));
+  if (hiddenText.some((h) => h === null)) return { ok: false, code: "bundle_json_invalid" };
   const emptyParts: string[] = [];
   for (const b of check.blobs)
     if (b.path.startsWith("parts/") && (b.size ?? 0) <= SMALL_PART_BYTES && core.isEmptyPart(await text(b.path))) emptyParts.push(b.path);
@@ -294,6 +376,7 @@ export async function openPaperPr(id: string, treeSha: string, gate: Extract<Pap
     exact: report.exact,
     emptyParts,
     omittedCrops,
+    hiddenText: hiddenText as core.HiddenText[],
   });
   const attributionSha = await createBlob(new TextEncoder().encode(attribution));
   const mainSha = (await gh<{ object: { sha: string } }>("GET", repoPath("/git/ref/heads/main"))).object.sha;
@@ -335,10 +418,20 @@ export async function openPaperPr(id: string, treeSha: string, gate: Extract<Pap
           `- PDF SHA-256: \`${gate.pdf_sha256}\``,
           `- Empty table parts, flagged in ATTRIBUTION.md: ${emptyParts.length}`,
           `- Image crops left out: ${omittedCrops}`,
+          `- Files with text a rendered view doesn't show (control or format characters, HTML comments), listed in ATTRIBUTION.md: ${hiddenText.length}`,
           "",
           "Opened by extract_paper. Bundle PRs are merged by hand after review.",
         ].join("\n"),
       })
     ).number;
-  return { ok: true, number, url: `https://github.com/${OWNER}/${REPO}/pull/${number}`, head_sha: head, files: entries.length, empty_parts: emptyParts.length, omitted_crops: omittedCrops };
+  return {
+    ok: true,
+    number,
+    url: `https://github.com/${OWNER}/${REPO}/pull/${number}`,
+    head_sha: head,
+    files: entries.length,
+    empty_parts: emptyParts.length,
+    omitted_crops: omittedCrops,
+    hidden_text_files: hiddenText.length,
+  };
 }

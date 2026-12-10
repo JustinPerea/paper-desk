@@ -6,8 +6,11 @@ import { cleanText, LIMITS } from "../../lib/sanitize";
  * them directly. Only step bodies import this module.
  */
 
-/** A versioned arXiv id. The abs page, the PDF and the bundle's folder all use this exact string. */
-export const ARXIV_VERSIONED_ID = /^\d{4}\.\d{4,5}v\d+$/;
+/**
+ * A versioned arXiv id. The abs page, the PDF and the bundle's folder all use this exact string. Versions start at 1
+ * and have no leading zero, so one paper has one spelling.
+ */
+export const ARXIV_VERSIONED_ID = /^\d{4}\.\d{4,5}v[1-9]\d*$/;
 
 /** The harness as installed in the extractor's sandbox. sandbox.ts holds the same literals; a test keeps them equal. */
 export const PAPER_EXTRACT_BIN = "/opt/paper-extract/venv/bin/paper-extract";
@@ -22,12 +25,65 @@ export const bundleDir = (id: string) => `extract/out/${id}/out`;
 export const extractCommand = (id: string) => `${PAPER_EXTRACT_BIN} run ${pdfPath(id)} --route pdf --out extract/out`;
 /** Where the harness's output goes: eve keeps a command's whole stdout and stderr in memory, so they stay in the sandbox. */
 export const RUN_LOG = "extract/run.log";
-/** The command the extractor's sandbox runs: the harness command, its output sent to RUN_LOG. */
-export const runCommand = (id: string) => `${extractCommand(id)} > ${RUN_LOG} 2>&1`;
+/**
+ * coreutils timeout around the harness: TERM after 600 s, KILL 30 s later. The five measured papers took 14 to 47 s.
+ * The whole command fits inside one workflow step (eve gives its workflow functions Vercel's maximum duration).
+ */
+export const HARNESS_TIME_LIMIT = "timeout -k 30 600";
+/** timeout's exit status when it stopped the command: 124 after TERM, 137 (128 + 9) when KILL was needed. */
+export const TIMED_OUT_EXIT_CODES: readonly number[] = [124, 137];
+/** The command the extractor's sandbox runs: the harness command under the time limit, its output sent to RUN_LOG. */
+export const runCommand = (id: string) => `${HARNESS_TIME_LIMIT} ${extractCommand(id)} > ${RUN_LOG} 2>&1`;
 /** The bundle listing's longest output; a longer one is refused, not cut short. */
 export const MAX_LISTING_BYTES = 256 * 1024;
+/**
+ * Lists a bundle folder as `kind<TAB>bytes<TAB>path` lines (d for a folder, f for a plain file, x for anything else),
+ * cut at one byte past MAX_LISTING_BYTES; with pipefail a cut listing exits non-zero. The template's smoke run runs the
+ * same command on its own bundle (test/extractor-sandbox.test.ts holds them equal).
+ */
+export const listingCommand = (dir: string) =>
+  `set -o pipefail; find ${dir} -mindepth 1 \\( -type d -printf 'd\\t0\\t%P\\n' \\) -o \\( -type f -printf 'f\\t%s\\t%P\\n' \\) -o -printf 'x\\t0\\t%P\\n' | head -c ${MAX_LISTING_BYTES + 1}`;
+
+/**
+ * The most pages a PDF may have. The five test papers run 28 to about 40 pages and took 14 to 47 s; 150 pages at the
+ * slowest measured rate (about 1.2 s a page) is about 3 minutes, under a third of the harness's time limit, which
+ * leaves room for pages dense with figures while letting in long papers with appendices.
+ */
+export const MAX_PAGES = 150;
+/**
+ * poppler's page count for a PDF in the sandbox, with its own short time limit. Only the `Pages:` line is kept, and
+ * the output is capped, so the PDF's metadata (title, author) never leaves the sandbox. Run by stagePaper, and by the
+ * template's smoke run on its test PDF.
+ */
+export const pageCountCommand = (pdf: string) => `set -o pipefail; timeout -k 5 60 pdfinfo ${pdf} 2>/dev/null | grep '^Pages:' | head -c 256`;
+/** The page count from pageCountCommand's output: one `Pages: <n>` line, else null. */
+export function parsePageCount(stdout: string): number | null {
+  const m = /^Pages:[ \t]+(\d{1,9})\n?$/.exec(stdout);
+  const n = m ? Number(m[1]) : NaN;
+  return Number.isInteger(n) && n >= 1 ? n : null;
+}
 /** The validation report's largest size. */
 export const MAX_REPORT_BYTES = 1024 * 1024;
+
+// ---- the bundle's tag --------------------------------------------------------------------------------------------
+
+/**
+ * The tag extract_pdf's code writes for an uploaded bundle: a lightweight tag on a parentless commit of the bundle's
+ * tree, named from the paper's id and the PDF's SHA-256. extract_paper builds the same name from its own id and the hash
+ * it took itself, and reads the bundle from it, so no value relayed by a model decides which tree is published. Only
+ * the GitHub App's token (or a repo owner) can write a tag in this repo. A tag, not a branch: Vercel builds previews
+ * of branch pushes, not tags. Every bundle tag of the paper is deleted once the PR branch exists, or when the run fails.
+ */
+export const BUNDLE_TAG_PREFIX = "extract-bundle";
+export function bundleTag(id: string, pdfSha256: string): string {
+  if (!ARXIV_VERSIONED_ID.test(id) || !/^[0-9a-f]{64}$/.test(pdfSha256)) throw new Error("bundleTag takes a versioned arXiv id and a SHA-256");
+  return `${BUNDLE_TAG_PREFIX}/${id}/${pdfSha256}`;
+}
+/** Whether a full ref name (refs/tags/...) is a bundle tag of exactly this paper, for any PDF hash. */
+export function isBundleTagFor(ref: string, id: string): boolean {
+  const prefix = `refs/tags/${BUNDLE_TAG_PREFIX}/${id}/`;
+  return ref.startsWith(prefix) && /^[0-9a-f]{64}$/.test(ref.slice(prefix.length));
+}
 
 // ---- licence -----------------------------------------------------------------------------------------------------
 
@@ -101,6 +157,30 @@ export function isEmptyPart(text: string): boolean {
     .trim() === "";
 }
 
+/** Counts of text in one file that a rendered view of it doesn't show. */
+export interface HiddenText {
+  path: string;
+  /** Unicode control characters (Cc) other than tab and newline. A CRLF line ending counts as a newline: the harness writes its CSVs that way. */
+  control: number;
+  /** Unicode format characters (Cf): zero-width and bidi marks, soft hyphens, a byte-order mark. */
+  format: number;
+  /** `<!--`, the start of an HTML comment. */
+  html_comments: number;
+}
+
+const CONTROL = /[^\P{Cc}\t\n]/gu;
+const FORMAT = /\p{Cf}/gu;
+
+/** A text file's hidden-text counts. A bundle is never refused for them; they are listed for the person reviewing the PR. */
+export function hiddenTextCounts(text: string): Omit<HiddenText, "path"> {
+  const plain = text.replace(/\r\n/g, "\n");
+  return {
+    control: plain.match(CONTROL)?.length ?? 0,
+    format: plain.match(FORMAT)?.length ?? 0,
+    html_comments: plain.split("<!--").length - 1,
+  };
+}
+
 /** The harness's verdict and shares from validation_report.md (the regexes cli.py's own parser uses). */
 export function parseReport(text: string): { verdict: string | null; accounted: number | null; exact: number | null } {
   const verdict = /\*\*Verdict:\s*(\w+)\*\*/.exec(text)?.[1] ?? null;
@@ -169,9 +249,13 @@ export interface Attribution {
   exact: number | null;
   emptyParts: readonly string[];
   omittedCrops: number;
+  /** Only the files with a non-zero count. */
+  hiddenText: readonly HiddenText[];
 }
 
 const MAX_LISTED_AUTHORS = 50;
+
+const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
 /** ATTRIBUTION.md for papers/<id>/. Every value comes from the root's own reads: the abs page, the PDF and the tree. */
 export function attributionMarkdown(a: Attribution): string {
@@ -203,5 +287,19 @@ export function attributionMarkdown(a: Attribution): string {
       "",
       `These table parts are empty: the converter found a table but extracted no cells. ${a.emptyParts.map((p) => `\`${p}\``).join(", ")}.`,
     );
+  lines.push("", "## Text a rendered view doesn't show", "");
+  if (!a.hiddenText.length)
+    lines.push("No file has control characters other than tab and newline, Unicode format characters (such as zero-width or bidi marks) or HTML comments.");
+  else {
+    lines.push("Counted in each file that has any; check them before merging:", "");
+    for (const h of a.hiddenText) {
+      const parts = [
+        h.control ? plural(h.control, "control character", "control characters") : "",
+        h.format ? plural(h.format, "format character", "format characters") : "",
+        h.html_comments ? plural(h.html_comments, "HTML comment", "HTML comments") : "",
+      ].filter(Boolean);
+      lines.push(`- \`${h.path}\`: ${parts.join(", ")}`);
+    }
+  }
   return lines.join("\n") + "\n";
 }

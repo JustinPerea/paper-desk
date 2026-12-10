@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import * as core from "../agent/lib/extract-core";
 import { ARXIV_VERSIONED_ID } from "../agent/lib/extract-flow";
+import { isPdfRedirect } from "../agent/lib/extract-io";
 import { EXTRACT_ENV, PAPER_EXTRACT_BIN } from "../agent/subagents/extractor/sandbox/sandbox";
 import { licenseFromAbsHtml } from "../lib/reader";
 
@@ -50,15 +51,76 @@ test("the extractor runs exactly one command, with the paths and environment its
     core.extractCommand("2611.33791v1"),
     "/opt/paper-extract/venv/bin/paper-extract run extract/2611.33791v1.pdf --route pdf --out extract/out",
   );
-  // the sandbox runs it with its output sent to a log file, so eve never holds the harness's output in memory
-  assert.equal(core.runCommand("2611.33791v1"), `${core.extractCommand("2611.33791v1")} > extract/run.log 2>&1`);
+  // the sandbox runs it under coreutils timeout (TERM at 600 s, KILL 30 s later), with its output sent to a log file,
+  // so eve never holds the harness's output in memory
+  assert.equal(core.runCommand("2611.33791v1"), `timeout -k 30 600 ${core.extractCommand("2611.33791v1")} > extract/run.log 2>&1`);
+  assert.deepEqual(core.TIMED_OUT_EXIT_CODES, [124, 137]);
   assert.equal(core.bundleDir("2611.33791v1"), "extract/out/2611.33791v1/out");
   // extract-core.ts holds copies so the steps don't import sandbox.ts; these must match the template's.
   assert.equal(core.PAPER_EXTRACT_BIN, PAPER_EXTRACT_BIN);
   assert.deepEqual(core.EXTRACT_ENV, EXTRACT_ENV);
   assert.equal(String(core.ARXIV_VERSIONED_ID), String(ARXIV_VERSIONED_ID));
-  for (const id of ["2611.33791v1", "2611.3379v12"]) assert.ok(ARXIV_VERSIONED_ID.test(id), id);
-  for (const id of ["2611.33791", "2611.33791v", "2611.33791v1; rm -rf /", "../2611.33791v1", "2611.33791V1"]) assert.ok(!ARXIV_VERSIONED_ID.test(id), id);
+  for (const id of ["2611.33791v1", "2611.3379v12", "2611.33791v10"]) {
+    assert.ok(ARXIV_VERSIONED_ID.test(id), id);
+    assert.ok(core.ARXIV_VERSIONED_ID.test(id), id);
+  }
+  // One spelling per version: no v0 and no leading zeros, so one paper can't land twice under two folder names.
+  for (const id of ["2611.33791", "2611.33791v", "2611.33791v0", "2611.33791v01", "2611.33791v0001", "2611.33791v1; rm -rf /", "../2611.33791v1", "2611.33791V1"]) {
+    assert.ok(!ARXIV_VERSIONED_ID.test(id), id);
+    assert.ok(!core.ARXIV_VERSIONED_ID.test(id), id);
+  }
+});
+
+test("the bundle listing is cut one byte past its cap, and the page count keeps only pdfinfo's Pages line", () => {
+  assert.equal(
+    core.listingCommand("extract/out/2611.33791v1/out"),
+    "set -o pipefail; find extract/out/2611.33791v1/out -mindepth 1 \\( -type d -printf 'd\\t0\\t%P\\n' \\) -o \\( -type f -printf 'f\\t%s\\t%P\\n' \\) -o -printf 'x\\t0\\t%P\\n' | head -c 262145",
+  );
+  assert.equal(core.pageCountCommand("extract/2611.33791v1.pdf"), "set -o pipefail; timeout -k 5 60 pdfinfo extract/2611.33791v1.pdf 2>/dev/null | grep '^Pages:' | head -c 256");
+  assert.equal(core.parsePageCount("Pages:          28\n"), 28);
+  assert.equal(core.parsePageCount("Pages: 150"), 150);
+  // Anything but one Pages line with a positive count is unreadable: two lines (a title can't add one), none, zero.
+  for (const out of ["", "Pages: 0\n", "Pages: 12\nPages: 1\n", "Pages: -3\n", "Pages: 3 x\n", "Title: Pages: 4\n"]) assert.equal(core.parsePageCount(out), null, JSON.stringify(out));
+  assert.equal(core.MAX_PAGES, 150);
+});
+
+test("a PDF redirect may only go to this paper's own /pdf/ path on arxiv.org", () => {
+  const ok = (u: string) => isPdfRedirect(new URL(u), "2611.33791v1");
+  assert.ok(ok("https://arxiv.org/pdf/2611.33791v1"));
+  assert.ok(ok("https://arxiv.org/pdf/2611.33791v1.pdf"));
+  for (const u of [
+    "https://arxiv.org/pdf/2611.33791v2",
+    "https://arxiv.org/pdf/2611.00001v1",
+    "https://arxiv.org/pdf/2611.33791v1/",
+    "https://arxiv.org/abs/2611.33791v1",
+    "https://arxiv.org/pdf/2611.33791v1?x=1",
+    "https://arxiv.org/pdf/2611.33791v1#p2",
+    "http://arxiv.org/pdf/2611.33791v1",
+    "https://export.arxiv.org/pdf/2611.33791v1",
+    "https://user@arxiv.org/pdf/2611.33791v1",
+  ])
+    assert.ok(!ok(u), u);
+});
+
+test("a bundle's tag is named from the id and the PDF hash, and cleanup matches only that paper's tags", () => {
+  const sha = "a".repeat(64);
+  assert.equal(core.bundleTag("2611.33791v1", sha), `extract-bundle/2611.33791v1/${sha}`);
+  assert.throws(() => core.bundleTag("2611.33791v01", sha));
+  assert.throws(() => core.bundleTag("2611.33791v1", "abc"));
+  assert.ok(core.isBundleTagFor(`refs/tags/extract-bundle/2611.33791v1/${sha}`, "2611.33791v1"));
+  // matching-refs is a string prefix match: v1's prefix also finds v10's tags, which cleanup must leave alone.
+  assert.ok(!core.isBundleTagFor(`refs/tags/extract-bundle/2611.33791v10/${sha}`, "2611.33791v1"));
+  assert.ok(!core.isBundleTagFor(`refs/tags/extract-bundle/2611.33791v1/${sha}/x`, "2611.33791v1"));
+  assert.ok(!core.isBundleTagFor(`refs/heads/extract-bundle/2611.33791v1/${sha}`, "2611.33791v1"));
+});
+
+test("hidden text is counted per file: control characters but tab, newline and CRLF; format characters; HTML comments", () => {
+  assert.deepEqual(core.hiddenTextCounts("plain text\twith a tab\n"), { control: 0, format: 0, html_comments: 0 });
+  // The harness writes its CSVs with CRLF line endings; those are newlines, not control characters.
+  assert.deepEqual(core.hiddenTextCounts("a,b\r\n1,2\r\n"), { control: 0, format: 0, html_comments: 0 });
+  assert.deepEqual(core.hiddenTextCounts("bell\u0007 lone\r null\u0000 del\u007f"), { control: 4, format: 0, html_comments: 0 });
+  assert.deepEqual(core.hiddenTextCounts("zero\u200bwidth \u202eevil\u202c soft\u00adhyphen \ufeff"), { control: 0, format: 5, html_comments: 0 });
+  assert.deepEqual(core.hiddenTextCounts("a <!-- hidden --> b <!--x-->"), { control: 0, format: 0, html_comments: 2 });
 });
 
 test("a bundle keeps the harness's text and data files, leaves out the PNG crops and refuses anything else", () => {
@@ -121,6 +183,10 @@ test("the attribution names the source, licence and PDF hash, and carries the ab
     exact: 99.75,
     emptyParts: ["parts/table04.md"],
     omittedCrops: 7,
+    hiddenText: [
+      { path: "paper.md", control: 0, format: 2, html_comments: 1 },
+      { path: "tables/table01.csv", control: 1, format: 0, html_comments: 0 },
+    ],
   });
   assert.match(md, /^# 2611\.33791v1: attribution$/m);
   assert.match(md, /^- arXiv: https:\/\/arxiv\.org\/abs\/2611\.33791v1$/m);
@@ -135,4 +201,24 @@ test("the attribution names the source, licence and PDF hash, and carries the ab
   assert.match(md, /- Title: A title with a link and \\`code\\`/);
   // Markdown characters are escaped, so they show as typed instead of formatting.
   assert.match(md, /Alan \\\*Turing\\\*/);
+  // Text a rendered view doesn't show is listed per file, with only the non-zero counts.
+  assert.match(md, /^## Text a rendered view doesn't show$/m);
+  assert.match(md, /^- `paper\.md`: 2 format characters, 1 HTML comment$/m);
+  assert.match(md, /^- `tables\/table01\.csv`: 1 control character$/m);
+  const clean = core.attributionMarkdown({
+    arxivId: "2611.33791v1",
+    title: "T",
+    authors: [],
+    license: { url: "https://creativecommons.org/licenses/by/4.0/", name: "CC BY 4.0" },
+    pdfSha256: "f".repeat(64),
+    pdfBytes: 1,
+    paperDeskCommit: null,
+    verdict: "PASS",
+    accounted: 100,
+    exact: 99,
+    emptyParts: [],
+    omittedCrops: 0,
+    hiddenText: [],
+  });
+  assert.match(clean, /No file has control characters other than tab and newline/);
 });

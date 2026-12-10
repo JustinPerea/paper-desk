@@ -5,8 +5,8 @@ import { z } from "zod";
  * holds only zod schemas, constants and a prompt builder: no I/O, no Node built-ins.
  */
 
-/** A versioned arXiv id (extract-core.ts has the same pattern for the steps). */
-export const ARXIV_VERSIONED_ID = /^\d{4}\.\d{4,5}v\d+$/;
+/** A versioned arXiv id, version 1 and up with no leading zero (extract-core.ts has the same pattern for the steps). */
+export const ARXIV_VERSIONED_ID = /^\d{4}\.\d{4,5}v[1-9]\d*$/;
 
 /** Why extract_pdf made no bundle. A code, never free text. */
 export const EXTRACT_ERRORS = [
@@ -17,16 +17,21 @@ export const EXTRACT_ERRORS = [
   "pdf_unavailable",
   "pdf_too_large",
   "pdf_not_pdf",
+  "pdf_unreadable",
+  "pdf_too_long",
   "extraction_failed",
+  "extraction_timeout",
   "verdict_fail",
   "bundle_rejected",
   "id_mismatch",
 ] as const;
 
-/** extract_pdf's result, and the extractor turn's structured output. Nothing in it is trusted but the tree sha's role as a name. */
+/**
+ * extract_pdf's result, and the extractor turn's structured output. extract_paper decides nothing on it: it reads the
+ * bundle from the tag extract_pdf's code wrote, and uses this answer only to word a failure.
+ */
 export const ExtractResult = z.object({
   extracted: z.boolean(),
-  tree_sha: z.string().nullable().describe("The git tree sha extract_pdf returned, unchanged."),
   verdict: z.enum(["PASS", "FAIL", "MISSING"]).nullable(),
   files: z.number().int().nullable(),
   error: z.enum(EXTRACT_ERRORS).nullable(),
