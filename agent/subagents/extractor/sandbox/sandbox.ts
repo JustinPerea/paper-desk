@@ -64,13 +64,31 @@ export const INSTALL_COMMANDS = [
  * no paper's licence) through the extractor's command. It checks the bundle, not the exit status: `run` exits 1 for a
  * FAIL verdict as well as for a crash, and a synthetic page may not pass validation. A bundle with a verdict line and
  * index.json counted by o200k_base means every stage ran and nothing needed the network.
+ *
+ * It also runs, on the image's own tools, the other commands the extractor's code sends: the page count, the harness
+ * under its time limit, and the bundle listing. Those are written here as literals equal to extract-core.ts's
+ * (test/extractor-sandbox.test.ts holds them equal), since a change to them must rebuild the template.
  */
 export const SMOKE_COMMAND = [
   "set -euo pipefail",
+  // runExtraction reads exit 124 (or 137 after KILL) as the time limit stopping the harness.
+  'rc=0; timeout -k 1 1 sleep 5 || rc=$?; test "$rc" = 124 || { echo "timeout exit $rc"; exit 1; }',
   'S=$(mktemp -d) && cp /workspace/paper_extract/harness/tests/chart_panels/synth.pdf "$S/smoke.pdf"',
-  `${PAPER_EXTRACT_BIN} run "$S/smoke.pdf" --route pdf --out "$S/out" >"$S/log" 2>&1 || true`,
+  // stagePaper's page count: one "Pages: <n>" line.
+  `P=$(set -o pipefail; timeout -k 5 60 pdfinfo "$S/smoke.pdf" 2>/dev/null | grep '^Pages:' | head -c 256) || { echo "page count failed"; exit 1; }`,
+  'printf "%s\\n" "$P" | grep -Eq "^Pages:[[:space:]]+[1-9][0-9]*$" || { echo "page count: $P"; exit 1; }',
+  `timeout -k 30 600 ${PAPER_EXTRACT_BIN} run "$S/smoke.pdf" --route pdf --out "$S/out" >"$S/log" 2>&1 || true`,
   'B="$S/out/smoke/out"',
   'if ! test -s "$B/paper.md" || ! test -s "$B/index.json"; then tail -c 3000 "$S/log"; exit 1; fi',
+  // uploadBundle's listing on this bundle: GNU find's -printf, every entry a folder or a plain file, sizes as stat gives them.
+  `L=$(set -o pipefail; find "$B" -mindepth 1 \\( -type d -printf 'd\\t0\\t%P\\n' \\) -o \\( -type f -printf 'f\\t%s\\t%P\\n' \\) -o -printf 'x\\t0\\t%P\\n' | head -c 262145) || { echo "bundle listing failed"; exit 1; }`,
+  `printf "%s\\n" "$L" | ${VENV}/bin/python -I -c '
+import os, sys
+rows = [line.split("\\t") for line in sys.stdin.read().splitlines() if line]
+bad = [r for r in rows if len(r) != 3 or r[0] not in ("d", "f") or (r[0] == "f" and int(r[1]) != os.path.getsize(os.path.join(sys.argv[1], r[2])))]
+names = {r[2] for r in rows if len(r) == 3 and r[0] == "f"}
+sys.exit("bundle listing: " + repr(bad[:3]) if bad or not {"paper.md", "index.json", "validation_report.md"} <= names else 0)
+' "$B"`,
   `${VENV}/bin/python -I -c 'import json, sys; t = json.load(open(sys.argv[1]))["tokenizer"]; sys.exit(0 if t == "o200k_base" else "tokenizer: " + t)' "$B/index.json"`,
   'grep -Eo "\\*\\*Verdict: (PASS|FAIL)\\*\\*" "$B/validation_report.md"',
   // The other two subcommands Paper Desk uses; the bundle's id comes from the PDF's file name.
@@ -91,10 +109,12 @@ def refused(cmd, **kw):
     return False
 if not (refused(["sh", "-c", "true"]) and refused(["/tmp/tesseract", "--version"]) and refused(["pdfinfo", "-v"], shell=True)):
     sys.exit("safe_exec allowed a program outside its list")
+if not (refused(["pdfinfo", "-v"], executable="/bin/sh") and refused(["pdfinfo", "-v"], preexec_fn=print)):
+    sys.exit("safe_exec allowed executable= or preexec_fn=")
 r = safe_exec.run(["tesseract", "--version"], capture_output=True, text=True)
 sys.exit(0 if r.returncode == 0 else "tesseract did not run through safe_exec")
 '`,
-  'echo "worklist, read --status and safe_exec ok"',
+  'echo "page count, time limit, bundle listing, worklist, read --status and safe_exec ok"',
   'rm -rf "$S"',
 ].join("\n");
 

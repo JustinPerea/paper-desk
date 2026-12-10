@@ -3,6 +3,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import * as core from "../agent/lib/extract-core";
 import { EXTRACT_ENV, EXTRACT_HOME, INSTALL_COMMANDS, PAPER_EXTRACT_BIN, SMOKE_COMMAND } from "../agent/subagents/extractor/sandbox/sandbox";
 
 /**
@@ -90,4 +91,19 @@ test("prepare ends with an offline smoke run of the extractor's own command", ()
   assert.match(SMOKE_COMMAND, /\["id"\]; sys\.exit\(0 if i == "smoke"/);
   assert.ok(SMOKE_COMMAND.includes(`if ${PAPER_EXTRACT_BIN} decompose x >/dev/null 2>&1; then`));
   assert.ok(SMOKE_COMMAND.includes('refused(["sh", "-c", "true"]) and refused(["/tmp/tesseract", "--version"]) and refused(["pdfinfo", "-v"], shell=True)'));
+  assert.ok(SMOKE_COMMAND.includes('refused(["pdfinfo", "-v"], executable="/bin/sh") and refused(["pdfinfo", "-v"], preexec_fn=print)'));
+});
+
+test("the smoke run sends the extractor code's own commands, so the template build proves them on the image's tools", () => {
+  // The literals in sandbox.ts equal extract-core.ts's commands; a change to either must change both, which rebuilds
+  // the template and reruns this smoke run.
+  assert.ok(SMOKE_COMMAND.includes(`${core.HARNESS_TIME_LIMIT} ${PAPER_EXTRACT_BIN} run "$S/smoke.pdf" --route pdf --out "$S/out"`), "the harness under its time limit");
+  assert.ok(SMOKE_COMMAND.includes(`P=$(${core.pageCountCommand('"$S/smoke.pdf"')})`), "the page count");
+  assert.ok(SMOKE_COMMAND.includes(`L=$(${core.listingCommand('"$B"')})`), "the bundle listing");
+  // timeout's exit status when it stops a command is the one runExtraction reads as the time limit.
+  assert.ok(core.TIMED_OUT_EXIT_CODES.includes(124));
+  assert.ok(SMOKE_COMMAND.includes('rc=0; timeout -k 1 1 sleep 5 || rc=$?; test "$rc" = 124'));
+  // The listing check needs the files uploadBundle requires, and sizes that match the files.
+  assert.match(SMOKE_COMMAND, /\{"paper\.md", "index\.json", "validation_report\.md"\} <= names/);
+  assert.match(SMOKE_COMMAND, /int\(r\[1\]\) != os\.path\.getsize/);
 });

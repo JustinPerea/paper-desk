@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { readdirSync, readFileSync } from "node:fs";
 import { basename, dirname, join, relative, resolve } from "node:path";
 import { test } from "node:test";
@@ -64,6 +65,38 @@ test("safe_exec allows the harness's own Python and a fixed list of tools from P
   const tools = [...block[1]!.matchAll(/"([^"]+)"/g)].map((m) => m[1]).sort();
   assert.deepEqual(tools, ["biber", "bibtex", "docling", "lualatex", "ocrmypdf", "pandoc", "pdfinfo", "pdflatex", "pdftoppm", "tesseract", "xelatex"]);
   assert.match(src, /if kwargs\.get\("shell"\):\n\s+raise PermissionError/);
+  assert.match(src, /for key in \("executable", "preexec_fn"\):\n\s+if key in kwargs:\n\s+raise PermissionError/);
   assert.match(src, /if exe != sys\.executable:/);
   assert.match(src, /if exe not in \(name, path\):\n\s+raise PermissionError/);
+});
+
+const python = spawnSync("python3", ["--version"]).status === 0;
+
+test("safe_exec refuses a shell, another executable and a preexec_fn, and runs the harness's own Python", { skip: !python && "no python3 on this machine" }, () => {
+  // -I ignores the environment and the user site; -B writes no __pycache__ into the template's workspace.
+  const script = `
+import sys
+sys.path.insert(0, sys.argv[1])
+from harness import safe_exec
+def refused(cmd, **kw):
+    try:
+        safe_exec.run(cmd, capture_output=True, **kw)
+    except PermissionError as e:
+        return str(e)
+    return None
+print(refused([sys.executable, "-c", "pass"], executable="/bin/sh"))
+print(refused([sys.executable, "-c", "pass"], preexec_fn=print))
+print(refused([sys.executable, "-c", "pass"], shell=True))
+print(refused(["sh", "-c", "true"]))
+print(safe_exec.run([sys.executable, "-c", "print(42)"], capture_output=True, text=True).stdout.strip())
+`;
+  const r = spawnSync("python3", ["-I", "-B", "-c", script, VENDOR], { encoding: "utf8" });
+  assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual(r.stdout.trim().split("\n"), [
+    "executable= is not allowed",
+    "preexec_fn= is not allowed",
+    "a shell is not allowed",
+    "not an allowed tool: 'sh'",
+    "42",
+  ]);
 });

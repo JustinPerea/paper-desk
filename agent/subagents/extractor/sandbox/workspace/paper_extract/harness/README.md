@@ -11,8 +11,8 @@ route**; papers that arXiv only has as a PDF take the **PDF route** (below), inc
   which installs the `paper-extract` console script and runtime dependencies (`pymupdf`, `numpy`, `bibtexparser`,
   `pylatexenc`, `tiktoken`, `fonttools`, `pyyaml`, `requests`, `tabulate`).
 - PDF route only, optional: [Docling](https://github.com/docling-project/docling) (proposes LaTeX for display
-  equations; found on `PATH` or via `PAPER_EXTRACT_DOCLING=<path>`;
-  `PAPER_EXTRACT_DOCLING=off` disables it). Without it, equations are printed as the PDF's glyphs plus a crop.
+  equations; found on `PATH` only; `PAPER_EXTRACT_DOCLING=off` disables it). Without it, equations are printed as
+  the PDF's glyphs plus a crop.
 - Optional: `tesseract` (install it from your package manager) enables three features: (1) automatic OCR pre-pass on scanned
   image-only PDFs (`ocr_pdf.py` via PyMuPDF + Tesseract, writing `work/ocr.pdf` while leaving `raw/paper.pdf` untouched),
   (2) OCR verification of raster/outlined figure text in `meaning.py`, and (3) tick-label OCR in `raster_chart.py`
@@ -215,8 +215,7 @@ more TeX papers (revtex, A&A, econ and ML styles):
   fitted on the tick marks rather than on the labels' ink (2611.33634 Figure S2: a 4% scale error removed).
 - **Chart readings** (`crop_read.py`, stage 4c): pixel measurement is precise where it finds the right feature,
   but it loses lines hidden under others or crossing lines of one ink, and cannot say which legend entry a track is. A
-  multimodal model given a crop and the caption reads every series, with estimates (median error
-  0.03–0.6% of the value on four raster figures with printed ground truth). Neither is trusted alone. For each
+  multimodal model given a crop and the caption reads every series, with estimates. Neither is trusted alone. For each
   chart with a `_raster.json`, the stage writes `work/reading/<name>/`: `figure.png` (long side at least
   2000 px), `panelK.png` per panel when there are several, or when the one panel covers less than half the
   image (tick labels and title included), and `panelK.prompt.txt`, which asks for one JSON object of series and
@@ -226,11 +225,9 @@ more TeX papers (revtex, A&A, econ and ML styles):
   the legend or caption names it; a categorical point is `[category, value]` also when the categories run down
   the side (forest plots, horizontal bars: compared on the value axis, with no pixel check); a heatmap gives one
   series per row and its `colour_bar` ticks. Each entry of `unread_regions` gets `region_<letter>.png` and
-  `region_<letter>.prompt.txt` (the prompt names the panel); its points can reach `runs agree` at most. On
-  2611.32084 Figure S4(b) (a heatmap no panel was found in) both readers matched the 168 cells measured from the
-  colour bar (Opus within 0.2 pp, Codex exactly). Give each prompt to a reader twice (`--runs N` changes how many
-  runs the message asks for; a second model for the even runs is better), save each answer as
-  `panelK.runN.txt` and run `crop_read.py --compare <paper_dir>`. A run that gave an axis in raw units where
+  `region_<letter>.prompt.txt` (the prompt names the panel); its points can reach `runs agree` at most. The
+  stage runs no reader: each prompt goes to a reader twice (`--runs N` changes how many runs the message asks for),
+  each answer is saved as `panelK.runN.txt`, and `crop_read.py --compare <paper_dir>` compares them. A run that gave an axis in raw units where
   the tick labels are scaled (161300 for 0.16) is divided by that power of ten and listed under `"rescaled"`.
   An answer saved for an older prompt is still
   compared but listed under `problems` ("answer to an older prompt"): rerun the reader. The comparison
@@ -241,13 +238,8 @@ more TeX papers (revtex, A&A, econ and ML styles):
   run gave the point, usually because the runs split the series differently, and the pixels do not disagree) or
   `check` (runs or pixels disagree; with the reasons). Only `confirmed` and `runs agree` count as agreement
   for the validator. Nothing is copied into `paper.md`: use the values in the transcription or a data JSON, say they
-  were read off the image, and look at every `check` point. Two runs of one model share its mistakes: on
-  2611.32326 Figure 5 both runs put an overlapping grey line 0.5 units off (1.25% of the span), and two Sonnet
-  runs agreed on two 2611.32084 Figure 6 values 1.3% and 2.9% off. Opus paired with Sonnet left no value more than
-  1% off the printed truth unflagged in two trials. On the same 197 values Codex alone was at
-  most 0.50% off (Sonnet up to 3.05%; Opus 4 and 13 values over 1% in its two runs), and Opus+Codex and Sonnet+Codex left
-  none more than 1% off unflagged. The `"readers"` list in the reading names
-  the commands used.
+  were read off the image, and look at every `check` point. The `"readers"` list in the reading names the commands
+  recorded with the saved answers.
 
 Not handled: raster figures whose axes `raster_chart.py` cannot read (transcribe those by hand and label them
 as read off the image; a panel's `image_only` fits give the scale), log axes, horizontal, stacked and pie charts

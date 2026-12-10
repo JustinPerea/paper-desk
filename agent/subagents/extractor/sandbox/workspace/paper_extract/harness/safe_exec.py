@@ -29,9 +29,15 @@ def which(name):
 
 
 def run(cmd, **kwargs):
-    """subprocess.run for an allowed program, given by bare name or by the path which() returns."""
+    """subprocess.run for an allowed program, given by bare name or by the path which() returns.
+
+    A shell, another executable for the same argv (`executable=`) and code run in the child before it starts
+    (`preexec_fn=`) are refused, so the program that runs is always the one checked here."""
     if kwargs.get("shell"):
         raise PermissionError("a shell is not allowed")
+    for key in ("executable", "preexec_fn"):
+        if key in kwargs:
+            raise PermissionError(f"{key}= is not allowed")
     cmd = [os.fspath(c) for c in cmd]
     exe = cmd[0]
     if exe != sys.executable:

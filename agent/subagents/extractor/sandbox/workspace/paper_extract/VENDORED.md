@@ -22,7 +22,7 @@ Paper Desk runs `paper-extract run`, `worklist` and `read`. The commands and set
 
 ## External programs
 
-`harness/safe_exec.py` starts every external program the harness runs. It accepts two kinds: the Python interpreter running the harness, for its own stage scripts, and the tools in its `TOOLS` list, taken from `PATH`. Those tools are poppler's `pdfinfo` and `pdftoppm`, `tesseract`, the optional `ocrmypdf` and `docling`, and the TeX route's `pandoc`, LaTeX engines, `bibtex` and `biber`. Any other program raises `PermissionError`. The settings that gave a path to `tesseract` or `ocrmypdf` are removed, and `PAPER_EXTRACT_DOCLING` now only turns docling off.
+`harness/safe_exec.py` starts every external program the harness runs. It accepts two kinds: the Python interpreter running the harness, for its own stage scripts, and the tools in its `TOOLS` list, taken from `PATH`. Those tools are poppler's `pdfinfo` and `pdftoppm`, `tesseract`, the optional `ocrmypdf` and `docling`, and the TeX route's `pandoc`, LaTeX engines, `bibtex` and `biber`. Any other program raises `PermissionError`, and so do a shell (`shell=True`), another executable for the same argument list (`executable=`) and code run in the child before it starts (`preexec_fn=`). The settings that gave a path to `tesseract` or `ocrmypdf` are removed, and `PAPER_EXTRACT_DOCLING` now only turns docling off.
 
 ## Local changes
 
@@ -34,6 +34,7 @@ Apart from the removals and settings above, every change is behaviour-neutral on
 - `ocr_pdf.py`: the `/opt/homebrew/bin/tesseract` fallback and the `brew install` hint are removed.
 - `cli.py`: the `read --status` help text escapes `%` as `%%`, which Python 3.13 argparse requires.
 - `README.md`, `crop_read.py`, `meaning.py`: references to the private process log and to the Mac install paths are removed.
+- `README.md`: the docling line says it is found on `PATH` only, and the stage 4c notes keep how readings are compared and drop the reader runs and their model-comparison figures.
 
 ## Notes
 
