@@ -536,7 +536,7 @@ The stage now asks Vercel: `scripts/sandbox-template.sh` runs `vercel sandbox li
 - **Installing the harness.** Its `pyproject.toml` builds with setuptools, so `--no-deps` alone would let uv fetch an unpinned setuptools for build isolation. `workspace/extract-build-requirements.txt` pins setuptools 84.2.1 by hash, installed with the main lock; the harness then installs from a copy in `/tmp` with `--offline --no-deps --no-build-isolation`.
 - **Layout.** `/opt/paper-extract/` holds `bin/uv`, the managed Python, `venv/` and `tiktoken/` (445 MB). tiktoken's `o200k_base` is prewarmed into `tiktoken/`; tiktoken checks the file against its own pinned hash. `EXTRACT_ENV` carries `TIKTOKEN_CACHE_DIR` for every harness command.
 - **The build-time smoke run.** After the installs, `prepare` switches the template's firewall to deny-all (`setNetworkPolicy`), runs the renderer's network probe, then runs the extractor's own command on the harness's `tests/chart_panels/synth.pdf`. It checks files, not the exit status, because `run` exits 1 for a FAIL verdict and for a crashed stage alike: `paper.md` and `index.json` exist, `index.json`'s tokenizer is `o200k_base`, and the report has a verdict line. In a hand-made non-persistent sandbox from eve's image every install step passed and the smoke run took 6 s with verdict PASS (100% accounted).
-- **Snapshots.** eve makes session sandboxes persistent, and Vercel snapshots one each time it stops. `open()` sets `snapshotExpiration` to one day and `keepLastSnapshots: { count: 1, expiration: one day, deleteEvicted: true }`, the values eve uses for its own tool sessions. They are set only on `open()`: on `environment()` they would change the template key and the template snapshot's expiry. Not yet seen on a real session; piece 3 checks it.
+- **Snapshots.** eve makes session sandboxes persistent, and Vercel snapshots one each time it stops. `open()` sets `snapshotExpiration` to one day and `keepLastSnapshots: { count: 1, expiration: one day, deleteEvicted: true }`, the values eve uses for its own tool sessions. They are set only on `open()`: on `environment()` they would change the template key and the template snapshot's expiry. The first live run did not keep it: the session sandbox and its snapshot were gone within about a minute (see "First live run (2026-12-10)").
 - **Usage cap.** 20k new input and 2k output, for one tool call and a copied answer. Piece 3 split the cap test by path (see below), so the extractor no longer counts against the night's share of the root's cap. Piece 3's first run will show whether one tool call fits.
 
 ## Harness trimmed to `run`, `worklist` and `read` (piece 2, 2026-12-09, branch `extract/pipeline`)
@@ -587,7 +587,7 @@ Justin comments "extract <versioned arXiv id>" on an issue or PR the bot opened;
 
 - The README now leads with extraction (Justin's choice of pitch for the eve Builder Challenge): what a bundle holds, the seven steps of `extract_paper`, what the validator checks and what a PASS still misses, status, tests, and the licence and attribution rules. Nights and the video come after, shorter.
 - The gaps under "What the checks cover" come from the 2611.27106v1 test bundle: Table 4's rows sit under the Table 3 caption and the run still passed, because the structure check counts table headings. In that bundle's `paper.md`, lines 197 to 218 show it: the Table 3 heading (line 197) is followed by Table 4's header and rows (lines 201 to 208), and the Table 4 heading (line 212) holds an empty `text` block (lines 216 to 218).
-- Status is dated. The agent path has not run live; an HTML comment `<!-- LIVE-RUN: ... -->` marks the sentence to replace with the first live run's result.
+- Status is dated. The README's status list opens "As of <date>" and was written when the agent path had not run live; the first live run's result (2026-12-10) has since replaced the sentence that an HTML comment marked.
 - Fixed stale lines: Node 24 (from `engines`), six fixture papers (from `test/fixtures/README.md`), and the old "No model is called yet" status.
 
 ## TeX's big operators and \Big delimiters in the PDF route (2026-12-10, branch `fix/display-big-operators`)
@@ -612,3 +612,13 @@ Justin comments "extract <versioned arXiv id>" on an issue or PR the bot opened;
   (a PDF word `X` may match a Σ in paper.md); they never decide whether an equation's rendering is right.
 - Five test papers, run by hand offline, before and after: every verdict and both percentages are unchanged. The only
   lines that changed are those four displays, which now match their printed layout.
+
+## First live run (2026-12-10)
+
+- **Trigger.** The repo owner's account commented `extract 2611.33791v1` on PR #24 (https://github.com/JustinPerea/paper-desk/pull/24#issuecomment-7603546954).
+- **Result.** 75 s later paper-desk[bot] opened PR #38 (https://github.com/JustinPerea/paper-desk/pull/38), adding `papers/2611.33791v1/` (42 files). The bot replied on #24 at 81 s. The PR waits for a person's review and merge; it is never merged automatically.
+- **Verdict.** PASS. 100% of the PDF's words are accounted for and exact 8-gram coverage is 99.75%. The PDF holds 577 distinct numbers and none is missing. Figures 16/16, tables 11/11, numbered equations 1/1. The bundle's `ATTRIBUTION.md` flags 18 image crops left out and 2 empty table parts.
+- **Timing.** The root agent took one turn of 76 s with one `extract_paper` call. The extractor subagent (Haiku) took one turn of 57.7 s. Its `extract_pdf` call (sandbox start, conversion, bundle upload) took 55.7 s in a deny-all Vercel Sandbox with 4 vCPUs.
+- **Tokens.** Root agent 25,620 (input 2,833, output 406, cache read 1,687, cache write 20,694). Extractor 3,006 (input 6, output 179).
+- **Snapshot.** The session sandbox and its snapshot were gone within about a minute of the run. The "Snapshots" note above expected the snapshot to last a day.
+- **Open.** `validation_report.md` says references 0/0 while `references.json` holds 26 entries. Not yet explained.

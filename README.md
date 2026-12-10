@@ -68,7 +68,7 @@ A PASS leaves these gaps:
 
 As of December 10, 2026:
 
-- **The agent path** (`extract_paper`) is built and tested end to end against a stand-in sandbox, arXiv and GitHub (`test/extract-sim.test.ts`). <!-- LIVE-RUN: replace the next sentence with the first live run's result (issue, PR, paper id, verdict) once it has happened. --> It has not run live yet, so `papers/` is empty.
+- **The agent path** (`extract_paper`) is built and tested end to end against a stand-in sandbox, arXiv and GitHub (`test/extract-sim.test.ts`). On 2026-12-10 a comment, `extract 2611.33791v1` on PR #24, led the agent to open PR #38 75 seconds later, adding `papers/2611.33791v1/` with a PASS verdict; the PR waits for a person's review and is never merged automatically.
 - **The harness** was run by hand on five CC BY 4.0 papers three times, each with the PDF route, 4 vCPUs and the network off: once in a Vercel sandbox with Vercel's default image, then twice in eve's sandbox image (Ubuntu 26.04) on the copy of the harness in this repo. All three runs gave the verdicts and percentages below; three of the five papers passed. A paper took 14 to 47 seconds.
 
   | Paper | Verdict | Words accounted for | Exact 8-word matches |
