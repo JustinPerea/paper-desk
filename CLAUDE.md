@@ -1,6 +1,6 @@
 # paper-desk
 
-Public repo: eve Builder Challenge entry. Read `README.md` for what the code does and `implementation-notes.md` for decisions and arXiv HTML quirks.
+Public repo: eve Builder Challenge entry. Read `README.md` for what the code does and `implementation-notes.md` for decisions and arXiv HTML quirks. `ARCHITECTURE.md` says how the parts connect and what has broken before.
 
 ## Commands
 
