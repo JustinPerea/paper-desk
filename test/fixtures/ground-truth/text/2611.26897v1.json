@@ -1228,7 +1228,7 @@
 {
 "p": 12,
 "c": "f",
-"t": "induction ablations 961 failures similarity margin μ 0 05 variant held-out agreement vs full judge calls groups shared full method 91 8 7 449 505 11 no density constraint 78 0 13 8 7 449 23 4 fixed thresholds 90 8 1 0 6 789 500 11 neighbors k nn 5 93 3 1 5 2 614 506 10 neighbors k nn 30 92 4 0 6 14 297 505 11 single threshold 92 1 0 3 0 500 11",
+"t": "induction ablations 961 failures similarity margin μ 0 05 variant held-out agreement δvs full judge calls groups shared full method 91 8 7 449 505 11 no density constraint 78 0 13 8 7 449 23 4 fixed thresholds 90 8 1 0 6 789 500 11 neighbors k nn 5 93 3 1 5 2 614 506 10 neighbors k nn 30 92 4 0 6 14 297 505 11 single threshold 92 1 0 3 0 500 11",
 "in": "Figure 8"
 },
 {

@@ -172,6 +172,28 @@ describe("anchors", () => {
     // the word dropped at the break, printed elsewhere: once where the PDF prints it twice
     fails(e, "each $s_k$ and the next subtask", /^"subtask" is in paper\.md once, where the PDF prints it 2 times$/);
   });
+  describe("reach past math on both sides, as far as the measured slack and no further (ruling C)", () => {
+    // 2611.33402v1 p3 "For model m ∈{L, W}, sub-/task sk and task i": 3 math tokens before the word and 1 after it in
+    // the PDF, each read with up to 1 more or fewer
+    const e = entry("split", "sub-/task", "model m ∈{L, W}, sub-/task sk and task i,", {
+      anchor: [0, 0], flags: ["anchor: math either side, reached past"], reach: { before: "model", after: "and", between: [[2, 4], [0, 2]] },
+    });
+    it("passes each route's text", () => {
+      passes(e, "For model m ∈{L, W}, subtask sk and task i, cost");
+      passes(e, "For model m∈{L,W}, subtask s_k and task i, cost");
+    });
+    it("passes at the limit and fails one past it", () => {
+      passes(e, "For model m n ∈{L, W}, subtask s_k and task i");
+      fails(e, "For model m n o ∈{L, W}, subtask s_k and task i", /^"model … subtask … and" is not in paper\.md; "subtask" is, once, not between these words$/);
+      passes(e, "For model ∈{L, W}, subtask and task i");
+      fails(e, "For model W, subtask and task i", /is not in paper\.md/);
+      fails(e, "For model m ∈{L, W}, subtask s_k j and task i", /is not in paper\.md/);
+    });
+    it("fails a broken form at the place it reaches", () => {
+      fails(e, "For model m ∈{L, W}, sub-task sk and task i", /^the hyphen kept: paper\.md reads "model … sub-task … and"/);
+      fails(e, "For model m ∈{L, W}, sub- sk and task i, then task", /^left broken: paper\.md reads "model … sub-"/);
+    });
+  });
 });
 
 describe("entries that share an anchored form", () => {
@@ -341,7 +363,7 @@ describe("the six papers' hyphen truth", () => {
   it("counts what paper.md must print, leaving out figure pictures and table rows a bundle may lay out otherwise", () => {
     const un = files.flatMap((f) => (loadTruth(join(truthDir, f)).hyphens?.entries ?? [])
       .filter((e) => e.uncounted).map((e) => `${f.slice(0, 12)} p${e.page} ${e.printed}: ${e.repeats - e.uncounted!.length} of ${e.repeats}`));
-    deepEqual(un, ["2611.27139v1 p4 GLM-/5.3: 1 of 2", "2611.33402v1 p3 sub-/task: 57 of 60", "2611.33791v1 p1 ag-/gregation: 1 of 2"]);
+    deepEqual(un, ["2611.27139v1 p4 GLM-/5.3: 1 of 2", "2611.33791v1 p1 ag-/gregation: 1 of 2"]);
   });
   it("gives the hyphen family one verdict per entry, and coverage fails one that goes missing", () => {
     const t = loadTruth(join(truthDir, "2611.33896v1.json")) as GroundTruth;

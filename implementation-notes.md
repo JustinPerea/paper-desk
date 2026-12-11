@@ -1842,3 +1842,32 @@ Rules beyond the limits: regular files and directories only (every other typefla
 - Two kinds of line belong to no block, and the conservation test allows only them: an empty quote line (">") and a
   list item holding only a marker ("- +", where the PDF route writes a figure's printed "+" as an item and
   CommonMark reads it as an empty nested item). Neither holds a word.
+- Sorting every leftover word of the twelve bundles into a cause, for the PR's proof table, found three false FAILs
+  in the checker and the truth. The coordinator ruled on each (2026-12-11):
+  - A. TeX-route 2611.26897v1 and 2611.33791v1 write numbered references as `- **[1]** …`. The key is a cite-label
+    slot, and the form prints no words, so every "[n]" the PDF prints before an entry was left unread (58 and 25
+    words). A key of digits only now also reads as running text, in `pieces` and in `paperTextOnly`. An author-year
+    key isn't printed and stays unread. An alpha-style key ("[Smi20]") is printed but isn't covered yet: it stays
+    unread, so such a list fails the text family on its keys (the reference-key form's note in blocks.json says so).
+    The slot family already requires numeric keys to read 1 to N, so a numeric key can only stand in a numbered list;
+    one written over an author-year list fails the text family as words the PDF doesn't print. Five text pages moved
+    to PASS (TeX 2611.26897v1 pages 16 to 19, TeX 2611.33791v1 page 11).
+  - B. 2611.33896v1 sets the simplex Δ in LMRoman10-Regular, whose /Encoding names code 1 /Delta and whose ToUnicode
+    maps it to U+2206 INCREMENT. The Adobe Glyph List gives that name U+2206 (glyphlist.txt line 151) and the letter
+    another name, "Deltagreek" (line 152); aglfn.txt records 1.5 moving Delta to U+0394 and 1.7 reverting it. The
+    tokenizer dropped ∆ as a symbol, so the TeX route's Δ read as five extra words. ∆ now folds to Δ on both sides
+    (LETTER_FOLD in hyphens/build.py, `foldLetters` in TS, the display letters too). Unlike Σ and ∑, which are two
+    glyphs, this is one glyph at two code points. NFKC already folds the list's other such names, Ohm and micro.
+    The text truth for 2611.33896v1 gained five "δ" tokens and 2611.26897v1's Figure 8 "∆vs." reads "δvs"; no
+    verdict moved except the five words' page, which still fails on other words.
+  - C. The hyphen entry 2611.33402v1 p3 "sub-/task" ("For model m ∈{L, W}, sub-/task sk and task i") had math on
+    both sides and so no anchor; it could never pass. The anchor now reaches past the math to the nearest plain word
+    each side (`reach`: before, after, and the [least, most] tokens between). The slack is measured: at the six
+    places in the six papers where math stands between a break and the nearest plain word, the PDF route writes the
+    PDF's count and the TeX route at most one more, so each gap reads with 1 more or fewer. A URL stops a reach. The
+    PDF prints the reaching form twice, so `repeats` is 2. Eight `READ` entries existed only for the old unanchored
+    count of "subtask" and are gone (23 occurrences in 16 blocks are now 15 in 10). The verdict moved to PASS on
+    both routes.
+- The full npm test through cpu-turn passed but for one wall-clock test (`parser-coverage.test.ts`, a 100 ms limit,
+  170 ms at load 21 on 18 cores; 14 ms alone). This branch doesn't touch it, and the build lane's CPU-clock change
+  covers it.

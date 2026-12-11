@@ -16,6 +16,7 @@
  * each printed bar, the registry's fraction form) and with each of its `alternates` (a symbol the page prints and the
  * source means another way: up to n of `source` read as `printed`). Nothing else is forgiven.
  */
+import { foldLetters } from "./acceptance-hyphens.ts";
 import { foldInline, type Registry } from "./acceptance-registry.ts";
 import type { PaperText, TextDisplay, TextTruth } from "./acceptance-text.ts";
 
@@ -42,13 +43,13 @@ const LETTER = /[\p{Ll}\p{Lu}\p{Lt}\p{Lo}\p{Nd}\p{Nl}\p{No}]/u;
 const MARK = /\p{M}/u;
 
 /**
- * Letters and digits as the truth's `letters` reads them: NFKC, lower case, each with the combining marks right after
+ * Letters and digits as the truth's `letters` reads them: NFKC, ∆ read as Δ (foldLetters), lower case, each with the combining marks right after
  * it; modifier letters (ˆ) and a combining circumflex left out.
  */
 export function letterUnits(s: string): string[] {
   const out: string[] = [];
   let after = false;
-  for (const ch of s.normalize("NFKC").toLowerCase()) {
+  for (const ch of foldLetters(s.normalize("NFKC")).toLowerCase()) {
     if (LETTER.test(ch)) {
       out.push(ch);
       after = true;

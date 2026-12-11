@@ -8,7 +8,8 @@
  * - `figure`: the `figure-text` slots under a numbered figure, read against the words inside that figure.
  * - `display`: the fence after an equation head, read against its display (lib/acceptance-display.ts).
  * - `table`: a pipe table of paper text (read by the table families).
- * - `slot`: any other typed slot, checked by its type (lib/acceptance-slots.ts).
+ * - `slot`: any other typed slot, checked by its type (lib/acceptance-slots.ts). A citation key of digits only is the
+ *   "[n]" a numbered list prints, and reads as running text as well.
  * - `markup`: a declared block's own words, which the paper doesn't print, except the words its form `prints` (a
  *   caption's label), which read as running text.
  */
@@ -120,6 +121,13 @@ export function foldForText(reg: Registry, s: string): string {
 /** Check tokens of paper text: the registry's inline notation read as printed, then the truth's tokenizer. */
 export const textTokens = (reg: Registry, s: string): string[] => hyphenTokens(foldForText(reg, s));
 
+/**
+ * A citation key the paper prints: a key of digits only is the "[n]" a numbered list prints before its entry, so it
+ * also reads as running text (the coordinator's ruling A). An author-year key isn't printed and stays unread. Nor are
+ * alpha-style keys ("[Smi20]") read yet, though the PDF prints them: a list of them fails the text family on its keys.
+ */
+const printedKey = (v: SlotValue): boolean => v.type === "cite-label" && /^[0-9]+$/.test(v.value);
+
 /** Every piece of paper.md, each with one reader. */
 export function pieces(reg: Registry, md: string): { pieces: Piece[]; reading: Reading } {
   const reading = readPaper(reg, md);
@@ -148,7 +156,10 @@ export function pieces(reg: Registry, md: string): { pieces: Piece[]; reading: R
         const tokens = textTokens(reg, unescapeMarkdown(unwrapEmphasis(v.value)));
         if (s.scope?.kind === "figure") out.push({ ...base, reader: "figure", tokens, figure: `Figure ${s.scope.number}`, slot: v });
         else out.push({ ...base, reader: "running", tokens, slot: v });
-      } else out.push({ ...base, reader: "slot", tokens: [], slot: v });
+      } else {
+        out.push({ ...base, reader: "slot", tokens: [], slot: v });
+        if (printedKey(v)) out.push({ ...base, reader: "running", tokens: textTokens(reg, v.value), slot: v });
+      }
     }
   });
   return { pieces: out, reading };
@@ -602,7 +613,7 @@ export function checkFigureText(truth: TextTruth, r: PaperText): Verdict[] {
 
 /**
  * paper.md with only its paper text: each declared block gives way to the words the paper prints in it (its form's
- * `prints`, its text and figure-text slots) on the block's first line, its other lines blank; model-text spans go. The
+ * `prints`, its text and figure-text slots, a numbered list's key) on the block's first line, its other lines blank; model-text spans go. The
  * hyphen family reads this, so a note that quotes the paper can't stand in for it.
  */
 export function paperTextOnly(reg: Registry, md: string): string {
@@ -619,7 +630,7 @@ export function paperTextOnly(reg: Registry, md: string): string {
     const words: string[] = [];
     const printed = s.part === "head" ? printedWords(reg, s.form, s.slots) : null;
     if (printed !== null) words.push(printed);
-    for (const v of s.slots) if (v.type === "text" || v.type === "figure-text") words.push(v.value);
+    for (const v of s.slots) if (v.type === "text" || v.type === "figure-text" || printedKey(v)) words.push(v.value);
     lines[b.start] = words.join(" ");
   }
   return lines.join("\n");

@@ -47,6 +47,12 @@ export interface HyphenEntry {
   context: string;
   /** Context tokens the check reads before and after the word; [1, 1] when absent. */
   anchor?: [number, number];
+  /**
+   * Where math stands on both sides of the word, so the anchor is [0, 0], it reaches past the math (the coordinator's
+   * ruling C): `before` and `after` are the check tokens of the nearest plain words, and `between` the [least, most]
+   * tokens paper.md may write between each and the word (the PDF's math tokens, give or take the builder's measured slack).
+   */
+  reach?: Reach;
   /** How often the anchored form occurs in the PDF's own text (at least once: here). */
   repeats: number;
   /**
@@ -60,6 +66,12 @@ export interface HyphenEntry {
   evidence?: string;
   /** A judgment the reader made, or a note on the anchor. */
   flags?: string[];
+}
+
+export interface Reach {
+  before: string;
+  after: string;
+  between: [[number, number], [number, number]];
 }
 
 export interface HyphenTruth {
@@ -94,12 +106,21 @@ const BROKEN: Record<HyphenKind, Partial<Record<FormName, string>>> = {
 const HYPHEN_TOKEN = /(?:[\p{L}\p{N}]\p{M}*)+(?:-(?:[\p{L}\p{N}]\p{M}*)+)*(?:-(?=\s|$))?/gu;
 
 /**
- * NFKC, the Unicode hyphens U+2010 and U+2011 as "-", soft hyphens dropped, lower-cased, split on letter and digit runs
+ * One glyph the text layer gives at a second code point, read as the letter it prints (the coordinator's ruling B,
+ * 2026-12-11), and nothing else: ∆ U+2206 as Δ U+0394. A font's glyph named "Delta" is the Greek capital, and the Adobe
+ * Glyph List maps that name to U+2206 (glyphlist.txt line 151; the letter is "Deltagreek", line 152). The truth's
+ * builder folds the same (LETTER_FOLD in ground-truth/hyphens/build.py, which gives the evidence); NFKC already folds
+ * the list's other two such names, Omega U+2126 and mu U+00B5.
+ */
+export const foldLetters = (s: string): string => s.replace(/\u2206/g, "\u0394");
+
+/**
+ * NFKC, ∆ read as Δ (foldLetters), the Unicode hyphens U+2010 and U+2011 as "-", soft hyphens dropped, lower-cased, split on letter and digit runs
  * (each letter with its combining marks) joined by single hyphens. A hyphen before a space or the end stays on its token, so "re- view" reads ["re-", "view"]
  * and "re-view" ["re-view"].
  */
 export function hyphenTokens(s: string): string[] {
-  return s.normalize("NFKC").replace(/[\u2010\u2011]/g, "-").replace(/\u00AD/g, "").toLowerCase().match(HYPHEN_TOKEN) ?? [];
+  return foldLetters(s.normalize("NFKC")).replace(/[\u2010\u2011]/g, "-").replace(/\u00AD/g, "").toLowerCase().match(HYPHEN_TOKEN) ?? [];
 }
 
 /**
@@ -185,6 +206,18 @@ function entryProblem(e: Record<string, unknown>, pages: number | null): string 
     if (!Array.isArray(anchor) || anchor.length !== 2 || !isInt(anchor[0], 0) || !isInt(anchor[1], 0)) return "anchor is [before, after], two counts";
     if (anchor[0] === 0 && anchor[1] === 0 && !flagged) return "an anchor of no tokens needs a flag saying why";
   }
+  const reach = e.reach as Record<string, unknown> | undefined;
+  if (reach !== undefined) {
+    if (!Array.isArray(anchor) || anchor[0] !== 0 || anchor[1] !== 0) return "reach stands only for an anchor of [0, 0]";
+    const pair = (p: unknown): boolean => Array.isArray(p) && p.length === 2 && isInt(p[0], 0) && isInt(p[1], 0) && (p[0] as number) <= (p[1] as number);
+    const btw = reach.between;
+    if (typeof reach !== "object" || reach === null || !Array.isArray(btw) || btw.length !== 2 || !btw.every(pair)) {
+      return "reach needs before, after and between: two [least, most] counts";
+    }
+    for (const [side, tok, toks] of [["before", reach.before, hyphenTokens(context.slice(0, at))], ["after", reach.after, hyphenTokens(context.slice(at + printed.length))]] as const) {
+      if (typeof tok !== "string" || hyphenTokens(tok).join(" ") !== tok || !toks.includes(tok)) return `reach's ${side} is not one check token of the context ${side} the word`;
+    }
+  }
   const [nb, na] = (anchor as [number, number] | undefined) ?? [1, 1];
   if (hyphenTokens(context.slice(0, at)).length < nb || hyphenTokens(context.slice(at + printed.length)).length < na) {
     return `the context has fewer tokens than the anchor [${nb}, ${na}] reads`;
@@ -207,6 +240,32 @@ function anchoredForm(e: HyphenEntry): string[] {
   const { before, after } = anchorTokens(e);
   const [a, b] = halves(e.printed);
   return [...before, ...hyphenTokens(FORMS[e.kind](a, b)), ...after];
+}
+
+/** An entry's anchored form as text, its reach written in ("model …2-4… subtask …0-2… and"): entries that share it share their count. */
+function formKey(e: HyphenEntry): string {
+  if (!e.reach) return anchoredForm(e).join(" ");
+  const [[lb, hb], [la, ha]] = e.reach.between;
+  return `${e.reach.before} …${lb}-${hb}… ${anchoredForm(e).join(" ")} …${la}-${ha}… ${e.reach.after}`;
+}
+
+/**
+ * How often paper.md prints `form` where a reaching anchor places it: with `before` some number of tokens before it and
+ * `after` some number after it that `between` allows (`after` unread when `withAfter` is false). Each occurrence of the
+ * form counts once, as the truth's builder counts it.
+ */
+function reachCount(toks: string[], index: Map<string, number[]>, r: Reach, form: string[], withAfter = true): number {
+  const [[lb, hb], [la, ha]] = r.between;
+  let n = 0;
+  for (const g of index.get(form[0] as string) ?? []) {
+    if (!form.every((t, k) => toks[g + k] === t)) continue;
+    let b = false;
+    for (let d = lb; d <= hb && !b; d++) b = toks[g - 1 - d] === r.before;
+    let a = !withAfter;
+    for (let d = la; d <= ha && !a; d++) a = toks[g + form.length + d] === r.after;
+    if (b && a) n++;
+  }
+  return n;
 }
 
 /** How often paper.md must print an entry's anchored form: the PDF's occurrences less the uncounted ones. */
@@ -247,7 +306,7 @@ export function hyphenTruthProblem(id: unknown, sample: unknown, ht: unknown, pa
     // entries at one anchored form are breaks of the same text: they agree on its count, and it counts each of them
     const groups = new Map<string, HyphenEntry[]>();
     for (const e of entries as unknown as HyphenEntry[]) {
-      const k = anchoredForm(e).join(" ");
+      const k = formKey(e);
       groups.set(k, [...(groups.get(k) ?? []), e]);
     }
     for (const [k, g] of groups) {
@@ -314,7 +373,7 @@ export function checkHyphenTruth(ht: HyphenTruth | null | undefined, paper: stri
   // entries that share an anchored form: of k breaks at a form the PDF prints n times, the i-th needs it n - k + i times
   const group = new Map<string, number>();
   const rank = entries.map((e) => {
-    const k = anchoredForm(e).join(" ");
+    const k = formKey(e);
     group.set(k, (group.get(k) ?? 0) + 1);
     return group.get(k) as number;
   });
@@ -323,26 +382,29 @@ export function checkHyphenTruth(ht: HyphenTruth | null | undefined, paper: stri
     const verdict = (pass: boolean, reason: string): Verdict => ({ family: "hyphen", item, pass, reason });
     const [a, b] = halves(e.printed);
     const { before, after } = anchorTokens(e);
-    const show = (mid: string[]): string => quote([...before, ...mid, ...after].join(" "));
+    const r = e.reach;
+    const show = (mid: string[]): string => quote(r ? `${r.before} … ${mid.join(" ")} … ${r.after}` : [...before, ...mid, ...after].join(" "));
+    // how often paper.md prints a form of the word at this place: between its anchor tokens, or where its reach allows
+    const at = (form: string[]): number => (r ? reachCount(toks, index, r, form) : countSeq(toks, index, [...before, ...form, ...after]));
     const good = hyphenTokens(FORMS[e.kind](a, b));
     const pdfReads = `where the PDF reads ${show(good)}`;
     for (const f of Object.keys(FORMS) as FormName[]) {
       const form = hyphenTokens(FORMS[f](a, b));
       if (f === e.kind || form.join(" ") === good.join(" ")) continue;
-      if (countSeq(toks, index, [...before, ...form, ...after]) > 0) return verdict(false, `${BROKEN[e.kind][f]}: paper.md reads ${show(form)}, ${pdfReads}`);
+      if (at(form) > 0) return verdict(false, `${BROKEN[e.kind][f]}: paper.md reads ${show(form)}, ${pdfReads}`);
     }
-    if (e.kind !== "suspended" && before.length > 0) {
+    if (e.kind !== "suspended" && (before.length > 0 || r)) {
       const bare = hyphenTokens(`${a}- `);
-      if (countSeq(toks, index, [...before, ...bare]) > 0) {
-        return verdict(false, `left broken: paper.md reads ${quote([...before, ...bare].join(" "))} with the rest of the word elsewhere, ${pdfReads}`);
+      if (r ? reachCount(toks, index, r, bare, false) > 0 : countSeq(toks, index, [...before, ...bare]) > 0) {
+        return verdict(false, `left broken: paper.md reads ${r ? quote(`${r.before} … ${bare.join(" ")}`) : quote([...before, ...bare].join(" "))} with the rest of the word elsewhere, ${pdfReads}`);
       }
     }
-    const here = countSeq(toks, index, [...before, ...good, ...after]);
-    const shared = group.get(anchoredForm(e).join(" ")) as number;
+    const here = at(good);
+    const shared = group.get(formKey(e)) as number;
     // the truth check holds counted(e) >= shared; reading it so here too keeps every break of a group counted
     const n = Math.max(counted(e), shared);
     const need = n - shared + (rank[i] as number);
-    if (here >= need && before.length === 0 && after.length === 0) {
+    if (here >= need && before.length === 0 && after.length === 0 && !r) {
       // nothing either side to place it: the count can show the word missing, never the word present at this break
       return verdict(false, `unchecked: no words either side anchor ${show(good)} at this break; paper.md prints it ${times(here)}`
         + ` (the PDF's ${n}), but no count shows one of them here`);

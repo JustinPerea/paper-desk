@@ -69,7 +69,8 @@ describe("text readers", () => {
   const by = (r: string): string[] => ps.filter((p) => p.reader === r).map((p) => p.tokens.join(" "));
 
   it("give every block one reader", () => {
-    deepEqual(by("running"), ["some paper text with x in it", "figure 2", "a caption", "a author a title 2026"]);
+    // a numbered list's key reads as the "[4]" the PDF prints before the entry, as well as a slot (ruling A)
+    deepEqual(by("running"), ["some paper text with x in it", "figure 2", "a caption", "4", "a author a title 2026"]);
     deepEqual(by("figure"), ["axis label", "legend"]);
     deepEqual(ps.filter((p) => p.reader === "figure").map((p) => p.figure), ["Figure 2", "Figure 2"]);
     deepEqual(by("display"), ["a b c"]);

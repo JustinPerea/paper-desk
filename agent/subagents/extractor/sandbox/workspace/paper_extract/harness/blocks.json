@@ -189,7 +189,7 @@
     },
     "cite-label": {
       "pattern": "[^\\]\\n]+",
-      "check": "numbered references: the keys read 1 to N in order, N the truth's reference count; author-year: printed in the running text as a run or inside a compressed group, and never consumed"
+      "check": "numbered references: the keys read 1 to N in order, N the truth's reference count, and each reads as the printed \"[n]\" (reference-key's note); author-year: printed in the running text as a run or inside a compressed group, and never consumed"
     }
   },
   "blocks": [
@@ -903,7 +903,8 @@
       },
       "writers": [
         "assemble.py:245-255"
-      ]
+      ],
+      "note": "a key of digits only is the \"[n]\" a numbered list prints before its entry, and reads as running text as well as a slot; an author-year key isn't printed and stays unread; alpha-style keys (\"[Smi20]\") are printed but not covered yet: they stay unread, so a list of them fails the text family on its keys"
     }
   ]
 }

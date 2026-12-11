@@ -37,7 +37,8 @@ the HTML is test/fixtures/<id>.html. Reads the grid truth ../tables/<id>.json, t
    column or indented by 8% of the column. Display lines of one column less than 6pt apart form one display. A word
    whose centre is in a display is class e. The script stops unless the displays and their numbers match the LaTeXML
    HTML's display equations (its top-level ltx_equation and ltx_equationgroup tables) one for one, in order.
-7. Display contents. `letters`: the letters and digits of the display's words (NFKC, lower case), each with the
+7. Display contents. `letters`: the letters and digits of the display's words (NFKC, ∆ U+2206 read as Δ as in the
+   hyphen builder's LETTER_FOLD, lower case), each with the
    combining marks after it in its word, sorted; modifier letters such as ˆ and a combining circumflex are left out. `operators`: the relations, binary, large and prefix operators of OPERATORS among its
    characters, each folded by FOLD (one symbol at two code points), with a math-extension slot letter read as the large
    operator cmex10 puts there (fontmath.ltx lines 253-256: \sum "50, \prod "51, \int "52; the display sizes are their
@@ -673,7 +674,7 @@ def display_letters(tokens):
     out = []
     for t in tokens:
         after_letter = False
-        for ch in unicodedata.normalize("NFKC", t).lower():
+        for ch in unicodedata.normalize("NFKC", t).translate(B.LETTER_FOLD).lower():
             cat = unicodedata.category(ch)
             if cat in ("Ll", "Lu", "Lt", "Lo", "Nd", "Nl", "No"):
                 out.append(ch)

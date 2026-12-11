@@ -293,3 +293,29 @@ describe("pipe tables in paper.md (ruling D)", () => {
     ok(v?.reason.includes(`L${t1.line}, L${t1.line + 10}`), v?.reason);
   });
 });
+
+describe("reference keys in running text (ruling A)", () => {
+  // one page that prints its reference list; paper.md writes it with the reference-key form
+  const truth = (words: string): TextTruth => ({ id: "test", pages: 1, tables: [], figures: [], displays: [], equation_numbers: [], runs: [{ p: 1, c: "r", t: words }] });
+  const md = (keys: string[]): string => `## References\n\n${keys.map((k, i) => `- **[${k}]** ${["Ada Byron. Notes, 1843.", "Alan Turing. Machines, 1950."][i]}`).join("\n")}\n`;
+  const page = (t: TextTruth, m: string) => checkRunningText(t, readPaperText(reg, m, t))[0];
+  const numbered = truth("references 1 ada byron notes 1843 2 alan turing machines 1950");
+  const authorYear = truth("references ada byron notes 1843 alan turing machines 1950");
+
+  it("a numbered list's keys read as the [n] the PDF prints before each entry", () => {
+    equal(page(numbered, md(["1", "2"]))?.pass, true, page(numbered, md(["1", "2"]))?.reason);
+  });
+  it("numbered keys written over an author-year list are words the PDF doesn't print", () => {
+    const v = page(authorYear, md(["1", "2"]));
+    equal(v?.pass, false);
+    ok(v?.reason.includes('L3 "1"') && v.reason.includes('L4 "2"'), v?.reason);
+  });
+  it("an author-year key isn't printed, and stays unread", () => {
+    equal(page(authorYear, md(["Byron, 1843", "Turing, 1950"]))?.pass, true);
+  });
+  it("an alpha-style key stays unread, so a list of them fails (not covered yet)", () => {
+    const v = page(truth("references byr43 ada byron notes 1843 tur50 alan turing machines 1950"), md(["Byr43", "Tur50"]));
+    equal(v?.pass, false);
+    ok(v?.reason.includes('"byr43"') && v.reason.includes("leaves out"), v?.reason);
+  });
+});

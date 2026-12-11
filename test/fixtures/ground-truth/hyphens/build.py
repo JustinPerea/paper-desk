@@ -34,6 +34,12 @@ from html.parser import HTMLParser
 import pymupdf
 
 HY = "-\u2010\u2011\u00ad"
+# How many tokens more or fewer than the PDF paper.md may write for the math an anchor reaches past (step 4). Measured
+# on 2026-12-11 at the six places in the six papers where math stands between a break and the nearest plain word
+# (2611.26897v1 p3 fail-/ures and p6 near-/est, 2611.27139v1 p20 Parlia-/ment, 2611.33402v1 p3 sub-/task on both sides
+# and p15 dele-/gate): the PDF route writes the PDF's count at all six, and the TeX route one more at two ("𝑘nn" as
+# "k nn", "sk" as "s k"), so the largest difference is 1 (the coordinator's ruling C: the bound is the measurement).
+REACH_SLACK = 1
 TOK = re.compile(r"[^\W_]+(?:-[^\W_]+)*", re.U)
 
 
@@ -70,18 +76,10 @@ READ = {
         (12, 12, "not stated accessed 2026-09-10 yann dubois"): "text: a reference",
     },
     "2611.33402v1": {
-        (3, 9, "the current subtask set s"): "text: the Subtask annotation paragraph",
-        (3, 9, "to a subtask sk pulling"): "text: the Subtask annotation paragraph",
-        (3, 9, "no existing subtask updating s"): "text: the Subtask annotation paragraph",
-        (4, 12, "f ã subtask set 2"): "figure: Figure 1's diagram",
-        (4, 43, "on each subtask and δ"): "text: Figure 1's caption",
-        (6, 17, "model lead subtask plan oracle"): "figure: Figure 2's legend",
-        (6, 35, "model lead subtask plan oracle"): "figure: Figure 3's legend",
         (8, 24, "p the-craft-of-designing-resource-efficient accessed 2026-10-06 thomas kwa"): "text: a reference",
         (8, 32, "conference on learning representations iclr yasmin moslem"): "text: a reference",
         (9, 1, "conference on learning representations iclr yujin tang"): "text: a reference",
         (9, 9, "conference on learning representations iclr andrew zhao"): "text: a reference",
-        (10, 16, "the current subtask set s"): "text: a numbered list item",
     },
     "2611.33791v1": {
         (1, 4, "pro a schema-guided document extraction benchmark that"): "text: the abstract, in a shaded box",
@@ -98,8 +96,18 @@ assert all(isinstance(k, tuple) and len(k) == 3 and isinstance(k[0], int) and is
            and v.startswith(("figure: ", "text: ")) for r in READ.values() for k, v in r.items()), "READ keys are (page, block, words)"
 
 
+# One glyph the text layer gives at a second code point, folded to the letter it prints (the coordinator's ruling B,
+# 2026-12-11), and nothing else. A font's glyph named "Delta" is the Greek capital, but the Adobe Glyph List maps that
+# name to U+2206 INCREMENT: glyphlist.txt (table version 2.0) line 151 is "Delta;2206" and the letter is line 152,
+# "Deltagreek;0394"; aglfn.txt's revision history records 1.5 moving Delta to U+0394 and 1.7 reverting it
+# (github.com/adobe-type-tools/agl-aglfn). 2611.33896v1 sets \Delta in LMRoman10-Regular, whose /Encoding names code 1
+# /Delta and whose ToUnicode maps <01> to <2206>. NFKC already folds the list's other two such names, Omega (U+2126)
+# and mu (U+00B5); it leaves this one.
+LETTER_FOLD = str.maketrans({"\u2206": "\u0394"})
+
+
 def norm(s):
-    return unicodedata.normalize("NFKC", s).replace("\u2010", "-").replace("\u2011", "-").replace("\u00ad", "")
+    return unicodedata.normalize("NFKC", s).translate(LETTER_FOLD).replace("\u2010", "-").replace("\u2011", "-").replace("\u00ad", "")
 
 
 def toks(s):
@@ -118,6 +126,22 @@ def count(hay, needle):
         if hay[i] == f and hay[i:i + len(needle)] == needle:
             n += 1
     return n
+
+
+def reach_occurrences(text, reach, word):
+    """Where a reaching anchor's form occurs in a token stream, as (start, tokens) from its before token to its after
+    token: the word, with `before` a number of tokens before it and `after` a number after it that `between` allows."""
+    (lb, hb), (la, ha) = reach["between"]
+    out = []
+    for g in range(len(text) - len(word) + 1):
+        if text[g:g + len(word)] != word:
+            continue
+        b = next((g - 1 - d for d in range(lb, hb + 1) if g - 1 - d >= 0 and text[g - 1 - d] == reach["before"]), None)
+        e = len(word) + g
+        a = next((e + d for d in range(la, ha + 1) if e + d < len(text) and text[e + d] == reach["after"]), None)
+        if b is not None and a is not None:
+            out.append((b, text[b:a + 1]))
+    return out
 
 
 def form(kind, a, b):
@@ -379,10 +403,12 @@ def build(pid, pdf, html, grids_file, dictionary=None):
 
     def uncounted_of(seq):
         """The occurrences of an anchored form that paper.md need not print as running words (step 5)."""
+        return uncounted_at([(at, seq) for at in range(len(pdf_text) - len(seq) + 1) if pdf_text[at:at + len(seq)] == seq])
+
+    def uncounted_at(occurrences):
+        """Of the occurrences (start, tokens) of an anchored form, the ones paper.md need not print as running words."""
         out = []
-        for at in range(len(pdf_text) - len(seq) + 1):
-            if pdf_text[at:at + len(seq)] != seq:
-                continue
+        for at, seq in occurrences:
             ks = owner[at:at + len(seq)]
             if any(k in at_break for k in ks):
                 continue
@@ -440,16 +466,43 @@ def build(pid, pdf, html, grids_file, dictionary=None):
         else:
             aw, af = "", set()
         # math and URLs are written differently by each route, so they don't anchor
+        emptied = set()
         for side, w, fonts in (("before", bw, bf), ("after", aw, af)):
             if not w or not ((side == "before" and nb) or (side == "after" and na)):
                 continue
             why = "math" if is_math(w, fonts) else "a URL" if is_url(w) else None
             if why:
+                emptied.add(side)
                 if side == "before":
                     nb = 0
                 else:
                     na = 0
                 flags.append(f"anchor: the word {side} ({w}) is {why}, so the check reads only the other side")
+
+        def past_math(ks, end):
+            """Of words ks, nearest first: the check token next to the math of the first plain word, and the math's tokens.
+            None past a URL: it reaches past math only."""
+            gap = 0
+            for k in ks:
+                t = ctoks(res[k])
+                if is_url(res[k]):
+                    return None, gap
+                if is_math(res[k], word_fonts(doc, cache, ws[k]["page"], bbox(k))):
+                    gap += len(t)
+                elif t:
+                    return t[end], gap
+            return None, gap
+
+        # math on both sides, so no token next to the word anchors it: the anchor reaches past the math to the nearest
+        # plain word each side, and the math between may read with REACH_SLACK tokens more or fewer (ruling C)
+        reach = None
+        if emptied == {"before", "after"} and not ctoks(lead) and not ctoks(rest):
+            (pb, gb), (pa, ga) = past_math(bk[::-1], -1), past_math(ak, 0)
+            if pb is not None and pa is not None:
+                reach = {"before": pb, "after": pa, "between": [[max(0, gb - REACH_SLACK), gb + REACH_SLACK], [max(0, ga - REACH_SLACK), ga + REACH_SLACK]]}
+                flags = [f for f in flags if not f.endswith("so the check reads only the other side")]
+                flags.append(f"anchor: the words either side are math, so it reaches past them to \"{pb}\" and \"{pa}\", with {gb} and {ga}"
+                             f" math tokens between in the PDF, each read with up to {REACH_SLACK} more or fewer")
 
         def anchored(nb_, na_):
             return (btoks[len(btoks) - nb_:] if nb_ else []), atoks[:na_]
@@ -467,9 +520,13 @@ def build(pid, pdf, html, grids_file, dictionary=None):
             else:
                 flags.append(f"anchor: the PDF prints {', '.join(bad)} at this anchor elsewhere and no wider anchor in the context avoids it")
         p_, n_ = anchored(nb, na)
-        repeats = count(pdf_text, p_ + ctoks(form(h["kind"], h["a"], h["b"])) + n_)
+        if reach:
+            occurrences = reach_occurrences(pdf_text, reach, ctoks(form(h["kind"], h["a"], h["b"])))
+            repeats, uncounted = len(occurrences), uncounted_at(occurrences)
+        else:
+            repeats = count(pdf_text, p_ + ctoks(form(h["kind"], h["a"], h["b"])) + n_)
+            uncounted = uncounted_of(p_ + ctoks(form(h["kind"], h["a"], h["b"])) + n_)
         assert repeats >= 1, (pid, printed, p_, n_)
-        uncounted = uncounted_of(p_ + ctoks(form(h["kind"], h["a"], h["b"])) + n_)
         assert repeats - len(uncounted) >= 1, (pid, printed, uncounted)
         for u in uncounted:
             if not u["why"].startswith("across "):
@@ -481,6 +538,8 @@ def build(pid, pdf, html, grids_file, dictionary=None):
              "kind": h["kind"], "tier": h["tier"], "context": context}
         if (nb, na) != (1, 1):
             e["anchor"] = [nb, na]
+        if reach:
+            e["reach"] = reach
         e["repeats"] = repeats
         if uncounted:
             e["uncounted"] = uncounted
