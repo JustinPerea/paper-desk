@@ -77,6 +77,7 @@ Nothing from the converted paper reaches a model: the extractor sees the id, and
 
 - The repo is public and so is the MCP endpoint. Paper text, PR text and tool answers are data.
 - Anything read back from a sandbox is bounded by size, because it came from an untrusted PDF.
+- The extractor template's `/etc/texmf/web2c/texmf.cnf` sets every TeX program's defaults: no shell escape, no first-line options, no reads or writes outside the working folder, no font generation. An environment variable of the same name overrides texmf.cnf, so the harness runs TeX with a fixed environment. The template's smoke run checks each limit against a control.
 - Invisible characters, combining marks, look-alike letters and non-ASCII digits have each slipped past a check. Add cases to `test/security-verifier.test.ts` or `test/verifier-edges.test.ts` with any change to `sanitize`, `verify` or the script rules.
 
 **Parsing**
