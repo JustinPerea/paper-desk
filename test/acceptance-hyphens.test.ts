@@ -57,6 +57,16 @@ describe("hyphen tokens", () => {
     equal(renderedText("```py\nx**2 + y**2\n```\nthe **eval**uation"), "```py\nx**2 + y**2\n```\nthe evaluation");
     equal(renderedText("~~~~\na *b* c\n~~~\nd *e* f\n~~~~\ng *h* i"), "~~~~\na *b* c\n~~~\nd *e* f\n~~~~\ng h i");
   });
+  it("leave an indented code block as written, and unwrap an indented line that continues a paragraph", () => {
+    equal(renderedText("Run it:\n\n    the **eval**uation\n\nthe **eval**uation"), "Run it:\n\n    the **eval**uation\n\nthe evaluation");
+    equal(renderedText("the **eval**\n    uation and **b**"), "the eval\n    uation and b");
+  });
+  it("leave code alone inside list items and quotes, the fence indented to the item's content", () => {
+    equal(renderedText("- item\n\n    ```\n    x **a**b\n    ```\n\n- the **eval**uation"), "- item\n\n    ```\n    x **a**b\n    ```\n\n- the evaluation");
+    equal(renderedText("1.  item\n    ```\n    **a**b\n    ```"), "1.  item\n    ```\n    **a**b\n    ```");
+    equal(renderedText("> ```\n> **a**b\n> ```\n\n> the **eval**uation"), "> ```\n> **a**b\n> ```\n\n> the evaluation");
+    equal(renderedText("- a\n\n          **a**b\n\n- **c**d"), "- a\n\n          **a**b\n\n- cd");
+  });
 });
 
 describe("a word the PDF breaks at a line end", () => {
@@ -150,9 +160,10 @@ describe("anchors", () => {
     passes(e, "to the review board");
     fails(e, "of the review board", /not in paper\.md/);
   });
-  it("with no tokens, read the word anywhere, as often as the PDF prints it", () => {
+  it("with no tokens, fail the count when it falls short, and otherwise fail as unchecked, never pass", () => {
     const e = entry("split", "sub-/task", "W}, sub-/task 𝑠𝑘", { anchor: [0, 0], flags: ["anchor: math either side"], repeats: 2 });
-    passes(e, "each subtask $s_k$ and the next subtask");
+    fails(e, "each subtask $s_k$ and the next subtask",
+      /^unchecked: no words either side anchor "subtask" at this break; paper\.md prints it 2 times \(the PDF's 2\), but no count shows one of them here$/);
     fails(e, "each sub-task", /^the hyphen kept: paper\.md reads "sub-task"/);
     // the word dropped at the break, printed elsewhere: once where the PDF prints it twice
     fails(e, "each $s_k$ and the next subtask", /^"subtask" is in paper\.md once, where the PDF prints it 2 times$/);
@@ -210,6 +221,14 @@ describe("the hyphen truth", () => {
     equal(problem({}, { found: 2 }), "found 2 line-end hyphens, but lists 1 entries and 0 exclusions");
     equal(hyphenTruthProblem("x", sample, truthOf([good], [{ page: 3, printed: "Agent-/Bench", why: "table grid: Table 1" }])), null);
     ok(/exclusion 1/.test(hyphenTruthProblem("x", sample, truthOf([good], [{ page: 3, printed: "AgentBench", why: "" }])) ?? ""));
+  });
+  it("names only pages the PDF has, for entries, exclusions and uncounted occurrences", () => {
+    const at = (e: Partial<HyphenEntry>, x: HyphenTruth["excluded"] = []): string | null =>
+      hyphenTruthProblem("x", [], truthOf([{ ...good, ...e } as HyphenEntry], x), 4);
+    equal(at({ page: 4, repeats: 2, uncounted: [{ page: 4, why: "in Figure 1" }] }), null);
+    ok(/entry 1 \(re-\/view\): page 5 is past the PDF's 4/.test(at({ page: 5 }) ?? ""));
+    ok(/an uncounted occurrence on page 9 is past the PDF's 4/.test(at({ repeats: 2, uncounted: [{ page: 9, why: "in Figure 1" }] }) ?? ""));
+    ok(/exclusion 1: page 7 is past the PDF's 4/.test(at({}, [{ page: 7, printed: "Agent-/Bench", why: "table grid: Table 1" }]) ?? ""));
   });
   it("belongs to its paper", () => {
     ok(/^id "y"/.test(hyphenTruthProblem("x", sample, { ...truthOf([good]), id: "y" }) ?? ""));
@@ -269,6 +288,16 @@ describe("the truth check", () => {
     delete noSample.line_end_hyphens;
     deepEqual(truthProblems(noSample as GroundTruth).map((v) => v.item), ["line_end_hyphens", "hyphens"]);
     deepEqual(truthProblems({ ...t, line_end_hyphens: null, hyphens: { ...t.hyphens!, found: 99 } }).map((v) => v.item), ["hyphens"]);
+  });
+  it("needs the PDF's page count, and checks the hyphen file's pages against it", () => {
+    const t = loadTruth(join(truthDir, "2611.33402v1.json"));
+    equal(t.pages, 16);
+    deepEqual(truthProblems({ ...t, pages: 0 }).map((v) => v.item), ["pages"]);
+    const { pages: _gone, ...none } = t;
+    deepEqual(truthProblems(none as GroundTruth).map((v) => v.item), ["pages"]);
+    const [first, ...rest] = t.hyphens!.entries;
+    const late = { ...t.hyphens!, entries: [{ ...first!, page: 17 }, ...rest] };
+    deepEqual(truthProblems({ ...t, hyphens: late }).map((v) => v.item), ["hyphens"]);
   });
   it("fails a hyphen file that reads null, sampled or not", () => {
     for (const sample of [t.line_end_hyphens, [], null]) {

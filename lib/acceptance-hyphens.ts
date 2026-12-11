@@ -18,7 +18,11 @@
  * occurrences in a figure's picture or across table cells), so a word lost at the break can't hide behind the same
  * words printed elsewhere. Entries that share an anchored form ("Accessed 2026-10-06" after three references) don't
  * vouch for each other: of k breaks at a form the PDF prints n times, the i-th needs it n - k + i times.
+ *
+ * An entry with no anchor tokens (math on both sides) can fail the count but never pass: it fails as "unchecked", since
+ * no count of a bare word shows that word printed at this break.
  */
+import { mdBlocks } from "./acceptance-blocks.ts";
 import { unescapeMarkdown, unwrapEmphasis } from "./acceptance-tables.ts";
 
 interface Verdict {
@@ -97,39 +101,20 @@ export function hyphenTokens(s: string): string[] {
 }
 
 /**
- * Emphasis unwrapped where CommonMark pairs it: within a paragraph, a heading, a list item or one cell of a pipe table,
- * never across them, and never in a fenced code block. So "**eval**uation" reads "evaluation" and "MATH-*500*"
- * "MATH-500".
+ * Emphasis unwrapped where CommonMark pairs it: within a paragraph, a heading or one cell of a pipe table, never across
+ * them, and never in a code block, fenced or indented, at any depth of quote and list item. So "**eval**uation" reads
+ * "evaluation" and "MATH-*500*" "MATH-500", while `x**2` in code keeps its stars.
  */
 function unwrapBlocks(md: string): string {
-  const out: string[] = [];
-  let para: string[] = [];
-  let fence: string | null = null;
-  const flush = (): void => {
-    if (para.length > 0) out.push(unwrapEmphasis(para.join("\n")));
-    para = [];
-  };
-  for (const line of md.split("\n")) {
-    const f = /^\s{0,3}(`{3,}|~{3,})/.exec(line)?.[1];
-    if (fence !== null || f !== undefined) {
-      flush();
-      out.push(line);
-      if (fence === null) fence = f as string;
-      else if (f !== undefined && f[0] === fence[0] && f.length >= fence.length && line.trim() === f) fence = null;
-    } else if (/^\s*\|/.test(line)) {
-      flush();
-      out.push(line.split(/(?<!\\)\|/).map(unwrapEmphasis).join("|"));
-    } else if (line.trim() === "") {
-      flush();
-      out.push(line);
-    } else {
-      if (/^\s{0,3}(?:#{1,6}\s|[-*+]\s|\d+[.)]\s)/.test(line)) flush();
-      para.push(line);
-      if (/^\s{0,3}#{1,6}\s/.test(line)) flush();
-    }
+  const lines = md.split("\n");
+  for (const b of mdBlocks(md)) {
+    if (b.kind === "code") continue;
+    const done = b.kind === "table"
+      ? b.lines.map((l) => l.split(/(?<!\\)\|/).map(unwrapEmphasis).join("|"))
+      : unwrapEmphasis(b.lines.join("\n")).split("\n");
+    lines.splice(b.start, done.length, ...done);
   }
-  flush();
-  return out.join("\n");
+  return lines.join("\n");
 }
 
 /** paper.md as it reads: link destinations dropped, paired emphasis unwrapped, backslash escapes undone. */
@@ -156,8 +141,9 @@ export function anchorTokens(e: Pick<HyphenEntry, "context" | "printed" | "ancho
   return { before: nb > 0 ? bt.slice(bt.length - nb) : [], after: hyphenTokens(e.context.slice(at + e.printed.length)).slice(0, na) };
 }
 
-function entryProblem(e: Record<string, unknown>): string | null {
+function entryProblem(e: Record<string, unknown>, pages: number | null): string | null {
   if (!isInt(e.page, 1)) return "page is not a page number";
+  if (pages !== null && (e.page as number) > pages) return `page ${e.page as number} is past the PDF's ${pages}`;
   const printed = e.printed;
   if (typeof printed !== "string" || printed.split("-/").length !== 2 || !/[\p{L}\p{N}]-\/[\p{L}\p{N}]/u.test(printed)) {
     return "printed needs one line end, written \"-/\" between a letter or digit and the next";
@@ -207,6 +193,8 @@ function entryProblem(e: Record<string, unknown>): string | null {
     if (!Array.isArray(un) || un.length === 0 || !un.every((u) => typeof u === "object" && u !== null && isInt(u.page, 1) && typeof u.why === "string" && u.why !== "")) {
       return "uncounted, when present, is a list of {page, why}";
     }
+    const past = pages === null ? undefined : (un as Array<{ page: number }>).find((u) => u.page > pages);
+    if (past !== undefined) return `an uncounted occurrence on page ${past.page} is past the PDF's ${pages as number}`;
     if (un.length >= (e.repeats as number)) return `uncounted leaves none of the ${e.repeats as number} occurrences for paper.md, where the break itself is one`;
   }
   return null;
@@ -226,8 +214,11 @@ const counted = (e: HyphenEntry): number => e.repeats - (e.uncounted?.length ?? 
  * Problems with the complete hyphen truth, or null. `sample` is the main truth's `line_end_hyphens`, the hand-read
  * entries: the complete list must exist when the sample isn't empty, and must hold every sample entry as it is.
  * `ht` is undefined when there is no hyphens/<id>.json; a file that reads null is malformed like any other non-object.
+ * `pages` is the PDF's page count from the main truth: every page the file names must be one of them. The main truth's
+ * own check fails a `pages` that isn't a count, so here any other value leaves the pages unchecked.
  */
-export function hyphenTruthProblem(id: unknown, sample: unknown, ht: unknown): string | null {
+export function hyphenTruthProblem(id: unknown, sample: unknown, ht: unknown, pages?: unknown): string | null {
+  const last = isInt(pages, 1) ? pages : null;
   const hasSample = Array.isArray(sample) && sample.length > 0;
   if (ht === undefined) return hasSample ? "missing: ground-truth/hyphens/<id>.json lists every line-end hyphen" : null;
   if (ht === null || typeof ht !== "object" || Array.isArray(ht)) return "not an object";
@@ -241,13 +232,14 @@ export function hyphenTruthProblem(id: unknown, sample: unknown, ht: unknown): s
   }
   const problems: string[] = [];
   entries.forEach((e, i) => {
-    const why = typeof e === "object" && e !== null ? entryProblem(e) : "not an object";
+    const why = typeof e === "object" && e !== null ? entryProblem(e, last) : "not an object";
     if (why !== null) problems.push(`entry ${i + 1}${typeof e?.printed === "string" ? ` (${e.printed})` : ""}: ${why}`);
   });
   excluded.forEach((x, i) => {
     const okay = typeof x === "object" && x !== null && isInt(x.page, 1) && typeof x.printed === "string" && x.printed.split("-/").length === 2
       && typeof x.why === "string" && x.why !== "";
     if (!okay) problems.push(`exclusion ${i + 1}: needs page, printed (one "-/") and why`);
+    else if (last !== null && (x.page as number) > last) problems.push(`exclusion ${i + 1}: page ${x.page as number} is past the PDF's ${last}`);
   });
   if (problems.length === 0) {
     // entries at one anchored form are breaks of the same text: they agree on its count, and it counts each of them
@@ -348,6 +340,11 @@ export function checkHyphenTruth(ht: HyphenTruth | null | undefined, paper: stri
     // the truth check holds counted(e) >= shared; reading it so here too keeps every break of a group counted
     const n = Math.max(counted(e), shared);
     const need = n - shared + (rank[i] as number);
+    if (here >= need && before.length === 0 && after.length === 0) {
+      // nothing either side to place it: the count can show the word missing, never the word present at this break
+      return verdict(false, `unchecked: no words either side anchor ${show(good)} at this break; paper.md prints it ${times(here)}`
+        + ` (the PDF's ${n}), but no count shows one of them here`);
+    }
     if (here >= need) return verdict(true, `${e.kind}: ${show(good)}${n > 1 ? `, ${times(here)} for the PDF's ${n}` : ""}`);
     if (here > 0) {
       const un = e.uncounted?.length ?? 0;
