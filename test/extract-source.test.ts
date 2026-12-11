@@ -26,6 +26,8 @@ type Entry = {
   data?: Uint8Array | string;
   size?: number; // declared size, when it differs from data
   prefix?: string;
+  /** GNU tar's header: its "ustar  \0" magic, with these octal atime and ctime where POSIX keeps the path prefix. */
+  gnu?: { atime: string; ctime: string };
   linkname?: string;
   badChecksum?: boolean;
 };
@@ -48,8 +50,14 @@ function header(e: Entry): Uint8Array {
   h.fill(0x20, 148, 156);
   h[156] = (e.type ?? "0") === "\0" ? 0 : (e.type ?? "0").charCodeAt(0);
   put(h, 157, e.linkname ?? "", 100);
-  put(h, 257, "ustar\0" + "00", 8);
-  put(h, 345, e.prefix ?? "", 155);
+  if (e.gnu) {
+    put(h, 257, "ustar  \0", 8);
+    put(h, 345, `${e.gnu.atime}\0`, 12);
+    put(h, 357, `${e.gnu.ctime}\0`, 12);
+  } else {
+    put(h, 257, "ustar\0" + "00", 8);
+    put(h, 345, e.prefix ?? "", 155);
+  }
   let sum = 0;
   for (const c of h) sum += c;
   if (e.badChecksum) sum += 1;
@@ -116,6 +124,14 @@ test("./ prefixes and the archive's own ./ entry are accepted; files may sit und
 test("a file whose path is split into ustar prefix and name unpacks under the joined path", () => {
   const r = unpacksTo(tar([{ name: "deep.tex", prefix: "a/b", data: "x" }]));
   assert.deepEqual(r.files.map((f) => f.path), ["a/b/deep.tex"]);
+});
+
+test("a GNU tar header's atime and ctime are not read as a path prefix", () => {
+  const gnu = { atime: "15117450347", ctime: "15117450350" };
+  const r = unpacksTo(tar([{ name: "main.tex", gnu, data: "x" }, { name: "sec/a.tex", gnu, data: "y" }]));
+  assert.deepEqual(r.files.map((f) => f.path), ["main.tex", "sec/a.tex"]);
+  // The same bytes under a POSIX header would be a prefix, which is why only POSIX headers get one.
+  assert.deepEqual(unpacksTo(tar([{ name: "main.tex", prefix: gnu.atime, data: "x" }])).files.map((f) => f.path), [`${gnu.atime}/main.tex`]);
 });
 
 test("a single-file gzip e-print is one main.tex", () => {
@@ -253,6 +269,9 @@ const badPaths: [string, string | Uint8Array, string][] = [
   ["a leading dash", "-x.tex", "dash_segment"],
   ["bytes that are not UTF-8", new Uint8Array([0x61, 0xff, 0xfe, 0x2e]), "bad_utf8"],
   ["an empty name", "", "empty_segment"],
+  ["a right-to-left override", "a\u202Eb.tex", "format_character"],
+  ["a zero-width space", "a\u200Bb.tex", "format_character"],
+  ["a byte order mark", "\uFEFFmain.tex", "format_character"],
 ];
 for (const [label, name, reason] of badPaths) {
   test(`${label} is rejected`, () => {
@@ -352,6 +371,11 @@ test("the reader stops at the first limit: 2001 empty headers, then a bad checks
   rejected(tar(entries), "too_many_members");
   // The same archive cut to 2000 headers does reach the bad one.
   rejected(tar([...entries.slice(0, MAX_SOURCE_MEMBERS - 1), entries.at(-1)!]), "bad_checksum");
+});
+
+test("the count is checked before the checksum: a bad checksum on the 2001st header fails for the count", () => {
+  const entries: Entry[] = Array.from({ length: MAX_SOURCE_MEMBERS }, (_, i) => ({ name: `f${i}` }));
+  rejected(tar([...entries, { name: "bad", badChecksum: true }]), "too_many_members");
 });
 
 test("a member's data is never read past its limit: a huge declared size with no data fails on the cap, not on missing data", () => {

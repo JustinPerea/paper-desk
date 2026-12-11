@@ -90,6 +90,11 @@ const isPostScript = (b: Uint8Array) => startsWith(b, "%!PS");
 const isGzip = (b: Uint8Array) => b.length >= 2 && b[0] === 0x1f && b[1] === 0x8b;
 /** A tar header, by its ustar magic. Every header's checksum is then verified by the reader, the first one included. */
 const looksLikeTar = (b: Uint8Array) => b.length >= BLOCK && startsWith(b, "ustar", 257);
+/**
+ * Only a POSIX ustar header ("ustar\0" and version "00") has a path prefix at offset 345. GNU tar's header
+ * ("ustar  \0", which arXiv's archives use) keeps atime, ctime and sparse data there, never part of the path.
+ */
+const isPosixUstar = (b: Uint8Array, at: number) => startsWith(b, "ustar\0", at + 257) && b[at + 263] === 0x30 && b[at + 264] === 0x30;
 
 /**
  * Types the bytes by their magic and unpacks them. Gzip is inflated once, capped at MAX_SOURCE_UNPACKED_BYTES, and what
@@ -131,6 +136,8 @@ function checkPath(raw: Uint8Array, isDir: boolean): { path: string; segments: s
   if (path.includes("\\")) return { reason: "backslash" };
   // eslint-disable-next-line no-control-regex
   if (/[\u0000-\u001f\u007f-\u009f]/.test(path)) return { reason: "control_character" };
+  // Invisible format characters (bidi overrides, zero-width spaces, a byte order mark) make a name read as another.
+  if (/\p{Cf}/u.test(path)) return { reason: "format_character" };
   const segments = path.split("/");
   if (segments.length > MAX_PATH_SEGMENTS) return { reason: "too_many_segments" };
   for (const s of segments) {
@@ -252,7 +259,7 @@ function readTar(b: Uint8Array): Unpacked {
       pendingPath = null;
     } else {
       const name = cString(b, dataStart - BLOCK, 100);
-      const prefix = cString(b, dataStart - BLOCK + 345, 155);
+      const prefix = isPosixUstar(b, dataStart - BLOCK) ? cString(b, dataStart - BLOCK + 345, 155) : new Uint8Array(0);
       if (prefix.length === 0) rawPath = name;
       else {
         rawPath = new Uint8Array(prefix.length + 1 + name.length);
