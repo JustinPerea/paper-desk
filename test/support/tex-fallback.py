@@ -60,6 +60,11 @@ PDF_LABELS = ["1c OCR check", "2 PDF route", "4 chart points", "4b raster charts
 TEX_LABELS = ["1b build TeX", "2 prepare TeX", "3 tables", "4 chart points", "4b raster charts", "4c chart readings",
               "5 assemble", "6 validate"]
 
+# "stage": writes the stand-in stage to STAGE_PATH and exits (test/route-plan.test.ts starts it as validate).
+# argv: VENDOR stage STAGE_PATH
+if len(sys.argv) > 3 and sys.argv[2] == "stage":
+    pathlib.Path(sys.argv[3]).write_text(STAGE_SRC)
+    sys.exit(0)
 # "drive": `paper-extract run` as production starts it (no --json, its output to a file), with these stand-in stages.
 # argv: VENDOR drive STAGE_PATH run ...
 DRIVE = len(sys.argv) > 3 and sys.argv[2] == "drive"
@@ -266,6 +271,64 @@ if os.geteuid() != 0:  # root ignores the folder's mode
     out["jail_fallback"] = jailed("jail_fallback", {**PASS, "tex:3 tables": "fail"})
     out["jail_tex_passed"] = jailed("jail_tex_passed", PASS)
 
+# --stop-before-validate: every stage but validate runs, on whichever route makes the bundle, and the marker is the
+# last thing the run writes. --fallback-reason then sets aside the TeX bundle such a run left, which the caller
+# validated on its own and which did not pass, and only such a bundle.
+def marker(P):
+    m = P / cli.STOP_MARKER
+    if not m.exists():
+        return None
+    written = [p.stat().st_mtime_ns for p in P.rglob("*") if p.is_file() and p != m and p.relative_to(P).parts[0] in cli.OUTPUTS]
+    return {"content": json.loads(m.read_text()), "last": all(t <= m.stat().st_mtime_ns for t in written),
+            "tmp_left": (P / (cli.STOP_MARKER + ".tmp")).exists()}
+
+
+def stopped(P, spec, **kw):
+    r = run(P, spec, stop_before_validate=True, **kw)
+    r["marker"] = marker(P)
+    return r
+
+
+def tree(P):
+    return {p.relative_to(P).as_posix(): p.read_bytes() if p.is_file() else None for p in sorted(P.rglob("*"))}
+
+
+def refusal(P, **kw):
+    before = tree(P)
+    r = run(P, PASS, **kw)
+    r["unchanged"] = tree(P) == before
+    return r
+
+
+out["stop_tex"] = stopped(paper("stop_tex"), PASS)
+out["stop_stage_failed"] = stopped(paper("stop_stage_failed"), {**PASS, "tex:3 tables": "fail"})
+out["stop_over_budget"] = stopped(paper("stop_over_budget"), {**PASS, "tex:4b raster charts": "hang"}, tex_budget=4)
+out["stop_no_source"] = stopped(paper("stop_no_source", src=False), PASS)
+out["stop_forced_pdf"] = stopped(paper("stop_forced_pdf"), PASS, route="pdf")
+out["stop_forced_tex"] = stopped(paper("stop_forced_tex"), PASS, route="tex")
+out["stop_pdf_fails"] = stopped(paper("stop_pdf_fails"), {**PASS, "tex:3 tables": "fail", "pdf:2 PDF route": "fail"})
+# the deadline under auto, and with validate run apart
+out["auto_deadline"] = run(paper("auto_deadline"), PASS)
+P = paper("caller")
+out["caller_first"] = stopped(P, PASS)
+out["caller_refused_no_stop"] = refusal(P, route="pdf", fallback_reason="tex_verdict")
+out["caller_refused_auto"] = refusal(P, stop_before_validate=True, fallback_reason="tex_verdict")
+out["caller_refused_reason"] = refusal(P, route="pdf", stop_before_validate=True, fallback_reason="tex_stage_failed")
+out["caller_fallback"] = stopped(P, PASS, route="pdf", fallback_reason="tex_verdict")
+# once more: the folder now holds the PDF route's bundle
+out["caller_refused_again"] = refusal(P, route="pdf", stop_before_validate=True, fallback_reason="tex_verdict")
+out["caller_refused_fresh"] = refusal(paper("caller_fresh"), route="pdf", stop_before_validate=True,
+                                      fallback_reason="tex_verdict")
+P = TMP / "stop_stage_failed/paper"
+out["caller_refused_pdf_bundle"] = refusal(P, route="pdf", stop_before_validate=True, fallback_reason="tex_verdict")
+P = paper("caller_mismatch")
+stopped(P, PASS)
+rec = json.loads((P / "work/route.json").read_text())
+(P / "work/route.json").write_text(json.dumps({**rec, "route": "pdf", "route_reason": "no_tex_source"}))
+out["caller_refused_mismatch"] = refusal(P, route="pdf", stop_before_validate=True, fallback_reason="tex_verdict")
+out["stopped_reasons"] = list(cli.STOPPED_REASONS)
+out["caller_fallback_reasons"] = list(cli.CALLER_FALLBACK_REASONS)
+
 # safe_exec.run_until on its own
 until = {}
 far = lambda: time.monotonic() + 30
@@ -346,6 +409,18 @@ def drive(P, spec, extra=(), term_after_grandchild=False):
 out["prod_over_budget"] = drive(paper("prod_over_budget"), {**PASS, "tex:4b raster charts": "hang"},
                                 ("--tex-budget", "4"))
 out["prod_term"] = drive(paper("prod_term"), {**PASS, "tex:4b raster charts": "hang"}, term_after_grandchild=True)
+# paper-extract run's exit codes with --stop-before-validate
+STOP = ("--stop-before-validate",)
+out["exit_stopped"] = drive(paper("exit_stopped"), PASS, STOP)
+out["exit_stopped_fallback"] = drive(paper("exit_stopped_fallback"), {**PASS, "tex:3 tables": "fail"}, STOP)
+out["exit_stopped_pdf_fails"] = drive(paper("exit_stopped_pdf_fails"),
+                                      {**PASS, "tex:3 tables": "fail", "pdf:2 PDF route": "fail"}, STOP)
+out["exit_reason_unknown"] = drive(paper("exit_reason_unknown"), PASS,
+                                   ("--route", "pdf", *STOP, "--fallback-reason", "tex_stage_failed"))
+out["exit_reason_no_bundle"] = drive(paper("exit_reason_no_bundle"), PASS,
+                                     ("--route", "pdf", *STOP, "--fallback-reason", "tex_verdict"))
+out["exit_pass"] = drive(paper("exit_pass"), PASS)
+out["exit_fail"] = drive(paper("exit_fail"), {**PASS, "tex:6 validate": "report:FAIL:1", "pdf:6 validate": "report:FAIL:1"})
 
 # This process told to stop while run_until waits: the group is stopped first
 P = paper("parent_term")

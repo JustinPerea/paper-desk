@@ -1249,8 +1249,18 @@ if un_glyphs:
 if glyph_fix.get("unknown"):
     missing.append("glyphs.json")
 header = agent_file("header.md") or auto_header(P, meta, man, author_source="page 1 of the PDF", venue=False)
+def _fallback_why():
+    """Why the TeX route's bundle was not kept, when this run fell back from it: the line cli.py wrote into
+    work/tex_fallback.json from fixed stage names, numbers and verdict words. None otherwise."""
+    try:
+        why = json.loads((W / "tex_fallback.json").read_text()).get("why")
+    except (OSError, ValueError, AttributeError):
+        return None
+    return why if isinstance(why, str) and why else None
+
+
 why = ("arXiv has no TeX source for this paper" if (R / "no_tex_source").exists()
-       else "the PDF route was requested (PAPER_ROUTE=pdf)")
+       else _fallback_why() or "the PDF route was requested (PAPER_ROUTE=pdf)")
 n_status = lambda s: sum(1 for e in man["equations"] if (e["proposal_check"] or {}).get("status") == s)
 n_unver, n_partial = n_status("unverifiable"), n_status("partial")
 n_render = lambda s: sum(1 for e in man["equations"] if e.get("rendering") == s)

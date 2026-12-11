@@ -8,8 +8,8 @@ import { hasPython, runPython } from "./support/python";
 /**
  * `paper-extract run --route auto` runs the TeX route when the paper has TeX source and keeps its bundle only when the
  * route passes in time: every stage exits 0, validate exits 0 with verdict PASS, all within --tex-budget seconds.
- * Otherwise the TeX attempt's out/ and work/, and build/'s logs, move to work/tex_attempt/ and the PDF route makes the bundle from
- * raw/ alone. The run records which route made the bundle and why. The budget is enforced by safe_exec.run_until, which
+ * Otherwise the TeX attempt's out/ and work/, and build/'s logs, move to work/tex_attempt/ and the PDF route makes the
+ * bundle from raw/ alone. The run records which route made the bundle and why. The budget is enforced by safe_exec.run_until, which
  * stops a stage's whole process group. These cases replace every stage with a scripted stand-in
  * (test/support/tex-fallback.py) started through safe_exec like the real ones.
  */
@@ -28,6 +28,8 @@ type Run = {
   route_json: Omit<Summary, "exit_code" | "verdict"> | null;
   tex_fallback: { stage: string; exit_code: number | null; log: string; reason: string; why: string } | null;
   gone: Record<string, boolean>;
+  marker?: { content: { route: string; route_reason: string; fallback_from_tex: boolean; seconds_left: number }; last: boolean; tmp_left: boolean } | null;
+  unchanged?: boolean;
 };
 type Drive = { returncode: number | string; seconds: number; log: string; route_json: Run["route_json"]; gone: Record<string, boolean> };
 type Out = Record<string, Run> & {
@@ -35,6 +37,8 @@ type Out = Record<string, Run> & {
   prod_over_budget: Drive;
   prod_term: Drive;
   rerun_kept: Record<string, boolean>;
+  stopped_reasons: string[];
+  caller_fallback_reasons: string[];
   until: {
     refused: (string | null)[];
     finished: { returncode: number; stdout: string };
@@ -114,13 +118,18 @@ test("the fallback line in the record and the PDF route's report is made of stag
     new RegExp(`^TeX stage ${stage} failed \\(exit -?\\d+\\)$`),
     new RegExp(`^the TeX route ran past its [\\d.e+-]+ s budget during stage ${stage}$`),
     /^the TeX route's verdict was (?:PASS|FAIL|MISSING|UNKNOWN)(?: and validate exited -?\d+)?$/,
+    /^the TeX route's bundle did not pass validation$/, // --fallback-reason tex_verdict: the caller holds the verdict
   ];
   const whys = Object.values(o as unknown as Record<string, Partial<Run>>).flatMap((v) => (v.tex_fallback ? [v.tex_fallback.why] : []));
   assert.ok(whys.length >= 8, String(whys.length));
   for (const w of whys) assert.ok(shapes.some((re) => re.test(w)), w);
-  // validate.py writes that line, from tex_fallback.json, in both places it reports the route
+  // validate.py writes that line, from tex_fallback.json, in both places it reports the route, and assemble_pdf.py into
+  // the bundle's route line ("Extracted by the PDF route: <why>, so every word below ...")
   const v = readFileSync(join(HARNESS, "validate.py"), "utf8");
   assert.equal([...v.matchAll(/_fbd\.get\("why"\)/g)].length, 2);
+  const a = readFileSync(join(HARNESS, "assemble_pdf.py"), "utf8");
+  assert.equal([...a.matchAll(/json\.loads\(\(W \/ "tex_fallback\.json"\)\.read_text\(\)\)\.get\("why"\)/g)].length, 1);
+  assert.match(a, /else _fallback_why\(\) or "the PDF route was requested \(PAPER_ROUTE=pdf\)"\)/);
 });
 
 test("after a fallback the TeX attempt is in work/tex_attempt/ (build/'s logs only), and nothing of it is elsewhere", skip, () => {
@@ -306,4 +315,98 @@ test("the default TeX budget is the harness time limit less the slowest PDF rout
   const budget = num("HARNESS_LIMIT_S") - num("PDF_ROUTE_WORST_S") - 3 * grace - num("MARGIN_S");
   assert.ok(budget > 0 && num("MARGIN_S") >= 30, String(budget));
   if (hasPython) assert.equal(results().tex_budget_s, budget);
+});
+
+/**
+ * `run --stop-before-validate` (validate then runs in its own jail; agent/lib/route-plan.ts decides what follows): every
+ * stage but validate runs, on whichever route makes the bundle, and work/stopped_before_validate.json is the last
+ * thing the run writes. `--fallback-reason tex_verdict` is the caller's one fallback, after the TeX bundle did not pass.
+ */
+const STOPPED: [string, string, string, boolean][] = [
+  ["stop_tex", "tex", "tex_unvalidated", false],
+  ["stop_stage_failed", "pdf", "tex_stage_failed", true],
+  ["stop_over_budget", "pdf", "tex_over_budget", true],
+  ["stop_no_source", "pdf", "no_tex_source", false],
+  ["stop_forced_pdf", "pdf", "route_forced_pdf", false],
+  ["stop_forced_tex", "tex", "route_forced_tex", false],
+];
+
+test("--stop-before-validate runs every stage but validate, on whichever route makes the bundle, and writes its marker last", skip, () => {
+  const o = results();
+  for (const [name, route, reason, fallback] of STOPPED) {
+    const r = o[name]!;
+    assert.equal(r.error, null, name);
+    assert.deepEqual([r.summary!.route, r.summary!.route_reason, r.summary!.fallback_from_tex], [route, reason, fallback], name);
+    assert.deepEqual([r.route_json!.route, r.route_json!.route_reason], [route, reason], name);
+    // no validate ran: no stand-in validate file, no report, nothing in check/
+    assert.deepEqual(r.files.filter((f) => /_6\.txt$/.test(f) || f.endsWith("validation_report.md") || f.startsWith("check/")), [], name);
+    const m = r.marker!;
+    assert.deepEqual([m.content.route, m.content.route_reason, m.content.fallback_from_tex], [route, reason, fallback], name);
+    assert.ok(m.last && !m.tmp_left, name);
+    assert.ok(m.content.seconds_left > 0 && m.content.seconds_left <= 600, name);
+    assert.ok(o.stopped_reasons.includes(reason), name);
+  }
+  // a PDF stage that fails after the TeX route fell back ends the run with no marker
+  assert.match(o.stop_pdf_fails!.error ?? "", /fallback stage '2 PDF route' failed/);
+  assert.equal(o.stop_pdf_fails!.marker, null);
+});
+
+test("with validate run apart, the TeX route's stages stop TEX_VALIDATE_WORST_S sooner, and an explicit budget below that stands", skip, () => {
+  const o = results();
+  const cli = readFileSync(join(HARNESS, "cli.py"), "utf8");
+  const reserve = Number(/^TEX_VALIDATE_WORST_S = (\d+)/m.exec(cli)?.[1]);
+  assert.ok(reserve >= 2 * 17.6, String(reserve)); // twice the slowest TeX validate measured
+  assert.equal(o.auto_deadline!.summary!.tex_attempt!.deadline_s, o.tex_budget_s);
+  assert.equal(o.stop_tex!.summary!.tex_attempt!.deadline_s, o.tex_budget_s - reserve);
+  assert.equal(o.stop_over_budget!.summary!.tex_attempt!.deadline_s, 4);
+});
+
+test("run exits 3 only when it stopped before validate as asked, with the marker written; otherwise 0, 1 or 2", skip, () => {
+  const o = results() as unknown as Record<string, Drive>;
+  const seen = (k: string) => [o[k]!.returncode, o[k]!.route_json?.route_reason ?? null];
+  assert.deepEqual(seen("exit_stopped"), [3, "tex_unvalidated"]);
+  assert.match(o.exit_stopped!.log, /Summary: stopped before validate \| route=tex \(tex_unvalidated\)/);
+  assert.deepEqual(seen("exit_stopped_fallback"), [3, "tex_stage_failed"]);
+  assert.deepEqual(seen("exit_stopped_pdf_fails"), [1, null]);
+  assert.deepEqual(seen("exit_reason_unknown"), [2, null]);
+  assert.deepEqual(seen("exit_reason_no_bundle"), [1, null]);
+  assert.deepEqual(seen("exit_pass"), [0, "tex_passed"]);
+  assert.deepEqual(seen("exit_fail"), [1, "tex_verdict"]);
+});
+
+test("--fallback-reason tex_verdict sets the stopped TeX bundle aside, says why, and the PDF route makes the bundle", skip, () => {
+  const o = results();
+  const f = o.caller_fallback!;
+  assert.equal(o.caller_first!.summary!.route_reason, "tex_unvalidated");
+  assert.equal(f.error, null);
+  assert.deepEqual([f.summary!.route, f.summary!.route_reason, f.summary!.fallback_from_tex], ["pdf", "tex_verdict", true]);
+  assert.deepEqual([f.summary!.tex_attempt!.stage, f.summary!.tex_attempt!.verdict], ["6 validate", null]);
+  assert.deepEqual(stems(under(f.files, "work/tex_attempt/out")), ["tex_1b", "tex_2", "tex_3", "tex_4", "tex_4b", "tex_4c", "tex_5"]);
+  // the TeX run's own record and marker go aside with it
+  assert.ok(["route.json", "stopped_before_validate.json"].every((x) => under(f.files, "work/tex_attempt/work").includes(x)));
+  assert.deepEqual(stems(under(f.files, "out")), PDF_FILES.filter((x) => x !== "pdf_6"));
+  assert.deepEqual(f.tex_fallback, { stage: "6 validate", exit_code: null, log: "the TeX bundle's validation report", reason: "tex_verdict",
+    why: "the TeX route's bundle did not pass validation" });
+  assert.deepEqual(f.marker!.content.route_reason, "tex_verdict");
+  assert.ok(f.marker!.last);
+  assert.deepEqual(o.caller_fallback_reasons, ["tex_verdict"]);
+});
+
+test("--fallback-reason is refused, and the folder left as it was, unless a stopped run left a TeX bundle there and the call is --route pdf --stop-before-validate", skip, () => {
+  const o = results();
+  const cases: [string, RegExp][] = [
+    ["caller_refused_no_stop", /needs --route pdf and --stop-before-validate/],
+    ["caller_refused_auto", /needs --route pdf and --stop-before-validate/],
+    ["caller_refused_reason", /needs --route pdf and --stop-before-validate, and one of tex_verdict/],
+    ["caller_refused_again", /is not a TeX bundle stopped before validate/],
+    ["caller_refused_fresh", /no TeX bundle stopped before validate/],
+    ["caller_refused_pdf_bundle", /is not a TeX bundle stopped before validate/],
+    ["caller_refused_mismatch", /is not a TeX bundle stopped before validate/],
+  ];
+  for (const [name, why] of cases) {
+    const r = o[name]!;
+    assert.match(r.error ?? "", why, name);
+    assert.equal(r.summary, null, name);
+    assert.equal(r.unchanged, true, name);
+  }
 });
