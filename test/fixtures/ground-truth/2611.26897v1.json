@@ -335,7 +335,7 @@
       "page": 1,
       "printed": "en-/vironments",
       "word": "environments",
-      "context": "work in terminal en-/vironments [28, 37, 55]"
+      "context": "work in terminal en-/vironments [28, 37, 55]."
     },
     {
       "page": 2,
@@ -353,7 +353,7 @@
       "page": 7,
       "printed": "failure-/mode",
       "word": "failure-mode",
-      "context": "which we generate failure-/mode descriptions. Table 1"
+      "context": "which we generate 536 failure-/mode descriptions. Table 1"
     },
     {
       "page": 10,
@@ -365,7 +365,7 @@
       "page": 13,
       "printed": "asyn-/chronous",
       "word": "asynchronous",
-      "context": "evaluates dynamic, asyn-/chronous environments [9, 14, 34]"
+      "context": "evaluates dynamic, asyn-/chronous environments [9, 14, 34]."
     },
     {
       "page": 14,
@@ -377,7 +377,7 @@
       "page": 20,
       "printed": "construc-/tion",
       "word": "construction",
-      "context": "sol to probe construc-/tion, semantic review, trajectory"
+      "context": "assigns GPT-5.6-sol to probe construc-/tion, semantic review, trajectory"
     }
   ],
   "accented_names": [
@@ -503,6 +503,26 @@
       "page": 15,
       "item": "accented_names",
       "why": "Also printed: Ludwig-Maximilians-Universität München (affiliation, p.1), not a person; excluded."
+    },
+    {
+      "page": 1,
+      "item": "line_end_hyphens en-/vironments",
+      "why": "Changed 2026-12-10: context ended at \"55]\"; the PDF prints \"55].\". Every quoted string in this file was then checked against the PDF text layer, and each mismatch against the page image."
+    },
+    {
+      "page": 7,
+      "item": "line_end_hyphens failure-/mode",
+      "why": "Changed 2026-12-10: context dropped \"536\": the PDF prints \"which we generate 536 failure-/mode descriptions\". Every quoted string in this file was then checked against the PDF text layer, and each mismatch against the page image."
+    },
+    {
+      "page": 13,
+      "item": "line_end_hyphens asyn-/chronous",
+      "why": "Changed 2026-12-10: context ended at \"34]\"; the PDF prints \"34].\". Every quoted string in this file was then checked against the PDF text layer, and each mismatch against the page image."
+    },
+    {
+      "page": 20,
+      "item": "line_end_hyphens construc-/tion",
+      "why": "Changed 2026-12-10: context began with \"sol\", the end of \"GPT-5.6-sol\"; it now begins at \"assigns GPT-5.6-sol\". Every quoted string in this file was then checked against the PDF text layer, and each mismatch against the page image."
     }
   ]
 }

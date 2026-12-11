@@ -343,7 +343,7 @@
       "page": 1,
       "printed": "bench-/marks",
       "word": "benchmarks",
-      "context": "2026), and bench-/marks follow this trend"
+      "context": "2025), and bench-/marks follow this trend:"
     },
     {
       "page": 2,
@@ -510,6 +510,11 @@
       "page": 5,
       "item": "Table 3 distinct_cell",
       "why": "Changed in review from 'Terminal-Bench': Header cells ViBench and Terminal-Bench also head Table 8; \"Worker alone\" (second data row) is printed only in Table 3 (pdftotext count 1; LaTeXML cells agree)."
+    },
+    {
+      "page": 1,
+      "item": "line_end_hyphens bench-/marks",
+      "why": "Changed 2026-12-10: context read \"2026), and\"; the PDF prints \"(Kwa et al., 2025), and\" and \"trend:\". Every quoted string in this file was then checked against the PDF text layer, and each mismatch against the page image."
     }
   ]
 }

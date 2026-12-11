@@ -558,13 +558,13 @@
       "page": 12,
       "printed": "un-/der",
       "word": "under",
-      "context": "are archived un-/der inferential/"
+      "context": "are archived un-/der inferential/."
     },
     {
       "page": 15,
       "printed": "extrac-/tion",
       "word": "extraction",
-      "context": "especially in extrac-/tion and compliance QA"
+      "context": "especially in extrac-/tion and compliance QA."
     },
     {
       "page": 17,
@@ -734,6 +734,16 @@
       "page": 12,
       "item": "Table 9 distinct_cell",
       "why": "Changed in review from 'Flagged (q < 0.99)': Header \"Flagged (q < 0.99)\" has math spacing that converters print either way; compliance_qa (first data row) occurs once in the PDF text."
+    },
+    {
+      "page": 12,
+      "item": "line_end_hyphens un-/der",
+      "why": "Changed 2026-12-10: context ended at \"inferential/\"; the PDF prints \"inferential/.\". Every quoted string in this file was then checked against the PDF text layer, and each mismatch against the page image."
+    },
+    {
+      "page": 15,
+      "item": "line_end_hyphens extrac-/tion",
+      "why": "Changed 2026-12-10: context ended at \"QA\"; the PDF prints \"QA.\". Every quoted string in this file was then checked against the PDF text layer, and each mismatch against the page image."
     }
   ]
 }

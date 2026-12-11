@@ -855,3 +855,18 @@ recorded vertices.
   main, which reads the band's swatch as a data point. `synth.pdf` is unchanged and still passes.
 - **Not covered.** A legend with one entry, no line sample and no matching band or bar stays a data point. Top-level
   markers on a log axis still hold log10 values, as before. Shared, broken, split and ordinal axes are piece 1a-axes.
+
+## Acceptance checks for extraction bundles (2026-12-10, branch `extract/acceptance`)
+
+`lib/acceptance.ts` (`checkBundle(dir, truth)`) and `scripts/acceptance.ts` (CLI) compare a bundle with `test/fixtures/ground-truth/<id>.json`. `test/acceptance.test.ts` pins the verdicts on the PR #38 bundle (`test/fixtures/bundles/2611.33791v1-pr38/`) and runs mutants of it. Decisions the spec left open:
+
+- A heading is "out of order" unless it lies on every longest in-order run. With 4.1 before 4, both end up on some longest run and not on all, so both fail; a plain "not on the LCS" would pick one by tie-break.
+- A period right after a section number ("1. Introduction") is dropped on both sides before comparing headings. The TeX route prints "1 Introduction".
+- Eq. (1) is compared after NFKC and U+2223 to "|", so mathematical italic letters, `...` for an ellipsis and the math-font bar match the plain symbols the truth records. A Greek capital sigma for a summation sign, a macron placed before its letter, and subscript/superscript order still fail.
+- `\bf`, `\mathsf`, `\coloneqq` and similar are not in the LaTeX table (it only holds what the truth files use), so a LaTeX-only entry with them fails as "unknown LaTeX command".
+- `url-split` needs no truth: a scheme followed by whitespace before the slashes in `paper.md` or any `references.json` printed text.
+- Cell, word and heading text is compared under NFKC, with the PDF route's script markup unwrapped in cells (`Planning^{‡}` is "Planning‡"). A PDF sets math in mathematical alphanumerics: 2611.26897v1's text layer has U+1D445 in "|𝑅|", the bundle copies it, and the truth writes "|R|". The accent family keeps NFC, since NFKC would hide a detached accent.
+- A table's distinct cell must be a whole cell. Only in the table's own first row may it be one side of a " / " cell, which is how the TeX route flattens a grouped header. Another table's "0.81 / 0.41" is not a whole 0.81 (2611.27139v1, Table 13 against Table 4).
+- On main's PDF-route bundles of the six papers, those two changes turn five FAILs into PASSes (26897 Table 1 and its p9 break, 27139 Table 4, 33402 Table 2), and no PASS becomes a FAIL.
+- Every quoted string in the truth files was checked against the PDF text layer by script, and each miss against the page image. Seven hyphen contexts were corrected (see `test/fixtures/README.md`).
+- The figure captions read for the same six papers go in with a figure family, in a later change.

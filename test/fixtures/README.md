@@ -27,6 +27,8 @@ Other parser cases (nested tables, listings, panel tables, swallowed sections, a
 
 One JSON file per paper above, recording what each PDF prints. The PDFs are the v1 files from arXiv, and their licences were checked again on the abstract pages on 2026-12-10 (CC BY 4.0 each). Each record was read from images of the printed pages (150 dpi, with 300 dpi crops for small print and accents) by a reader that saw no converter output. The reader copied ordinary spelling from `pdftotext`, but never accents, symbols, reading order or caption pairing. Each record was then compared with the LaTeXML HTML in this folder. Every disagreement was settled on the page image, because the HTML is built from the TeX source and can differ from the PDF: 2611.33896's appendix is lettered A to C in the PDF and numbered 7 to 9 in the HTML.
 
+On 2026-12-10 every quoted string in the records (caption starts, cells, headings, reference starts, hyphen contexts, accented names, break sentences) was looked for in its page's PDF text layer by a script, and each one not found was read on the page image. Seven hyphen contexts had been shortened or mistyped by hand, one of them dropping a number that sits between the break and the word before it; they were corrected and each change is in `flags[]`. The other misses come from how the page is printed: headings set in capitals or small capitals, accents that the text layer stores as separate glyphs, and sentences broken mid-word by a page or a table.
+
 Fields, each with the page it is printed on:
 
 - `tables.items[]`: label, caption above or below the grid, the caption's first words, the first printed row, and `distinct_cell`. `distinct_cell` is a cell that appears in no other table of the paper. It comes from the first row where one qualifies and from a data row otherwise (`distinct_cell_row`), and it was checked as a whole cell against every table in the HTML and counted in the PDF text.
@@ -41,3 +43,7 @@ Fields, each with the page it is printed on:
 ## records/
 
 `records/2611.27139.record.json` is the reader's own output for 2611.27139 from the 2026-11-28 coverage run, with the critic pass on. It is unedited and is not a gold record: an accuracy audit found one misleading sentence and some loose wording in it (see `implementation-notes.md`, "Final measurement"). It is here so the tests and the script eval cover a record with `counter_evidence` at the size the new reader writes. The paper is CC BY 4.0.
+
+## bundles/
+
+`bundles/2611.33791v1-pr38/` is the text of the extraction bundle in PR #38, from branch `paper/2611.33791v1` at commit `9dd6c740ab19d907ad275cd3726dfd06487e313c`, folder `papers/2611.33791v1/`: `paper.md`, `index.json`, `references.json`, `equations.json` and `parts/*.md`. There are no images. The paper is CC BY 4.0 (see the table at the top), and the bundle is its text as the PDF route converted it. It is kept as a record of known defects: `test/acceptance.test.ts` pins every verdict the acceptance checks (`lib/acceptance.ts`, `scripts/acceptance.ts`) give on it, with the evidence for each failure. Do not repair it; the tests make repaired copies in a temp folder.
