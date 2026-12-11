@@ -46,6 +46,7 @@ type Result = {
   refs: string[][];
   footnote: boolean[];
   refline: string[];
+  keyed: { label: string; printed: string[] }[];
   fold: string[];
   clip: string[][];
   box: string[][];
@@ -488,10 +489,13 @@ test("a footnote block in the reference list is an entry unless it starts with a
 test("a numbered list's printed [n] is written as the reference key; other entries as printed", { skip }, () => {
   // assemble_pdf.reference_line: 2611.26897v1 and 2611.33791v1 print "[n]" before each entry, written "- **[n]** …"
   // as the TeX route writes it. An author-year entry and an "n." entry print no bracketed key and keep their text.
-  // Mutants caught: writing every entry as printed leaves "- [12] …"; a key form for any leading number writes "12."
-  // as a key; dropping the space after the key glues it to the entry.
+  // Each key written is recorded as a bibliography entry: validate.py counts the "- **[" lines against the manifest's
+  // bibliography and fails the run when they differ. Mutants caught: writing every entry as printed leaves
+  // "- [12] …"; a key form for any leading number writes "12." as a key; dropping the space after the key glues it to
+  // the entry; recording no entry, or one for every entry, breaks the count.
   const out = run({ refline: ["[12] A. Author. A study. 2020.", "Ann Author. Hydra. 2024.", "12. A. Author. A study. 2020."] });
   assert.deepEqual(out.refline, ["- **[12]** A. Author. A study. 2020.", "- Ann Author. Hydra. 2024.", "- 12. A. Author. A study. 2020."]);
+  assert.deepEqual(out.keyed, [{ label: "12", printed: ["A. Author. A study. 2020."] }]);
 });
 
 test("the layout model's text and a raw span compare without their accents", { skip }, () => {

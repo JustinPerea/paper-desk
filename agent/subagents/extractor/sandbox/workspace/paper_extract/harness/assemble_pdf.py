@@ -342,12 +342,18 @@ REF_LABEL = re.compile(r"^(?:\[\w+\]|[\[(]?\w{1,3}[.)\]])\s")
 REF_NUMBER = re.compile(r"^(?:\[(\d+)\]|\(?(\d+)[.)])\s")
 
 
-def reference_line(entry):
+def reference_line(entry, keyed=None):
     """One reference entry as a Markdown list item. An entry that starts with the "[n]" of a numbered list is written
     in the reference-key form the acceptance check reads (blocks.json's reference-key, as the TeX route writes it):
-    "- **[n]** …", the key as printed. Any other entry is written as printed: an author-year list prints no key, and
-    a list numbered "n." prints no brackets."""
-    return "- " + re.sub(r"^\[(\d+)\]\s+", r"**[\1]** ", entry)
+    "- **[n]** …", the key as printed, and appended to keyed as a bibliography entry, {"label": n, "printed":
+    [rest]}: validate.py counts the "- **[" lines against the manifest's bibliography, as on the TeX route. Any other
+    entry is written as printed: an author-year list prints no key, and a list numbered "n." prints no brackets."""
+    m = re.match(r"^\[(\d+)\]\s+", entry)
+    if not m:
+        return "- " + entry
+    if keyed is not None:
+        keyed.append({"label": m.group(1), "printed": [entry[m.end():]]})
+    return f"- **[{m.group(1)}]** " + entry[m.end():]
 
 
 def ref_geometry(it):
@@ -1345,9 +1351,9 @@ while _k < len(out):
     while _e < len(out) and isinstance(out[_e], str) and re.match(r"^- \[\d+\]\s", out[_e]):
         _e += 1
     if _e - _k >= 5:
-        out[_k:_e] = [reference_line(r) for r in numbered_list_order([x[2:] for x in out[_k:_e]])]
+        out[_k:_e] = [reference_line(r, man["bibliography"]) for r in numbered_list_order([x[2:] for x in out[_k:_e]])]
     _k = max(_e, _k + 1)
-ref_block = V.part("references", "\n".join(reference_line(r) for r in refs), f"reference list ({len(refs)} entries)",
+ref_block = V.part("references", "\n".join(reference_line(r, man["bibliography"]) for r in refs), f"reference list ({len(refs)} entries)",
                    " · data: `references.json`") if refs else None
 if "ZZREFSZZ" in out:
     k = out.index("ZZREFSZZ")

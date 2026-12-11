@@ -10,7 +10,7 @@ Usage: python3 -I -B hyphenation-cases.py <harness dir>, with a JSON object on s
   carry:    [{para, text, counts?}]   assemble_pdf.carry_on: a paragraph broken by a column or page change
   refs:     [{refs, numbered, counts?}]   assemble_pdf.join_split_refs; a ref is its text or {text, geo}
   footnote: [text]                        whether assemble_pdf.FOOTNOTE_START reads it as a footnote's start
-  refline:  [entry]                       assemble_pdf.reference_line
+  refline:  [entry]                       assemble_pdf.reference_line, and the bibliography entries it records (keyed)
   fold:     [text]                                                       assemble_pdf.fold_accents
   clip:     [[[char, x0, x1], ...]]   assemble_pdf.clip_lines on a page whose text layer is one line of these
   box:      [[span text, ...]]        assemble_pdf.box_lines on a layout box with one line of these spans
@@ -110,7 +110,9 @@ for c in req.get("refs", []):
     refs.append(A["join_split_refs"](c["refs"], c["numbered"]))
 out["refs"] = refs
 out["footnote"] = [bool(A["FOOTNOTE_START"].match(t)) for t in req.get("footnote", [])]
-out["refline"] = [A["reference_line"](t) for t in req.get("refline", [])]
+_keyed = []
+out["refline"] = [A["reference_line"](t, _keyed) for t in req.get("refline", [])]
+out["keyed"] = _keyed
 out["fold"] = [A["fold_accents"](t) for t in req.get("fold", [])]
 out["clip"] = [A["clip_lines"](Page(chars), None) for chars in req.get("clip", [])]
 out["box"] = [A["box_lines"](types.SimpleNamespace(boxclass="text", textlines=[{"bbox": (0, 0, 200, 10), "spans": [
