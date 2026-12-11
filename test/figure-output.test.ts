@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -370,6 +371,12 @@ test("the model's free text uses only the closed alphabet, on one line", () => {
   const img = (lines: string[]): FigureOutput => ({ id: "fig4", kind: "image", type: "A photograph", names: [], boxes: [], arrows: [], image_text: lines, reading: "A photograph." });
   assert.deepEqual(checkFigureOutput(bare, img(["Cost per page"])), []);
   has(checkFigureOutput(bare, img(["Cost", "per # page"])), "image_text line 2: character 5 is not one of the allowed characters");
+  // a token printed in angle brackets can't be copied: the model can't write <, \< or a code span, so <EOS> never
+  // reaches a figure file from its text, and the prompt says to leave the brackets out
+  for (const t of ["<EOS>", "\\<EOS>", "`<EOS>`"]) {
+    assert.ok(checkFigureOutput(bare, img([t])).some((x) => /^image_text line 1: character \d+ is not one of the allowed characters$/.test(x)), t);
+    assert.equal(answerFigure(bare, JSON.stringify(img([t])), {}).ok, false, t);
+  }
   const files = answerFigure(bare, JSON.stringify(img(["Cost per page"])), {});
   assert.ok(files.ok);
   assert.match(files.files[0]!.content, new RegExp(`^- Read: ${OPEN}Cost per page${CLOSE}$`, "m"));
@@ -886,6 +893,40 @@ test("the prompt carries the input as JSON without the crop's path or chart file
   const listed = FIGURE_SYSTEM.match(/the space, and (.*?)\. Any other character/)![1]!.split(" ").filter(Boolean);
   assert.deepEqual(listed, [".", ",", ";", ":", "'", '"', "(", ")", "-", "+", "=", "%", "/", "×"]);
   for (const c of listed) assert.ok(MODEL_ALPHABET.test(c), c);
+});
+
+test("the prompt says to leave out a character outside the set, such as an angle bracket: <EOS> is written EOS", () => {
+  assert.match(FIGURE_SYSTEM, /Leave out any other character the image prints, such as an angle bracket: a label printed as <EOS> is written EOS\./);
+  const f = input("fig4");
+  const bare: FigureInput = { ...f, charts: [] };
+  const out: FigureOutput = { id: "fig4", kind: "image", type: "A diagram", names: [], boxes: [], arrows: [], image_text: ["EOS pad H"], reading: "A diagram." };
+  assert.deepEqual(checkFigureOutput(bare, out), []);
+});
+
+test("a printed <EOS>, <pad> or <H> is written escaped, and #62's hidden-markup rule reads it as text", { skip: !hasPython && "no python3" }, () => {
+  const f = input("fig4");
+  const text = f.charts[0]!.text;
+  const tokens = ["<EOS>", "<pad>", "<H>", "a <b> c"];
+  const g: FigureInput = { ...f, charts: [{ ...f.charts[0]!, text: [...text, ...tokens.map((t, k) => ({ ...text[0]!, id: `t${900 + k}`, text: t }))] }, ...f.charts.slice(1)] };
+  const md = render(g, fig4Answer())[0]!.content;
+  for (const t of tokens) assert.ok(md.includes(`\n- ${esc(t)}\n`), t);
+  assert.ok(md.includes("\n- \\<EOS\\>\n"), "written as \\<EOS\\>");
+  const dir = mkdtempSync(join(tmpdir(), "paper-desk-figure-markup-"));
+  try {
+    const file = join(dir, "cases.json");
+    // the rendered file with its declared model-text markers blanked, as prose_rules.declared_pair_spans is to blank
+    // the markers blocks.json declares (this test is about the printed lines), and the same lines written unescaped
+    // and as code spans, which #62 fails
+    const blank = (t: string) => t.split(OPEN).join(" ".repeat(OPEN.length)).split(CLOSE).join(" ".repeat(CLOSE.length));
+    writeFileSync(file, JSON.stringify([["agent/figures/fig4.md", blank(md)], ["agent/figures/fig4.md", "- <EOS>\n"], ["agent/figures/fig4.md", "- `<EOS>`\n"]]));
+    const p = runPython([join(ROOT, "test/support/hidden_markup_verdicts.py"), join(ROOT, "agent/subagents/extractor/sandbox/workspace/paper_extract/harness"), file]);
+    assert.equal(p.status, 0, p.stderr);
+    const [rendered, bareTag, codeSpan] = JSON.parse(p.stdout) as string[][];
+    assert.deepEqual(rendered, []);
+    assert.ok(bareTag!.length > 0 && codeSpan!.length > 0, JSON.stringify([bareTag, codeSpan]));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test("a refused answer goes back as a JSON list of the problems after a fixed label", () => {
