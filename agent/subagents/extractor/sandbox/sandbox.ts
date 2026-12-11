@@ -383,8 +383,8 @@ export const SMOKE_SECONDS = 600;
  */
 export const LEFTOVER_START = "setsid /bin/bash -c 'exec -a paper-extract-leftover sleep 600' </dev/null >/dev/null 2>&1 &";
 export const LEFTOVER_CHECK = [
-  "if grep -lsa 'paper-extract-lefto[v]er' /proc/[0-9]*/cmdline; then echo 'a process outlived its command'; exit 1; fi",
-  "if grep -ls '^State:[[:space:]]*[Tt]' /proc/[0-9]*/status; then echo 'a process is stopped'; exit 1; fi",
+  "if /usr/bin/grep -lsa 'paper-extract-lefto[v]er' /proc/[0-9]*/cmdline; then echo 'a process outlived its command'; exit 1; fi",
+  "if /usr/bin/grep -ls '^State:[[:space:]]*[Tt]' /proc/[0-9]*/status; then echo 'a process is stopped'; exit 1; fi",
   `${VENV}/bin/python -I -c '
 import os, sys
 def field(pid, key):
@@ -452,6 +452,9 @@ try:
 except PermissionError:
     pass
 '`,
+  // Its stdin, stdout and stderr are not sockets: /proc/$$ is the command's own bash, where /proc/self in $(...) would
+  // be readlink's, with the substitution's pipe on 1.
+  'for f in 0 1 2; do case "$(readlink /proc/$$/fd/$f)" in socket:*) echo "descriptor $f is a socket"; exit 1 ;; esac; done',
   // The wrapper's own tools are the pinned build.
   `test "$(setpriv --version)" = "setpriv from util-linux 2.41.3" && test "$(dpkg-query -W -f='\${Version}' util-linux mount)" = "${UTIL_LINUX_VERSION}${UTIL_LINUX_VERSION}" || { echo "setpriv or mount is not util-linux ${UTIL_LINUX_VERSION}"; exit 1; }`,
   // Its seccomp filter: in force in it and in what it starts; no socket outside AF_UNIX, AF_INET and AF_INET6, no
@@ -531,13 +534,17 @@ if under:
     bad.append("mounts under /sys or /dev: " + repr(under))
 sys.exit("dev and sys: " + "; ".join(bad) if bad else 0)
 '`,
-  // Every folder on PATH and every file a login shell reads (those its trace names, the profile and rc files whether
-  // or not they exist, and all of /etc/profile.d, where an empty file leaves no trace), and each folder above them, is
-  // root's and not writable, and no BASH_ENV or ENV names another.
+  // Every folder on PATH and every file a login shell reads (those its trace names, the profile, rc and logout files
+  // whether or not they exist, and all of /etc/profile.d, where an empty file leaves no trace), and each folder above
+  // them, is root's and not writable, and no BASH_ENV or ENV names another. The sweep's `exit` runs the logout files in
+  // its full-capability login shell.
   'below() { case $1 in /*) ;; *) echo "$2 $1 is not an absolute path"; exit 1 ;; esac; local p=$1; while [ ! -e "$p" ]; do p=${p%/*}; p=${p:-/}; done; while :; do if [ -w "$p" ] || [ "$(stat -L -c %u "$p")" != 0 ]; then echo "$2 $1: $p is writable or not root"; exit 1; fi; [ "$p" = / ] && break; p=${p%/*}; p=${p:-/}; done; }',
+  // An empty PATH entry means the current folder, which every command, eve's own full-capability ones included, would
+  // then search; this PATH is the one those commands get too, since the wrapper passes the environment through.
+  'case ":$PATH:" in *::*) echo "PATH has an empty entry"; exit 1 ;; esac',
   'for d in ${PATH//:/ }; do below "$d" "PATH folder"; done',
   `T=$(PS4='+ \${BASH_SOURCE[0]:-?} ' bash -lxc true 2>&1 || true); F=$(printf '%s\\n' "$T" | grep -o -E '^\\++ /[^ ]+' | awk '{print $2}' | sort -u || true); printf '%s\\n' "$F" | grep -qx /etc/profile || { echo "the login trace names no file"; exit 1; }`,
-  'for f in $F "$HOME"/.bash_profile "$HOME"/.bash_login "$HOME"/.profile "$HOME"/.bashrc /etc/profile /etc/bash.bashrc /etc/profile.d /etc/profile.d/*; do below "$f" "login file"; done',
+  'for f in $F "$HOME"/.bash_profile "$HOME"/.bash_login "$HOME"/.profile "$HOME"/.bashrc /etc/profile /etc/bash.bashrc /etc/profile.d /etc/profile.d/* "$HOME"/.bash_logout /etc/bash.bash_logout; do below "$f" "login file"; done',
   'test -z "${BASH_ENV-}" && test -z "${ENV-}" || { echo "BASH_ENV or ENV is set"; exit 1; }',
   // Outside the working folders and the five devices nothing of any type, /sys and /dev included, is writable to it and
   // nothing is its own, core dumps go to no program, it holds no file descriptor but 0, 1 and 2, and it can make no
@@ -734,17 +741,18 @@ export const INBOX_CHECK_STAGE =
   'rm -rf extract && mkdir -p extract && cp -- /opt/paper-extract/inbox/paper.pdf extract/inbox-check.pdf && h=$(sha256sum < extract/inbox-check.pdf) && test "$h" = "d5b3b44b3e23050241beb8934fdf6c8576406160c1cf990d728d7718a4c04744  -" || exit 4';
 
 /** extract-core.ts's INBOX_SEAL and SWEEP_COMMAND, run with full capabilities (held equal by the tests). */
-export const INBOX_SEAL = `test -f ${PDF_INBOX}/paper.pdf && test ! -L ${PDF_INBOX}/paper.pdf && chown 0:0 ${PDF_INBOX}/paper.pdf && chmod 0444 ${PDF_INBOX}/paper.pdf`;
+export const INBOX_SEAL = `test -f ${PDF_INBOX}/paper.pdf && test ! -L ${PDF_INBOX}/paper.pdf && /usr/bin/chown 0:0 ${PDF_INBOX}/paper.pdf && /usr/bin/chmod 0444 ${PDF_INBOX}/paper.pdf`;
 export const SWEEP_COMMAND = [
   `/usr/bin/rm -f -- ${PDF_INBOX}/paper.pdf || exit 1`,
   'r=$(/usr/bin/readlink /proc/$$/ns/pid) && test -n "$r" || exit 1',
   "for t in 1 2 3 4 5 6 7 8 9 10; do",
   "  left=",
   "  for p in /proc/[0-9]*; do",
-  "    n=",
-  '    for q in "$p" "$p"/task/[0-9]*; do n=$(/usr/bin/readlink "$q/ns/pid" 2>/dev/null) && test -n "$n" && break; n=; done',
+  '    s=; read -r s 2>/dev/null < "$p/stat"; s=${s##*) }; set -- "$p"/task/[0-9]*',
+  '    if [ "${s%% *}" = Z ] && [ $# -le 1 ]; then continue; fi',
+  '    n=$(/usr/bin/readlink "$p/ns/pid" 2>/dev/null) || n=',
   '    if [ -z "$n" ]; then',
-  '      if [ -e "$p" ]; then read -r s 2>/dev/null < "$p/stat"; s=${s##*) }; set -- "$p"/task/[0-9]*; if [ "${s%% *}" != Z ] || [ $# -gt 1 ]; then left="$left ${p#/proc/}?"; fi; fi',
+  '      if [ -e "$p" ]; then left="$left ${p#/proc/}?"; fi',
   "      continue",
   "    fi",
   '    test "$n" = "$r" && continue',
@@ -789,7 +797,7 @@ print("filter control ok: the families the filter refuses open outside it; " + "
 '`;
 
 /** Every namespace a wrapped command sees (IPC, mount, network, PID) differs from the sandbox's own. */
-export const NAMESPACE_LIST = "for n in ipc mnt net pid; do readlink /proc/self/ns/$n; done";
+export const NAMESPACE_LIST = "for n in ipc mnt net pid; do /usr/bin/readlink /proc/self/ns/$n; done";
 async function namespaceCheck(sandbox: VercelSandboxSession): Promise<string> {
   const inside = (await must(sandbox, unprivileged(NAMESPACE_LIST, SMOKE_SECONDS))).stdout.trim().split("\n");
   const outside = (await must(sandbox, NAMESPACE_LIST)).stdout.trim().split("\n");
@@ -802,10 +810,10 @@ async function namespaceCheck(sandbox: VercelSandboxSession): Promise<string> {
  * The sweep's case: a process in a PID namespace of its own that outlives the command that started it (only a
  * full-capability command can make one) is gone after the sweep.
  */
-export const SWEEP_PLANT = "setsid /usr/bin/unshare --pid --fork /bin/bash -c 'exec -a paper-extract-swept sleep 600' </dev/null >/dev/null 2>&1 &";
-const sweptCount = "$(grep -lsa 'paper-extract-swep[t]' /proc/[0-9]*/cmdline | wc -l)";
-export const SWEEP_PLANTED = `for i in $(seq 50); do test ${sweptCount} != 0 && exit 0; sleep 0.1; done; echo 'the planted process never started'; exit 1`;
-export const SWEEP_GONE = `for i in $(seq 50); do test ${sweptCount} = 0 && exit 0; sleep 0.1; done; echo 'the planted process outlived the sweep'; exit 1`;
+export const SWEEP_PLANT = "/usr/bin/setsid /usr/bin/unshare --pid --fork /bin/bash -c 'exec -a paper-extract-swept /usr/bin/sleep 600' </dev/null >/dev/null 2>&1 &";
+const sweptCount = "$(/usr/bin/grep -lsa 'paper-extract-swep[t]' /proc/[0-9]*/cmdline | /usr/bin/wc -l)";
+export const SWEEP_PLANTED = `for i in $(/usr/bin/seq 50); do test ${sweptCount} != 0 && exit 0; /usr/bin/sleep 0.1; done; echo 'the planted process never started'; exit 1`;
+export const SWEEP_GONE = `for i in $(/usr/bin/seq 50); do test ${sweptCount} = 0 && exit 0; /usr/bin/sleep 0.1; done; echo 'the planted process outlived the sweep'; exit 1`;
 async function sweepCheck(sandbox: VercelSandboxSession): Promise<string> {
   await must(sandbox, SWEEP_PLANT);
   await must(sandbox, SWEEP_PLANTED);

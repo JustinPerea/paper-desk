@@ -221,7 +221,7 @@ test("the template ends with the harness home and HOME root's, and its smoke run
   assert.equal(LEFTOVER_START, "setsid /bin/bash -c 'exec -a paper-extract-leftover sleep 600' </dev/null >/dev/null 2>&1 &");
   assert.ok(
     LEFTOVER_CHECK.startsWith(
-      "if grep -lsa 'paper-extract-lefto[v]er' /proc/[0-9]*/cmdline; then echo 'a process outlived its command'; exit 1; fi; if grep -ls '^State:[[:space:]]*[Tt]' /proc/[0-9]*/status; then echo 'a process is stopped'; exit 1; fi; /opt/paper-extract/venv/bin/python -I -c '",
+      "if /usr/bin/grep -lsa 'paper-extract-lefto[v]er' /proc/[0-9]*/cmdline; then echo 'a process outlived its command'; exit 1; fi; if /usr/bin/grep -ls '^State:[[:space:]]*[Tt]' /proc/[0-9]*/status; then echo 'a process is stopped'; exit 1; fi; /opt/paper-extract/venv/bin/python -I -c '",
     ),
   );
   // and any process of the sandbox user but the check itself and its parents
@@ -367,6 +367,51 @@ test("the template pins util-linux and mount, writes the seccomp filter from sou
   for (const check of ['bad.append("%s Seccomp %s, filters %s" % (who, m, n))', "for fam in (socket.AF_VSOCK, socket.AF_NETLINK, socket.AF_PACKET):", "for nr in (425, 426, 427, 438):", "if x32.returncode != -31:"])
     assert.ok(SMOKE_COMMAND.includes(check), check);
   assert.ok(FILTER_CONTROL.includes("for fam, kind in ((socket.AF_VSOCK, socket.SOCK_STREAM), (socket.AF_NETLINK, socket.SOCK_DGRAM)):"));
+});
+
+test("the smoke run checks pid 1, descriptors 0 to 2, /dev and /sys, PATH, the login files, BASH_ENV and ENV", () => {
+  const checks: [string, string[]][] = [
+    [
+      "pid 1 can't be read or traced",
+      [
+        'test "$$" != 1 || { echo "the command is its namespace first process"; exit 1; }; read -r l < /proc/1/stat; set -- ${l##*) }; s1=$4; read -r l < /proc/self/stat; set -- ${l##*) }; test "$s1" != "$4" || { echo "the namespace first process shares the command session"; exit 1; }; grep -q "^CapPrm:[[:space:]]*0*[1-9a-f]" /proc/1/status || { echo "the namespace first process holds no capability"; exit 1; }; if cat /proc/1/environ >/dev/null 2>&1; then echo "the namespace first process is readable"; exit 1; fi; cat /proc/self/environ >/dev/null',
+        'if libc.ptrace(16, 1, None, None) != -1:\n    sys.exit("the command can trace its namespace first process")',
+        'try:\n    os.close(os.open("/proc/1/mem", os.O_RDONLY))\n    sys.exit("the command can open its namespace first process memory")\nexcept PermissionError:\n    pass',
+      ],
+    ],
+    ["descriptors 0 to 2 are not sockets", ['for f in 0 1 2; do case "$(readlink /proc/$$/fd/$f)" in socket:*) echo "descriptor $f is a socket"; exit 1 ;; esac; done']],
+    [
+      "/dev and /sys",
+      [
+        'devices = {"null": (1, 3), "zero": (1, 5), "full": (1, 7), "random": (1, 8), "urandom": (1, 9)}',
+        'links = {"fd": "/proc/self/fd", "stdin": "/proc/self/fd/0", "stdout": "/proc/self/fd/1", "stderr": "/proc/self/fd/2"}',
+        'if names != sorted([*devices, *links, "shm"]):',
+        "    if not stat.S_ISCHR(st.st_mode) or (os.major(st.st_rdev), os.minor(st.st_rdev)) != (major, minor) or stat.S_IMODE(st.st_mode) != 0o666 or st.st_uid != 0:",
+        '    if not os.path.islink("/dev/" + n) or os.readlink("/dev/" + n) != target:',
+        'if not stat.S_ISDIR(st.st_mode) or stat.S_IMODE(st.st_mode) != 0o1777 or os.listdir("/dev/shm"):',
+        'for at, fs, ro in (("/dev", "tmpfs", True), ("/dev/shm", "tmpfs", False), ("/sys", "sysfs", True)):\n    r = top(at)\n    if r is None or r[1] != fs or ("ro" in r[2]) != ro:',
+        'under = [r[0] for r in mounts if r[0].startswith(("/sys/", "/dev/")) and r[0] != "/dev/shm"]\nif under:',
+        'sys.exit("dev and sys: " + "; ".join(bad) if bad else 0)',
+      ],
+    ],
+    [
+      "PATH",
+      [
+        'below() { case $1 in /*) ;; *) echo "$2 $1 is not an absolute path"; exit 1 ;; esac; local p=$1; while [ ! -e "$p" ]; do p=${p%/*}; p=${p:-/}; done; while :; do if [ -w "$p" ] || [ "$(stat -L -c %u "$p")" != 0 ]; then echo "$2 $1: $p is writable or not root"; exit 1; fi; [ "$p" = / ] && break; p=${p%/*}; p=${p:-/}; done; }',
+        'case ":$PATH:" in *::*) echo "PATH has an empty entry"; exit 1 ;; esac',
+        'for d in ${PATH//:/ }; do below "$d" "PATH folder"; done',
+      ],
+    ],
+    [
+      "the login files",
+      [
+        `T=$(PS4='+ \${BASH_SOURCE[0]:-?} ' bash -lxc true 2>&1 || true); F=$(printf '%s\\n' "$T" | grep -o -E '^\\++ /[^ ]+' | awk '{print $2}' | sort -u || true); printf '%s\\n' "$F" | grep -qx /etc/profile || { echo "the login trace names no file"; exit 1; }`,
+        'for f in $F "$HOME"/.bash_profile "$HOME"/.bash_login "$HOME"/.profile "$HOME"/.bashrc /etc/profile /etc/bash.bashrc /etc/profile.d /etc/profile.d/* "$HOME"/.bash_logout /etc/bash.bash_logout; do below "$f" "login file"; done',
+      ],
+    ],
+    ["BASH_ENV and ENV", ['test -z "${BASH_ENV-}" && test -z "${ENV-}" || { echo "BASH_ENV or ENV is set"; exit 1; }']],
+  ];
+  for (const [check, parts] of checks) for (const part of parts) assert.equal(SMOKE_COMMAND.split(part).length, 2, `${check}: ${part}`);
 });
 
 test("the print-only measurements run after the network probe and before the smoke run, and never fail the build", async () => {

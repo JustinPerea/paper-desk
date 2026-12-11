@@ -29,8 +29,8 @@ export const HARNESS = { name: "paper-extract", commit: "2428939" } as const;
  * SHA-256 (exit 122). That bash then runs the command as its child (DROP) and stays the namespace's first process, in
  * timeout's process group: setpriv takes away every capability and any way to gain one later (no_new_privs, an empty
  * bounding set) and loads the filter, which every later process inherits; setsid puts the command's bash in a session
- * and process group of its own, so no signal it sends to its group reaches timeout, unshare or that first bash. The
- * trailing `exit` keeps bash from exec'ing setpriv in its own place. When the command ends, the first bash exits, and
+ * and process group of its own, so no signal it sends to its group reaches timeout, unshare or that first bash, and it
+ * can't trace that bash, read it or outlive it. The trailing `exit` keeps bash from exec'ing setpriv in its own place. When the command ends, the first bash exits, and
  * every process the command started ends with the namespace, one in a session of its own included, before the next
  * command runs. The network namespace has only its own loopback. The command text is the inner bash's first argument,
  * one word, never parsed by the bash that sets up the view. sandbox.ts holds the same literals; a test keeps them equal.
@@ -108,16 +108,18 @@ export const PDF_INBOX = "/opt/paper-extract/inbox";
 export const INBOX_PDF = `${PDF_INBOX}/paper.pdf`;
 /**
  * Run with the sandbox's full capabilities right after each writeFiles, before anything reads the file: eve leaves it
- * the sandbox user's, so it becomes root's and read-only. It must be a plain file, not a symlink.
+ * the sandbox user's, so it becomes root's and read-only. It must be a plain file, not a symlink. Every program it runs
+ * is named by its full path, as in the sweep, so the working folder can't supply one.
  */
-export const INBOX_SEAL = `test -f ${INBOX_PDF} && test ! -L ${INBOX_PDF} && chown 0:0 ${INBOX_PDF} && chmod 0444 ${INBOX_PDF}`;
+export const INBOX_SEAL = `test -f ${INBOX_PDF} && test ! -L ${INBOX_PDF} && /usr/bin/chown 0:0 ${INBOX_PDF} && /usr/bin/chmod 0444 ${INBOX_PDF}`;
 /**
  * Run with the sandbox's full capabilities before each writeFiles and before the bundle is listed: every process in a
  * PID namespace other than this command's own (the sandbox's) is killed, which is every process an earlier command
- * left, since each runs in a namespace of its own. Membership is read from the ns link, of the process or of any of
- * its threads, whatever its state says, since a thread group whose leader has exited shows Z while its threads run.
- * A process whose link can't be read counts as left, unless it is a zombie with no other thread. It tries for about
- * 2 s and exits 1, naming what is left, if anything still is. It also removes the inbox's PDF.
+ * left, since each runs in a namespace of its own. A zombie with no live thread is passed over, whatever namespace it
+ * was in: nothing of it runs, and only its parent can reap it. Every other process is judged by its PID-namespace
+ * link, which stays readable for a thread group whose leader has exited, since the kernel keeps a zombie's PID until
+ * it is reaped; a process whose link can't be read counts as left. It tries for about 2 s and exits 1, naming what is
+ * left, if anything still is. It also removes the inbox's PDF.
  */
 export const SWEEP_COMMAND = [
   `/usr/bin/rm -f -- ${INBOX_PDF} || exit 1`,
@@ -125,10 +127,11 @@ export const SWEEP_COMMAND = [
   "for t in 1 2 3 4 5 6 7 8 9 10; do",
   "  left=",
   "  for p in /proc/[0-9]*; do",
-  "    n=",
-  "    for q in \"$p\" \"$p\"/task/[0-9]*; do n=$(/usr/bin/readlink \"$q/ns/pid\" 2>/dev/null) && test -n \"$n\" && break; n=; done",
+  "    s=; read -r s 2>/dev/null < \"$p/stat\"; s=${s##*) }; set -- \"$p\"/task/[0-9]*",
+  "    if [ \"${s%% *}\" = Z ] && [ $# -le 1 ]; then continue; fi",
+  "    n=$(/usr/bin/readlink \"$p/ns/pid\" 2>/dev/null) || n=",
   "    if [ -z \"$n\" ]; then",
-  "      if [ -e \"$p\" ]; then read -r s 2>/dev/null < \"$p/stat\"; s=${s##*) }; set -- \"$p\"/task/[0-9]*; if [ \"${s%% *}\" != Z ] || [ $# -gt 1 ]; then left=\"$left ${p#/proc/}?\"; fi; fi",
+  "      if [ -e \"$p\" ]; then left=\"$left ${p#/proc/}?\"; fi",
   "      continue",
   "    fi",
   "    test \"$n\" = \"$r\" && continue",
