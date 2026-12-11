@@ -1012,4 +1012,7 @@ After an independent review of #46:
 - The transcription side is unchanged: a word OCR reads must still be in the transcription unless the text layer
   holds it. `have` is built from lowercased text, so it could not be split at case changes anyway.
 - Counts, `check_figure_text` on the 20 corpus papers with agent files and the six e2e papers, main 63f151d against
-  this branch, from cached OCR: COUNTS
+  this branch: no OCR-word FAIL and no lower-confidence miss on any of the 26 under either rule, and the parts rule
+  lets through no word the whole-word rule counted as outlined. The six e2e copies have no transcriptions, so their
+  figures' OCR check doesn't run; 33791's Figure 4 was checked on its own (render at 300 dpi, the same `--psm 11`
+  reading): main's rule fails on "extract" at 96.1, and this branch's passes.
