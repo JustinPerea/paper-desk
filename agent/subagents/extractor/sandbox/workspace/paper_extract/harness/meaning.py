@@ -204,7 +204,8 @@ def _check_segments(P, n, fid, data):
     return line, ok
 
 def _data_files(P, fid):
-    """agent/data/<fid>.json and agent/data/<fid>_<anything>.json."""
+    """agent/data/<fid>.json and every agent/data/<fid>_*.json, as assemble_pdf reads them; one whose part is not
+    agent_data.DATA_PART is checked here too, and fails as claimed by no figure."""
     d = P / "agent/data"
     if not d.is_dir():
         return []
@@ -340,9 +341,10 @@ def check_charts(P, O, man, out_dir):
         for data_f in files:
             rel = f"agent/data/{data_f.name}"
             try:
-                data = json.loads(data_f.read_text())
-            except ValueError as e:
-                rep.append(f"- Figure {n}: FAIL; `{rel}` is not valid JSON ({e})")
+                data = agent_data.load_json(data_f.read_text())
+            except (ValueError, RecursionError, OSError, UnicodeDecodeError) as e:
+                rep.append(f"- Figure {n}: FAIL; `{rel}` is not a readable JSON file "
+                           f"({e.reason if isinstance(e, agent_data.AmbiguousJSON) else type(e).__name__})")
                 fails.append(f"figure {n} data")
                 continue
             # every key is one the checks below compare: a file is published as figures/<name>, so a key no check
@@ -434,6 +436,17 @@ def check_charts(P, O, man, out_dir):
                 rep.append(line.replace(f"- Figure {n}:", f"- Figure {n} (pgfplots source vs `{_drawn_src(P, f)}`):", 1))
                 if not ok:
                     fails.append(f"figure {n} pgfplots")
+    # a disputes file of another shape is read as excusing nothing (_disputes); it still fails, since it is published
+    df = P / "agent/measure_disputes.json"
+    if df.exists():
+        try:
+            d = agent_data.load_json(df.read_text())
+            ok = isinstance(d, dict) and all(isinstance(v, list) and all(isinstance(x, str) for x in v) for v in d.values())
+        except (ValueError, RecursionError, OSError, UnicodeDecodeError):
+            ok = False
+        if not ok:
+            rep.append("- FAIL; `agent/measure_disputes.json` is not {\"<figure id>\": [\"<category or point id>\", ...]}")
+            fails.append("measure_disputes.json shape")
     # every file in agent/data is copied into the bundle; one that no figure claims is never checked
     if (P / "agent/data").is_dir():
         names = sorted(f.name for f in (P / "agent/data").iterdir())
@@ -549,7 +562,15 @@ def _disputes(P):
     image and found the raster measurement wrong. The report lists them; they excuse nothing, since the agent that
     wrote the value would be vouching for it."""
     f = P / "agent/measure_disputes.json"
-    return {k: set(v) for k, v in json.loads(f.read_text()).items()} if f.exists() else {}
+    if not f.exists():
+        return {}
+    try:
+        d = agent_data.load_json(f.read_text())
+    except (ValueError, RecursionError, OSError, UnicodeDecodeError):
+        return {}
+    # a file of another shape excuses nothing either; it is listed as nothing rather than crashing the check
+    return {str(k): {str(x) for x in v if isinstance(x, (str, int, float))} for k, v in d.items()
+            if isinstance(v, list)} if isinstance(d, dict) else {}
 
 
 def _panel_sections(text):
@@ -564,6 +585,13 @@ def _panel_sections(text):
         if cur:
             out[cur] += l + "\n"
     return out
+
+
+def _disputed(excused):
+    """The report's note on a figure's measure disputes: a count, since the entries are the agent's own text and the
+    report is published."""
+    return (f"; {len(excused)} measured value{'s' if len(excused) != 1 else ''} disputed in agent/measure_disputes.json "
+            f"(excuses nothing)" if excused else "")
 
 
 def _check_raster_bars(P, n, fid, raster, tr_text):
@@ -602,7 +630,7 @@ def _check_raster_bars(P, n, fid, raster, tr_text):
             + (f"; FAIL: {far[:6]}" if far else "")
             + (f"; categories with no table value (not compared): {sorted(set(absent))[:8]}" if absent else "")
             + (f"; bars without a category label (not compared): {skipped}" if skipped else "")
-            + (f"; disputed in agent/measure_disputes.json (excuses nothing): {sorted(excused)}" if excused else ""))
+            + _disputed(excused))
     return line, ok
 
 
@@ -648,7 +676,7 @@ def _check_points_raster(P, n, fid, data, raster):
             f"(limit {RASTER_PT_TOL:.0%}); measured markers no point claims: {unclaimed} (not a failure: legend and "
             f"annotation dots are measured too); points far from every measured marker: {len(far)}"
             + (f" {far[:6]}" if far else "") + f"; table/JSON mismatches: {len(mism)}" + (f" {mism[:6]}" if mism else "")
-            + (f"; disputed in agent/measure_disputes.json (excuses nothing): {sorted(excused)}" if excused else ""))
+            + _disputed(excused))
     return line, ok
 
 
@@ -757,7 +785,7 @@ def _check_lines_raster(P, n, fid, data, raster, reading, tr_text):
             + f"{by_pixel} on a curve or marker measured in the image, {unchecked} with neither (FAIL: not checked)"
             + (f"; FAIL: {far[:6]}" if far else "") + (f"; series names missing from the transcription: {names_missing[:5]}" if names_missing else "")
             + (f"; no measured panel: {nopanel}" if nopanel else "")
-            + (f"; disputed in agent/measure_disputes.json (excuses nothing): {sorted(excused)}" if excused else ""))
+            + _disputed(excused))
     return line, ok
 
 
@@ -839,7 +867,7 @@ def _ocr_words(img, cache=None):
 def _misreads(P):
     """agent/ocr_misreads.json: {"figN": ["word", ...]}, words the agent checked in the image and found misread."""
     f = P / "agent/ocr_misreads.json"
-    return {k: set(v) for k, v in json.loads(f.read_text()).items()} if f.exists() else {}
+    return {k: set(v) for k, v in agent_data.load_json(f.read_text()).items()} if f.exists() else {}
 
 
 def _ocr_verdict(words, have, excused):
@@ -1091,19 +1119,34 @@ def check_figure_extrema(P, O, man):
             continue
         checked += len(claims)
         unmatched = [(snippet, v) for snippet, v in claims if not _extrema_match(v, ext)]
-        disputes = _disputes(P).get(fid, set())
-        unmatched = [(snippet, v) for snippet, v in unmatched if snippet not in disputes]
+        # a dispute excuses nothing here either: the claim and the dispute are both the agent's
+        disputed = _disputed(_disputes(P).get(fid, set()))
         if unmatched:
             rep.append(
                 f"- Figure {n or fid}: FAIL; {len(claims) - len(unmatched)}/{len(claims)} peak/extremum claims "
-                f"matched calibrated vector extrema; unmatched: {[u[0] for u in unmatched[:4]]}"
+                f"matched calibrated vector extrema; unmatched: {[u[0] for u in unmatched[:4]]}" + disputed
             )
             fails.append(f"figure {n or fid} extrema")
         else:
-            rep.append(f"- Figure {n or fid}: OK; {len(claims)}/{len(claims)} peak/extremum claims match calibrated vector extrema")
+            rep.append(f"- Figure {n or fid}: OK; {len(claims)}/{len(claims)} peak/extremum claims match calibrated "
+                       f"vector extrema" + disputed)
     if checked == 0:
         rep.append("- no peak/extremum prose claims on calibrated vector charts")
     return rep, fails
+
+
+def excuse_counts(P, man):
+    """How many entries agent/measure_disputes.json and agent/ocr_misreads.json hold, and how many are under a figure
+    of this paper (the others no check reads). Counts only: the entries are the agent's own words, and the report is
+    published."""
+    ids = {f.get("id", f"fig{f['number']}") for f in man["figures"]}
+    rep = ["### Agent excuse files (counts only)", ""]
+    for name, read in (("measure_disputes.json", _disputes), ("ocr_misreads.json", _misreads)):
+        if (P / "agent" / name).exists():
+            d = read(P)
+            n, k = sum(len(v) for v in d.values()), sum(len(v) for fid, v in d.items() if fid in ids)
+            rep.append(f"- `agent/{name}`: {n} entr{'y' if n == 1 else 'ies'}, {k} under a figure of this paper")
+    return rep, []
 
 
 def run(P, O, man):
@@ -1113,6 +1156,7 @@ def run(P, O, man):
         check_charts(P, O, man, P / "work/overlays"),
         check_figure_text(P, O, man),
         check_figure_extrema(P, O, man),
+        excuse_counts(P, man),
     ):
         rep += r + (["- none"] if len(r) == 2 else []) + [""]
         fails += f
