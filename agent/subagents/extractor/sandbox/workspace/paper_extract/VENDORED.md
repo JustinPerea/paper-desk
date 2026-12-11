@@ -52,6 +52,7 @@ Apart from the removals and settings above, every change is behaviour-neutral on
   - A raster value counts only when the pixel measurement confirms it.
   - `agent/measure_disputes.json` is listed in the report but excuses nothing.
   - `test/agent-checks.test.ts` covers it.
+- `chart_points.py`, `meaning.py`, new `marker_shapes.py` (changes output): chart markers on the PDF route. Each marker gets the point its plotting tool draws it around: matplotlib's triangles sit on their box centre, an equilateral (pgfplots) triangle, a star and a plus or x on the mean of their vertices. Stars, filled plus and x signs, pgfplots' 3:4 diamonds and square markers drawn on a line's vertices are read; before, they were skipped or read as bars. Plus and x signs must also map onto themselves under a quarter turn. Legend swatches leave `markers` for a new `marker_legend` list (shape, size, fill, label, position: no data values), and so does a labelled marker filled like one of its panel's bands or bars; a labelled square outside a legend column is dropped rather than read as a data point. `meaning.py`'s segment check reads its swatches from both lists. A title word tied between two panels goes to both, not to the one with the lower `id()`. The words of legend labels are no longer read as panel titles, and a small square with a label to its right no longer sets a bar baseline. `tests/chart_panels/markers.pdf` and `test/marker-shapes.test.ts` cover it.
 
 ## Notes
 

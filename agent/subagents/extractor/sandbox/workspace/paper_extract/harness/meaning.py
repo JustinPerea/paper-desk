@@ -177,7 +177,9 @@ def _check_segments(P, n, fid, data):
     for k, panel in enumerate(data["panels"], 1):
         ch = json.loads((P / "work/charts" / f"{Path(panel['source_file']).stem}.json").read_text())
         segs = ch["segments"]
-        swatches = sorted((m for m in ch["markers"] if m.get("fill")), key=lambda m: m["center_pt"][0])
+        # the legend's swatches: chart_points moves a legend column's markers to marker_legend
+        swatches = sorted((m for m in ch["markers"] + ch.get("marker_legend", []) if m.get("fill")),
+                          key=lambda m: m["center_pt"][0])
         same = lambda a, b: a and b and all(abs(x - y) <= 0.01 for x, y in zip(a, b))
         used = set()
         for s in panel["segments"]:

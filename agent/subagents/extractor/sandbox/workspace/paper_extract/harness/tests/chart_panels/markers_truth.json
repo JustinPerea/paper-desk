@@ -1,0 +1,278 @@
+{
+ "Triangles": {
+  "shaped": [
+   [
+    "triangle",
+    1,
+    10.5
+   ],
+   [
+    "triangle",
+    2,
+    22.0
+   ],
+   [
+    "triangle",
+    3,
+    17.25
+   ],
+   [
+    "triangle",
+    4,
+    31.0
+   ],
+   [
+    "triangle",
+    1.5,
+    5.0
+   ],
+   [
+    "triangle",
+    2.5,
+    12.75
+   ],
+   [
+    "triangle",
+    3.5,
+    26.5
+   ]
+  ]
+ },
+ "Stars and crosses": {
+  "shaped": [
+   [
+    "star",
+    0.2,
+    3.1
+   ],
+   [
+    "star",
+    0.4,
+    4.4
+   ],
+   [
+    "star",
+    0.6,
+    2.2
+   ],
+   [
+    "plus",
+    0.3,
+    1.5
+   ],
+   [
+    "plus",
+    0.5,
+    3.8
+   ],
+   [
+    "plus",
+    0.7,
+    4.9
+   ],
+   [
+    "x",
+    0.25,
+    2.6
+   ],
+   [
+    "x",
+    0.55,
+    1.1
+   ],
+   [
+    "x",
+    0.85,
+    4.1
+   ]
+  ]
+ },
+ "Squares on lines": {
+  "shaped": [
+   [
+    "square",
+    0,
+    0.12
+   ],
+   [
+    "square",
+    10,
+    0.35
+   ],
+   [
+    "square",
+    20,
+    0.41
+   ],
+   [
+    "square",
+    30,
+    0.66
+   ],
+   [
+    "square",
+    40,
+    0.7
+   ],
+   [
+    "diamond",
+    0,
+    0.05
+   ],
+   [
+    "diamond",
+    10,
+    0.18
+   ],
+   [
+    "diamond",
+    20,
+    0.3
+   ],
+   [
+    "diamond",
+    30,
+    0.38
+   ],
+   [
+    "diamond",
+    40,
+    0.52
+   ]
+  ],
+  "bars": 0
+ },
+ "Legend column": {
+  "shaped": [
+   [
+    "circle",
+    1,
+    2.0
+   ],
+   [
+    "circle",
+    2,
+    3.5
+   ],
+   [
+    "circle",
+    3,
+    3.0
+   ],
+   [
+    "circle",
+    4,
+    4.5
+   ],
+   [
+    "circle",
+    5,
+    6.0
+   ],
+   [
+    "square",
+    1,
+    1.0
+   ],
+   [
+    "square",
+    2,
+    1.5
+   ],
+   [
+    "square",
+    3,
+    2.5
+   ],
+   [
+    "square",
+    4,
+    2.0
+   ],
+   [
+    "square",
+    5,
+    3.0
+   ],
+   [
+    "triangle",
+    1,
+    5.5
+   ],
+   [
+    "triangle",
+    2,
+    5.0
+   ],
+   [
+    "triangle",
+    3,
+    6.5
+   ],
+   [
+    "triangle",
+    4,
+    7.0
+   ],
+   [
+    "triangle",
+    5,
+    7.5
+   ]
+  ],
+  "legend": [
+   "Alpha",
+   "Beta",
+   "Gamma"
+  ]
+ },
+ "Named points": {
+  "shaped": [
+   [
+    "circle",
+    5,
+    50
+   ],
+   [
+    "circle",
+    5,
+    57
+   ],
+   [
+    "circle",
+    8,
+    30
+   ]
+  ],
+  "legend": []
+ },
+ "Uneven names": {
+  "shaped": [
+   [
+    "circle",
+    5,
+    40
+   ],
+   [
+    "triangle",
+    5,
+    60
+   ]
+  ],
+  "legend": []
+ },
+ "Band legend": {
+  "shaped": [],
+  "legend": [
+   "95% CI"
+  ]
+ },
+ "Wrapped legend": {
+  "shaped": [],
+  "legend": []
+ },
+ "Legend elsewhere": {
+  "shaped": [],
+  "legend": []
+ }
+}
