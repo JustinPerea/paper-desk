@@ -212,6 +212,8 @@ test("the checks refuse boxes and arrows code cannot write from", () => {
   const t = input("fig4").charts[0]!.text.map((x) => x.id);
   const box = (id: string, text_ids: string[], inside: string | null = null) => ({ id, text_ids, inside });
   has(problemsAfter((o) => (o.boxes = [box("b1", [t[0]!])])), "boxes and arrows: only a diagram has them");
+  has(problemsAfter((o) => (o.arrows = [{ from: "b1", to: "b2", text_ids: [] }])), "boxes and arrows: only a diagram has them");
+  has(problemsAfter((o) => asDiagram(o, [box("b1", [t[0]!, t[0]!])])), "box 1: its printed lines are not in printed order");
   has(problemsAfter((o) => asDiagram(o, [box("b1", [t[0]!]), box("b1", [t[1]!])])), "box 2: its id is the id of box 1");
   has(problemsAfter((o) => asDiagram(o, [box("b1", ["t9999"])])), "box 1: uses a printed-line id that is not in the input");
   has(problemsAfter((o) => asDiagram(o, [box("b1", [t[1]!, t[0]!])])), "box 1: its printed lines are not in printed order");
@@ -219,6 +221,9 @@ test("the checks refuse boxes and arrows code cannot write from", () => {
   has(problemsAfter((o) => asDiagram(o, [box("b1", [t[0]!], "b9")])), "box 1: is inside an id that is not a box");
   has(problemsAfter((o) => asDiagram(o, [box("b1", [t[0]!], "b1")])), "box 1: is inside itself");
   has(problemsAfter((o) => asDiagram(o, [box("b1", [t[0]!], "b2"), box("b2", [t[1]!], "b1")])), "box 1: is inside itself");
+  // a cycle is named once, at its first box, and a box drawn inside the cycle is not reported as inside itself
+  const cycle = problemsAfter((o) => asDiagram(o, [box("b1", [t[0]!], "b2"), box("b2", [t[1]!], "b1"), box("b3", [t[2]!], "b1")]));
+  assert.deepEqual(cycle.filter((x) => /inside itself/.test(x)), ["box 1: is inside itself"]);
   // nesting: 8 deep is fine, 9 deep is refused
   const chain = (n: number) => Array.from({ length: n }, (_, k) => box(`b${k}`, [t[k]!], k === 0 ? null : `b${k - 1}`));
   assert.deepEqual(problemsAfter((o) => asDiagram(o, chain(8))).filter((x) => /nested/.test(x)), []);
@@ -284,6 +289,14 @@ test("the model's free text uses only the closed alphabet, on one line", () => {
     has(siteProblems(r), "reading: holds a word with a slash that the input does not print; write a path, fraction or unit in words");
   }
   assert.deepEqual(siteProblems("Speed (km/h) rises, and/or falls.").filter((x) => /slash|link/.test(x)), []);
+  const upper: FigureInput = { ...input("fig4"), caption: "Speed in KM/H." };
+  assert.deepEqual(checkFigureOutput(upper, { ...fig4Answer(), reading: "Speed in KM/H rises." }).filter((x) => /slash/.test(x)), []);
+  // a legend label is printed text too, whether or not a printed line repeats it
+  const f4 = input("fig4");
+  const p4 = f4.charts[0]!.panels[0]!;
+  const legend: FigureInput = { ...f4, charts: [{ ...f4.charts[0]!, panels: [{ ...p4, legend: [{ ...p4.legend[0]!, label: "Speed in m/s" }, ...p4.legend.slice(1)] }] }] };
+  assert.ok(!printedText(f4).includes("Speed in m/s"));
+  assert.deepEqual(checkFigureOutput(legend, { ...fig4Answer(), reading: "Speed in m/s rises." }).filter((x) => /slash/.test(x)), []);
   has(problemsAfter((o) => (o.reading = "Speed in km/h rises.")), "reading: holds a word with a slash that the input does not print; write a path, fraction or unit in words");
   // two-letter top-level domains are hosts, and an id is an id with its chart prefix
   has(problemsAfter((o) => (o.reading = "See evil.io for more.")), "reading: holds a link or web address");
@@ -302,6 +315,9 @@ test("the model's free text uses only the closed alphabet, on one line", () => {
   has(problemsAfter((o) => (o.reading = "About 10 000 pages.")), "reading: has digits set apart by spaces only, which read as one number; separate them with a word or a comma");
   assert.deepEqual(problemsAfter((o) => (o.reading = "In 2020 100 pages, and 61 or 59 at 41.2.")).filter((x) => /spaces only/.test(x)), []);
   has(problemsAfter((o) => (o.reading = "A share of .5 of the pages.")), "reading: has a decimal starting with its point; write the 0 before it");
+  // #47 reads 1..5 as 1 and 5, and 1 2345 as 1 and 2345, so neither is one of these forms
+  assert.deepEqual(problemsAfter((o) => (o.reading = "Scores run 1..5 here.")).filter((x) => /point/.test(x)), []);
+  assert.deepEqual(problemsAfter((o) => (o.reading = "Pages 1 2345 here.")).filter((x) => /spaces only/.test(x)), []);
   assert.deepEqual(problemsAfter((o) => (o.reading = "Claude Code Opus 5.5 costs 41.2 cents.")).filter((x) => /point/.test(x)), []);
   has(problemsAfter((o) => (o.reading = "   ")), "reading: has no letter or digit");
   has(problemsAfter((o) => (o.type = " - ")), "type: has no letter or digit");
@@ -326,6 +342,7 @@ const COMMENT_MARKED = [
 const COMMENT_PLAIN = [
   "&ltimes; a", "&ltimes;!-- a", "<&DownBreve;!-- a", "<&#x34F;!-- a", "a - - > b", "&amp;lt;!-- a", "x <= y", "a - b",
   "&excl -- a", "&ltx!-- a", "&gtrless;-- a", "&#0;!-- a", "&#x110000;!-- a", "a &mdash;> b", "a --&gtrless; b",
+  "<&#0;!-- a", "<&#x81;!-- a", "&l\u0301t;!-- a",
 ];
 
 test("each run of model text is one block on one line after a fixed prefix, and the file holds no other block string", () => {
@@ -384,6 +401,9 @@ test("labels printed one per line never read as one number under #47's numbers r
   assert.ok(r.ok, JSON.stringify(r));
   const md = r.files[0]!.content;
   assert.ok(md.includes("100; 200; 300"), md);
+  // a line ending in a digit before one starting with a letter joins with a space
+  const r2 = answerFigure(diagram, JSON.stringify({ ...out, boxes: [{ id: "a", text_ids: ["t3", "t4"], inside: null }], arrows: [] }), {});
+  assert.ok(r2.ok && r2.files[0]!.content.includes("300 Stage") && !r2.files[0]!.content.includes("300; Stage"), JSON.stringify(r2).slice(0, 300));
   // full-width digits are digits once NFKC-normalized, as #47 reads them
   const wide: FigureInput = { ...diagram, charts: [{ ...diagram.charts[0]!, text: [{ id: "t1", text: "１００" }, { id: "t2", text: "２００" }, { id: "t3", text: "300" }, { id: "t4", text: "Stage" }] }] };
   const rw = answerFigure(wide, JSON.stringify(out), {});
@@ -470,6 +490,12 @@ test("the raw answer is read strictly and checked by the schema before anything 
   has(changed((o) => (o.kind = "photo" as FigureOutput["kind"])), "kind: is not one of the allowed values");
   has(changed((o) => (o.names[0]!.ref = "Codex")), "names, item 1, ref: doesn't have the required form");
   has(changed((o) => (o.names[0]!.text_ids = ["line 3"])), "names, item 1, text_ids, item 1: doesn't have the required form");
+  // each id form is anchored at both ends: an id inside a longer string is refused by the schema, before any lookup
+  for (const id of ["xt3", "t3x", "c2t3x"]) has(changed((o) => (o.names[0]!.text_ids = [id])), "names, item 1, text_ids, item 1: doesn't have the required form");
+  for (const ref of ["xp0m4", "p0m4x"]) has(changed((o) => (o.names[0]!.ref = ref)), "names, item 1, ref: doesn't have the required form");
+  for (const id of ["1b", "_b"]) has(changed((o) => asDiagram(o, [{ id, text_ids: [], inside: null }])), "boxes, item 1, id: doesn't have the required form");
+  // a box says where it is drawn: inside is null or a box id, never left out
+  has(changed((o) => asDiagram(o, [{ id: "b1", text_ids: [] } as unknown as FigureOutput["boxes"][number]])), "boxes, item 1, inside: has the wrong type");
   has(changed((o) => asDiagram(o, [{ id: "B 1", text_ids: [], inside: null }])), "boxes, item 1, id: doesn't have the required form");
   has(changed((o) => asDiagram(o, [{ id: "b1", text_ids: [], inside: "<b>" }])), "boxes, item 1, inside: doesn't have the required form");
   has(changed((o) => asDiagram(o, [{ id: "b1", text_ids: [], inside: null }], [{ from: "b1", to: "b 2", text_ids: [] }])), "arrows, item 1, to: doesn't have the required form");
