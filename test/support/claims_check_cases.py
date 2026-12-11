@@ -21,7 +21,8 @@ import prose_rules  # noqa: E402
 D = Path(sys.argv[2])
 PRINTED = ("Figure 1. Table 2. Accuracy 61.7 and 0.617, recall 43.9K of 43,900, 1.250 and 1.26 and 0.4 and 0.5, "
            "rows 100 and 200 and 300 and 301, a gain of 3.3e9, rate 2.5 and 7.5, sizes 30 10 40 41 50, scores 0.1 0.2 "
-           "0.3 0.6 1.4 3 4 5 7 8, nothing at 0, a share of 1.44 and 99.6, a size of 1e2, a bound of 1e100.")
+           "0.3 0.6 1.4 3 4 5 7 8, nothing at 0, a share of 1.44 and 99.6, a size of 1e2, a bound of 1e100, rates "
+           "of 3.3e9, 3e9 and 3.34e9.")
 P0 = D / "witness"
 (P0 / "agent").mkdir(parents=True)
 W = prose_rules.Witness(P0, {}, PRINTED)
@@ -80,6 +81,11 @@ out = {"verdicts": {
     "true: 1.44 > 1.4": claim(expr="1.44", stated=1.4, op=">"),
     "true: 7.5 <= 7.5": claim(expr="7.5", stated=7.5, op="<="),
     # a stated power of ten is exact: 1e2 is 100, not 50 to 150
+    # a mantissa with decimals is as exact as its printing: 3.3e9 is 3.25e9 to 3.35e9, so it meets 3.34e9
+    "e-notation with decimals": raw('{"expr": "3.3e9", "stated": 3.34e9}'),
+    "e-notation, exact mantissa": raw('{"expr": "3e9", "stated": 3.34e9}'),
+    # PAPER when any stated value disagrees, not only when all do
+    "mismatch, one of two disagrees": claim(expr=["0.3", "0.6"], stated=[0.3, 1.4], expect="mismatch"),
     "stated power of ten exact": raw('{"expr": "100 + 1", "stated": 1e2}'),
     # round: a half away from zero (Python's round would give 2 and -2)
     "round half up": claim(expr="round(5/2)", stated=3),
@@ -175,6 +181,18 @@ v = claims_check.evaluate("1e300 ** (1/3)")
 out["cube root holds 1e100"] = [v.iv[0] <= 10 ** 100 <= v.iv[1], v.pt[0] <= 10 ** 100 <= v.pt[1]]
 v = claims_check.evaluate("log(1 + 1e-15)")
 out["log near 1 holds the true value"] = v.iv[0] <= claims_check.Fraction(999999999999999500, 10 ** 33) <= v.iv[1]
+
+# the unit constants and powers of ten, against a paper that prints none of them: each passes in expr, and the
+# integers and spellings beside them do not
+WK = prose_rules.Witness(P0, {}, "A value of 1.4 and nothing else.")
+ks = [str(k) for k in sorted(claims_check.CONSTANTS)] + ["10", "1000", "1e5", "1E-3", "1e300"]
+not_ks = ["3", "7", "20", "300", "1001", "2e3", "1.0e3", "10.0", "01", "1e1000"]
+out["constants"] = {k: claims_check.verdict(agent_data.load_json_spelled(json.dumps(
+    {"expr": f"1.4 + {k} - {k}", "stated": 1.4})), WK)["verdict"] for k in ks + not_ks}
+
+# the size caps, each on its own: a power is refused before it is worked out, and any other value once it is
+out["size caps"] = {e: claim(expr=e, stated=1) for e in ("2 ** 5000", "1e300 * 1e300 * 1e300 * 1e300 * 1e300",
+                                                         "1e300 * 1e300 * 1e300 * 1e300")}
 
 # hostile expressions: each is refused by a cap, so the whole set is cheap; the test bounds the total loosely
 hostile = ["7 ** 4096", "(((((((((((((((((((((((((((((((0.1)))))))))))))))))))))))))))))))", "1" + "*1" * 199,
@@ -280,6 +298,28 @@ for name in ("symlink", "shared"):
         os.chmod(Q / "check", 0o777)
     out[name] = {"check": claims_check.check(Q, W), "worklist": cli.claim_items(Q),
                  "target": sorted(os.listdir(D / "elsewhere")) if name == "symlink" else None}
+
+# a verdicts file the validator did not write, in the shape it writes: the worklist reads it only from a check/ folder
+# and file of the validator's own
+forged = json.dumps({"version": 1, "claims": [good]})
+out["forged"] = {}
+for name in ("symlinked folder", "shared folder", "symlinked file", "shared file", "own folder and file"):
+    Q = D / "forged" / name.replace(" ", "_")
+    Q.mkdir(parents=True)
+    if name == "symlinked folder":
+        (Q / "theirs").mkdir(mode=0o700)
+        (Q / "theirs/claim_verdicts.json").write_text(forged)
+        (Q / "check").symlink_to(Q / "theirs")
+    else:
+        (Q / "check").mkdir(mode=0o700)
+        if name == "symlinked file":
+            (Q / "theirs.json").write_text(forged)
+            (Q / "check/claim_verdicts.json").symlink_to(Q / "theirs.json")
+        else:
+            (Q / "check/claim_verdicts.json").write_text(forged)
+            os.chmod(Q / "check/claim_verdicts.json", 0o666 if name == "shared file" else 0o600)
+        os.chmod(Q / "check", 0o777 if name == "shared folder" else 0o700)
+    out["forged"][name] = len(cli.claim_items(Q))
 
 # the guard: a number only claims.json holds is a witness for no other rule. overview.md and a figure transcription
 # write it, claims.json states it, and section 6 fails it the same with claims.json there or not.

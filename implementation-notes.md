@@ -2178,6 +2178,14 @@ the coordinator's rulings.
     4,000 distinct numbers; at the caps the worst case measured is 4.8 s. `_close` also requires a finite value now:
     inf <= inf let an infinite value witness any number in the list path (chart_witnesses already keeps only finite
     values, so nothing changed for real chart files).
+  - Mutants. The review of #71 listed mutants no test killed; each now has a test that fails with it alone: a
+    misreads file excusing words at either `_ocr_verdict` call site in `check_figure_text` (tested through
+    `check_figure_text`, raster and vector, with OCR stubbed); the worklist reading `check/claim_verdicts.json`
+    without `owned` (forged files in a symlinked or shared folder, a symlinked or shared file); integers not exact,
+    stated or printed; e-notation exact whatever its mantissa; PAPER only when every stated value disagrees; each
+    member of CONSTANTS removed, 7 added, round numbers or any mantissa or `1.0e3` taken as a power of ten; and the
+    two size caps, each removed on its own. For the last, `_pow`'s cap gives its own reason ("a power past the size
+    limit"), since `_size` would otherwise report the same text after the power was worked out.
   - The report gives counts only: `- claims: N checked; OK`, or `- FAIL; claims: N checked, K do not check`. Each
     claim's record goes to `check/claim_verdicts.json`, rewritten on every run (an empty list when there is no
     `claims.json`, so the worklist never shows an earlier run's verdicts), and the worklist's new `claims` key words

@@ -54,6 +54,12 @@ test("agent/ocr_misreads.json excuses nothing, the report counts it, and a file 
     for (const name of ["list", "not_a_list", "not_json", "duplicate_key"])
       assert.deepEqual(out[name], { read: {}, fails: ["ocr_misreads.json shape"] }, name);
     for (const name of ["number", "nested"]) assert.deepEqual(out[name], { read: { fig1: [] }, fails: ["ocr_misreads.json shape"] }, name);
+    // and in check_figure_text, at both places it asks for a figure's missing words: a listed word still fails
+    // (accuracy, high confidence) and still warns (noise, low), for a raster figure and for a vector figure's render
+    assert.deepEqual(out["call sites"], {
+      raster: { fails: ["figure 1 OCR words"], warned: true },
+      vector: { fails: ["figure 1 OCR words"], warned: true },
+    });
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

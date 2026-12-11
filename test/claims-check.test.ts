@@ -55,6 +55,11 @@ test("the arithmetic is exact over fractions, round takes a half away from zero,
   for (const name of ["exact comparison", "== within the printed precision", "round half up", "round half down", "round places", "functions", "sqrt", "non-integer power", "exp and log"])
     assert.equal(v(name), "OK", name);
   assert.deepEqual(verdicts()["comparison undecided"], { verdict: "ERROR", why: "a comparison the evaluator cannot decide" });
+  // a printed mantissa with decimals stands for its rounding, in e-notation too; an integer mantissa is exact
+  assert.equal(v("e-notation with decimals"), "OK");
+  assert.equal(v("e-notation, exact mantissa"), "DIFF");
+  // a mismatch claim is PAPER when one stated value of several disagrees
+  assert.equal(v("mismatch, one of two disagrees"), "PAPER");
   // the bounds hold the true value: arguments go outward to floats first, results one float outward after
   assert.equal(v("log of a value near 1"), "OK");
   assert.equal(v("square of a root"), "OK");
@@ -93,6 +98,19 @@ test("claims cost little: measured values are bisected, each number is looked up
   assert.deepEqual(caps["201 claims"], [["- FAIL; `agent/claims.json` lists more than 200 claims"], true]);
   assert.equal(caps["200 claims"][1], false);
   assert.deepEqual(caps["4001 numbers"], [["- FAIL; `agent/claims.json` holds more than 4000 distinct numbers"], true]);
+});
+
+test("a claim may use 0, 1, 2, 12, 24, 60, 365, 3600, 1024 and powers of ten unprinted, and no other number; each size cap refuses on its own", { skip: !hasPython }, () => {
+  const r = run();
+  const ok = ["0", "1", "2", "12", "24", "60", "365", "1024", "3600", "10", "1000", "1e5", "1E-3", "1e300"];
+  const not = ["3", "7", "20", "300", "1001", "2e3", "1.0e3", "10.0", "01", "1e1000"];
+  assert.deepEqual(r.constants, Object.fromEntries([...ok.map((k) => [k, "OK"]), ...not.map((k) => [k, k === "01" || k === "1e1000" ? "ERROR" : "UNPRINTED"])]));
+  assert.deepEqual(r["size caps"], {
+    "2 ** 5000": { verdict: "ERROR", why: "a power past the size limit" },
+    "1e300 * 1e300 * 1e300 * 1e300 * 1e300": { verdict: "ERROR", why: "a value past the size limit" },
+    "1e300 * 1e300 * 1e300 * 1e300": r["size caps"]["1e300 * 1e300 * 1e300 * 1e300"],
+  });
+  assert.equal(r["size caps"]["1e300 * 1e300 * 1e300 * 1e300"].verdict, "DIFF");
 });
 
 test("== holds within the printed precision; <, >, <= and >= are decided at the printed values; an integer is exact, stated or not", { skip: !hasPython }, () => {
@@ -148,7 +166,7 @@ test("what the evaluator does not support is ERROR, with a reason of its own wor
     "not ASCII": "an expr too long or with a character outside ASCII",
     "too long": "an expr too long or with a character outside ASCII",
     "too many parts": "an expr with too many parts",
-    "power past the size limit": "a value past the size limit",
+    "power past the size limit": "a power past the size limit",
     "exp past a float": "arithmetic past the evaluator's range",
   };
   for (const [name, why] of Object.entries(errors)) assert.deepEqual(verdicts()[name], { verdict: "ERROR", why }, name);
@@ -188,6 +206,9 @@ test("check/claim_verdicts.json is written only into a folder of the validator's
     assert.deepEqual(c[name].worklist, [], name);
   }
   assert.deepEqual(c.symlink.target, []);
+  // a verdicts file in the shape the validator writes, which it did not write: read only from a folder and file of
+  // its own (the last, as a control, is read)
+  assert.deepEqual(c.forged, { "symlinked folder": 0, "shared folder": 0, "symlinked file": 0, "shared file": 0, "own folder and file": 1 });
   assert.deepEqual(c.shapes, {
     "as written": 1,
     "another version": 0,

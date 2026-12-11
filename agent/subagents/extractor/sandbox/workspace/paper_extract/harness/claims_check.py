@@ -190,8 +190,9 @@ def _pow(a, b):
     if b[0] == b[1] and b[0].denominator == 1:
         n = int(b[0])
         bits = max(max(x.numerator.bit_length(), x.denominator.bit_length()) for x in a)
+        # before the power is worked out: 3 ** 10 ** 9 would take minutes and gigabytes before _size saw it
         if abs(n) * max(bits, 1) > MAX_BITS:
-            raise Bad("a value past the size limit")
+            raise Bad("a power past the size limit")
         if n < 0 and a[0] <= 0 <= a[1]:
             raise Bad("a negative power of a value that can be 0")
         lo, hi = sorted((a[0] ** n, a[1] ** n))
