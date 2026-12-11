@@ -318,7 +318,10 @@ caption, table, picture, formula, page header/footer), and engines only *propose
   vector drawings sit right above it and it starts like the paper's other figure captions (the same separator after
   the number, and not a lowercase letter, comma or opening parenthesis straight after it, so "Figure 3, left,
   shows …" is prose). A figure caption printed above the
-  Abstract on page 1, under a picture, is a caption, not part of the author block.
+  Abstract on page 1, under a picture, is a caption, not part of the author block. A table block with a table
+  caption printed inside it (more than 2 pt inside its top and bottom, over at least half the caption's width) is
+  cut there before pairing, one table per part, each with only its own rows of the layout model's grid; a row the
+  caption overlaps is clipped to the part it reaches into and kept only if words lie in that clipped part.
 - **Tables:** cells are rebuilt from the PDF's words on the layout model's cell grid, so a word spanning two
   cells merges them. The words carry their scripts (`pdftext.script_words`): `36^{+5}_{−4}M_{⊙}`, `Ca^{2+}`. A table continued on the next pages is one table (manifest `pages`), and the repeated
   header row is given once. The validator excludes the repeated copies and lists each one in the report.

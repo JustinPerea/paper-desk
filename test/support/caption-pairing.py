@@ -6,7 +6,10 @@ work/layout_items.json (k, page, cls, bbox, first_line, n_lines), with the pairi
 is read from assemble_pdf.py, so the test pairs with the pattern the harness uses. Prints JSON per paper: each
 caption's label with the k of the blocks it owns, the blocks left unowned, and the front lines that stay in the
 author block. The fixture's optional "grow" list holds synthetic cases for pairing.grow_to_frames ({"name", "region",
-"cap", "drawings", "page_width"}); the result is printed under "grow" as each case's box.
+"cap", "drawings", "page_width"}); the result is printed under "grow" as each case's box. Its optional "cuts" list holds
+synthetic cases for pairing.table_cuts ({"name", "table", "captions", "rows"}), printed under "cuts". A paper's optional
+"table_rows" ({k: [[y0, y1] or null, ...]}) and "word_y" ({k: [y, ...]}) hold a table block's grid rows and the heights
+of the words inside it, so pairing.cut_tables can cut that block before pairing; its parts are numbered "k.0", "k.1".
 """
 import ast, json, re, sys
 
@@ -44,8 +47,24 @@ if hasattr(pairing, "grow_to_frames"):
     out["grow"] = {g["name"]: [round(v, 1) for v in pairing.grow_to_frames(
         tuple(g["region"]), Rect(*g["cap"]), [Rect(*b) for b in g["drawings"]], g.get("page_width", 612))]
         for g in fixture.get("grow") or []}
+if hasattr(pairing, "table_cuts"):
+    out["cuts"] = {c["name"]: pairing.table_cuts(tuple(c["table"]), [tuple(x) for x in c["captions"]],
+                                                 [tuple(r) if r else None for r in c["rows"]])
+                   for c in fixture.get("cuts") or []}
 for pid, paper in fixture["papers"].items():
     items = [item(r) for r in paper["items"]]
+    if hasattr(pairing, "cut_tables"):
+        rows, wy = paper.get("table_rows") or {}, paper.get("word_y") or {}
+        items = pairing.cut_tables(
+            items, CAPTION,
+            lambda it: [tuple(r) if r else None for r in rows[str(it["k"])]] if str(it["k"]) in rows else None,
+            lambda it, a, b: any(a <= y <= b for y in wy.get(str(it["k"]), [])))
+        n = {}
+        for it in items:
+            if "cut" in it:
+                n[it["k"]] = n.get(it["k"], -1) + 1
+                it["k"] = f'{it["k"]}.{n[it["k"]]}'
+                it["cut_rows"] = [[i, round(a, 1), round(b, 1)] for i, a, b in it["cut"]]
     drawings = {int(p): [Rect(*b) for b in bs] for p, bs in (paper.get("drawings") or {}).items()}
     width = paper.get("page_width", 612)
     front = [dict(item(r), lines=r["lines"]) for r in paper.get("front") or []]
@@ -62,7 +81,8 @@ for pid, paper in fixture["papers"].items():
         "legends": {it["caption"].group("label").strip(): [o["k"] for o in it["legends"]]
                     for it in items if it.get("legends")},
         "unowned": [it["k"] for it in items if it["cls"] in ("picture", "table") and not it.get("owned")],
-        "owned": sorted(it["k"] for it in items if it.get("owned")),
+        "owned": sorted((it["k"] for it in items if it.get("owned")), key=float),       # a cut part's k is "113.0"
         "front": front_lines,
+        "cut": {it["k"]: it["cut_rows"] for it in items if "cut" in it},
     }
 print(json.dumps(out, ensure_ascii=False, indent=1))

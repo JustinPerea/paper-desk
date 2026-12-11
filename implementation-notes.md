@@ -895,9 +895,9 @@ After an independent review of #46:
   follows the side most of the paper's unambiguous captions use. The side is a per-paper vote because a page can be
   ambiguous on its own (2611.33791's page 27: grid, Table 6, grid, Table 7). 2611.27139, whose captions are printed
   above, pairs as before.
-- 2611.27106's page 12 has one layout box round two grids, with "Table 9" printed inside it. The box cannot be split in
-  the pairing code, since the cell geometry belongs to the table renderer. It goes to Table 9, whose rows come first,
-  as before, and Table 10 still has no grid.
+- 2611.27106's page 12 has one layout box round two grids, with "Table 9" printed inside it. In this branch it goes
+  to Table 9, whose rows come first, as before, and Table 10 still has no grid. The next branch,
+  `extract/table-regions`, cuts the box at the caption (see "Table regions" below).
 - Figures read as tables: a figure caption takes an uncaptioned "table" block directly above it, but only when no
   table caption is next to that block, so a figure fix never takes a table caption's grid (the synthetic pages in the
   test check this). The short panel titles stacked above that block ("(a) Category breakdown") become part of the
@@ -988,3 +988,27 @@ After an independent review of #46:
   - Not fixed: in a paper whose captions have no separator after the number (2611.33896's style), a text block that
     starts "Figure 5 Results are …" with at least 10 drawings ending within 24 pt above it still counts as a caption;
     the first line alone cannot tell it from one.
+
+## Table regions on the PDF route (2026-12-10, branch `extract/table-regions`, stacked on `extract/caption-pairing`)
+
+- Region and pairing only. The tables lane owns `regrid`, `split_columns`, `merged_geometry`, `rows_from_words`,
+  `merge_wrapped`, `apply_overrides` and how `table_block` writes cells; nothing here changes them.
+- 2611.27106 page 12: the layout model has one table box (y 76.8 to 330.4) round Tables 9 and 10, with Table 9's
+  caption (y 166.7 to 190.6) inside it. `pairing.cut_tables` runs before `pairing.pair` and cuts a table block
+  wherever a table caption (by `caption_of`, so "Table 3 shows that …" is not one) lies more than 2 pt inside its top
+  and bottom and overlaps it over at least half the caption's width. Each part keeps its rows of the layout model's
+  grid (`box.table["cells"]`). A row the caption overlaps is clipped to each part it reaches into, kept only when at
+  least 4 pt and some words lie in the clipped band, and its `extract` text is left empty so `regrid` reads it again
+  from the words. On page 12, row 6 (y 158.8 to 228.4) holds Table 9's caption and, below it, Table 10's header row;
+  its 8 pt above the caption hold no words and are dropped. A block whose rows lack full cell geometry is not cut.
+- Each part is a new item with a stand-in layout box (`_TableBox`) whose `table` dict is a copy of the block's with
+  only that part's rows, so `table_block` reads it as it reads a layout box. Both parts keep the block's 7 column
+  edges, which were fitted to both grids; Table 10's empty fifth column comes from that. It is sent to the tables lane.
+- The rule's decisions are pure functions in `pairing.py` (`table_cuts` on boxes, `cut_tables` on items), tested in
+  `test/caption-pairing.test.ts` on page 12's recorded row bands and word heights and on synthetic boxes where it must
+  not cut: a caption touching the box's edge, one beside it in the next column, one below it, a row without geometry,
+  and a sentence starting "Table 3 shows that" inside the box.
+- 27106 with the cut: PASS at 100% accounted (exact 8-gram 99.30 to 99.32). Table 10's CSV now holds its six data
+  rows under the printed header (Condition, Extract, SQL, Summary, Compliance, Workflow); before, they were appended
+  to Table 9's CSV under a row mixing Table 9's caption and Table 10's header. Table 9 keeps its five data rows.
+

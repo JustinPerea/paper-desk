@@ -16,14 +16,17 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const HARNESS = join(ROOT, "agent/subagents/extractor/sandbox/workspace/paper_extract/harness");
 
 type Paper = {
-  captions: Record<string, number[]>;
+  captions: Record<string, (number | string)[]>;
   legends: Record<string, number[]>;
-  unowned: number[];
-  owned: number[];
+  unowned: (number | string)[];
+  owned: (number | string)[];
   front: string[];
+  /** a table block cut at a caption inside it: each part ("113.0", "113.1") with its rows as [row, y0, y1] */
+  cut: Record<string, number[][]>;
 };
 
-type Output = Record<string, Paper> & { grow: Record<string, number[]> };
+type Cut = [number, number, number[][]];
+type Output = Record<string, Paper> & { grow: Record<string, number[]>; cuts: Record<string, Cut[]> };
 
 let cached: Output | undefined;
 function run(): Output {
@@ -53,8 +56,8 @@ test("table captions printed below their grids keep their own grids (2611.33791v
 test("the same holds on 2611.27106v1 and 2611.33402v1, which also print table captions below", { skip }, () => {
   const a = run()["2611.27106v1"]!;
   assert.deepEqual([a.captions["Table 3"], a.captions["Table 4"]], [[54], [56]]);
-  // page 12: one box round two grids with "Table 9" printed inside it; it goes to Table 9, whose rows come first
-  assert.deepEqual([a.captions["Table 9"], a.captions["Table 10"]], [[113], []]);
+  // page 12: one box round two grids with "Table 9" printed inside it is cut there; each caption gets its own grid
+  assert.deepEqual([a.captions["Table 9"], a.captions["Table 10"]], [["113.0"], ["113.1"]]);
   const b = run()["2611.33402v1"]!;
   // page 5: two columns, each a grid over its caption; Table 2 no longer takes the grid of Table 3 beside it
   assert.deepEqual([b.captions["Table 2"], b.captions["Table 3"]], [[56], [63]]);
@@ -184,4 +187,36 @@ test("a chart's crop grows to the frame lines its box cuts through, whatever the
   assert.deepEqual(g["column"], [100, 100, 315, 200], "a one-column caption keeps the crop in its column");
   assert.deepEqual(g["caption"], [100, 100, 300, 205], "a line running into the caption stops at its top edge");
   assert.deepEqual(g["too-big"], [100, 100, 300, 200], "a drawing much larger than the box is not one of its frames");
+});
+
+test("a table block with a table caption printed inside it is cut there, one table per part", { skip }, () => {
+  const a = run()["2611.27106v1"]!;
+  // rows 0-5 are Table 9's grid; row 6 holds Table 9's caption (166.7-190.6) and, below it, Table 10's header, so it
+  // is clipped to start at the caption's foot; the 8 pt above the caption holds no words and is dropped
+  assert.deepEqual(a.cut["113.0"]!.map((r) => r[0]), [0, 1, 2, 3, 4, 5]);
+  assert.deepEqual(a.cut["113.1"]![0], [6, 190.6, 228.4]);
+  assert.deepEqual(a.cut["113.1"]!.map((r) => r[0]), [6, 7, 8, 9, 10, 11, 12]);
+
+  const s = run()["synthetic-table-inside"]!;
+  assert.deepEqual([s.captions["Table 2"], s.captions["Table 3"]], [["1.0"], ["1.1"]]);
+  // the row the caption overlaps keeps its part above the caption (with words); the 5 pt below it holds none
+  assert.deepEqual(s.cut, { "1.0": [[0, 100, 130], [1, 130, 160], [2, 160, 190]], "1.1": [[3, 205, 240], [4, 240, 270], [5, 270, 300]] });
+});
+
+test("a table block is not cut by text that is not a table caption inside it, or by a caption at its edge or beside it", { skip }, () => {
+  const r = run()["synthetic-table-inside-ref"]!;
+  assert.deepEqual([r.cut, r.captions["Table 3"]], [{}, [1]], "'Table 3 shows that …' inside the box is a sentence");
+  const c = run().cuts;
+  assert.deepEqual(c["inside"], [
+    [100, 150, [[0, 100, 120], [1, 120, 140], [2, 140, 150]]],
+    [170, 230, [[2, 170, 190], [3, 190, 210], [4, 210, 230]]],
+  ], "the synthetic box the cases below vary");
+  for (const [name, why] of Object.entries({
+    edge: "a caption touching the box's top edge, as one printed just above its grid",
+    beside: "a caption in the next column, overlapping the box by less than half its width",
+    "no-geometry": "a row the layout model gave no full geometry, which cannot be placed",
+    below: "a caption below the box",
+  })) {
+    assert.deepEqual(c[name], [], `${name}: ${why}`);
+  }
 });

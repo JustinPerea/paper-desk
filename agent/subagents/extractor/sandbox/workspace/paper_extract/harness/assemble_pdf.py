@@ -434,6 +434,43 @@ def page_drawings(page):
     return _drawn[page]
 
 
+class _TableBox:
+    """A part of a layout table block cut at a caption inside it: what table_block reads from a layout box."""
+    boxclass = "table"
+
+    def __init__(self, table):
+        self.table = table
+
+
+def _row_band(geo):
+    cols = [c for c in geo or [] if c]
+    return (min(c[1] for c in cols), max(c[3] for c in cols)) if cols and len(cols) == len(geo) else None
+
+
+def _rows_of(it):
+    t = it["box"].table or {}
+    cells = t.get("cells") or []
+    return [_row_band(g) for g in cells] if cells and len(cells) == len(t.get("extract") or []) else None
+
+
+def _has_words(it, y0, y1):
+    return any(it["rect"].x0 <= (w[0] + w[2]) / 2 <= it["rect"].x1 and y0 <= (w[1] + w[3]) / 2 <= y1
+               for w in doc[it["page"] - 1].get_text("words"))
+
+
+# a table block with a table caption inside it holds more than one table (pairing.cut_tables): each part gets only
+# its own rows of the layout model's grid. A clipped row's cell text is left empty, to be read again from its words
+# (regrid): the layout model's text for it spans the caption.
+items = pairing.cut_tables(items, CAPTION, _rows_of, _has_words)
+for it in items:
+    if "cut" in it:
+        t = it["box"].table
+        sub = {**t, "row_count": len(it["cut"]), "markdown": None, "bbox": [it["rect"].x0, it["rect"].y0, it["rect"].x1, it["rect"].y1],
+               "cells": [[[c[0], a, c[2], b] if c else c for c in t["cells"][i]] for i, a, b in it["cut"]],
+               "extract": [["" for _ in t["extract"][i]] if (a, b) != _row_band(t["cells"][i]) else list(t["extract"][i])
+                           for i, a, b in it["cut"]]}
+        it["box"] = _TableBox(sub)
+
 pairing.pair(items, CAPTION, drawn=page_drawings)
 
 

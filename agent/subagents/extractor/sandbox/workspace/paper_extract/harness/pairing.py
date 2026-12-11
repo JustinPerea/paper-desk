@@ -58,6 +58,59 @@ def caption_of(it, items, CAPTION, drawn=None):
 ADJ = 40      # pt: the widest gap between a caption and the grid it labels seen in the test papers is about 20
 
 
+def table_cuts(table, captions, rows, tol=2.0, min_band=4.0):
+    """Where one table block is cut into several because table captions lie inside it (2611.27106v1 page 12: one
+    layout box round Tables 9 and 10, with "Table 9: …" printed inside it, between the two grids).
+
+    table: the block's (x0, y0, x1, y1); captions: the (x0, y0, x1, y1) of the table captions on its page; rows: each
+    row's (y0, y1) from the layout model's cell geometry, or None for a row it gave no full geometry. A caption is
+    inside when it lies more than tol within the block's top and bottom and at least half its width overlaps the
+    block. Returns [] when nothing is cut (no caption inside, or a row without geometry, since then the rows cannot
+    be placed), else one (y0, y1, [(row index, y0, y1)]) per part from top to bottom. A row a caption overlaps is
+    clipped to the part it reaches into, and kept there only if at least min_band of it lies in the part: the row
+    that holds Table 9's caption also holds Table 10's header below it. The caller drops a clipped row that holds no
+    words."""
+    x0, y0, x1, y1 = table
+    inner = sorted((c for c in captions if c[1] >= y0 + tol and c[3] <= y1 - tol
+                    and min(x1, c[2]) - max(x0, c[0]) >= 0.5 * (c[2] - c[0])), key=lambda c: c[1])
+    if not inner or any(r is None for r in rows):
+        return []
+    edges = [y0] + [v for c in inner for v in (c[1], c[3])] + [y1]
+    parts = []
+    for a, b in zip(edges[0::2], edges[1::2]):
+        kept = [(i, max(r0, a), min(r1, b)) for i, (r0, r1) in enumerate(rows) if min(r1, b) - max(r0, a) >= min_band]
+        if kept:
+            parts.append((min(k[1] for k in kept), max(k[2] for k in kept), kept))
+    return parts if len(parts) > 1 else []
+
+
+def cut_tables(items, CAPTION, rows_of, has_words):
+    """items with each table block that a table caption lies inside replaced by its parts (table_cuts), in place, top
+    to bottom. A part is a copy of the block with its own rect and "cut": [(row index, y0, y1)], the rows of the layout
+    model's grid it keeps, clipped. rows_of(block) gives each row's (y0, y1), None for a row without full geometry, or
+    None when the block has no grid; has_words(block, y0, y1) tells whether words lie in that band of the block. A
+    clipped row with no words in it is dropped, and so is a part left with no rows."""
+    out = []
+    for it in items:
+        parts = []
+        if it["cls"] == "table":
+            caps = [(o["rect"].x0, o["rect"].y0, o["rect"].x1, o["rect"].y1) for o in items
+                    if o is not it and o["page"] == it["page"] and (m := caption_of(o, items, CAPTION)) and m.group("tn")]
+            rows = rows_of(it) if caps else None
+            if rows:
+                r = it["rect"]
+                parts = table_cuts((r.x0, r.y0, r.x1, r.y1), caps, rows)
+        if not parts:
+            out.append(it)
+            continue
+        for _y0, _y1, rows in parts:
+            rows = [(i, a, b) for i, a, b in rows if has_words(it, a, b)]
+            if rows:
+                rect = type(it["rect"])(it["rect"].x0, min(a for _, a, _ in rows), it["rect"].x1, max(b for _, _, b in rows))
+                out.append(dict(it, rect=rect, cut=rows))
+    return out
+
+
 def _overlap_x(a, b):
     return min(a.x1, b.x1) - max(a.x0, b.x0)
 
