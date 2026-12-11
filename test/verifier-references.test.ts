@@ -51,13 +51,10 @@ test("a number off a segment is no page number: figure ticks at different height
   assert.deepEqual(furniture()["offset -1: numbers"], [null, 1, 2, 3, 4, 5, 6, 7, 8, 9]);
 });
 
-test("running heads and feet: the page number inside them, a date holding a page's number, a head cut into pieces, alternating heads", { skip: !hasPython }, () => {
+test("running heads and feet: the page number inside them, a date holding a page's number, alternating heads", { skip: !hasPython }, () => {
   for (const name of ["041207-N feet", "page N of 15", "a date that holds page 12's number", "alternating heads"]) {
     assert.deepEqual(reasons(name), ["running head"], name);
   }
-  const prl = rows("letter-spaced head cut into pieces");
-  assert.deepEqual([...new Set(prl.filter(([p]) => p === 10 || p === 11).map(([, , r]) => r))], ["running-head piece"]);
-  assert.deepEqual([...new Set(prl.filter(([p]) => p !== 10 && p !== 11).map(([, , r]) => r))], ["running head"]);
 });
 
 test("lines that stay paper text: too few pages, something nearer the page edge, a body line at a page's top, the title, line numbers", { skip: !hasPython }, () => {

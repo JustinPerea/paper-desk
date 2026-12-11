@@ -79,24 +79,13 @@ C["a table row repeated on 6 pages above its table's rule"] = reasons(
     pages(12, lambda p: [foot(p)] + ([ln("0.91 0.88 0.93", 200, 700)] if p % 2 else []),
           lambda p: [(190, 713, 420, 714)] if p % 2 else []), lambda t: t.startswith("0.91"))
 
-# 3. a letter-spaced head the text layer cuts differently on two pages
-HEAD = "W I D G E T S T U D I E S L E T T E R S"
-def prl(p):
-    if p == 10:
-        return [ln("W I D G E T S T U D I E S", 200, 40, x1=330), ln("L E T T E R S", 335, 40, x1=400)]
-    if p == 11:
-        return [ln("W I D G E T", 200, 40, x1=270), ln("S T U D I E S", 275, 40, x1=330),
-                ln("L E T T E R S", 335, 40, x1=400)]
-    return [ln(HEAD, 200, 40, x1=400)]
-C["letter-spaced head cut into pieces"] = reasons(pages(12, prl))
-
 # body lines at the top of one page: an equation, a heading
 C["an equation line at the top of a page"] = reasons(pages(28, lambda p: [foot(p)] + ([ln("N = 4 groups x 5 rounds x 20 widgets (2)", 150, 98)] if p == 9 else [])),
                                                     lambda t: t.startswith("N ="))
 C["a heading at the top of a page"] = reasons(pages(33, lambda p: [foot(p)] + ([ln("B.3.2 Sorting rules", 72, 74)] if p == 13 else [])),
                                               lambda t: t.startswith("B.3.2"))
 
-# the title on page 1 starts at the head's height but is set taller: not a piece of the head
+# the title on page 1 starts at the head's height but is set taller: it stays paper text
 TITLE_HEAD = "WidgetRank: Stable Ordering of Widget Lists"
 C["the title at the running head's height"] = reasons(pages(28, lambda p: [foot(p)] + (
     [ln("WidgetRank: Stable Ordering of Widget", 62, 56.0, h=34.0, x1=496)] if p == 1 else [ln(TITLE_HEAD, 172, 53.3, h=11.0, x1=423)])),
@@ -131,7 +120,7 @@ C["a line with a rule drawn across the top of its box"] = reasons(pages(6, lambd
 C["a head with a larger line beside it on page 1"] = reasons(pages(12, lambda p: [ln("Widget Letters", 250, 40), foot(p)] + (
     [ln("Preprint", 450, 38.0, h=12.0)] if p == 1 else [])), lambda t: t == "Widget Letters", page=1)
 
-# 4. the arXiv stamp: alone in the left margin, and the same text set in a body line
+# 3. the arXiv stamp: alone in the left margin, and the same text set in a body line
 STAMP = "arXiv:2611.99999v1 [cs.LG] 30 Nov 2026"
 C["the arXiv stamp"] = reasons(pages(4, lambda p: [foot(p)] + ([(STAMP, (12, 250, 32, 600)), ln(STAMP, 100, 400),
                                                                  ("arXiv:2611.99999v1", (12, 620, 32, 700))] if p == 1 else [])),
@@ -145,7 +134,7 @@ C["a column of numbers in the left margin"] = reasons(pages(12, lambda p: [foot(
 C["alternating heads"] = reasons(pages(6, lambda p: [ln("JOURN. W. S." if p % 2 else "VOL. 9, 1931", 250, 60), ln(str(40 + p), 100 if p % 2 else 500, 60)]),
                                  lambda t: not t.isdigit())
 
-# 5. a table header row printed again at the top of the next page(s)
+# 4. a table header row printed again at the top of the next page(s)
 def table(p, caption=True, shift_cell=False):
     row = lambda y, dx=0: [ln("Method", 100, y), ln("Accuracy", 250 + dx, y), ln("F1", 350, y)]
     if p == 5:

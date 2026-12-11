@@ -13,10 +13,8 @@ reads itself. A line is in the top or bottom band when its whole box lies in the
    at least 2 pages and a quarter of the paper's pages. Lines are compared case-insensitively with whitespace
    collapsed, and with the page's printed number masked or kept at each place it appears as a whole digit run
    ("041207-3" and "page 3 of 15" repeat; "12 MARCH 2021" on page 12 still matches the other pages' date).
-3. running-head piece: a band line, at least PIECE_MIN characters with whitespace removed, that is a contiguous part
-   of a running line at the same height (a letter-spaced head the text layer cuts differently on each page).
-4. arXiv stamp: the arXiv identifier, version, category and date, alone on a line in the left or right SIDE margin.
-5. repeated table header: the topmost rows of a page, at least REPEAT_MIN lines with nothing above them but other
+3. arXiv stamp: the arXiv identifier, version, category and date, alone on a line in the left or right SIDE margin.
+4. repeated table header: the topmost rows of a page, at least REPEAT_MIN lines with nothing above them but other
    furniture, that the page before prints with the same text (runs of whitespace as one space) at the same x
    positions and the same spacing, every line matched, where the copy on the page before opens a table: the nearest
    table caption above it ("Table 3", "Supplementary Table 5") with no row of two or more lines between them. Or the
@@ -24,13 +22,13 @@ reads itself. A line is in the top or bottom band when its whole box lies in the
    next page and prints its header again; a body row printed again (a "Total" row) has the header row between it and
    the caption. The copy on the page before stays paper text.
 
-A page number, running line or piece also has nothing but other furniture nearer the page edge: no text line, drawn
+A page number or running line also has nothing but other furniture nearer the page edge: no text line, drawn
 path or image whose vertical centre lies nearer the edge than the line's own centre, by more than CENTRE_TOL of the
 line's height (a table's top rule, a figure's frame, a line whose box overlaps it from above). That keeps out a table
 header, or a figure label printed at the same height at the top of several pages. Nothing else is furniture, whatever the
 layout model calls it. Known limits: a line that opens enough pages at the same height with nothing above it is
 furniture by rule 2 even when it is paper text printed again; lines that open a page as the page before prints them,
-at the same x and spacing, are furniture by rule 5 even when they are not a table header.
+at the same x and spacing, are furniture by rule 4 even when they are not a table header.
 """
 import math
 import re
@@ -41,7 +39,6 @@ from pdftext import text_dict
 BAND = 0.14          # top and bottom bands, as a fraction of the page height
 SIDE = 0.14          # left and right margins (the arXiv stamp), as a fraction of the page width
 Y_TOL = 0.006        # same height: both edges within this fraction of the page height
-PIECE_MIN = 6
 RUN_SHARE = 4        # a running line repeats on at least 2 pages and 1/RUN_SHARE of the paper's pages
 SEGMENT_MIN = 3      # numbered pages a page-number segment needs (fewer in a paper of fewer pages, never under 2)
 MAX_SEGMENTS = 3
@@ -51,8 +48,7 @@ ROW_TOL = 1.0        # points: one row; and the one vertical shift between a hea
 CENTRE_TOL = 0.25    # nothing beyond: a centre nearer the edge by more than this share of the line's height
 TABLE_CAPTION = re.compile(r"\s*(?:supplementary\s+)?table\s+(?:[a-z]?\d+|[ivxlc]+)\b", re.I)
 STAMP = re.compile(r"arXiv:(?:\d{4}\.\d{4,5}|[a-z][a-z.-]*/\d{7})v\d+\s*\[[^\]\n]+\]\s*\d{1,2}\s+\w{3}\s+\d{4}")
-PAGE_NUMBER, RUNNING, PIECE, ARXIV, REPEAT = ("page number", "running head", "running-head piece", "arXiv stamp",
-                                             "repeated table header")
+PAGE_NUMBER, RUNNING, ARXIV, REPEAT = "page number", "running head", "arXiv stamp", "repeated table header"
 
 
 def _band(box, h):
@@ -215,7 +211,6 @@ def read(pages):
             keys[(pi, li)] = (band, e, _variants(t, number))
             for k in keys[(pi, li)][2]:
                 groups[(band, k)].append((e, pi, li))
-    running = []                         # (band, key with whitespace removed, edges) of each repeating cluster
     for (band, key), hs in groups.items():
         places = []
         for e, pi, li in sorted(hs):
@@ -229,15 +224,6 @@ def read(pages):
             if len({pi for pi, _ in members}) >= run_min:
                 for pi, li in members:
                     cand[(pi, li)] = RUNNING
-                running.append((band, re.sub(r"\s", "", key), e))
-    for (pi, li), (band, e, ks) in keys.items():
-        if (pi, li) in cand:
-            continue
-        for k in ks:
-            bare = re.sub(r"\s", "", k)
-            if len(bare) >= PIECE_MIN and any(b == band and bare in r and _same(e, re_) for b, r, re_ in running):
-                cand[(pi, li)] = PIECE
-                break
     # nothing but furniture nearer the page edge than a candidate, outermost first (see _beyond_clear)
     by_page = defaultdict(dict)
     for (pi, li), why in cand.items():

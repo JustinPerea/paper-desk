@@ -323,7 +323,6 @@ _tds = [text_dict(page) for page in _doc]
 _furn = furniture.read([furniture.page_input(page, pno + 1, td) for pno, (page, td) in enumerate(zip(_doc, _tds))])
 FURNITURE_RULE = {furniture.PAGE_NUMBER: "page furniture: page numbers (listed in the report)",
                   furniture.RUNNING: "page furniture: running heads and feet (listed in the report)",
-                  furniture.PIECE: "page furniture: running heads and feet (listed in the report)",
                   furniture.ARXIV: "page furniture: arXiv identifier stamp in the page margin",
                   furniture.REPEAT: "page furniture: table header rows printed again on a continuation page (listed in "
                                     "the report)"}
