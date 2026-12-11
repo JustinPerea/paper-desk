@@ -1061,6 +1061,18 @@ for key, lab in labels_:
     report.append(f"| {lab} | {cnt[key]} | {cnt[key] / tot:.2%} |")
 for name, n in excluded.items():
     report.append(f"| excluded: {name} | {n} | {n / tot:.2%} |")
+
+
+def unchecked_fonts(gr):
+    """Fonts glyphs.py could not check (glyph_repair's fonts_unchecked): (report lines, failures). A glyph such a font
+    draws that the text layer maps to no character extracts as a control code, a private-use character or the code's
+    own letter; paper.md is built from that same text layer, so the text accounting above cannot see it, and the run
+    fails instead."""
+    lines = [f"- glyph check skipped font {f['xref']} ({f['font']}): {f['reason']}. Glyphs it draws that the text "
+             f"layer maps to no character are not found or counted." for f in gr.get("fonts_unchecked", [])]
+    return lines, ["fonts not checked for unmapped glyphs"] if lines else []
+
+
 if man.get("route") == "pdf":
     _fb = P / "work/tex_fallback.json"
     if _fb.exists():
@@ -1094,6 +1106,9 @@ if man.get("route") == "pdf":
                  for w in gr.get("ocr_warnings", [])]
         if gr.get("problems"):
             failures.append("glyph labels")
+    _lines, _fails = unchecked_fonts(gr)
+    head += _lines
+    failures += _fails
     report[2:2] = head + [""]
 if furniture_seen:
     report += ["", f"Page headers/footers and repeated table headers excluded ({len(furniture_seen)}; text as printed, "
