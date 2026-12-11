@@ -132,31 +132,176 @@ def segments_and_boxes(page, words, is_marker, plot_areas=()):
                           "nearest_text": near((r.x0 + r.x1) / 2, (r.y0 + r.y1) / 2)[0]})
     return segs, boxes
 
-def fit_axis(labels, line_pos, along):
-    """labels: [(value, center_pos)]; snap each to nearest tick/grid line within 8pt."""
+# A tick label snaps to its own drawn mark (fit_axis). Measured on the 44 test bundles' charts as main wrote them
+# (2026-12-11, 9,531 tick labels on both routes):
+# - MARK_WINDOW_PT: along the axis, a label's own mark lies within this of the label's centre. The largest offset of a
+#   mark the axis's labels agree on is 7.2 pt, under a 21 pt tall label (2001.08361's LearningCurveFitComparisonIntro);
+#   the median is 0.1 pt.
+# - MARK_BAND_PT: across the axis, the mark starts within this of the label's edge, on the side away from the label.
+#   Agreed marks start up to 7.9 pt away, and 17.6 pt on one axis (2611.32139 Figure 3, grid lines starting at a plot
+#   edge set apart from its labels). Strokes the vote turns down start at every distance from 0 pt on, so the band
+#   does not separate them; the shared offset does. Which mark each label gets is the same for every band from 18 pt
+#   to 45 pt, the largest measured.
+# - SNAP_AGREE_PT: one axis's marks agree on their offset from their labels and on where they end, to within this.
+MARK_WINDOW_PT = 8.0
+MARK_BAND_PT = 24.0
+SNAP_AGREE_PT = 0.5
+
+
+def _merge_collinear(segs):
+    """[pos, lo, hi] pieces on one line that touch end to end, as one piece (a tick drawn there and back, A to B to A,
+    is one stroke)."""
+    out = []
+    for s in sorted(segs):
+        if out and abs(out[-1][0] - s[0]) < 0.05 and s[1] <= out[-1][2] + 0.05:
+            out[-1][2] = max(out[-1][2], s[2])
+        else:
+            out.append(list(s))
+    return out
+
+
+def axis_marks(page):
+    """The strokes a tick label can snap to: (H, V), horizontal pieces as (y, x0, x1) and vertical as (x, y0, y1).
+    A piece is a straight line of a stroked path, with the pieces it continues in a straight line merged. A filled path
+    never counts (a glyph drawn as an outline, a bar, an area), and neither does a piece that another piece of its path
+    meets at an angle: it belongs to a polyline (a data curve, an arrow, a box with rounded corners). A grid line counts
+    like a tick: on an axis with grid lines and no tick marks, the grid line is the label's mark."""
+    H, V = [], []
+    key = lambda x, y: (round(x * 20), round(y * 20))
+    for d in page.get_drawings():
+        if d["type"] not in ("s", "fs"):
+            continue
+        hs, vs, ends = [], [], set()
+        for it in d["items"]:
+            if it[0] == "l":
+                a, b = it[1], it[2]
+                if abs(a.x - b.x) < 1e-6 and abs(a.y - b.y) < 1e-6:
+                    continue
+                if abs(a.y - b.y) < 0.05:
+                    hs.append([(a.y + b.y) / 2, min(a.x, b.x), max(a.x, b.x)])
+                elif abs(a.x - b.x) < 0.05:
+                    vs.append([(a.x + b.x) / 2, min(a.y, b.y), max(a.y, b.y)])
+                else:
+                    ends |= {key(a.x, a.y), key(b.x, b.y)}
+            elif it[0] == "c":
+                ends |= {key(it[1].x, it[1].y), key(it[4].x, it[4].y)}
+            elif it[0] in ("re", "qu"):
+                q = it[1].quad if it[0] == "re" else it[1]
+                ends |= {key(c.x, c.y) for c in (q.ul, q.ur, q.ll, q.lr)}
+        hs, vs = _merge_collinear(hs), _merge_collinear(vs)
+        h_ends = {key(x, s[0]) for s in hs for x in (s[1], s[2])}
+        v_ends = {key(s[0], y) for s in vs for y in (s[1], s[2])}
+        meets = lambda pts, other: any((k[0] + i, k[1] + j) in other for k in pts for i in (-1, 0, 1) for j in (-1, 0, 1))
+        H += [tuple(s) for s in hs if not meets([key(s[1], s[0]), key(s[2], s[0])], ends | v_ends)]
+        V += [tuple(s) for s in vs if not meets([key(s[0], s[1]), key(s[0], s[2])], ends | h_ends)]
+    return H, V
+
+
+def _own_marks(labels, marks, along):
+    """For each of one axis's tick labels [(value, word box)], the position along the axis of its own mark, or None.
+    A label's candidate marks are the strokes of axis_marks perpendicular to the axis, within MARK_WINDOW_PT of its
+    centre along the axis and starting within MARK_BAND_PT of its edge across it. Each label votes once, with its
+    nearest candidate, for that mark's offset from the label's centre and for where the mark ends (either end: ticks
+    drawn outward share the end at the spine, ticks drawn inward and grid lines the end nearest the labels). A vote's
+    support is the labels with a candidate on the same side at that offset and that end, each to within SNAP_AGREE_PT.
+    The best-supported vote wins if at least two labels and more than half the axis's labels support it, and if no
+    other vote with as much support places some label elsewhere (a tie snaps none). Each supporting label snaps to its
+    candidate there, which need not be its nearest: on a log axis a minor tick can be nearer a label than its own.
+    A label with no candidate there keeps its centre."""
+    segs = marks[0] if along == "y" else marks[1]
+    cands = []
+    for _, w in labels:
+        c = (w[1] + w[3]) / 2 if along == "y" else (w[0] + w[2]) / 2
+        a0, a1 = (w[0], w[2]) if along == "y" else (w[1], w[3])
+        cs = []
+        for pos, lo, hi in segs:
+            if abs(pos - c) >= MARK_WINDOW_PT:
+                continue
+            if a1 - 1 <= lo <= a1 + MARK_BAND_PT:          # (side, offset, near end, far end, position, gap)
+                cs.append((1, pos - c, lo, hi, pos, lo - a1))
+            elif a0 - MARK_BAND_PT <= hi <= a0 + 1:
+                cs.append((-1, pos - c, hi, lo, pos, a0 - hi))
+        cands.append(cs)
+    votes = set()
+    for cs in cands:
+        if cs:
+            side, off, near, far, _, _ = min(cs, key=lambda m: (abs(m[1]), m[5]))
+            votes |= {(side, off, 2, near), (side, off, 3, far)}
+    tally = []
+    for side, off, e, end in votes:
+        got = {}
+        for i, cs in enumerate(cands):
+            ok = [m for m in cs if m[0] == side and abs(m[1] - off) <= SNAP_AGREE_PT and abs(m[e] - end) <= SNAP_AGREE_PT]
+            if ok:
+                got[i] = min(ok, key=lambda m: abs(m[1] - off) + abs(m[e] - end))[4]
+        tally.append(got)
+    top = max((len(g) for g in tally), default=0)
+    placed = {tuple(sorted((i, round(p, 2)) for i, p in g.items())) for g in tally if len(g) == top}
+    if top < 2 or 2 * top <= len(labels) or len(placed) > 1:
+        return [None] * len(labels)
+    win = next(g for g in tally if len(g) == top)
+    return [win.get(i) for i in range(len(labels))]
+
+
+def _line(xs, ys):
+    """ys = m * xs + c by least squares, and the farthest point from the line, in pt along the axis."""
+    m, c = np.polyfit(xs, ys, 1)
+    return float(m), float(c), float(np.abs(m * xs + c - ys).max() / abs(m)) if m else float("inf")
+
+
+def fit_axis(labels, marks, along):
+    """labels: [(value, word box)] of one axis; marks: axis_marks(page). Each label snaps to its own drawn mark
+    (_own_marks); one without stays at its box's centre.
+
+    With two or more labels snapped, the line goes through the snapped ticks alone: a drawn tick mark or grid line is
+    where its value is, while a label's centre is only near it, by an amount that depends on the font and on how glyph
+    boxes are measured. With three or more, the scale is read from them too: linear or log10, whichever line they lie
+    on, within SNAP_AGREE_PT; a log axis spanning less than a decade is found this way. If they lie on neither, or two
+    snap to one place, the axis is fitted through every label as with fewer than two snapped, and says so in
+    "snapped_disagree_pt" (None for two on one place) for the run log. Otherwise the scale is log10 when the labels
+    span a decade or more and lie on a log line and not on a straight one."""
     pts = []
-    for v, c in labels:
-        near = [p for p in line_pos if abs(p - c) < 8]
-        pos = min(near, key=lambda p: abs(p - c)) if near else c
-        pts.append((v, pos, bool(near)))
-    if len(pts) < 2 or len({p[0] for p in pts}) < 2:     # equal "ticks" are subscripts in a diagram, not an axis
+    if len(labels) < 2 or len({v for v, _ in labels}) < 2:   # equal "ticks" are subscripts in a diagram, not an axis
         return None
+    centre = (lambda w: (w[1] + w[3]) / 2) if along == "y" else (lambda w: (w[0] + w[2]) / 2)
+    for (v, w), p in zip(labels, _own_marks(labels, marks, along)):
+        pts.append((v, centre(w) if p is None else p, p is not None))
     x = np.array([p[1] for p in pts]); v = np.array([p[0] for p in pts])
-    m, c = np.polyfit(x, v, 1)
-    resid = float(np.abs(m * x + c - v).max())
-    span = float(v.max() - v.min())
-    if len(pts) >= 3 and np.all(v > 0) and float(v.max() / v.min()) >= 10.0 and span > 0 and resid > 0.02 * span:
-        lv = np.log10(v)
-        lm, lc = np.polyfit(x, lv, 1)
-        lresid = float(np.abs(lm * x + lc - lv).max())
-        lspan = float(lv.max() - lv.min())
-        if lspan > 0 and lresid <= 0.02 * lspan:
-            return {"axis": along, "scale": "log10", "slope": float(lm), "intercept": float(lc),
-                    "max_residual": lresid, "snapped_to_lines": sum(p[2] for p in pts), "n_ticks": len(pts),
-                    "ticks": [{"value": p[0], "pos": round(p[1], 2)} for p in pts]}
-    return {"axis": along, "slope": float(m), "intercept": float(c), "max_residual": resid,
-            "snapped_to_lines": sum(p[2] for p in pts), "n_ticks": len(pts),
-            "ticks": [{"value": p[0], "pos": round(p[1], 2)} for p in pts]}
+    snapped = [k for k, p in enumerate(pts) if p[2]]
+    sx, sv = x[snapped], v[snapped]
+    out, scale, m = {}, None, None
+    if len(snapped) >= 2:
+        if np.ptp(sx) < 1 or len(set(sv)) < len(sv):
+            out["snapped_disagree_pt"] = None
+        elif len(snapped) >= 3:
+            fits = {"linear": _line(sx, sv)}
+            if np.all(sv > 0):
+                fits["log10"] = _line(sx, np.log10(sv))
+            good = {k: f for k, f in fits.items() if f[2] <= SNAP_AGREE_PT}
+            if good:
+                scale = min(good, key=lambda k: (good[k][2], k != "linear"))
+                m, c = good[scale][:2]
+            else:
+                out["snapped_disagree_pt"] = round(min(f[2] for f in fits.values()), 2)
+    if scale is None:            # the scale from every label, as before
+        mm, cc = np.polyfit(x, v, 1)
+        resid = float(np.abs(mm * x + cc - v).max())
+        span = float(v.max() - v.min())
+        scale = "linear"
+        if len(pts) >= 3 and np.all(v > 0) and float(v.max() / v.min()) >= 10.0 and span > 0 and resid > 0.02 * span:
+            lv = np.log10(v)
+            lm, lc = np.polyfit(x, lv, 1)
+            lspan = float(lv.max() - lv.min())
+            if lspan > 0 and float(np.abs(lm * x + lc - lv).max()) <= 0.02 * lspan:
+                scale = "log10"
+        if len(snapped) >= 2 and "snapped_disagree_pt" not in out:
+            m, c = np.polyfit(sx, np.log10(sv) if scale == "log10" else sv, 1)
+    y = np.log10(v) if scale == "log10" else v
+    if m is None:
+        m, c = np.polyfit(x, y, 1)
+    return {"axis": along, **({"scale": "log10"} if scale == "log10" else {}), "slope": float(m), "intercept": float(c),
+            "max_residual": float(np.abs(m * x + c - y).max()), "snapped_to_lines": len(snapped), "n_ticks": len(pts),
+            **out, "ticks": [{"value": p[0], "pos": round(p[1], 2)} for p in pts]}
 
 
 def _clusters(items, key, tol):
@@ -325,7 +470,7 @@ def _parse_pow10(s):
     return None
 
 
-def _fit_script_log_x(swords, region, V):
+def _fit_script_log_x(swords, region, marks):
     """Fit a log10 or symmetric-log (symlog) x-axis from script_words below region when linear tick_runs found none."""
     xl, right, bot = region.x0, region.x1 - 2, region.y1 - 2
     cand = [w for w in swords if bot - 6 <= w[1] <= bot + 25 and xl - 20 <= (w[0] + w[2]) / 2 <= right + 20
@@ -335,12 +480,8 @@ def _fit_script_log_x(swords, region, V):
     rows = _clusters(cand, lambda w: w[3], 3.0)
     row = max(rows, key=len)
     row = sorted(row, key=lambda w: (w[0] + w[2]) / 2)
-    vpos = [l[0] for l in V if l[1] <= bot + 6 and l[2] >= bot - 6]
-    def snap(w):
-        c = (w[0] + w[2]) / 2
-        near = [p for p in vpos if abs(p - c) < 8]
-        return (min(near, key=lambda p: abs(p - c)) if near else c), bool(near)
-    parsed = [(_parse_pow10(w[4]), *snap(w)) for w in row]
+    own = _own_marks([(None, w) for w in row], marks, "x")      # each label at its own mark, as in fit_axis
+    parsed = [(_parse_pow10(w[4]), (w[0] + w[2]) / 2 if p is None else p, p is not None) for w, p in zip(row, own)]
     zeros = [i for i, (p, _, _) in enumerate(parsed) if p[0] == "zero"]
     # Case 1: symlog — a single 0 flanked by decreasing powers of 10 on the left and increasing powers on the right
     if len(zeros) == 1:
@@ -508,6 +649,7 @@ def panels(page, words, H, V):
                 and min(abs(c.x0 - r.x0), abs(c.y0 - r.y0), abs(c.x1 - r.x1), abs(c.y1 - r.y1)) < 0.3]
         return max(hold, key=lambda c: c.get_area()) if hold else None
     swords = script_words(page)
+    marks = axis_marks(page)
     found = _axes(page, ycols, xrows, H, V)
     regions = [f[3] for f in found]
     swatches, vbars, legend_words = _line_swatches(drawings, words)
@@ -542,11 +684,8 @@ def panels(page, words, H, V):
         inside_other = lambda w: any(r.contains(pymupdf.Point((w[0] + w[2]) / 2, (w[1] + w[3]) / 2)) for r in others)
         mine = lambda kind: [w for w in plain if (rl := role.get(id(w))) and rl[0] == kind and id(region) in rl[1]]
         xl, top, right, bot = region.x0, region.y0 + 2, region.x1 - 2, region.y1 - 2
-        # ticks snap only to strokes that touch the axis (tick marks, grid lines): a flat stretch of a data curve near
-        # a label would otherwise win
-        yfit = fit_axis([(v, (w[1] + w[3]) / 2) for v, w in yc], [l[0] for l in H if l[1] <= xl + 6 and l[2] >= xl - 6], "y")
-        xfit = fit_axis([(v, (w[0] + w[2]) / 2) for v, w in xr], [l[0] for l in V if l[1] <= bot + 6 and l[2] >= bot - 6], "x") \
-            if xr else _fit_script_log_x(swords, region, V)
+        yfit = fit_axis(yc, marks, "y")              # each tick label snaps to its own mark: see fit_axis
+        xfit = fit_axis(xr, marks, "x") if xr else _fit_script_log_x(swords, region, marks)
         tx = (lambda px: _map_x(xfit, px)) if xfit else (lambda px: None)
         ty = (lambda py: _map_x(yfit, py)) if yfit else (lambda py: None)
         markers, boxes, lines_, cloud, bands = [], [], [], [], []
@@ -1332,8 +1471,9 @@ def analyse(path):
         cols.setdefault(round(w[2]), []).append((v, w))
     ycol = max((c for c in cols.values() if c[0][1][2] < W * 0.4), key=len, default=[])
     H, V = lines(page)
-    xfit = fit_axis([(v, (w[0] + w[2]) / 2) for v, w in xrow], [l[0] for l in V], "x")
-    yfit = fit_axis([(v, (w[1] + w[3]) / 2) for v, w in ycol], [l[0] for l in H], "y")
+    marks = axis_marks(page)
+    xfit = fit_axis(xrow, marks, "x")
+    yfit = fit_axis(ycol, marks, "y")
     tx = lambda px: xfit["slope"] * px + xfit["intercept"] if xfit else None
     ty = lambda py: yfit["slope"] * py + yfit["intercept"] if yfit else None
     label_words = [w for w in words if parse_num(w[4]) is None]
@@ -1450,6 +1590,29 @@ def crop_drawn(P, f, out_pdf):
     return None
 
 
+def _disagreeing_axes(res):
+    """The axes of an analysis whose snapped ticks fit_axis did not trust, as (where, axis): see fit_axis."""
+    out = []
+    def walk(o, where):
+        if isinstance(o, dict):
+            if "snapped_disagree_pt" in o and "slope" in o:
+                out.append((where, o))
+            for k, v in o.items():
+                walk(v, f"{where}.{k}" if where else k)
+        elif isinstance(o, list):
+            for i, v in enumerate(o):
+                walk(v, f"{where}[{i}]")
+    walk(res, "")
+    return out
+
+
+def _warn_disagreeing(name, res):
+    for where, ax in _disagreeing_axes(res):
+        d = ax["snapped_disagree_pt"]
+        print(f"WARNING chart_points {name}: {where}: the ticks that snapped to their marks lie on no straight or log "
+              f"line ({'two at one place' if d is None else f'{d} pt off the best'}); fitted through every tick label")
+
+
 def paper_mode(paper):
     from pathlib import Path
     P = Path(paper)
@@ -1467,6 +1630,7 @@ def paper_mode(paper):
             except Exception as e:  # one odd figure must not stop the run
                 print(f"WARNING chart_points {s}: {e}")
                 continue
+            _warn_disagreeing(s, res)
             (out_dir / f"{Path(s).stem}.json").write_text(json.dumps(
                 res, indent=1, ensure_ascii=False, default=lambda o: list(o) if hasattr(o, "__iter__") else str(o)))
     # a figure drawn in the LaTeX itself (TikZ, pgfplots) has no figure file: its printed area is cropped from the PDF
@@ -1484,6 +1648,7 @@ def paper_mode(paper):
         except Exception as e:
             print(f"WARNING chart_points {f['id']}: {e}")
             continue
+        _warn_disagreeing(f["id"], res)
         res["file"] = f"work/figsrc/{f['id']}.pdf"
         res["crop_of"] = where
         (out_dir / f"{f['id']}.json").write_text(json.dumps(
