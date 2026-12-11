@@ -37,10 +37,10 @@ const OMX: [number, string, string][] = [
   [0x46, "unionsqtext", "⨆"], [0x47, "unionsqdisplay", "⨆"], [0x48, "contintegraltext", "∮"],
   [0x49, "contintegraldisplay", "∮"], [0x4a, "circledottext", "⨀"], [0x4b, "circledotdisplay", "⨀"],
   [0x4c, "circleplustext", "⨁"], [0x4d, "circleplusdisplay", "⨁"], [0x4e, "circlemultiplytext", "⨂"],
-  [0x4f, "circlemultiplydisplay", "⨂"], [0x50, "summationtext", "Σ"], [0x51, "producttext", "Π"],
+  [0x4f, "circlemultiplydisplay", "⨂"], [0x50, "summationtext", "∑"], [0x51, "producttext", "∏"],
   [0x52, "integraltext", "∫"], [0x53, "uniontext", "⋃"], [0x54, "intersectiontext", "⋂"],
   [0x55, "unionmultitext", "⨄"], [0x56, "logicalandtext", "⋀"], [0x57, "logicalortext", "⋁"],
-  [0x58, "summationdisplay", "Σ"], [0x59, "productdisplay", "Π"], [0x5a, "integraldisplay", "∫"],
+  [0x58, "summationdisplay", "∑"], [0x59, "productdisplay", "∏"], [0x5a, "integraldisplay", "∫"],
   [0x5b, "uniondisplay", "⋃"], [0x5c, "intersectiondisplay", "⋂"], [0x5d, "unionmultidisplay", "⨄"],
   [0x5e, "logicalanddisplay", "⋀"], [0x5f, "logicalordisplay", "⋁"], [0x60, "coproducttext", "∐"],
   [0x61, "coproductdisplay", "∐"],
@@ -52,19 +52,19 @@ test("every cmex big operator maps in both sizes, and only in the extension font
   const out = run();
   const expected = Object.fromEntries(OMX.map(([code, , op]) => [String.fromCharCode(code), op]));
   assert.deepEqual(out.big_ops, expected);
-  assert.deepEqual(out.clean, { CMEX10: "Σ", "LMMathExtension10-Regular": "Σ", CMR10: "X", "LMRoman10-Regular": "X" });
+  assert.deepEqual(out.clean, { CMEX10: "∑", "LMMathExtension10-Regular": "∑", CMR10: "X", "LMRoman10-Regular": "X" });
   assert.equal(out.big_delims, "[]⌊⌋⌈⌉{}", "the \\Big delimiters at 0x68-0x6F");
-  assert.equal(out.two_sums, "ΣΣ", "a span holding two sums maps character by character");
+  assert.equal(out.two_sums, "∑∑", "a span holding two sums maps character by character");
 });
 
-test("a display-size sum lays out as Σ with its limit, with no stray X line (2611.27106v1 eq. 1 and 2)", { skip }, () => {
+test("a display-size sum lays out as ∑ with its limit, with no stray X line (2611.27106v1 eq. 1 and 2)", { skip }, () => {
   const [eq1, eq2] = run().equations;
   assert.match(eq1!.raw, / X i ∈ D f , t /, "the fixture's sum is the display-size glyph, code 0x58");
-  assert.equal(eq1!.layout, "FinalValid(f,t) = 1/(|D_{f,t}|) Σ_{i∈D_{f,t}} ⊮[v_i = 1], (1)");
-  assert.equal(eq2!.layout, "ZRS(f,t) = 1/(|D_{f,t}|) Σ_{i∈D_{f,t}} ⊮[v_i = 1 ∧ c_i = 1], (2)");
+  assert.equal(eq1!.layout, "FinalValid(f,t) = 1/(|D_{f,t}|) ∑_{i∈D_{f,t}} ⊮[v_i = 1], (1)");
+  assert.equal(eq2!.layout, "ZRS(f,t) = 1/(|D_{f,t}|) ∑_{i∈D_{f,t}} ⊮[v_i = 1 ∧ c_i = 1], (2)");
 });
 
-test("the meaning check accepts Σ, ∫ and Π for a cmex glyph of either size, and never for a letter", { skip }, () => {
+test("the meaning check accepts Σ or ∑, ∫ and Π or ∏ for a cmex glyph of either size, and never for a letter", { skip }, () => {
   const out = run();
   for (const [ok, missing, extra] of out.glyph_check_cmex) assert.deepEqual([ok, missing, extra], [true, {}, {}]);
   for (const [ok] of out.glyph_check_roman) assert.equal(ok, false, "a printed letter X, P, R or Y is not Σ, ∫ or Π");

@@ -1,5 +1,6 @@
 """PDF text-layer helpers shared by validate.py and the PDF route (assemble_pdf.py)."""
 import re
+import unicodedata
 from collections import Counter
 
 # Math fonts: TeX (Computer/Latin Modern, AMS, txfonts) and Word/OpenType math (Cambria Math, STIX, XITS).
@@ -95,14 +96,69 @@ def _respace(chars, size):
     return " ".join(out)
 
 
-def text_dict(page, **kw):
-    """page.get_text("dict", ...) with word spaces restored where the PDF stores none (see _respace); the block,
-    line and span numbering is unchanged."""
+# TeX prints an accent as a glyph of its own, drawn over the glyph it belongs to: the text layer reads "Matˇej",
+# "Grali´nski", "Lo¨ıc" (on a dotless i), and in math a bar before its letter ("¯c" for c with a bar). Each spacing
+# accent and the combining mark it stands for.
+ACCENTS = {"\u00b4": "\u0301", "\u02ca": "\u0301", "\u0060": "\u0300", "\u02cb": "\u0300", "\u00a8": "\u0308",
+           "\u02c6": "\u0302", "\u02dc": "\u0303", "\u00af": "\u0304", "\u203e": "\u0305", "\u02d8": "\u0306",
+           "\u02c7": "\u030c", "\u00b8": "\u0327", "\u02da": "\u030a", "\u02d9": "\u0307", "\u02dd": "\u030b",
+           "\u02db": "\u0328"}
+_DOTLESS = {"\u0131": "i", "\u0237": "j"}
+
+
+def compose_accents(chars):
+    """Characters (rawdict "chars", in text order; they may come from several spans of one line) with each spacing
+    accent attached to its base: of the glyphs just after and just before it, the one its box overlaps more (the one
+    after on a tie), when the accent's box covers at least half its own width of that glyph's box. Two narrow letters
+    can both pass that test ("ı" and "l" under one acute), so the larger overlap decides, not the order. The base
+    must be a letter or digit; it gets the accent as a combining mark
+    and is NFC-normalised, so ˇ over e is ě and ¯ over c is c + U+0304, which has no composed form. An accent that
+    stands apart from its neighbours (a backtick in code, a quoted accent) is left alone. Returns the characters
+    without the attached accents."""
+    chars = [dict(c) for c in chars]
+    gone = set()
+    for i, c in enumerate(chars):
+        mark = ACCENTS.get(c["c"])
+        if not mark:
+            continue
+        x0, x1 = c["bbox"][0], c["bbox"][2]
+        if x1 - x0 <= 0:
+            continue
+        best, most = None, 0.5 * (x1 - x0)
+        for j in (i + 1, i - 1):           # the glyph after first, so it keeps a tie
+            if not 0 <= j < len(chars) or j in gone or not chars[j]["c"][:1].isalnum():
+                continue
+            b = chars[j]["bbox"]
+            over = min(x1, b[2]) - max(x0, b[0])
+            if over > most or best is None and over == most:
+                best, most = j, over
+        if best is not None:
+            base = chars[best]["c"]
+            chars[best]["c"] = unicodedata.normalize("NFC", _DOTLESS.get(base[0], base[0]) + base[1:] + mark)
+            gone.add(i)
+    return [c for k, c in enumerate(chars) if k not in gone]
+
+
+def text_dict(page, accents=False, respace=True, **kw):
+    """page.get_text("dict", ...) with word spaces restored where the PDF stores none (see _respace); the block and
+    line numbering is unchanged. accents=True attaches TeX's spacing accents to their glyphs (compose_accents, over
+    the whole line, as an accent and its glyph may sit in different spans), and a span left with no characters is
+    dropped; validate.py reads the text layer without it. respace=False keeps each span's characters as printed."""
     d = page.get_text("rawdict", **kw)
     for b in d["blocks"]:
         for l in b.get("lines", []):
-            for s in l["spans"]:
-                s["text"] = _respace(s.pop("chars", []), s["size"])
+            spans = l["spans"]
+            if accents:
+                flat = [dict(c, span=k) for k, s in enumerate(spans) for c in s["chars"]]
+                kept = compose_accents(flat)
+                for s in spans:
+                    s["chars"] = []
+                for c in kept:
+                    spans[c.pop("span")]["chars"].append(c)
+                l["spans"] = spans = [s for s in spans if s["chars"]]
+            for s in spans:
+                chars = s.pop("chars", [])
+                s["text"] = _respace(chars, s["size"]) if respace else "".join(c["c"] for c in chars)
     return d
 
 
