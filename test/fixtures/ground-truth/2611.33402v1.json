@@ -1,0 +1,520 @@
+{
+  "id": "2611.33402v1",
+  "pages": 16,
+  "tables": {
+    "count": 11,
+    "items": [
+      {
+        "label": "Table 1",
+        "page": 2,
+        "caption_position": "below",
+        "caption_start": "Approaches grouped as in Section 2. Dynamic: delegation is decided during",
+        "first_row": [
+          "Approach",
+          "Dynamic",
+          "Informed/ tuned",
+          "Control- lable",
+          "Tuning cost"
+        ],
+        "distinct_cell": "Tuning cost",
+        "distinct_cell_row": "first"
+      },
+      {
+        "label": "Table 2",
+        "page": 5,
+        "caption_position": "below",
+        "caption_start": "Subtask quality (0–10, ± SD over four judge re-runs), cost saving and tiers",
+        "first_row": [
+          "",
+          "Quality",
+          "Saving",
+          "Tier at δ ="
+        ],
+        "distinct_cell": "Planning‡",
+        "distinct_cell_row": "data"
+      },
+      {
+        "label": "Table 3",
+        "page": 5,
+        "caption_position": "below",
+        "caption_start": "Results on the ten held-out ViBench applications (mean of three runs) and",
+        "first_row": [
+          "",
+          "ViBench",
+          "Terminal-Bench"
+        ],
+        "distinct_cell": "Worker alone",
+        "distinct_cell_row": "data"
+      },
+      {
+        "label": "Table 4",
+        "page": 6,
+        "caption_position": "below",
+        "caption_start": "Worker workload across the 30 held-out builds per method (ten applications,",
+        "first_row": [
+          "",
+          "",
+          "Ours, δ ="
+        ],
+        "distinct_cell": "29",
+        "distinct_cell_row": "data"
+      },
+      {
+        "label": "Table 5",
+        "page": 11,
+        "caption_position": "below",
+        "caption_start": "Full ViBench subtask profile. Costs are mean dollars per task containing",
+        "first_row": [
+          "",
+          "",
+          "Cost per task",
+          "Quality",
+          "Risk terms",
+          "Tier at δ ="
+        ],
+        "distinct_cell": "Risk terms",
+        "distinct_cell_row": "first"
+      },
+      {
+        "label": "Table 6",
+        "page": 12,
+        "caption_position": "below",
+        "caption_start": "Stability of the ViBench profile. Judge columns give the original value",
+        "first_row": [
+          "",
+          "",
+          "Judge re-runs (same annotation)",
+          "Annotation re-runs"
+        ],
+        "distinct_cell": "Judge re-runs (same annotation)",
+        "distinct_cell_row": "first"
+      },
+      {
+        "label": "Table 7",
+        "page": 12,
+        "caption_position": "below",
+        "caption_start": "Lead behavior and results on run 1, over 15 applications. Hand-offs",
+        "first_row": [
+          "",
+          "Hand-",
+          "Lead steps",
+          "Browser",
+          "Run 1"
+        ],
+        "distinct_cell": "Lead steps",
+        "distinct_cell_row": "first"
+      },
+      {
+        "label": "Table 8",
+        "page": 13,
+        "caption_position": "below",
+        "caption_start": "Step and hand-off limits per arm. Worker steps do not count",
+        "first_row": [
+          "Limit",
+          "ViBench",
+          "Terminal-Bench"
+        ],
+        "distinct_cell": "Limit",
+        "distinct_cell_row": "first"
+      },
+      {
+        "label": "Table 9",
+        "page": 15,
+        "caption_position": "below",
+        "caption_start": "ViBench score (0–100) and cost ($ per build), averaged over three runs",
+        "first_row": [
+          "",
+          "Profiling (5)",
+          "Held-out (10)",
+          "All (15)"
+        ],
+        "distinct_cell": "Profiling (5)",
+        "distinct_cell_row": "first"
+      },
+      {
+        "label": "Table 10",
+        "page": 15,
+        "caption_position": "below",
+        "caption_start": "Terminal-Bench subtask quality (0–10), cost saving, risk and tiers from 12",
+        "first_row": [
+          "",
+          "Quality",
+          "Saving",
+          "Tier at δ ="
+        ],
+        "distinct_cell": "Explore environment‡",
+        "distinct_cell_row": "data"
+      },
+      {
+        "label": "Table 11",
+        "page": 15,
+        "caption_position": "below",
+        "caption_start": "Worker workload per method over two runs of the 23 Terminal-Bench tasks",
+        "first_row": [
+          "",
+          "",
+          "Ours, δ ="
+        ],
+        "distinct_cell": "199",
+        "distinct_cell_row": "data"
+      }
+    ]
+  },
+  "headings": [
+    {
+      "text": "Abstract",
+      "page": 1,
+      "text_directly_under": true
+    },
+    {
+      "text": "1 Introduction",
+      "page": 1,
+      "text_directly_under": true
+    },
+    {
+      "text": "2 Related Work",
+      "page": 2,
+      "text_directly_under": true
+    },
+    {
+      "text": "3 Partial Routing",
+      "page": 3,
+      "text_directly_under": true
+    },
+    {
+      "text": "3.1 Taxonomy: Tasks, subtasks and delegation",
+      "page": 3,
+      "text_directly_under": true
+    },
+    {
+      "text": "3.2 Profiling solo rollouts",
+      "page": 3,
+      "text_directly_under": true
+    },
+    {
+      "text": "3.3 Compiling the delegation policy",
+      "page": 3,
+      "text_directly_under": true
+    },
+    {
+      "text": "4 Experimental Setup",
+      "page": 4,
+      "text_directly_under": false
+    },
+    {
+      "text": "4.1 Benchmarks and splits",
+      "page": 4,
+      "text_directly_under": true
+    },
+    {
+      "text": "4.2 Models, harness and accounting",
+      "page": 4,
+      "text_directly_under": true
+    },
+    {
+      "text": "4.3 Baselines",
+      "page": 4,
+      "text_directly_under": true
+    },
+    {
+      "text": "5 Results",
+      "page": 5,
+      "text_directly_under": false
+    },
+    {
+      "text": "5.1 The learned subtask profiles",
+      "page": 5,
+      "text_directly_under": true
+    },
+    {
+      "text": "5.2 Cost savings and quality increase",
+      "page": 5,
+      "text_directly_under": true
+    },
+    {
+      "text": "5.3 Effect of δ on delegated work",
+      "page": 6,
+      "text_directly_under": true
+    },
+    {
+      "text": "6 Discussion and Conclusion",
+      "page": 6,
+      "text_directly_under": true
+    },
+    {
+      "text": "Limitations",
+      "page": 7,
+      "text_directly_under": true
+    },
+    {
+      "text": "Ethics Statement",
+      "page": 7,
+      "text_directly_under": true
+    },
+    {
+      "text": "References",
+      "page": 8,
+      "text_directly_under": true
+    },
+    {
+      "text": "A Profiler Checks and Cost",
+      "page": 10,
+      "text_directly_under": true
+    },
+    {
+      "text": "B Profiler Prompts",
+      "page": 10,
+      "text_directly_under": true
+    },
+    {
+      "text": "C Stability of the Profile",
+      "page": 10,
+      "text_directly_under": true
+    },
+    {
+      "text": "D Profiling under Data-Retention Restrictions",
+      "page": 10,
+      "text_directly_under": true
+    },
+    {
+      "text": "E Guidance Examples",
+      "page": 11,
+      "text_directly_under": true
+    },
+    {
+      "text": "F Prose Guidance and Verification Behavior",
+      "page": 12,
+      "text_directly_under": true
+    },
+    {
+      "text": "G Benchmarks as Production Workloads",
+      "page": 12,
+      "text_directly_under": true
+    },
+    {
+      "text": "H Run Limits",
+      "page": 12,
+      "text_directly_under": true
+    },
+    {
+      "text": "I Jev Router",
+      "page": 13,
+      "text_directly_under": true
+    },
+    {
+      "text": "J Lead with a Subtask Plan",
+      "page": 13,
+      "text_directly_under": true
+    },
+    {
+      "text": "K Results on the Profiling Applications",
+      "page": 14,
+      "text_directly_under": true
+    },
+    {
+      "text": "L Terminal-Bench Results",
+      "page": 14,
+      "text_directly_under": true
+    },
+    {
+      "text": "M Second Model Pairs",
+      "page": 14,
+      "text_directly_under": true
+    }
+  ],
+  "references": {
+    "count": 28,
+    "numbered": false,
+    "first_entry_start": "Lakshya A Agrawal, Shangyin Tan, Dilara Soylu,",
+    "last_entry_start": "Pengfei Zhou, Zhiwei Tang, Yixing Ma, Jiasheng",
+    "pages": [
+      8,
+      9
+    ]
+  },
+  "line_end_hyphens": [
+    {
+      "page": 1,
+      "printed": "dele-/gated",
+      "word": "delegated",
+      "context": "how much is dele-/gated. The lead decides"
+    },
+    {
+      "page": 1,
+      "printed": "bench-/marks",
+      "word": "benchmarks",
+      "context": "2025), and bench-/marks follow this trend:"
+    },
+    {
+      "page": 2,
+      "printed": "applica-/tion",
+      "word": "application",
+      "context": "full-stack web applica-/tion from a product"
+    },
+    {
+      "page": 2,
+      "printed": "off-/the-shelf",
+      "word": "off-the-shelf",
+      "context": "delegation and an off-/the-shelf router, and"
+    },
+    {
+      "page": 3,
+      "printed": "dy-/namically",
+      "word": "dynamically",
+      "context": "assignment scoped dy-/namically by the lead"
+    },
+    {
+      "page": 4,
+      "printed": "higher-/scoring",
+      "word": "higher-scoring",
+      "context": "and otherwise the higher-/scoring one. Tables report"
+    },
+    {
+      "page": 6,
+      "printed": "Par-/tial",
+      "word": "Partial",
+      "context": "come from? Par-/tial routing gives the"
+    },
+    {
+      "page": 7,
+      "printed": "long-/running",
+      "word": "long-running",
+      "context": "represent long-/running production agents (Appendix"
+    }
+  ],
+  "accented_names": [],
+  "breaks": [
+    {
+      "page": 1,
+      "kind": "page",
+      "sentence": "As Table 1 shows, this makes our method of delegation uniquely dynamic, informed and controllable without training any model."
+    },
+    {
+      "page": 2,
+      "kind": "footnote",
+      "sentence": "In ViBench (Zhong et al., 2026), an agent builds a full-stack web application from a product requirements document (PRD) drawn from production traces on the Replit platform."
+    },
+    {
+      "page": 2,
+      "kind": "column",
+      "sentence": "These learned task-level routers mostly train on measured outcomes and expose a threshold or budget for control, but fix one model for the whole rollout; our oracle and Jev baselines represent them (Section 4.3)."
+    },
+    {
+      "page": 4,
+      "kind": "column",
+      "sentence": "Both run in the ViBench OpenHands harness with a terminal, file editor and task tracker; routed arms add the delegation tool and share one base prompt."
+    },
+    {
+      "page": 4,
+      "kind": "page",
+      "sentence": "Partial routing can also be deployed without a worker: the lead works alone, with the profiled subtasks in its prompt as a proposed plan for the task, and no delegation tool or prompt (Appendix J)."
+    }
+  ],
+  "equation1": {
+    "page": 3,
+    "symbols": "Savk=1−c̄𝒲,kc̄ℒ,k.",
+    "description": "\\mathrm{Sav}_k = 1 - \\frac{\\bar{c}_{\\mathcal{W},k}}{\\bar{c}_{\\mathcal{L},k}}."
+  },
+  "flags": [
+    {
+      "page": 0,
+      "item": "accented_names",
+      "why": "No person's name prints a diacritic (checked all authors and reference names; Jurkovic checked on a 300 dpi crop). List is empty."
+    },
+    {
+      "page": 0,
+      "item": "references",
+      "why": "Reference list is unnumbered (author-year); count 28 is by counting entries (10 + 10 on page 8, 8 on page 9)."
+    },
+    {
+      "page": 2,
+      "item": "Table 1 first_row",
+      "why": "Headers 'Informed/ tuned' and 'Control- lable' wrap onto two lines and are bottom-aligned; I recorded the logical header cells, not the first printed line ('', '', 'Informed/', 'Control-', '')."
+    },
+    {
+      "page": 5,
+      "item": "Table 2 first_row",
+      "why": "'Quality', 'Saving' and 'Tier at δ =' span grouped sub-columns; first row recorded as the group headers. 'Subtask' label sits on the second printed row. Every first-row cell recurs in Table 5 or 10, so distinct_cell is from the first data row."
+    },
+    {
+      "page": 5,
+      "item": "Table 3 distinct_cell",
+      "why": "Nearly every text cell of Table 3 recurs in Table 9. 'Terminal-Bench' is not a cell of Tables 9-11, but Table 8 prints it as 'Terminal-/Bench' wrapped. Weak choice."
+    },
+    {
+      "page": 6,
+      "item": "Table 4 distinct_cell",
+      "why": "'Ours, δ =' and 'Hand-offs' recur in Table 11. '29' (first data row, .75 column) appears as a cell in no other table; numeric, so weak."
+    },
+    {
+      "page": 11,
+      "item": "Table 5 first_row",
+      "why": "Group headers only; 'Subtask (induced)', 'Steps', 'c̄L' etc. sit on the second printed row."
+    },
+    {
+      "page": 12,
+      "item": "Table 6 first_row",
+      "why": "Group headers only; 'Subtask', 'Steps' etc. are on the second printed row."
+    },
+    {
+      "page": 12,
+      "item": "Table 7 first_row",
+      "why": "Small print; 'Hand-' (continues 'offs' below), 'Lead steps' spans all/verif., 'Run 1' spans Score/$. Empty cells over Method and Browser QA columns inferred. Caption says 'behavior' (printed spelling)."
+    },
+    {
+      "page": 13,
+      "item": "Table 8 first_row",
+      "why": "'Terminal-Bench' header wraps: the first printed line cell is 'Terminal-', continued 'Bench' on the next line."
+    },
+    {
+      "page": 15,
+      "item": "Table 10 first_row",
+      "why": "Identical group headers to Table 2; distinct_cell from the first data row. Tables 9, 10 and 11 are on one page; Table 10 (left) and 11 (right) sit side by side."
+    },
+    {
+      "page": 15,
+      "item": "Table 11 distinct_cell",
+      "why": "First data row is Hand-offs (199, 0, 175, 287); '199' is numeric."
+    },
+    {
+      "page": 0,
+      "item": "tables continuing",
+      "why": "No table continues across pages."
+    },
+    {
+      "page": 2,
+      "item": "headings",
+      "why": "Bold run-in titles ('Task-level routing.', 'Subtask routing before and during execution.', 'Learning delegation from trajectories.', 'Solo and unguided baselines.', 'Deploying partial routing.', Appendix E-M bold labels) are excluded as run-in. 'Subtask routing before and during execution.' fills its line and its text starts on the next line, but it is a run-in style paragraph head."
+    },
+    {
+      "page": 8,
+      "item": "References heading",
+      "why": "text_directly_under set true for References since entries follow; appendix A starts on page 10 (page 9 ends with references, page 10 begins Appendix A). Limitations and Ethics Statement are unnumbered and precede References."
+    },
+    {
+      "page": 3,
+      "item": "equation1",
+      "why": "Only (1) sits in a display with a numerator and denominator; symbols written Sav,k,=,1,−, c̄ (c + U+0304), script W (𝒲), comma, k, then c̄, script L (ℒ), comma, k, final period. 'Sav' is upright text letters S,a,v. Equations (2)-(5) follow."
+    },
+    {
+      "page": 4,
+      "item": "Figure 1 text",
+      "why": "Figure 1 contains small text and icons; not recorded."
+    },
+    {
+      "page": 1,
+      "item": "line_end_hyphens",
+      "why": "'dele-/gated' is in the abstract (left narrow column), the others in two-column body; 'off-/the-shelf' and 'higher-/scoring' and 'long-/running' are real compounds broken at their hyphen."
+    },
+    {
+      "page": 5,
+      "item": "Table 3 distinct_cell",
+      "why": "Changed in review from 'Terminal-Bench': Header cells ViBench and Terminal-Bench also head Table 8; \"Worker alone\" (second data row) is printed only in Table 3 (pdftotext count 1; LaTeXML cells agree)."
+    },
+    {
+      "page": 1,
+      "item": "line_end_hyphens bench-/marks",
+      "why": "Changed 2026-12-10: context read \"2026), and\"; the PDF prints \"(Kwa et al., 2025), and\" and \"trend:\". Every quoted string in this file was then checked against the PDF text layer, and each mismatch against the page image."
+    }
+  ]
+}
