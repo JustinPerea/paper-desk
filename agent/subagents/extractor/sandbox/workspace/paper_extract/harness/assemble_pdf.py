@@ -24,7 +24,8 @@ import hyphenation
 from meaning import glyph_check, _letters as meaning_letters
 from glyphs import repair, UNKNOWN, engine_readings, glyph_at, same_letter, _fold as glyph_fold
 import fixed_notes
-from eqlayout import CMEX_BIG_OPS, cmex_text, layout as eq_layout, layout_marked as eq_layout_marked
+from eqlayout import CMEX_BIG_OPS, cmex_text, layout as eq_layout, layout_marked as eq_layout_marked, limit_boxes, \
+    atoms_of as eq_atoms, cmex_clean
 
 P = pathlib.Path(sys.argv[1]).resolve()
 W, A, O, R = P / "work", P / "agent", P / "out", P / "raw"
@@ -571,6 +572,19 @@ for it in items:
         it["box"] = _PartBox("table", it["rect"], table=pairing.part_table(it["box"].table, it["cut"], it["rect"]))
 
 pairing.pair(items, CAPTION, drawn=page_drawings)
+
+# a limit the layout model cut off its display goes back into that display's box (eqlayout.limit_boxes), so the
+# display is read, cropped and placed whole and the limit is not a display of its own
+for _pno in sorted({it["page"] for it in items if it["cls"] == "formula"}):
+    _forms = [it for it in items if it["cls"] == "formula" and it["page"] == _pno and not it.get("owned")]
+    if len(_forms) < 2:
+        continue
+    # each box's glyphs as equation_block reads them for its layout (the box grown by 1 pt)
+    for _it, _j in zip(_forms, limit_boxes([eq_atoms(doc[_pno - 1], f["rect"] + (-1, -1, 1, 1), cmex_clean)
+                                            for f in _forms])):
+        if _j is not None:
+            _forms[_j]["rect"] = _forms[_j]["rect"] | _it["rect"]
+            _it["owned"] = True
 
 
 # every block in reading order with its class and owner: evidence for agents, and for debugging the pairing above

@@ -174,6 +174,59 @@ def fold(atoms, bars):
     return atoms
 
 
+# How far a limit the layout model cut off its display may sit from its operator, in the display's base size. Of the
+# limits linear() finds inside the PDF-route test papers' displays (2026-12-11), those under an operator start up to
+# 0.67 below its glyph box and those over it end up to 0.55 above it.
+LIMIT_GAP = 1.0
+
+
+def _hosts(atoms, bs):
+    """The glyphs of a display that take limits in linear(): an operator (∑, ∏, ...) or an upright word of two or more
+    letters, merged as linear() merges them."""
+    words = []
+    for a in sorted((a for a in atoms if a["size"] >= 0.88 * bs and not a.get("comp")), key=lambda a: (a["x0"], a["y0"])):
+        w = next((w for w in words if _upright_letter(a["t"]) and _upright_letter(w["t"][-1:])
+                  and 0 <= a["x0"] - w["x1"] < 0.2 * bs and abs(a["base"] - w["base"]) < 0.3 * bs), None)
+        if w is not None:
+            w.update(t=w["t"] + a["t"], x1=a["x1"], y0=min(w["y0"], a["y0"]), y1=max(w["y1"], a["y1"]))
+        else:
+            words.append({"t": a["t"], "x0": a["x0"], "x1": a["x1"], "y0": a["y0"], "y1": a["y1"], "base": a["base"]})
+    return [w for w in words if w["t"] in BIG_OPS or len(w["t"]) > 1 and w["t"].isalpha()]
+
+
+def limit_boxes(boxes):
+    """Which display boxes on one page are a limit the layout model cut off another display (the i under a displayed
+    max in 2611.33402v1's eq. 3 became a box of its own). boxes: each box's glyphs, as atoms_of gives them. Returns,
+    per box, the index of the display it belongs to, or None. Box k belongs to display j when, taken as one run of
+    glyphs, it is a limit of j as linear() places limits: every glyph is script size against j's base size (under 0.88
+    of it, as in _is_script), and the run sits under or over one of j's hosts (_hosts) with its centre within the
+    host's width (0.5 pt of slack, as linear() allows), starting no higher than a quarter of the base size above the
+    host's bottom (or ending that far below its top) and at most LIMIT_GAP of the base size away. Of several such
+    hosts, the nearest wins. A display that is itself a limit takes none."""
+    out, best = [None] * len(boxes), [None] * len(boxes)
+    for j, other in enumerate(boxes):
+        if not other:
+            continue
+        bs = _base_size(other)
+        hosts = _hosts(other, bs)
+        for k, run in enumerate(boxes):
+            if k == j or not run or max(a["size"] for a in run) >= 0.88 * bs:
+                continue
+            rx0, rx1 = min(a["x0"] for a in run), max(a["x1"] for a in run)
+            ry0, ry1 = min(a["y0"] for a in run), max(a["y1"] for a in run)
+            cx = (rx0 + rx1) / 2
+            for h in hosts:
+                if not h["x0"] - 0.5 <= cx <= h["x1"] + 0.5:
+                    continue
+                gap = (ry0 - h["y1"]) if ry0 >= h["y1"] - 0.25 * bs else (h["y0"] - ry1) if ry1 <= h["y0"] + 0.25 * bs else None
+                if gap is not None and gap <= LIMIT_GAP * bs and (best[k] is None or gap / bs < best[k]):
+                    out[k], best[k] = j, gap / bs
+    for k, j in enumerate(out):        # a limit's limit stays apart: no chains
+        if j is not None and out[j] is not None:
+            out[k] = None
+    return out
+
+
 def _base_size(atoms):
     plain = [a for a in atoms if not a.get("comp") and a["t"] not in DELIMS]
     return max((a["size"] for a in plain), default=max(a["size"] for a in atoms))
