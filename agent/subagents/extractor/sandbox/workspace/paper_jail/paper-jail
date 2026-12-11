@@ -219,7 +219,8 @@ validate_stage() {
   DIE_CODE=5
   logged "$id" validate "$CHECK_USER" "$p/check" "$p/cache" -- /bin/bash -c '
     cd "$1" && "$2" -E -s validate.py "$3"; rc=$?
-    "$2" -E -s "$4/seal.py" "$3" "$5" || rc=5
+    # a seal that fails turns a pass or a fail into 5; a validate that crashed keeps its own code for the message
+    "$2" -E -s "$4/seal.py" "$3" "$5" || { [ $rc -gt 1 ] || rc=5; }
     exit $rc' validate "$HARNESS" "$PY" "$p" "$JAIL" "$(id -u "$EXTRACT_USER")" || rc=$?
   idle
   # a pass or a fail counts only with the verdict validate writes last; a crash also exits 1, without one
