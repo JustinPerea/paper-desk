@@ -6,6 +6,7 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { parse, postprocess, preprocess } from "micromark";
 import { gfm } from "micromark-extension-gfm";
+import { esc } from "../agent/lib/figure-output";
 import { hasPython, runPython } from "./support/python";
 
 /**
@@ -65,6 +66,10 @@ const FORMS = [
   "See https://x.org/a\\<iframe>z", "See https://x.org/a\\<span title=a b>z", "See www.x.org/p\\<span title=a\u3000b>z",
   "See http://x.org\\<b title=a\x85b>z</b>",
 ];
+// the same with the scheme's colon escaped, which GFM never autolinks: the escape after it stands, and the rule passes
+const ESCAPED_SCHEMES = ["http\\://x.org", "https\\://x.org/a/b", "HTTPS\\://x.org", "mailto\\:a\\@b.co", "xmpp\\:a\\@b.co/r",
+  "https\\\\://x.org/p"];
+FORMS.push(...ESCAPED_SCHEMES.flatMap((a) => [`See ${a}\\<iframe>z`, `See ${a}\\<span title=a b>z now`, `See ${a}\\<b>z`]));
 // link and footnote labels with escaped and paired brackets, before a tag that may open an HTML block
 const LABELS = ["[^x\\]]: ", "[^a\\]b]: ", "[^a\\[b]: ", "[^x]y]: ", "[x\\]]: ", "[^[x]]: ", "[^1]: [^x\\]]: "];
 const LABELLED = ["<br>", "<b>", "<div>", "<span title=a b>y", "<b>\n    \\<span title=a b>y"];
@@ -155,7 +160,8 @@ const SPACES = [
 ];
 const CONTAINERS = ["", "> ", ">", "- ", "1. ", "> - ", "   "];
 const NAMES = [...BARE, "B", "Br", "x", "x1", "h-1", "span", "div", "a", "img", "svg", "video", "EOS", "pad"];
-const ADDRESSES = ["https://x.org", "https://x.org/a/b", "http://x.org", "http://x.org/p?q=1", "www.x.org", "www.x.org/p"];
+const ADDRESSES = ["https://x.org", "https://x.org/a/b", "http://x.org", "http://x.org/p?q=1", "www.x.org", "www.x.org/p",
+  ...ESCAPED_SCHEMES];
 const GEN_LABELS = ["[^1]: ", "[^x\\]]: ", "[^a\\[b]: ", "[^a\\]b\\[c]: ", "[^x]y]: ", "[a\\]]: ", "[^[x]]: "];
 
 /** count texts: a tag (opening or closing, with up to three attributes, values quoted or not and white space of every
@@ -207,6 +213,30 @@ test("generated tags: every one a CommonMark parser passes through, other than t
   assert.ok(texts.filter((t, i) => /(?:\/\/|www\.)\S*\\</.test(t) && html[i]!.length).length > 50);
   assert.ok(texts.filter((t, i) => /\[\^?[^\n\]]*(?:\\[\][]|\][^:])[^\n]*\]: /.test(t)
     && html[i]!.some(([type]) => type === "htmlFlow")).length > 20);
+});
+
+test("a scheme whose colon is escaped is no address: micromark shows the tag after it as text, and the rule passes it", { skip: !hasPython }, () => {
+  const texts: string[] = [];
+  for (const prefix of PREFIXES)
+    for (const a of ESCAPED_SCHEMES)
+      for (const tag of ["iframe>z", "b>z", "EOS> ends", "span>x", "x-1/>y"]) texts.push(`${prefix}See ${a}\\<${tag}`);
+  // the figure step writes paper text through esc(): a printed URL right before a tag-like token comes out escaped
+  const printed = ["see https://x.org/a<EOS>d", "see http://x.org<iframe>", "mailto:a@b.co<b>", "xmpp:a@b.co/r<EOS>", "HTTPS://x.org/<span/>"];
+  texts.push(...printed.map(esc));
+  assert.ok(esc(printed[0]!).includes("https\\://x.org/a\\<EOS"));
+  assert.deepEqual(texts.filter((t) => shown(t).length), []);
+  const kinds = verdicts(texts.map((t) => ["agent/figures/fig1.md", t]));
+  assert.deepEqual(texts.filter((_, i) => kinds[i]!.length), []);
+  // a token with attributes fails the reading with escapes resolved, with or without an address before it
+  assert.deepEqual(verdicts([["agent/figures/fig1.md", esc("see https://x.org/a<b c>d")], ["agent/figures/fig1.md", esc("see a<b c>d")]]),
+    [["tag with attributes"], ["tag with attributes"]]);
+  // generated cases: an address with its colon escaped changes nothing, for micromark or for the rule, against the same
+  // text with a plain word in its place
+  const gen = generated(20261211, 4000).filter((t) => ESCAPED_SCHEMES.some((a) => t.includes(`See ${a}\\`)));
+  assert.ok(gen.length > 50);
+  const plain = gen.map((t) => ESCAPED_SCHEMES.reduce((u, a) => u.replace(`See ${a}\\`, "See word\\"), t));
+  assert.deepEqual(gen.map((t) => shown(t)), plain.map((t) => shown(t)));
+  assert.deepEqual(verdicts(gen.map((t) => ["agent/overview.md", t])), verdicts(plain.map((t) => ["agent/overview.md", t])));
 });
 
 test("the forms a viewer shows as written, and the allowed bare tags, pass; a < before a letter starts a tag", { skip: !hasPython }, () => {

@@ -157,8 +157,10 @@ BARE_TAGS = ("br", "sub", "sup", "b", "i", "em", "strong")
 _ESCAPED_LT = re.compile(r"(?<!\\)((?:\\\\)*)\\<")
 # GFM reads a run starting www., http:// or https:// (and mailto: or xmpp: addresses) as a literal autolink, which holds
 # a backslash as part of the address: a < after it opens a tag. A run is read up to ASCII white space, and any run that
-# holds one of these counts, which is wider than the autolink grammar
-_ADDRESS = re.compile(r"(?i)://|www\.|mailto:|xmpp:")
+# holds one of these counts, which is wider than the autolink grammar. A marker whose colon has a backslash right
+# before it (https\://, mailto\:, as the figure step escapes paper text) is no address: GFM never autolinks it, so the
+# escape after it stands. The colons of mailto: and xmpp: follow their letters directly, so mailto\: never matches.
+_ADDRESS = re.compile(r"(?i)(?<!\\)://|www\.|mailto:|xmpp:")
 _RUN = re.compile(r"[^ \t\n\r\f\v]+")
 # the markers a line may start with before an HTML block (CommonMark 0.31, "HTML blocks"): spaces, tabs, block-quote
 # and list markers

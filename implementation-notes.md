@@ -1662,7 +1662,9 @@ Rules beyond the limits: regular files and directories only (every other typefla
   stays an entity and a backslash-escaped `<` (an odd run of backslashes before it) is text unless its backslash
   follows `://`, `www.`, `mailto:` or `xmpp:` in the same run of characters between ASCII white space (GFM reads such a
   run as a literal autolink, which holds the backslash, so the `<` opens a tag; any run holding one counts, which is
-  wider than the autolink grammar: `(\<EOS>)`, ` \<EOS>` and `a@b.co\<EOS>` stay text), the rule reads tag
+  wider than the autolink grammar: `(\<EOS>)`, ` \<EOS>` and `a@b.co\<EOS>` stay text. A marker whose colon has a
+  backslash right before it, `https\://` or `mailto\:` as the figure step's `esc()` writes paper text, is no address,
+  since GFM never autolinks it, so the escape after it stands), the rule reads tag
   starts (`tag_starts`), wider than any parser: `<` or `</`, an ASCII letter, letters, digits and hyphens, then white
   space of any kind (Unicode's, line ends included), `/`, `>` or the end of the text. A tag start passes only as
   `<name>`, `</name>`, `<name/>` or `<name />`, complete on its line, with a name in the allowlist. Attributes are never
@@ -1702,24 +1704,29 @@ Rules beyond the limits: regular files and directories only (every other typefla
   CDATA section or tag with attributes; the 55 line-start tokens are attention-map labels in agent/data.
 - Tests: `test/hidden-markup-oracle.test.ts` uses micromark with GFM (pinned on main for Markdown conformance) as the
   parser: every text it passes HTML through for, other than an allowed bare tag, must fail the rule. The texts are a
-  grid of 39 tag forms (attribute values holding a no-break space, an ideographic space or a line separator among
-  them, and tags after a URL's backslash), 13 line starts (plain, indented, quoted, listed, footnoted, mid-line) and
+  grid of 57 tag forms (attribute values holding a no-break space, an ideographic space or a line separator among
+  them, and tags after a URL's backslash, its scheme's colon escaped or not), 13 line starts (plain, indented, quoted, listed, footnoted, mid-line) and
   three line ends, in four layouts, with a tag continued onto its container's next line, plus 7 footnote and link
   labels holding escaped and paired brackets before 5 tags at each line start; every HTML element name (the WHATWG element index, its obsolete
   elements, math and svg) in five bare forms, where every name outside the allowlist must fail and the allowed ones
   pass, against an allowlist written into the test; and 4,000 tags from a seeded generator (mulberry32, seed
   20261211): up to three attributes, values quoted or not, 18 kinds of white space inside and between them,
-  container prefixes, line ends, URLs (http://, https:// and www., with and without a path) before a backslash, and
-  labels before the tag. 1,376 of those are raw HTML to micromark, 300 with Unicode white space in a value, 144 across
-  a container's line, 189 after a URL's backslash and 26 HTML blocks after a label holding an escaped or paired
-  bracket; the generator and parser take about 0.2 s. Controls pass: escaped and
+  container prefixes, line ends, URLs (http://, https:// and www., with and without a path, and http, https, mailto
+  and xmpp addresses with the colon escaped) before a backslash, and labels before the tag. 1,290 of those are raw
+  HTML to micromark, 278 with Unicode white space in a value, 132 across a container's line, 103 after a URL's
+  backslash and 26 HTML blocks after a label holding an escaped or paired bracket; the generator and parser take
+  about 0.2 s. A further test holds the escaped colon: every line start with each such address before an escaped
+  bare tag, and `esc()`'s output for printed URLs right before a tag-like token, show no HTML in micromark and pass;
+  the 283 generated cases with one give the same micromark result and the same kinds as the same text with a plain
+  word in its place; and a token with attributes still fails the reading with escapes resolved, with or without an
+  address before it. Controls pass: escaped and
   entity-written tokens, the allowed tags in each bare form, a line-start autolink, `p<0.05`, `a < b`, an escaped
-  token after a parenthesis, white space or an email address, and tokens in agent/data and claims.json. Sixteen
+  token after a parenthesis, white space or an email address, and tokens in agent/data and claims.json. Seventeen
   mutants, one per part, each fail these tests: a wider allowlist (span), only
   ASCII white space ending a name, a space before `>` counted bare, attributes on one line counted bare, no tag-start
   part, no other-tag part, the data skip by prefix, no line-start part, a lone CR kept, an escaped `<` kept, escape
-  parity ignored, no autolink exception, every escaped `<` kept after a URL, `www.` not counted as a URL, labels read
-  only up to the first `]`, and no label part. Two of them needed a test shape of their own: a name followed by a form feed
+  parity ignored, no autolink exception, every escaped `<` kept after a URL, `www.` not counted as a URL, an escaped
+  scheme colon counted as a URL, labels read only up to the first `]`, and no label part. Two of them needed a test shape of their own: a name followed by a form feed
   or a no-break space (no Markdown parser reads it as a tag; a browser ends a name at a form feed), and an allowed tag
   alone on a line after a lone CR, which opens an HTML block. `test/agent-checks.test.ts` adds 24 attack cases and a
   control through the whole of section 6; the h2-heading control fails now, and 20 older cases that hold a comment, a
