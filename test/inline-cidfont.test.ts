@@ -118,6 +118,7 @@ test("a font's name reaches the run log and the report only as letters, digits a
   assert.deepEqual(out["safe names"], ["CMR10", "PaperDeskTest_Regular", "x__l__h__" + "y".repeat(39)]);
   // the Type0 font's BaseFont is /Evil#28x#29#5Bl#5D#60*, which PyMuPDF reads as Evil(x)[l]`*
   const f = out["hostile name"]!;
+  assert.ok(f.validate.failures.includes(FAILURE), `hostile name: ${f.validate.failures.join(", ")}`);
   assert.deepEqual(f.repair.warnings, [warning("Evil_x__l___")]);
   assert.deepEqual(f.validate.lines, [line("Evil_x__l___")]);
 });
