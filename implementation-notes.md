@@ -1919,3 +1919,32 @@ Rules beyond the limits: regular files and directories only (every other typefla
   series' names (the renderer's `nameOf` writes whatever the model chose), and only the harness's geometry checks
   can catch it. Where the legend has swatches, code could match each swatch's colour and shape to the series it
   names and refuse a name that contradicts it.
+
+## No input for a figure the verifier has no reference for (figure step, 2026-12-11, branch `figure/empty-reference`)
+
+- A figure with no printed lines is checked only against OCR of its image. When OCR reads no word there that could
+  fail a transcription, the verifier has nothing to check one against and fails it as unchecked. The page-1 icons of
+  2611.33791v1 and 2611.26897v1 are the case: crops of 28×33 and 23×20 px, no caption, no source file, no printed
+  lines, and OCR reads no word. Before this change both got an input, so piece 3 would have sent them to the model
+  and written a file that fails.
+- The verifier states its reference; the figure step reads it. The validator writes `check/figure_reference.json`
+  into its own folder (`<paper folder>/check/`, beside `cache/`) on every pass, for the figures with 0 printed lines:
+  `{"version": 1, "figures": {"<id>": {"printed_lines": 0, "ocr_words": <integer or null>}}}`. `ocr_words` counts the
+  words that can fail a transcription (4+ letters, printed elsewhere in the paper, OCR confidence 80 or more); it is 0
+  when there is no image and null when OCR did not run. The same harness function feeds the verifier's unchecked rule,
+  so the two sides can't drift (shape agreed between the figure step and the harness, 2026-12-11).
+- `figureReference` reads the file with `parseStrictJson` and accepts only that shape: version 1, a figure id for each
+  key, each entry exactly `printed_lines` 0 and `ocr_words` a non-negative safe integer or null, at most 200,000
+  characters. Any departure makes the whole file count as absent. `figureInputs` then refuses a figure with no printed
+  lines unless its entry shows at least one word: no readable file, no entry, null and 0 each refuse it, with a
+  reason that says which.
+- The signal is read in one direction only. An entry never gives a figure an input it wouldn't otherwise get, and a
+  figure with printed lines never needs one, so a wrong or missing file can cost a figure its file but can't let an
+  unchecked transcription through. The verifier still checks every transcription against its own reference.
+- Ids: the harness names a figure `id` when it is a non-empty string, else `fig<number>`. The figure step refuses
+  an empty-string id outright (FIGURE_ID), which costs only that figure's file.
+- Tests: an icon-sized figure with a 0-word entry gets no input; the same figure with words gets one; no file, no
+  entry and a null count each refuse it; 31 malformed files each count as absent; and an unreadable file never costs
+  a figure with printed lines its input. Tests with figures that have no chart file now give those figures a
+  reference with a word each. The 2611.33791v1 fixture keeps three chart files, so its other figures stand in the
+  same way, and its icon is refused.
