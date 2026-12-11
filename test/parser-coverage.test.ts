@@ -9,6 +9,7 @@ import { FullRecord } from "../lib/record.ts";
 import { finalize, paperLoad, type PaperRef } from "../agent/lib/night-core.ts";
 import { ReaderOutput } from "../lib/reader-schema.ts";
 import { fixtureHtml, gold, parseFixture } from "./helpers.ts";
+import { assertScales } from "./support/scaling.ts";
 
 /**
  * Parser coverage: blocks for algorithm boxes, listings, figure text and panel tables; nested tables; author names
@@ -461,18 +462,26 @@ test("F: a real table with a subfigure in one cell keeps its own cells and not t
   assert.equal(JSON.stringify(p).split("Inner caption").length - 1, 1);
 });
 
-test("F: a 200k-character affiliation or author name parses in under 100 ms and is dropped", () => {
-  const long = "a".repeat(200_000);
-  const head = `<div class="ltx_authors"><span class="ltx_creator ltx_role_author"><span class="ltx_personname">Ada Example<span class="ltx_contact ltx_role_affiliation">${long}</span></span></span></div>`;
-  const t0 = performance.now();
-  const p = parse(section("S1", "Intro", para("S1.p1", "Short text.")), { head, absHtml: absPage(["Example, Ada", long, `${long}${AT}${long}`]) });
-  const ms = performance.now() - t0;
-  assert.ok(ms < 100, `${ms} ms`);
+test("F: a 200k-character affiliation or author name is dropped, and parsing time grows linearly with its length", () => {
+  // The page and abstract metadata with one affiliation and two author names of n characters, built outside the timing.
+  const longPage = (n: number) => {
+    const long = "a".repeat(n);
+    const head = `<div class="ltx_authors"><span class="ltx_creator ltx_role_author"><span class="ltx_personname">Ada Example<span class="ltx_contact ltx_role_affiliation">${long}</span></span></span></div>`;
+    const body = section("S1", "Intro", para("S1.p1", "Short text."));
+    const absHtml = absPage(["Example, Ada", long, `${long}${AT}${long}`]);
+    return () => parse(body, { head, absHtml });
+  };
+  const longAbs = (n: number) => {
+    const absHtml = absPage(["a".repeat(n)]);
+    return () => parseAbsMeta(absHtml);
+  };
+  const p = longPage(200_000)();
   assert.deepEqual(p.authors_as_printed, ["Ada Example"]);
   assert.deepEqual(p.affiliations, []);
-  const t1 = performance.now();
-  parseAbsMeta(absPage([long]));
-  assert.ok(performance.now() - t1 < 100);
+  assert.deepEqual(parseAbsMeta(absPage(["a".repeat(200_000)])).authors, []);
+  // Names 8 times as long cost at most about 8 times as much: the length is checked before any pattern runs on them.
+  assertScales("parse with a long affiliation and author names", longPage(25_000), longPage(200_000), 8);
+  assertScales("parseAbsMeta with a long author name", longAbs(25_000), longAbs(200_000), 8);
 });
 
 test("F: author names and affiliations are cleaned of markup, links and instruction text, and long names are dropped", () => {

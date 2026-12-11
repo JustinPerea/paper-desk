@@ -29,8 +29,8 @@ function paper(files: Record<string, string>): string {
   return dir;
 }
 
-function prepare(dir: string) {
-  const r = runPython([join(ROOT, "test/support/run-stage.py"), HARNESS, "prepare_tex.py", dir]);
+function prepare(dir: string, env?: NodeJS.ProcessEnv) {
+  const r = runPython([join(ROOT, "test/support/run-stage.py"), HARNESS, "prepare_tex.py", dir], env ? { env } : {});
   const body = r.status === 0 ? readFileSync(join(dir, "work/body.tex"), "utf8") : "";
   return { ...r, body };
 }
@@ -194,19 +194,46 @@ test("validate finds the chart of a trimmed figure from a panel's source file (1
 /**
  * Stage 2 on about 400 KB of TeX built to be slow: groups and math that never close, and deep nesting. Each once
  * took a minute or more (or crashed), because each unclosed opener made a scan to the end of the text. The stage
- * must stay linear, so a hostile source can't use up the time the PDF route needs after it.
+ * must stay linear, so a hostile source can't use up the time the PDF route needs after it. The limit is on the CPU
+ * time run-stage.py reports for the stage's process and its children: on a loaded machine the scheduler takes the CPU
+ * away for stretches, which wall time counts and CPU time does not.
  */
 const HOSTILE = 400_000;
-const LIMIT_MS = 10_000;
+const LIMIT_CPU_MS = 10_000;
 
+/** Stage 2 on files, with the CPU time and the wall time it took, in ms. */
 function timedPrepare(files: Record<string, string>) {
   const dir = paper(files);
+  const cpuFile = `${dir}.cpu`;
   const t = performance.now();
-  const r = prepare(dir);
-  const ms = performance.now() - t;
+  const r = prepare(dir, { ...process.env, RUN_STAGE_CPU_FILE: cpuFile });
+  const wallMs = performance.now() - t;
+  const cpuMs = Number(readFileSync(cpuFile, "utf8")) * 1000;
   rmSync(dir, { recursive: true, force: true });
-  return { ...r, ms };
+  rmSync(cpuFile, { force: true });
+  return { ...r, cpuMs, wallMs };
 }
+
+test("run-stage.py reports the CPU time of the stage and the children it waited for, not the time it slept", { skip }, () => {
+  const harness = mkdtempSync(join(tmpdir(), "paper-desk-stage-cpu-"));
+  try {
+    writeFileSync(join(harness, "busy.py"), [
+      "import subprocess, sys, time",
+      "subprocess.run([sys.executable, '-c', 'x = 0\\nfor i in range(4_000_000): x += i'], check=True)",
+      "time.sleep(0.6)",
+    ].join("\n"));
+    const cpuFile = join(harness, "cpu");
+    const t = performance.now();
+    const r = runPython([join(ROOT, "test/support/run-stage.py"), harness, "busy.py"], { env: { ...process.env, RUN_STAGE_CPU_FILE: cpuFile } });
+    const wallMs = performance.now() - t;
+    assert.equal(r.status, 0, r.stderr);
+    const cpuMs = Number(readFileSync(cpuFile, "utf8")) * 1000;
+    assert.ok(cpuMs > 50, `the child's loop is counted: ${cpuMs} ms`);
+    assert.ok(wallMs - cpuMs > 500, `the sleep is not: ${cpuMs} ms of CPU in ${wallMs} ms`);
+  } finally {
+    rmSync(harness, { recursive: true, force: true });
+  }
+});
 
 const hostile: [string, Record<string, string>, (body: string) => void][] = [
   ["\\text{ that never closes, repeated", { "main.tex": doc("Some prose " + "\\text{a ".repeat(HOSTILE / 8) + " end.") },
@@ -230,7 +257,7 @@ for (const [name, files, check] of hostile) {
   test(`stage 2 stays linear on hostile TeX: ${name}`, { skip }, () => {
     const r = timedPrepare(files);
     assert.equal(r.status, 0, r.stderr);
-    assert.ok(r.ms < LIMIT_MS, `took ${Math.round(r.ms)} ms`);
+    assert.ok(r.cpuMs < LIMIT_CPU_MS, `took ${Math.round(r.cpuMs)} ms of CPU (${Math.round(r.wallMs)} ms wall)`);
     check(r.body);
   });
 }

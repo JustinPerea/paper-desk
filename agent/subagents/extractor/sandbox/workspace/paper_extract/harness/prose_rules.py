@@ -147,6 +147,97 @@ def views(text):
     return pieces, rendered
 
 
+# Markdown line ends where a viewer starts a new block. numbers() reads digits split by one line end both ways,
+# because a viewer joins the lines of a paragraph with a space; across these line ends the two lines are never one
+# number. Only lines that start a block for certain count. Anything unsure stays joined, which is the stricter
+# reading: a fence or a table counts only at the top level, nothing inside raw HTML counts, and raw HTML lasts until
+# a blank line after its end marker (CommonMark ends it at that marker or earlier).
+_ATX = re.compile(r" {0,3}#{1,6}(?:[ \t]|$)")
+_STAR_ITEM = re.compile(r" {0,3}\*[ \t]+\S")
+_FENCE = re.compile(r"(`{3,}|~{3,})(.*)")
+_QUOTE = re.compile(r" {0,3}>")
+_HTML = [(re.compile(r" {0,3}<!--"), re.compile(r"-->")), (re.compile(r" {0,3}<\?"), re.compile(r"\?>")),
+         (re.compile(r" {0,3}<!\[CDATA\["), re.compile(r"\]\]>")), (re.compile(r" {0,3}<![A-Za-z]"), re.compile(">")),
+         (re.compile(r" {0,3}<(?:script|pre|style|textarea)(?:[\s>]|$)", re.I),
+          re.compile(r"</(?:script|pre|style|textarea)>", re.I)),
+         (re.compile(r" {0,3}</?[A-Za-z]"), None)]
+# a table row: the first character a pipe or a letter or digit, and not an ordered list marker, which ends a table
+_ROW = re.compile(r" {0,3}(?!\d{1,9}[.)](?:[ \t]|$))[|A-Za-z0-9]")
+_DELIMITER = re.compile(r" {0,3}\|?[ \t]*:?-+:?[ \t]*(?:\|[ \t]*:?-+:?[ \t]*)*\|?[ \t]*")
+
+
+def _cells(line):
+    s = line.strip()
+    return len(s.removeprefix("|").removesuffix("|").split("|"))
+
+
+def _table_start(lines, i):
+    """Line i heads a GFM table: a row line after a blank line, then a delimiter row with as many cells. A backslash
+    or backtick makes it unsure: GFM counts no cell at an escaped pipe, and some viewers count none inside a code
+    span."""
+    if i + 1 >= len(lines) or (i and lines[i - 1].strip()):
+        return False
+    head, delim = lines[i], lines[i + 1]
+    return ("|" in head and "|" in delim and _ROW.match(head) and _DELIMITER.fullmatch(delim)
+            and not re.search(r"[\\`]", head + delim) and _cells(head) == _cells(delim))
+
+
+def block_breaks(text):
+    """Markdown text as the number rule reads it: a blank line added at each line end where a viewer starts a new
+    block (before a * list item or a deeper block quote; after an ATX heading; between the lines of a fenced code
+    block and the rows of a table), and block quote markers turned into spaces, so the lines of one quoted paragraph
+    join as a viewer shows them."""
+    parts = re.split(r"(\r\n|\r|\n)", text)
+    lines, seps = parts[0::2], parts[1::2]
+    brk = [False] * len(seps)
+    out = []
+    fence = html = table = None
+    depth = 0
+    for i, line in enumerate(lines):
+        prev_depth, depth, j = depth, 0, 0
+        while m := _QUOTE.match(line, j):
+            depth, j = depth + 1, m.end() + (line[m.end():m.end() + 1] == " ")
+        content = line[j:]
+        out.append(" " * j + content)
+        if fence:
+            brk[i - 1] = True
+            if fence.fullmatch(line):
+                fence = None
+            continue
+        if html:
+            if html is True:
+                html = None if not line.strip() else True
+            elif html.search(line):
+                html = True
+            continue
+        if table is not None:
+            if i == table:
+                continue
+            if depth == 0 and "|" in line and _ROW.match(line):
+                brk[i - 1] = True
+                continue
+            table = None
+        if not content.strip():
+            continue
+        if depth == 0 and (m := _FENCE.fullmatch(line)) and not (m.group(1)[0] == "`" and "`" in m.group(2)):
+            fence = re.compile(rf" {{0,3}}{re.escape(m.group(1)[0])}{{{len(m.group(1))},}}[ \t]*")
+            continue
+        start = next(((s, end) for s, end in _HTML if s.match(content)), None)
+        if start:
+            s, end = start
+            html = True if end is None or end.search(content, s.match(content).end()) else end
+            continue
+        if depth == 0 and _table_start(lines, i):
+            table = i + 1
+            continue
+        if i and (depth > prev_depth or _STAR_ITEM.match(content) or _ATX.match(content)):
+            brk[i - 1] = True
+        if _ATX.match(content) and i < len(seps):
+            brk[i] = True
+    return "".join(line + ("\n\n" if i < len(seps) and brk[i] else "") + (seps[i] if i < len(seps) else "")
+                   for i, line in enumerate(out))
+
+
 def _norm(text):
     """Text as every rule here reads it: superscript digits as ^digits, then NFKC, and − as -. Idempotent, so the
     link rule and the number rule see the same characters at the same offsets."""
@@ -993,7 +1084,8 @@ def run(P, man, pdf_text, page_text="", sup_text=""):
             continue
         vals = figure_of(rel)
         counts, bad = None, []
-        for v in views(text):
+        # Markdown is read as a viewer lays out its blocks (block_breaks); JSON values are already a blank line apart
+        for v in views(block_breaks(text) if rel.endswith(".md") else text):
             nums = numbers(links_out(_blank(_norm(v), [GROUPED, EMAIL])))
             src = [witnessed(x, paper, vals, pdf_n, pdf_words, ids, sup_n) for x in nums]
             counts = counts or (len(nums), src.count("pdf"), src.count("chart"))

@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import * as core from "../agent/lib/extract-core";
+import { runPython } from "./support/python";
 import { EXTRACT_ENV, EXTRACT_HOME, INSTALL_COMMANDS, PAPER_EXTRACT_BIN, SMOKE_COMMAND, SMOKE_SENTINEL } from "../agent/subagents/extractor/sandbox/sandbox";
 
 /**
@@ -160,4 +162,34 @@ test("the smoke run sends the extractor code's own commands, so the template bui
   // The listing check needs the files uploadBundle requires, and sizes that match the files.
   assert.match(SMOKE_COMMAND, /\{"paper\.md", "index\.json", "validation_report\.md"\} <= names/);
   assert.match(SMOKE_COMMAND, /int\(r\[1\]\) != os\.path\.getsize/);
+});
+
+/**
+ * The smoke run's OCR step, run here with the harness's Python (PAPER_EXTRACT_PYTHON and PAPER_EXTRACT_PATH, as in
+ * test/ocr-cache.test.ts) against an empty TMPDIR. It reads words, and it removes its folder, so the template's
+ * snapshot keeps no render and no cache entry. The step runs as the template runs it, after a line that puts the
+ * harness on sys.path (the template's Python has it installed).
+ */
+const PY = process.env.PAPER_EXTRACT_PYTHON;
+const RUN_PATH = process.env.PAPER_EXTRACT_PATH ?? (PY ? `${dirname(PY)}:/usr/bin:/bin` : "");
+const HAS_TESSERACT = RUN_PATH.split(":").some((d) => d.startsWith("/") && existsSync(join(d, "tesseract")));
+test("the smoke run's OCR step reads words and removes its folder", {
+  skip: (!PY && "PAPER_EXTRACT_PYTHON is not set") || (!HAS_TESSERACT && "no tesseract on PAPER_EXTRACT_PATH"),
+}, () => {
+  const steps = [...SMOKE_COMMAND.matchAll(/python -I -c '([^']*)' "\$S\/smoke\.pdf"/g)].map((m) => m[1]!).filter((c) => c.includes("_ocr_words"));
+  assert.equal(steps.length, 1);
+  const dir = mkdtempSync(join(tmpdir(), "paper-desk-ocr-step-"));
+  try {
+    mkdirSync(join(dir, "tmp"));
+    const code = `import sys; sys.path.insert(0, ${JSON.stringify(join(ROOT, WORKSPACE, "paper_extract"))})\n${steps[0]}`;
+    const r = runPython(["-c", code, join(ROOT, WORKSPACE, "paper_extract/harness/tests/chart_panels/synth.pdf")], {
+      python: PY!,
+      env: { PATH: RUN_PATH, HOME: dir, TMPDIR: join(dir, "tmp"), LANG: "en_US.UTF-8" },
+      timeout: 120_000,
+    });
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    assert.deepEqual(readdirSync(join(dir, "tmp")), [], "the step left files in TMPDIR");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

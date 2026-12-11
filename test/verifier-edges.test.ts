@@ -6,7 +6,8 @@ import { FullRecord } from "../lib/record.ts";
 import { ReaderOutput } from "../lib/reader-schema.ts";
 import { repairMessage } from "../lib/reader.ts";
 import { applyVerification, containsNumber, unitIssues, verifyRecord } from "../lib/verify.ts";
-import { cleanText } from "../lib/sanitize.ts";
+import { LIMITS, cleanText } from "../lib/sanitize.ts";
+import { assertScales } from "./support/scaling.ts";
 import { Script, assembleScript, checkScript } from "../lib/script.ts";
 import { linkIssues, nameIssues, numberIssues, screenCharIssues } from "../lib/script-template.ts";
 import { spokenNumbers } from "../lib/number-words.ts";
@@ -120,13 +121,22 @@ test("Latin Extended-B look-alikes with no decomposition are still refused", () 
 
 // --- 4. cleanText stays linear on hostile input ---
 
-test("cleanText finishes 1 MB of '[' and of '<<' under 200 ms, and a page title is bounded the same way", () => {
+test("cleanText's time on hostile runs is set by its cap, not the input's length, and grows linearly with the cap", () => {
   for (const chunk of ["[", "<<", "[[", "<a", "[a](", "<!--"]) {
-    const big = chunk.repeat(Math.ceil(1_000_000 / chunk.length));
-    const t0 = performance.now();
-    cleanText(big);
-    cleanText(big, 400);
-    assert.ok(performance.now() - t0 < 200, `${JSON.stringify(chunk)} took ${(performance.now() - t0).toFixed(0)} ms`);
+    const run = (n: number) => chunk.repeat(Math.ceil(n / chunk.length));
+    const name = JSON.stringify(chunk);
+    // 1 MB costs what the 4 × cap characters that cleanText keeps cost, at the default cap and at a page title's
+    const mb = run(1_000_000);
+    for (const max of [LIMITS.medium, LIMITS.title]) {
+      const kept = run(4 * max);
+      assertScales(`cleanText on 1 MB of ${name}, cap ${max}`, () => cleanText(kept, max), () => cleanText(mb, max), 1);
+    }
+    // A cap 8 times as high costs at most about 8 times as much, since every pattern's match length is bounded. Both
+    // inputs are longer than the longest match (2,000 characters in a comment), so neither is timed while the bound
+    // is still growing.
+    const small = run(4 * 1500);
+    const big = run(4 * 12_000);
+    assertScales(`cleanText on ${name} at caps 1500 and 12000`, () => cleanText(small, 1500), () => cleanText(big, 12_000), 8);
   }
 });
 
