@@ -2193,14 +2193,25 @@ the coordinator's rulings.
     because a rounded total that misses its printed rows by one is true of the printed numbers without the paper
     being wrong. An ERROR's reason is one of `claims_check`'s fixed phrases.
   - Section 6 fails Extraction notes in `overview.md` that word a disagreement as the authors' error: "typo",
-    "mistake", "erroneous", "incorrect", "the authors made", "the authors got", in either view of the text, from the
-    notes' heading or bold label to the next heading or the bold label of another part. A bare "error" passes (test
-    error, error bars). "Typo" stays on the list: calling a printed spelling a typo says the paper is wrong,
+    "typographical error", "misprint", "mistake", "erroneous", "incorrect", "wrong", "erratum", "erred", "the
+    authors made", "the authors got", and "error" with the authors or the paper's text as its author or place ("the
+    authors' error", "an error by the authors", "a printing error", "an error in the table", "in error"), in either
+    view of the text. A bare "error" passes (test error, error bars, rounding error). `notes_spans` finds the notes
+    by a line scan: an opener titled "Extraction notes" or "Notes on extraction", as an ATX, setext or HTML heading,
+    a bold label or a plain "Extraction notes:" line, runs to the next heading at its level or above (a bold or plain
+    label sits below every heading, so any heading ends it) or the next line that opens another part of
+    `overview.md`. The review of #71 found the first version took only `#` headings and bold labels, stopped at any
+    heading, so a `###` subheading inside the notes hid what followed it, and lacked these words. The worklist's
+    wording became "without blaming the authors", since "never as an error by the authors" is itself an error in
+    the authors' sense and the instructions must pass the rule. "Typo" stays on the list: calling a printed spelling a typo says the paper is wrong,
     which the agent can't check (a proper noun, a chemical name or a coined term can look misspelled). The
     worklist's overview instructions (`cli.OVERVIEW_INSTRUCTIONS`) and the README ask for spellings "kept as
     printed", so a clean run never learns the wording from a FAIL; the instructions pass the lint themselves, and the
     FAIL line repeats the wording. A dry run on the 20 lab-corpus overviews found "typo" used only for kept
-    spellings, in 5 of the 17 that have Extraction notes, and none of the other words.
+    spellings, in 5 of the 17 that have Extraction notes, and none of the other words. Run again with the wider
+    rule (2026-12-11), the same 17 have notes, each found as one span, and one more word fires: 2305.18290's notes
+    say a cross-reference points at "the wrong equation", the agent's claim that the paper is wrong, which is what
+    the rule is for.
   - Caps, each an ERROR: ASCII only, 2,000 characters and 400 syntax nodes per `expr`, 50 values per claim, 4,096
     bits in any numerator or denominator (checked before a power is computed), an exponent up to 300 in a literal, and
     literals written as plain digits, a point and an exponent (no `1_000`, `0x10`, `.5`, `5.`, `1j`). Comprehensions,

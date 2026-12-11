@@ -184,9 +184,9 @@ test("section 4 gives counts; check/claim_verdicts.json holds each verdict, and 
   assert.equal(f.in_worklist, true);
   assert.deepEqual(f.worklist.map((w: { claim: number; verdict: string }) => [w.claim, w.verdict]), [[1, "PAPER"], [3, "DIFF"], [4, "STALE"], [5, "UNPRINTED"], [6, "ERROR"], [7, "DIFF"]]);
   const text = (i: number) => f.worklist.find((w: { claim: number }) => w.claim === i).instructions as string;
-  // the printed values disagree: never an error by the authors
+  // the printed values disagree, without blaming the authors
   assert.match(text(1), /^Claim 1: the printed values disagree: `100 \+ 200` gives 300, the paper prints 301\. /);
-  assert.match(text(1), /never as an error by the authors\.$/);
+  assert.match(text(1), /without blaming the authors\.$/);
   assert.match(text(3), /^Claim 3 does not check: `30 \+ 10` gives 40, the paper prints 41\. /);
   assert.match(text(4), /^Claim 4 has expect mismatch, but the printed values agree: /);
   assert.match(text(5), /: 86400\. Write each number in expr as the paper prints it, with no more digits than it prints, /);
@@ -244,9 +244,9 @@ test("no other check takes a number from claims.json", { skip: !hasPython }, () 
   assert.deepEqual([...new Set(readers["claims_check.py"]!.map(([name]) => name))].sort(), ["SIDECAR", "_records"]);
 });
 
-test("the Extraction notes never word a disagreement as the authors' error; a bare error passes, and so does text outside the notes", { skip: !hasPython }, () => {
+test("the Extraction notes, under any heading form and to the next heading at their level, never word a disagreement as the authors' error; a bare error passes, and so does text outside the notes", { skip: !hasPython }, () => {
   const b = run().blame as Record<string, [string[], string[]]>;
-  const line = (words: string) => `- wording of the Extraction notes in \`agent/overview.md\`: FAIL (${words}): where the printed values disagree, say so, never as an error by the authors; a spelling kept from the paper is "as printed"`;
+  const line = (words: string) => `- wording of the Extraction notes in \`agent/overview.md\`: FAIL (${words}): where the printed values disagree, say so, without blaming the authors; a spelling kept from the paper is "as printed"`;
   const fails = (words: string) => [[line(words)], ["agent text: blame wording"]];
   const ok = [["- wording of the Extraction notes in `agent/overview.md`: OK"], []];
   const expect: Record<string, unknown> = {
@@ -269,6 +269,37 @@ test("the Extraction notes never word a disagreement as the authors' error; a ba
     "passes: a bold note inside": ok,
     "fails: after a bold note inside": fails("mistake"),
     "fails: as a heading": fails("the authors got"),
+    "fails: misprint": fails("misprint"),
+    "fails: misprinted": fails("misprint"),
+    "fails: wrong": fails("wrong"),
+    "fails: wrongly": fails("wrong"),
+    "fails: erratum": fails("erratum"),
+    "fails: errata": fails("erratum"),
+    "fails: erred": fails("erred"),
+    "fails: typographical error": fails("typographical error"),
+    "fails: authors' error": fails("error"),
+    "fails: error by the authors": fails("error"),
+    "fails: printing error": fails("error"),
+    "fails: error in the table": fails("error"),
+    "fails: in error": fails("error"),
+    "passes: rounding error": ok,
+    "passes: test error": ok,
+    "fails: setext heading": fails("mistake"),
+    "fails: setext heading, dashes": fails("mistake"),
+    "fails: notes on extraction": fails("mistake"),
+    "fails: a plain label line": fails("mistake"),
+    "fails: a plain label line, then text": fails("mistake"),
+    "fails: an html heading": fails("mistake"),
+    "fails: after a subheading": fails("mistake"),
+    "fails: after a setext subheading": fails("mistake"),
+    "fails: after an html subheading": fails("mistake"),
+    "passes: after a heading at the same level": ok,
+    "passes: after a setext heading": ok,
+    "passes: after an html heading at the same level": ok,
+    "passes: after another part's plain label": ok,
+    "passes: after another part's subheading": ok,
+    "passes: a list item over a rule": ok,
+    "passes: a sentence that only starts with the title": [[], []],
     "no notes": [[], []],
     "passes: the worklist's instructions": ok,
     "passes: spellings kept as printed": ok,

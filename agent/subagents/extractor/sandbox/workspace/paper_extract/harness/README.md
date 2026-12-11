@@ -521,10 +521,14 @@ is published and `claims.json` is not, so the report counts the claims and the o
 more than 200 claims, over 256 KB or with more than 4,000 distinct numbers fails whole); each
 claim's verdict, with what its `expr` gives and what the paper prints, is on the worklist (from
 `check/claim_verdicts.json`). Where `overview.md`'s Extraction notes mention a `PAPER` claim, word it as the
-worklist does: "the printed values disagree: <expr> gives X, the paper prints Y", never as an error by the
-authors. List spellings the paper prints as kept as printed, without calling them errors. Section 6 fails
-Extraction notes that use "typo", "mistake", "erroneous", "incorrect", "the authors made" or "the authors got" (a
-bare "error" passes, as in test error or error bars).
+worklist does: "the printed values disagree: <expr> gives X, the paper prints Y", without blaming the authors.
+List spellings the paper prints as kept as printed, without calling them errors. Section 6 fails Extraction notes
+that use "typo", "typographical error", "misprint", "mistake", "erroneous", "incorrect", "wrong", "erratum",
+"erred", "the authors made" or "the authors got", or "error" with the authors or the paper's text as its author or
+place ("the authors' error", "an error in the table", "a printing error"); a bare "error" passes, as in test error,
+error bars or rounding error. The notes run from their heading or label ("Extraction notes" or "Notes on
+extraction", as a `#`, underlined or `<h2>` heading, a bold label or a plain "Extraction notes:" line) to the next
+heading at their level or above, or the next part of `overview.md`; a subheading inside them does not end them.
 ## Output bundle (`<papers_root>/<id>/out/`)
 
 - `paper.md`: the full paper, in reading order, with labeled extraction notes

@@ -135,7 +135,7 @@ def _STRS(v):
 OVERVIEW_INSTRUCTIONS = (
     "Write a concise reading guide: paper map, 1-paragraph summary, key numbers table with exact locations, "
     "notation/abbreviations, and Extraction notes: where the printed values disagree, say so in those words (\"the "
-    "printed values disagree: <expr> gives X, the paper prints Y\"), never as an error by the authors. List spellings "
+    "printed values disagree: <expr> gives X, the paper prints Y\"), without blaming the authors. List spellings "
     "the paper prints as kept as printed, without calling them errors."
 )
 
@@ -190,8 +190,8 @@ def claim_items(P):
             continue
         if v == "PAPER":
             text = (f"Claim {i}: the printed values disagree: {_claim_says(r)}. Where overview.md's Extraction notes "
-                    "mention it, word it this way, as values the paper prints that disagree, never as an error by "
-                    "the authors.")
+                    "mention it, word it this way, as values the paper prints that disagree, without blaming the "
+                    "authors.")
         elif v == "DIFF":
             text = (f"Claim {i} does not check: {_claim_says(r)}. Correct expr or stated; if the printed values "
                     "themselves disagree, set expect to mismatch.")

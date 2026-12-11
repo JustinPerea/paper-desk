@@ -1125,28 +1125,81 @@ def agent_texts(files, P):
 
 # The Extraction notes in overview.md say where the printed values disagree (section 4's PAPER claims). That the
 # printed values disagree is what the check shows, not that the authors erred, so the notes may not word it as
-# their error. A bare "error" passes: papers use it for what they measure (test error, error bars).
+# their error. A bare "error" passes: papers use it for what they measure (test error, error bars, rounding error);
+# "error" fails only with the authors or the paper's text as its author or place.
 BLAME = [(w, re.compile(rf"(?i)\b{rx}\b")) for w, rx in (
-    ("typo", r"typos?"), ("mistake", r"mistakes?"), ("erroneous", r"erroneous(?:ly)?"),
-    ("incorrect", r"incorrect(?:ly)?"), ("the authors made", r"the\s+authors\s+made"),
-    ("the authors got", r"the\s+authors\s+got"))]
-# the line that opens the notes, as a heading or a bold label, and the line that opens the next part: a heading, or
-# the bold label of another part of overview.md (README: overview structure)
-_NOTES = re.compile(r"(?im)^[ \t]*(?:#{1,6}[ \t]+|\*\*|__)[ \t]*extraction notes\b")
-_NEXT_PART = re.compile(r"(?im)^[ \t]*(?:#{1,6}[ \t]+\S|(?:\*\*|__)[ \t]*(?:about this file|map of the paper|"
-                        r"paper in one paragraph|key numbers|setup at a glance|notation|abbreviations)\b)")
+    ("typo", r"typos?"), ("typographical error", r"typographical\s+errors?"), ("misprint", r"misprint(?:s|ed)?"),
+    ("mistake", r"mistakes?"), ("erroneous", r"erroneous(?:ly)?"), ("incorrect", r"incorrect(?:ly)?"),
+    ("wrong", r"wrong(?:ly)?"), ("erratum", r"errat(?:um|a)"), ("erred", r"erred"),
+    ("error", r"(?:authors?(?:'s?|\u2019s?)?\s+(?:own\s+)?errors?|errors?\s+(?:by|of|from|on\s+the\s+part\s+of)\s+the"
+              r"\s+authors?|(?:printing|reporting|copying|calculation|arithmetic(?:al)?|transcription)\s+errors?"
+              r"|(?:an?|the)\s+errors?\s+in\s+the\s+(?:paper|text|table|caption|sum|total|arithmetic|calculation)|in\s+error)"),
+    ("the authors made", r"the\s+authors\s+made"), ("the authors got", r"the\s+authors\s+got"))]
+# the notes' title, and the other parts of overview.md (README: overview structure), as a line names them
+_NOTES_TITLE = r"(?:extraction\s+notes?|notes?\s+on\s+(?:the\s+)?extraction)\b"
+_PART_TITLE = (r"(?:about\s+this\s+file|map\s+of\s+the\s+paper|paper\s+in\s+one\s+paragraph|key\s+numbers|"
+               r"setup\s+at\s+a\s+glance|notation|abbreviations)\b")
+_ATX = re.compile(r"[ \t]{0,3}(#{1,6})[ \t]+(.*)")
+_HTML_H = re.compile(r"(?i)[ \t]*<h([1-6])\b[^>]*>[ \t]*(.*)")
+_UNDERLINE = re.compile(r"[ \t]{0,3}(=+|-+)[ \t]*")
+_LIST_ITEM = re.compile(r"[ \t]*(?:[-*+]|\d+[.)])(?:[ \t]|$)")
+# a label that opens a part without a heading: bold (**Notation**, __Notation:__) or plain at the start of a line
+# (Notation: ...)
+_LABEL = re.compile(r"[ \t]*(?:\*\*|__)?[ \t]*")
+
+
+def _opens(lines, i):
+    """(level, title text, lines the opener takes) when line i opens a part: a heading, ATX (#), setext (a line
+    underlined with = or -) or HTML (<h2>), at its level; or a bold or plain label, below every heading (7)."""
+    l = lines[i]
+    m = _ATX.match(l) or _HTML_H.match(l)
+    if m:
+        return (len(m.group(1)) if m.re is _ATX else int(m.group(1))), m.group(2), 1
+    if (i + 1 < len(lines) and l.strip() and _UNDERLINE.fullmatch(lines[i + 1]) and not _LIST_ITEM.match(l)
+            and not _UNDERLINE.fullmatch(l)):
+        return (1 if lines[i + 1].strip()[0] == "=" else 2), l, 2
+    return 7, l, 1
+
+
+def _titled(text, title, label):
+    """Does a part's title text start with title? As a label (level 7), only bold, or plain with a colon after."""
+    t = re.sub(r"(?i)</?[a-z][^>]*>", "", text)
+    if not label:
+        return re.match(r"[ \t]*(?:\*\*|__|\*|_)?[ \t]*" + title, t, re.I) is not None
+    return re.match(r"[ \t]*(?:\*\*|__)[ \t]*" + title, t, re.I) is not None or re.match(
+        r"[ \t]*" + title + r"[^\n:]{0,40}:", t, re.I) is not None
+
+
+def notes_spans(overview):
+    """The Extraction notes of overview.md, each from its opening line (a heading, setext or HTML heading, or a bold
+    or plain label, titled "Extraction notes" or "Notes on extraction") to the next heading at its level or above, or
+    the next line that opens another part of overview.md. A subheading inside the notes does not end them, nor does
+    a bold label that opens no part (**Note:**)."""
+    lines = overview.split("\n")
+    out, i = [], 0
+    while i < len(lines):
+        lev, text, take = _opens(lines, i)
+        if not _titled(text, _NOTES_TITLE, lev == 7):
+            i += 1
+            continue
+        body, j = [text], i + take
+        while j < len(lines):
+            lv, tx, tk = _opens(lines, j)
+            if (lv < 7 and lv <= lev) or _titled(tx, _PART_TITLE, lv == 7) or _titled(tx, _NOTES_TITLE, lv == 7):
+                break
+            body.append("\n".join(lines[j:j + tk]))
+            j += tk
+        out.append("\n".join(body))
+        i = j
+    return out
 
 
 def blame_words(overview):
     """The BLAME words the Extraction notes of overview.md use, in either view of the text; None when it has none."""
-    starts = list(_NOTES.finditer(overview))
-    if not starts:
+    spans = notes_spans(overview)
+    if not spans:
         return None
-    found = set()
-    for m in starts:
-        nxt = _NEXT_PART.search(overview, m.end())
-        notes = overview[m.end():nxt.start() if nxt else len(overview)]
-        found |= {w for v in views(notes) for w, rx in BLAME if rx.search(v)}
+    found = {w for notes in spans for v in views(notes) for w, rx in BLAME if rx.search(v)}
     return [w for w, _ in BLAME if w in found]
 
 
@@ -1326,12 +1379,12 @@ def run(P, man, pdf_text, page_text="", sup_text="", witness=None):
     if num_bad:
         fails.append("agent text: numbers not in the paper")
 
-    # the Extraction notes word a disagreement of printed values as what it is, not as the authors' error
+    # the Extraction notes word a disagreement of printed values as what it is, without blaming the authors
     blame = blame_words(dict(texts).get("agent/overview.md", ""))
     if blame is not None:
         rep.append("- wording of the Extraction notes in `agent/overview.md`: " + (
-            "OK" if not blame else f"FAIL ({', '.join(blame)}): where the printed values disagree, say so, never as "
-                                   "an error by the authors; a spelling kept from the paper is \"as printed\""))
+            "OK" if not blame else f"FAIL ({', '.join(blame)}): where the printed values disagree, say so, without "
+                                   "blaming the authors; a spelling kept from the paper is \"as printed\""))
         if blame:
             fails.append("agent text: blame wording")
 
