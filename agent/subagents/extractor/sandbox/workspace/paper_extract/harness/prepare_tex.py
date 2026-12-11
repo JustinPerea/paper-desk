@@ -801,6 +801,9 @@ def title_block(t):
 
 doc = tex.split("\\begin{document}", 1)[1].split("\\end{document}", 1)[0]
 doc = expand_arg_macros(doc)
+# \numprint{N} as the paper's numprint style prints it (2611.33791v1's tables), after the paper's own macros that call it
+NUMPRINT = texmath.numprint_style(tex.split("\\begin{document}", 1)[0], doc)
+doc = texmath.expand_numprint(doc, NUMPRINT)
 # scaling boxes print their content (in headings too, where pandoc would drop it)
 doc = re.sub(r"\\scalebox\s*\{[^{}]*\}(?:\[[^\]]*\])?|\\resizebox\*?\s*\{[^{}]*\}\s*\{[^{}]*\}", r"\\mbox", doc)
 doc = re.sub(r"\\addstackgap(?:\[[^\]]*\])?", "", doc)
@@ -814,7 +817,7 @@ for _env, (_b, _e) in user_envs.items():
     _b, _e = _amsthm(_b), _amsthm(_e)
     if _env not in ("figure", "table", "abstract", "proof"):
         doc = doc.replace("\\begin{" + _env + "}", _b + " ").replace("\\end{" + _env + "}", " " + _e)
-preamble = expand_arg_macros(tex.split("\\begin{document}", 1)[0])
+preamble = texmath.expand_numprint(expand_arg_macros(tex.split("\\begin{document}", 1)[0]), NUMPRINT)
 
 
 def _expand_tcolorboxes(code, pre):

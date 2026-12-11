@@ -215,6 +215,63 @@ def _skip_ws(s, i):
     return i
 
 
+# numprint's styles (numprint.sty), each a thousands separator and a decimal sign. The package sets "default" when it
+# loads; with autolanguage and no babel it sets "english" at \begin{document}.
+NUMPRINT_STYLES = {"default": ("\\,", ","), "german": ("\\,", ","), "english": (",", "."), "portuguese": (".", ","),
+                   "dutch": ("\\,", ","), "french": ("~", ",")}
+NUMPRINT_SEPS = {",", ".", "{,}", "{.}", "\\,", "~", "'", ""}
+NUMPRINT_SETTING = re.compile(r"\\npstyle([a-z]+)\b|\\np(thousandsep|decimalsign)\s*\{([^{}]*(?:\{[^{}]*\}[^{}]*)*)\}"
+                              r"|\\npfourdigit(no)?sep\b")
+NUMPRINT_RX = re.compile(r"\\numprint\s*\{\s*(-?)(\d+)(?:[.,](\d{1,3}))?\s*\}")
+
+
+def numprint_style(preamble, body):
+    """How \\numprint prints in this paper, {"sep", "dec", "four"}, from numprint's options and the settings the
+    preamble makes, in order. None when numprint is not loaded, or when this can't tell: the language follows babel
+    (autolanguage), a setting is made in the body, or a separator is one this does not know."""
+    m = re.search(r"\\(?:usepackage|RequirePackage)\s*(?:\[([^\]]*)\])?\s*\{[^}]*\bnumprint\b[^}]*\}", preamble)
+    if not m or NUMPRINT_SETTING.search(body):
+        return None
+    opts = {o.strip() for o in (m.group(1) or "").split(",")}
+    babel = re.search(r"\\(?:usepackage|RequirePackage)\s*(?:\[[^\]]*\])?\s*\{[^}]*\b(?:babel|polyglossia)\b", preamble)
+    if "autolanguage" in opts and babel:
+        return None
+    (sep, dec), four = NUMPRINT_STYLES["default"], not ("nosepfour" in opts and "sepfour" not in opts)
+    for s in NUMPRINT_SETTING.finditer(preamble, m.end()):
+        if s.group(1):
+            if s.group(1) not in NUMPRINT_STYLES:
+                return None
+            sep, dec = NUMPRINT_STYLES[s.group(1)]
+        elif s.group(2):
+            v = s.group(3).strip()
+            if v not in NUMPRINT_SEPS:
+                return None
+            v = v.strip("{}")
+            sep, dec = (v, dec) if s.group(2) == "thousandsep" else (sep, v)
+        else:
+            four = not s.group(4)
+    if "autolanguage" in opts:
+        sep, dec = NUMPRINT_STYLES["english"]
+    return {"sep": sep, "dec": dec, "four": four}
+
+
+def expand_numprint(text, style):
+    """Writes each \\numprint{N} as numprint prints it in this style: the whole part in groups of three when it has
+    five or more digits, or four with sepfour (the default); a minus as U+2212. A fraction longer than three digits, a
+    unit, a plus sign or an exponent is left as it is (numprint groups those in ways this does not follow), and so is
+    every \\numprint when the style is None."""
+    if style is None:
+        return text
+
+    def one(m):
+        sign, whole, frac = m.groups()
+        if len(whole) > 4 or (len(whole) == 4 and style["four"]):
+            head = len(whole) % 3 or 3
+            whole = whole[:head] + "".join(style["sep"] + whole[k:k + 3] for k in range(head, len(whole), 3))
+        return ("\u2212" if sign else "") + whole + (style["dec"] + frac if frac else "")
+    return NUMPRINT_RX.sub(one, text)
+
+
 def _read_opt(s, i):
     """Read an optional [...] argument at i, after spaces, as LaTeX does: a ] inside braces does not end it. Returns
     (raw, next_index), or (None, i) when no [ is there or it never closes."""

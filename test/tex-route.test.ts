@@ -596,3 +596,37 @@ test("stage 5 writes the header from the metadata and labels a figure's panels b
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("\\numprint prints as the paper's numprint style sets, and stays a recorded leak where the style can't be read (2611.33791v1)", { skip }, () => {
+  const macro = "\\newcommand{\\statnum}[1]{\\numprint{#1}}\n";
+  const body = (extra = "") => (extra === "NOABS" ? "" : extra + "\\begin{abstract}We parse \\statnum{15242} values.\\end{abstract}\n") +
+    "\\begin{figure}\\caption{Values: \\numprint{121287}, \\numprint{1347}, \\numprint{875}, \\numprint{3.25}, \\numprint{-5}.}\\end{figure}";
+  const cases: [string, string, string, [string, string] | null][] = [
+    ["\\npstyleenglish", "\\usepackage{numprint}\n\\npstyleenglish\n", "", ["Values: 121,287, 1,347, 875, 3.25, −5.", "We parse 15,242 values."]],
+    ["the package's own style", "\\usepackage{numprint}\n", "", ["Values: 121 287, 1 347, 875, 3,25, −5.", "We parse 15 242 values."]],
+    ["nosepfour and a separator", "\\usepackage[nosepfour]{numprint}\n\\npthousandsep{.}\n", "", ["Values: 121.287, 1347, 875, 3,25, −5.", "We parse 15.242 values."]],
+    ["autolanguage without babel", "\\usepackage[autolanguage]{numprint}\n\\npthousandsep{.}\n", "", ["Values: 121,287, 1,347, 875, 3.25, −5.", "We parse 15,242 values."]],
+    ["\\npfourdigitnosep, and an abstract in the preamble", "\\usepackage{numprint}\n\\npstyleenglish\n\\npfourdigitnosep\n" +
+      "\\begin{abstract}We parse \\numprint{15242} and \\numprint{1347} values.\\end{abstract}\n", "NOABS",
+      ["Values: 121,287, 1347, 875, 3.25, −5.", "We parse 15,242 and 1347 values."]],
+    ["autolanguage with babel", "\\usepackage[english]{babel}\n\\usepackage[autolanguage]{numprint}\n", "", null],
+    ["a setting in the body", "\\usepackage{numprint}\n", "\\npstylegerman\n", null],
+  ];
+  for (const [name, pre, extra, want] of cases) {
+    const dir = paper({ "main.tex": doc(body(extra), pre + macro) });
+    try {
+      const r = prepare(dir);
+      assert.equal(r.status, 0, `${name}: ${r.stderr}`);
+      const m = JSON.parse(readFileSync(join(dir, "work/manifest.json"), "utf8")) as { abstract: string; figures: { caption: string }[] };
+      const leaks = JSON.parse(readFileSync(join(dir, "work/tex_leaks.json"), "utf8"))["2 prepare TeX"] ?? {};
+      if (want) {
+        assert.deepEqual([m.figures[0]!.caption, m.abstract], want, name);
+        assert.equal(leaks.numprint, undefined, name);
+      } else {
+        assert.ok(leaks.numprint?.count >= 2, `${name}: ${JSON.stringify(leaks)}`);
+      }
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }
+});
