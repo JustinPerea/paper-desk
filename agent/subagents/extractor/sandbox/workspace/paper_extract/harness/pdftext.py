@@ -108,8 +108,10 @@ _DOTLESS = {"\u0131": "i", "\u0237": "j"}
 
 def compose_accents(chars):
     """Characters (rawdict "chars", in text order; they may come from several spans of one line) with each spacing
-    accent attached to its base: the glyph after it, or else the one before it, when the accent's box covers at least
-    half its own width of that glyph's box. The base must be a letter or digit; it gets the accent as a combining mark
+    accent attached to its base: of the glyphs just after and just before it, the one its box overlaps more (the one
+    after on a tie), when the accent's box covers at least half its own width of that glyph's box. Two narrow letters
+    can both pass that test ("ı" and "l" under one acute), so the larger overlap decides, not the order. The base
+    must be a letter or digit; it gets the accent as a combining mark
     and is NFC-normalised, so ˇ over e is ě and ¯ over c is c + U+0304, which has no composed form. An accent that
     stands apart from its neighbours (a backtick in code, a quoted accent) is left alone. Returns the characters
     without the attached accents."""
@@ -120,18 +122,20 @@ def compose_accents(chars):
         if not mark:
             continue
         x0, x1 = c["bbox"][0], c["bbox"][2]
-        for j in (i + 1, i - 1):
-            if not 0 <= j < len(chars) or j in gone:
-                continue
-            base = chars[j]["c"]
-            if not base[:1].isalnum():
+        if x1 - x0 <= 0:
+            continue
+        best, most = None, 0.5 * (x1 - x0)
+        for j in (i + 1, i - 1):           # the glyph after first, so it keeps a tie
+            if not 0 <= j < len(chars) or j in gone or not chars[j]["c"][:1].isalnum():
                 continue
             b = chars[j]["bbox"]
-            if x1 - x0 <= 0 or min(x1, b[2]) - max(x0, b[0]) < 0.5 * (x1 - x0):
-                continue
-            chars[j]["c"] = unicodedata.normalize("NFC", _DOTLESS.get(base[0], base[0]) + base[1:] + mark)
+            over = min(x1, b[2]) - max(x0, b[0])
+            if over > most or best is None and over == most:
+                best, most = j, over
+        if best is not None:
+            base = chars[best]["c"]
+            chars[best]["c"] = unicodedata.normalize("NFC", _DOTLESS.get(base[0], base[0]) + base[1:] + mark)
             gone.add(i)
-            break
     return [c for k, c in enumerate(chars) if k not in gone]
 
 

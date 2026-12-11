@@ -106,6 +106,26 @@ def find_group(s, i):
     raise ValueError("unbalanced braces near: " + s[i:i + 60])
 
 
+def brace_ends(s):
+    """For every '{' in s, the index just after its closing '}', or -1 when it never closes. One pass, reading s as
+    find_group does (a backslash takes the next character with it). A caller that looks up many groups in one string
+    uses this instead of find_group, which scans to the end of s for each group that never closes."""
+    ends, stack, j, n = {}, [], 0, len(s)
+    while j < n:
+        c = s[j]
+        if c == "\\":
+            j += 2
+            continue
+        if c == "{":
+            stack.append(j)
+        elif c == "}" and stack:
+            ends[stack.pop()] = j + 1
+        j += 1
+    for k in stack:
+        ends[k] = -1
+    return ends
+
+
 def _skip_ws(s, i):
     while i < len(s) and s[i] in " \t\n":
         i += 1

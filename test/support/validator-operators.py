@@ -6,11 +6,16 @@ Usage: python3 -I -B validator-operators.py <harness dir>. Prints JSON:
            as P and Q)
   printed  the same for a PDF whose text layer prints ∑ or ∏ itself, each sign settled by validate.signs_as_printed
   meaning  for each [LaTeX, agent block]: "OK" or "FAIL" from meaning.check_equations on the TeX route
+  bound    signs_as_printed on hostile lines and at its limits: for each, how many lines it changed (the rest keep
+           the text-size reading, as written), its time over the time of one norm(strip_md(...)) pass on the same text
+           (the fastest of three runs of each), and the budget after; "budget" runs 400 lines at the sign cap under a
+           300,000-character budget, "searched" four with the whole budget, "cap" and "over" 50 and 51 signs
+  warning  validate.sign_budget_warning after "searched", "budget" and "many": the report's line, or null
 validate.py is a script that opens a paper when imported, so strip_md, norm and the helpers they call are loaded
 from its source on their own (ast); nothing else in it runs. meaning.py needs PyMuPDF only for types it does not use
 here, so an empty stand-in is enough.
 """
-import ast, itertools, json, pathlib, re, sys, tempfile, types, unicodedata
+import ast, itertools, json, pathlib, re, sys, tempfile, time, types, unicodedata
 
 sys.modules.setdefault("pymupdf", types.SimpleNamespace())
 H = pathlib.Path(sys.argv[1])
@@ -19,7 +24,8 @@ import meaning  # noqa: E402
 
 src = (H / "validate.py").read_text(encoding="utf-8")
 names = {"plain", "strip_md", "stack_parts", "norm", "SUB", "SUP", "STACKED", "UNKNOWN_WORD", "signs_as_printed",
-         "SIGN_SEP", "DISPLAY", "_script", "_display"}
+         "SIGN_SEP", "DISPLAY", "_script", "_display", "SIGN_MAX", "SIGN_BUDGET", "sign_budget",
+         "sign_budget_warning"}
 keep = [n for n in ast.parse(src).body
         if isinstance(n, ast.FunctionDef) and n.name in names
         or isinstance(n, ast.Assign) and any(isinstance(t, ast.Name) and t.id in names
@@ -90,9 +96,58 @@ DISPLAY_SIZE = [
 text = [tokens(md, pdf) for md, pdf in TEXT]
 printed = [tokens(md, pdf) for md, pdf in PRINTED]
 display = [tokens(md, pdf) for md, pdf in DISPLAY_SIZE]
+
+
+def fastest(f):
+    best = None
+    for _ in range(3):
+        t0 = time.perf_counter()
+        out = f()
+        dt = time.perf_counter() - t0
+        best = dt if best is None else min(best, dt)
+    return best, out
+
+
+# the display reading of this sum prints "X" before its lower limit, "x i 1" in tokens: a trigram of the PDF's here,
+# so a search over a line of them changes every sign, and a line read with no search comes back as written
+GRAMS = {("x", "i", "1")}
+SUM = "∑_{i=1}^{n} x_i"
+
+
+def bound(lines, left=None):
+    """[how many lines signs_as_printed changed, its time over the time of one norm(strip_md) pass over the same
+    lines, the budget after (left, over_cap, over_budget)]; all lines share one budget from sign_budget(), with
+    left set when given"""
+    after = {}
+
+    def signs():
+        b = v["sign_budget"]()
+        if left is not None:
+            b["left"] = left
+        out = [v["signs_as_printed"](ln, GRAMS, b) for ln in lines]
+        after.update(b)
+        return out
+
+    t_signs, out = fastest(signs)
+    t_line, _ = fastest(lambda: [v["norm"](v["strip_md"](ln)) for ln in lines])
+    return [sum(a != b for a, b in zip(out, lines)), t_signs / t_line, after]
+
+
+at_cap = " + ".join([SUM] * v["SIGN_MAX"])
+bounds = {
+    "many": bound([" + ".join([SUM] * 10000)]),                # 10,000 signs on one line
+    "unbalanced": bound(["∑_{" * 5000]),                       # each would scan to the line's end for its "}"
+    "budget": bound([at_cap] * 400, left=300_000),             # the search fits two of these lines
+    "searched": bound([at_cap] * 4),                           # the whole budget: each line is searched
+    "cap": bound([at_cap]),                                    # 50 signs: searched
+    "over": bound([at_cap + " + " + SUM]),                     # 51: not
+}
 print(json.dumps({
     "text": text,
     "printed": printed,
     "display": display,
     "meaning": [check(t, b) for t, b in MEANING],
+    "bound": bounds,
+    "warning": [v["sign_budget_warning"](b) for _, _, b in (bounds["searched"], bounds["budget"], bounds["many"])],
+    "cap": [v["SIGN_MAX"], len(at_cap)],
 }, ensure_ascii=False))
