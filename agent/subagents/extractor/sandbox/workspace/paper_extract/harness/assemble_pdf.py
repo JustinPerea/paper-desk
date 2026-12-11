@@ -1192,10 +1192,44 @@ def numbered_headings(items):
     return out
 
 
+def indented_headings(items):
+    """Unnumbered section-header blocks that are lines of an indented passage, such as a quoted prompt: 2611.33402v1
+    page 11 prints "Work the worker handles well — hand these off by default" inside the prompt excerpt under "Prose
+    guidance, …", at x 327.5, with the excerpt's blocks before and after it at 327.7 and 327.6 and the column's edge
+    at 306.1. The column edges are where the paper's numbered headings start. A heading at least one body em right of
+    its column's edge, whose blocks just before and after it on the page are text starting where it does (within
+    1.5 pt), is a line of that passage. A centred heading has body text at the edge around it, a heading at the edge
+    (the excerpt's own title) is kept, and a numbered heading starts an edge of its own. Returns the set of
+    id(block)."""
+    body = body_style(items)
+    edges = sorted({round(it["rect"].x0, 1) for it in items if it["cls"] == "section-header" and it["lines"]
+                    and sec_number(join_lines(it["lines"]))})
+    if not body or not edges:
+        return set()
+    live = [it for it in items if not it.get("owned") and it["lines"]]
+    out = set()
+    for k, it in enumerate(live):
+        if it["cls"] != "section-header":
+            continue
+        x = it["rect"].x0
+        edge = max((e for e in edges if e <= x + 1.5), default=None)
+        if edge is None or x - edge < body[1]:
+            continue
+        near = [live[j] for j in (k - 1, k + 1) if 0 <= j < len(live)]
+        if len(near) == 2 and all(n["page"] == it["page"] and n["cls"] in ("text", "list-item")
+                                  and abs(n["rect"].x0 - x) <= 1.5 for n in near):
+            out.add(id(it))
+    return out
+
+
 _promoted = numbered_headings(items)
 for it in items:
     if id(it) in _promoted:
-        it["cls"], it["promoted"] = "section-header", True
+        it["cls"] = "section-header"
+_demoted = indented_headings(items)
+for it in items:
+    if id(it) in _demoted:
+        it["cls"] = "text"
 
 prev_it = None
 for it in items:

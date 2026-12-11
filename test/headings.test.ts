@@ -7,21 +7,24 @@ import { hasPython, runPython } from "./support/python";
 /**
  * Section headings the layout model labels list-item (harness/assemble_pdf.py, numbered_headings). A one-line block
  * that starts with a section number becomes a heading when the number fills a gap in the paper's own numbered
- * headings and the block is printed in exactly the style of a heading of the same depth. test/support/heading-cases.py
- * runs the function on the blocks below; each block's spans are [text, font, size].
+ * headings and the block is printed in exactly the style of a heading of the same depth. And section-header blocks
+ * that are lines of an indented passage, such as a quoted prompt (indented_headings), become text.
+ * test/support/heading-cases.py runs both functions on the blocks below; each block's spans are [text, font, size].
  */
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const HARNESS = join(ROOT, "agent/subagents/extractor/sandbox/workspace/paper_extract/harness");
 const skip = !hasPython && "no python3 on this machine";
 
 type Span = [string, string, number];
-type Block = { cls: string; text: string; lines?: string[]; spans: Span[]; owned?: boolean };
+type Block = { cls: string; text: string; page?: number; x?: number; lines?: string[]; spans: Span[]; owned?: boolean };
+type Result = { promoted: string[][]; demoted: string[][] };
 
-function promoted(papers: Block[][]): string[][] {
+function run(papers: Block[][]): Result {
   const r = runPython([join(ROOT, "test/support/heading-cases.py"), HARNESS], { input: JSON.stringify({ papers }) });
   assert.equal(r.status, 0, r.stderr);
-  return (JSON.parse(r.stdout) as { promoted: string[][] }).promoted;
+  return JSON.parse(r.stdout) as Result;
 }
+const promoted = (papers: Block[][]) => run(papers).promoted;
 
 const R = "NimbusRomNo9L-Regu";
 /** A block printed like 2611.27139v1's headings: the number and capitals larger, the small capitals smaller. */
@@ -96,4 +99,40 @@ test("numbered list items, contents lines and blocks in other styles stay as the
     [h2("section-header", "3.5", "COSTS"), { ...h1("list-item", "4", "DISCUSSION"), owned: true }, h1("section-header", "5", "CONCLUSION"), BODY],
   ]);
   assert.deepEqual(out, [[], [], [], [], []]);
+});
+
+/** A paper whose numbered headings start at 70.9 (left column) and 306.1 (right), set in 10.9 pt body text. */
+const at = (b: Block, x: number, page = 11): Block => ({ ...b, x, page });
+const EDGES: Block[] = [at(h1("section-header", "1", "INTRODUCTION"), 70.9, 1), at(h1("section-header", "3.3", "COMPILING"), 306.1, 3)];
+const TEXT = (x: number, page = 11): Block => at({ ...plain("text", "The worker scored 7.2 of 10 on these tasks. ".repeat(4), 10.9) }, x, page);
+
+test("an unnumbered heading inside an indented passage, between its lines, is text", { skip }, () => {
+  // 2611.33402v1 page 11: the prompt excerpt's lines start at 327.6 and 327.7, its title "Prose guidance, …" at the
+  // column's edge 306.1, and "Work the worker handles well — hand these off by default" at 327.5 between two of its
+  // lines. Mutant caught: indented_headings finding nothing.
+  const out = run([[
+    ...EDGES,
+    at(plain("section-header", "Prose guidance, δ = 0.75 (excerpt).", 10.9), 306.1),
+    TEXT(327.7),
+    at(plain("section-header", "Work the worker handles well — hand these off by default", 9.1), 327.5),
+    TEXT(327.6),
+  ]]);
+  assert.deepEqual(out.demoted, [["Work the worker handles well — hand these off by default"]]);
+});
+
+test("headings at the column's edge, centred, numbered or with only one indented neighbour stay headings", { skip }, () => {
+  // Must not fire, one case per paper:
+  // - a heading at the column's edge between paragraphs at the edge, the commonest case (mutant: no em test);
+  // - a centred "Abstract" with body text at the edge around it (mutant: no test of the block after it);
+  // - an indented heading whose block before it is at the edge (mutant: no test of the block before it);
+  // - an indented numbered heading between indented lines: a numbered heading's start is a column edge itself;
+  // - an indented heading whose neighbours are on other pages (mutant: no page test).
+  const out = run([
+    [...EDGES, TEXT(306.1), at(plain("section-header", "Ethics Statement", 10.9), 306.1), TEXT(306.1)],
+    [...EDGES, TEXT(157.8, 1), at(plain("section-header", "Abstract", 12), 157.8, 1), TEXT(70.9, 1)],
+    [...EDGES, TEXT(306.1), at(plain("section-header", "Indented title", 10.9), 327.5), TEXT(327.6)],
+    [...EDGES, TEXT(327.7), at(h2("section-header", "3.4", "INDENTED NUMBERED"), 327.5), TEXT(327.6)],
+    [...EDGES, TEXT(327.7, 10), at(plain("section-header", "A heading", 10.9), 327.5, 11), TEXT(327.6, 12)],
+  ]);
+  assert.deepEqual(out.demoted, [[], [], [], [], []]);
 });
