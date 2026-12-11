@@ -15,7 +15,7 @@ the same thing as the source:
   transcription. OCR can split a printed word in two, so a word that is a whole part of a word in the text layer
   (split at a camelCase boundary, a hyphen or a digit/letter edge, 4+ letters) counts as in the text layer.
 """
-import hashlib, json, math, os, re, statistics as st, tempfile, unicodedata
+import hashlib, json, math, os, re, secrets, stat, statistics as st, tempfile, unicodedata
 from collections import Counter
 from pathlib import Path
 
@@ -167,7 +167,67 @@ def _num_cells(row):
     return vals
 
 
-def _check_segments(P, n, fid, data):
+def _manifest_figure(P, fid):
+    """Figure fid's manifest entry, for a caller that has only the id; None without one."""
+    mf = P / "work/manifest.json"
+    figs = json.loads(mf.read_text()).get("figures", []) if mf.exists() else []
+    return next((f for f in figs if f.get("id", f"fig{f.get('number')}") == fid), None)
+
+
+# The one-page copies prepare_tex.image_source makes for \includegraphics[page=N] or [trim=..., clip], as it writes
+# them into the manifest (relative to raw/src): ../../work/pages/<figure file stem> with _p<n>, _t<l-b-r-t> or both.
+_TEX_COPY = re.compile(r"\.\./\.\./work/pages/([^/\\]+?(?:_p\d+(?:_t[-+.\de]+)?|_t[-+.\de]+)\.pdf)")
+
+
+def _own_name(P, name):
+    """May the chart lookup use a name from a figure's manifest entry? A plain relative name, yes. The only other shape
+    is a one-page TeX copy: the whole name matches _TEX_COPY, and read relative to raw/src as prepare_tex wrote it, it
+    is a regular file, not a symlink, whose real path is in this paper's own work/pages."""
+    if "\\" in name:
+        return False
+    if not (name.startswith("/") or ".." in name.split("/")):
+        return True
+    m = _TEX_COPY.fullmatch(name)
+    if not m:
+        return False
+    pages = P.resolve() / "work" / "pages"
+    try:
+        if (P / "work" / "pages").resolve(strict=True) != pages or (P / "work" / "pages" / m.group(1)).is_symlink():
+            return False
+        real = (P / "raw" / "src" / name).resolve()
+    except (OSError, RuntimeError):
+        return False
+    return real == pages / m.group(1) and real.is_file()
+
+
+def _panel_chart(P, f, source_file, from_manifest=False):
+    """The chart JSON for a figure file named in figure f's data (f: its manifest entry). Only the figure's own files
+    count (its manifest sources, its source_file and its drawn crop), so a name can't reach another figure's chart.
+    A page of a multi-page PDF or a trimmed part of one has its own chart, named after the one-page copy prepare_tex
+    makes (<stem>_p2, <stem>_t0-0-0-36). The figure's file of exactly that stem wins; otherwise None when no chart,
+    or more than one, matches.
+    from_manifest: source_file is the figure's own manifest entry or drawn crop, which the caller took from there.
+    Otherwise the agent wrote it, and a backslash, a ".." segment or a leading "/" gets None, as agent_data's gate
+    refuses it, even when the name equals a manifest entry. A manifest name counts only as _own_name allows."""
+    if not isinstance(source_file, str) or not isinstance(f, dict):
+        return None
+    names = {s for s in (f.get("sources") or []) + [f.get("source_file"), _drawn_src(P, f)]
+             if isinstance(s, str) and _own_name(P, s)}
+    if from_manifest:
+        if source_file not in names:
+            return None
+    elif "\\" in source_file or source_file.startswith("/") or ".." in source_file.split("/"):
+        return None
+    stem = re.sub(r"\.[A-Za-z0-9]{1,5}$", "", source_file.rsplit("/", 1)[-1])
+    part = re.compile(re.escape(stem) + r"(?:_p\d+)?(?:_t[-+.\de]+)?")
+    own = {Path(s).stem for s in names}
+    hits = sorted(P / "work/charts" / f"{o}.json" for o in own if part.fullmatch(o))
+    hits = [h for h in hits if h.exists()]
+    exact = [h for h in hits if h.stem == stem]
+    return exact[0] if exact else hits[0] if len(hits) == 1 else None
+
+
+def _check_segments(P, n, fid, data, fig=None):
     """Attention-style figures: every published line must be a vector segment in the source PDF (same end words
     and row positions, same colour, same opacity), every drawn segment must be published, the head number must
     be the position of the legend swatch drawn in the line's colour, and the transcription must have a row for it."""
@@ -176,7 +236,11 @@ def _check_segments(P, n, fid, data):
     row_keys = {tuple(cells(r)) for r in tr_rows}
     total, bad, unclaimed, rowmiss = 0, [], 0, []
     for k, panel in enumerate(data["panels"], 1):
-        ch = json.loads((P / "work/charts" / f"{Path(panel['source_file']).stem}.json").read_text())
+        cf = _panel_chart(P, fig or _manifest_figure(P, fid), panel["source_file"])
+        if cf is None:
+            bad.append(f"panel {k}: no chart JSON for its source_file")
+            continue
+        ch = json.loads(cf.read_text())
         segs = ch["segments"]
         # the legend's swatches: chart_points moves a legend column's markers to marker_legend
         swatches = sorted((m for m in ch["markers"] + ch.get("marker_legend", []) if m.get("fill")),
@@ -268,14 +332,15 @@ def _tol_pt(v, ax):
     return max(0.5, abs(dv / ax["slope"]))
 
 
-def _check_lines(P, n, fid, data, default_src, tr_text):
+def _check_lines(P, n, fid, data, default_src, tr_text, fig=None, default_from_manifest=False):
     """Line charts: every published vertex must lie on one drawn polyline of the named panel (after that panel's axis
     fits), and every series name must appear in the transcription."""
     total, far, nolines, names_missing, unpublished, on_cut = 0, [], [], [], 0, []
     for k, panel in enumerate(data["panels"]):
-        src = panel.get("source_file") or data.get("source_file") or default_src
-        cf = P / "work/charts" / f"{Path(src).stem}.json"
-        if not cf.exists():
+        named = panel.get("source_file") or data.get("source_file")     # written by the agent
+        src = named or default_src
+        cf = _panel_chart(P, fig or _manifest_figure(P, fid), src, not named and default_from_manifest) if src else None
+        if cf is None:
             nolines.append(f"panel {k}: no chart JSON for {src}")
             continue
         panels = json.loads(cf.read_text()).get("panels") or []
@@ -372,15 +437,17 @@ def check_charts(P, O, man, out_dir):
             kind = ("segments" if any("segments" in p for p in panels) else
                     "lines" if any("series" in p for p in panels) else
                     "points" if isinstance(data, dict) and data.get("points") else None)
-            src = (data.get("source_file") if isinstance(data, dict) else None) or f.get("source_file") or _drawn_src(P, f)
+            named = data.get("source_file") if isinstance(data, dict) else None     # written by the agent
+            src = named or f.get("source_file") or _drawn_src(P, f)
             raster_f = P / "work/charts" / f"{fid}_raster.json"
-            if kind == "points" and raster_f.exists() and not (src and (P / "work/charts" / f"{Path(src).stem}.json").exists()):
+            chart = _panel_chart(P, f, src, not named) if src else None
+            if kind == "points" and raster_f.exists() and not chart:
                 line, ok = _check_points_raster(P, n, fid, data, json.loads(raster_f.read_text()))
                 rep.append(line.replace(f"- Figure {n}:", f"- Figure {n} (`{data_f.name}`):", 1) if len(files) > 1 else line)
                 if not ok:
                     fails.append(f"figure {n} data")
                 continue
-            if kind == "lines" and raster_f.exists() and not (src and (P / "work/charts" / f"{Path(src).stem}.json").exists()):
+            if kind == "lines" and raster_f.exists() and not chart:
                 rf = P / "work/charts" / f"{fid}_reading.json"
                 line, ok = _check_lines_raster(P, n, fid, data, json.loads(raster_f.read_text()),
                                                json.loads(rf.read_text()) if rf.exists() else None, tr_text)
@@ -388,7 +455,7 @@ def check_charts(P, O, man, out_dir):
                 if not ok:
                     fails.append(f"figure {n} data")
                 continue
-            if not (src and (P / "work/charts" / f"{Path(src).stem}.json").exists()):
+            if not chart:
                 # a data file is published as figures/<name>; one with nothing measured by code to compare it with
                 # would ship values nobody checked
                 rep.append(f"- Figure {n}: FAIL; `{rel}` has nothing measured by code to be checked against (no vector "
@@ -403,11 +470,11 @@ def check_charts(P, O, man, out_dir):
                 fails.append(f"figure {n} data")
                 continue
             if kind == "segments":
-                line, ok = _check_segments(P, n, fid, data)
+                line, ok = _check_segments(P, n, fid, data, f)
             elif kind == "lines":
-                line, ok = _check_lines(P, n, fid, data, src, tr_text)
+                line, ok = _check_lines(P, n, fid, data, src, tr_text, f, not named)
             else:
-                line, ok = _check_points(P, man, n, fid, data, src, out_dir)
+                line, ok = _check_points(P, man, n, fid, data, src, chart, out_dir)
             rep.append(line.replace(f"- Figure {n}:", f"- Figure {n} (`{data_f.name}`):", 1) if len(files) > 1 else line)
             if not ok:
                 fails.append(f"figure {n} data")
@@ -431,7 +498,7 @@ def check_charts(P, O, man, out_dir):
                     pg = {"panels": [{"panel": 0, "series": [
                         {"name": s.get("legend") or "", "points": [[float(x), float(y)] for x, y in s["points"]]}
                         for s in pgf["series"]]}]}
-                    line, ok = _check_lines(P, n, fid, pg, _drawn_src(P, f), tr_text if tr_text else None)
+                    line, ok = _check_lines(P, n, fid, pg, _drawn_src(P, f), tr_text if tr_text else None, f, True)
                 except ValueError as e:
                     line, ok = f"- Figure {n}: FAIL; pgfplots coordinates are not numbers ({e})", False
                 rep.append(line.replace(f"- Figure {n}:", f"- Figure {n} (pgfplots source vs `{_drawn_src(P, f)}`):", 1))
@@ -459,8 +526,8 @@ def check_charts(P, O, man, out_dir):
     return rep, fails
 
 
-def _check_points(P, man, n, fid, data, src, out_dir):
-    ch = json.loads((P / "work/charts" / f"{Path(src).stem}.json").read_text())
+def _check_points(P, man, n, fid, data, src, chart, out_dir):
+    ch = json.loads(chart.read_text())
     # a figure with several axis pairs keeps its markers and fits per panel
     if "panel" in data or not ch.get("markers"):
         cp = (ch.get("panels") or [{}])[data.get("panel", 0)]
@@ -874,29 +941,86 @@ def _ocr_identity(exe):
         return None
 
 
+def _own(s, kind):
+    """True when s (an os.stat_result) is of kind (stat.S_ISDIR or stat.S_ISREG), owned by this process's user, and
+    writable by no group or other user."""
+    return kind(s.st_mode) and s.st_uid == os.geteuid() and not s.st_mode & 0o022
+
+
+def _cache_folder(cache):
+    """A descriptor for the OCR cache folder, made with mode 0700 when it is missing, or None when it is a symlink, not
+    a directory, or not this user's own (_own): the cache is then off, with no reads and no writes. Each entry is
+    opened through it, so the folder checked is the folder read."""
+    try:
+        Path(cache).parent.mkdir(parents=True, exist_ok=True)
+        try:
+            os.mkdir(cache, 0o700)
+        except FileExistsError:
+            pass
+        fd = os.open(cache, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    except OSError:
+        return None
+    if _own(os.fstat(fd), stat.S_ISDIR):
+        return fd
+    os.close(fd)
+    return None
+
+
+def _cached_words(folder, name):
+    """The {word: confidence} entry name holds in the cache folder (a descriptor), or None: a missing entry, a symlink,
+    anything that isn't a regular file of this user's own (_own), or anything that isn't such an object is a miss."""
+    try:
+        # O_NONBLOCK: opening a FIFO returns at once, and fstat then turns it away
+        fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=folder)
+    except OSError:
+        return None
+    try:
+        if not _own(os.fstat(fd), stat.S_ISREG):
+            return None
+        with os.fdopen(os.dup(fd), "rb") as f:
+            words = json.loads(f.read())
+    except (OSError, ValueError):
+        return None
+    finally:
+        os.close(fd)
+    if isinstance(words, dict) and all(isinstance(w, str) and type(c) in (int, float) and math.isfinite(c)
+                                       for w, c in words.items()):
+        return dict(sorted(words.items()))
+    return None
+
+
 def _ocr_words(img, cache=None):
     """{word: best confidence}, sorted by word, for the words of OCR_SETTINGS["words"] that Tesseract reads at
     confidence OCR_SETTINGS["min_conf"] or more. With a cache folder (<paper>/cache/ocr) a result is kept there under
     a SHA-256 of the image, _ocr_identity and OCR_SETTINGS, so a rerun on the same image with the same Tesseract
     costs nothing. Nothing is cached when any part of that key can't be read, and an entry that isn't a
-    {word: confidence} object is a miss and is written again. Only the harness writes the folder, and it is not
-    published."""
+    {word: confidence} object is a miss and is written again. Every part of the key can be worked out from the paper
+    folder, so the cache reads only entries the validator itself wrote: the folder and each entry must be this user's
+    own and writable by no one else (_cache_folder, _cached_words). The folder is not published."""
     exe = _tesseract()
     if not exe or not img:
         return None
-    entry = None
+    folder = None
     if cache:
         ident = _ocr_identity(exe)
         if ident is not None:
-            key = {"image": hashlib.sha256(Path(img).read_bytes()).hexdigest(), **ident, "settings": OCR_SETTINGS}
-            entry = Path(cache) / (hashlib.sha256(json.dumps(key, sort_keys=True).encode()).hexdigest() + ".json")
-            try:
-                words = json.loads(entry.read_text())
-                if isinstance(words, dict) and all(isinstance(w, str) and type(c) in (int, float) and math.isfinite(c)
-                                                   for w, c in words.items()):
-                    return dict(sorted(words.items()))
-            except (OSError, ValueError):
-                pass
+            folder = _cache_folder(cache)
+    try:
+        return _ocr_run(exe, img, ident if folder is not None else None, folder)
+    finally:
+        if folder is not None:
+            os.close(folder)
+
+
+def _ocr_run(exe, img, ident, folder):
+    """_ocr_words with the cache folder open (folder, a descriptor, or None for no cache)."""
+    name = None
+    if folder is not None:
+        key = {"image": hashlib.sha256(Path(img).read_bytes()).hexdigest(), **ident, "settings": OCR_SETTINGS}
+        name = hashlib.sha256(json.dumps(key, sort_keys=True).encode()).hexdigest() + ".json"
+        words = _cached_words(folder, name)
+        if words is not None:
+            return words
     # a resolved path: Leptonica cannot open some symlinked paths (/tmp on macOS) when Tesseract runs from Python
     r = safe_exec.run([exe, str(Path(img).resolve()), *OCR_SETTINGS["args"]], capture_output=True,
                        stdin=safe_exec.DEVNULL, env={**os.environ, **OCR_SETTINGS["env"]})
@@ -914,19 +1038,24 @@ def _ocr_words(img, cache=None):
             for w in re.findall(OCR_SETTINGS["words"], text):
                 words[w] = max(words.get(w, 0), round(float(cols[10]), 1))
     words = dict(sorted(words.items()))
-    if entry:
+    if name:
         # Written whole or not at all: a run stopped mid-write leaves a .tmp file, never a short entry. A write that
-        # fails removes its .tmp file and leaves the result uncached; the words read this run still count.
+        # fails removes its .tmp file and leaves the result uncached; the words read this run still count. The .tmp
+        # file is new (O_EXCL), and the rename replaces whatever stood at the entry's name, a symlink included,
+        # without writing through it.
         tmp = None
         try:
-            entry.parent.mkdir(parents=True, exist_ok=True)
-            with tempfile.NamedTemporaryFile("w", dir=entry.parent, suffix=".tmp", delete=False) as t:
-                tmp = t.name
+            tmp = f"tmp{secrets.token_hex(8)}.tmp"
+            fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600, dir_fd=folder)
+            with os.fdopen(fd, "w") as t:
                 t.write(json.dumps(words, sort_keys=True))
-            os.replace(tmp, entry)
+            os.replace(tmp, name, src_dir_fd=folder, dst_dir_fd=folder)
         except OSError:
             if tmp:
-                Path(tmp).unlink(missing_ok=True)
+                try:
+                    os.unlink(tmp, dir_fd=folder)
+                except OSError:
+                    pass
     return words
 
 
