@@ -3,13 +3,15 @@
 The image's file name says what measuring it does. A name is "<label>-<what>-<seconds>"; after sleeping that long:
 "ok" writes the image's files into the job folder and returns a row, "noisy" does the same and prints a line to
 stderr, "empty" writes none (an image with no panel), "load" and "analyse" report those failures, "die" exits
-without a result, and "kill" is stopped by SIGKILL, as the kernel stops a process out of memory. Each run that
+without a result, "kill" is stopped by SIGKILL, as the kernel stops a process out of memory, and "hang" starts a
+child standing in for tesseract, writes both process ids into RASTER_POOL_PIDS and waits to be stopped. Each run that
 returns a result appends a line to RASTER_POOL_LOG saying when it ran, in which process and with which
 OMP_THREAD_LIMIT.
 """
 import json
 import os
 import signal
+import subprocess
 import sys
 import time
 from pathlib import Path
@@ -23,6 +25,12 @@ if what == "die":
     sys.exit(3)
 if what == "kill":
     os.kill(os.getpid(), signal.SIGKILL)
+if what == "hang":
+    pids = Path(os.environ["RASTER_POOL_PIDS"])
+    tess = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(120)"])
+    (pids / f"{label}-tesseract.pid").write_text(str(tess.pid))
+    (pids / f"{label}-worker.pid").write_text(str(os.getpid()))
+    time.sleep(120)
 with open(os.environ["RASTER_POOL_LOG"], "a") as f:
     f.write(json.dumps({"image": label, "start": start, "end": time.time(), "pid": os.getpid(),
                         "omp": os.environ.get("OMP_THREAD_LIMIT")}) + "\n")

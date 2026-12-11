@@ -50,7 +50,10 @@ type Out = {
   pixels: Record<string, number | null>;
   budget_mb: number;
   cpus: number;
+  stopped_term: Stopped;
+  stopped_kill: Stopped;
 };
+type Stopped = { started: string[]; left: string[]; returncode: number | string };
 
 let cached: Out | undefined;
 function run(): Out {
@@ -60,6 +63,12 @@ function run(): Out {
     cached = JSON.parse(r.stdout) as Out;
   }
   return cached;
+}
+
+/** The line the stage prints first, for the run log: how many figures, and how it measured them. */
+function first(figures: number, workers: number): string {
+  const how = workers > 1 ? `in ${workers} worker processes` : "one after another in this process";
+  return `raster_chart: ${figures} figures, measured ${how} (${run().cpus} CPUs for this process)\n`;
 }
 
 /** The images running when each one started (itself included). */
@@ -95,7 +104,7 @@ test("figures come back in order, with the loop's files, output and failures, th
   // a worker's stderr is printed for the images the loop measured: not z (after y failed) nor p (q did not decode)
   assert.equal(o.stderr, "tesseract complained about c\n");
   assert.deepEqual(o.by_hand, []);
-  assert.equal(o.stdout, "");
+  assert.equal(o.stdout, first(5, 3));
   assert.deepEqual(o.folders_left, []);
   const most = Math.max(...together(o.ran).map((s) => s.length));
   assert.ok(most >= 2 && most <= 3, `at most 3 workers, and they ran together: ${most}`);
@@ -141,9 +150,11 @@ test("an image over the size limit fails its figure, its size read from its head
   assert.deepEqual(c.embedded_workers, embedded);
   assert.deepEqual(c.embedded_one_by_one, embedded);
   assert.equal(c.decoded, 0);
-  for (const k of ["files_workers", "files_one_by_one", "embedded_workers", "embedded_one_by_one"]) {
-    assert.equal(c[`${k}_printed`], "", k);
-  }
+  // nothing printed beyond the stage's first line
+  assert.equal(c.files_workers_printed, first(2, 2));
+  assert.equal(c.files_one_by_one_printed, first(2, 1));
+  assert.equal(c.embedded_workers_printed, first(1, 2));
+  assert.equal(c.embedded_one_by_one_printed, first(1, 1));
   assert.equal(c.at_limit, null);
   assert.equal(c.over_limit, `image too large to measure: ${c.max_image_px + 1}\u00d71`);
 });
@@ -167,7 +178,7 @@ test("when a worker dies, the figures not yet written are measured one after ano
   assert.deepEqual(d.by_hand, ["h2", "h3"]);
   assert.equal(
     d.stdout,
-    "WARNING raster_chart: a worker process ended without a result (exit 3); measuring the other figures one after another\n",
+    first(3, 2) + "WARNING raster_chart: a worker process ended without a result (exit 3); measuring the other figures one after another\n",
   );
 });
 
@@ -197,7 +208,8 @@ test("a worker stopped by a signal fails its figure when it ran alone, and stops
   assert.deepEqual(b.placed, []);
   assert.equal(
     b.stdout,
-    "WARNING raster_chart: a worker process ended without a result (stopped by signal 9); measuring the other figures one after another\n",
+    first(2, 2) +
+      "WARNING raster_chart: a worker process ended without a result (stopped by signal 9); measuring the other figures one after another\n",
   );
 });
 
@@ -205,12 +217,12 @@ test("with one CPU, or where no worker process can start, the images are measure
   const out = run();
   assert.deepEqual(out.one_cpu.by_hand, ["k1", "k2"]);
   assert.deepEqual(out.one_cpu.ran, []);
-  assert.equal(out.one_cpu.stdout, "");
+  assert.equal(out.one_cpu.stdout, first(2, 1));
   assert.deepEqual(out.cant_start.by_hand, ["m1", "m2"]);
   assert.deepEqual(out.cant_start.ran, []);
   assert.equal(
     out.cant_start.stdout,
-    "WARNING raster_chart: could not start a worker process (no processes); measuring the other figures one after another\n",
+    first(2, 2) + "WARNING raster_chart: could not start a worker process (no processes); measuring the other figures one after another\n",
   );
 });
 
@@ -229,4 +241,14 @@ test("an image's size is read from its PNG or JPEG header without decoding it", 
   });
   assert.ok(out.budget_mb > 0);
   assert.ok(out.cpus >= 1);
+});
+
+test("stopped as the harness stops a stage, by a signal to its process group, the stage leaves no worker or tesseract running", { skip }, () => {
+  const out = run();
+  for (const [name, r, code] of [["SIGTERM", out.stopped_term, -15], ["SIGKILL", out.stopped_kill, -9]] as const) {
+    // three images, each a worker with a tesseract child, all running when the signal came
+    assert.equal(r.started.length, 6, name);
+    assert.deepEqual(r.left, [], name);
+    assert.equal(r.returncode, code, name);
+  }
 });

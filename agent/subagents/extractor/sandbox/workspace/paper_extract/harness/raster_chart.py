@@ -1810,6 +1810,9 @@ def measure_paper(P, man, doc, figs, keep_empty=False, workers=None, budget_mb=N
     then []), else None. command starts a worker with a job folder as its last argument (tests give their own)."""
     figs = list(figs)
     workers = cpus() if workers is None else max(1, workers)
+    if figs:  # the run log says how the stage measured
+        how = f"in {workers} worker processes" if workers > 1 else "one after another in this process"
+        print(f"raster_chart: {len(figs)} figures, measured {how} ({cpus()} CPUs for this process)")
     if workers == 1:
         yield from _one_by_one(P, man, doc, figs, keep_empty)
         return

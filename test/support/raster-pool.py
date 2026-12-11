@@ -11,7 +11,9 @@ import io
 import json
 import os
 import shutil
+import signal
 import struct
+import subprocess
 import sys
 import tempfile
 import time
@@ -19,6 +21,9 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 TMP = Path(tempfile.mkdtemp(prefix="raster-pool-"))
+# no __pycache__ in the harness from the workers and stages started here (npm test starts this script with -B, which a
+# child does not inherit)
+os.environ["PYTHONDONTWRITEBYTECODE"] = "1"
 sys.path.insert(0, sys.argv[1])
 try:
     import numpy  # noqa: F401
@@ -54,6 +59,62 @@ def paper(name, figures):
             (P / "raw/src" / f).write_bytes(data)
     man = {"figures": [{"id": fid, "sources": [f for f, _ in files]} for fid, files in figures.items()]}
     return P, man
+
+
+# "stage": stage 4b's process on its own, measuring a paper's figures with the stand-in worker, as a test stops it.
+# argv: HARNESS stage PAPER MANIFEST_JSON WORKERS
+if len(sys.argv) > 2 and sys.argv[2] == "stage":
+    for _ in rc.measure_paper(Path(sys.argv[3]), json.loads(Path(sys.argv[4]).read_text()), None,
+                              json.loads(Path(sys.argv[4]).read_text())["figures"], command=WORKER,
+                              workers=int(sys.argv[5]), budget_mb=10_000):
+        pass
+    sys.exit(0)
+
+
+def gone(pid, wait=5.0):
+    """True once pid has exited (a zombie waiting for its new parent to reap it counts as exited)."""
+    end = time.monotonic() + wait
+    while time.monotonic() < end:
+        try:
+            os.kill(pid, 0)
+        except ProcessLookupError:
+            return True
+        try:
+            if Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()[0] == "Z":
+                return True
+        except OSError:
+            pass
+        time.sleep(0.05)
+    return False
+
+
+def stopped_stage(name, sig, n=3):
+    """The stage measuring n images, each worker with a tesseract child, stopped as the harness stops a stage: sig to
+    its whole process group (the extract tool's timeout, the TeX route's budget). Which of them are still running."""
+    P, man = paper(name, {f"{name}{i}": [(f"{name}{i}a-hang-0.png", png(100, 100))] for i in range(n)})
+    (TMP / f"{name}.json").write_text(json.dumps(man))
+    pids = TMP / f"{name}-pids"
+    pids.mkdir()
+    env = dict(os.environ, RASTER_POOL_LOG=str(TMP / f"{name}.log"), RASTER_POOL_PIDS=str(pids),
+               PYTHONDONTWRITEBYTECODE="1")
+    stage = subprocess.Popen([sys.executable, __file__, sys.argv[1], "stage", str(P), str(TMP / f"{name}.json"), str(n)],
+                             env=env, start_new_session=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    end = time.monotonic() + 30
+    while len(list(pids.glob("*-worker.pid"))) < n and time.monotonic() < end:
+        time.sleep(0.05)
+    time.sleep(0.2)
+    os.killpg(stage.pid, sig)
+    try:
+        rc_ = stage.wait(15)
+    except subprocess.TimeoutExpired:
+        stage.kill()
+        rc_ = "still running"
+    started = {f.stem: int(f.read_text()) for f in pids.glob("*.pid")}
+    left = sorted(k for k, pid in started.items() if not gone(pid))
+    for k in left:  # leave nothing running after the test
+        with contextlib.suppress(ProcessLookupError):
+            os.kill(started[k], signal.SIGKILL)
+    return {"started": sorted(started), "left": left, "returncode": rc_}
 
 
 def run(P, man, **kw):
@@ -262,5 +323,7 @@ out["pixels"] = {k: rc.source_pixels(("file", str(src / k))) for k in cases}
 out["pixels"]["missing"] = rc.source_pixels(("file", str(src / "nothing here")))
 out["budget_mb"] = rc.memory_budget_mb()
 out["cpus"] = rc.cpus()
+out["stopped_term"] = stopped_stage("st", signal.SIGTERM)
+out["stopped_kill"] = stopped_stage("sk", signal.SIGKILL)
 shutil.rmtree(TMP)
 print(json.dumps(out))
