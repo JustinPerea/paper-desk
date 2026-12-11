@@ -579,7 +579,8 @@ export function plainView(t: string): string {
 }
 /** Text the model wrote, between the declared block's open and close strings (harness/blocks.json). */
 const modelText = (s: string) => `${BLOCKS.model_text.open}${s.trim()}${BLOCKS.model_text.close}`;
-// each run of model text is a line of its own: one of these prefixes, then the block (blocks.json; prose_rules reads them)
+// each run of model text is a line of its own: one of these prefixes, then the block (declared in blocks.json and
+// mirrored in blocks.ts; the verifier doesn't read the prefixes yet)
 const [TYPE_PREFIX, READ_PREFIX, READING_PREFIX] = BLOCKS.model_text.prefixes;
 
 function axisLine(p: PanelInput): string | null {

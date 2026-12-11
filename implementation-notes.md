@@ -2136,3 +2136,20 @@ The PDF route's paragraph text had three defects, all listed in the PR #38 revie
   a figure with printed lines its input. Tests with figures that have no chart file now give those figures a
   reference with a word each. The 2611.33791v1 fixture keeps three chart files, so its other figures stand in the
   same way, and its icon is refused.
+- A reference file from a real run: `test/fixtures/figure-input/2611.26897v1/` holds `check/figure_reference.json`
+  byte for byte as the validator wrote it on a full PDF-route run of 2611.26897v1 (CC BY 4.0) with no agent files,
+  and its icon's entry from the same run's manifest. `figureReference` reads it as written (`unnumbered1`: 0), so the
+  TypeScript reader is also tested against the Python writer's own output.
+- `<EOS>` is written `EOS`. The model's free strings may use only `MODEL_ALPHABET`, which has no `<`, `>`, backslash
+  or backtick, so a label the image prints as `<EOS>` had no form the output check accepts: bare it would start an HTML
+  tag a viewer hides, and the escaped and code-span forms hold characters outside the set. A model that kept the
+  brackets had its whole answer refused. The prompt now says, after the sentence on Greek letters, to leave out any
+  other character the image prints, such as an angle bracket. The label's letters stay, and those are what OCR
+  checks. Printed lines from the text layer take a different path: the renderer escapes them (`\<EOS\>`), which #62's
+  hidden-markup check accepts.
+- Line prefixes for model text. `blocks.json`'s `model_text` block declares `prefixes`: `"Type: "`, `"- Read: "` and
+  `"**Reading.** "`, the only line starts the figure step writes model text after, and `blocks.ts` mirrors them (a test
+  holds the two equal and in order). The renderer takes its prefixes from `BLOCKS`, and writes every model-text line
+  as exactly a prefix, the open string, the text and the close string, with nothing before or after. The verifier
+  doesn't read the prefixes yet. Fixing the line form lets a checker accept the two markers only where the figure step
+  can have written them, so a marker anywhere else is still flagged.

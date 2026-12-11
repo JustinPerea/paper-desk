@@ -399,7 +399,7 @@ test("each run of model text is one block on one line after a fixed prefix, and 
   const lines = md.split("\n").filter((l) => l.includes(OPEN) || l.includes(CLOSE));
   assert.equal(lines.length, 2);
   // each such line is exactly a declared prefix, the open string, the text and the close string: nothing before the
-  // prefix and nothing after close, as prose_rules.declared_pair_spans reads them from blocks.json
+  // prefix and nothing after close, the line form blocks.json declares (the verifier doesn't read the prefixes yet)
   const reEsc = (x: string) => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   const exact = new RegExp(`^(?:${BLOCKS.model_text.prefixes.map(reEsc).join("|")})${reEsc(OPEN)}[^<>\n]*${reEsc(CLOSE)}$`);
   for (const l of lines) assert.match(l, exact);
@@ -928,9 +928,9 @@ test("a printed <EOS>, <pad> or <H> is written escaped, and #62's hidden-markup 
   const dir = mkdtempSync(join(tmpdir(), "paper-desk-figure-markup-"));
   try {
     const file = join(dir, "cases.json");
-    // the rendered file with its declared model-text markers blanked, as prose_rules.declared_pair_spans is to blank
-    // the markers blocks.json declares (this test is about the printed lines), and the same lines written unescaped
-    // and as code spans, which #62 fails
+    // the rendered file with its declared model-text markers blanked, since the verifier doesn't yet let the markers
+    // blocks.json declares stand: this checks the escapes of the printed lines only, and says nothing about the
+    // markers. Then the same lines written unescaped and as code spans, which #62 fails
     const blank = (t: string) => t.split(OPEN).join(" ".repeat(OPEN.length)).split(CLOSE).join(" ".repeat(CLOSE.length));
     writeFileSync(file, JSON.stringify([["agent/figures/fig4.md", blank(md)], ["agent/figures/fig4.md", "- <EOS>\n"], ["agent/figures/fig4.md", "- `<EOS>`\n"]]));
     const p = runPython([join(ROOT, "test/support/hidden_markup_verdicts.py"), join(ROOT, "agent/subagents/extractor/sandbox/workspace/paper_extract/harness"), file]);
