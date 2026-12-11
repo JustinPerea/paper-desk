@@ -39,26 +39,24 @@ const VENV = `${EXTRACT_HOME}/venv`;
 const UV_ENV = `UV_PYTHON_INSTALL_DIR=${EXTRACT_HOME}/python UV_CACHE_DIR=${EXTRACT_HOME}/uv-cache VIRTUAL_ENV=${VENV}`;
 
 /**
- * The OCR language data the figure checks read with, by package version and by file: English, and Greek for the Greek
- * letters a figure's image text names (meaning.image_text_verdict). A change in either changes the verifier's verdicts,
- * so both files are checked against these SHA-256 values after install and a mismatch fails the build. They are
- * tessdata_fast's files at commit 87416418657359cb625c412a48b6e1d6d41c29bd, which the 4.1.0-2 packages ship unchanged
- * (Debian's, Ubuntu 24.04's and Ubuntu 26.04's rebuild alike); meaning._ocr_identity hashes both into the OCR cache key.
- * The version is Ubuntu 26.04's, eve's sandbox image.
+ * The OCR language data the figure checks read with, by package version and by file. A change in it changes the
+ * verifier's verdicts, so the file is checked against this SHA-256 after install and a mismatch fails the build. It is
+ * tessdata_fast's eng.traineddata at commit 87416418657359cb625c412a48b6e1d6d41c29bd, which the 4.1.0-2 package ships
+ * unchanged (Debian's, Ubuntu 24.04's and Ubuntu 26.04's rebuild alike); meaning._ocr_identity hashes it into the OCR
+ * cache key. The version is Ubuntu 26.04's, eve's sandbox image.
  */
 export const TESSDATA_PACKAGE_VERSION = "1:4.1.0-2build1";
 export const TESSDATA_SHA256 = {
   "eng.traineddata": "7d4322bd2a7749724879683fc3912cb542f19906c83bcc1a52132556427170b2",
-  "ell.traineddata": "4fba8a0b461038d51f1c20d043d4f2ac38c4e778f1b90830847f7bd8fa3ba726",
 } as const;
 
 export const INSTALL_COMMANDS = [
   "sudo apt-get update -qq",
   "sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends poppler-utils tesseract-ocr" +
-    ` tesseract-ocr-eng=${TESSDATA_PACKAGE_VERSION} tesseract-ocr-ell=${TESSDATA_PACKAGE_VERSION} ca-certificates`,
+    ` tesseract-ocr-eng=${TESSDATA_PACKAGE_VERSION} ca-certificates`,
   // The PDF route calls pdfinfo, and tesseract for scans and chart labels.
   "command -v pdfinfo >/dev/null && tesseract --version >/dev/null",
-  // the language data in the folder Tesseract itself reads (--list-langs names it), checked file by file
+  // the language data in the folder Tesseract itself reads (--list-langs names it), checked by its hash
   `d="$(tesseract --list-langs 2>&1 | sed -n 's/^List of available languages in "\\(.*\\)".*/\\1/p')" && test -n "$d"` +
     ` && printf '%s  %s\\n' ${Object.entries(TESSDATA_SHA256).map(([f, h]) => `${h} "$d/${f}"`).join(" ")} | sha256sum -c -`,
   `sudo mkdir -p ${EXTRACT_HOME} && sudo chown "$(id -u):$(id -g)" ${EXTRACT_HOME} && mkdir -p ${EXTRACT_HOME}/bin`,

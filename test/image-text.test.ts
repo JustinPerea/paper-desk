@@ -10,7 +10,7 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const HARNESS = join(ROOT, "agent/subagents/extractor/sandbox/workspace/paper_extract/harness");
 const PY = process.env.PAPER_EXTRACT_PYTHON;
 
-type Verdict = { ok: boolean; reasons: string[]; passes: string[]; asked: string[]; "greek asked": number; unchecked: number };
+type Verdict = { ok: boolean; reasons: string[]; passes: string[]; asked: string[]; unchecked: number };
 
 function cases(part: string, python?: string): Record<string, any> {
   const dir = mkdtempSync(join(tmpdir(), "paper-desk-image-text-"));
@@ -29,7 +29,7 @@ const ALL = ["as_is", "turned", "grey160", "grey96", "grey128", "upscaled"];
  * What a raster figure's transcription says it read off the image ("- Read:" lines) is checked against what OCR reads
  * there, over up to six passes, run only while something is unread. Nothing in the transcription vouches for itself.
  */
-test("image text: words, listed short words, numbers and Greek letters must be read; other short words are capped", { skip: !hasPython && "no python3" }, () => {
+test("image text: words, listed short words and numbers must be read, a Greek letter's name is refused, other short words are capped", { skip: !hasPython && "no python3" }, () => {
   const out = cases("rules");
   const v = (k: string) => out[k] as Verdict;
   const verdict = (k: string) => [v(k).ok, v(k).reasons];
@@ -55,17 +55,23 @@ test("image text: words, listed short words, numbers and Greek letters must be r
   assert.deepEqual(verdict("Cramer, printed with an accent"), [true, []]);
   assert.deepEqual([...verdict("above, with its symbol read"), v("above, with its symbol read").unchecked], [true, [], 0]);
   assert.deepEqual([...verdict("above, unread"), v("above, unread").unchecked], [true, [], 1]);
-  // a Greek letter's name: read as a word, or the Greek data reads one of its letters that has no Latin twin
-  assert.deepEqual(verdict("sigma, read by the Greek data"), [true, []]);
-  assert.deepEqual(verdict("Sigma, read as a capital"), [true, []]);
-  assert.deepEqual(verdict("sigma, read as a final sigma"), [true, []]);
-  assert.deepEqual(verdict("sigma, Greek data not installed"), [false, ["Greek letter"]]);
-  assert.deepEqual(verdict("tau, where the Greek data reads sigma"), [false, ["Greek letter"]]);
-  assert.deepEqual(verdict("alpha, where the Greek data reads alpha"), [false, ["Greek letter"]]);
-  assert.deepEqual(verdict("eta, where the Greek data reads a capital eta (a Latin H)"), [false, ["Greek letter"]]);
-  assert.deepEqual([...verdict("Beta, printed as a word"), v("Beta, printed as a word")["greek asked"]], [true, [], 0]);
-  assert.equal(v("no Greek name, so no Greek read")["greek asked"], 0);
-  assert.deepEqual(out["Greek names no letter vouches for"], ["alpha", "chi", "gamma", "iota", "kappa", "nu", "omicron", "rho", "upsilon"]);
+  // a Greek letter's name is refused before any pass runs, whatever OCR reads: OCR reads tick marks, equals signs,
+  // plot markers and Latin letters as Greek letters as confidently as printed ones, so no reading vouches for a name
+  for (const k of [
+    "sigma, where every pass reads σ, ς, Σ and the word sigma",
+    "Sigma, where every pass reads Σ and Sigma",
+    "alpha, where every pass reads a Latin a and α",
+    "eta, where every pass reads n, h and η",
+    "tau, where every pass reads t and τ",
+    "Beta, printed as a word",
+  ]) {
+    assert.deepEqual([...verdict(k), v(k).asked], [false, ["Greek letter"], []], k);
+  }
+  const names = ["alpha", "beta", "chi", "delta", "epsilon", "eta", "gamma", "iota", "kappa", "lambda", "mu", "nu", "omega", "omicron", "phi", "pi", "psi", "rho", "sigma", "tau", "theta", "upsilon", "xi", "zeta"];
+  assert.deepEqual(out["the Greek names"], names);
+  assert.deepEqual(out["every Greek name, each read as a word"], Object.fromEntries(names.map((n) => [n, false])));
+  // a name is a whole word: a longer word holding one is checked like any other word
+  assert.deepEqual(verdict("alphabet and pipeline, read"), [true, []]);
   // other short words and unread spelled forms: at most 12
   assert.deepEqual([...verdict("12 short words unread"), v("12 short words unread").unchecked], [true, [], 12]);
   assert.deepEqual([...verdict("13 short words unread"), v("13 short words unread").unchecked], [false, ["short words"], 13]);
@@ -86,6 +92,9 @@ test("image text in a figure file: a refused transcription fails the figure with
   // the report names no word of the transcription: the model's words stay out of what is published
   assert.doesNotMatch(out["image text with an invented word"].report[0], /Validation|validation/);
   assert.doesNotMatch(out["image text with an invented number"].report[0], /0\.95/);
+  assert.deepEqual(out["image text naming a Greek letter"].fails, ["figure 1 image text unread"]);
+  assert.match(out["image text naming a Greek letter"].report[0], /; FAIL: the image text names a Greek letter, which no OCR reading confirms, so the transcription is refused$/);
+  assert.doesNotMatch(out["image text naming a Greek letter"].report[0], /sigma/);
   // the refused figure's file removed: the recall check doesn't fail the paper over it
   assert.deepEqual(out["the refused figure's file removed"], { fails: [], report: ["- Figure 1: skipped (no agent transcription)"] });
   // image text where the figure has a text layer: nothing reads the image for it, so it is refused
@@ -95,28 +104,26 @@ test("image text in a figure file: a refused transcription fails the figure with
 
 test("image text passes: each its own cache entry, the first one the recall check's read, no image read twice", { skip: !PY && "PAPER_EXTRACT_PYTHON is not set" }, () => {
   const out = cases("passes", PY);
+  // the cache key holds the English data only, though Greek data sits beside it: no pass reads with it
+  assert.deepEqual(out["the OCR identity's language data"], ["configs/tsv", "eng.traineddata"]);
   // the recall check's Tesseract call is the first pass: no second call
   assert.deepEqual(out["as_is after the recall check"], { words: { cost: 96.3 }, ok: true, calls: 0, entries: 2 });
-  // with no Greek data a Greek letter is never read: a warning, and the figure is refused
-  assert.deepEqual(out["identity without the Greek data"], null);
-  assert.deepEqual([out["Greek data not installed"].ok, out["Greek data not installed"].reasons], [false, ["Greek letter"]]);
-  assert.deepEqual(out["Greek data not installed"].calls, ["turned.png eng", "grey160.png eng"]);
-  assert.match(out["Greek data not installed"].warnings[0], /ell\.traineddata\) is not installed/);
-  // the Greek data is part of the OCR identity: installing it misses every old entry, and it is read once, on the image
-  assert.equal(out["identity with the Greek data"], true);
-  assert.deepEqual([out["a cold cache"].ok, out["a cold cache"].passes], [true, ["as_is", "turned", "grey160"]]);
-  assert.deepEqual(out["a cold cache"].calls, ["fig.png eng", "turned.png eng", "grey160.png eng", "fig.png ell"]);
+  // a Greek name is refused with no Tesseract call, though the grey passes would read σ
+  assert.deepEqual(out["a Greek name"], { ok: false, reasons: ["Greek letter"], passes: [], calls: [], warnings: [] });
+  assert.deepEqual(out["a cold cache"], { ok: true, passes: ["as_is", "turned", "grey160"], calls: ["fig.png eng", "turned.png eng", "grey160.png eng"], entries: 3 });
   assert.deepEqual(out["a warm cache"], { ok: true, passes: ["as_is", "turned", "grey160"], calls: 0 });
   assert.deepEqual(out["what stops the chain"], { ok: true, passes: ["as_is", "turned"], calls: 0 });
   assert.equal(out["pass images removed"], true);
 });
 
-test("image text with the installed Tesseract: a changed number or word is refused, and a Latin a written alpha is refused", { skip: !PY && "PAPER_EXTRACT_PYTHON is not set" }, () => {
+test("image text with the installed Tesseract: a changed number or word is refused, and so is any Greek letter's name", { skip: !PY && "PAPER_EXTRACT_PYTHON is not set" }, () => {
   const out = cases("real", PY);
   assert.deepEqual(out["Cost 7.5 written as printed"], { ok: true, reasons: [] });
   assert.deepEqual(out["Cost 7.5 written Cost 75"], { ok: false, reasons: ["number"] });
   assert.deepEqual(out["Cost 7.5 written Price 7.5"], { ok: false, reasons: ["word"] });
-  // alpha has a Latin twin, so no reading vouches for it, with or without the Greek data installed
+  // a Greek name added to a figure that prints none, a Latin a written alpha, and a printed σ written sigma: all refused
+  assert.deepEqual(out["Cost 7.5 with a Greek name added"], { ok: false, reasons: ["Greek letter"] });
   assert.deepEqual(out["a Latin a written alpha"], { ok: false, reasons: ["Greek letter"] });
   assert.deepEqual(out["a Latin a written a"], { ok: true, reasons: [] });
+  assert.deepEqual(out["a printed sigma written sigma"], { ok: false, reasons: ["Greek letter"] });
 });

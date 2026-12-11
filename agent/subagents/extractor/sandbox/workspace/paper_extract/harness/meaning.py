@@ -15,8 +15,9 @@ the same thing as the source:
   transcription. OCR can split a printed word in two, so a word that is a whole part of a word in the text layer
   (split at a camelCase boundary, a hyphen or a digit/letter edge, 4+ letters) counts as in the text layer.
   The other way round, what a raster figure's transcription says it read off the image ("- Read:" lines) must be read
-  by OCR in the image too, in up to six passes (image_text_verdict): its words, the short words that change meaning,
-  its numbers digit for digit and its Greek letters. A figure that fails has its transcription refused.
+  by OCR in the image too, in up to six passes (image_text_verdict): its words, the short words that change meaning
+  and its numbers digit for digit. A Greek letter's name is never read that way, so image text that names one fails.
+  A figure that fails has its transcription refused.
 """
 import hashlib, json, math, os, re, statistics as st, tempfile, unicodedata
 from collections import Counter
@@ -948,9 +949,8 @@ def _sha256_file(p):
 
 def _ocr_identity(exe):
     """What decides Tesseract's reading besides the image and OCR_SETTINGS: its --version text (Tesseract, Leptonica
-    and the image libraries) and the SHA-256 of the language data it loads, eng.traineddata, configs/tsv and the Greek
-    data ell.traineddata (None when it isn't installed) in the folder --list-langs names (TESSDATA_PREFIX moves it, and
-    --list-langs follows). None when any of the rest can't be read."""
+    and the image libraries) and the SHA-256 of the language data it loads, eng.traineddata and configs/tsv in the
+    folder --list-langs names (TESSDATA_PREFIX moves it, and --list-langs follows). None when any of it can't be read."""
     try:
         k = _stat_key(exe)
         if k not in _OCR_TOOL:
@@ -962,9 +962,7 @@ def _ocr_identity(exe):
         version, data = _OCR_TOOL[k]
         if not version or data is None:
             return None
-        ell = data / "ell.traineddata"
-        return {"tesseract": version, "data": {**{n: _sha256_file(data / n) for n in ("eng.traineddata", "configs/tsv")},
-                                               "ell.traineddata": _sha256_file(ell) if ell.exists() else None}}
+        return {"tesseract": version, "data": {n: _sha256_file(data / n) for n in ("eng.traineddata", "configs/tsv")}}
     except OSError:
         return None
 
@@ -1027,7 +1025,7 @@ def _ocr_run(exe, img, ident, folder):
     tokens = _tess_tokens(exe, img)
     if tokens is None:
         return None
-    _RUN_TOKENS[_run_key(sha, "as_is", "eng", _ocr_identity(exe))] = tokens
+    _RUN_TOKENS[_run_key(sha, "as_is", _ocr_identity(exe))] = tokens
     words = _words_of(tokens)
     if name:
         # Written whole or not at all (owned.write_text): a write that fails leaves the result uncached; the words read
@@ -1036,11 +1034,10 @@ def _ocr_run(exe, img, ident, folder):
     return words
 
 
-def _tess_tokens(exe, img, lang="eng"):
-    """{text: best confidence} of the words (TSV rows) Tesseract reads in img with OCR_SETTINGS, its language set to
-    lang, at confidence OCR_SETTINGS["min_conf"] or more, each text as read; None when Tesseract fails (warned)."""
+def _tess_tokens(exe, img):
+    """{text: best confidence} of the words (TSV rows) Tesseract reads in img with OCR_SETTINGS, at confidence
+    OCR_SETTINGS["min_conf"] or more, each text as read; None when Tesseract fails (warned)."""
     args = list(OCR_SETTINGS["args"])
-    args[args.index("-l") + 1] = lang
     # a resolved path: Leptonica cannot open some symlinked paths (/tmp on macOS) when Tesseract runs from Python
     r = safe_exec.run([exe, str(Path(img).resolve()), *args], capture_output=True,
                        stdin=safe_exec.DEVNULL, env={**os.environ, **OCR_SETTINGS["env"]})
@@ -1084,13 +1081,12 @@ IMAGE_TEXT_SHORT = frozenset(("no not non nor isn don won nil off on up out min 
 IMAGE_TEXT_SPELLED = {"squared": ("²",), "cubed": ("³",), "above": ("≥", "⩾"), "below": ("≤", "⩽"), "to": ("–", "—"),
                       "and": ("&",), "um": ("µm", "μm"), "micrometer": ("µm", "μm"), "micrometers": ("µm", "μm"),
                       "dollars": ("$",), "euros": ("€",), "pounds": ("£",), "yen": ("¥",)}
-# a Greek letter's name, and the letters Tesseract's Greek data (ell) may read for it. A letter that looks like a Latin
-# letter (α, ο, ν, ρ, χ, γ, ι, κ, υ, and the capitals Α Β Ε Ζ Η Ι Κ Μ Ν Ο Ρ Τ Υ Χ) is left out: the Greek data reads
-# Latin text as it, so reading it vouches for nothing, and a name with no letter left (alpha) is never read this way.
-GREEK_NAMES = {"alpha": "", "beta": "β", "gamma": "", "delta": "δΔ", "epsilon": "εϵ", "zeta": "ζ", "eta": "η",
-               "theta": "θϑΘ", "iota": "", "kappa": "", "lambda": "λΛ", "mu": "μ", "nu": "", "xi": "ξΞ", "omicron": "",
-               "pi": "πϖΠ", "rho": "", "sigma": "σςΣ", "tau": "τ", "upsilon": "", "phi": "φϕΦ", "chi": "", "psi": "ψΨ",
-               "omega": "ωΩ"}
+# the names the prompt asks the model to write for Greek letters. No OCR reading vouches for one: Tesseract's Greek data
+# reads tick marks, equals signs, plot markers and Latin letters as Greek letters as confidently as it reads printed
+# ones, and its English data never reads a Greek letter as its name. So image text that names one is refused, even
+# where the image prints the name as a word.
+GREEK_NAMES = frozenset(("alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi omicron pi rho sigma "
+                         "tau upsilon phi chi psi omega").split())
 _SCRIPT_DIGITS = str.maketrans("⁰¹²³⁴⁵⁶⁷⁸⁹₀₁₂₃₄₅₆₇₈₉", "01234567890123456789")
 _NUMBER = re.compile(r"[0-9]+(?:[.,][0-9]+)*")
 _FIGURE_IMG = {}
@@ -1115,6 +1111,13 @@ def _count(n, noun):
     return f"{n} {noun}{'' if n == 1 else 's'}"
 
 
+def _image_text_why(reasons):
+    """Why image_text_verdict refused a figure's image text, in the report's words."""
+    if "Greek letter" in reasons:
+        return "the image text names a Greek letter, which no OCR reading confirms"
+    return f"OCR does not read every {', '.join(reasons)} of the image text"
+
+
 def _read_lines(body):
     """A figure file's image text: the text of each line that starts "- Read:", without blocks.json's model_text
     markers around it. Every such line counts, marked or not."""
@@ -1128,22 +1131,25 @@ def _read_lines(body):
     return out
 
 
-def image_text_verdict(lines, read, read_greek):
+def image_text_verdict(lines, read):
     """Whether OCR reads, in the image, what a raster figure's image text (lines) says the image prints: a dict with
-    ok, reasons (a list of word, short word, number, Greek letter, short words: the rules not met), passes (the passes
+    ok, reasons (a list of Greek letter, word, short word, number, short words: the rules not met), passes (the passes
     read, in order), words and numbers (how many the lines hold), unchecked (short words and spelled forms left
     unread) and unread (per reason, what was not read; for tests, never reported). read(name) gives
-    {text: confidence} for a pass of IMAGE_TEXT, or None when OCR could not run; read_greek() the same for the Greek
-    data, run only when a Greek letter's name isn't read as a word. The rules:
+    {text: confidence} for a pass of IMAGE_TEXT, or None when OCR could not run. The rules:
+    - no Greek letter's name (GREEK_NAMES): nothing reads one, so lines naming one fail before any pass runs;
     - every word of 4+ letters is read as a word (_fold), or is a spelled form whose symbol is read;
     - every short word of IMAGE_TEXT_SHORT is read as a word;
     - every number is read as the same digit string, separators included (7.5 read as 75 is not read);
-    - every Greek letter's name is read as a word, or the Greek data reads one of its letters (GREEK_NAMES);
     - other short words and unread spelled forms are at most IMAGE_TEXT["short_cap"].
     Nothing in the lines vouches for anything: the reads come from the image alone."""
     text = " ".join(lines)
     words = re.findall(r"[a-z]+", _fold(text))
     numbers = _numbers(text)
+    greek = [w for w in words if w in GREEK_NAMES]
+    if greek:
+        return {"ok": False, "reasons": ["Greek letter"], "passes": [], "words": len(words), "numbers": len(numbers),
+                "unchecked": 0, "unread": {"Greek letter": greek}}
     raw, passes = [], []
     for name in IMAGE_TEXT["passes"]:
         got = read(name)
@@ -1151,7 +1157,7 @@ def image_text_verdict(lines, read, read_greek):
         raw += list(got or {})
         U = {w for t in raw for w in re.findall(r"[a-z]+", _fold(t))}
         have = {n for t in raw for n in _numbers(t)}
-        long_ = [w for w in words if len(w) >= 4 and w not in U and w not in IMAGE_TEXT_SPELLED and w not in GREEK_NAMES]
+        long_ = [w for w in words if len(w) >= 4 and w not in U and w not in IMAGE_TEXT_SPELLED]
         short = [w for w in words if w in IMAGE_TEXT_SHORT and w not in U]
         nums = [n for n in numbers if n not in have]
         if not (long_ or short or nums):
@@ -1159,14 +1165,10 @@ def image_text_verdict(lines, read, read_greek):
     sym = "".join(raw)
     spelled_unread = [w for w in words if w in IMAGE_TEXT_SPELLED and w not in U
                       and not any(s in sym for s in IMAGE_TEXT_SPELLED[w])]
-    greek = [w for w in words if w in GREEK_NAMES and w not in U]
-    if greek:
-        letters = "".join(read_greek() or {})
-        greek = [w for w in greek if not any(ch in letters for ch in GREEK_NAMES[w])]
     other_short = [w for w in words if len(w) <= 3 and w not in U and w not in IMAGE_TEXT_SHORT
-                   and w not in IMAGE_TEXT_SPELLED and w not in GREEK_NAMES]
+                   and w not in IMAGE_TEXT_SPELLED]
     unchecked = len(other_short) + len(spelled_unread)
-    unread = {"word": long_, "short word": short, "number": nums, "Greek letter": greek,
+    unread = {"word": long_, "short word": short, "number": nums,
               "short words": other_short + spelled_unread if unchecked > IMAGE_TEXT["short_cap"] else []}
     reasons = [k for k, v in unread.items() if v]
     return {"ok": not reasons, "reasons": reasons, "passes": passes, "words": len(words), "numbers": len(numbers),
@@ -1201,48 +1203,41 @@ def _pass_image(img, name, folder):
     return out
 
 
-def _tokens_name(sha, ident, name, lang):
-    """The cache entry of a pass's TSV words: the image's SHA-256, _ocr_identity, OCR_SETTINGS, the pass, its language
-    and IMAGE_TEXT's format."""
-    key = {"image": sha, **ident, "settings": OCR_SETTINGS, "pass": name, "lang": lang, "image_text": IMAGE_TEXT["format"]}
+def _tokens_name(sha, ident, name):
+    """The cache entry of a pass's TSV words: the image's SHA-256, _ocr_identity, OCR_SETTINGS, the pass and
+    IMAGE_TEXT's format."""
+    key = {"image": sha, **ident, "settings": OCR_SETTINGS, "pass": name, "image_text": IMAGE_TEXT["format"]}
     return hashlib.sha256(json.dumps(key, sort_keys=True).encode()).hexdigest() + ".json"
 
 
-# {(image SHA-256, pass, language, _ocr_identity): tokens} for this run, so no pass reads an image twice: _ocr_run puts
-# the recall check's own read here as the as_is eng pass
+# {(image SHA-256, pass, _ocr_identity): tokens} for this run, so no pass reads an image twice: _ocr_run puts the
+# recall check's own read here as the as_is pass
 _RUN_TOKENS = {}
 
 
-def _run_key(sha, name, lang, ident):
-    return (sha, name, lang, json.dumps(ident, sort_keys=True))
+def _run_key(sha, name, ident):
+    return (sha, name, json.dumps(ident, sort_keys=True))
 
 
-def _image_tokens(img, name, cache=None, lang="eng"):
+def _image_tokens(img, name, cache=None):
     """{text: best confidence} of the TSV words Tesseract reads at confidence OCR_SETTINGS["min_conf"] or more in pass
-    name of IMAGE_TEXT over img, with language lang (eng, or ell for the Greek data), text as read; None when OCR can't
-    run (or the Greek data isn't installed: a Greek letter is then never read). Cached as _ocr_words caches, one entry
-    per pass and language; the as_is eng pass is the recall check's own read when this run made it (_ocr_run)."""
+    name of IMAGE_TEXT over img, text as read; None when OCR can't run. Cached as _ocr_words caches, one entry per
+    pass; the as_is pass is the recall check's own read when this run made it (_ocr_run)."""
     exe = _tesseract()
     if not exe or not img:
         return None
     sha = hashlib.sha256(Path(img).read_bytes()).hexdigest()
     ident = _ocr_identity(exe)
-    if lang == "ell" and (ident is None or not ident["data"].get("ell.traineddata")):
-        note = ("OCR: the Greek language data (ell.traineddata) is not installed, so no Greek letter a figure's image "
-                "text names can be read")
-        if note not in WARNINGS:
-            WARNINGS.append(note)
-        return None
-    key = _run_key(sha, name, lang, ident)
+    key = _run_key(sha, name, ident)
     folder = _cache_folder(cache) if cache and ident is not None else None
     try:
-        entry = _tokens_name(sha, ident, name, lang) if folder is not None else None
+        entry = _tokens_name(sha, ident, name) if folder is not None else None
         cached = _cached_words(folder, entry) if entry else None
         tokens = _RUN_TOKENS[key] if key in _RUN_TOKENS else cached
         if key not in _RUN_TOKENS and tokens is None:
             tmp = tempfile.mkdtemp()
             try:
-                tokens = _tess_tokens(exe, _pass_image(img, name, tmp), lang)
+                tokens = _tess_tokens(exe, _pass_image(img, name, tmp))
             finally:
                 for p in Path(tmp).iterdir():
                     p.unlink()
@@ -1516,8 +1511,7 @@ def check_figure_text(P, O, man):
             seen = None
             if read:
                 img = _figure_image(P, man, f, cache)
-                seen = image_text_verdict(read, lambda name: _image_tokens(img, name, cache),
-                                          lambda: _image_tokens(img, "as_is", cache, lang="ell"))
+                seen = image_text_verdict(read, lambda name: _image_tokens(img, name, cache))
             ocr = (f"{sum(w in have for w in words)} of {len(words)} words OCR reads in the image (4+ letters, also "
                    f"printed elsewhere in the paper) occur in the transcription"
                    + (f"; FAIL: missing at OCR confidence {OCR_FAIL}+: {strong[:12]}" if strong else "")
@@ -1525,8 +1519,8 @@ def check_figure_text(P, O, man):
                    + _listed(len(misreads.get(fid, ())))
                    + (f"; image text: {_count(seen['words'], 'word')} and {_count(seen['numbers'], 'number')}, OCR "
                       f"read in {len(seen['passes'])} of {len(IMAGE_TEXT['passes'])} passes" if seen else "")
-                   + (f"; FAIL: OCR does not read every {', '.join(seen['reasons'])} of the image text, so the "
-                      f"transcription is refused" if seen and not seen["ok"] else ""))
+                   + (f"; FAIL: {_image_text_why(seen['reasons'])}, so the transcription is refused"
+                      if seen and not seen["ok"] else ""))
             rep.append(f"- Figure {n or fid}: {'vector figure with no text layer' if kind == 'vector' else 'raster image'}; "
                        f"{'labels marked as read off the image' if marked else 'FAIL: the transcription does not say its labels were read off the image'}; "
                        f"{ocr}" + ("; WARNING: plotted values omitted/not digitized" if omitted_vals else ""))
