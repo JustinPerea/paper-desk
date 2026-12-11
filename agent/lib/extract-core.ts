@@ -21,27 +21,34 @@ export const HARNESS = { name: "paper-extract", commit: "2428939" } as const;
  * How every command the extractor's server runs in the sandbox starts. The bash eve starts first turns user namespaces
  * off for the whole sandbox (USERNS_OFF; the command does not run if that write fails) and closes every file
  * descriptor above 2. Then timeout holds the command to its limit and kills what is left 5 s after it. unshare gives it
- * a PID namespace of its own (and a /proc that shows only that namespace): its bash is the namespace's first process,
- * so when the command ends, every process it started ends with it, one in a session of its own included, before the
- * next command runs. setpriv then runs that bash with no capability in any set and none to gain later (no_new_privs,
- * an empty bounding set). sandbox.ts holds the same literals; a test keeps them equal.
+ * PID, mount and network namespaces of its own. The namespace's first process sets up its view as root
+ * (NAMESPACE_SETUP: a fresh /proc that shows only this namespace in place of the inherited one, and an empty read-only
+ * folder at /run; `mount -n` writes nothing outside the namespace) and the command does not run if any step fails
+ * (exit 121). It then becomes the command's bash: setpriv takes away every capability and any way to gain one later
+ * (no_new_privs, an empty bounding set), and setsid puts it in a session and process group of its own, so no signal it
+ * sends to its group reaches timeout or unshare. When the command ends, every process it started ends with it, one in a
+ * session of its own included, before the next command runs. The network namespace has only its own loopback. The
+ * command text is the inner bash's first argument, one word, never parsed by the bash that sets up the view.
+ * sandbox.ts holds the same literals; a test keeps them equal.
  */
 export const USERNS_OFF = "printf 0 > /proc/sys/user/max_user_namespaces || exit 120";
 export const CLOSE_FDS = 'for f in /proc/$$/fd/*; do fd=${f##*/}; if [ "$fd" -gt 2 ]; then { exec {fd}>&-; } 2>/dev/null; fi; done';
-export const NAMESPACE_FLAGS = "--pid --fork --mount-proc --kill-child";
+export const NAMESPACE_FLAGS = "--pid --fork --mount --kill-child --net";
+export const NAMESPACE_SETUP =
+  'R="/usr/bin/setpriv --reuid=0 --regid=0 --clear-groups -- /usr/bin/env -i"; $R /usr/bin/umount -n -l /proc && $R /usr/bin/mount -n -t proc -o nosuid,nodev,noexec proc /proc && $R /usr/bin/mount -n -t tmpfs -o ro,nosuid,nodev,noexec,mode=0755,size=4k paper-extract-run /run || exit 121';
 export const UNPRIVILEGED_FLAGS = "--no-new-privs --inh-caps=-all --ambient-caps=-all --bounding-set=-all";
 /** A command's time limit in seconds when it names none. */
 export const COMMAND_SECONDS = 120;
 const prefix = (seconds: number) =>
-  `${USERNS_OFF}; ${CLOSE_FDS}; exec /usr/bin/timeout -k 5 ${seconds} /usr/bin/unshare ${NAMESPACE_FLAGS} -- /usr/bin/setpriv ${UNPRIVILEGED_FLAGS} -- /bin/bash -c `;
+  `${USERNS_OFF}; ${CLOSE_FDS}; exec /usr/bin/timeout -k 5 ${seconds} /usr/bin/unshare ${NAMESPACE_FLAGS} -- /bin/bash -c '${NAMESPACE_SETUP}; exec /usr/bin/setpriv ${UNPRIVILEGED_FLAGS} -- /usr/bin/setsid -w /bin/bash -c "$1"' unprivileged `;
 
 /** One bash word that stands for `text` exactly: the text in single quotes, each ' in it written as '\''. */
 export const shellWord = (text: string) => `'${text.replaceAll("'", "'\\''")}'`;
 
 /**
  * A command as the extractor's server sends it: the whole shell text, pipes and redirections included, run by a bash
- * that setpriv starts with no capabilities and no_new_privs, within `seconds`. extract-steps.ts sends every command
- * through this.
+ * that setpriv starts with no capabilities and no_new_privs, in the namespaces above, within `seconds`.
+ * extract-steps.ts sends every command through this.
  */
 export function unprivileged(command: string, seconds = COMMAND_SECONDS): string {
   if (!Number.isInteger(seconds) || seconds < 1 || seconds > 3600) throw new Error(`unprivileged: bad time limit ${seconds}`);

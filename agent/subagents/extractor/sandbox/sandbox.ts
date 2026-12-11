@@ -167,7 +167,7 @@ export const TEX_INSTALL_COMMANDS = [
 export const LOCKDOWN_COMMANDS = [
   `${VENV}/bin/python -I -m compileall -q -j 4 ${VENV}/lib ${EXTRACT_HOME}/python >/dev/null`,
   `sudo chown -R root:root ${EXTRACT_HOME} "$HOME" && sudo chmod -R go-w ${EXTRACT_HOME} "$HOME" && sudo chmod 755 "$HOME"`,
-  // the base image's one folder outside the working folders that every user may write to (no sticky bit)
+  // so that nothing outside the working folders is writable to the commands (the smoke run checks it)
   "sudo chmod o-w /var/lib/pebble/default",
 ];
 
@@ -333,23 +333,57 @@ const SENTINEL_FILES = [
 /**
  * How the extractor's server sends every command (extract-core.ts's unprivileged(), held equal by
  * test/extractor-sandbox.test.ts): user namespaces turned off for the whole sandbox first (the command does not run
- * if that write fails), every file descriptor above 2 closed, then the whole shell text, in single quotes, under a
- * time limit, run by a bash in a PID namespace of its own that setpriv starts with no capability in any set and
- * no_new_privs. The smoke runs are sent the same way.
+ * if that write fails), every file descriptor above 2 closed, then, under a time limit, PID, mount and network
+ * namespaces of its own. Their first process mounts a fresh /proc and an empty read-only /run (exit 121 if it can't),
+ * then runs the whole shell text, its one argument, as a bash that setpriv starts with no capability in any set and
+ * no_new_privs, in a session of its own. The smoke runs are sent the same way.
  */
 export const USERNS_OFF = "printf 0 > /proc/sys/user/max_user_namespaces || exit 120";
 export const CLOSE_FDS = 'for f in /proc/$$/fd/*; do fd=${f##*/}; if [ "$fd" -gt 2 ]; then { exec {fd}>&-; } 2>/dev/null; fi; done';
-export const UNPRIVILEGED =
-  "/usr/bin/unshare --pid --fork --mount-proc --kill-child -- /usr/bin/setpriv --no-new-privs --inh-caps=-all --ambient-caps=-all --bounding-set=-all -- /bin/bash -c";
+export const NAMESPACE_SETUP =
+  'R="/usr/bin/setpriv --reuid=0 --regid=0 --clear-groups -- /usr/bin/env -i"; $R /usr/bin/umount -n -l /proc && $R /usr/bin/mount -n -t proc -o nosuid,nodev,noexec proc /proc && $R /usr/bin/mount -n -t tmpfs -o ro,nosuid,nodev,noexec,mode=0755,size=4k paper-extract-run /run || exit 121';
+export const UNPRIVILEGED = `/usr/bin/unshare --pid --fork --mount --kill-child --net -- /bin/bash -c '${NAMESPACE_SETUP}; exec /usr/bin/setpriv --no-new-privs --inh-caps=-all --ambient-caps=-all --bounding-set=-all -- /usr/bin/setsid -w /bin/bash -c "$1"' unprivileged`;
 /** The smoke runs' time limit, in seconds. */
 export const SMOKE_SECONDS = 600;
 
 /**
  * A process one command leaves running, even in a session of its own, ends with that command. The first is sent as
- * the server sends commands; the second runs outside any namespace, so it sees every process in the sandbox.
+ * the server sends commands; the second runs outside any namespace, so it sees every process in the sandbox. It fails
+ * on the marked process, on any stopped process, and on any process of the sandbox user but the check's own and its
+ * parents (the sandbox's init among them).
  */
 export const LEFTOVER_START = "setsid /bin/bash -c 'exec -a paper-extract-leftover sleep 600' </dev/null >/dev/null 2>&1 &";
-export const LEFTOVER_CHECK = "if grep -lsa 'paper-extract-lefto[v]er' /proc/[0-9]*/cmdline; then echo 'a process outlived its command'; exit 1; fi";
+export const LEFTOVER_CHECK = [
+  "if grep -lsa 'paper-extract-lefto[v]er' /proc/[0-9]*/cmdline; then echo 'a process outlived its command'; exit 1; fi",
+  "if grep -ls '^State:[[:space:]]*[Tt]' /proc/[0-9]*/status; then echo 'a process is stopped'; exit 1; fi",
+  `${VENV}/bin/python -I -c '
+import os, sys
+def field(pid, key):
+    try:
+        with open("/proc/%s/status" % pid) as f:
+            for line in f:
+                if line.startswith(key + ":"):
+                    return line.split()[1]
+    except OSError:
+        pass
+    return None
+chain, p = set(), os.getpid()
+while p > 0 and p not in chain:
+    chain.add(p)
+    p = int(field(p, "PPid") or 0)
+uid = str(os.getuid())
+left = [d for d in os.listdir("/proc") if d.isdigit() and int(d) not in chain and field(d, "Uid") == uid]
+sys.exit("a process of this user outlived its command: " + " ".join(left[:5]) if left else 0)
+'`,
+].join("; ");
+/**
+ * Sent under a 3 s limit: a command that stops its own process group and every process it may signal still ends at its
+ * limit (137, 5 s after it), and what it started ends with it. It first requires that its process group and session
+ * have their leaders inside its namespace (exit 9 if not), so a wrapper without its own session fails here quickly.
+ */
+export const SIGNAL_CHECK =
+  "read -r l < /proc/self/stat; set -- ${l##*) }; test \"$3\" != 0 && test \"$4\" != 0 || exit 9; setsid /bin/bash -c 'exec -a paper-extract-leftover sleep 600' </dev/null >/dev/null 2>&1 & sleep 0.2; kill -STOP 0; kill -STOP -1; sleep 600";
+export const SIGNAL_CHECK_SECONDS = 3;
 export const unprivileged = (command: string, seconds: number) =>
   `${USERNS_OFF}; ${CLOSE_FDS}; exec /usr/bin/timeout -k 5 ${seconds} ${UNPRIVILEGED} '${command.replaceAll("'", "'\\''")}'`;
 
@@ -366,13 +400,65 @@ got = {k: st.get(k, "").strip() for k in ("CapInh", "CapPrm", "CapEff", "CapBnd"
 want = dict.fromkeys(("CapInh", "CapPrm", "CapEff", "CapBnd", "CapAmb"), "0000000000000000") | {"NoNewPrivs": "1"}
 sys.exit(0 if got == want else "a program the harness starts: " + repr(got))
 '`,
-  // Outside the working folders nothing is writable to it, core dumps go to no program, it holds no file descriptor
-  // but 0, 1 and 2, and it can make no user namespace.
-  `W=$(find / \\( -path /proc -o -path /sys \\) -prune -o \\( -type d -o -type f \\) -writable -print 2>/dev/null | grep -v -E '^/(workspace|tmp|var/tmp|dev/shm|dev/mqueue|run/lock)(/|$)' | head -n 5 || true); if test -n "$W"; then echo "writable after the build:" $W; exit 1; fi`,
+  // Its /proc is its PID namespace's own (the pid there is the one bash has), and its process group and session have
+  // their leaders inside that namespace.
+  'read -r l < /proc/self/stat; test "${l%% *}" = "$$" || { echo "/proc belongs to another PID namespace"; exit 1; }; set -- ${l##*) }; test "$3" != 0 && test "$4" != 0 || { echo "the command shares a process group or session with what started it"; exit 1; }',
+  // Outside the working folders no folder, file or socket is writable to it and nothing is its own, core dumps go to
+  // no program, it holds no file descriptor but 0, 1 and 2, and it can make no user namespace.
+  `W=$(find / \\( -path /proc -o -path /sys \\) -prune -o \\( \\( -type d -o -type f -o -type s \\) -writable -o -user "$(id -u)" \\) -print 2>/dev/null | grep -v -E '^/(workspace|tmp|var/tmp|dev/shm|dev/mqueue)(/|$)' | head -n 5 || true); if test -n "$W"; then echo "writable or owned after the build:" $W; exit 1; fi`,
   'case "$(cat /proc/sys/kernel/core_pattern)" in "|"*) echo "core dumps go to a program"; exit 1;; esac',
   'for f in /proc/$$/fd/*; do n=${f##*/}; if [ "$n" -gt 2 ] && readlink "$f" >/dev/null 2>&1; then echo "file descriptor $n is open: $(readlink "$f")"; exit 1; fi; done',
   'test "$(cat /proc/sys/user/max_user_namespaces)" = 0 || { echo "user namespaces are on"; exit 1; }',
   'if unshare -Ur true 2>/dev/null; then echo "a user namespace was made"; exit 1; fi',
+  // It connects to no socket file anywhere, and its network namespace has no socket but its own.
+  `{ find / \\( -path /proc -o -path /sys \\) -prune -o -type s -print0 2>/dev/null || true; } | ${VENV}/bin/python -I -c '
+import socket, sys
+reached = []
+for p in sys.stdin.buffer.read().split(b"\\0"):
+    for kind in (socket.SOCK_STREAM, socket.SOCK_SEQPACKET, socket.SOCK_DGRAM):
+        if not p:
+            break
+        s = socket.socket(socket.AF_UNIX, kind)
+        s.settimeout(2)
+        try:
+            s.connect(p)
+            reached.append(p.decode(errors="replace"))
+            break
+        except OSError:
+            pass
+        finally:
+            s.close()
+sys.exit("a socket is reachable: " + repr(reached[:3]) if reached else 0)
+'`,
+  'for f in tcp tcp6 udp udp6; do test "$(tail -n +2 /proc/net/$f | wc -l)" = 0 || { echo "a socket in /proc/net/$f"; exit 1; }; done',
+  `test "$(awk 'NR > 1 && NF >= 8' /proc/net/unix | wc -l)" = 0 || { echo "a named unix socket in this network namespace"; exit 1; }`,
+  // Its mounts: one proc (its own), an empty read-only /run on top of everything that was under /run, no other mount
+  // that reaches what /run covers, and none shared with another namespace.
+  'test -z "$(ls -A /run)" || { echo "/run is not empty"; exit 1; }',
+  `${VENV}/bin/python -I -c '
+import sys
+rows = []
+for line in open("/proc/self/mountinfo"):
+    head, tail = line.split(" - ", 1)
+    f = head.split()
+    rows.append({"dev": f[2], "root": f[3], "at": f[4], "opts": f[5].split(","), "tags": f[6:], "fs": tail.split()[0]})
+bad = []
+procs = [r["at"] for r in rows if r["fs"] == "proc"]
+if procs != ["/proc"]:
+    bad.append("proc mounts " + repr(procs))
+top = [r for r in rows if r["at"] == "/run"][-1:]
+if not top or top[0]["fs"] != "tmpfs" or "ro" not in top[0]["opts"]:
+    bad.append("/run " + repr(top))
+if any(t.startswith("shared:") for r in rows for t in r["tags"]):
+    bad.append("a shared mount")
+def under(a, b):
+    return a == b or a.startswith(b.rstrip("/") + "/")
+for h in [r for r in rows if r["at"].startswith("/run/")]:
+    for r in rows:
+        if r is not h and r["dev"] == h["dev"] and not under(r["at"], "/run") and (under(r["root"], h["root"]) or under(h["root"], r["root"])):
+            bad.append(r["at"] + " reaches " + h["at"])
+sys.exit("mounts: " + "; ".join(bad) if bad else 0)
+'`,
   // runExtraction reads exit 124 (or 137 after KILL) as the time limit stopping the harness.
   'rc=0; timeout -k 1 1 sleep 5 || rc=$?; test "$rc" = 124 || { echo "timeout exit $rc"; exit 1; }',
   'S=$(mktemp -d) && cp /workspace/paper_extract/harness/tests/chart_panels/synth.pdf "$S/smoke.pdf"',
@@ -525,6 +611,13 @@ export async function prepareTemplate(sandbox: VercelSandboxSession): Promise<vo
   const texSmoke = await must(sandbox, unprivileged(TEX_SMOKE_COMMAND, SMOKE_SECONDS));
   console.log(`extract sandbox ${texSmoke.stdout.trim()}`);
   console.log(`extract sandbox ${await readCheck(sandbox)}`);
+  const started = Date.now();
+  const stopped = await sandbox.run({ command: unprivileged(SIGNAL_CHECK, SIGNAL_CHECK_SECONDS) });
+  const took = Date.now() - started;
+  if (stopped.exitCode !== 137 || took > 30_000) {
+    throw new Error(`extract sandbox prepare failed: the signal check ended with ${stopped.exitCode} after ${took} ms`);
+  }
+  console.log(`extract sandbox signal check ok: exit 137 after ${took} ms`);
   await must(sandbox, unprivileged(LEFTOVER_START, SMOKE_SECONDS));
   await must(sandbox, LEFTOVER_CHECK);
 }

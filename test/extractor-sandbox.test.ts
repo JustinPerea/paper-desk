@@ -14,12 +14,15 @@ import {
   LEFTOVER_START,
   CLOSE_FDS,
   LOCKDOWN_COMMANDS,
+  NAMESPACE_SETUP,
   PAPER_EXTRACT_BIN,
   prepareTemplate,
   READ_CHECK_BATCHES,
   READ_CHECK_DIR,
   READ_CHECK_SETUP,
   readCheckCommand,
+  SIGNAL_CHECK,
+  SIGNAL_CHECK_SECONDS,
   SMOKE_COMMAND,
   SMOKE_SECONDS,
   SMOKE_SENTINEL,
@@ -145,10 +148,14 @@ test("prepare ends with an offline smoke run of the extractor's own command", ()
 
 test("the template ends with the harness home and HOME root's, and its smoke runs are sent as the server sends commands", () => {
   // sandbox.ts holds its own copy of the wrapper, since the template key hashes only that file; it equals the server's
-  assert.equal(UNPRIVILEGED, `/usr/bin/unshare ${core.NAMESPACE_FLAGS} -- /usr/bin/setpriv ${core.UNPRIVILEGED_FLAGS} -- /bin/bash -c`);
+  assert.equal(NAMESPACE_SETUP, core.NAMESPACE_SETUP);
+  assert.equal(
+    UNPRIVILEGED,
+    `/usr/bin/unshare ${core.NAMESPACE_FLAGS} -- /bin/bash -c '${core.NAMESPACE_SETUP}; exec /usr/bin/setpriv ${core.UNPRIVILEGED_FLAGS} -- /usr/bin/setsid -w /bin/bash -c "$1"' unprivileged`,
+  );
   assert.equal(USERNS_OFF, core.USERNS_OFF);
   assert.equal(CLOSE_FDS, core.CLOSE_FDS);
-  for (const c of [SMOKE_COMMAND, "it's", "a'b'c", core.listingCommand('"$B"')]) assert.equal(unprivileged(c, SMOKE_SECONDS), core.unprivileged(c, SMOKE_SECONDS));
+  for (const c of [SMOKE_COMMAND, SIGNAL_CHECK, "it's", "a'b'c", core.listingCommand('"$B"')]) assert.equal(unprivileged(c, SMOKE_SECONDS), core.unprivileged(c, SMOKE_SECONDS));
   // the last build step, after TeX: bytecode compiled in place, then the two homes root's with no group or other write
   assert.deepEqual(LOCKDOWN_COMMANDS, [
     `${EXTRACT_HOME}/venv/bin/python -I -m compileall -q -j 4 ${EXTRACT_HOME}/venv/lib ${EXTRACT_HOME}/python >/dev/null`,
@@ -162,14 +169,16 @@ test("the template ends with the harness home and HOME root's, and its smoke run
   // every smoke command goes through the wrapper, and none runs before the lock-down
   assert.equal(prepare.split("must(sandbox, unprivileged(").length - 1, 3);
   assert.doesNotMatch(prepare, /must\(sandbox, (SMOKE_COMMAND|TEX_SMOKE_COMMAND)/);
+  // the signal check is sent through the wrapper too, under its own short limit
+  assert.ok(prepare.includes("await sandbox.run({ command: unprivileged(SIGNAL_CHECK, SIGNAL_CHECK_SECONDS) })"));
   // the smoke run checks it on the image: a program the harness starts holds no capability and can gain none, and
-  // nothing outside the working folders is writable to it
+  // nothing outside the working folders is writable to it or its own
   const child = SMOKE_COMMAND.split("\n").find((l) => l.startsWith("r = safe_exec.run(")) ?? "";
   assert.ok(child.endsWith('"import sys; print(open(sys.argv[1]).read())", "/proc/self/status"], capture_output=True, text=True)'), child);
   assert.ok(SMOKE_COMMAND.includes('want = dict.fromkeys(("CapInh", "CapPrm", "CapEff", "CapBnd", "CapAmb"), "0000000000000000") | {"NoNewPrivs": "1"}'));
   assert.ok(
     SMOKE_COMMAND.includes(
-      `W=$(find / \\( -path /proc -o -path /sys \\) -prune -o \\( -type d -o -type f \\) -writable -print 2>/dev/null | grep -v -E '^/(workspace|tmp|var/tmp|dev/shm|dev/mqueue|run/lock)(/|$)' | head -n 5 || true); if test -n "$W"`,
+      `W=$(find / \\( -path /proc -o -path /sys \\) -prune -o \\( \\( -type d -o -type f -o -type s \\) -writable -o -user "$(id -u)" \\) -print 2>/dev/null | grep -v -E '^/(workspace|tmp|var/tmp|dev/shm|dev/mqueue)(/|$)' | head -n 5 || true); if test -n "$W"`,
     ),
   );
   // core dumps go to no program, the command holds no descriptor but 0, 1 and 2, and it can make no user namespace
@@ -177,12 +186,38 @@ test("the template ends with the harness home and HOME root's, and its smoke run
   assert.ok(SMOKE_COMMAND.includes('if [ "$n" -gt 2 ] && readlink "$f" >/dev/null 2>&1; then echo "file descriptor $n is open'));
   assert.ok(SMOKE_COMMAND.includes('test "$(cat /proc/sys/user/max_user_namespaces)" = 0 || { echo "user namespaces are on"; exit 1; }'));
   assert.ok(SMOKE_COMMAND.includes('if unshare -Ur true 2>/dev/null; then echo "a user namespace was made"; exit 1; fi'));
+  // its /proc is its PID namespace's own and its process group and session lead inside that namespace; it reaches no
+  // socket file and its network namespace is
+  // its own; it has one proc mount, an empty read-only /run, nothing else that reaches under /run, nothing shared
+  assert.ok(SMOKE_COMMAND.includes('read -r l < /proc/self/stat; test "${l%% *}" = "$$" || { echo "/proc belongs to another PID namespace"; exit 1; }; set -- ${l##*) }; test "$3" != 0 && test "$4" != 0 || {'));
+  assert.ok(SMOKE_COMMAND.includes("-type s -print0 2>/dev/null || true; } | "));
+  assert.ok(SMOKE_COMMAND.includes('sys.exit("a socket is reachable: " + repr(reached[:3]) if reached else 0)'));
+  assert.ok(SMOKE_COMMAND.includes('for f in tcp tcp6 udp udp6; do test "$(tail -n +2 /proc/net/$f | wc -l)" = 0 ||'));
+  assert.ok(SMOKE_COMMAND.includes(`test "$(awk 'NR > 1 && NF >= 8' /proc/net/unix | wc -l)" = 0 ||`));
+  assert.ok(SMOKE_COMMAND.includes('test -z "$(ls -A /run)" || { echo "/run is not empty"; exit 1; }'));
+  for (const line of ['if procs != ["/proc"]:', 'if not top or top[0]["fs"] != "tmpfs" or "ro" not in top[0]["opts"]:', 'if any(t.startswith("shared:") for r in rows for t in r["tags"]):', 'bad.append(r["at"] + " reaches " + h["at"])'])
+    assert.ok(SMOKE_COMMAND.includes(line), line);
   assert.ok(SMOKE_COMMAND.indexOf("want = dict.fromkeys") < SMOKE_COMMAND.indexOf(`${PAPER_EXTRACT_BIN} run "$S/smoke.pdf"`));
   // last, a process one command leaves running in a session of its own is gone when the next starts; the check runs
   // outside any namespace, so it sees every process, and its own command line doesn't match its pattern
   assert.equal(LEFTOVER_START, "setsid /bin/bash -c 'exec -a paper-extract-leftover sleep 600' </dev/null >/dev/null 2>&1 &");
-  assert.equal(LEFTOVER_CHECK, "if grep -lsa 'paper-extract-lefto[v]er' /proc/[0-9]*/cmdline; then echo 'a process outlived its command'; exit 1; fi");
-  assert.ok(at("must(sandbox, unprivileged(TEX_SMOKE_COMMAND, SMOKE_SECONDS))") < at("must(sandbox, unprivileged(LEFTOVER_START, SMOKE_SECONDS))"));
+  assert.ok(
+    LEFTOVER_CHECK.startsWith(
+      "if grep -lsa 'paper-extract-lefto[v]er' /proc/[0-9]*/cmdline; then echo 'a process outlived its command'; exit 1; fi; if grep -ls '^State:[[:space:]]*[Tt]' /proc/[0-9]*/status; then echo 'a process is stopped'; exit 1; fi; /opt/paper-extract/venv/bin/python -I -c '",
+    ),
+  );
+  // and any process of the sandbox user but the check itself and its parents
+  for (const line of ["chain, p = set(), os.getpid()", 'left = [d for d in os.listdir("/proc") if d.isdigit() and int(d) not in chain and field(d, "Uid") == uid]'])
+    assert.ok(LEFTOVER_CHECK.includes(line), line);
+  // before that, a command that stops its own group and every process it may signal still ends at its 3 s limit (137);
+  // it checks first that its group and session lead inside its namespace, so a wrapper without setsid fails fast
+  assert.equal(
+    SIGNAL_CHECK,
+    "read -r l < /proc/self/stat; set -- ${l##*) }; test \"$3\" != 0 && test \"$4\" != 0 || exit 9; setsid /bin/bash -c 'exec -a paper-extract-leftover sleep 600' </dev/null >/dev/null 2>&1 & sleep 0.2; kill -STOP 0; kill -STOP -1; sleep 600",
+  );
+  assert.equal(SIGNAL_CHECK_SECONDS, 3);
+  assert.ok(at("must(sandbox, unprivileged(TEX_SMOKE_COMMAND, SMOKE_SECONDS))") < at("unprivileged(SIGNAL_CHECK, SIGNAL_CHECK_SECONDS)"));
+  assert.ok(at("unprivileged(SIGNAL_CHECK, SIGNAL_CHECK_SECONDS)") < at("must(sandbox, unprivileged(LEFTOVER_START, SMOKE_SECONDS))"));
   assert.ok(at("must(sandbox, unprivileged(LEFTOVER_START, SMOKE_SECONDS))") < at("must(sandbox, LEFTOVER_CHECK)"));
   assert.ok(!/paper-extract-leftover/.test(LEFTOVER_CHECK));
 });
@@ -191,13 +226,14 @@ test("the template ends with the harness home and HOME root's, and its smoke run
  * prepare itself against a stand-in that records what it is sent: every command exits 0, and the read check's files
  * are made and read back as the sandbox would. `lose` cuts each read's stdout, as a transport that dropped bytes would.
  */
-async function recordPrepare(lose = 0): Promise<string[]> {
+async function recordPrepare(lose = 0, signalExit = 137): Promise<string[]> {
   const sent: string[] = [];
   const content = (name: string) => Buffer.alloc(READ_CHECK_BATCHES.flat().find((f) => f.name === name)!.bytes, name);
   const box = {
     run: async ({ command }: { command: string }) => {
       sent.push(command);
       const text = core.unprivilegedText(command);
+      if (text === SIGNAL_CHECK) return { exitCode: signalExit, stdout: "", stderr: "" };
       if (text === READ_CHECK_SETUP) {
         const sums = READ_CHECK_BATCHES.flat().map((f) => `${createHash("sha256").update(content(f.name)).digest("hex")}  ${f.name}`);
         return { exitCode: 0, stdout: `${sums.join("\n")}\n`, stderr: "" };
@@ -230,9 +266,15 @@ test("after the lock-down, prepare sends every command through unprivileged() bu
   const reads = READ_CHECK_BATCHES.map((b) => readCheckCommand(b.map((f) => ({ path: `${READ_CHECK_DIR}/${f.name}`, max: f.bytes }))));
   assert.deepEqual(
     after.map((c) => core.unprivilegedParts(c)).filter(Boolean),
-    [SMOKE_COMMAND, TEX_SMOKE_COMMAND, READ_CHECK_SETUP, ...reads, `rm -rf ${READ_CHECK_DIR}`, LEFTOVER_START].map((text) => ({ text, seconds: SMOKE_SECONDS })),
+    [
+      ...[SMOKE_COMMAND, TEX_SMOKE_COMMAND, READ_CHECK_SETUP, ...reads, `rm -rf ${READ_CHECK_DIR}`].map((text) => ({ text, seconds: SMOKE_SECONDS })),
+      { text: SIGNAL_CHECK, seconds: SIGNAL_CHECK_SECONDS },
+      { text: LEFTOVER_START, seconds: SMOKE_SECONDS },
+    ],
   );
   assert.equal(after.at(-1), LEFTOVER_CHECK);
+  // a signal check that the limit did not end (any exit but 137, such as 9 for a shared process group) fails the build
+  for (const code of [0, 9, 124]) await assert.rejects(recordPrepare(0, code), new RegExp(`the signal check ended with ${code} after`), String(code));
 });
 
 test("the template build reads a 5 MiB file and a full batch back with the server's read command, and fails if a byte is lost", async () => {

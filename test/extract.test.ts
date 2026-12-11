@@ -72,15 +72,19 @@ test("the extractor runs exactly one command, with the paths and environment its
   }
 });
 
-test("every command the extractor's server sends turns user namespaces off, closes other descriptors, and runs under a time limit in its own PID namespace, in a bash with no capabilities and no_new_privs", () => {
+test("every command the extractor's server sends turns user namespaces off, closes other descriptors, and runs under a time limit in its own PID, mount and network namespaces, with a fresh /proc and an empty /run, in a bash with no capabilities and no_new_privs in a session of its own", () => {
   const flags = "--no-new-privs --inh-caps=-all --ambient-caps=-all --bounding-set=-all";
   assert.equal(core.UNPRIVILEGED_FLAGS, flags);
-  assert.equal(core.NAMESPACE_FLAGS, "--pid --fork --mount-proc --kill-child");
+  assert.equal(core.NAMESPACE_FLAGS, "--pid --fork --mount --kill-child --net");
   assert.equal(core.USERNS_OFF, "printf 0 > /proc/sys/user/max_user_namespaces || exit 120");
+  const setup =
+    'R="/usr/bin/setpriv --reuid=0 --regid=0 --clear-groups -- /usr/bin/env -i"; $R /usr/bin/umount -n -l /proc && $R /usr/bin/mount -n -t proc -o nosuid,nodev,noexec proc /proc && $R /usr/bin/mount -n -t tmpfs -o ro,nosuid,nodev,noexec,mode=0755,size=4k paper-extract-run /run || exit 121';
+  assert.equal(core.NAMESPACE_SETUP, setup);
   const head = `${core.USERNS_OFF}; ${core.CLOSE_FDS}; exec /usr/bin/timeout -k 5`;
+  const inner = `/usr/bin/unshare --pid --fork --mount --kill-child --net -- /bin/bash -c '${setup}; exec /usr/bin/setpriv ${flags} -- /usr/bin/setsid -w /bin/bash -c "$1"' unprivileged`;
   assert.equal(
     core.unprivileged(core.runCommand("2611.33791v1"), core.RUN_SECONDS),
-    `${head} 660 /usr/bin/unshare --pid --fork --mount-proc --kill-child -- /usr/bin/setpriv ${flags} -- /bin/bash -c 'timeout -k 30 600 /opt/paper-extract/venv/bin/paper-extract run extract/2611.33791v1.pdf --route pdf --out extract/out > extract/run.log 2>&1'`,
+    `${head} 660 ${inner} 'timeout -k 30 600 /opt/paper-extract/venv/bin/paper-extract run extract/2611.33791v1.pdf --route pdf --out extract/out > extract/run.log 2>&1'`,
   );
   assert.ok(core.unprivileged("true").startsWith(`${head} 120 /usr/bin/unshare `));
   for (const bad of [0, -1, 1.5, 3601, Number.NaN]) assert.throws(() => core.unprivileged("true", bad), /bad time limit/, String(bad));
@@ -103,7 +107,13 @@ test("every command the extractor's server sends turns user namespaces off, clos
   const others = [
     wrapped.replace("--bounding-set=-all ", ""),
     wrapped.replace("--kill-child ", ""),
-    wrapped.replace("/usr/bin/unshare --pid --fork --mount-proc --kill-child -- ", ""),
+    wrapped.replace(" --net", ""),
+    wrapped.replace("--mount ", "--mount-proc "),
+    wrapped.replace("/usr/bin/setsid -w ", ""),
+    wrapped.replace(" || exit 121", ""),
+    wrapped.replace("$R /usr/bin/umount -n -l /proc && $R /usr/bin/mount -n -t proc -o nosuid,nodev,noexec proc /proc && ", ""),
+    wrapped.replace(" && $R /usr/bin/mount -n -t tmpfs -o ro,nosuid,nodev,noexec,mode=0755,size=4k paper-extract-run /run", ""),
+    wrapped.replace('/bin/bash -c "$1"\' unprivileged', "/bin/bash -c' unprivileged"),
     wrapped.replace(`${core.USERNS_OFF}; `, ""),
     wrapped.replace(" || exit 120", ""),
     wrapped.replace(`${core.CLOSE_FDS}; `, ""),
@@ -111,6 +121,7 @@ test("every command the extractor's server sends turns user namespaces off, clos
     wrapped.replace("-k 5 120", "-k 5 0"),
     wrapped.replace("-k 5 120", "-k 5 99999"),
   ];
+  for (const c of others) assert.notEqual(c, wrapped, "each variant changes the command");
   for (const c of ["true", ...others, `${wrapped}; id`, `${wrapped.slice(0, -1)}'x'`, wrapped.replace("exec ", "")])
     assert.equal(core.unprivilegedText(c), null, c);
 });
