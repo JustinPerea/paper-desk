@@ -84,6 +84,65 @@ def table_cuts(table, captions, rows, tol=2.0, min_band=4.0):
     return parts if len(parts) > 1 else []
 
 
+def wrap_table(block, label, words, rules):
+    """A ruled table printed in one column of a text block that the layout model read as text (2611.33896 page 8:
+    Table 3 at the right of the page, body text wrapped round it on the left, all of it one text block whose lines
+    join the two sides). block: the block's (x0, y0, x1, y1); label: the box of a span in the block that starts with
+    a table caption's label ("Table 3"); words: the boxes of the page's words inside the block; rules: the page's
+    horizontal rules. The label must be inset from the block's left edge by at least a quarter of its width; at least
+    two rules at least 60% as wide as the column right of the label must lie below the label, in that column and
+    within the block; no word may cross the gutter just left of the label between the label's top and the lowest of
+    those rules; and words must lie between the first and last rule. Returns the caption's box (the label's top down
+    to the first rule) and the grid's (first rule to last), both from the gutter to the block's right edge, else
+    None."""
+    x0, y0, x1, y1 = block
+    if label[0] - x0 < 0.25 * (x1 - x0):
+        return None      # a line that starts with "Table 3" at the column's edge is a sentence, not a wrap table
+    g = label[0] - 1
+    rs = sorted((r for r in rules if r[1] > label[3] - 1 and r[3] <= y1 + 2 and r[0] >= g - 2 and r[2] <= x1 + 2
+                 and r[2] - r[0] >= 0.6 * (x1 - g)), key=lambda r: r[1])
+    if len(rs) < 2:
+        return None
+    top, bottom = rs[0][1], rs[-1][3]
+    if any(w[0] < g - 0.5 and w[2] > g + 0.5 and label[1] <= (w[1] + w[3]) / 2 <= bottom for w in words):
+        return None      # text runs across the gutter: not two sides of a page
+    if not any(w[0] >= g and top <= (w[1] + w[3]) / 2 <= bottom for w in words):
+        return None
+    return (g, label[1], x1, top), (g, top, x1, bottom)
+
+
+def grid_cells(region, words, gap=0.3):
+    """Cell boxes for a ruled grid the layout model did not find, from the words inside region (x0, y0, x1, y1): one
+    row per printed line (word centres within 3 pt of each other), split halfway between the lines, and one column per
+    run of x the words cover, split halfway across each gap no word of any row crosses that is at least gap times the
+    median word height wide (a header usually spans the space inside a cell such as "2.55 (2.9)"). Returns rows of
+    [x0, y0, x1, y1], or [] for fewer than two rows or columns."""
+    rx0, ry0, rx1, ry1 = region
+    ws = sorted((w for w in words if rx0 <= (w[0] + w[2]) / 2 <= rx1 and ry0 <= (w[1] + w[3]) / 2 <= ry1),
+                key=lambda w: ((w[1] + w[3]) / 2, w[0]))
+    if not ws:
+        return []
+    lines = []
+    for w in ws:
+        yc = (w[1] + w[3]) / 2
+        if lines and abs(lines[-1][-1] - yc) < 3:
+            lines[-1].append(yc)
+        else:
+            lines.append([yc])
+    hs = sorted(w[3] - w[1] for w in ws)
+    runs = []
+    for a, b in sorted((w[0], w[2]) for w in ws):
+        if runs and a - runs[-1][1] < gap * hs[len(hs) // 2]:
+            runs[-1][1] = max(runs[-1][1], b)
+        else:
+            runs.append([a, b])
+    if len(lines) < 2 or len(runs) < 2:
+        return []
+    xs = [rx0] + [(p[1] + q[0]) / 2 for p, q in zip(runs, runs[1:])] + [rx1]
+    ys = [ry0] + [(sum(p) / len(p) + sum(q) / len(q)) / 2 for p, q in zip(lines, lines[1:])] + [ry1]
+    return [[[xs[j], ys[i], xs[j + 1], ys[i + 1]] for j in range(len(runs))] for i in range(len(lines))]
+
+
 def cut_tables(items, CAPTION, rows_of, has_words):
     """items with each table block that a table caption lies inside replaced by its parts (table_cuts), in place, top
     to bottom. A part is a copy of the block with its own rect and "cut": [(row index, y0, y1)], the rows of the layout

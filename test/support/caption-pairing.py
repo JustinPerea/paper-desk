@@ -10,6 +10,9 @@ author block. The fixture's optional "grow" list holds synthetic cases for pairi
 synthetic cases for pairing.table_cuts ({"name", "table", "captions", "rows"}), printed under "cuts". A paper's optional
 "table_rows" ({k: [[y0, y1] or null, ...]}) and "word_y" ({k: [y, ...]}) hold a table block's grid rows and the heights
 of the words inside it, so pairing.cut_tables can cut that block before pairing; its parts are numbered "k.0", "k.1".
+The optional "wraps" holds cases for pairing.wrap_table: a recorded "base" ({"block", "label", "words", "rules"}) and
+"cases", each replacing some of those fields or adding "extra_words". "grids" holds regions ({name: {"region"}}) for
+pairing.grid_cells on the base's words. Both are printed under the same keys.
 """
 import ast, json, re, sys
 
@@ -51,6 +54,17 @@ if hasattr(pairing, "table_cuts"):
     out["cuts"] = {c["name"]: pairing.table_cuts(tuple(c["table"]), [tuple(x) for x in c["captions"]],
                                                  [tuple(r) if r else None for r in c["rows"]])
                    for c in fixture.get("cuts") or []}
+if hasattr(pairing, "wrap_table") and fixture.get("wraps"):
+    base = fixture["wraps"]["base"]
+    out["wraps"] = {}
+    for n, c in fixture["wraps"]["cases"].items():
+        c = {**base, **c}
+        out["wraps"][n] = pairing.wrap_table(tuple(c["block"]), tuple(c["label"]),
+                                             [tuple(w) for w in c["words"] + c.get("extra_words", [])],
+                                             [tuple(r) for r in c["rules"]])
+    out["grids"] = {n: [[[round(v, 1) for v in cell] for cell in row]
+                        for row in pairing.grid_cells(tuple(c["region"]), [tuple(w) for w in base["words"]])]
+                    for n, c in (fixture.get("grids") or {}).items()}
 for pid, paper in fixture["papers"].items():
     items = [item(r) for r in paper["items"]]
     if hasattr(pairing, "cut_tables"):

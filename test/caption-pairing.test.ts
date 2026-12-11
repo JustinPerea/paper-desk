@@ -26,7 +26,13 @@ type Paper = {
 };
 
 type Cut = [number, number, number[][]];
-type Output = Record<string, Paper> & { grow: Record<string, number[]>; cuts: Record<string, Cut[]> };
+type Box = [number, number, number, number];
+type Output = Record<string, Paper> & {
+  grow: Record<string, number[]>;
+  cuts: Record<string, Cut[]>;
+  wraps: Record<string, [Box, Box] | null>;
+  grids: Record<string, Box[][]>;
+};
 
 let cached: Output | undefined;
 function run(): Output {
@@ -219,4 +225,28 @@ test("a table block is not cut by text that is not a table caption inside it, or
   })) {
     assert.deepEqual(c[name], [], `${name}: ${why}`);
   }
+});
+
+test("a ruled table in the right-hand column of a text block, body text wrapped round it, is cut out of the block", { skip }, () => {
+  // 2611.33896v1 page 8: Table 3's label at x 305.7, its booktabs rules at y 259.1, 273.7 and 316.8, and body text on
+  // the left up to x 287.9; the caption runs from the label to the first rule, the grid from the first rule to the last
+  const w = run().wraps;
+  assert.deepEqual(w["2611.33896v1-p8"], [[304.7, 195.2, 549.0, 259.1], [304.7, 259.1, 549.0, 316.8]]);
+  for (const [name, why] of Object.entries({
+    reference: "the body's '(Table 3)', a reference inside a sentence",
+    edge: "a label at the block's left edge, as a line starting 'Table 3 shows …' would be",
+    "no-rules": "no rule at least 60% of the column's width below the label (only the grid's 15 pt underlines)",
+    crossing: "a word that crosses the label's x between the label and the last rule",
+  })) {
+    assert.equal(w[name], null, `${name}: ${why}`);
+  }
+});
+
+test("a grid the layout model missed gets one row per printed line and one column per gap no word crosses", { skip }, () => {
+  const g = run().grids["2611.33896v1-p8"]!;
+  // the header spans the space inside "2.55 (2.9)", so the printed 5 x 5 grid; the column edges fall where the
+  // paper's shading of the last row changes cell (385.0, 420.1, 448.0, 488.8)
+  assert.deepEqual([g.length, g[0]!.length], [5, 5]);
+  assert.deepEqual(g[0]!.map((c) => c[0]).concat(g[0]!.at(-1)![2]), [304.7, 385.0, 420.1, 448.0, 488.8, 549.0]);
+  assert.deepEqual(g.map((r) => r[0]![1]).concat(g.at(-1)![0]![3]), [259.1, 272.8, 284.8, 294.3, 303.9, 316.8]);
 });

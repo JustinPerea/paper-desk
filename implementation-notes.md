@@ -1011,4 +1011,33 @@ After an independent review of #46:
 - 27106 with the cut: PASS at 100% accounted (exact 8-gram 99.30 to 99.32). Table 10's CSV now holds its six data
   rows under the printed header (Condition, Extract, SQL, Summary, Compliance, Workflow); before, they were appended
   to Table 9's CSV under a row mixing Table 9's caption and Table 10's header. Table 9 keeps its five data rows.
+- 2611.33896 page 8 prints Table 3 at the right of the page with the body text wrapped round it on the left. The
+  layout model made one text block (y 192.5 to 345.5) of the left-hand body lines, the caption, the grid's words and
+  two full-width lines below, and its lines join the two sides ("Table 3 Floodgates gives … separate First, on Ouro
+  1.4B (Table 3), a"). There was no table item on the page. The whole block became Table 3's caption, with no grid.
+- `pairing.wrap_table` finds such a table. It needs four things: a span that starts a table caption's label, inset
+  from the block's left edge by at least a quarter of its width; at least two horizontal rules at least 60% as wide
+  as the column right of the label, below it and inside the block; no word crossing the gutter just left of the
+  label, from the label down to the last rule; and words between the first and last rule. The label is matched on
+  a span read with the spans after it, since "Table" and "3" are separate spans here. The body's "(Table 3)" also
+  starts a span with the label, and fails the inset and gutter tests. The caption runs from the label to the first
+  rule and the grid from the first rule to the last, both from the gutter to the block's right edge.
+- `pairing.grid_cells` gives the grid one row per printed line, split halfway between lines, and one column per run
+  of x the words cover, split across each gap of at least 0.3 of the median word height that no word of any row
+  crosses. The header spans the space inside "2.55 (2.9)", so Table 3 comes out as the printed 5 x 5 grid. Its
+  column edges (385.0, 420.1, 448.0, 488.8) are where the shading of the paper's last row changes cell; the shading
+  is not read. The cells go into a stand-in layout box with empty `extract` text, and `regrid` reads the words.
+  PyMuPDF's `find_tables` was tried on the region first: with the "lines" strategy it fused the last three rows into
+  one, and with "text" it split the five columns into seven ("GS" | "M8K").
+- The block's caption and body parts keep the spans its lines already matched (`line_spans`) and are read by
+  `box_lines`, so the body keeps the line handling every block gets. The body text stays at the block's place in
+  reading order, then the caption, then the grid. The extraction build lane agreed to this reading-order change.
+  The parts carry `split_from`, so a split block on page 1 is not taken for an author-block caption.
+- 33896 with the cut: FAIL as before (its failures are elsewhere), accounted 99.94 to 99.95%, exact 8-gram 98.35 to
+  98.43%. Unaccounted runs went from 9 to 7: the two left were the Table 3 interleave ("evaluations", "floodgates").
+  The paragraph "First, on Ouro 1.4B (Table 3), …" appears once in paper.md, outside every caption and grid, and the
+  caption reads as printed.
+- Tests: page 8's block, recorded as word and rule boxes (no text), and cases where `wrap_table` must not fire: the
+  body's "(Table 3)" reference, a label at the block's left edge, no wide rule below the label (only the grid's two
+  15 pt underlines), and a word crossing the gutter.
 
