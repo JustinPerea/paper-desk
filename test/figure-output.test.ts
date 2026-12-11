@@ -489,7 +489,8 @@ test("blocks.ts holds the harness's blocks.json strings, and the harness package
   assert.equal(json.model_text.open, OPEN);
   assert.equal(json.model_text.close, CLOSE);
   // setuptools installs only .py files from a package unless package-data names the others
-  assert.match(readFileSync(join(pe, "pyproject.toml"), "utf8"), /^\[tool\.setuptools\.package-data\]\n(?:#.*\n)*harness = \["blocks\.json"\]$/m);
+  assert.match(readFileSync(join(pe, "pyproject.toml"), "utf8"),
+    /^\[tool\.setuptools\.package-data\]\n(?:#.*\n)*harness = \[(?:"[^"\n]*", )*"blocks\.json"(?:, "[^"\n]*")*\]$/m);
 });
 
 test("a figure with no printed lines and no crop takes no answer: nothing the model says about it could be checked", () => {
