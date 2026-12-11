@@ -26,6 +26,7 @@ except ImportError:
 sys.path.insert(0, str(HARNESS))
 import fetch as fetch_mod  # noqa: E402
 import owned  # noqa: E402
+import prose_rules  # noqa: E402
 import safe_exec  # noqa: E402
 
 
@@ -363,6 +364,16 @@ def run_pipeline(spec, out_root=None, paper_dir=None, route="auto", ocr="auto", 
     return summary
 
 
+# what every agent file is held to, whichever item it answers (validate.py section 6)
+AGENT_TEXT_RULES = [
+    "HTML: only these tags may stand, bare: " + ", ".join(f"<{t}>" for t in prose_rules.BARE_TAGS) + ". No comments, "
+    "processing instructions, declarations or CDATA, and no Markdown line may begin with HTML, since a viewer hides "
+    "what those hold or shows them as nothing. A < right before a letter starts a tag: write a literal token such as "
+    "<EOS> as \\<EOS> (with white space before it when it follows a URL, which may hold the backslash), and a "
+    "comparison with a space after the < (a < b).",
+]
+
+
 def build_worklist(P):
     """Build a structured worklist describing every missing agent/ file and validation issue."""
     P = pathlib.Path(P).resolve()
@@ -474,6 +485,7 @@ def build_worklist(P):
         "accounted": rep["accounted"],
         "failures": rep["failures"],
         "warnings": rep["warnings"],
+        "rules": AGENT_TEXT_RULES,
         "missing_count": len(items),
         "items": items,
         "claims": claim_items(P),
@@ -539,6 +551,9 @@ def cmd_worklist(args):
         print(f"Warnings ({len(wl['warnings'])}):")
         for w in wl["warnings"][:15]:
             print(f"  - {w}")
+        print("Rules for every agent file:")
+        for r in wl["rules"]:
+            print(f"  - {r}")
         print(f"Missing agent files ({wl['missing_count']}):")
         for it in wl["items"]:
             print(f"  - {it['target']} ({it['kind']}) -> evidence: {', '.join(it['evidence'][:4])}")

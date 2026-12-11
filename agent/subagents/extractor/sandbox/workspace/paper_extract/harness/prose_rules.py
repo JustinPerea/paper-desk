@@ -31,6 +31,7 @@ times: as its text accounting reads it (wrapped URLs joined; running heads, foot
 which links are matched against; as printed on the page, which adds the numbers and words the first leaves out; and
 as printed with each superscript marked by ^, for powers of ten.
 """
+import bisect
 import html
 import json
 import math
@@ -102,18 +103,181 @@ _WS = r"[ \t]*(?:\r?\n[ \t]*)?"
 _WS1 = r"(?:[ \t]+(?:\r?\n[ \t]*)?|\r?\n[ \t]*)"
 _TAG_ATTR = rf"""{_WS1}[A-Za-z_:][A-Za-z0-9_.:-]*(?:{_WS}={_WS}(?:[^\s"'=<>`]+|'[^']*'|"[^"]*"))?"""
 _TAG = re.compile(rf"<([A-Za-z][A-Za-z0-9-]*)(?:{_TAG_ATTR})*{_WS}/?>|</([A-Za-z][A-Za-z0-9-]*){_WS}>")
-# the other raw HTML CommonMark passes through, which a viewer does not show: processing instructions,
-# declarations and CDATA
-_RAW_OTHER = re.compile(r"<\?.*?\?>|<![A-Za-z][^>]*>|<!\[CDATA\[.*?\]\]>", re.S)
+# the other raw HTML CommonMark passes through, which a viewer does not show: processing instructions (<? to ?>),
+# declarations (<! and a letter, to >) and CDATA sections (<![CDATA[ to ]]>), each ended by the first closer after it
+_RAW_OPEN = re.compile(r"<(?:\?|![A-Za-z]|!\[CDATA\[)")
+_RAW_KINDS = {"<?": ("?>", "processing instruction"), "<![": ("]]>", "CDATA section"), "<!": (">", "declaration")}
+
+
+def raw_other(t):
+    """[(start, end, kind)] of each processing instruction, declaration and CDATA section in t, in order and not
+    overlapping: the first one from each place on, as a regex alternation of the three forms would find them. One
+    pass: each opener looks for its closer once, from its own end. A closer found ends the match, so the next opener
+    of any kind starts past it and searches again; a search that finds none is kept for its kind, since no later
+    opener of that kind can find one either."""
+    out, pos, none_for = [], 0, set()
+    for m in _RAW_OPEN.finditer(t):
+        if m.start() < pos:
+            continue
+        key = m.group(0)[:3] if m.group(0).startswith("<![") else m.group(0)[:2]
+        if key in none_for:
+            continue
+        close, kind = _RAW_KINDS[key]
+        at = t.find(close, m.end())
+        if at < 0:
+            none_for.add(key)
+            continue
+        pos = at + len(close)
+        out.append((m.start(), pos, kind))
+    return out
+
+
+def _cut(t, spans):
+    """t without each (start, end, ...) span of spans, which are in order and do not overlap."""
+    parts, pos = [], 0
+    for a, b, *_ in spans:
+        parts.append(t[pos:a])
+        pos = b
+    return "".join(parts) + t[pos:]
 # a CommonMark backslash escape: a backslash before ASCII punctuation shows the punctuation alone (evil\.com)
 _ESCAPE = re.compile(r"\\([!-/:-@\[-`{-~])")
 
 
 def _tag_inside(m):
-    """What the pieces view reads of an HTML tag: everything after its name (attribute names and values, which a
-    viewer may show as a tooltip or alt text, or not at all), between spaces."""
-    inside = m.group(0)[1 + (m.group(0)[1] == "/") + len(m.group(1) or m.group(2)):-1].rstrip("/")
-    return f" {inside} "
+    """What the pieces view reads of an HTML tag: its name and attributes (which a viewer may show as a tooltip or alt
+    text, or not at all), between spaces."""
+    return f" {m.group(0)[1 + (m.group(0)[1] == '/'):-1].rstrip('/')} "
+
+
+def _attributes(m):
+    """What an HTML tag holds after its name, without white space and the closing slash."""
+    return m.group(0)[1 + (m.group(0)[1] == "/") + len(m.group(1) or m.group(2)):-1].strip().rstrip("/").strip()
+
+
+# where a tag may begin, read more widely than any Markdown parser reads one: < or </, an ASCII letter, letters, digits
+# and hyphens, then white space of any kind (Unicode's, which takes in every line end), /, > or the end of the text.
+# A parser's tag name ends at a space, a tab, a line end, / or >, so every tag it reads starts here; text such as
+# "p<0.05" or "<b," does not. An autolink's scheme ends in ":", so no autolink starts here either.
+_TAG_START = re.compile(r"</?([A-Za-z][A-Za-z0-9-]*)(?=[\s/>]|\Z)")
+# the bare forms a tag start may complete on its line: <name>, </name>, <name/> and <name />
+_BARE_TAG = re.compile(r"</[A-Za-z][A-Za-z0-9-]*>|<[A-Za-z][A-Za-z0-9-]*(?: ?/)?>")
+
+
+def tag_starts(t):
+    """(name, bare) for each place in t where a tag may begin (_TAG_START): its name, and whether it is one of the bare
+    forms (_BARE_TAG). Attributes are never read: whatever follows a name that is not a bare form makes the tag
+    not bare, wherever a parser would end it."""
+    return [(m.group(1), _BARE_TAG.match(t, m.start()) is not None) for m in _TAG_START.finditer(t)]
+
+
+def declared_pair_spans(text, path):
+    """The (start, end) spans of text, a file at path, that are markers the harness declares (harness/blocks.json):
+    HTML comments that the hidden-markup rule (hidden_markup) and validate.py's leftover scan both let stand. None
+    are declared yet."""
+    return []
+
+
+def without_spans(text, spans):
+    """text with each (start, end) span blanked to spaces, so positions and line ends stay where they were."""
+    for a, b in sorted(spans, reverse=True):
+        text = text[:a] + re.sub(r"[^\n]", " ", text[a:b]) + text[b:]
+    return text
+
+
+# the HTML tags an agent file may hold, bare (no attributes): a viewer shows what each holds, in place
+BARE_TAGS = ("br", "sub", "sup", "b", "i", "em", "strong")
+# a backslash-escaped < (\<), which a viewer shows as text: an odd run of backslashes before it
+_ESCAPED_LT = re.compile(r"(?<!\\)((?:\\\\)*)\\<")
+# GFM reads a run starting www., http:// or https:// (and mailto: or xmpp: addresses) as a literal autolink, which holds
+# a backslash as part of the address: a < after it opens a tag. A run is read up to ASCII white space, and any run that
+# holds one of these counts, which is wider than the autolink grammar. A marker whose colon has a backslash right
+# before it (https\://, mailto\:, as the figure step escapes paper text) is no address: GFM never autolinks it, so the
+# escape after it stands. The colons of mailto: and xmpp: follow their letters directly, so mailto\: never matches.
+_ADDRESS = re.compile(r"(?i)(?<!\\)://|www\.|mailto:|xmpp:")
+_RUN = re.compile(r"[^ \t\n\r\f\v]+")
+# the markers a line may start with before an HTML block (CommonMark 0.31, "HTML blocks"): spaces, tabs, block-quote
+# and list markers
+_CONTAINER = r"(?:[ \t]*(?:>|[-+*](?=[ \t]|$)|\d+[.)](?=[ \t]|$)))*[ \t]*"
+_LINE_PREFIX = re.compile(_CONTAINER)
+_AFTER_LABEL = re.compile(r"\]:" + _CONTAINER + r"(?=<[A-Za-z/!?])")
+_HTML_START = re.compile(r"<[A-Za-z/!?]")
+
+
+def line_starts(t):
+    """The positions in t of each < and a letter, /, ! or ? that a Markdown viewer may open an HTML block with, whose
+    lines up to a blank one go to the browser as they stand: first on its line after the markers _CONTAINER reads, or,
+    on a line whose markers are followed by a [, after any ]: on that line and the markers that may follow it, so that
+    a link or footnote label of any shape (escapes and brackets inside it included) counts. Code fences, code spans and
+    indented code are not modelled, and neither is whether CommonMark would open a block there: such a line fails
+    anyway. A byte-order mark at the start of t is skipped, as a parser drops it there. Linear in t: each line is
+    read once from its start and once for each ]: on it."""
+    out, pos = [], 1 if t.startswith("\ufeff") else 0
+    while pos <= len(t):
+        end = t.find("\n", pos)
+        end = len(t) if end < 0 else end
+        c = _LINE_PREFIX.match(t, pos, end).end()
+        if _HTML_START.match(t, c, end):
+            out.append(c)
+        if t.startswith("[", c):
+            out += [m.end() for m in _AFTER_LABEL.finditer(t, c, end)]
+        pos = end + 1
+    return out
+
+
+def _line_ends(t):
+    """t with each lone carriage return read as the line end CommonMark counts it as; the same length, so positions
+    stay."""
+    return re.sub(r"\r(?!\n)", "\n", t)
+
+
+def _raw(t):
+    """t as a viewer's Markdown parser meets it, for the tag rules: entities and escapes as written (a tag whose
+    syntax an entity would break when decoded is still a tag here), each backslash-escaped < blanked, except one whose
+    backslash follows an address marker in the same run (_ADDRESS, _RUN), which a literal autolink may hold; the same
+    length, so positions stay."""
+    spans = []      # (from the end of a run's first address marker, to the run's end)
+    for m in _RUN.finditer(t):
+        a = _ADDRESS.search(t, m.start(), m.end())
+        if a:
+            spans.append((a.end(), m.end()))
+    froms = [a for a, _ in spans]
+
+    def blank(m):
+        bs = m.end() - 2                    # the backslash before the <
+        i = bisect.bisect_right(froms, bs) - 1
+        return m.group(0) if i >= 0 and bs < spans[i][1] else m.group(1) + "  "
+    return _ESCAPED_LT.sub(blank, t)
+
+
+def shown_as_markdown(path):
+    """Whether a reader may put path's text into Markdown. A JSON file directly in agent/data (published as JSON, its
+    strings compared with the drawing) and agent/claims.json (read by claims_check only) are never; any other name,
+    agent/data/fig1.md included, is. test/agent-text-route.test.ts fails if a harness module starts to put their
+    strings into Markdown."""
+    return not (re.fullmatch(r"agent/data/[^/]+\.json", path) or path == "agent/claims.json")
+
+
+def hidden_markup(text, path=""):
+    """The kinds of HTML in text, a file at path, that a Markdown viewer hides or shows as nothing, less the markers
+    declared for path (declared_pair_spans): comments, processing instructions, declarations and CDATA sections, read
+    in the text as views reads it; tags with attributes, read that way (_TAG) and, in the text as written (_raw), any
+    tag start that is not a bare form (tag_starts); and, where path may be shown as Markdown (shown_as_markdown), a bare
+    tag other than BARE_TAGS and HTML first on a line. Agent files may not hold them."""
+    t0 = _line_ends(without_spans(text, declared_pair_spans(text, path)))
+    t = _plain(t0)
+    kinds = ["comment"] * len(_COMMENT.findall(t))
+    t = _COMMENT.sub("", t)
+    other = raw_other(t)
+    kinds += [kind for _, _, kind in other]
+    kinds += ["tag with attributes" for m in _TAG.finditer(_cut(t, other)) if _attributes(m)]
+    raw = _raw(t0)
+    starts = tag_starts(raw)
+    kinds += ["tag with attributes" for _, bare in starts if not bare]
+    if shown_as_markdown(path):
+        kinds += ["other tag" for name, bare in starts if bare and name.lower() not in BARE_TAGS]
+        if any(not AUTOLINK.match(raw, i) for i in line_starts(raw)):
+            kinds.append("HTML first on a line")
+    return sorted(set(kinds))
 
 
 def _unmarked(t):
@@ -133,15 +297,17 @@ _EMPH = re.compile(r"(\*{1,3})(?=\S)(.+?)(?<=\S)\1")
 
 def views(text):
     """(pieces, rendered): agent text as the rules read it (_plain: entities decoded, invisible characters, backslash
-    escapes and combining marks removed). pieces turns each HTML tag into what follows its name (_tag_inside),
+    escapes and combining marks removed). pieces turns each HTML tag into its name and attributes (_tag_inside),
     comment delimiters and code backticks into spaces, and keeps what comments, processing instructions,
     declarations and CDATA hold; rendered is what a Markdown viewer shows: tags, comments and the other raw HTML
     dropped whole and the text around them joined (0.9<b>3</b>, 0.9<span title="a">3</span>, 0.9`3`, 0.9**3** and
-    0.9<!-- -->3 all read 0.93). A number, link, @handle or instruction is looked for in both."""
+    0.9<!-- -->3 all read 0.93). A number, link, @handle or instruction is looked for in both. What rendered drops
+    with its contents fails the file (hidden_markup)."""
     t = _plain(text)
     pieces = _COMMENT.sub(lambda m: " " + m.group(0)[4:].removesuffix("-->") + " ", t)
     pieces = _TAG.sub(_tag_inside, pieces).replace("`", " ")
-    rendered = _TAG.sub("", _RAW_OTHER.sub("", _COMMENT.sub("", t))).replace("`", "")
+    rendered = _COMMENT.sub("", t)
+    rendered = _TAG.sub("", _cut(rendered, raw_other(rendered))).replace("`", "")
     for _ in range(3):
         rendered = _EMPH.sub(r"\2", rendered)
     return pieces, rendered
@@ -1099,6 +1265,13 @@ def run(P, man, pdf_text, page_text="", sup_text="", witness=None):
         rep.append(f"- FAIL; invisible characters (format, bidi, zero-width) in agent files: "
                    + "; ".join(f"`{rel}` {cps[:6]}" for rel, cps in inv[:10]))
         fails.append("agent text: invisible character")
+
+    # HTML whose contents the rendered view drops (hidden_markup)
+    hid = [(rel, k) for rel, t in texts if (k := hidden_markup(t, rel))]
+    if hid:
+        rep.append("- FAIL; HTML a viewer hides in agent files (only bare " + ", ".join(BARE_TAGS) + " may stand): "
+                   + "; ".join(f"`{rel}` ({', '.join(k)})" for rel, k in hid[:10]))
+        fails.append("agent text: hidden markup")
 
     # links, @handles, look-alikes, instructions
     found = [(rel, rule, ex) for rel, t in texts for rule, ex in scan_text(t, tokens, own, ids)]

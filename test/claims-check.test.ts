@@ -159,13 +159,14 @@ test("no other check takes a number from claims.json", { skip: !hasPython }, () 
   assert.deepEqual(g.claim, { verdict: "UNPRINTED", numbers: ["98765.4"] });
 
   // and in the code: only claims_check reads claims.json; prose_rules names it in its sets of agent file names (the
-  // text rules read every agent file, and NOT_PROSE keeps this one out of the numbers rule), cli only in a heading.
+  // text rules read every agent file, and NOT_PROSE keeps this one out of the numbers rule) and in shown_as_markdown
+  // (no reader puts its strings into Markdown), cli only in a heading.
   // The verdict file is claims_check's to write and cli's to read.
   const r = runPython([join(ROOT, "test/support/claims_readers.py"), HARNESS]);
   assert.equal(r.status, 0, r.stderr);
   const readers = JSON.parse(r.stdout) as Record<string, [string, string][]>;
   assert.deepEqual(Object.keys(readers).sort(), ["claims_check.py", "cli.py", "prose_rules.py"]);
-  assert.deepEqual(readers["prose_rules.py"], [["AGENT_TOP", "claims.json"], ["BUNDLE_FILES", "claims.json"], ["NOT_PROSE", "agent/claims.json"]]);
+  assert.deepEqual(readers["prose_rules.py"], [["AGENT_TOP", "claims.json"], ["BUNDLE_FILES", "claims.json"], ["NOT_PROSE", "agent/claims.json"], ["shown_as_markdown", "agent/claims.json"]]);
   assert.deepEqual(readers["cli.py"], [["_claim_verdicts", "claim_verdicts.json"], ["cmd_worklist", "Claims in agent/claims.json ("]]);
   assert.deepEqual([...new Set(readers["claims_check.py"]!.map(([name]) => name))].sort(), ["SIDECAR", "_records"]);
 });
