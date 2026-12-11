@@ -240,6 +240,26 @@ describe("slot checks", () => {
     equal(column("99", "Run / Greedy"), '"Run / Greedy" is the header path of columns 2, 4 of Table 99, so only "column N" names one');
     equal(column("99", "Run / Sampling"), null);
   });
+  it("read \"column N\" as a column of the table, 1 to its column count, and each span's columns in order", () => {
+    const grids = (JSON.parse(readFileSync(join(fixtures, "ground-truth", "tables", "2611.33896v1.json"), "utf8")) as { tables: TableGridTruth[] }).tables;
+    const t = textTruth("2611.33896v1");
+    const ctx = { id: t.id, pages: t.pages, arxiv: null, references: null, grids, text: t, running: [], dir: null };
+    const H = "*Merged cells (one printed value covering several columns, kept in the first of them):* ";
+    const slots = (items: string) => checkSlots(readPaper(reg, `**Table 1.** Results.\n\n${H}${items}.\n`), ctx);
+    const v = (items: string, item: string) => slots(items).find((x) => x.item === item);
+    equal(grids[0]?.columns, 12);
+    equal(v('row 1: "GSM8K" spans column 3 through column 4; row 1: "BBH" spans column 11 through BBH / Sampling', "column-number")?.reason, "all 3 read as the truth says");
+    equal(v('row 1: "GSM8K" spans column 3 through column 13', "column-number")?.reason, "1 of 2 wrong: L3 toj: column 13: Table 1 has columns 1 to 12");
+    equal(v('row 1: "GSM8K" spans column 0 through column 4', "column-number")?.reason, "1 of 2 wrong: L3 fromj: column 0: Table 1 has columns 1 to 12");
+    equal(v('row 1: "GSM8K" spans column 5 through column 3', "column-number")?.reason,
+      '1 of 2 wrong: L3 toj: "3" (column 3) comes after "5" (column 5) in its item; a span runs from its first column to its last');
+    equal(v('row 1: "BBH" spans BBH / Sampling through column 11', "column-number")?.reason,
+      '1 of 1 wrong: L3 toj: "11" (column 11) comes after "BBH / Sampling" (column 12) in its item; a span runs from its first column to its last');
+    equal(v('row 1: "BBH" spans column 12 through BBH / Greedy', "column")?.reason,
+      '1 of 1 wrong: L3 tocolumn: "BBH / Greedy" (column 11) comes after "12" (column 12) in its item; a span runs from its first column to its last');
+    // each item is read on its own: a later item may start before an earlier one ends
+    equal(v('row 1: "a" spans column 7 through column 8; row 2: "b" spans column 3 through column 4', "column-number")?.pass, true);
+  });
   it("read numbered keys 1 to N in order", () => {
     const t = textTruth("2611.33896v1");
     const ctx = (count: number) => ({ id: t.id, pages: t.pages, arxiv: null, references: { count, numbered: true }, grids: [], text: t, running: [], dir: null });

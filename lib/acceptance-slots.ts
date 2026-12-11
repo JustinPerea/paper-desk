@@ -192,17 +192,48 @@ export const SLOT_CHECKS: Readonly<Record<Exclude<SlotType, "text" | "figure-tex
     const k = cellKey(renderedCell(v.value));
     return g.rows.some((r) => r.cells.some((x) => cellKey(x) === k)) ? null : `"${v.value}" is not a cell of ${g.label}`;
   },
-  column: (v, s, c) => {
+  column: (v, s, c, row) => {
     const g = scopeGrid(c, s);
     if (!g) return `"${v.value}" is not under the head of a table the PDF prints`;
     const k = cellKey(renderedCell(v.value));
     const at = headerPaths(g).flatMap((p, j) => (p !== "" && cellKey(p) === k ? [j + 1] : []));
-    if (at.length === 1) return null;
+    if (at.length === 1) return orderProblem(v, row, g);
     if (at.length > 1) return `"${v.value}" is the header path of columns ${at.join(", ")} of ${g.label}, so only "column N" names one`;
     return `"${v.value}" is not the header path of a column of ${g.label}`;
   },
+  "column-number": (v, s, c, row) => {
+    const g = scopeGrid(c, s);
+    if (!g) return `column ${v.value} is not under the head of a table the PDF prints`;
+    const n = Number(v.value);
+    if (n < 1 || n > g.columns) return `column ${v.value}: ${g.label} has columns 1 to ${g.columns}`;
+    return orderProblem(v, row, g);
+  },
   "equation-number": (v, _s, c) => (c.text.equation_numbers.some((e) => e.number === v.value) ? null : `(${v.value}): the PDF prints no such equation number`),
 };
+
+/** The column a column slot names, 1-based: its number, or the one column its header path names; null when neither. */
+function columnOf(v: SlotValue, g: TableGridTruth): number | null {
+  if (v.type === "column-number") return Number(v.value);
+  const k = cellKey(renderedCell(v.value));
+  const at = headerPaths(g).flatMap((p, j) => (p !== "" && cellKey(p) === k ? [j + 1] : []));
+  return at.length === 1 ? (at[0] as number) : null;
+}
+
+/**
+ * Within one list item, the columns its column slots name run in order, each at or after the one before (a merged
+ * cell spans from its first column to its last). Told on the later value; a value that names no column is told by its
+ * own check.
+ */
+function orderProblem(v: SlotValue, row: SlotValue[], g: TableGridTruth): string | null {
+  const cols = row.filter((x) => x.type === "column" || x.type === "column-number");
+  const i = cols.indexOf(v);
+  if (i <= 0) return null;
+  const prev = cols[i - 1] as SlotValue;
+  const a = columnOf(prev, g);
+  const b = columnOf(v, g);
+  if (a === null || b === null || a <= b) return null;
+  return `"${v.value}" (column ${b}) comes after "${prev.value}" (column ${a}) in its item; a span runs from its first column to its last`;
+}
 
 /**
  * Each column's header path, as a column slot names it: the column's header cells top to bottom, a spanning head

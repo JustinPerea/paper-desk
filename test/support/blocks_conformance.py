@@ -32,7 +32,7 @@ SLOT_TYPES = [
     "text", "figure-text", "int", "plot-value", "version", "equation-id", "figure-source-id", "page", "page-list", "pages",
     "arxiv-id", "submitted", "updated", "categories", "licence", "arxiv-comment", "authors", "arxiv-title", "source-file",
     "bundle-path", "bundle-paths", "figure-number", "figure-label", "figure-page", "figure-phrase", "plot-header",
-    "table-number", "table-label", "table-page", "cell", "column", "equation-number", "cite-label",
+    "table-number", "table-label", "table-page", "cell", "column", "column-number", "equation-number", "cite-label",
 ]
 FORM_KEYS = {"id", "template", "slots", "prints", "then", "scope", "writers", "writer_change", "note"}
 PART_KEYS = {"list", "template", "slots", "optional", "repeat", "fence", "pipe_table", "header", "cells"}

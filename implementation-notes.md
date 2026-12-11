@@ -1920,6 +1920,12 @@ Rules beyond the limits: regular files and directories only (every other typefla
   with the figure: the truth holds the figure's printed words, not its plotted coordinates. The two readers check
   the same pattern cases (`types` in the conformance fixture). New verdicts: `plot-value` on all twelve bundles, all
   passing; TeX 2611.33402v1's 262 cells pass.
+- "column N" in a merged-cells item had no check (`int`, pattern-only). It is now `column-number`: a column of the
+  scope table, 1 to its column count. Within one list item, the columns its column slots name run in order, each at
+  or after the one before, whether named by number or by header path; a later item may start anywhere. List values
+  carry their item (`SlotValue.item`), and a check sees the values that share its row or item. New verdicts:
+  `column-number` on all twelve bundles, all passing with no value (no bundle names a column by number; TeX
+  2611.33896v1's merged cells name theirs by path).
 
 ## Prompt, output schema and agent files (figure step, piece 2, 2026-12-10, branch `figure/prompt`)
 

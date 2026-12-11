@@ -192,7 +192,11 @@
     },
     "column": {
       "pattern": "(?!column [0-9])(?:[^\"\\n ]| (?!through ))+?|column [0-9]+(?: (?!through )|[^0-9\"\\n ])(?:[^\"\\n ]| (?!through ))*?",
-      "check": "the header path of one column of the scope table's grid: the column's header cells top to bottom, a spanning head counted over every column it spans, joined by \" / \"; a path two columns share names neither. A path is never exactly \"column\" and a number, and never holds \" through \": the index form and the merged-cells template's own words read one way only, so a list of items can't be split two ways"
+      "check": "the header path of one column of the scope table's grid: the column's header cells top to bottom, a spanning head counted over every column it spans, joined by \" / \"; a path two columns share names neither. A path is never exactly \"column\" and a number, and never holds \" through \": the index form and the merged-cells template's own words read one way only, so a list of items can't be split two ways. Within one list item, the column it names comes at or after the one the column slot before it names (see column-number)"
+    },
+    "column-number": {
+      "pattern": "[0-9]+",
+      "check": "a column of the scope table's grid by number, 1 to its column count. Within one list item, the columns its column and column-number slots name run in order, each at or after the one before: a merged cell spans from its first column to its last"
     },
     "equation-number": {
       "pattern": "[A-Z]?[0-9]+[a-z]?",
@@ -751,9 +755,9 @@
           ]
         },
         "fromcolumn": "column",
-        "fromj": "int",
+        "fromj": "column-number",
         "tocolumn": "column",
-        "toj": "int"
+        "toj": "column-number"
       },
       "writers": [
         "latex_tables.py:153-160",

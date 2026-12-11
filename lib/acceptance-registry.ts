@@ -28,7 +28,7 @@ export const SLOT_TYPES = [
   "text", "figure-text", "int", "plot-value", "version", "equation-id", "figure-source-id", "page", "page-list", "pages",
   "arxiv-id", "submitted", "updated", "categories", "licence", "arxiv-comment", "authors", "arxiv-title", "source-file",
   "bundle-path", "bundle-paths", "figure-number", "figure-label", "figure-page", "figure-phrase", "plot-header", "table-number", "table-label",
-  "table-page", "cell", "column", "equation-number", "cite-label",
+  "table-page", "cell", "column", "column-number", "equation-number", "cite-label",
 ] as const;
 export type SlotType = (typeof SLOT_TYPES)[number];
 
@@ -442,7 +442,8 @@ export function readSlots(m: Matcher, text: string): SlotValue[] | null {
     if (g.list) {
       const items = splitList(g.list, v);
       if (items === null) return null;
-      for (const piece of items) out.push(...(readSlots(g.list.item, piece) as SlotValue[]));
+      const itemMatcher = g.list.item;
+      items.forEach((piece, item) => out.push(...(readSlots(itemMatcher, piece) as SlotValue[]).map((x) => ({ ...x, item }))));
       continue;
     }
     // a name used twice in one template holds one value

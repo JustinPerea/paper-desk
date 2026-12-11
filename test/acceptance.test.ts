@@ -327,6 +327,7 @@ describe("acceptance checks on the PR #38 bundle (a record of known defects)", (
     ["slot", "table-page", false], // line 363 says Table 3 is printed across pages 7-8; truth p7 prints it on one page (its part holds Table 4's p8 grid too)
     ["slot", "cell", true],
     ["slot", "column", true],
+    ["slot", "column-number", true],
     ["slot", "equation-number", true],
     ["slot", "cite-label", true],
     ["blocks", "declared forms", false], // the 15 figure-text heads (lines 45 to 1225) are followed by '- ' items where the registry's list takes '+'

@@ -78,6 +78,7 @@ const SAMPLES: Record<string, string> = {
   "figure-phrase": "Cost per build ($)",
   "plot-header": "series 4",
   "table-number": "2",
+  "column-number": "3",
   "table-label": "Table 2",
   "table-page": "6",
   cell: "0.81",

@@ -259,7 +259,7 @@
     ],
     [
      "fromj",
-     "int",
+     "column-number",
      "3"
     ],
     [
@@ -284,7 +284,7 @@
     ],
     [
      "toj",
-     "int",
+     "column-number",
      "6"
     ]
    ]
@@ -831,7 +831,7 @@
     ],
     [
      "toj",
-     "int",
+     "column-number",
      "2"
     ]
    ]
@@ -852,12 +852,12 @@
     ],
     [
      "fromj",
-     "int",
+     "column-number",
      "1"
     ],
     [
      "toj",
-     "int",
+     "column-number",
      "2"
     ]
    ]
@@ -903,12 +903,12 @@
     ],
     [
      "fromj",
-     "int",
+     "column-number",
      "1"
     ],
     [
      "toj",
-     "int",
+     "column-number",
      "3"
     ]
    ]
@@ -949,12 +949,12 @@
     ],
     [
      "fromj",
-     "int",
+     "column-number",
      "1"
     ],
     [
      "toj",
-     "int",
+     "column-number",
      "3"
     ]
    ]
