@@ -10,6 +10,7 @@ import shutil
 import signal
 import subprocess
 import sys
+import threading
 
 TOOLS = frozenset({
     "pdfinfo", "pdftoppm",  # poppler: page counts and page renders
@@ -31,13 +32,16 @@ def which(name):
 
 
 _child_setup = None     # what kill_children_on_exit() has a child run before its program starts
+_main_thread_only = False   # set by kill_children_on_exit(): run() only from the main thread
 
 
 def kill_children_on_exit():
     """From now on, every program run() starts in this process gets SIGKILL when this process ends, however it ends
     (Linux's parent-death signal, set in the child before its program starts). Returns False, changing nothing, where
-    the system has no such signal (macOS)."""
-    global _child_setup
+    the system has no such signal (macOS). The signal comes when the thread that started the program ends, so from now
+    on run() refuses a call from any thread but the main one, on every system."""
+    global _child_setup, _main_thread_only
+    _main_thread_only = True
     try:
         import ctypes
         prctl = ctypes.CDLL(None, use_errno=True).prctl
@@ -68,6 +72,8 @@ def run(cmd, **kwargs):
     for key in ("executable", "preexec_fn"):
         if key in kwargs:
             raise PermissionError(f"{key}= is not allowed")
+    if _main_thread_only and threading.current_thread() is not threading.main_thread():
+        raise PermissionError("after kill_children_on_exit(), programs start only from the main thread")
     if _child_setup is not None:
         kwargs = {**kwargs, "preexec_fn": _child_setup}
     cmd = [os.fspath(c) for c in cmd]
