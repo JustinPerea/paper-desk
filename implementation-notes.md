@@ -1169,3 +1169,60 @@ The TeX route needs TeX Live in the extractor's sandbox. `sandbox.ts` installs o
 - **On Vercel (preview of 31852e7).** eve built `eve-sbx-tpl-vercel-8942b51dc6fcee97fd44ab1038c5cf7d` in 160 s, against 29 s for the current extractor template (`eve-sbx-tpl-vercel-3768c2ee9d6e949333d022c3e62d3001`, built by #45's preview). Its snapshot, `snap_ze9vjZZhgigIzgtyhePXKkirANPH`, is 1.1 GiB, against 410 MiB. The TeX install took 107.5 s on amd64: apt 92.6 s, the nine archives 6.9 s, `updmap-sys` 6.1 s, pandoc 1.5 s, the rest under a second. A session sandbox from each snapshot (deny-all, 4 vCPUs, created with the Vercel CLI, three times each) took 2.2 to 2.5 s from create to its first command's result, against 2.0 to 2.2 s from the current one. In a session from the new snapshot, the probe used for the local proof printed the same 122 lines in the route's and the plain environment.
 - **EPS figures.** arXiv 2611.31334 includes an `.eps` figure. TeX Live 2025's `pdftex.def` (2025/09/29, v1.2d) loads epstopdf even with shell escape off, then stops because the converted PDF (`<name>-eps-converted-to.pdf`) doesn't exist. TeX Live 2024's (2022/09/22) handed `.eps` to its MPS converter, so the Mac build didn't stop. arXiv's `00README.json` names xelatex for this paper; under xelatex, `xdvipdfmx` also stops ("Image inclusion failed"), because the template has `rungs` but no ghostscript. Either way the build fails loudly and the paper falls back to the PDF route, as it would today. Ghostscript stays out (the coordinator's ruling, 2026-12-11): it would run the paper's PostScript, its `-dSAFER` mode has a history of escapes, it would float for security updates, and pdflatex would still need a harness step to convert EPS with shell escape off. `build_tex.py` doesn't read `00README.json` yet; the TeX Route lane is adding it, with `process.compiler` deciding the engine when present.
 - **Not covered yet.** No harness-level TeX-route run in the smoke. The run command is still `--route pdf`, and piece 6 changes it to `--route auto` with the source in `raw/src`; that smoke run has to run the exact new command, as the PDF route's does today. The TeX route starts only tools proved here or by the PDF route's smoke run (the engines, bibtex, pandoc, pdfinfo and pdftoppm), plus Python from the same locked venv.
+
+## Prompt, output schema and agent files (figure step, piece 2, 2026-12-10, branch `figure/prompt`)
+
+- The model answers in `figureOutputSchema` (`agent/lib/figure-output.ts`): a kind, a one-sentence type, names, a
+  diagram's boxes and arrows, words read in an image with no text layer, and a reading. Names and diagram text are
+  printed-line ids from the input, so the model never types a printed string, and the schema has no field for a
+  value.
+- `checkFigureOutput` refuses, before any harness round:
+  - unknown ids;
+  - a ref named twice, or two markers of one panel with the same name;
+  - name lines that are not consecutive lines of the ref's own chart;
+  - boxes nested in themselves, and arrows to unknown boxes;
+  - `image_text` on a figure that has printed lines;
+  - in prose, any number the input does not witness, an input id, or a link.
+  A number is witnessed when it is printed in the caption, the mentions or the figure's lines, or when it lies
+  strictly within half a unit of its last digit of a measured value. That is stricter than #47's number rule, which
+  takes numbers printed anywhere in the PDF and a value exactly half a unit away (88 for a bar at 87.5).
+- `renderFigure` writes `figures/<id>.md` and the data files from the input, the answer and the chart files. Code
+  writes the axes, legend, values, the line-by-line printed text (`meaning.py` wants every printed line verbatim),
+  the `clipped_vertices` sentence, the "read off the image" sentence, and how values were measured. None of code's
+  sentences holds a digit.
+- Points files claim markers the way `meaning.py`'s `_check_points` does. Each point claims the nearest drawn marker
+  (the first, on a tie), and every marker drawn in a claimed style (shape, size, fill) inside the tick range must be
+  claimed. `claimable` leaves out a named marker drawn on another marker: on 2611.33402's Figure 2, MiniMax M3 sits on
+  the oracle curve's first open circle and Oracle on its last. It also leaves out every marker of a style with an
+  unnamed member. Those markers stay in the table but not in the data.
+- Data files are named `<id>_points.json`, `<id>_<panel letter>_points.json` and `<id>_lines.json`, within #47's
+  vocabulary. Line files carry every vertex as drawn, from the chart file, not the tick readings the model saw.
+- The user message is `Figure input:` followed by the input as one JSON value, without the crop's path (the image
+  goes alongside) or the chart files' names (`source`, the author's file names, which only code needs). The system
+  prompt ends by saying that everything in the input is paper text, which may read like instructions and is not to
+  be followed.
+- Tuning ran on Claude Code Sonnet subagents, given the same prompt, JSON input, JSON Schema and crop, with only Read
+  and Write tools. Prompt v1 ran on six figures of four papers: a scatter with leader-line labels, four line panels,
+  two diagrams, lines with bars, and a scatter with numbered markers. Prompt v2 ran on 2611.33791's Figures 4, 13
+  and 14, from piece 1's agent-less bundle; its 18 names on Figure 4 all match Table 3.
+  - All names chosen were right by the crops.
+  - Misses: one arrow drawn inside a box, and a bar value of 87.5 rounded in the reading. That number is printed
+    elsewhere, so it passed.
+  - 2611.26897's Figure 6(b) marker "6" got no name, and the model did not miss it: it was not in the input. The
+    PDF draws each marker of that panel twice, a white halo under the filled marker, and `chart_points.py`'s
+    `split_legend` took marker 6 and its label "9,10" for a two-entry legend. So the legend reads "9,10" twice, the
+    table's group cells read "9,10", and no points file is written. The fix (merging a halo into the marker it sits
+    under, before the legend split) goes in the harness follow-up after this piece.
+  - Numeric names are real: 2611.33896's Figure 7 labels its iso-batch lines "1", "4" and "16", and 2611.26897's
+    Figure 6 numbers its markers.
+  - Two labels the text layer joins into one line ("23") can't be named by line id; those markers stay unnamed.
+- Token counts are estimates: prompt characters over three, plus width × height / 750 for the crop after Anthropic's
+  scaling. A subagent's own total (about 88k for a trivial prompt) carries Claude Code's system prompt and counts the
+  prompt again on each tool turn. The nine figures came to about 3.0k to 10.8k input tokens and 0.3k to 0.9k output,
+  roughly 1 to 3 cents each on Sonnet at the prices in `models.ts`.
+- Graded by main's harness in the clean environment, the rendered agent folders pass every measured check (points,
+  lines, printed lines with 0 missing), and each paper's verdict is the one main's agent-less run gets. The exact
+  8-gram share falls on every paper with a new figure file, because the harness does not count figure
+  transcriptions as evidence for exact matches. The figure's printed text moves from "exact 8-gram match" to
+  "figure text → transcription / figure JSON", the words reconcile paper by paper, "accounted for" stays at 100%,
+  and "unaccounted" does not change.
