@@ -302,6 +302,7 @@ describe("acceptance checks on the PR #38 bundle (a record of known defects)", (
     ["figure-text", "strays", true],
     ["display", "display 1", true],
     ["display", "strays", true],
+    ["slot", "plot-value", true], // no pgfplots data block in the fixture
     ["slot", "page", true],
     ["slot", "page-list", true],
     ["slot", "pages", true],

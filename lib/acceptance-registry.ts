@@ -25,7 +25,7 @@ export const REGISTRY_FILE = fileURLToPath(new URL(`../${REGISTRY_PATH}`, import
 
 /** Every slot type acceptance can check. A registry type outside this list fails to load: no slot is free. */
 export const SLOT_TYPES = [
-  "text", "figure-text", "int", "number", "version", "equation-id", "figure-source-id", "page", "page-list", "pages",
+  "text", "figure-text", "int", "plot-value", "version", "equation-id", "figure-source-id", "page", "page-list", "pages",
   "arxiv-id", "submitted", "updated", "categories", "licence", "arxiv-comment", "authors", "arxiv-title", "source-file",
   "bundle-path", "bundle-paths", "figure-number", "figure-label", "figure-page", "figure-phrase", "plot-header", "table-number", "table-label",
   "table-page", "cell", "column", "equation-number", "cite-label",
@@ -85,6 +85,8 @@ export interface SlotValue {
   value: string;
   /** For a pipe table's header or body cell, its column, 0 for the first. */
   column?: number;
+  /** For a pipe table's body cell, its row, 0 for the first body row; for a value inside a list slot, its item. */
+  item?: number;
 }
 
 interface Group {
@@ -104,6 +106,8 @@ export interface Registry {
   file: RegistryFile;
   forms: Array<{ def: FormDef; head: Matcher; then: CompiledPart[]; prints: Piece[] | null }>;
   inline: Array<{ id: string; re: RegExp; reads: string; startsWord: boolean }>;
+  /** Each slot type's pattern, anchored: a whole value of the type matches it. */
+  types: Map<SlotType, RegExp>;
   /** Every template by address: a form's id for its head, "<id>/then/<k>" for a then part, "/repeat/<k>" inside. */
   matchers: Map<string, Matcher>;
 }
@@ -410,7 +414,8 @@ export function compileRegistry(raw: unknown): Registry {
       throw new RegistryError(`block "${b.id}": a table scope needs a table-number slot`);
     return { def: b as unknown as FormDef, head, then, prints };
   });
-  return { file: raw as unknown as RegistryFile, forms, inline, matchers };
+  const typeRes = new Map(Object.entries(types).map(([k, p]) => [k as SlotType, new RegExp(`^(?:${p})$`, "u")]));
+  return { file: raw as unknown as RegistryFile, forms, inline, matchers, types: typeRes };
 }
 
 let cached: Registry | null = null;
@@ -623,6 +628,8 @@ export function readPaper(reg: Registry, md: string): Reading {
   const problems: Reading["problems"] = [];
   let scope: Scope = null;
   let k = 0;
+  /** Why the last then part didn't match, when that says more than "missing or doesn't match". */
+  let why: string | null = null;
 
   const take = (part: CompiledPart, form: string): boolean => {
     const b = blocks[k];
@@ -666,11 +673,21 @@ export function readPaper(reg: Registry, md: string): Reading {
       }
       case "table": {
         if (!b || b.kind !== "table") return false;
-        const rows = b.content.filter((r) => !/^\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)*\|?\s*$/.test(r));
-        const [head, ...body] = rows.map(pipeCells);
+        const at = b.content.flatMap((r, i) => (/^\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)*\|?\s*$/.test(r) ? [] : [i]));
+        const [head, ...body] = at.map((i) => pipeCells(b.content[i] as string));
+        // a cell holds a value of its type, or nothing: an empty cell is an empty cell
+        const typed = (row: string[], r: number, type: SlotType): string | null => {
+          const j = row.findIndex((v) => v !== "" && !(reg.types.get(type) as RegExp).test(v));
+          return j < 0 ? null : `L${b.start + (at[r] as number) + 1} column ${j + 1}: "${row[j]}" is not a ${type}`;
+        };
+        const bad = [head ?? []].map((row) => typed(row, 0, part.header)).concat(body.map((row, i) => typed(row, i + 1, part.cells))).find((x) => x !== null);
+        if (bad) {
+          why = bad;
+          return false;
+        }
         const slots: SlotValue[] = [
           ...(head ?? []).map((v, column) => ({ name: "header", type: part.header, value: v, column })),
-          ...body.flatMap((row) => row.map((v, column) => ({ name: "cell", type: part.cells, value: v, column }))),
+          ...body.flatMap((row, item) => row.map((v, column) => ({ name: "cell", type: part.cells, value: v, column, item }))),
         ];
         segments.push({ block: b, form, part: "table", slots, scope, header: head ?? [], cells: body.flat() });
         k++;
@@ -702,8 +719,9 @@ export function readPaper(reg: Registry, md: string): Reading {
     segments.push({ block: b, form: hit.id, part: "head", slots: hit.slots, scope });
     k++;
     for (const [i, part] of f.then.entries()) {
+      why = null;
       if (!take(part, hit.id) && !part.optional) {
-        problems.push({ line: b.start + 1, form: hit.id, problem: `then[${i}] (${part.kind}) is missing or doesn't match the next block` });
+        problems.push({ line: b.start + 1, form: hit.id, problem: `then[${i}] (${part.kind}) ${why === null ? "is missing or doesn't match the next block" : `doesn't match: ${why}`}` });
         break;
       }
     }

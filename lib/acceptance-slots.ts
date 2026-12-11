@@ -69,7 +69,7 @@ export interface SlotContext {
 /** Slot types other families read: their values are paper text. */
 export const READ_BY_FAMILY: readonly SlotType[] = ["text", "figure-text"];
 /** Slot types whose pattern is the whole check: a value that doesn't match leaves the block unmatched, and paper text. */
-export const PATTERN_ONLY: readonly SlotType[] = ["int", "number", "version", "equation-id", "figure-source-id"];
+export const PATTERN_ONLY: readonly SlotType[] = ["int", "version", "equation-id", "figure-source-id"];
 /** Slot types read against the bundle folder. */
 export const BUNDLE_TYPES: readonly SlotType[] = ["bundle-path", "bundle-paths"];
 
@@ -119,10 +119,13 @@ function phraseProblem(v: SlotValue, s: Scope, c: SlotContext): string | null {
 /** The writer's name for a plot the figure doesn't name: "series {k}" in the k-th plot column (column 0 holds x). */
 const SERIES = /^series ([0-9]+)$/;
 
-/** For one value, what is wrong with it, or null. The table holds every checked type. */
-type Check = (v: SlotValue, scope: Scope, c: SlotContext) => string | null;
+/**
+ * For one value, what is wrong with it, or null. The table holds every checked type. `row` holds the values that share
+ * the value's table row or list item (all of the block's values when it has neither).
+ */
+type Check = (v: SlotValue, scope: Scope, c: SlotContext, row: SlotValue[]) => string | null;
 
-export const SLOT_CHECKS: Readonly<Record<Exclude<SlotType, "text" | "figure-text" | "int" | "number" | "version" | "equation-id" | "figure-source-id" | "cite-label">, Check>> = {
+export const SLOT_CHECKS: Readonly<Record<Exclude<SlotType, "text" | "figure-text" | "int" | "version" | "equation-id" | "figure-source-id" | "cite-label">, Check>> = {
   page: (v, _s, c) => (isPage(c, v.value) ? null : `${v.value} is not a page of the PDF (1-${c.pages})`),
   "page-list": (v, _s, c) => {
     const ps = v.value.split(", ");
@@ -158,10 +161,18 @@ export const SLOT_CHECKS: Readonly<Record<Exclude<SlotType, "text" | "figure-tex
   },
   "figure-phrase": phraseProblem,
   "plot-header": (v, s, c) => {
+    if (spaced(v.value) === "") return `an empty header cell in column ${(v.column ?? 0) + 1}`;
     const m = SERIES.exec(spaced(v.value));
     if (m === null) return phraseProblem(v, s, c);
     if (v.column === undefined || v.column < 1) return `"${v.value}" heads the x column; "series {k}" names only the k-th plot column`;
     return Number(m[1]) === v.column ? null : `"${v.value}" heads plot column ${v.column}; "series {k}" names only the k-th plot column`;
+  },
+  // the readers check each value's pattern; a row is told by its x cell, so each row is told once
+  "plot-value": (v, _s, _c, row) => {
+    if (v.column !== 0) return null;
+    const n = (v.item ?? 0) + 1;
+    if (v.value === "") return `row ${n} has no x`;
+    return row.some((x) => (x.column ?? 0) >= 1 && x.value !== "") ? null : `row ${n} (x = ${v.value}) has a point in no plot column`;
   },
   "table-number": (v, _s, c) => (c.text.tables.some((t) => tableNo(t.label) === v.value) ? null : `Table ${v.value}: the PDF prints no such table`),
   "table-label": (v, s, c) => {
@@ -260,8 +271,12 @@ function citeProblems(values: Array<{ v: SlotValue; line: number }>, c: SlotCont
  * read as paper text and types whose pattern is the check give none; bundle paths are checked only with a bundle.
  */
 export function checkSlots(reading: Reading, c: SlotContext): Verdict[] {
-  const values: Array<{ v: SlotValue; scope: Scope; line: number }> = [];
-  for (const s of reading.segments) for (const v of s.slots) values.push({ v, scope: s.scope, line: s.block.start + 1 });
+  const values: Array<{ v: SlotValue; scope: Scope; line: number; row: SlotValue[] }> = [];
+  for (const s of reading.segments) {
+    const rows = new Map<number | undefined, SlotValue[]>();
+    for (const v of s.slots) rows.set(v.item, [...(rows.get(v.item) ?? []), v]);
+    for (const v of s.slots) values.push({ v, scope: s.scope, line: s.block.start + 1, row: rows.get(v.item) as SlotValue[] });
+  }
   const out: Verdict[] = [];
   for (const type of slotFamilyItems(c.dir !== null)) {
     const mine = values.filter((x) => x.v.type === type);
@@ -269,7 +284,7 @@ export function checkSlots(reading: Reading, c: SlotContext): Verdict[] {
       type === "cite-label"
         ? citeProblems(mine, c)
         : mine.flatMap((x) => {
-            const why = (SLOT_CHECKS as Record<string, Check>)[type]?.(x.v, x.scope, c) ?? null;
+            const why = (SLOT_CHECKS as Record<string, Check>)[type]?.(x.v, x.scope, c, x.row) ?? null;
             return why === null ? [] : [`L${x.line} ${x.v.name}: ${why}`];
           });
     out.push(

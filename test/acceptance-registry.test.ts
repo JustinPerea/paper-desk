@@ -36,6 +36,7 @@ interface Fixture {
   base: unknown;
   cases: Case[];
   inline: Array<{ text: string; expect: string }>;
+  types: Array<{ type: string; value: string; matches: boolean }>;
   rejects: Array<{ why: string; registry: unknown }>;
 }
 const fx: Fixture = JSON.parse(readFileSync(here("./fixtures/ground-truth/blocks/conformance.json"), "utf8"));
@@ -53,7 +54,7 @@ const SAMPLES: Record<string, string> = {
   text: "Sample words",
   "figure-text": "axis label",
   int: "3",
-  number: "0.25",
+  "plot-value": "0.25",
   version: "2.5.1",
   "equation-id": "eq4",
   "figure-source-id": "fig2",
@@ -235,6 +236,14 @@ describe("the registry read in Python", { skip: !hasPython && "no python3" }, ()
       const i = fx.cases.length + k;
       const got = c.matcher === undefined ? py.cases[i].heads : py.cases[i].slots;
       deepEqual(got, TS(reg, c), c.text.slice(0, 120));
+    });
+  });
+
+  it("reads each slot type's pattern as the fixture expects, as TypeScript does", () => {
+    ok(fx.types.length > 0);
+    fx.types.forEach((c, i) => {
+      equal(py.types[i], c.matches, `Python: ${c.type} "${c.value}"`);
+      equal((reg.types.get(c.type as never) as RegExp).test(c.value), c.matches, `TypeScript: ${c.type} "${c.value}"`);
     });
   });
 

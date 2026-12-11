@@ -3080,5 +3080,107 @@
     ]
    }
   }
+ ],
+ "types": [
+  {
+   "type": "plot-value",
+   "value": "0.198",
+   "matches": true
+  },
+  {
+   "type": "plot-value",
+   "value": "46.87",
+   "matches": true
+  },
+  {
+   "type": "plot-value",
+   "value": "−1.5e3",
+   "matches": true
+  },
+  {
+   "type": "plot-value",
+   "value": "+.5",
+   "matches": true
+  },
+  {
+   "type": "plot-value",
+   "value": "12.",
+   "matches": true
+  },
+  {
+   "type": "plot-value",
+   "value": "",
+   "matches": false
+  },
+  {
+   "type": "plot-value",
+   "value": "1,053",
+   "matches": false
+  },
+  {
+   "type": "plot-value",
+   "value": "about forty-seven",
+   "matches": false
+  },
+  {
+   "type": "plot-value",
+   "value": "8.2 ±0.1",
+   "matches": false
+  },
+  {
+   "type": "plot-value",
+   "value": "1e",
+   "matches": false
+  },
+  {
+   "type": "column",
+   "value": "BBH / Greedy",
+   "matches": true
+  },
+  {
+   "type": "column",
+   "value": "column 12 / Acc",
+   "matches": true
+  },
+  {
+   "type": "column",
+   "value": "column 1x",
+   "matches": true
+  },
+  {
+   "type": "column",
+   "value": "columns 3",
+   "matches": true
+  },
+  {
+   "type": "column",
+   "value": "column",
+   "matches": true
+  },
+  {
+   "type": "column",
+   "value": "column 3",
+   "matches": false
+  },
+  {
+   "type": "column",
+   "value": "column 12",
+   "matches": false
+  },
+  {
+   "type": "column",
+   "value": "Epochs through 5",
+   "matches": false
+  },
+  {
+   "type": "column",
+   "value": "a; b",
+   "matches": true
+  },
+  {
+   "type": "column",
+   "value": "through",
+   "matches": true
+  }
  ]
 }

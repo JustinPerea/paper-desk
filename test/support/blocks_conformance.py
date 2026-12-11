@@ -12,6 +12,7 @@ Prints one JSON object:
   cases     for each case: {"slots": [[name, type, value], ...] or null, "known": bool} for a case naming a "matcher",
             else {"heads": [the ids of every form whose head matches its text]}
   inline    for each inline case, the text with the registry's inline notation read
+  types     for each type case, whether the whole value matches the slot type's pattern
   slot_types  the slot types this reader knows (acceptance's SLOT_TYPES), in order
   unicode   Python's Unicode version, and every code point is_word_char takes, as [first, last] ranges
   timing    for each timing case, the CPU seconds one call takes on each of its texts, in order (the fastest of five
@@ -28,7 +29,7 @@ import unicodedata
 TOP_KEYS = {"format", "about", "syntax", "inline", "slot_types", "model_text", "blocks"}
 # the slot types acceptance has a check for (lib/acceptance-registry.ts SLOT_TYPES, which the test holds equal)
 SLOT_TYPES = [
-    "text", "figure-text", "int", "number", "version", "equation-id", "figure-source-id", "page", "page-list", "pages",
+    "text", "figure-text", "int", "plot-value", "version", "equation-id", "figure-source-id", "page", "page-list", "pages",
     "arxiv-id", "submitted", "updated", "categories", "licence", "arxiv-comment", "authors", "arxiv-title", "source-file",
     "bundle-path", "bundle-paths", "figure-number", "figure-label", "figure-page", "figure-phrase", "plot-header",
     "table-number", "table-label", "table-page", "cell", "column", "equation-number", "cite-label",
@@ -347,7 +348,7 @@ def compile_registry(raw):
         for scope, t in (("figure", "figure-number"), ("table", "table-number")):
             if b.get("scope") == scope and not any(g.get("type") == t for g in head.groups):
                 raise RegistryError(f'block "{b["id"]}": a {scope} scope needs a {t} slot')
-    return matchers, heads, inline
+    return matchers, heads, inline, types
 
 
 def read_slots(m, text):
@@ -494,7 +495,7 @@ def main():
         except RegistryError as e:
             out["rejects"].append(str(e))
     try:
-        matchers, heads, inline = compile_registry(raw)
+        matchers, heads, inline, types = compile_registry(raw)
     except RegistryError as e:
         out["load"] = str(e)
         print(json.dumps(out, ensure_ascii=False))
@@ -510,6 +511,7 @@ def main():
             out["cases"].append({"heads": [h for h in heads if read_slots(matchers[h], c["text"]) is not None]})
     out["inline"] = [fold_inline(inline, c["text"]) for c in fx.get("inline", [])]
     out["timing"] = [time_case(c, matchers, inline) for c in fx.get("timing", [])]
+    out["types"] = [re.fullmatch(types[c["type"]], c["value"]) is not None for c in fx.get("types", [])]
     print(json.dumps(out, ensure_ascii=False))
 
 

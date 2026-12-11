@@ -1911,6 +1911,15 @@ Rules beyond the limits: regular files and directories only (every other typefla
   (each size about twice the last) checks each step before running the next, so a regression fails at a small size
   instead of hanging. With the old column pattern, the TypeScript reader fails at the 6-to-12 item step and Python at
   3-to-6; with unbounded spaces, both fail at 1,000 to 8,000 characters. No verdict on the twelve bundles moved.
+- pgfplots data cells were never checked: the `number` type was pattern-only, and the reader never tested a pipe
+  table's cells against its types. Now a non-empty cell must match its column's type, or the table part doesn't match
+  and the blocks family names the cell ("then[1] (table) doesn't match: L252 column 2: "about forty-seven" is not a
+  plot-value"). An empty cell is allowed, since the writer leaves one where a plot has no point at that x. The data
+  cells have their own type, `plot-value` (it replaces `number`, which nothing else used). Its slot check requires a
+  number in the x column of every row and a point in some plot column of every row. The numbers aren't compared
+  with the figure: the truth holds the figure's printed words, not its plotted coordinates. The two readers check
+  the same pattern cases (`types` in the conformance fixture). New verdicts: `plot-value` on all twelve bundles, all
+  passing; TeX 2611.33402v1's 262 cells pass.
 
 ## Prompt, output schema and agent files (figure step, piece 2, 2026-12-10, branch `figure/prompt`)
 

@@ -226,7 +226,7 @@ describe("slot checks", () => {
       spans: [{ row: 1, column: 2, columns: 2 }],
     } as TableGridTruth;
     const ctx = { id: t.id, pages: t.pages, arxiv: null, references: null, grids: [...grids, synthetic], text: { ...t, tables: [...t.tables, { label: "Table 99", page: 1, box: [] }] }, running: [], dir: null };
-    const column = (n: string, value: string) => SLOT_CHECKS.column({ name: "fromcolumn", type: "column", value }, { kind: "table", number: n }, ctx);
+    const column = (n: string, value: string) => SLOT_CHECKS.column({ name: "fromcolumn", type: "column", value }, { kind: "table", number: n }, ctx, []);
     // 33896 Table 1: "Greedy" heads five columns under five spanning heads; each path names one
     deepEqual(headerPaths(grids[0] as TableGridTruth).slice(9), ["MBPP+ / Sampling", "BBH / Greedy", "BBH / Sampling"]);
     equal(column("1", "BBH / Greedy"), null);
@@ -373,6 +373,16 @@ describe("pgfplots data blocks (2611.33402v1 Figures 2 to 5, TeX route; the coor
     const g = grade(editLine(md, n, (l) => `${l}\n+ series 3`));
     equal(g("figure-text", "Figure 2").pass, false);
     match(g("figure-text", "Figure 2").reason, /doesn't print \(L\d+ "series 3"\)/);
+  });
+  it("read every data cell as a number, or empty where that plot has no point at the row's x", () => {
+    match(base("slot", "plot-value").reason, /^all \d+ read as the truth says$/);
+    const row = at(head2) + 2; // the first data row: | 0.198 | 46.87 | 46.87 |  | 46.87 | ...
+    const p = readPaper(reg, editLine(md, row, (l) => l.replace("| 46.87 |", "| about forty-seven |"))).problems.filter((x) => x.form === "pgfplots-data");
+    deepEqual(p.map((x) => x.problem), [`then[1] (table) doesn't match: L${row} column 2: "about forty-seven" is not a plot-value`]);
+    const noX = grade(editLine(md, row, (l) => l.replace("| 0.198 |", "|  |")));
+    match(noX("slot", "plot-value").reason, /^1 of \d+ wrong: L\d+ cell: row 1 has no x$/);
+    const noPoint = grade(editLine(md, row, () => `| 0.198 |${"  |".repeat(10)}`));
+    match(noPoint("slot", "plot-value").reason, /^1 of \d+ wrong: L\d+ cell: row 1 \(x = 0\.198\) has a point in no plot column$/);
   });
   it("don't yet catch \"series {k}\" over a plot the figure gives a legend entry (not covered: the truth doesn't tie entries to plots)", () => {
     const g = grade(editLine(md, at(head2), (l) => l.replace("| Single model |", "| series 2 |")));

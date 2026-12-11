@@ -82,9 +82,9 @@
       "pattern": "[0-9]+",
       "check": "pattern only"
     },
-    "number": {
+    "plot-value": {
       "pattern": "[-+−]?(?:[0-9]+(?:\\.[0-9]*)?|\\.[0-9]+)(?:[eE][-+]?[0-9]+)?",
-      "check": "pattern only: a numeric literal (sign, digits, point, exponent), dropped by every family"
+      "check": "a data cell of a pgfplots data table: the number typed in the figure's source. A cell is empty where that plot has no point at the row's x; every other cell is a number, or the table doesn't match its form. The x column (column 0) holds a number in every row, and each row has a point in some plot column. Not compared with the figure: the truth holds the words the figure prints, not the coordinates it plots"
     },
     "version": {
       "pattern": "[0-9]+(?:\\.[0-9]+)*",
@@ -675,10 +675,10 @@
         {
           "pipe_table": true,
           "header": "plot-header",
-          "cells": "number"
+          "cells": "plot-value"
         }
       ],
-      "note": "the axis labels and header cells restate what the figure prints, and each must be a phrase it prints; they add nothing to the figure's text, which its figure-text list carries. \"series {k}\" is the writer's name for a plot the figure doesn't name, valid only as the header of the k-th plot column; anywhere else it is figure text, and fails as unprinted. A header the figure doesn't print fails, the writer's \"x\" over an unlabelled x axis included. Not covered yet: a \"series {k}\" over a plot the figure gives a legend entry, since the truth doesn't tie legend entries to plots",
+      "note": "the axis labels and header cells restate what the figure prints, and each must be a phrase it prints; they add nothing to the figure's text, which its figure-text list carries. \"series {k}\" is the writer's name for a plot the figure doesn't name, valid only as the header of the k-th plot column; anywhere else it is figure text, and fails as unprinted. A header the figure doesn't print fails, the writer's \"x\" over an unlabelled x axis included. Not covered yet: a \"series {k}\" over a plot the figure gives a legend entry, since the truth doesn't tie legend entries to plots. Each data cell is the number the source types, or empty where that plot has no point at the row's x; the x column has a number in every row, and every row has a point. The truth doesn't hold the plotted coordinates, so the numbers aren't compared with the figure",
       "writers": [
         "assemble.py:100-117",
         "prepare_tex.py:949-956"
