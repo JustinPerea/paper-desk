@@ -1248,11 +1248,15 @@ try:
     _index = json.loads((O / "index.json").read_text())
 except (OSError, ValueError):
     _index = None
-_marker_spans, _block_problems = prose_rules.figure_blocks(md, P, man["figures"], _index)
+_marker_spans, _block_problems, _index_problems = prose_rules.figure_blocks(md, P, man["figures"], _index)
 report.append("- figure transcriptions with model text, each copied once into paper.md at its own figure: " + (
     "OK" if not _block_problems else "FAIL (" + "; ".join(f"{fid}: {why}" for fid, why in _block_problems[:10]) + ")"))
 if _block_problems:
     failures.append("model text blocks")
+report.append("- index.json's figure objects, each paired with a figure by its number and part: " + (
+    "OK" if not _index_problems else "FAIL (" + "; ".join(f"{why}: {n}" for why, n in _index_problems) + ")"))
+if _index_problems:
+    failures.append("index.json figure objects")
 # code blocks blanked line for line, so match positions keep paper.md's line numbers
 body_no_code = re.sub(r"```.*?```", lambda m: "\n" * m.group().count("\n"), md, flags=re.S)
 # Commands literally printed in the PDF (e.g., dataset excerpts quoting LaTeX or \n escapes) are content, not converter debris
@@ -1260,9 +1264,10 @@ _latex_cmd_matches = [m for m in re.finditer(r"\\[A-Za-z]{2,}", body_no_code) if
 leftovers = {"placeholders": re.findall(r"ZZ[A-Z]+\d*ZZ", md), "latex commands": [m.group() for m in _latex_cmd_matches],
              "unresolved refs": re.findall(r"\?\?|UNRESOLVED", md),
              # converter debris: pandoc's empty-group separator, symbol names left as words in superscripts
-             # the markers of model text in a figure transcription's copy (prose_rules.figure_blocks) stand; no other
-             "html comments": re.findall(r"<!--.*?-->", re.sub(r"```.*?```", lambda m: "\n" * m.group().count("\n"),
-                                                               prose_rules.without_spans(md, _marker_spans), flags=re.S), re.S),
+             # HTML a viewer shows as nothing (comments, processing instructions, declarations, CDATA sections, and
+             # their openers left unclosed), in code too, by kind: only the markers of model text in a figure
+             # transcription's copy (prose_rules.figure_blocks) stand
+             "hidden html": prose_rules.paper_hidden_html(md, _marker_spans),
              "symbol names as superscripts": re.findall(r"\^\{\\?(?:dag|ddag|dagger|ddagger|circ|prime|star|ast|S|P)\}",
                                                         body_no_code)}
 
