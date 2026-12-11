@@ -160,7 +160,8 @@ more TeX papers (revtex, A&A, econ and ML styles):
   `\overbrace`). `\cancel{X}` is `cancel(X)`, `\stackrel{a}{b}` is `b^{a}`, `\mathfrak{R}` is ℜ, `\substack` rows
   are separated by "; ", and `\log\frac{a}{b}` is `log(a/b)`. A command `texmath.py` does not know is written as
   its name followed by a space (never glued to the next token) and listed in `texmath.UNKNOWN_COMMANDS`.
-- **Vector charts** (`chart_points.py`): tick labels and grid lines (linear axis fit, residual reported),
+- **Vector charts** (`chart_points.py`): tick labels and the tick marks or grid lines they belong to (a linear or
+  log10 axis fit, residual reported; see **Tick marks** below),
   circle/square/diamond markers, curve paths and dashed polylines, and every text block. `segments` lists
   solid straight lines that are not axis, tick or grid lines: diagonal ones anywhere, and exactly vertical or
   horizontal ones outside every plot area unless they belong to a closed outline (a box). In the attention
@@ -171,7 +172,7 @@ more TeX papers (revtex, A&A, econ and ML styles):
   opacity.
 - **Chart panels** (`panels` in the same JSON): every axis pair in the figure, found from its tick labels (a
   y-axis column with a spine or tick marks, and the x-axis row under it; no x row means a categorical axis).
-  Each panel has its own linear fits, `title`, `x_label`, `y_label` and the marks inside its plot area in data
+  Each panel has its own axis fits, `title`, `x_label`, `y_label` and the marks inside its plot area in data
   units: `markers` (2–15 pt, filled or `open_circle`), `bars` (filled rectangles on a common baseline, each
   with `value`, `baseline_value`, `category_word` printed under its group and `series` from the legend swatch
   of its colour), `lines` (stroked polylines with every vertex, single segments such as a y = x diagonal
@@ -186,8 +187,21 @@ more TeX papers (revtex, A&A, econ and ML styles):
   `.venv/bin/python harness/tests/chart_panels/check.py` after changing `chart_points.py`), on 2611.34798
   Figure 2 (all 16 bars match the values the paper prints in Supplementary Tables 1–2 within 0.0005, and its
   10 open circles match the correlations printed on the maps), Figure S4 and 1512.03385's CIFAR curves
-  Log axes, horizontal bars, stacked bars and pies are not read; check every value
-  against the figure.
+  Horizontal bars, stacked bars and pies are not read; check every value against the figure.
+- **Tick marks** (`fit_axis`, `axis_marks` and `_own_marks` in `chart_points.py`): a tick label's printed centre
+  is only near its value's place; the drawn mark is where the value is. A label's candidate marks are stroked
+  straight pieces perpendicular to its axis that are not part of a polyline, within 8 pt of its centre along the
+  axis, and starting within 24 pt of its box across the axis or reaching into the box by at most a quarter of
+  its extent. Each label votes with its nearest candidate, for that mark's offset from the label and for where
+  the mark ends. The vote most labels agree with (within 0.5 pt) wins if at least two and more than half of the
+  axis's labels agree; a tie snaps none. Each agreeing label snaps to its candidate at that offset, which need
+  not be its nearest (a log axis's minor tick can be nearer). The axis goes through the snapped ticks alone, and
+  with three or more of them its scale, linear or log10, is read from them. When they lie on neither line, or
+  one value snaps at two places, the axis is fitted through every label, carries `snapped_disagree_pt`, and the
+  run log prints a warning. The figure-level `x_axis` and `y_axis` take the row of labels on one printed
+  baseline, are left out when that row or column holds the labels of two or more panels, and map points through
+  a log10 scale when they have one. The measurements behind each bound are in the comment above
+  `MARK_WINDOW_PT`, and `test/axis-snap.test.ts` checks each bound.
 - **Header:** built from the metadata (including the licence), the author block as printed, title-block
   footnotes and the venue lines at the foot of page 1 when `agent/header.md` is absent.
 

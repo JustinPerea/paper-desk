@@ -135,8 +135,9 @@ def segments_and_boxes(page, words, is_marker, plot_areas=()):
 # A tick label snaps to its own drawn mark (fit_axis). Measured on the 44 test bundles' charts as main wrote them
 # (2026-12-11, 9,531 tick labels on both routes):
 # - MARK_WINDOW_PT: along the axis, a label's own mark lies within this of the label's centre. The largest offset of a
-#   mark the axis's labels agree on is 7.2 pt, under a 21 pt tall label (2001.08361's LearningCurveFitComparisonIntro);
-#   the median is 0.1 pt.
+#   mark the axis's labels agree on is 7.6 pt: the "10" of four 10^k labels whose exponents are words of their own
+#   (2001.08361's ComputeEfficientFrontierWithAdjustment; one value at four places, so that axis falls back to every
+#   label). On axes whose snapped values all differ it is 5.0 pt (2611.34867); the median is 0.07 pt.
 # - MARK_BAND_PT: across the axis, the mark starts within this of the label's edge, on the side away from the label.
 #   Agreed marks start up to 7.9 pt away, and 17.6 pt on one axis (2611.32139 Figure 3, grid lines starting at a plot
 #   edge set apart from its labels). Strokes the vote turns down start at every distance from 0 pt on, so the band
