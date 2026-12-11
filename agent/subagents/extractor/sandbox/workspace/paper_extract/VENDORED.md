@@ -70,6 +70,7 @@ Apart from the removals and settings above, every change is behaviour-neutral on
 - `texconds.py` (new), `build_tex.py`, `prepare_tex.py` (changes output, TeX route): a paper's own conditionals (a `\newif` flag, `\ifdefined\name`, `\iftrue`/`\iffalse`) are decided by TeX. After the build, `build_tex.py` compiles a marked copy once in `build/_probe` and writes `build/conditionals.json`; `prepare_tex.py` keeps the branch TeX took in every `.tex` file and in `<stem>.bbl`, and drops the setters of declared flags. Upstream passed both branches on. `test/tex-conditionals.test.ts` covers it.
 - `prepare_tex.py`, `assemble.py` (changes output, TeX route): algorithms are rendered before figures, so a figure that only lays out algorithms is not numbered from their labels, and a figure with no caption and nothing drawn gives its content as text. `assemble.py` stops when two floats share an id.
 - `prepare_tex.py` (changes output, TeX route): `\paragraph` and `\subparagraph` run into their text as the class defines them, except before a list or display.
+- `prepare_tex.py`, `texmath.py` (changes output, TeX route): an abstract a class takes as an argument is found; `cell_to_text` drops a line break's `*` and `[length]`.
 
 ## Notes
 

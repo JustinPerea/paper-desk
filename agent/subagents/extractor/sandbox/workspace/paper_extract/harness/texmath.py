@@ -368,6 +368,9 @@ def tex_to_text(s):
 def cell_to_text(s, bold_markdown=True):
     """Convert a LaTeX text-mode snippet (table cell, caption) to plain text with inline math converted."""
     s = re.sub(r"\\penalty-?\d+\s*|\\footnotemark(?:\[[^\]]*\])?", "", s)
+    # a line break's * and [extra space] print nothing (\\[2pt] in 2611.33896v1's abstract)
+    s = re.sub(r"(?<!\\)((?:\\\\)+)\*?(?:\s*\[\s*[-+]?(?:\d+\.?\d*|\.\d+)\s*(?:pt|mm|cm|in|ex|em|bp|pc|dd|cc|sp)\s*\])?",
+               r"\1", s)
     res, i = [], 0
     while i < len(s):
         if s[i] == "$":

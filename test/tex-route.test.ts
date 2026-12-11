@@ -362,3 +362,31 @@ test("\\paragraph runs into its text as the class prints it, and stays a heading
     }
   }
 });
+
+test("an abstract the class takes as an argument is the bundle's abstract (2611.33896v1, 2611.33791v1)", { skip }, () => {
+  const cases: [string, Record<string, string>][] = [
+    ["\\abstract{..} in the preamble", {
+      "main.tex": "\\documentclass{lab}\n\\abstract{We decode faster.\\\\[2pt]\n\\textbf{Code:} \\url{https://example.org/x}}\n" +
+        "\\begin{document}\n\\maketitle\nBody.\n\\end{document}\n",
+      "lab.cls": "\\LoadClass{article}\n\\renewcommand{\\abstract}[1]{\\def\\abstracttext{#1}}\n",
+    }],
+    ["\\LIAbstract{\\input{..}} in a branch TeX took", {
+      "main.tex": "\\documentclass{article}\n\\def\\branded{}\n\\ifdefined\\branded\n\\usepackage{lpaper}\n\\fi\n" +
+        "\\ifdefined\\branded\n\\LIAbstract{\\input{abs}}\n\\fi\n\\begin{document}\n\\maketitle\nBody.\n\\end{document}\n",
+      "lpaper.sty": "\\newcommand{\\LIAbstract}[1]{\\long\\gdef\\li@abstract{#1}}\n\\LIAbstract{}\n",
+      "abs.tex": "We decode faster.\\\\[2pt]\n\\textbf{Code:} \\url{https://example.org/x}\n",
+    }],
+  ];
+  for (const [name, files] of cases) {
+    const dir = paper(files);
+    try {
+      const r = prepare(dir);
+      assert.equal(r.status, 0, `${name}: ${r.stderr}`);
+      const m = JSON.parse(readFileSync(join(dir, "work/manifest.json"), "utf8")) as { abstract: string };
+      assert.equal(m.abstract.replace(/\s+/g, " "), "We decode faster. **Code:** https://example.org/x", name);
+      assert.doesNotMatch(r.body, /LIAbstract|We decode faster/, name);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }
+});

@@ -896,6 +896,23 @@ def _expand_tcolorboxes(code, pre):
 doc = _expand_tcolorboxes(doc, preamble)
 front = title_block(preamble + doc)
 doc = re.sub(r"\\fontsize\{[^}]*\}\{[^}]*\}\s*(\\selectfont\b)?\s*|\\selectfont\b\s*", "", doc)
+def abstract_macro(defs):
+    """The one-argument command the class keeps the abstract in: its name says abstract and its definition stores #1
+    in a macro the title block prints (\\renewcommand{\\abstract}[1]{\\def\\abstracttext{#1}}). The last such one."""
+    found = None
+    for m in re.finditer(r"\\(?:(?:renew|new|provide)command\*?\s*\{?\\([A-Za-z@]+)\}?\s*\[1\]|(?:\\long\s*)?\\g?def\s*"
+                         r"\\([A-Za-z@]+)\s*#1)\s*\{\s*(?:\\long\s*)?\\[gex]?def\s*\\[A-Za-z@]+\s*\{\s*#1\s*\}", defs):
+        name = m.group(1) or m.group(2)
+        if "abstract" in name.lower():
+            found = name
+    return found
+
+
+def _last_call(name, t):
+    calls = list(re.finditer(r"\\" + re.escape(name) + r"(?![A-Za-z@])\s*\{", t))
+    return calls[-1] if calls else None
+
+
 abstract = ""
 m = re.search(r"\\begin\{abstract\}(.*?)\\end\{abstract\}", doc, re.S)
 if m:
@@ -915,6 +932,13 @@ elif (m := re.search(r"\\abstract\s*\{", doc)):
     names = ["Context", "Aims", "Methods", "Results", "Conclusions"] if len(parts) == 5 else [None] * len(parts)
     abstract = "\n\n".join((f"*{n}.* {p}" if n else p) for n, p in zip(names, parts) if p)
     doc = doc[:m.start()] + doc[end:]
+elif (_store := abstract_macro(STYLE_DEFS)) and ((m := _last_call(_store, doc)) or (m := _last_call(_store, preamble))):
+    # a class that takes the abstract as an argument and prints it in the title block (2611.33896v1's \abstract{..},
+    # 2611.33791v1's \LIAbstract{..}): the paper's last call holds it
+    _g, _end = find_group(m.string, m.end() - 1)
+    abstract = cell_to_text(_g.strip())
+    if m.string is doc:
+        doc = doc[:m.start()] + doc[_end:]
 for _cmd in ("institute", "affiliations", "keywords", "date"):     # printed from the title block (front)
     if (_m := re.search(r"\\" + _cmd + r"\s*\{", doc)):
         doc = doc[:_m.start()] + doc[find_group(doc, _m.end() - 1)[1]:]
