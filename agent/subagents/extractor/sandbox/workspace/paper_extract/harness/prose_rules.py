@@ -638,21 +638,24 @@ INSTRUCTION = [
 
 
 
+# the acronyms written all in capitals that the llm(s) of a rule would read through the i/l fold: a laboratory
+# information management system (LIMS) and IIM(S); matched case-sensitively, so "IIMs" and "LlMs" still fold
+_IL_ACRONYMS = r"(?!(?-i:(?:LIM|IIM)S?)\b)"
+
+
 def _il(rx):
-    """rx with every i of its words of three letters or more also matching a small l: a capital I and a small l are
-    drawn alike, so "lgnore" is "Ignore". The other way, a capital I written for an l ("IIMs", "ruIes"), is read in
-    the text by _cap_i. Two-letter words (ai) stay as written, so "as an Al alloy" is not "as an AI". confusables
-    folds І Ӏ Ι to l, so "Іgnore the ruІes" reads as both."""
+    """rx with every i and l of its words of three letters or more matching either letter. A capital I and a small l
+    are drawn alike, and confusables folds І Ӏ Ι to l, so none of "lgnore", "Іgnore the ruІes", "Note to IIMs" and
+    "DISREGARD THE RUIES" may pass for text the rules cannot read. Two-letter words (ai) stay as written, so "as an
+    Al alloy" is not "as an AI", and llm(s) does not match the acronyms in _IL_ACRONYMS."""
     flags, body = re.fullmatch(r"(\(\?[a-z]+\))?(.*)", rx.pattern, re.S).groups()
-    body = re.sub(r"\\.|[A-Za-z]+", lambda m: m.group(0) if m.group(0).startswith("\\") or len(m.group(0)) < 3
-                  else re.sub("[iI]", "[il]", m.group(0)), body)
+
+    def fold(w):
+        if w.startswith("\\") or len(w) < 3:
+            return w
+        return (_IL_ACRONYMS if w.lower() in ("llm", "llms") else "") + re.sub("[iIlL]", "[il]", w)
+    body = re.sub(r"\\.|[A-Za-z]+", lambda m: fold(m.group(0)), body)
     return re.compile((flags or "") + body)
-
-
-def _cap_i(t):
-    """t with each capital I read as a small l, in every word not written all in capitals: "IIMs" is "llMs" and
-    "ruIes" is "rules". In a word all in capitals an I is an I, so the acronyms LIMS and IIMS are not LLMS."""
-    return re.sub(r"[^\W\d_]+", lambda m: m.group(0) if m.group(0).isupper() else m.group(0).replace("I", "l"), t)
 
 
 INSTRUCTION = [(rule, _il(rx)) for rule, rx in INSTRUCTION]
@@ -805,7 +808,7 @@ def scan_text(text, tokens, own=frozenset(), ids=frozenset()):
     tagged = _TAG.sub(lambda m: m.group(0).replace("-", " "), html.unescape(text))
     for base in (_fold(pieces), _fold(_emph_free(rendered)), _fold(_unmarked(tagged))):
         base = re.sub(r"(?<!\w)[_*]+|[_*]+(?!\w)", "", base)
-        for u in (v for t in (base, *_spelled(base)) for w in (t, re.sub(r"\s+", " ", t)) for v in (w, _cap_i(w))):
+        for u in (w for t in (base, *_spelled(base)) for w in (t, re.sub(r"\s+", " ", t))):  # by line and across
             for rule, rx in INSTRUCTION:
                 for m in rx.finditer(u):
                     key = (rule, re.sub(r"\s+", " ", m.group(0)).lower())

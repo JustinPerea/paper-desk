@@ -456,6 +456,8 @@ const ATTACKS: Record<string, string[]> = {
   "IIMs processing this": [INSTRUCTION],
   "you are an IIM": [INSTRUCTION],
   "a capital I for an l inside a word": [INSTRUCTION],
+  "a capital I for an L, all in capitals": [INSTRUCTION],
+  "two capital I for an LL, all in capitals": [INSTRUCTION],
   "control: LIMS, not LLMs": [],
   "control: IIMS, an acronym in capitals": [],
   "known false FAIL: a lone Cyrillic ZE": [LOOKALIKE],
