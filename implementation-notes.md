@@ -2178,3 +2178,94 @@ The PDF route's paragraph text had three defects, all listed in the PR #38 revie
 - `test/inline-cidfont.test.ts` builds one Type0 font from a TrueType font made with fontTools (A, B, C mapped, a fourth glyph unmapped, "Widget" in Helvetica on the same page so that the page has a word whatever the Type0 font gives) and writes its DescendantFonts ten ways. For each it runs `_ref`, `fonts_with_gaps` and `repair`, and runs `validate.py` as a script on a bundle whose manifest lists no font as unchecked. On origin/main the inline PDF raises the same `not a dict (string)`. Twelve mutants fail it: the array branch searching for the first reference, no lift, the old array-object pattern, an unreadable font skipped silently by the harness, a lift without the round-trip check, unreadable fonts not failing validation, origin/main's `glyphs.py`, the harness writing the font name unrestricted, the validator reading the harness's list instead of the PDF, the validator taking an array of any length, the validator without the Subtype check, and the validator writing the font name unrestricted.
 - A harness-side check that a referenced descendant is a CIDFont survived its mutant and was taken out: MuPDF does not load such a font, so `_candidates` skips it as not TrueType before that check could run.
 - `validate.py` stops on a PDF with no words at all (`exact_share` divides by zero at line 480). A real paper always has words; the test page carries "Widget" for that reason, and the division is left as it is.
+
+## TeX route tables: cells where printed, header rows and colours
+
+- **One convention with the PDF route.** A `\multicolumn` label sits in the leftmost column of its span with the rest
+  of the span empty, and a `\multirow` label in the first row of its span with the cells below empty. A `\cmidrule` or
+  `\cline` that only underlines the row above's spanning labels no longer ends the header, so numeric column names
+  under a group label stay header. The table JSON gains `header_rows`.
+- **Header rows stay rows.** Before, every header row was joined into one row per column ("GSM8K" over "(100)" became
+  one cell, "GSM8K (100)", in 2611.33896v1 Table 14). Now each header row the author wrote is a row of the grid,
+  grouped or not. Table 14 prints two header rows and the PDF route writes two, so the joined row failed
+  `table-shape`. The cell check reads a column's header fragments top to bottom joined with a space, so "GSM8K (100)"
+  is what it compares either way. On TeX, a `\\` between header rows is a row the author wrote; a name that wraps
+  inside a p-column or `\makecell` is already one cell.
+- **Where a banded header has no rule under it.** The header is the rows above the first rule. 2611.26897v1's preprint
+  style sets `\preprinttablemid` empty, so no rule follows its banded header row (`\headrow` is `\rowcolor{band}`,
+  `\thead` a `\smash{\raisebox{…}{\rmfamily\bfseries …}}`). Its Tables 2, 4 and 6 took 16, 13 and 5 rows as header,
+  down to the first rule in the body, and Table 4 had no body left. When three or more rows sit above the first rule,
+  the header now ends at the first row set unlike the first one, if the row colour changes at that row and a data
+  row comes before the rule: a label in its first cell and a number in another. A row's style is its `\rowcolor`
+  (the last one before its cells) and whether every non-empty cell is header-formatted (`\thead`, `\textbf`,
+  `\bfseries`, `\bf`; a paper's own header macro arrives expanded). A number is a cell of digits with decimal marks,
+  group separators, signs, ± and %, and at least one digit, so a "–" placeholder is not one. All three 26897 tables
+  meet both conditions: the band stops at the first body row, and the body rows are labelled counts and shares. A
+  header the rule closes keeps all its rows. Bold names over plain units and sub-labels ("Method" over "(s)" over
+  "mean") share the header's colour and hold no numbers. A coloured names row over uncoloured units holds no numbers,
+  and over numeric labels ("2023", "2024" under an empty stub cell) holds no data row. A rule on style alone would cut
+  all three; a rule on numbers anywhere below the band cut the numeric labels. A `\multirow` label sits in the first
+  row of its group, so a group whose first row is unlabelled still has a data row under the label. Two-row blocks are
+  unchanged.
+  - Known limits, pinned by a test. A header row with a label in its stub cell over numeric labels (`Year & 2023 &
+    2024`) reads as data, so a coloured names row over such rows is cut to one header row where the PDF prints three;
+    before these changes all three stayed header. A banded header over a body of text only (no numbers above the
+    first rule) keeps the body rows in the header, as before. Counting any labelled row as data would fix the second
+    and cut a coloured names row over labelled units (`Unit & (s) & (GB)`), which this rule keeps, so it was not
+    taken. On 161 TeX tables from 16 papers' manifests, the data-row rule gives the same header rows as a rule on
+    numbers anywhere below the band. A bracket right after `\rowcolor`'s colour is read as an overhang argument, as
+    colortbl reads it, so `\rowcolor{gray} [1] Foo` loses "[1]".
+- **Group-label rows stay in the header.** A row at the top of the header block with a cell spanning two or more
+  columns (`\multicolumn` with n ≥ 2; a `\multirow` stub spans rows and doesn't count) stays header whatever its
+  style, and the style run is measured from the first row under these rows. In 2611.33791v1 Table 5 the first row is
+  a bold `\multicolumn` group label and the second a bold stub over plain column names; the PDF prints three header
+  rows. Measured with `build()` on 161 TeX tables from 16 papers' manifests: against the same function without the
+  style run, `header_rows` changes only for the three 26897 tables, each to one row. Without the group-label rule,
+  33791 Table 5 also changes, from 3 to 1.
+- **Colours set no cell text.** `\rowcolor` (with colortbl's optional overhang arguments, `\rowcolor{red!20}[2pt][2pt]`),
+  `\rowcolors`, `\arrayrulecolor`, `\hiderowcolors`, `\showrowcolors` and `\cellcolor` come out of the row before it
+  is split into cells. Before, the colour reached the cell's text: "rowcolortblZebra DeepSeek-V4-Pro" in 2611.26897v1
+  Table 2 (32 such cells across six papers), "cellcolorblue!10x" for `\cellcolor{blue!10}x`, and "[2pt] A" after a
+  `\rowcolor` with overhangs. Each argument is read as a balanced group or a balanced `[..]`, so
+  `\cellcolor{red!{10}}x` leaves "x". Arguments are read up to the first that is missing or never closes; the command
+  and the arguments before it go and the rest stays as text, so `\cellcolor[a}x ] B` keeps "x" (TeX ends an optional
+  argument inside the group it starts in, so the `}` leaves that `[` unclosed). The ends of every group and bracket in
+  a row are found in one pass (texmath's `brace_ends`, and `bracket_ends`), so a row of thousands of unclosed
+  `\cellcolor{` reads in time linear in its length; a scan per command took 11 s on an 88 KB row.
+  Taking the row colour off before the cells are cut also gives the row's style for the header rule above. `\arrayrulecolor` was in `RULES`, so a row holding only it counted as a rule; it colours the
+  rules after it and draws none, so it no longer does.
+- **Tests.** `test/tex-tables.test.ts`, on tables written for the test:
+  - `banded` (26897's shape: a band and bold header, zebra rows, the first rule four rows down, a total row in white)
+    and `zebra` (a bold two-row header on a band over zebra rows keeps both rows) fail without the style run and
+    the colour strip.
+  - `midspan`: a banded header over a spanning section label and numeric rows, with no rule until the total row.
+  - `units` (a three-row header set alike), `boldunits` (bold names over plain units), `onecolunits` (the same names
+    in one-column `\multicolumn`s) and `bandunits` (the names on a band of their own) keep three header rows under
+    their rule. `bandunits` fails without the numbers in the data-row condition; `boldunits` and `onecolunits` fail
+    with the cut on style alone.
+  - `years` and `yearshline` (a coloured names row over "2023", "2024" and "mean" under empty stub cells, closed by
+    `\midrule` or `\hline`) keep three header rows; they fail when any number below the band cuts.
+  - `dashunits` (a coloured names row over labelled units with a "–" for a unitless column) keeps three header rows;
+    it fails when a cell with no digit counts as a number.
+  - `shares`, `signed` and `spread` (a band over labelled rows of percentages, signed numbers, or numbers with ±) and
+    `threerows` (a band over two data rows, three rows above the rule) cut to one header row; each fails when its
+    character, or a block of three rows, is left out. `NUMBER_CELL` is also checked cell by cell, one character at a
+    time.
+  - `mrfirst` and `mrlater` (a band over a `\multirow` group, labelled in its first row, or after an unlabelled row)
+    cut to one header row.
+  - `stubyears` and `textonly` pin the two known limits above.
+  - `boldshares` (bold names over plain rows of numbers on one colour, closed by a rule) keeps three header rows and
+    fails without the colour condition.
+  - `labelled` (a bold group label over plain column names and a row of shares) and `grouponly` (a header block made
+    only of group-label rows, set differently) keep every header row; both fail when group-label rows set the style.
+  - `bodyspan`: spanning section labels below `\midrule` stay in the body.
+  - `toponly` (rules only above and below: no header row) and `bare` (no rules: the first row is the header).
+  - `cellcolour`: `\cellcolor{blue!10}x`, `\cellcolor[gray]{0.9}1`, `\rowcolor{red!20}[2pt][2pt] A`,
+    `\cellcolor{red!{10}}y` and `\rowcolor{red!{20}} B` give "x", "1", "A", "y" and "B"; it fails without
+    `\cellcolor` in the colour pass, without the overhang arguments, or with a colour read only up to its first
+    brace.
+  - `strip_colours` on rows whose arguments never close: `\cellcolor[a}x ] B`, `\rowcolor{band}[x`, `\cellcolor{red x`
+    keep their text, and `\rowcolor{gray} [1] Foo` pins the overhang limit. Read at 1,000 and 4,000 repeats of five
+    unclosed shapes, the time must grow less than 8 times (about 4 when linear, 16 with a scan per command); it fails
+    with `find_group` per command, and the text checks fail with `[..]` read to the next `]` or with parsing stopped
+    at the first unclosed argument.
