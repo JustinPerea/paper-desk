@@ -137,7 +137,8 @@ test("the wrapper's descriptor loop closes every descriptor above 2 and leaves 0
   });
   if (!bash && process.platform !== "linux") return t.skip("no bash 5 on this machine");
   assert.ok(bash, "bash 5 on Linux");
-  const out = execFileSync(bash, ["-c", `exec 7</dev/null 9>/dev/null 300>/dev/null; ${core.CLOSE_FDS}; for f in 0 1 2 7 9 300; do { true >&$f; } 2>/dev/null && printf '%s ' $f; done`], { encoding: "utf8" });
+  // the probe for a closed descriptor fails, so the loop's status is not 0; only the printed list is checked
+  const out = execFileSync(bash, ["-c", `exec 7</dev/null 9>/dev/null 300>/dev/null; ${core.CLOSE_FDS}; for f in 0 1 2 7 9 300; do { true >&$f; } 2>/dev/null && printf '%s ' $f; done; exit 0`], { encoding: "utf8" });
   assert.equal(out, "0 1 2 ");
 });
 
