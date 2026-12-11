@@ -199,7 +199,7 @@ def raw_spans(pno):
     return _raw[pno]
 
 
-_line_cache = {}
+_line_cache = {}      # id(line) -> (line, spans): the entry holds the line, so its id is not reused while cached
 
 
 def fold_accents(t):
@@ -212,8 +212,8 @@ def fold_accents(t):
 def line_spans(l, pno):
     """The text of a layout line from the PDF's own spans: those whose centre lies in the line's box, used only when
     they hold exactly the line's characters (otherwise the layout model's spans)."""
-    if id(l) in _line_cache:
-        return _line_cache[id(l)]
+    if (c := _line_cache.get(id(l))) and c[0] is l:
+        return c[1]
     r = pymupdf.Rect(l["bbox"]) + (-0.5, -1.5, 0.5, 1.5)
     hit = [s for s in raw_spans(pno) if not s["used"]
            and r.contains(pymupdf.Point((s["bbox"][0] + s["bbox"][2]) / 2, (s["bbox"][1] + s["bbox"][3]) / 2))]
@@ -225,7 +225,7 @@ def line_spans(l, pno):
             s["used"] = True
     else:
         hit = l["spans"]
-    _line_cache[id(l)] = hit
+    _line_cache[id(l)] = (l, hit)
     return hit
 
 
@@ -420,6 +420,106 @@ for pg in layout.pages:
             continue
         items.append({"cls": cls, "page": pno + 1, "rect": r, "lines": lines, "box": b})
 
+
+class _PartBox:
+    """Part of a layout block (text cut out of a block, a grid found in one, a table block cut in two): what the code
+    after this reads from a layout box."""
+
+    def __init__(self, boxclass, rect, textlines=None, table=None):
+        self.boxclass, self.textlines, self.table = boxclass, textlines or [], table
+        self.x0, self.y0, self.x1, self.y1 = rect
+
+
+def _centre(bb):
+    return pymupdf.Point((bb[0] + bb[2]) / 2, (bb[1] + bb[3]) / 2)
+
+
+_drawn, _words = {}, {}
+
+
+def page_drawings(page):
+    """The boxes of a page's drawings and the page's width, read once per page (page numbered from 1)."""
+    if page not in _drawn:
+        _drawn[page] = ([d["rect"] for d in doc[page - 1].get_drawings()], doc[page - 1].rect.width)
+    return _drawn[page]
+
+
+def page_words(page):
+    """The (x0, y0, x1, y1) of a page's words from its text layer, read once per page (page numbered from 1)."""
+    if page not in _words:
+        _words[page] = [tuple(w[:4]) for w in doc[page - 1].get_text("words")]
+    return _words[page]
+
+
+def _text_part(it, keep, cls):
+    """A text item holding only the spans of it whose centres keep() accepts, line by line, read as box_lines reads a
+    layout block (the spans are the ones its lines already matched), or None when no text is left."""
+    pno, tl = it["page"] - 1, []
+    for l in it["box"].textlines or []:
+        sp = [x for x in line_spans(l, pno) if keep(_centre(x["bbox"]))]
+        if sp:
+            nl = dict(l, spans=sp, bbox=[min(x["bbox"][0] for x in sp), min(x["bbox"][1] for x in sp),
+                                         max(x["bbox"][2] for x in sp), max(x["bbox"][3] for x in sp)])
+            _line_cache[id(nl)] = (nl, sp)
+            tl.append(nl)
+    if not tl:
+        return None
+    r = pymupdf.Rect(min(l["bbox"][0] for l in tl), min(l["bbox"][1] for l in tl), max(l["bbox"][2] for l in tl), max(l["bbox"][3] for l in tl))
+    box = _PartBox(cls, r, tl)
+    lines = [x for x in (STAMP.sub("", x).strip() for x in box_lines(box, pno)) if x]
+    return {**it, "cls": cls, "rect": r, "lines": lines, "box": box} if lines else None
+
+
+def _wrap_split(it):
+    """A text block holding ruled tables set in its right-hand column, with body text wrapped round them on the left
+    (pairing.wrap_tables): the body text, then each table's caption and grid, as items, or None. Each span goes to
+    one part (pairing.wrap_part)."""
+    if it["cls"] not in ("text", "caption") or not it["box"].textlines or doc[it["page"] - 1].rotation:
+        return None      # a rotated page is left alone: its rules and gutter are not horizontal and vertical
+    pno, r = it["page"] - 1, it["rect"]
+    labels = []      # spans that start a table caption's label, read with the spans after them ("Table", "3", …)
+    for l in it["box"].textlines:
+        sp = [x for x in line_spans(l, pno) if x["text"].strip()]
+        for k, x in enumerate(sp):
+            t = " ".join(y["text"].strip() for y in sp[k:k + 4])
+            if (m := CAPTION.match(t)) and m.group("tn") and not re.match(r"[a-z]", t[m.end():]):
+                labels.append(tuple(x["bbox"]))
+    if not labels:
+        return None
+    page = doc[pno]
+    words = [w for w in page_words(it["page"]) if r.contains(_centre(w))]
+    # a rule: a drawing at most 1 pt high and at least 10 pt wide (shorter ones are underlines and marks)
+    rules = [tuple(d) for d in page_drawings(it["page"])[0] if d.height <= 1 and d.width >= 10]
+    # a reference inside a sentence ("(Table 3)") fails wrap_table's inset, gutter or rules test; the block's other
+    # caption labels end a table's run of rules, and a second table in the column is found from its own label
+    kept = pairing.wrap_tables(tuple(r), labels, words, rules)
+    sw = [w[:4] for w in script_words(page)]
+    while kept:
+        # a table whose caption does not read as a table caption, or whose grid has no cells, is dropped, and the
+        # parts are assigned again without it, so its words go back to the body
+        parts = []
+        for k, (cap_b, grid_b) in enumerate(kept):
+            cells = pairing.grid_cells(grid_b, sw)
+            cap = _text_part(it, lambda c, k=k: pairing.wrap_part(kept, (c.x, c.y)) == ("caption", k), "caption")
+            m = CAPTION.match(cap["lines"][0]) if cap else None
+            if not cells or not m or not m.group("tn") or re.match(r"[a-z]", cap["lines"][0][m.end():]):
+                break
+            grid_r = pymupdf.Rect(grid_b)
+            table = {"bbox": list(grid_r), "row_count": len(cells), "col_count": len(cells[0]), "cells": cells,
+                     "extract": [["" for _ in row] for row in cells], "markdown": None}
+            grid = {**it, "cls": "table", "rect": grid_r, "lines": [], "box": _PartBox("table", grid_r, table=table)}
+            parts += [cap, grid]
+        else:
+            body = _text_part(it, lambda c: pairing.wrap_part(kept, (c.x, c.y)) is None, it["cls"])
+            return [dict(x, split_from=it["box"]) for x in [body] + parts if x]
+        kept = kept[:k] + kept[k + 1:]
+    return None
+
+
+# a ruled table in the right-hand column of a text block, the body text wrapped round it, that the layout model read as
+# one text block (2611.33896 Table 3): the body text stays where the block was, then the caption and the grid
+items = [x for it in items for x in (_wrap_split(it) or [it])]
+
 # a caption the layout model split in two ("…Section 23" / "of WSJ)"): the unlabeled part joins the labeled one
 merged = []
 for it in items:
@@ -445,19 +545,31 @@ items = merged
 # without PyMuPDF)
 _front_blocks = []      # page-1 caption blocks the collection above put in the author block
 for b in (layout.pages[0].boxes if layout.pages and front else []):
-    if b.boxclass in ("caption", "text") and not any(it["box"] is b for it in items):
+    if b.boxclass in ("caption", "text") and not any(it["box"] is b or it.get("split_from") is b for it in items):
         _ls = [l for l in (STAMP.sub("", l).strip() for l in box_lines(b, 0)) if l]
         if _ls and CAPTION.match(_ls[0]):
             _front_blocks.append({"cls": b.boxclass, "page": 1, "rect": rect(b), "lines": _ls, "box": b})
-pairing.recover_front_captions(items, _front_blocks, front, CAPTION)
-_drawn = {}
+_front_skipped = []
+pairing.recover_front_captions(items, _front_blocks, front, CAPTION, skipped=_front_skipped)
+for _b in _front_skipped:
+    print(f"pairing: a caption on page {_b['page']} sits under its picture or table but its lines were not found in "
+          f"the author block, so it stays there: {_b['first_line'][:80]!r}")
+def _rows_of(it):
+    # a rotated page is left alone: its caption bands are not horizontal
+    return None if doc[it["page"] - 1].rotation else pairing.table_rows(it["box"].table)
 
 
-def page_drawings(page):
-    if page not in _drawn:
-        _drawn[page] = ([d["rect"] for d in doc[page - 1].get_drawings()], doc[page - 1].rect.width)
-    return _drawn[page]
+def _words_in(it):
+    r = it["rect"]
+    return [w for w in page_words(it["page"]) if r.x0 <= (w[0] + w[2]) / 2 <= r.x1 and r.y0 <= (w[1] + w[3]) / 2 <= r.y1]
 
+
+# a table block with a table caption inside it holds more than one table (pairing.cut_tables): each part gets only
+# its own rows of the layout model's grid (pairing.part_table)
+items = pairing.cut_tables(items, CAPTION, _rows_of, _words_in)
+for it in items:
+    if "cut" in it:
+        it["box"] = _PartBox("table", it["rect"], table=pairing.part_table(it["box"].table, it["cut"], it["rect"]))
 
 pairing.pair(items, CAPTION, drawn=page_drawings)
 
