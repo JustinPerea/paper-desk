@@ -301,6 +301,20 @@ for name, kw in TREE_CASES.items():
 for what in ("link", "fmt"):
     r = build(paper("planted_" + what, {**BASE, "plant": what}))
     out["planted_" + what] = {"code": r["code"], "error": r["error"], "programs": r["programs"]}
+# the extraction jail's shape: the paper folder read-only and build/ already there, with an earlier build in it. The
+# build empties build/ and fills it, never removing or re-creating it.
+if os.geteuid() != 0:  # root ignores the folder's mode
+    P = paper("build_in_place", BASE)
+    (P / "build/old").mkdir(parents=True)
+    (P / "build/old/stale.aux").write_text("x")
+    (P / "build/stale.txt").write_text("x")
+    P.chmod(0o555)
+    try:
+        r = build(P)
+    finally:
+        P.chmod(0o755)
+    out["build_in_place"] = {"code": r["code"], "error": r["error"], "programs": r["programs"],
+                             "stale": sorted(f.name for f in (P / "build").rglob("stale*"))}
 # a link the last pass leaves in place of the PDF: pdfinfo never reads it; a link where the pass's log goes: nothing is
 # written through it
 (OUTSIDE / "elsewhere.pdf").write_bytes(b"%PDF-1.7\n")

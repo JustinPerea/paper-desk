@@ -43,8 +43,8 @@ PAPER_ROUTE=tex harness/run.sh <input>   # strict TeX mode (fail instead of fall
 
 Under `--route auto` (the default when `PAPER_ROUTE` is not set), a paper with TeX source takes the TeX route, and its
 bundle is kept only when every stage exits 0 and validate exits 0 with verdict PASS, all within `--tex-budget` seconds
-of wall clock. Otherwise the TeX attempt's `out/`, `work/` and `build/` move to `tex_attempt/`, the PDF route makes the
-bundle, `work/tex_fallback.json` names the reason and `out/validation_report.md` carries a warning. At the budget the
+of wall clock. Otherwise the TeX attempt's `out/` and `work/`, and the logs from `build/`, move to `work/tex_attempt/`
+(the rest of `build/` is removed), the PDF route makes the bundle, `work/tex_fallback.json` names the reason and `out/validation_report.md` carries a warning. At the budget the
 running stage and every process it started are stopped (`safe_exec.run_until`). `work/route.json` and the `--json`
 summary record the route that made the bundle and why (`route_reason`: `tex_passed`, `no_tex_source`,
 `route_forced_pdf`, `route_forced_tex`, `tex_stage_failed`, `tex_over_budget` or `tex_verdict`). `--route tex` runs the
@@ -53,8 +53,9 @@ When a publisher URL hits HTTP 403/429 or a browser challenge, `fetch.py` querie
 for an open-access or arXiv mirror.
 
 Every stage is idempotent: fetch and build skip work that is already done (`build_tex.py --force` rebuilds). `paper-extract run`
-first removes the folder's `out/`, `work/`, `build/` and `tex_attempt/`, so each run starts from `raw/` and `agent/` and
-rebuilds the TeX source; `run.sh` does not.
+first empties the folder's `out/`, `work/` and `build/`, so each run starts from `raw/` and `agent/` and rebuilds the
+TeX source; `run.sh` does not. It writes only inside those three folders, never the folders themselves or anything else
+in the paper folder, as the extraction jail requires.
 `fetch.py` records a paper without TeX source in `raw/no_tex_source`, and `run.sh` then takes the PDF route.
 The run exits non-zero when the validator fails; the first lines it prints include the report's verdict and
 the `failures: [...]` list.

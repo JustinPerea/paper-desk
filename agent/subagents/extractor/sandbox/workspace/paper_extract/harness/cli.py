@@ -159,10 +159,14 @@ def _tex_deadline(started, t0, budget):
     so fetch and everything else before the route use it up too."""
     return min(t0 + budget, started + HARNESS_LIMIT_S - PDF_ROUTE_WORST_S - STOP_S - MARGIN_S)
 # What a run writes into the paper folder (fetch writes raw/; agent/ and anything else there is left alone). Every
-# run starts without them, so no file from an earlier run, on either route, ends up in this run's bundle.
+# run starts with them empty, so no file from an earlier run, on either route, ends up in this run's bundle. The run
+# writes only inside them, never the folders themselves: in the extraction jail only their contents are writable.
 OUTPUTS = ("out", "work", "build")
-# Where a TeX attempt's OUTPUTS go when the PDF route makes the bundle instead.
-TEX_ATTEMPT = "tex_attempt"
+# Where a TeX attempt's OUTPUTS go when the PDF route makes the bundle instead: inside work/, which is never part of
+# the bundle
+TEX_ATTEMPT = "work/tex_attempt"
+# where TEX_ATTEMPT was before; an older run's copy is removed with the rest
+OLD_TEX_ATTEMPT = "tex_attempt"
 # route_reason values when the TeX route ran and the PDF route made the bundle
 FALLBACK_REASONS = ("tex_stage_failed", "tex_over_budget", "tex_verdict")
 # the verdicts validate.py writes and _parse_report gives; the record and the PDF route's report name no other word
@@ -215,6 +219,36 @@ def _remove(path):
         path.unlink()
     elif path.is_dir():
         shutil.rmtree(path)
+
+
+def _empty(path):
+    """Removes what is in the folder at path and keeps the folder; anything else at path (a link, a file) is removed."""
+    if path.is_dir() and not path.is_symlink():
+        for entry in list(path.iterdir()):
+            _remove(entry)
+    else:
+        _remove(path)
+
+
+def _set_aside(P):
+    """Moves the TeX attempt into TEX_ATTEMPT and leaves out/, work/ and build/ in place, empty: work/'s files and
+    out/'s go to TEX_ATTEMPT/work and TEX_ATTEMPT/out; of build/, only the logs at its top (build_tex's and LaTeX's)
+    go to TEX_ATTEMPT/build, and the rest (the TeX tree, the compiled PDF) is removed. In the extraction jail the three
+    folders are separate mounts, so a move out of out/ or build/ is a copy."""
+    T = P / TEX_ATTEMPT
+    T.mkdir(parents=True)
+    for name in OUTPUTS:
+        src = P / name
+        if not src.is_dir() or src.is_symlink():
+            continue
+        (T / name).mkdir()
+        for entry in list(src.iterdir()):
+            if entry == T:
+                continue
+            if name == "build" and not (entry.suffix == ".log" and entry.is_file() and not entry.is_symlink()):
+                _remove(entry)
+            else:
+                shutil.move(str(entry), str(T / name / entry.name))
 
 
 def _run_pdf(stages, env, quiet, fallback):
@@ -328,8 +362,9 @@ def run_pipeline(spec, out_root=None, paper_dir=None, route=None, ocr="auto", qu
         if rc != 0:
             raise SystemExit(f"fetch failed (exit {rc})")
 
-    for name in OUTPUTS + (TEX_ATTEMPT,):
-        _remove(P / name)
+    for name in OUTPUTS:
+        _empty(P / name)
+    _remove(P / OLD_TEX_ATTEMPT)
     # the stages read agent/ files as they are; a link or a special file there stops the run before any stage starts
     agent_files.check_tree(P / "agent")
     pdf_stages, tex_stages = _stages(P, ocr)
@@ -342,11 +377,7 @@ def run_pipeline(spec, out_root=None, paper_dir=None, route=None, ocr="auto", qu
         route_used = "tex"
         if reason in FALLBACK_REASONS:
             why = _fallback_why(reason, tex_attempt)
-            (P / TEX_ATTEMPT).mkdir()
-            for name in OUTPUTS:
-                if (P / name).exists():
-                    (P / name).rename(P / TEX_ATTEMPT / name)
-            (P / "work").mkdir()
+            _set_aside(P)
             # validate.py writes the PDF route's reason into the report from this file
             (P / "work/tex_fallback.json").write_text(json.dumps(
                 {"stage": tex_attempt["stage"], "exit_code": tex_attempt["exit_code"],

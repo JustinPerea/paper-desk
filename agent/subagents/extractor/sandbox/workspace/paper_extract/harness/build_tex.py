@@ -185,9 +185,16 @@ def main(paper_dir, force=False):
     if (BUILD / f"{stem}.aux").exists() and not force:
         print(f"build exists ({BUILD}); use --force to rebuild")
         return 0
-    if BUILD.exists():
-        shutil.rmtree(BUILD)
-    shutil.copytree(SRC, BUILD, symlinks=True)
+    # build/ is emptied and filled, never removed: in the extraction jail only its contents are writable
+    if BUILD.is_symlink() or BUILD.is_file():
+        BUILD.unlink()
+    elif BUILD.is_dir():
+        for entry in list(BUILD.iterdir()):
+            if entry.is_symlink() or not entry.is_dir():
+                entry.unlink()
+            else:
+                shutil.rmtree(entry)
+    shutil.copytree(SRC, BUILD, symlinks=True, dirs_exist_ok=True)
     build_root = BUILD.resolve()
     if not (BUILD / main_rel).resolve().is_relative_to(build_root):
         sys.exit(f"main TeX file escapes build dir: {main_name!r}")

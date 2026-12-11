@@ -31,8 +31,9 @@ for d in ("out", "work"):
     (P / d).mkdir(parents=True, exist_ok=True)
     (P / d / (name + ".txt")).write_text(label)
 if label == "1b build TeX":
-    (P / "build").mkdir(exist_ok=True)
+    (P / "build/_texmf/var").mkdir(parents=True, exist_ok=True)
     (P / "build/l1.log").write_text("the LaTeX log\n")
+    (P / "build/main.pdf").write_bytes(b"%PDF-1.7\n")
 if action == "fail":
     print(label + " stand-in failed")
     sys.exit(3)
@@ -128,6 +129,8 @@ def run(P, spec, source=None, **kw):
         res = cli.run_pipeline(source, paper_dir=str(P), quiet=True, **kw) if source else cli.run_pipeline(str(P), quiet=True, **kw)
     except SystemExit as e:
         err = str(e)
+    except Exception as e:  # noqa: BLE001  (a case that crashes is that case's failure, not the whole file's)
+        err = f"{type(e).__name__}: {e}"
     secs = time.monotonic() - t0
     started = pids(P)
     files = sorted(p.relative_to(P).as_posix() for p in P.rglob("*") if p.is_file() and not p.is_symlink()
@@ -243,6 +246,25 @@ out["rerun_2_tex"] = run(P, PASS)
 out["rerun_3_pdf"] = run(P, PASS, route="pdf")
 out["rerun_kept"] = {"agent": (P / "agent/note.md").exists(), "scratch": (P / "scratch/x.txt").exists(),
                      "symlink_target": (outside / "keep.txt").exists(), "raw": (P / "raw/src/main.tex").exists()}
+
+# The extraction jail: the paper folder is read-only, and out/, work/ and build/ exist and only their contents can
+# change. A run there empties them, writes inside them, and sets a TeX attempt aside within work/.
+def jailed(name, spec, **kw):
+    P = paper(name)
+    for d in cli.OUTPUTS:
+        (P / d / "old").mkdir(parents=True)
+        (P / d / "old/stale.txt").write_text("from an earlier run\n")
+    mode = P.stat().st_mode
+    P.chmod(0o555)
+    try:
+        return run(P, spec, **kw)
+    finally:
+        P.chmod(mode)
+
+
+if os.geteuid() != 0:  # root ignores the folder's mode
+    out["jail_fallback"] = jailed("jail_fallback", {**PASS, "tex:3 tables": "fail"})
+    out["jail_tex_passed"] = jailed("jail_tex_passed", PASS)
 
 # safe_exec.run_until on its own
 until = {}

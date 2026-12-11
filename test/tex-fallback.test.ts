@@ -8,7 +8,7 @@ import { hasPython, runPython } from "./support/python";
 /**
  * `paper-extract run --route auto` runs the TeX route when the paper has TeX source and keeps its bundle only when the
  * route passes in time: every stage exits 0, validate exits 0 with verdict PASS, all within --tex-budget seconds.
- * Otherwise the TeX attempt's out/, work/ and build/ move to tex_attempt/ and the PDF route makes the bundle from
+ * Otherwise the TeX attempt's out/ and work/, and build/'s logs, move to work/tex_attempt/ and the PDF route makes the bundle from
  * raw/ alone. The run records which route made the bundle and why. The budget is enforced by safe_exec.run_until, which
  * stops a stage's whole process group. These cases replace every stage with a scripted stand-in
  * (test/support/tex-fallback.py) started through safe_exec like the real ones.
@@ -69,7 +69,7 @@ test("a TeX route that passes in time keeps its bundle, and the run says so", sk
   assert.ok(d > results().tex_budget_s - 1 && d <= results().tex_budget_s, String(d));
   assert.deepEqual(r.route_json, { route: "tex", route_reason: "tex_passed", fallback_from_tex: false, tex_attempt: r.summary!.tex_attempt });
   assert.ok(stems(under(r.files, "out")).every((s) => s.startsWith("tex_")));
-  assert.ok(!r.files.some((f) => f.startsWith("tex_attempt/")));
+  assert.ok(!r.files.some((f) => f.startsWith("work/tex_attempt/")));
   assert.equal(r.tex_fallback, null);
 });
 
@@ -77,10 +77,10 @@ test("a failed TeX stage, a verdict other than PASS, validate exiting non-zero o
   const o = results();
   const cases: [string, string, string, number | null, string | null, string | null][] = [
     // name, reason, stage, exit code, verdict, log
-    ["stage_failed", "tex_stage_failed", "3 tables", 3, null, "tex_attempt/work/failed_stage.log"],
-    ["build_failed", "tex_stage_failed", "1b build TeX", 3, null, "tex_attempt/build/l1.log"],
-    ["verdict_fail", "tex_verdict", "6 validate", 1, "FAIL", "tex_attempt/out/validation_report.md"],
-    ["pass_but_exit_1", "tex_verdict", "6 validate", 1, "PASS", "tex_attempt/out/validation_report.md"],
+    ["stage_failed", "tex_stage_failed", "3 tables", 3, null, "work/tex_attempt/work/failed_stage.log"],
+    ["build_failed", "tex_stage_failed", "1b build TeX", 3, null, "work/tex_attempt/build/l1.log"],
+    ["verdict_fail", "tex_verdict", "6 validate", 1, "FAIL", "work/tex_attempt/out/validation_report.md"],
+    ["pass_but_exit_1", "tex_verdict", "6 validate", 1, "PASS", "work/tex_attempt/out/validation_report.md"],
     ["no_report", "tex_verdict", "6 validate", 0, "MISSING", null],
   ];
   for (const [name, reason, stage, exit, verdict, log] of cases) {
@@ -123,13 +123,29 @@ test("the fallback line in the record and the PDF route's report is made of stag
   assert.equal([...v.matchAll(/_fbd\.get\("why"\)/g)].length, 2);
 });
 
-test("after a fallback the TeX attempt is in tex_attempt/, and nothing of it is in out/ or work/", skip, () => {
+test("after a fallback the TeX attempt is in work/tex_attempt/ (build/'s logs only), and nothing of it is elsewhere", skip, () => {
   const r = results().stage_failed!;
-  assert.deepEqual(stems(under(r.files, "tex_attempt/out")), ["tex_1b", "tex_2", "tex_3"]);
-  assert.deepEqual(under(r.files, "tex_attempt/build"), ["l1.log"]);
-  assert.ok(under(r.files, "tex_attempt/work").includes("failed_stage.log"));
-  assert.deepEqual(stems(under(r.files, "work")), PDF_FILES);
+  assert.deepEqual(stems(under(r.files, "work/tex_attempt/out")), ["tex_1b", "tex_2", "tex_3"]);
+  // the TeX tree and the compiled PDF are not kept
+  assert.deepEqual(under(r.files, "work/tex_attempt/build"), ["l1.log"]);
+  assert.ok(under(r.files, "work/tex_attempt/work").includes("failed_stage.log"));
+  assert.deepEqual(stems(under(r.files, "work").filter((f) => !f.startsWith("tex_attempt/"))), PDF_FILES);
   assert.ok(!r.files.some((f) => f.startsWith("build/")), "the PDF route writes no build/, and the TeX one moved");
+});
+
+test("in the extraction jail's shape (the paper folder read-only, out/ work/ build/ writable inside only) a run empties the three, falls back and passes", skip, (t) => {
+  const o = results();
+  if (!o.jail_fallback) return t.skip("running as root, which ignores the folder's mode");
+  const f = o.jail_fallback!;
+  assert.equal(f.error, null);
+  assert.deepEqual([f.summary!.route, f.summary!.route_reason], ["pdf", "tex_stage_failed"]);
+  assert.deepEqual(stems(under(f.files, "work/tex_attempt/out")), ["tex_1b", "tex_2", "tex_3"]);
+  assert.deepEqual(under(f.files, "work/tex_attempt/build"), ["l1.log"]);
+  assert.deepEqual(stems(under(f.files, "out")), PDF_FILES);
+  const p = o.jail_tex_passed!;
+  assert.equal(p.error, null);
+  assert.equal(p.summary!.route_reason, "tex_passed");
+  for (const r of [f, p]) assert.ok(!r.files.some((x) => x.includes("stale.txt")), r.files.join(" "));
 });
 
 test("the budget stops the TeX stage and everything it started, even a process that ignores SIGTERM, and the PDF route takes over", skip, () => {
@@ -218,7 +234,7 @@ test("each run in a folder starts from raw/ and agent/ only, on either route, an
   assert.equal(o.rerun_1_fallback!.summary!.route_reason, "tex_stage_failed");
   const tex = o.rerun_2_tex!;
   assert.equal(tex.summary!.route_reason, "tex_passed");
-  assert.ok(!tex.files.some((f) => f.startsWith("tex_attempt/") || /pdf_/.test(f)), tex.files.join(" "));
+  assert.ok(!tex.files.some((f) => f.startsWith("work/tex_attempt/") || /pdf_/.test(f)), tex.files.join(" "));
   const pdf = o.rerun_3_pdf!;
   assert.ok(!pdf.files.some((f) => /tex_/.test(f) || f.startsWith("build/")), pdf.files.join(" "));
   assert.deepEqual(o.rerun_kept, { agent: true, scratch: true, symlink_target: true, raw: true });
