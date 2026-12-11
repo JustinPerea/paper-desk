@@ -2266,6 +2266,12 @@ invented in those lines passed. `meaning.image_text_verdict` now checks the othe
   figure is "skipped (no agent transcription)", and the recall check does not fail the paper.
 - **Read lines where the figure prints text.** A figure with a text layer gets no OCR of its image for this, so a
   `- Read:` line in its file fails the same way.
+- **What the reference rests on.** The check's reference comes from files the extraction step writes, as the
+  extraction uid: the printed lines (`work/charts/*.json` text blocks), the page and bbox of the PDF-route crop and
+  the TeX route's `source_file` (`work/manifest.json`), and whether a figure is read as vector or raster (which
+  charts files exist). The check holds only while those files are as extraction wrote them. The validator takes
+  them as it finds them; a later change has it take its own reference from `raw/` (its own region of the PDF, and
+  vector or raster from the PDF's objects), with measurements staying in stage C.
 - **Language data.** The sandbox pins `tesseract-ocr-eng` at Ubuntu 26.04's 1:4.1.0-2build1 and checks
   eng.traineddata's SHA-256 after install (`TESSDATA_SHA256`); the build fails on a mismatch. It is tessdata_fast's
   file at commit 87416418657359cb625c412a48b6e1d6d41c29bd, which Debian's and Ubuntu's 4.1.0-2 packages ship
