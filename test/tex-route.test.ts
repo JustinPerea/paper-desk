@@ -252,3 +252,37 @@ test("a figure's \\pgfmath...macro and \\pgfplotstableread leave no macro or exp
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("the TeX stages record the commands neither converter knew in work/tex_leaks.json, one entry per stage", { skip }, () => {
+  // texmath writes such a command's name into the text; pandoc drops it together with the arguments it consumed
+  if (!hasPandoc) return;
+  const dir = mkdtempSync(join(tmpdir(), "tex-leaks-"));
+  try {
+    const r = runPython([join(ROOT, "test/support/tex-leaks.py"), HARNESS, dir]);
+    assert.equal(r.status, 0, r.stderr);
+    const o = JSON.parse(r.stdout);
+    assert.deepEqual(o.recorded, { zzmathcmd: 1, zzcellcmd: 1 });
+    assert.deepEqual(Object.keys(o.skipped).sort(), ["begin{zzdefinition}", "end{zzdefinition}", "zznumprint"]);
+    assert.match(o.skipped.zznumprint.examples[0], /^line 1: \\zznumprint\{2622\}$/);
+    assert.doesNotMatch(o.markdown, /2622|Probe/, "pandoc drops the argument text too");
+    assert.deepEqual(Object.keys(o.file), ["2 prepare TeX", "5 assemble"]);
+    assert.deepEqual(Object.keys(o.file["2 prepare TeX"]).sort(), ["zzcellcmd", "zzmathcmd"]);
+    assert.deepEqual(Object.keys(o.file["5 assemble"]).sort(),
+                     ["pandoc: begin{zzdefinition}", "pandoc: end{zzdefinition}", "pandoc: zznumprint", "zzother"]);
+    assert.equal(o.cleared, true);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("stage 2 records a command it had no rule for in a caption", { skip }, () => {
+  const dir = paper({ "main.tex": doc("\\begin{figure}\\caption{A \\zzcaptioncmd{b} figure.}\\end{figure}\n") });
+  try {
+    const r = prepare(dir);
+    assert.equal(r.status, 0, r.stderr);
+    const leaks = JSON.parse(readFileSync(join(dir, "work/tex_leaks.json"), "utf8"));
+    assert.equal(leaks["2 prepare TeX"].zzcaptioncmd.count, 1);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

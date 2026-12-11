@@ -9,6 +9,7 @@ Outputs: <paper_dir>/work/body.tex      prose with citations/refs resolved and p
 import json, os, re, sys, pathlib
 from collections import Counter
 from texmath import find_group, brace_ends, cell_to_text, find_main
+import texmath
 
 P = pathlib.Path(sys.argv[1]).resolve()
 SRC, BUILD, WORK = P / "raw/src", P / "build", P / "work"
@@ -1881,6 +1882,7 @@ doc = doc.replace("~", " ")
 
 (WORK / "body.tex").write_text(doc)
 (WORK / "manifest.json").write_text(json.dumps(manifest, indent=1, ensure_ascii=False))
+texmath.record_leaks(P, "2 prepare TeX")
 print(f"main={main_name} citation_style={style} figures={len(manifest['figures'])} tables={len(manifest['tables'])} "
       f"equations={len(manifest['equations'])} prompts={len(manifest['prompts'])} citations={len(cites)} bib={len(bib)} "
       f"comments={len(comments)} labels={len(labels)}")

@@ -203,5 +203,7 @@ def main(paper):
 
 
 if __name__ == "__main__":
+    import texmath
     for k, v in main(sys.argv[1]).items():
         print(v, "\n")
+    texmath.record_leaks(sys.argv[1], "3 tables")

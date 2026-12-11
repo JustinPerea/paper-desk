@@ -8,6 +8,7 @@ usage: assemble.py <paper_dir>
 """
 import json, pathlib, re, shutil, sys
 import safe_exec
+import texmath
 from texmath import tex_to_text
 import latex_tables
 from views import Views, auto_header, count_tokens
@@ -26,7 +27,7 @@ meta = json.loads((P / "raw/metadata.json").read_text())
 tables = latex_tables.main(P)
 
 safe_exec.run(["pandoc", "--sandbox", str(W / "body.tex"), "-f", "latex", "-t", "gfm", "--wrap=none",
-                "--shift-heading-level-by=1", "-o", str(W / "pandoc.md")], check=True)
+                "--shift-heading-level-by=1", "--log", str(W / "pandoc_log.json"), "-o", str(W / "pandoc.md")], check=True)
 md = (W / "pandoc.md").read_text()
 md = re.sub(r"\$`(.+?)`\$", lambda m: tex_to_text(m.group(1).replace("\n", " ")), md, flags=re.S)
 md = re.sub(r"(?m)^ZZBULLETZZ ", "- ", md)
@@ -294,5 +295,8 @@ abstract = f"## Abstract\n\n{man['abstract']}"
 paper, slim = V.write("\n\n".join(x for x in [header, overview, abstract, md.strip()] if x) + "\n")
 
 (W / "missing_agent_files.json").write_text(json.dumps(missing))
+# what neither converter knew (texmath writes the names it had no rule for; pandoc skips what it does not know),
+# recorded for validate; this stage's own entry, beside stage 2's and stage 3's
+texmath.record_leaks(P, "5 assemble", extra={f"pandoc: {k}": v for k, v in texmath.skipped_by_pandoc(W / "pandoc_log.json").items()})
 print(f"wrote {O/'paper.md'} ({count_tokens(paper)} tokens) and paper.slim.md ({count_tokens(slim)} tokens); "
       f"missing agent files: {missing}")

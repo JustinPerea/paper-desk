@@ -59,7 +59,52 @@ FRAKTUR = {c: chr(0x1D504 + i) for i, c in enumerate("ABCDEFGHIJKLMNOPQRSTUVWXYZ
 FRAKTUR.update({"C": "ℭ", "H": "ℌ", "I": "ℑ", "R": "ℜ", "Z": "ℨ"})
 FRAKTUR.update({c: chr(0x1D51E + i) for i, c in enumerate("abcdefghijklmnopqrstuvwxyz")})
 STRIKE = {"cancel", "bcancel", "xcancel", "sout", "cancelto"}
-UNKNOWN_COMMANDS = set()   # commands tex_to_text had no rule for (written as their name); callers may report them
+# Commands tex_to_text and cell_to_text had no rule for, each written into the text as its name: name -> {"count",
+# "examples"}. Each TeX stage writes what it collected into work/tex_leaks.json (record_leaks).
+LEAKS = {}
+
+
+def _leak(name, s, i):
+    e = LEAKS.setdefault(name, {"count": 0, "examples": []})
+    e["count"] += 1
+    if len(e["examples"]) < 3:
+        e["examples"].append(re.sub(r"\s+", " ", s[max(0, i - 40):i + 40]))
+
+
+def skipped_by_pandoc(log_file):
+    """{name: {"count", "examples"}} for what pandoc's JSON log (--log) says it skipped: a command it does not know,
+    with the arguments it consumed, or an environment's \\begin and \\end. The name is the command or environment."""
+    import json, pathlib
+    found = {}
+    f = pathlib.Path(log_file)
+    for e in json.loads(f.read_text()) if f.exists() else []:
+        if e.get("type") != "SkippedContent":
+            continue
+        text = e.get("contents", "")
+        m = re.match(r"\\(?:(begin|end)\{([^}]*)\}|([A-Za-z@]+|.))", text)
+        name = (f"{m.group(1)}{{{m.group(2)}}}" if m.group(1) else m.group(3)) if m else text[:20]
+        d = found.setdefault(name, {"count": 0, "examples": []})
+        d["count"] += 1
+        if len(d["examples"]) < 3:
+            d["examples"].append(f"line {e.get('line')}: {text[:80]}")
+    return found
+
+
+def record_leaks(paper, stage, extra=None):
+    """Writes this stage's leaks (LEAKS, plus extra: {name: {"count", "examples"}}) into <paper>/work/tex_leaks.json,
+    keeping the other stages' entries, and clears LEAKS."""
+    import json, pathlib
+    f = pathlib.Path(paper) / "work/tex_leaks.json"
+    data = json.loads(f.read_text()) if f.exists() else {}
+    found = {k: dict(v) for k, v in LEAKS.items()}
+    for k, v in (extra or {}).items():
+        e = found.setdefault(k, {"count": 0, "examples": []})
+        e["count"] += v["count"]
+        e["examples"] = (e["examples"] + v["examples"])[:3]
+    data[stage] = dict(sorted(found.items(), key=lambda kv: -kv[1]["count"]))
+    f.parent.mkdir(parents=True, exist_ok=True)
+    f.write_text(json.dumps(data, indent=1, ensure_ascii=False))
+    LEAKS.clear()
 STYLE_PASSTHRU = {"mathrm", "text", "textrm", "operatorname", "mathit", "textit", "mathsf",
                   "texttt", "textnormal", "mbox", "emph", "textsf", "boldsymbol", "bm", "textsc", "textup",
                   "hbox", "mathnormal", "textmd", "ensuremath"}
@@ -282,7 +327,7 @@ def tex_to_text(s):
             else:
                 # no rule: the name is kept as a word of its own, never glued to its neighbours ("lfloor xrfloor")
                 if re.fullmatch(r"[A-Za-z]+", name):
-                    UNKNOWN_COMMANDS.add(name)
+                    _leak(name, s, i)
                     if out and re.search(r"\w$", out[-1]):
                         out.append(" ")
                     out.append(name)
@@ -441,6 +486,7 @@ def cell_to_text(s, bold_markdown=True):
             elif name in SYMBOLS:
                 res.append(SYMBOLS[name])
             else:
+                _leak(name, s, i)
                 res.append(name)
             continue
         if s[i] in "{}":
