@@ -1270,3 +1270,74 @@ Rules beyond the limits: regular files and directories only (every other typefla
 - **An entry with no anchor fails as "unchecked"** unless its count falls short, which fails as before (the coordinator's ruling: unchecked is never a pass). Only 2611.33402v1 p3 "sub-/task" has none; on the twelve bundles it is the one verdict that moved, PASS to FAIL on both routes.
 - **Three headings added to 2611.33402v1's truth** (the TeX lane's question; the coordinator's rule: a title printed alone on its own line is a heading). "Prose guidance, δ = 0.75 (excerpt).", "ViBench request." and "Terminal-Bench request." are set like 2611.27139v1's "Area chair.": bold, body size, alone above an indented quote. Both routes print all three as headings. The TeX route writes "δ=0.75" where the PDF sets TeX's math spacing, "δ = 0.75", so heading text is now compared with no space around a relation symbol (= < > ≤ ≥ ≈ ≠ ∈). The six hyphen truths still rebuild byte for byte; they don't read the main truth.
 - **#57's review: four scanner and heading fixes.** A tab now counts to the next multiple of four columns wherever it falls, so "-\tx" and "1.\tx" are list items and a tab after ">" fills the columns it does in CommonMark; `lines` keeps the line as written. A list item interrupts an open paragraph only when it has text and, if ordered, starts at 1 ("foo\n2019. bar" stays one paragraph). An item that opens with a blank line ends at the next blank line. normHeading reads the section number before it drops the spaces around a relation, so "1. < foo" equals "1 < foo". No verdict moves on the twelve bundles.
+
+## OCR words split in two (extraction build, 2026-12-11, branch `extract/ocr-split`)
+
+- 2611.33791v1 Figure 4 failed `figure 4 OCR words: extract`. The label "LlamaExtract" is in the figure's text layer,
+  and Tesseract (`--psm 11`, 300 dpi render) reads it as two words, "Mama" and "Extract" (96). The paper prints
+  "extract" elsewhere, so the whole-word comparison counted it as text drawn as outlines; "mama" is printed nowhere
+  and was never checked.
+- The coordinator ruled that the fix goes in `meaning.py`, not in a model-written `agent/ocr_misreads.json`: an
+  excuse file written by the agent would vouch for its own transcription.
+- Rule: an OCR word counts as in the figure's text layer when it is a whole part of a printed word. Printed words are
+  cut at a camelCase boundary (`(?<=[a-z])(?=[A-Z])` and, for runs of capitals, `(?<=[A-Z])(?=[A-Z][a-z])`) before
+  lowercasing (case is the evidence of the boundary). A first version also cut at a hyphen and a digit/letter edge;
+  the review of the PR found that removing either left every test green, because the parts are runs of `[a-z]` on the
+  lowercased text, which stop at any non-letter anyway. Those alternatives are gone, and each camelCase alternative
+  has a case that fails without it ("LlamaExtract", "LLaMAExtract"). Parts of 4+ letters are
+  kept, as the ruling says; the check compares only OCR words of 4+ letters, so a shorter part could not match one
+  anyway. `_outlined_words` holds the rule as a pure function, so `test/ocr-words.test.ts` runs it without rendering
+  or OCR.
+- Main's word match (`[a-z]{4,}` on the lowercased line) already stops at a hyphen or a digit, so "Self-Attention"
+  and "GPT4Vision" were split before; the new reach is the case boundary. The hyphen and digit cases stay in the test
+  so the split keeps them.
+- What still fails: a word that is only a piece of a printed word ("tract" in "LlamaExtract", "extract" in
+  "extraction") and a word the figure doesn't print.
+- What the rule lets through: an OCR word is excused when it is a whole part of any word the figure's text layer
+  prints. A figure that prints "LlamaExtract" in its text layer and also draws "Extract" alone as outlines would pass
+  that word unchecked, so an omission can hide when outlined and printed text share a part. Against main's rule the test fails on the two camelCase cases;
+  against a plain substring rule it fails on both pieces.
+- The transcription side is unchanged: a word OCR reads must still be in the transcription unless the text layer
+  holds it. `have` is built from lowercased text, so it could not be split at case changes anyway.
+- Counts, `check_figure_text` on the 20 corpus papers with agent files and the six e2e papers, main 63f151d against
+  this branch: no OCR-word FAIL and no lower-confidence miss on any of the 26 under either rule, and the parts rule
+  lets through no word the whole-word rule counted as outlined. The six e2e copies have no transcriptions, so their
+  figures' OCR check doesn't run; 33791's Figure 4 was checked on its own (render at 300 dpi, the same `--psm 11`
+  reading): main's rule fails on "extract" at 96.1, and this branch's passes.
+
+## OCR cache key (extraction build, 2026-12-11, branch `extract/ocr-split`)
+
+- The coordinator asked for it in the same PR. Validation kept Tesseract's words in `work/ocr_cache/<SHA-1 of the
+  image>.json`, so after a Tesseract or language-data upgrade a rerun read the old reading. The cache is now
+  `<paper>/cache/ocr/`, beside `out/` (never published, and nothing lists the paper folder's top level), keyed on a
+  SHA-256 over:
+  - the image's SHA-256;
+  - `tesseract --version`, all of it: Leptonica and the image libraries decode the PNG, so their versions count too;
+  - the SHA-256 of `eng.traineddata` and `configs/tsv` in the folder `tesseract --list-langs` names (it follows
+    `TESSDATA_PREFIX`). The sandbox installs Debian's `tesseract-ocr-eng`, so the folder differs from a Mac's;
+  - `OCR_SETTINGS`: the command line after the image, now with `-l eng` (Tesseract's default, made explicit) and
+    `--oem 1`, the environment Tesseract runs with (`OMP_THREAD_LIMIT=1`), the confidence floor, the word pattern,
+    the normal form and a format number. The code reads its settings from the same constant, so a change to any of
+    them misses every old entry. The review asked for the engine and the thread count: the default engine is LSTM
+    only when the language data has it, and a multi-threaded LSTM run may read differently on another core count, so
+    both are pinned and the pins are in the key.
+- Nothing is cached when a key part can't be read (no `--list-langs` folder, a missing file, `--version` failing):
+  OCR runs every time instead. An entry that isn't a `{word: finite number}` object is a miss and is rewritten. An
+  entry is written to a temporary file in the same folder and renamed, so a stopped run never leaves a short entry. A
+  write that fails (a full disk, a folder that can't be written) removes its temporary file and caches nothing; the
+  words read in that run still count.
+- Version and file hashes are kept per process, keyed on the file's inode, size and modification time, so each
+  validation hashes the language file (4 MB here) once.
+- A miss now returns the words sorted, as a hit always did. The verdicts sort their lists, so the report never
+  depended on the order; the test can now compare a hit and a miss directly.
+- Only the harness writes `cache/`. The extraction model has no shell and writes only the agent files the harness
+  names, so it can't plant an entry; if a later step gives a model a shell in the sandbox, a planted entry would decide
+  the OCR check, and the run that decides publishing would have to start with an empty cache. A test in
+  `test/extractor-sandbox.test.ts` holds that assumption: the extractor's folder has only `agent.ts`,
+  `instructions.md`, `sandbox/` and `tools/`, its one tool is `extract_pdf`, which takes only an arXiv id, and its
+  config has `defaultTools: false` and no other keys.
+- Tests: `test/ocr-cache.test.ts` runs `_ocr_words` with a stand-in Tesseract (a shell script that logs its OCR
+  calls) through every key part, bad entries and unknown parts; mutants that leave the language data or the settings
+  out of the key fail it. With the harness's Python it runs the real harness on its synthetic chart PDF with a
+  transcription, behind a script that counts real Tesseract calls: an empty cache, a hit and an empty cache again give
+  the same `out/`, byte for byte, and the hit runs no OCR.
