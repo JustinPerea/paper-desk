@@ -12,7 +12,10 @@ import re
 
 def _index(items, o):
     """Position of block o in items, by identity (two blocks can hold equal fields)."""
-    return next(i for i, x in enumerate(items) if x is o)
+    k = next((i for i, x in enumerate(items) if x is o), None)
+    if k is None:
+        raise ValueError("block is not in items")
+    return k
 
 
 def _punct(m):
@@ -27,7 +30,8 @@ def figure_caption_start(it, m, items, CAPTION):
     the number and separator ("Figure 5 results are"), or a comma or opening parenthesis straight after the number
     with no separator ("Figure 3, left, shows", "Figure 2 (right) shows"). Anything else is left to the separator
     style, so "Figure 1. (a) Overview", "Figure 2. 3D …", "Figure 4. "Quoted" …", "Figure 5. $k$-means …" and a
-    first line that is only "Figure 3:" (the text on the next line) are captions."""
+    first line that is only "Figure 3:" (the text on the next line) are captions. These are heuristics fitted to the
+    six test papers, like drawn_above's thresholds; the acceptance checks on those papers are the regression gate."""
     rest = it["lines"][0][m.end():]
     if rest and (rest[0].islower() or (not _punct(m) and rest[0] in ",(")):
         return False
@@ -55,7 +59,7 @@ def caption_of(it, items, CAPTION, drawn=None):
     return m
 
 
-ADJ = 40      # pt: the widest gap between a caption and the grid it labels seen in the test papers is about 20
+ADJ = 40      # pt, a heuristic: the widest caption-to-grid gap in the six test papers is about 28
 
 
 def table_cuts(table, captions, rows, tol=2.0, min_band=4.0):
@@ -217,7 +221,9 @@ def _column(cap, page_width):
 def drawn_above(cap, drawings, page_width):
     """A vector figure drawn right above a caption that has no picture block: at least 10 drawings in the caption's
     column whose lowest one ends within 24 pt of the caption (the layout model can miss a chart drawn as paths and
-    fold its labels into the text beside it, as on 2611.33896v1's page 1)."""
+    fold its labels into the text beside it, as on 2611.33896v1's page 1). The thresholds (10 drawings, within 24 pt,
+    looked for up to 400 pt above) are heuristics measured on the six test papers, where only that caption passes
+    them; the acceptance checks on those papers are the regression gate, and a new layout may need them changed."""
     x0, x1 = _column(cap, page_width)
     near = [d for d in drawings if x0 <= (d.x0 + d.x1) / 2 <= x1 and d.y1 <= cap.y0 + 1 and d.y0 >= cap.y0 - 400]
     return len(near) >= 10 and max(d.y1 for d in near) >= cap.y0 - 24
@@ -241,7 +247,8 @@ def grow_to_frames(region, cap, drawings, page_width):
         cut = [d for d in left if d.x0 < r[2] and d.x1 > r[0] and d.y0 < r[3] and d.y1 > r[1]]
         if not cut:
             return r
-        left = [d for d in left if not any(d is e for e in cut)]
+        gone = {id(d) for d in cut}
+        left = [d for d in left if id(d) not in gone]
         r = clamp((min([r[0]] + [d.x0 for d in cut]), min([r[1]] + [d.y0 for d in cut]),
                    max([r[2]] + [d.x1 for d in cut]), max([r[3]] + [d.y1 for d in cut])))
 
@@ -271,12 +278,13 @@ def drawn_region(cap, drawings, lines, stops, page_width, page_height):
     return region if drew else None
 
 
-def recover_front_captions(items, blocks, front, CAPTION):
+def recover_front_captions(items, blocks, front, CAPTION, skipped=None):
     """A figure or table caption printed on page 1 before the Abstract heading is collected into the author block
     (front) with everything else there (2611.26897v1's "Figure 1. PROBEAGENT overview. …"). blocks are the page-1
     blocks that went to front, as items. One whose first line is a caption ("Figure 1." with its punctuation) and that
     sits directly below a picture (a table, for a table caption) becomes an item again, after that block, and its
-    lines leave front. Returns the items."""
+    lines leave front. One that sits below the right block but whose lines are not found in front stays where it is,
+    and is added to skipped (a list, when given) as {"page", "first_line"}, for the run log. Returns the items."""
     for b in blocks:
         m = CAPTION.match(b["lines"][0]) if b["lines"] else None
         if not m or not re.search(r"[.:|]", m.group("sep")):
@@ -285,6 +293,8 @@ def recover_front_captions(items, blocks, front, CAPTION):
         above = [o for o in items if o["cls"] == want and adjacent(items, b, o) == "below"]
         n = len(b["lines"])
         at = next((i for i in range(len(front) - n + 1) if front[i:i + n] == b["lines"]), None)
+        if above and at is None and skipped is not None:
+            skipped.append({"page": b["page"], "first_line": b["lines"][0]})
         if not above or at is None:
             continue
         del front[at:at + n]

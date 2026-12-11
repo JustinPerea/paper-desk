@@ -23,6 +23,7 @@ type Paper = {
   front: string[];
   /** a table block cut at a caption inside it: each part ("113.0", "113.1") with its rows as [row, y0, y1] */
   cut: Record<string, number[][]>;
+  front_skipped: string[];
 };
 
 type Cut = [number, number, number[][]];
@@ -249,4 +250,33 @@ test("a grid the layout model missed gets one row per printed line and one colum
   assert.deepEqual([g.length, g[0]!.length], [5, 5]);
   assert.deepEqual(g[0]!.map((c) => c[0]).concat(g[0]!.at(-1)![2]), [304.7, 385.0, 420.1, 448.0, 488.8, 549.0]);
   assert.deepEqual(g.map((r) => r[0]![1]).concat(g.at(-1)![0]![3]), [259.1, 272.8, 284.8, 294.3, 303.9, 316.8]);
+});
+
+test("a table on the next page continues the table before it, with nothing between; one two pages on does not", { skip }, () => {
+  assert.deepEqual(run()["synthetic-continued"]!.captions["Table 1"], [2, 3]);
+  const far = run()["synthetic-continued-far"]!;
+  assert.deepEqual([far.captions["Table 1"], far.unowned], [[2], [3]]);
+});
+
+test("rows read as text blocks side by side, between two parts of one table, belong to that table", { skip }, () => {
+  const p = run()["synthetic-absorbed"]!;
+  assert.deepEqual(p.captions["Table 1"], [2, 5]);
+  assert.deepEqual(p.owned, [2, 3, 4, 5], "the two row blocks (3 and 4) are the table's, not body text");
+});
+
+test("a table between a picture and its figure caption is the figure's legend, unless other text is printed there", { skip }, () => {
+  assert.deepEqual(run()["synthetic-legend"]!.legends["Figure 1"], [2]);
+  assert.equal(run()["synthetic-legend-text"]!.legends["Figure 1"], undefined, "a paragraph between the picture and the table");
+});
+
+test("a table caption keeps the grids on the paper's side and drops one it took by default from the other side", { skip }, () => {
+  const p = run()["synthetic-side"]!;
+  // Table 2 sets the side (captions above their grids); Table 1, 50 pt from a grid above and one below, keeps the one below
+  assert.deepEqual([p.captions["Table 1"], p.unowned], [[3], [1]]);
+});
+
+test("a page-1 caption under its picture whose lines are not in the author block stays there and is reported", { skip }, () => {
+  const p = run()["synthetic-front-skipped"]!;
+  assert.deepEqual(p.front_skipped, ["Figure 1. An overview of the system, printed far below the logo."]);
+  assert.deepEqual(p.captions, {});
 });

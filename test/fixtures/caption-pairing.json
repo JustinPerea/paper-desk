@@ -5002,6 +5002,419 @@
 285
 ]
 }
+},
+"synthetic-continued": {
+"items": [
+{
+"k": 1,
+"page": 1,
+"cls": "caption",
+"bbox": [
+72,
+100,
+540,
+110
+],
+"first_line": "Table 1: Results, continued on the next page.",
+"n_lines": 1
+},
+{
+"k": 2,
+"page": 1,
+"cls": "table",
+"bbox": [
+80,
+120,
+530,
+700
+],
+"first_line": "",
+"n_lines": 1
+},
+{
+"k": 3,
+"page": 2,
+"cls": "table",
+"bbox": [
+80,
+72,
+530,
+400
+],
+"first_line": "",
+"n_lines": 1
+},
+{
+"k": 4,
+"page": 2,
+"cls": "text",
+"bbox": [
+72,
+420,
+540,
+500
+],
+"first_line": "Body text after the table.",
+"n_lines": 5
+}
+]
+},
+"synthetic-continued-far": {
+"items": [
+{
+"k": 1,
+"page": 1,
+"cls": "caption",
+"bbox": [
+72,
+100,
+540,
+110
+],
+"first_line": "Table 1: Results, continued on the next page.",
+"n_lines": 1
+},
+{
+"k": 2,
+"page": 1,
+"cls": "table",
+"bbox": [
+80,
+120,
+530,
+700
+],
+"first_line": "",
+"n_lines": 1
+},
+{
+"k": 3,
+"page": 3,
+"cls": "table",
+"bbox": [
+80,
+72,
+530,
+400
+],
+"first_line": "",
+"n_lines": 1
+},
+{
+"k": 4,
+"page": 3,
+"cls": "text",
+"bbox": [
+72,
+420,
+540,
+500
+],
+"first_line": "Body text after the table.",
+"n_lines": 5
+}
+]
+},
+"synthetic-absorbed": {
+"items": [
+{
+"k": 1,
+"page": 1,
+"cls": "caption",
+"bbox": [
+72,
+90,
+540,
+100
+],
+"first_line": "Table 1: Results, some rows read as text.",
+"n_lines": 1
+},
+{
+"k": 2,
+"page": 1,
+"cls": "table",
+"bbox": [
+80,
+110,
+530,
+200
+],
+"first_line": "",
+"n_lines": 1
+},
+{
+"k": 3,
+"page": 1,
+"cls": "text",
+"bbox": [
+80,
+205,
+200,
+215
+],
+"first_line": "Row label",
+"n_lines": 1
+},
+{
+"k": 4,
+"page": 1,
+"cls": "text",
+"bbox": [
+300,
+205,
+450,
+215
+],
+"first_line": "0.91 0.88 0.75",
+"n_lines": 1
+},
+{
+"k": 5,
+"page": 1,
+"cls": "table",
+"bbox": [
+80,
+220,
+530,
+320
+],
+"first_line": "",
+"n_lines": 1
+}
+]
+},
+"synthetic-legend": {
+"items": [
+{
+"k": 1,
+"page": 1,
+"cls": "picture",
+"bbox": [
+72,
+100,
+540,
+300
+],
+"first_line": "",
+"n_lines": 1
+},
+{
+"k": 2,
+"page": 1,
+"cls": "table",
+"bbox": [
+150,
+305,
+460,
+340
+],
+"first_line": "",
+"n_lines": 1
+},
+{
+"k": 3,
+"page": 1,
+"cls": "caption",
+"bbox": [
+72,
+350,
+540,
+360
+],
+"first_line": "Figure 1: A map, with its colour legend under it.",
+"n_lines": 1
+}
+]
+},
+"synthetic-legend-text": {
+"items": [
+{
+"k": 1,
+"page": 1,
+"cls": "picture",
+"bbox": [
+72,
+100,
+540,
+300
+],
+"first_line": "",
+"n_lines": 1
+},
+{
+"k": 2,
+"page": 1,
+"cls": "text",
+"bbox": [
+72,
+305,
+540,
+330
+],
+"first_line": "A paragraph printed under the picture.",
+"n_lines": 3
+},
+{
+"k": 3,
+"page": 1,
+"cls": "table",
+"bbox": [
+80,
+335,
+530,
+400
+],
+"first_line": "",
+"n_lines": 1
+},
+{
+"k": 4,
+"page": 1,
+"cls": "caption",
+"bbox": [
+72,
+410,
+540,
+420
+],
+"first_line": "Figure 1: A map printed above a paragraph and a table.",
+"n_lines": 1
+}
+]
+},
+"synthetic-side": {
+"items": [
+{
+"k": 1,
+"page": 1,
+"cls": "table",
+"bbox": [
+80,
+100,
+530,
+200
+],
+"first_line": "",
+"n_lines": 1
+},
+{
+"k": 2,
+"page": 1,
+"cls": "caption",
+"bbox": [
+72,
+250,
+540,
+260
+],
+"first_line": "Table 1: Results, printed above the grid below it.",
+"n_lines": 1
+},
+{
+"k": 3,
+"page": 1,
+"cls": "table",
+"bbox": [
+80,
+310,
+530,
+400
+],
+"first_line": "",
+"n_lines": 1
+},
+{
+"k": 4,
+"page": 2,
+"cls": "caption",
+"bbox": [
+72,
+100,
+540,
+110
+],
+"first_line": "Table 2: Results, printed right above its grid.",
+"n_lines": 1
+},
+{
+"k": 5,
+"page": 2,
+"cls": "table",
+"bbox": [
+80,
+120,
+530,
+250
+],
+"first_line": "",
+"n_lines": 1
+}
+]
+},
+"synthetic-front-skipped": {
+"items": [
+{
+"k": 1,
+"page": 1,
+"cls": "picture",
+"bbox": [
+72,
+100,
+300,
+200
+],
+"first_line": "",
+"n_lines": 1
+},
+{
+"k": 2,
+"page": 1,
+"cls": "section-header",
+"bbox": [
+72,
+420,
+140,
+430
+],
+"first_line": "Abstract",
+"n_lines": 1
+},
+{
+"k": 3,
+"page": 1,
+"cls": "text",
+"bbox": [
+72,
+440,
+540,
+600
+],
+"first_line": "The abstract, ten lines.",
+"n_lines": 10
+}
+],
+"front": [
+{
+"k": 1000,
+"page": 1,
+"cls": "text",
+"bbox": [
+72,
+205,
+300,
+215
+],
+"first_line": "",
+"n_lines": 1,
+"lines": [
+"Figure 1. An overview of the system, printed far below the logo."
+]
+}
+],
+"front_lines": [
+"An affiliation line that is not the caption."
+]
 }
 },
 "grow": [

@@ -496,7 +496,11 @@ for b in (layout.pages[0].boxes if layout.pages and front else []):
         _ls = [l for l in (STAMP.sub("", l).strip() for l in box_lines(b, 0)) if l]
         if _ls and CAPTION.match(_ls[0]):
             _front_blocks.append({"cls": b.boxclass, "page": 1, "rect": rect(b), "lines": _ls, "box": b})
-pairing.recover_front_captions(items, _front_blocks, front, CAPTION)
+_front_skipped = []
+pairing.recover_front_captions(items, _front_blocks, front, CAPTION, skipped=_front_skipped)
+for _b in _front_skipped:
+    print(f"pairing: a caption on page {_b['page']} sits under its picture or table but its lines were not found in "
+          f"the author block, so it stays there: {_b['first_line'][:80]!r}")
 _drawn = {}
 
 
