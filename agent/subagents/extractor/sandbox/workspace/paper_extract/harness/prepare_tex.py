@@ -661,7 +661,7 @@ def _title_tex(raw):
     raw = re.sub(r"(?<=[∗†‡§¶‖⁰¹²³⁴⁵⁶⁷⁸⁹])(?:\s*(?:\\[,;:!]|\\hspace\*?\{[^{}]*\}))*\s*(?=[∗†‡§¶‖⁰¹²³⁴⁵⁶⁷⁸⁹])", "", raw)
     raw = re.sub(r"(?<=[∗†‡§¶‖⁰¹²³⁴⁵⁶⁷⁸⁹])(?:\s*\\[,;:!])+\s*", "", raw)
     # a source line break is a space in TeX; only \\ and \And break author lines
-    return re.sub(r"[ \t]*\n(?![ \t]*\n)[ \t]*", " ", raw)
+    return re.sub(r"(?<![ \t])[ \t]*\n(?![ \t]*\n)[ \t]*", " ", raw)   # starts only where a run of spaces starts
 
 
 def _depth(s, pos):
@@ -1151,7 +1151,7 @@ _DRAWING_SETUP = re.compile(r"\\(?:tikz(?:set|style|externalize|setnextfilename)
                             r"|pgf(?:plotsset|keys|set[A-Za-z]*|declare[A-Za-z]*|math(?:set|truncate)[A-Za-z]*macro"
                             r"|plotstableread|plotscreateplotcyclelist)"
                             r"|use(?:tikz|pgf|pgfplots)library)(?![A-Za-z])")
-_ARG_START = re.compile(r"[ \t]*\n?[ \t]*(?=[\[{=\\])")
+_ARG_START = re.compile(r"[ \t]*(?:\n[ \t]*)?(?=[\[{=\\])")   # one way to match a run of spaces, so a long run is read once
 _GROUP_BREAK = re.compile(r"\n(?:[ \t]*\n)+")
 _CONTROL_SEQ = re.compile(r"\\(?:[A-Za-z@]+|.)")
 
@@ -1467,7 +1467,7 @@ def eq_handler(env, body):
             # the .aux number is what LaTeX printed (a counter the scheme above does not model); follow it
             print(f"NOTE equation {lab.group(1)}: computed {nums[0]}, using aux {aux_n['number']}")
             nums = [aux_n["number"]]
-            tail = re.search(r"(\d+)$", aux_n["number"])
+            tail = re.search(r"(?<!\d)(\d+)$", aux_n["number"])   # starts only where a run of digits starts
             if tail and aux_n["number"].startswith(prefix):
                 eq_counter[0] = int(tail.group(1))
     num = ", ".join(nums) if nums else None
