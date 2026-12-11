@@ -140,7 +140,8 @@ def _find_missing_agent_files(P):
 
 # The TeX route's wall-clock budget under `--route auto`. When it runs out, the route's process group is stopped and
 # the PDF route makes the bundle, all inside the extract tool's limit on the whole run (`timeout -k 30 600`,
-# HARNESS_TIME_LIMIT in agent/lib/extract-core.ts). The budget is what that limit leaves after the slowest PDF route
+# HARNESS_TIME_LIMIT in agent/lib/extract-core.ts). Production runs `--route pdf` today (extractCommand in
+# extract-core.ts); the budget applies once route selection (TeX infra piece 6) passes auto. The budget is what that limit leaves after the slowest PDF route
 # measured, the longest a stopped stage can take to go (run_until: SIGTERM, a grace period, SIGKILL, a grace period,
 # then one more for its pipes) and a margin.
 HARNESS_LIMIT_S = 600
