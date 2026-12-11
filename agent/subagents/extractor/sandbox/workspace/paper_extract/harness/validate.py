@@ -923,8 +923,9 @@ def in_prose(i, j):
 # Lines B's own reading of the PDF places in an object other than a figure's contents:
 # - the caption of a float: a line that starts with a label (Figure 3:, Fig. 3., TABLE II.; or a bold label with no
 #   punctuation), through the end of its block;
-# - a numbered heading: the leading lines of a block, all set bold or larger than the body and none smaller, that read
-#   as a section number and a capitalised title of at most 15 words (the number and title can be separate lines);
+# - a numbered heading: the leading lines of a block, all set bold or larger than the body and none smaller (or in
+#   small capitals with larger initials), that read as a section number and a capitalised title of at most 15 words
+#   (the number and title can be separate lines);
 # - a footnote: a line that starts with a note mark (pdftext.footnote_marks) whose text is set smaller than the body,
 #   and reads as words (two or more), when the same mark is printed raised elsewhere on the page, and its following
 #   lines in that size;
@@ -956,7 +957,12 @@ def _heading_lines(b):
     n = 0
     for l in b["lines"]:
         sp = _text_spans(l)
-        if not sp or not all((s["flags"] & 16 or s["size"] >= BODY_SIZE + 0.5) and s["size"] >= BODY_SIZE - 0.3 for s in sp):
+        letters = re.sub(r"[^A-Za-z]", "", "".join(s["text"] for s in sp))
+        styled = sp and all((s["flags"] & 16 or s["size"] >= BODY_SIZE + 0.5) and s["size"] >= BODY_SIZE - 0.3 for s in sp)
+        # small capitals: capital letters only, the first of each word larger than the body (I + NTRODUCTION)
+        small_caps = (sp and letters and letters.isupper() and max(s["size"] for s in sp) >= BODY_SIZE + 0.5
+                      and min(s["size"] for s in sp) >= 0.85 * BODY_SIZE)
+        if not (styled or small_caps):
             break
         n += 1
     while n:
