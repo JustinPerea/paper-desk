@@ -23,6 +23,7 @@ from pdftext import ACCENTS, footnote_marks, mark_boxes, script_words, text_dict
 import hyphenation
 from meaning import glyph_check, _letters as meaning_letters
 from glyphs import repair, UNKNOWN, engine_readings, glyph_at, same_letter, _fold as glyph_fold
+import fixed_notes
 from eqlayout import CMEX_BIG_OPS, cmex_text, layout as eq_layout, layout_marked as eq_layout_marked
 
 P = pathlib.Path(sys.argv[1]).resolve()
@@ -1050,12 +1051,16 @@ def equation_block(it):
                 f"text layer (shown as {UNKNOWN}), so the LaTeX proposed by {engine} could not be fully checked against "
                 f"it. Read the crop: `{man['equations'][-1]['crop']}`.*\n\n"
                 f"Unverified LaTeX proposal (not checked; compare with the crop before use):\n\n```latex\n{prop}\n```")
-    else:
+    elif check:
         rendering, placed = display_text(pno, box, glyphs, checked, tags, unmapped)
         why = (f"the LaTeX proposed by {engine} did not match the PDF glyphs (missing "
                + json.dumps(check["missing"], ensure_ascii=False) + ", extra " + json.dumps(check["extra"], ensure_ascii=False)
-               + ")") if check else "there is no LaTeX proposal for this display"
+               + ")")
         note = f"*Automatic rendering: {placed}. Not engine LaTeX: {why}. Crop: `{man['equations'][-1]['crop']}`.*"
+    else:
+        # word for word from fixed_notes, which validate.py excuses as a whole line
+        rendering, placed = display_text(pno, box, glyphs, checked, tags, unmapped)
+        note = fixed_notes.equation_note(placed, man["equations"][-1]["crop"])
     man["equations"][-1]["rendering"] = ("proposal" if check and check["ok"] else
                                          "layout" if rendering != glyphs else "glyph order")
     return f"{head}\n\n```text\n{rendering}{tagtxt}\n```\n\n{note}"
@@ -1069,11 +1074,8 @@ def display_text(pno, box, glyphs, checked, tags, unmapped):
         lay = re.sub(rf"[ \t]*\(\s*{re.escape(t)}\s*\)[ \t]*$", "", lay, flags=re.M)
     lay = lay.strip()
     if lay and glyph_check(lay, checked, tags, unmapped)[0]:
-        return lay, ("the glyphs the PDF prints, placed by where it draws them: scripts (_ ^), limits, fractions "
-                     "((a)/(b)), radicals (√) and stacked cases ({ row ; row }) are inferred from glyph positions and "
-                     "sizes, not read from a source; its letters, digits and operators match the printed glyphs (check "
-                     "the structure against the crop)")
-    return glyphs, "the glyphs the PDF prints, in text-layer order; fractions, scripts and stacking are lost"
+        return lay, fixed_notes.PLACED
+    return glyphs, fixed_notes.TEXT_LAYER
 
 
 out, refs, in_refs, para, notes = [], [], False, None, []
