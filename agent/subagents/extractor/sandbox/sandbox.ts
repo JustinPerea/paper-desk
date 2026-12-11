@@ -374,8 +374,8 @@ export const SMOKE_COMMAND = [
   BUNDLE_CHECK,
   `${VENV}/bin/python -I -c 'import json, sys; t = json.load(open(sys.argv[1]))["tokenizer"]; sys.exit(0 if t == "o200k_base" else "tokenizer: " + t)' "${SMOKE_DIR}/out/index.json"`,
   `grep -Eo "\\*\\*Verdict: (PASS|FAIL)\\*\\*" "${SMOKE_DIR}/check/validation_report.md"`,
-  // the stages' output goes to the paper folder's log/; the run log on the root filesystem holds paper-jail's own lines
-  `test -s "${SMOKE_DIR}/log/extract.log" && test -s "${SMOKE_DIR}/log/validate.log" || { echo "no stage logs in the paper folder"; exit 1; }`,
+  // the stages' output stays inside the paper's image; the run log on the root filesystem holds paper-jail's own lines
+  `test -s "${SMOKE_DIR}/log/extract.log" && test -s "${SMOKE_DIR}/log/validate.log" || { echo "no stage logs in the image"; exit 1; }`,
   'test "$(stat -c %s extract/run.log)" -le 65536 || { echo "the run log holds more than paper-jail\'s own lines"; exit 1; }',
   // the harness's other subcommands, on the bundle, and a removed one refused
   `${PAPER_EXTRACT_BIN} worklist "${SMOKE_DIR}" --json >/dev/null`,

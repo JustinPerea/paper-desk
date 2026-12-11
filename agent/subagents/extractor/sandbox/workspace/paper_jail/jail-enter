@@ -1,8 +1,8 @@
 #!/bin/bash
 # The first process inside a stage's namespaces (paper-jail starts it there): it makes every mount read-only except
-# the stage's own folders, puts fresh temp folders of a fixed size in place, then becomes the stage's uid with no
-# capabilities and no_new_privs, a task limit, a cleared environment, and a shell as the namespace's first process
-# that waits for the command.
+# the stage's own folders, hides the paper images' folder, puts fresh temp folders of a fixed size in place, then
+# becomes the stage's uid with no capabilities and no_new_privs, a task limit, a cleared environment, and a shell as
+# the namespace's first process that waits for the command.
 #   jail-enter <uid> <gid> <writable folder or file>... -- <command>...
 set -euo pipefail
 export PATH=/usr/sbin:/usr/bin:/sbin:/bin
@@ -14,6 +14,8 @@ shift
 for p in "${rw[@]}"; do mount --bind -- "$p" "$p"; done
 findmnt -rn -o TARGET | grep -v -E '^/(proc|sys|dev)(/|$)' | while IFS= read -r m; do mount -o remount,bind,ro -- "$m"; done
 for p in "${rw[@]}"; do mount -o remount,bind,rw -- "$p"; done
+# the paper images' folder: an empty one no stage can enter
+mount -t tmpfs -o ro,nosuid,nodev,noexec,mode=000,size=4k,nr_inodes=16 tmpfs /var/lib/paper-jail
 # temp folders of a fixed size and inode count, in memory, with nothing run from them
 mount -t tmpfs -o nosuid,nodev,noexec,mode=1777,size=1g,nr_inodes=65536 tmpfs /tmp
 for d in /var/tmp /dev/shm; do mount -t tmpfs -o nosuid,nodev,noexec,mode=1777,size=64m,nr_inodes=4096 tmpfs "$d"; done

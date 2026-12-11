@@ -180,3 +180,16 @@ test("the jail's status check refuses each synthetic bad status", { skip: !hasPy
   const r = runPython([join(JAIL, "jailcheck.py"), "status-controls"]);
   assert.equal(r.status, 0, r.stderr || r.stdout);
 });
+
+/** The paper image's sizes and mount options, where jail-smoke's sed reads them, and the folder jail-enter hides. */
+test("paper-jail's image constants, and the folder every jail hides", () => {
+  const src = readFileSync(join(JAIL, "paper-jail"), "utf8");
+  const constant = (name: string) => src.match(new RegExp(`^readonly .*\\b${name}=([^ \\n]*)`, "m"))?.[1];
+  assert.equal(constant("IMAGE_BYTES"), String(4 * 2 ** 30));
+  assert.equal(constant("IMAGE_INODES"), "65536");
+  assert.equal(constant("RESERVE_BYTES"), String(2 * 2 ** 30));
+  assert.equal(constant("MOUNT_OPTS"), "nosuid,nodev,noexec,nosymfollow");
+  assert.equal(constant("IMAGE_HOME"), "/var/lib/paper-jail");
+  assert.equal(src.match(/^readonly RESERVE_BYTES=/gm)?.length, 1, "the smoke's guard copy changes this one line");
+  assert.match(readFileSync(join(JAIL, "jail-enter"), "utf8"), /^mount -t tmpfs -o ro,nosuid,nodev,noexec,mode=000,[^ ]* tmpfs \/var\/lib\/paper-jail$/m);
+});

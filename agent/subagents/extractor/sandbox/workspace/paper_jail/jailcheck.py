@@ -13,6 +13,12 @@ control that passes shows the check can see what it refuses.
                                             the listening TCP sockets in <list> (copies of /proc/net/tcp and tcp6,
                                             joined): "refused": none connects; "ok": the canary connects
   jailcheck.py writable <allowed>...        every folder this uid can write is an allowed one or a temp folder
+  jailcheck.py stat <path> <expect>         look the path up: "ok", or "hidden" (ENOENT or EACCES)
+  jailcheck.py device <expect> <dev>...     open each device read-only and read-write: "ok" or "EACCES" every time
+  jailcheck.py fill <dir> <bytes> <files> <expect>
+                                            in <dir>: reserve <bytes> in one file, then make <files> empty files;
+                                            "ENOSPC": both stop with ENOSPC, before <files> files; "ok": both
+                                            complete. What it made is removed either way.
 """
 import errno, os, socket, sys
 
@@ -142,6 +148,56 @@ def writable_folders():
     return found
 
 
+def _err(e):
+    return errno.errorcode.get(e.errno, str(e.errno))
+
+
+def lookup(path):
+    try:
+        os.stat(path)
+        return "ok"
+    except OSError as e:
+        return _err(e)
+
+
+def open_result(path, flags):
+    try:
+        os.close(os.open(path, flags | os.O_CLOEXEC))
+        return "ok"
+    except OSError as e:
+        return _err(e)
+
+
+def fill(d, size, count):
+    """Reserves size bytes in one file, then makes count empty files in a new folder; removes all of it. Returns the
+    two results and how many files were made."""
+    tag = os.urandom(4).hex()
+    big, sub = os.path.join(d, f"fill-{tag}.bin"), os.path.join(d, f"fill-{tag}")
+    fd = os.open(big, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+    try:
+        os.posix_fallocate(fd, 0, size)
+        reserved = "ok"
+    except OSError as e:
+        reserved = _err(e)
+    finally:
+        os.close(fd)
+        os.unlink(big)
+    os.mkdir(sub)
+    made = 0
+    try:
+        for i in range(count):
+            os.close(os.open(os.path.join(sub, str(i)), os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600))
+            made += 1
+        files = "ok"
+    except OSError as e:
+        files = _err(e)
+    finally:
+        for i in range(made):
+            os.unlink(os.path.join(sub, str(i)))
+        os.rmdir(sub)
+    return reserved, files, made
+
+
 def main(argv):
     cmd = argv[1] if len(argv) > 1 else ""
     if cmd == "status":
@@ -181,6 +237,23 @@ def main(argv):
         allowed = {os.path.realpath(a) for a in argv[2:]}
         extra = [d for d in writable_folders() if not any(d == a or d.startswith(a + "/") for a in allowed)]
         return f"writable: {extra[:10]}" if extra else 0
+    if cmd == "stat":
+        got, expect = lookup(argv[2]), argv[3]
+        ok = got == "ok" if expect == "ok" else got in ("ENOENT", "EACCES")
+        return 0 if ok else f"stat {argv[2]}: {got}, expected {expect}"
+    if cmd == "device":
+        expect = argv[2]
+        got = [(d, m, open_result(d, flags)) for d in argv[3:] for m, flags in (("r", os.O_RDONLY), ("rw", os.O_RDWR))]
+        bad = [g for g in got if g[2] != expect]
+        return f"device: {bad}" if bad or not got else 0
+    if cmd == "fill":
+        size, count, expect = int(argv[3]), int(argv[4]), argv[5]
+        reserved, files, made = fill(argv[2], size, count)
+        if expect == "ENOSPC":
+            ok = reserved == "ENOSPC" and files == "ENOSPC" and made < count
+        else:
+            ok = reserved == "ok" and files == "ok" and made == count
+        return 0 if ok else f"fill {argv[2]}: {size} bytes {reserved}, files {files} after {made}, expected {expect}"
     return __doc__
 
 

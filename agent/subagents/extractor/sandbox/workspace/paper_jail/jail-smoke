@@ -9,15 +9,27 @@
 #   - the jail connects to no TCP listener (control: a canary listener its owner connects to);
 #   - the jail writes only its stage's folders (control: without the read-only root, the same walk finds a canary);
 #   - no process a stage starts outlives it, under an outer timeout's KILL too (control: they are alive mid-stage);
+#   - the paper images' folder and the paper's loop device are out of reach (control: the caller sees and opens them);
+#   - the image caps a paper's bytes and files (control: the same uid on the root filesystem reserves the bytes and
+#     makes the files);
+#   - stage refuses a new image when free space is short, and takes it when there is room (one copy of paper-jail
+#     with its reserve set either side of the free space);
+#   - a step mounts an image again after its mount is gone; an image that fails to mount is refused until reset, even
+#     once it would mount again;
+#   - reset fails on a busy mount and keeps the image, then unmounts and deletes every image once it is free.
 set -euo pipefail
 export PATH=/usr/sbin:/usr/bin:/sbin:/bin
 readonly J=/opt/paper-extract/jail PY=/opt/paper-extract/venv/bin/python S=/workspace/jail-smoke
-readonly ID=0000.00001v1 EXTRACT_USER=paper-extract-stage
+readonly ID=0000.00001v1 ID2=0000.00002v1 EXTRACT_USER=paper-extract-stage IMAGES=/var/lib/paper-jail/images
+const() { sed -n "s/^readonly .*$1=\([^ ]*\).*/\1/p" "$J/paper-jail"; }
+IMAGE_BYTES=$(const IMAGE_BYTES) IMAGE_INODES=$(const IMAGE_INODES) MOUNT_OPTS=$(const MOUNT_OPTS)
+[ -n "$IMAGE_BYTES" ] && [ -n "$IMAGE_INODES" ] && [ -n "$MOUNT_OPTS" ] || { echo "jail smoke: paper-jail's image constants" >&2; exit 1; }
+asroot() { setpriv --reuid=0 --regid=0 --clear-groups -- "$@"; }
 T0=$(date +%s%N)
 fail() { echo "jail smoke: $*" >&2; exit 1; }
 # ps exits 1 when no process matches
 procs() { { ps -u "$1" -o pid= || true; } | wc -l; }
-cleanup() { [ -n "${PIDS:-}" ] && kill $PIDS 2>/dev/null; rm -rf "$S"; }
+cleanup() { [ -n "${PIDS:-}" ] && kill $PIDS 2>/dev/null; [ -n "${HOLDER:-}" ] && kill $HOLDER 2>/dev/null; rm -rf "$S"; }
 trap cleanup EXIT
 "$J/paper-jail" reset
 cp /workspace/paper_extract/harness/tests/chart_panels/synth.pdf "/workspace/extract/$ID.pdf"
@@ -45,6 +57,10 @@ if "$PY" -I "$J/jailcheck.py" limits 2>/dev/null; then fail "limits control: pas
 drop="--reuid=$(id -u $EXTRACT_USER) --regid=$(id -g $EXTRACT_USER) --clear-groups --inh-caps=-all --ambient-caps=-all --bounding-set=-all --no-new-privs"
 w=$(setpriv $drop -- "$PY" -I "$J/jailcheck.py" writable "$P/work" "$P/out" "$P/build" 2>&1) && fail "writable control found no folder"
 case "$w" in *"$S/open"*) ;; *) fail "writable control: $w";; esac
+dev=$(findmnt -rn -o SOURCE -M "$P")
+"$PY" -I "$J/jailcheck.py" stat "$IMAGES" ok || fail "images folder control"
+"$PY" -I "$J/jailcheck.py" device ok "$dev" /dev/loop-control || fail "device control"
+setpriv $drop -- "$PY" -I "$J/jailcheck.py" fill "$S/open" $(( IMAGE_BYTES + 1073741824 )) $(( IMAGE_INODES + 1 )) ok || fail "fill control"
 
 # the checks, in each stage's jail
 "$J/paper-jail" selftest "$ID" extract || fail "extraction stage jail"
@@ -69,5 +85,53 @@ lifetime() {
 }
 lifetime timeout
 lifetime kill
+
+# a resumed sandbox has lost its mounts: the next step mounts the image again, with the same flags
+asroot umount -- "$P"
+! findmnt -rn -M "$P" >/dev/null || fail "remount control: still mounted"
+"$J/paper-jail" list "$ID" out >/dev/null || fail "list after the mount was gone"
+
+# the free-space guard, from a copy of paper-jail whose reserve is set 1 GiB either side of the free space
+cp /workspace/paper_extract/harness/tests/chart_panels/synth.pdf "/workspace/extract/$ID2.pdf"
+P2=/workspace/extract/out/$ID2 IM2=$IMAGES/$ID2.img
+guard() {
+  local d rc=0
+  d=$(mktemp -d)
+  sed "s/^readonly RESERVE_BYTES=.*/readonly RESERVE_BYTES=$1/" "$J/paper-jail" > "$d/paper-jail"
+  [ "$(diff "$J/paper-jail" "$d/paper-jail" | grep -c '^[<>]')" = 2 ] || fail "guard: the copy differs in more than its reserve"
+  bash "$d/paper-jail" stage "$ID2" 2> "$d/err" || rc=$?
+  cat "$d/err" > "$S/guard.err"; rm -rf "$d"
+  return $rc
+}
+avail=$(df -B1 --output=avail "$IMAGES" | tail -n 1 | tr -d ' ')
+n=$(find "$IMAGES" -mindepth 1 -maxdepth 1 -name '*.img' | wc -l)
+room=$(( avail - IMAGE_BYTES * (n + 1) ))
+[ "$room" -gt 1073741824 ] || fail "guard: under 1 GiB of room on this disk"
+if guard $(( room + 1073741824 )); then fail "guard: staged with too little free space"; fi
+grep -q "not enough free space" "$S/guard.err" || fail "guard: $(cat "$S/guard.err")"
+[ ! -e "$IM2" ] && [ ! -e "$P2" ] || fail "guard: a refused stage left files"
+guard $(( room - 1073741824 )) || fail "guard control: $(cat "$S/guard.err")"
+findmnt -rn -M "$P2" >/dev/null || fail "guard control: the image is not mounted"
+
+# an image that fails to mount stays refused until reset, even once it would mount
+asroot umount -- "$P2"
+sb=$(mktemp)
+dd if="$IM2" of="$sb" bs=1024 skip=1 count=1 status=none
+dd if=/dev/zero of="$IM2" bs=1024 seek=1 count=1 conv=notrunc status=none
+if "$J/paper-jail" list "$ID2" out >/dev/null 2>&1; then fail "a damaged image was listed"; fi
+[ -e "$IMAGES/$ID2.failed" ] || fail "a failed mount left no mark"
+dd if="$sb" of="$IM2" bs=1024 seek=1 count=1 conv=notrunc status=none; rm -f "$sb"
+if "$J/paper-jail" list "$ID2" out >/dev/null 2>&1; then fail "a paper whose mount failed was listed before reset"; fi
+
+# reset fails on a busy mount and keeps its image; once free, every image is unmounted, detached and deleted
+( cd "$P/raw" && exec sleep 60 ) & HOLDER=$!
+sleep 0.3
+if "$J/paper-jail" reset 2> "$S/reset.err"; then fail "reset passed with a busy mount"; fi
+grep -q "could not unmount" "$S/reset.err" || fail "busy reset: $(cat "$S/reset.err")"
+[ -f "$IMAGES/$ID.img" ] && findmnt -rn -M "$P" >/dev/null || fail "busy reset: the image was unmounted or deleted"
+kill $HOLDER; wait $HOLDER 2>/dev/null || true; HOLDER=
 "$J/paper-jail" reset
-echo "jail smoke ok in $(( ($(date +%s%N) - T0) / 1000000 )) ms: no capabilities, no_new_privs, no unix socket or TCP listener reached, only stage folders writable, no process outlives its stage"
+[ -z "$(find "$IMAGES" -mindepth 1 -maxdepth 1)" ] || fail "reset left $(ls "$IMAGES")"
+! findmnt -rn -o TARGET | grep -q '^/workspace/extract/' || fail "reset left a mount"
+! losetup -nO BACK-FILE | grep -q -F "$IMAGES/" || fail "reset left a loop device"
+echo "jail smoke ok in $(( ($(date +%s%N) - T0) / 1000000 )) ms: no capabilities, no_new_privs, no unix socket or TCP listener reached, only stage folders writable, no process outlives its stage, images hidden, image caps, free-space guard, remount, failed mount refused, busy reset refused"
