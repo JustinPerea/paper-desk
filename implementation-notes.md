@@ -631,3 +631,7 @@ Two reviews were run, one by a different model. Both recommended merge with the 
 - **Reading order.** A sentence is split by the footnote at line 31 (the text resumes at line 33). Line 273 begins in the middle of a sentence ("extracting a value can require several reasoning or per-ceptual steps") and follows Table 2's data note at line 271. Headings are out of order: 4.1 (line 241) comes before 4 (line 253), and 5.1 (line 299) is empty with its text under 4.2 (line 301). A figure's label (line 206, "ExtractBench Pro") and the appendix field paths (`holdings[14].value` at line 518, and similar at lines 550, 580, 619, 663 and 706) became headings. `index.json` has them as sections.
 - **Text cleanup.** "con-stitutes" (line 33) and other line-end hyphens stay split; "Štˇepán" (line 474) and other names keep decomposed accents; reference [4] is split at its DOI (lines 456 and 478); wrapped URLs keep a space (lines 460 and 467, "https: //").
 - **Images.** `paper.md` names the crops in code spans (`figures/fig1.png`), not as links, and the files are not in the folder.
+
+## pandoc `--sandbox` (2026-12-10, branch `extract/pandoc-sandbox`)
+
+Run pandoc with `--sandbox`, as upstream does.
