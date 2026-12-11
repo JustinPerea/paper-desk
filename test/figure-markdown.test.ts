@@ -85,6 +85,9 @@ test("esc trims, and leaves text with nothing to escape as it is", () => {
   // a line break would end a table row or start a block: esc reads it as a space (code's paper text has none)
   assert.equal(esc("Grp\n# Owned"), "Grp # Owned");
   assert.equal(esc("a\r\n\r\nb"), "a b");
+  // ] and > are escaped wherever they are, for renderers other than this one (it needs neither mid-line)
+  assert.equal(esc("a]b > c] >"), "a\\]b \\> c\\] \\>");
+  assert.equal(esc("> quote"), "\\> quote");
 });
 
 // 2611.33791v1 (CC BY 4.0), the piece-1 fixture
