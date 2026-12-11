@@ -256,6 +256,13 @@ aux = (BUILD / f"{stem}.aux").read_text(errors="ignore")
 # names a file (fig12, table03) only when it is 1 to 4 ASCII digits; a page is kept only as ASCII digits.
 FLOAT_NUM = re.compile(r"[0-9]{1,4}")
 PAGE_NUM = re.compile(r"[0-9]{1,5}")
+
+
+def small_int(digits, most=6):
+    """int(digits) for a run of at most `most` ASCII digits, else None. The source and the .aux can hold a digit run
+    of any length, Python refuses to convert one of more than 4,300 digits, and no number LaTeX prints is that long."""
+    return int(digits) if digits and len(digits) <= most and digits.isascii() and digits.isdigit() else None
+
 labels = {}
 # \newlabel{key}{{number}{page}...}; a \tag'd number is braced once more ({{{HAM1}}{5}...})
 for m in re.finditer(r"\\newlabel\{([^}]*)\}\{\{\{?([^{}]*)\}?\}\{([^}]*)\}", aux):
@@ -653,7 +660,8 @@ def _title_tex(raw):
                  r"normalsize|large|Large|LARGE|huge|Huge|rm|bf|it|sf)(?![A-Za-z])\s*", "", raw)
     raw = re.sub(r"\\textsuperscript\s*\{([^{}]*)\}",
                  lambda m: m.group(1).translate(SUPERSCRIPT) if re.fullmatch(r"[\d,]+", m.group(1)) else m.group(1), raw)
-    raw = re.sub(r"\\footnotemark\s*\[(\d+)\]", lambda m: FNSYMBOL[(int(m.group(1)) - 1) % len(FNSYMBOL)], raw)
+    raw = re.sub(r"\\footnotemark\s*\[(\d+)\]",
+                 lambda m: m.group(0) if (n := small_int(m.group(1))) is None else FNSYMBOL[(n - 1) % len(FNSYMBOL)], raw)
     raw = re.sub(r"\\inst\s*\{([^{}]*)\}", lambda m: m.group(1).translate(SUPERSCRIPT), raw)     # A&A affiliation marks
     raw = re.sub(r"\\(?:begin|end)\{(?:center|flushleft|flushright)\}|\\vskip\s*-?[\d.]+\s*\w+", " ", raw)
     raw = re.sub(r"\\(?:quad|qquad)(?![A-Za-z])|(?<!\\)\\ ", " ", raw)     # not the "\\ " of a line break
@@ -752,10 +760,12 @@ def _expand_tcolorboxes(code, pre):
     pat = re.compile(r"\\newtcolorbox(?:\s*\[[^\]]*\])?\s*\{([^}]+)\}\s*(?:\[(\d+)\])?\s*(?:\[([^\]]*)\])?\s*\{")
     while (m := pat.search(pre, pos)):
         name = m.group(1).strip()
-        nargs = int(m.group(2)) if m.group(2) else 0
+        nargs = small_int(m.group(2), 1) if m.group(2) else 0
         has_opt = m.group(3) is not None
         opts_body, end = find_group(pre, m.end() - 1)
         pos = end
+        if nargs is None:     # LaTeX takes at most 9 arguments; a definition with more is not one LaTeX ran
+            continue
         tm = re.search(r"title\s*=\s*\{", opts_body)
         if tm:
             title_tpl, _ = find_group(opts_body, tm.end() - 1)
@@ -1116,7 +1126,9 @@ def image_source(im):
         return rel
     pm = re.search(r"(?:^|,)\s*page\s*=\s*(\d+)", opt)
     tm = re.search(r"(?:^|,)\s*trim\s*=\s*\{?([^,}]+)\}?", opt) if re.search(r"(?:^|,)\s*clip\b", opt) else None
-    page = int(pm.group(1)) if pm else 1
+    page = small_int(pm.group(1)) if pm else 1
+    if page is None:          # no PDF has a page of more than 6 digits; LaTeX would have stopped on it
+        return rel
     trim = None
     if tm:
         vals = re.findall(r"(-?[\d.]+)\s*(bp|pt|mm|cm|in)?", tm.group(1))
@@ -1468,8 +1480,8 @@ def eq_handler(env, body):
             print(f"NOTE equation {lab.group(1)}: computed {nums[0]}, using aux {aux_n['number']}")
             nums = [aux_n["number"]]
             tail = re.search(r"(?<!\d)(\d+)$", aux_n["number"])   # starts only where a run of digits starts
-            if tail and aux_n["number"].startswith(prefix):
-                eq_counter[0] = int(tail.group(1))
+            if tail and aux_n["number"].startswith(prefix) and (n := small_int(tail.group(1), 9)) is not None:
+                eq_counter[0] = n
     num = ", ".join(nums) if nums else None
     if lab and lab.group(1) in labels and labels[lab.group(1)]["number"] not in nums:
         print(f"WARNING equation numbering mismatch {lab.group(1)}: computed {num}, aux {labels[lab.group(1)]['number']}")

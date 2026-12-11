@@ -1,5 +1,7 @@
 """prepare_tex.py on papers whose source holds one very long run of spaces or digits where prepare_tex reads it with a
-pattern: after a TikZ setup command in a figure, inside the author block, and in an equation number the .aux gives;
+pattern: after a TikZ setup command in a figure, inside the author block, and in an equation number the .aux gives
+(ending in a letter or in digits); and where it converts a run of digits to a number: a footnote mark, a box
+definition's argument count, an included PDF's page;
 and texmath's cell and math converters on long snippets (test/build-tex.test.ts). Each case runs in a process of its
 own, with a folder of its own, and reports its exit, its seconds and what came out. Prints one JSON object.
 
@@ -24,6 +26,7 @@ env = {k: v for k, v in os.environ.items() if k in ("PATH", "HOME", "TMPDIR", "L
 
 BODY = r"""\documentclass{article}
 \usepackage{tikz}
+BOXDEF
 \title{T}
 \author{AUTHOR}
 \begin{document}
@@ -40,7 +43,27 @@ CASES = {
     "drawing_setup": {"AUTHOR": "Ann Bo", "SETUP": r"\tikzset" + " " * N + "x", "NUMBER": "1"},
     "author_block": {"AUTHOR": "Ann" + " " * N + "Bo", "SETUP": "", "NUMBER": "1"},
     "aux_number": {"AUTHOR": "Ann Bo", "SETUP": "", "NUMBER": "7" * N + "a"},
+    "aux_number_digits": {"NUMBER": "7" * N},
+    "footnote_mark": {"AUTHOR": "Ann" + r"\footnotemark[" + "7" * N + "] Bo"},
+    "box_arguments": {"BOXDEF": r"\newtcolorbox{nbox}[" + "7" * N + r"]{title={T}}"},
+    "image_page": {"SETUP": r"\includegraphics[page=" + "7" * N + "]{img}"},
 }
+DEFAULT = {"AUTHOR": "Ann Bo", "SETUP": "", "NUMBER": "1", "BOXDEF": ""}
+
+
+def _pdf(objects):
+    """A PDF file of the given objects, with its cross-reference table."""
+    out, offsets = b"%PDF-1.4\n", []
+    for i, o in enumerate(objects, 1):
+        offsets.append(len(out))
+        out += b"%d 0 obj\n" % i + o + b"\nendobj\n"
+    xref = len(out)
+    out += b"xref\n0 %d\n0000000000 65535 f \n" % (len(objects) + 1) + b"".join(b"%010d 00000 n \n" % o for o in offsets)
+    return out + b"trailer\n<< /Size %d /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n" % (len(objects) + 1, xref)
+
+
+ONE_PAGE_PDF = _pdf([b"<< /Type /Catalog /Pages 2 0 R >>", b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+                     b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] >>"])
 
 
 def run(name, case):
@@ -48,6 +71,9 @@ def run(name, case):
     (P / "raw/src").mkdir(parents=True)
     (P / "build").mkdir()
     (P / "raw/metadata.json").write_text(json.dumps({"title": "T", "authors": ["Ann Bo"], "arxiv_id": "0000.00000"}))
+    case = {**DEFAULT, **case}
+    if "includegraphics" in case["SETUP"]:     # a one-page PDF to include
+        (P / "raw/src/img.pdf").write_bytes(ONE_PAGE_PDF)
     tex = BODY
     for k, v in case.items():
         tex = tex.replace(k, v) if k != "NUMBER" else tex

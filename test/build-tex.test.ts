@@ -160,16 +160,17 @@ test("a float number from the .aux names a file only when it is 1 to 4 ASCII dig
 });
 
 type Run = { rc: number | null; seconds: number; err: string; equation_number: string; tikzset_left: boolean; author_text: string };
+const RUNS = ["plain", "drawing_setup", "author_block", "aux_number", "aux_number_digits", "footnote_mark", "box_arguments", "image_page"] as const;
 
-test("prepare_tex and texmath read a long run of spaces, digits or commands once: a TikZ setup, the author block, an .aux number, a cell or display", skip, () => {
+test("prepare_tex and texmath read a long run of spaces, digits or commands once: a TikZ setup, the author block, an .aux number, a cell or display; a run of digits too long for a number stops nothing", skip, () => {
   const r = runPython([join(ROOT, "test/support/long-runs.py"), VENDOR]);
   assert.equal(r.status, 0, r.stderr);
-  const o = JSON.parse(r.stdout) as Record<"plain" | "drawing_setup" | "author_block" | "aux_number", Run> & {
+  const o = JSON.parse(r.stdout) as Record<(typeof RUNS)[number], Run> & {
     texmath: { rc: number | null; seconds: number; err: string; calls: Record<string, [number, number]> };
   };
   // A run of 1,000,000 characters (4,000,000 for texmath) takes about a second when it is read once, and many minutes
   // when a pattern reads it again from each position; the helper stops a case at 120 s.
-  for (const name of ["plain", "drawing_setup", "author_block", "aux_number"] as const) {
+  for (const name of RUNS) {
     const run = o[name];
     assert.equal(run.rc, 0, `${name}: ${run.err}`);
     assert.ok(run.seconds < 60, `${name}: ${run.seconds} s`);
@@ -177,6 +178,8 @@ test("prepare_tex and texmath read a long run of spaces, digits or commands once
   }
   assert.equal(o.drawing_setup.tikzset_left, false);
   assert.equal(o.aux_number.equation_number, "77777777…(1000001)");
+  // a run of digits converted to a number: a run too long for a number LaTeX prints is left as it is, not converted
+  assert.equal(o.aux_number_digits.equation_number, "77777777…(1000000)");
   assert.equal(o.plain.equation_number, "1…(1)");
   assert.equal(o.texmath.rc, 0, o.texmath.err);
   assert.deepEqual(Object.keys(o.texmath.calls).sort(), ["cell_to_text commands", "cell_to_text opens", "cell_to_text spaces",
