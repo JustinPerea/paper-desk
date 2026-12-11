@@ -140,6 +140,8 @@ def run_main(name, bcf_text, package="biblatex", log1=""):
         return Done()
 
     build_tex.safe_exec.run = fake_run
+    # an engine pass and biber run with a deadline, through run_until
+    build_tex.safe_exec.run_until = lambda cmd, deadline, grace=None, **kw: fake_run(cmd, **kw)
     build_tex.safe_exec.which = lambda name: True
     try:
         with contextlib.redirect_stdout(io.StringIO()):  # main() prints its build summary

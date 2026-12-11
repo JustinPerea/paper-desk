@@ -33,6 +33,9 @@ if REAL["biber"] and subprocess.run([REAL["biber"], "--version"], env={"PATH": R
 TMP = pathlib.Path(tempfile.mkdtemp(prefix="tex-run-rules-"))
 atexit.register(shutil.rmtree, TMP, True)  # also when a case raises
 BIN, RECORDS, OUTSIDE = TMP / "bin", TMP / "records", TMP / "outside"
+# The offline guard (test/support/offline-python). safe_exec gives a TeX program only the route's environment, with no
+# PYTHONPATH, so the stand-ins install the guard themselves and hand its folder to the Python they start.
+OFFLINE = str(pathlib.Path(__file__).resolve().parent / "offline-python")
 for d in (BIN, RECORDS, OUTSIDE):
     d.mkdir()
 
@@ -43,6 +46,11 @@ for d in (BIN, RECORDS, OUTSIDE):
 # link out of the build, "loglink" leaves l1.log as one. "<what>@<n>" does it on the n-th engine pass.
 STANDIN = f"""#!{sys.executable} -I
 import json, os, pathlib, resource, sys
+sys.dont_write_bytecode = True  # safe_exec passes no PYTHONDONTWRITEBYTECODE
+sys.path.insert(0, {OFFLINE!r})
+import paper_desk_offline
+paper_desk_offline.install()
+sys.path.remove({OFFLINE!r})
 name = os.path.basename(sys.argv[0])
 lim = {{k: resource.getrlimit(getattr(resource, k))[0] for k in ("RLIMIT_FSIZE", "RLIMIT_AS")}}
 rec = pathlib.Path({str(RECORDS)!r})
@@ -66,10 +74,11 @@ if name in ("pdflatex", "xelatex"):
         elif what.startswith("hang:"):
             import subprocess, time
             tag = pathlib.Path({str(OUTSIDE)!r}) / what[5:]
-            subprocess.Popen([sys.executable, "-I", "-c", "import os, pathlib, signal, sys, time; "
+            subprocess.Popen([sys.executable, "-c", "import os, pathlib, signal, sys, time; "
                               "signal.signal(signal.SIGTERM, signal.SIG_IGN); "
                               "pathlib.Path(sys.argv[1]).write_text(str(os.getpid())); time.sleep(120)",
-                              str(tag) + "-child.pid"])
+                              str(tag) + "-child.pid"],
+                             env={{**os.environ, "PYTHONPATH": {OFFLINE!r}, "PYTHONDONTWRITEBYTECODE": "1"}})
             while not pathlib.Path(str(tag) + "-child.pid").exists():
                 time.sleep(0.01)
             pathlib.Path(str(tag) + "-pass.pid").write_text(str(os.getpid()))

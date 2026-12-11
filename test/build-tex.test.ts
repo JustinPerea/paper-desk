@@ -412,12 +412,24 @@ test("only build_tex (its page count) and prepare_tex (label pages) read the PDF
   const others = readdirSync(harness).filter((f) => f.endsWith(".py") && f !== "build_tex.py" && f !== "prepare_tex.py");
   assert.ok(others.includes("cli.py") && others.includes("assemble.py") && others.length > 20, others.join(" "));
   const elsewhere = others.flatMap((f) => lines(f).filter((l) => BUILD_RE.test(l)).map((l) => `${f}: ${l}`));
-  // cli.py clears the folder and names its first log, which validate.py's report points to; neither opens a PDF there
+  // cli.py empties the folder (one of OUTPUTS) and names its first log, which validate.py's report points to. When
+  // the PDF route takes over, _set_aside moves the regular files ending .log at the folder's top into
+  // work/tex_attempt/build and removes the rest, the PDF among it, unread. Every line of cli.py that names the folder
+  // is listed, so a new one is read before it lands; validate.py's lines open nothing.
   assert.deepEqual(elsewhere.map((l) => l.split(":")[0]).filter((f, i, a) => a.indexOf(f) === i).sort(), ["cli.py", "validate.py"]);
-  assert.deepEqual(elsewhere.filter((l) => /\.pdf\b|pymupdf|pdfinfo|pdftoppm|open\(|read_|glob|iterdir|walk|copy|move/.test(l)), []);
+  assert.deepEqual(elsewhere.filter((l) => l.startsWith("cli.py: ")), [
+    'cli.py: OUTPUTS = ("out", "work", "build")',
+    "cli.py: \"\"\"Moves the TeX attempt into TEX_ATTEMPT and leaves out/, work/ and build/ in place, empty: work/'s files and",
+    "cli.py: out/'s go to TEX_ATTEMPT/work and TEX_ATTEMPT/out; of build/, only the logs at its top (build_tex's and LaTeX's)",
+    'cli.py: folders are separate mounts, so a move out of out/ or build/ is a copy."""',
+    'cli.py: if name == "build" and not (entry.suffix == ".log" and entry.is_file() and not entry.is_symlink()):',
+    'cli.py: if label == "1b build TeX" and (P / "build/l1.log").exists():',
+    'cli.py: attempt["log"] = f"{TEX_ATTEMPT}/build/l1.log"',
+  ]);
+  assert.deepEqual(elsewhere.filter((l) => !l.startsWith("cli.py: ") && /\.pdf\b|pymupdf|pdfinfo|pdftoppm|open\(|read_|glob|iterdir|walk|copy|move/.test(l)), []);
   // in build_tex and prepare_tex, the only PDF read from the build is {stem}.pdf: by pdfinfo for its page count, and by
-  // pymupdf for the pages of named destinations. Nothing lists the folder except for .bbl files, and the contents
-  // lists read only .toc, .lof and .lot.
+  // pymupdf for the pages of named destinations. Nothing lists the folder except to empty it and for .bbl files, and
+  // the contents lists read only .toc, .lof and .lot.
   const inStages = ["build_tex.py", "prepare_tex.py"].flatMap((f) => lines(f).filter((l) => BUILD_RE.test(l)).map((l) => `${f}: ${l}`));
   // the folder named in text (docstrings, messages, the BUILD = ... line) opens nothing; the code goes through BUILD
   assert.deepEqual(inStages.filter((l) => !/\bBUILD\b/.test(l) && /open\(|read_|glob|iterdir|walk|copy|pymupdf|pdfinfo/.test(l)), []);
@@ -425,8 +437,12 @@ test("only build_tex (its page count) and prepare_tex (label pages) read the PDF
     'build_tex.py: pdf = BUILD / f"{stem}.pdf"',
     'prepare_tex.py: _dests = pymupdf.open(BUILD / f"{stem}.pdf").resolve_names()',
   ]);
-  assert.deepEqual(inStages.filter((l) => /glob|iterdir|walk|listdir|scandir/.test(l)),
-    ['build_tex.py: shipped = sorted(BUILD.glob("*.bbl"), key=lambda f: -_bbl_entries(f))']);
+  // build_tex lists the folder twice: to empty it before copying the source in (the jail lets it write only inside
+  // build/), and for the .bbl files
+  assert.deepEqual(inStages.filter((l) => /glob|iterdir|walk|listdir|scandir/.test(l)), [
+    "build_tex.py: for entry in list(BUILD.iterdir()):",
+    'build_tex.py: shipped = sorted(BUILD.glob("*.bbl"), key=lambda f: -_bbl_entries(f))',
+  ]);
   const pt = lines("prepare_tex.py");
   assert.deepEqual(pt.filter((l) => /\{stem\}\.\{/.test(l)), ['f = BUILD / f"{stem}.{ext}"']);
   assert.deepEqual(pt.flatMap((l) => [...l.matchAll(/contents_list\("(\w+)"/g)].map((m) => m[1])), ["toc", "lof", "lot"]);
