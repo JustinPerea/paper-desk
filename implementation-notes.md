@@ -1642,9 +1642,9 @@ Rules beyond the limits: regular files and directories only (every other typefla
   other entry check, are misses and are never written through: a symlinked entry, a group-writable entry, a FIFO, a
   symlinked folder, a group-writable folder; a new folder gets mode 0700. Five mutants fail it: no `O_NOFOLLOW` on
   the entry or on the folder, no owner and mode check on either, and a folder made with the default mode. The case of
-  another user's entry needs root and is left to the sandbox's smoke run. `test/ocr-words.test.ts` pins the misread
-  echo: whatever `agent/ocr_misreads.json` holds, the report names only words OCR read in the figure (a mutant that
-  echoes the file's entries fails).
+  another user's entry needs root and is left to the sandbox's smoke run. `test/ocr-words.test.ts` pins that
+  `agent/ocr_misreads.json` excuses nothing and that the report gives only a count of its words (see "Claims, OCR
+  misreads and figures with nothing to check" below); the cache's folder rules moved to `owned.py`.
 
 ## Prompt, output schema and agent files (figure step, piece 2, 2026-12-10, branch `figure/prompt`)
 
@@ -1990,3 +1990,76 @@ The PDF route's paragraph text had three defects, all listed in the PR #38 revie
 - **A bar over a letter in an equation.** 2611.33402v1's Eq. (1) prints `\bar{c}`. The text layer gives the bar (¯, CMR10) as its own span before the c (CMMI10), and the bar's box covers 81% of its width of the c. The bundle wrote "¯c" in the glyph string and "c¯" in the layout. Both are now c + U+0304, which Unicode has no single character for. Acceptance check: Eq. (1) goes from FAIL to PASS.
 - **Package data after merging #55.** #55 lists `harness/blocks.json` in `pyproject.toml`'s package data and this branch lists `harness/data/*` (the word list); the merge keeps both, `harness = ["blocks.json", "data/*"]`. #55's test matched the line `harness = ["blocks.json"]` exactly, so it now asks for blocks.json as a member of the list, and `test/vendored-harness.test.ts` asks the same for `data/*`.
 - **Sums and products on the TeX route, traced.** Only `texmath.SYMBOLS`' `sum` and `prod` entries changed (`Sigma` and `Pi` still give Σ and Π). Rerunning the TeX route's assemble step on the 18 bundles with those two entries written as marker characters put a marker at every changed position: 77 signs in `equations.json` (67 `\sum`, 10 `\prod`) and 101 in paper.md (90, 11), none from anything else.
+
+## Claims, OCR misreads and figures with nothing to check (extraction build, 2026-12-11, branch `extract/claims-misreads`)
+
+What changed, in validation's terms. These are checks of what the extraction agent writes; the decisions below are
+the coordinator's rulings.
+
+- **OCR misreads.** `agent/ocr_misreads.json` excuses nothing. A word OCR reads in a figure at fail confidence that
+  the transcription lacks fails whether or not the file lists it, and the report gives how many words the file lists
+  for that figure. A file that is not `{"<figure id>": ["<word>", ...]}` fails (`ocr_misreads.json shape`), as
+  `measure_disputes.json` does. An excuse that code confirms (the word is not in the PDF's text layer in that region)
+  was considered and dropped: a figure checked by OCR has no text layer there, so the check would confirm every
+  excuse. If an honest misread ever needs one, it comes back as its own change.
+- **Figures with nothing to check.** `meaning.figure_reference` says what a figure's transcription is checked against:
+  `printed_lines` (lines of its text layer, from its chart files) and, when there are none, `ocr_words` (words of the
+  paper OCR reads in its image at fail confidence; `null` when OCR did not run). A figure with neither has nothing a
+  transcription could be checked against, so a transcription of it fails (`figure N text unchecked`) and the worklist
+  asks for none. No image, a page the PDF lacks and a box that is no box count as nothing to check by, for that
+  figure only. Each run writes those figures to `check/figure_reference.json`
+  (`{"version": 1, "figures": {"<id>": {"printed_lines": 0, "ocr_words": 0 | null}}}`), beside `out/` and never
+  published; the figure step reads it to write no transcription for them. An id is the manifest's when it is a
+  non-empty string, else `fig<number>`; an id two figures share gets no entry. `figure_reference` switches to the
+  shared `figure_id` when the id grammar lands. The worklist reads the file only in that shape.
+- **`owned.py`** holds the folder and file rules the OCR cache had (a folder of the validator's own: mode 0700,
+  opened with `O_NOFOLLOW`, owned by the effective user, no group or other write; files opened through it with
+  `O_NOFOLLOW | O_NONBLOCK` and written to a new file, then renamed). `cache/ocr/` and `check/` both use it. A
+  `check/` that fails the rules gets nothing written through it, and the run fails.
+- **Claims** (`claims_check.py`). A claim is the agent's own arithmetic over the paper's numbers, so it checks that
+  arithmetic and vouches for nothing else: an OK claim backs no number, and no other check reads `claims.json` for a
+  number (a test seeds one only `claims.json` holds, and section 6 fails it the same with the file there or not).
+  - How exact a number is comes from its printed digits, never from the claim. A decimal in `expr` stands for every
+    value that rounds to it, half a unit of its last digit either side, with trailing zeros counted; an integer in
+    `expr` and a bare power of ten (`1e9`) are exact; a stated value stands for every value that rounds to it, an
+    integer too. Exact integers make OK harder to reach; a claim that needs rounding writes `round()`, which takes a
+    half away from zero. The arithmetic is exact over fractions, so a sum of integers equals its printed total
+    exactly; `sqrt`, `log`, `exp` and a power whose exponent is not an exact integer round outward one float. The
+    claim's `tol` is not read: how close is close enough comes from the printed digits on both sides.
+  - `op` stays the relation the claim states, decided over the two intervals: OK when it can hold, DIFF when it
+    cannot. With `expect: "mismatch"`, PAPER when it cannot hold and STALE when it can.
+  - Every number in `expr` and every stated value passes the numbers rule through `prose_rules.Witness`, which
+    validation builds once and hands to sections 4 and 6: printed in the PDF's text, or a value code measured in any
+    figure (as for `overview.md`). Measured values come only through `prose_rules.chart_witnesses`, the one function
+    to repoint when the measure stage's references replace the chart files. In `expr` a number may also be 0, 1, 2,
+    12, 24, 60, 365, 3600, 1024 or a power of ten written as an integer or `1eN`, which is how a claim converts a
+    printed spelling (`61.7/100`, `43.9*1000`, `1 + 40/100`); a power of ten written as a decimal (`0.01`) has to be
+    printed. Physical constants are outside knowledge and fail. A number that passes no rule makes the claim
+    UNPRINTED, which fails, so PAPER always rests on the paper's own numbers.
+  - The report gives counts only: `- claims: N checked; OK`, or `- FAIL; claims: N checked, K do not check`. Each
+    claim's record goes to `check/claim_verdicts.json`, rewritten on every run (an empty list when there is no
+    `claims.json`, so the worklist never shows an earlier run's verdicts), and the worklist's new `claims` key words
+    each one that is not OK. A PAPER claim reads "the printed values disagree: `<expr>` gives X, the paper prints Y",
+    because a rounded total that misses its printed rows by one is true of the printed numbers without the paper
+    being wrong. An ERROR's reason is one of `claims_check`'s fixed phrases.
+  - Section 6 fails Extraction notes in `overview.md` that word a disagreement as the authors' error: "typo",
+    "mistake", "erroneous", "incorrect", "the authors made", "the authors got", in either view of the text, from the
+    notes' heading or bold label to the next heading or the bold label of another part. A bare "error" passes (test
+    error, error bars). The FAIL line also says what to write for a misspelling the bundle keeps from the paper
+    ("as printed"): a dry run on the 20 lab-corpus overviews found the word "typo" used only that way, in 5 of the
+    17 that have Extraction notes.
+  - Caps, each an ERROR: ASCII only, 2,000 characters and 400 syntax nodes per `expr`, 50 values per claim, 4,096
+    bits in any numerator or denominator (checked before a power is computed), an exponent up to 300 in a literal, and
+    literals written as plain digits, a point and an exponent (no `1_000`, `0x10`, `.5`, `5.`, `1j`). Comprehensions,
+    names, attributes, `//` and `%` are not evaluated.
+  - The decimal comma ("15,02" as one number in a paper that prints decimal commas) is a separate item: `numbers()`
+    reads it as two numbers in every agent file, not only in claims.
+- **Smoke run and route test.** Both used a claim over a number the synthetic page does not print. They now use two
+  claims over numbers it does print (7.5, 300, 0.4), one that holds and one whose printed values disagree, so its
+  `expr` lands in `check/claim_verdicts.json`. That `expr` is the sentinel the runs look for under `out/`, since
+  every number in a claim is now the paper's. The template rebuilds with this change.
+- **Tests.** `test/claims-check.test.ts` (precision, the numbers rule, every ERROR reason, hostile input under the
+  caps, the report, the sidecar and its shape, the worklist's wording, the guards, the wording lint),
+  `test/figure-reference.test.ts` (with the harness's Python, a real one-page PDF for a missing page, a bad box and
+  an icon-sized box), `test/ocr-words.test.ts`, `test/agent-text-route.test.ts` and
+  `test/extractor-sandbox.test.ts`.

@@ -166,7 +166,7 @@ test("no other check takes a number from claims.json", { skip: !hasPython }, () 
 
 test("the Extraction notes never word a disagreement as the authors' error; a bare error passes, and so does text outside the notes", { skip: !hasPython }, () => {
   const b = run().blame as Record<string, [string[], string[]]>;
-  const line = (words: string) => `- wording of the Extraction notes in \`agent/overview.md\`: FAIL (${words}): where the printed values disagree, say so, never as an error by the authors`;
+  const line = (words: string) => `- wording of the Extraction notes in \`agent/overview.md\`: FAIL (${words}): where the printed values disagree, say so, never as an error by the authors; a spelling kept from the paper is "as printed"`;
   const fails = (words: string) => [[line(words)], ["agent text: blame wording"]];
   const ok = [["- wording of the Extraction notes in `agent/overview.md`: OK"], []];
   const expect: Record<string, unknown> = {

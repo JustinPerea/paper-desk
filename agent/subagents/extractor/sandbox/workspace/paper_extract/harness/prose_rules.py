@@ -1066,7 +1066,7 @@ def run(P, man, pdf_text, page_text="", sup_text="", witness=None):
     if blame is not None:
         rep.append("- wording of the Extraction notes in `agent/overview.md`: " + (
             "OK" if not blame else f"FAIL ({', '.join(blame)}): where the printed values disagree, say so, never as "
-                                   "an error by the authors"))
+                                   "an error by the authors; a spelling kept from the paper is \"as printed\""))
         if blame:
             fails.append("agent text: blame wording")
 

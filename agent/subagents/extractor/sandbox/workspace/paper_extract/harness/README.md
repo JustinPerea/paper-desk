@@ -515,7 +515,8 @@ claim's verdict, with what its `expr` gives and what the paper prints, is on the
 `check/claim_verdicts.json`). Where `overview.md`'s Extraction notes mention a `PAPER` claim, word it as the
 worklist does: "the printed values disagree: <expr> gives X, the paper prints Y", never as an error by the
 authors. Section 6 fails Extraction notes that use "typo", "mistake", "erroneous", "incorrect", "the
-authors made" or "the authors got" (a bare "error" passes, as in test error or error bars).
+authors made" or "the authors got" (a bare "error" passes, as in test error or error bars); a spelling the paper prints and the bundle keeps is noted
+"as printed".
 ## Output bundle (`<papers_root>/<id>/out/`)
 
 - `paper.md`: the full paper, in reading order, with labeled extraction notes
