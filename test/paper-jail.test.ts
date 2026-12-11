@@ -141,7 +141,7 @@ test("the hash step writes a refusal, never a partial manifest", { skip: !hasPyt
   assert.equal(m.out, undefined);
 });
 
-/** paper-jail checks its arguments before it touches anything: a bad step, id, route or folder exits 2. */
+/** paper-jail checks its arguments before it touches anything: a bad step, id, route, rerun word or folder exits 2. */
 test("paper-jail refuses a bad step, id, route or folder before doing anything", () => {
   const bad = [
     [],
@@ -154,6 +154,11 @@ test("paper-jail refuses a bad step, id, route or folder before doing anything",
     ["stage", "2401.00001v1\n"],
     ["run", "2401.00001v1", "tex"],
     ["run", "2401.00001v1"],
+    // the fallback rerun takes one fixed word, on the PDF route only
+    ["run", "2401.00001v1", "auto", "tex_verdict"],
+    ["run", "2401.00001v1", "pdf", "tex_verdict2"],
+    ["run", "2401.00001v1", "pdf", "--fallback-reason"],
+    ["run", "2401.00001v1", "pdf", "tex_verdict", "x"],
     ["list", "2401.00001v1", "raw"],
     ["list", "2401.00001v1", "../check"],
     ["agent-files", "2401.00001v0"],
