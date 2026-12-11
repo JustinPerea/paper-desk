@@ -1,0 +1,1626 @@
+{
+ "id": "2611.26897v1",
+ "found": 113,
+ "entries": [
+  {
+   "page": 1,
+   "printed": "fail-/ures",
+   "word": "failures",
+   "kind": "split",
+   "tier": "html",
+   "context": "connects explanations of individual fail-/ures to executable tests and",
+   "repeats": 1,
+   "evidence": "HTML: of individual failures to executable",
+   "elsewhere": {
+    "joined": 153,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 1,
+   "printed": "ac-/cept",
+   "word": "accept",
+   "kind": "split",
+   "tier": "html",
+   "context": "In human evaluation, annotators ac-/cept 90.0% of assigned descriptions",
+   "repeats": 2,
+   "evidence": "HTML: evaluation annotators accept 90 0",
+   "elsewhere": {
+    "joined": 7,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 1,
+   "printed": "en-/vironments",
+   "word": "environments",
+   "kind": "split",
+   "tier": "html",
+   "context": "complete work in terminal en-/vironments [28, 37, 55]. An",
+   "repeats": 1,
+   "evidence": "HTML: in terminal environments 28",
+   "elsewhere": {
+    "joined": 31,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 1,
+   "printed": "work-/flows",
+   "word": "workflows",
+   "kind": "split",
+   "tier": "html",
+   "context": "become part of real-world work-/flows, they still fail on",
+   "repeats": 1,
+   "evidence": "HTML: of real-world workflows they still",
+   "elsewhere": {
+    "joined": 3,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 2,
+   "printed": "de-/scribes",
+   "word": "describes",
+   "kind": "split",
+   "tier": "html",
+   "context": "failure modes. Each mode de-/scribes a shared error pattern",
+   "repeats": 1,
+   "evidence": "HTML: each mode describes a shared",
+   "elsewhere": {
+    "joined": 4,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 2,
+   "printed": "se-/quences",
+   "word": "sequences",
+   "kind": "split",
+   "tier": "html",
+   "context": "AgentDebug analyze trajectories, the se-/quences of actions and observations,",
+   "repeats": 1,
+   "evidence": "HTML: trajectories the sequences of actions",
+   "elsewhere": {
+    "joined": 0,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 2,
+   "printed": "ex-/plained",
+   "word": "explained",
+   "kind": "split",
+   "tier": "html",
+   "context": "10 benchmarks, collecting 1,244 ex-/plained failures and producing 536",
+   "repeats": 2,
+   "evidence": "HTML: 1 244 explained failures and",
+   "elsewhere": {
+    "joined": 4,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 2,
+   "printed": "al-/ternatives",
+   "word": "alternatives",
+   "kind": "split",
+   "tier": "html",
+   "context": "reject 83.3% of similar al-/ternatives. Review of generated tasks",
+   "repeats": 1,
+   "evidence": "HTML: of similar alternatives review of",
+   "elsewhere": {
+    "joined": 4,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 2,
+   "printed": "enforc-/ing",
+   "word": "enforcing",
+   "kind": "split",
+   "tier": "html",
+   "context": "pass execution checks, and enforc-/ing similarity within each group",
+   "repeats": 1,
+   "evidence": "HTML: checks and enforcing similarity within",
+   "elsewhere": {
+    "joined": 0,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 3,
+   "printed": "fail-/ures",
+   "word": "failures",
+   "kind": "split",
+   "tier": "html",
+   "context": "discovering and diagnosing agent fail-/ures. It connects executable testing",
+   "repeats": 1,
+   "evidence": "HTML: diagnosing agent failures it connects",
+   "elsewhere": {
+    "joined": 153,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 3,
+   "printed": "di-/verse",
+   "word": "diverse",
+   "kind": "split",
+   "tier": "html",
+   "context": "benchmarks. Our experiments demonstrate di-/verse failure discovery, accurate descriptions,",
+   "repeats": 2,
+   "evidence": "HTML: experiments demonstrate diverse failure discovery",
+   "elsewhere": {
+    "joined": 2,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 3,
+   "printed": "state-/ment",
+   "word": "statement",
+   "kind": "split",
+   "tier": "html",
+   "context": "description 𝑐is a natural-language state-/ment of a shared error.",
+   "repeats": 1,
+   "evidence": "HTML: a natural-language statement of a",
+   "elsewhere": {
+    "joined": 1,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 3,
+   "printed": "fail-/ures",
+   "word": "failures",
+   "kind": "split",
+   "tier": "html",
+   "context": "failures 𝑅and disjoint contrasting fail-/ures 𝐵, for which the",
+   "anchor": [
+    1,
+    0
+   ],
+   "repeats": 1,
+   "evidence": "HTML: disjoint contrasting failures b for",
+   "elsewhere": {
+    "joined": 153,
+    "hyphenated": 0
+   },
+   "flags": [
+    "anchor: the word after (𝐵,) is math, so the check reads only the other side"
+   ]
+  },
+  {
+   "page": 4,
+   "printed": "poli-/cies",
+   "word": "policies",
+   "kind": "split",
+   "tier": "html",
+   "context": "settings when comparing search poli-/cies.",
+   "anchor": [
+    1,
+    0
+   ],
+   "repeats": 1,
+   "evidence": "HTML: comparing search policies 3 the",
+   "elsewhere": {
+    "joined": 0,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 4,
+   "printed": "ref-/erence",
+   "word": "reference",
+   "kind": "split",
+   "tier": "html",
+   "context": "an initial trial. The ref-/erence solution succeeds and inaction",
+   "repeats": 1,
+   "evidence": "HTML: trial the reference solution succeeds",
+   "elsewhere": {
+    "joined": 21,
+    "hyphenated": 0
+   },
+   "flags": [
+    "continuation found after other text in content order: '4 ProbeAgent: Principled Diagnosis of Agent Failures'"
+   ]
+  },
+  {
+   "page": 5,
+   "printed": "con-/structing",
+   "word": "constructing",
+   "kind": "split",
+   "tier": "html",
+   "context": "test that explanation by con-/structing tasks in which the",
+   "repeats": 1,
+   "evidence": "HTML: explanation by constructing tasks in",
+   "elsewhere": {
+    "joined": 0,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 6,
+   "printed": "differ-/ent",
+   "word": "different",
+   "kind": "split",
+   "tier": "html",
+   "context": "unsuccessful outcomes can have differ-/ent causes. PROBEAGENT groups the",
+   "repeats": 1,
+   "evidence": "HTML: can have different causes probeagent",
+   "elsewhere": {
+    "joined": 12,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 6,
+   "printed": "ac-/cepted",
+   "word": "accepted",
+   "kind": "split",
+   "tier": "html",
+   "context": "whose edges connect pairs ac-/cepted by the pair-selection procedure",
+   "repeats": 1,
+   "evidence": "HTML: connect pairs accepted by the",
+   "elsewhere": {
+    "joined": 4,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 6,
+   "printed": "mem-/ber",
+   "word": "member",
+   "kind": "split",
+   "tier": "html",
+   "context": "mean similarity over all mem-/ber pairs and 𝑑out(𝐾) the",
+   "repeats": 1,
+   "evidence": "HTML: over all member pairs and",
+   "elsewhere": {
+    "joined": 8,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 6,
+   "printed": "near-/est",
+   "word": "nearest",
+   "kind": "split",
+   "tier": "pdf",
+   "context": "the boundary 𝐵contains the near-/est 𝑘nn excluded failures, ranked",
+   "anchor": [
+    1,
+    0
+   ],
+   "repeats": 1,
+   "elsewhere": {
+    "joined": 3,
+    "hyphenated": 0
+   },
+   "flags": [
+    "anchor: the word after (𝑘nn) is math, so the check reads only the other side"
+   ]
+  },
+  {
+   "page": 7,
+   "printed": "Open-/Hands",
+   "word": "OpenHands",
+   "kind": "split",
+   "tier": "html",
+   "context": "Goose [15], opencode [5], Open-/Hands [46], and Aider [2].",
+   "repeats": 1,
+   "evidence": "HTML: opencode 5 openhands 46 and",
+   "elsewhere": {
+    "joined": 4,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 7,
+   "printed": "edit-/ing",
+   "word": "editing",
+   "kind": "split",
+   "tier": "html",
+   "context": "benchmarks spanning retrieval, code edit-/ing, performance engineering, data pipelines,",
+   "repeats": 1,
+   "evidence": "HTML: retrieval code editing performance engineering",
+   "elsewhere": {
+    "joined": 1,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 7,
+   "printed": "vali-/dates",
+   "word": "validates",
+   "kind": "split",
+   "tier": "html",
+   "context": "diagnostic search constructs and vali-/dates new probe environments from",
+   "repeats": 1,
+   "evidence": "HTML: constructs and validates new probe",
+   "elsewhere": {
+    "joined": 5,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 7,
+   "printed": "failure-/mode",
+   "word": "failure-mode",
+   "kind": "compound",
+   "tier": "html",
+   "context": "which we generate 536 failure-/mode descriptions. Table 1 provides",
+   "repeats": 4,
+   "evidence": "HTML: generate 536 failure-mode descriptions table",
+   "elsewhere": {
+    "joined": 0,
+    "hyphenated": 8
+   }
+  },
+  {
+   "page": 8,
+   "printed": "vio-/lations",
+   "word": "violations",
+   "kind": "split",
+   "tier": "html",
+   "context": "including incomplete work, instruction vio-/lations, and verification failures (Figure",
+   "repeats": 1,
+   "evidence": "HTML: work instruction violations and verification",
+   "elsewhere": {
+    "joined": 0,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 8,
+   "printed": "in-/struction",
+   "word": "instruction",
+   "kind": "split",
+   "tier": "html",
+   "context": "The pattern extends to in-/struction violation and verification failure,",
+   "repeats": 1,
+   "evidence": "HTML: extends to instruction violation and",
+   "elsewhere": {
+    "joined": 10,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 8,
+   "printed": "spe-/cific",
+   "word": "specific",
+   "kind": "split",
+   "tier": "html",
+   "context": "These shared groups identify spe-/cific errors that persist across",
+   "repeats": 1,
+   "evidence": "HTML: groups identify specific errors that",
+   "elsewhere": {
+    "joined": 7,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 8,
+   "printed": "Termi-/nus",
+   "word": "Terminus",
+   "kind": "split",
+   "tier": "html",
+   "context": "from Claude Code to Termi-/nus 2 raises it from",
+   "repeats": 1,
+   "evidence": "HTML: code to terminus 2 raises",
+   "elsewhere": {
+    "joined": 52,
+    "hyphenated": 0
+   },
+   "flags": [
+    "continuation found after other text in content order: '8 ProbeAgent: Principled Diagnosis of Agent Failures (a) Category breakdown Fail'"
+   ]
+  },
+  {
+   "page": 9,
+   "printed": "held-/out",
+   "word": "held-out",
+   "kind": "compound",
+   "tier": "html",
+   "context": "The induction judge assigns held-/out failures using the descriptions,",
+   "repeats": 1,
+   "evidence": "HTML: judge assigns held-out failures using",
+   "elsewhere": {
+    "joined": 0,
+    "hyphenated": 19
+   }
+  },
+  {
+   "page": 10,
+   "printed": "eval-/uate",
+   "word": "evaluate",
+   "kind": "split",
+   "tier": "html",
+   "context": "ask two annotators to eval-/uate 30 failures, each paired",
+   "repeats": 1,
+   "evidence": "HTML: annotators to evaluate 30 failures",
+   "elsewhere": {
+    "joined": 12,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 10,
+   "printed": "exe-/cutable",
+   "word": "executable",
+   "kind": "split",
+   "tier": "html",
+   "context": "a further 638 after exe-/cutable controls pass. The most",
+   "repeats": 1,
+   "evidence": "HTML: 638 after executable controls pass",
+   "elsewhere": {
+    "joined": 15,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 10,
+   "printed": "re-/quirement",
+   "word": "requirement",
+   "kind": "split",
+   "tier": "html",
+   "context": "it imposes an unstated re-/quirement. Findings can overlap within",
+   "repeats": 1,
+   "evidence": "HTML: an unstated requirement findings can",
+   "elsewhere": {
+    "joined": 3,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 10,
+   "printed": "seman-/tic",
+   "word": "semantic",
+   "kind": "split",
+   "tier": "html",
+   "context": "and inaction fails, while seman-/tic review examines whether the",
+   "repeats": 1,
+   "evidence": "HTML: fails while semantic review examines",
+   "elsewhere": {
+    "joined": 3,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 10,
+   "printed": "format-/related",
+   "word": "format-related",
+   "kind": "compound",
+   "tier": "html",
+   "context": "problems, and 1.9% as format-/related problems. Reference solutions pass",
+   "repeats": 1,
+   "evidence": "HTML: 9 as format-related problems reference",
+   "elsewhere": {
+    "joined": 0,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 10,
+   "printed": "in-/cluding",
+   "word": "including",
+   "kind": "split",
+   "tier": "html",
+   "context": "the manual environment audit, in-/cluding expected-answer errors and format",
+   "repeats": 1,
+   "evidence": "HTML: environment audit including expected-answer errors",
+   "elsewhere": {
+    "joined": 8,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 10,
+   "printed": "summa-/rizes",
+   "word": "summarizes",
+   "kind": "split",
+   "tier": "html",
+   "context": "context-specific failures. Figure 6(a) summa-/rizes 239 proposed failure explanations,",
+   "repeats": 1,
+   "evidence": "HTML: 6 a summarizes 239 proposed",
+   "elsewhere": {
+    "joined": 4,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 10,
+   "printed": "bud-/get",
+   "word": "budget",
+   "kind": "split",
+   "tier": "html",
+   "context": "testing within the search bud-/get. Among those tested, 48",
+   "repeats": 1,
+   "evidence": "HTML: the search budget among those",
+   "elsewhere": {
+    "joined": 6,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 12,
+   "printed": "cor-/pus",
+   "word": "corpus",
+   "kind": "split",
+   "tier": "html",
+   "context": "constraint. On the 961-failure cor-/pus, two evaluations yield held-out",
+   "repeats": 1,
+   "evidence": "HTML: the 961-failure corpus two evaluations",
+   "elsewhere": {
+    "joined": 19,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 13,
+   "printed": "in-/creases",
+   "word": "increases",
+   "kind": "split",
+   "tier": "html",
+   "context": "𝜇from 0.05 to 0.02 in-/creases shared groups from 13",
+   "repeats": 1,
+   "evidence": "HTML: 0 02 increases shared groups",
+   "elsewhere": {
+    "joined": 2,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 13,
+   "printed": "182-/failure",
+   "word": "182-failure",
+   "kind": "compound",
+   "tier": "html",
+   "context": "53 groups in a 182-/failure experiment. Reusing cached pair",
+   "repeats": 1,
+   "evidence": "HTML: in a 182-failure experiment reusing",
+   "elsewhere": {
+    "joined": 0,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 13,
+   "printed": "asyn-/chronous",
+   "word": "asynchronous",
+   "kind": "split",
+   "tier": "html",
+   "context": "and Gaia2 evaluates dynamic, asyn-/chronous environments [9, 14, 34].",
+   "repeats": 1,
+   "evidence": "HTML: evaluates dynamic asynchronous environments",
+   "elsewhere": {
+    "joined": 1,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 13,
+   "printed": "re-/quirements",
+   "word": "requirements",
+   "kind": "split",
+   "tier": "html",
+   "context": "intermediate work against task re-/quirements, while AgentRewardBench compares automatic",
+   "repeats": 1,
+   "evidence": "HTML: against task requirements while agentrewardbench",
+   "elsewhere": {
+    "joined": 4,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 13,
+   "printed": "as-/sessments",
+   "word": "assessments",
+   "kind": "split",
+   "tier": "html",
+   "context": "trajectory evaluations with expert as-/sessments [33, 58]. Newer benchmarks",
+   "repeats": 1,
+   "evidence": "HTML: evaluations with expert assessments",
+   "elsewhere": {
+    "joined": 1,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 14,
+   "printed": "interac-/tive",
+   "word": "interactive",
+   "kind": "split",
+   "tier": "html",
+   "context": "domains, NARRA-Gym logs full interac-/tive story episodes to evaluate",
+   "repeats": 1,
+   "evidence": "HTML: logs full interactive story episodes",
+   "elsewhere": {
+    "joined": 1,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 14,
+   "printed": "avail-/able",
+   "word": "available",
+   "kind": "split",
+   "tier": "html",
+   "context": "environments expand the experience avail-/able for agent training. For",
+   "repeats": 1,
+   "evidence": "HTML: the experience available for agent",
+   "elsewhere": {
+    "joined": 6,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 14,
+   "printed": "repos-/itory",
+   "word": "repository",
+   "kind": "split",
+   "tier": "html",
+   "context": "executable software-engineering tasks through repos-/itory modifications, test generation, and",
+   "repeats": 1,
+   "evidence": "HTML: tasks through repository modifications test",
+   "elsewhere": {
+    "joined": 1,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 14,
+   "printed": "attribute-/guided",
+   "word": "attribute-guided",
+   "kind": "compound",
+   "tier": "html",
+   "context": "other settings. DataGen combines attribute-/guided generation with code-based label",
+   "repeats": 1,
+   "evidence": "HTML: datagen combines attribute-guided generation with",
+   "elsewhere": {
+    "joined": 0,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 14,
+   "printed": "mod-/els",
+   "word": "models",
+   "kind": "split",
+   "tier": "html",
+   "context": "them both to train mod-/els and to build tasks",
+   "repeats": 1,
+   "evidence": "HTML: to train models and to",
+   "elsewhere": {
+    "joined": 15,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 14,
+   "printed": "iden-/tify",
+   "word": "identify",
+   "kind": "split",
+   "tier": "html",
+   "context": "and benchmark audits to iden-/tify ambiguous specifications, weak tests,",
+   "repeats": 1,
+   "evidence": "HTML: audits to identify ambiguous specifications",
+   "elsewhere": {
+    "joined": 4,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 14,
+   "printed": "ex-/pose",
+   "word": "expose",
+   "kind": "split",
+   "tier": "html",
+   "context": "questioners, and assessors to ex-/pose model weaknesses [11]; AutoBencher",
+   "repeats": 1,
+   "evidence": "HTML: assessors to expose model weaknesses",
+   "elsewhere": {
+    "joined": 1,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 14,
+   "printed": "diﬀi-/culty",
+   "word": "diﬀiculty",
+   "kind": "split",
+   "tier": "html",
+   "context": "for criteria such as diﬀi-/culty and novelty [29]; ACE",
+   "repeats": 1,
+   "evidence": "HTML: such as difficulty and novelty",
+   "elsewhere": {
+    "joined": 2,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 14,
+   "printed": "FACT-/AUDIT",
+   "word": "FACT-AUDIT",
+   "kind": "compound",
+   "tier": "html",
+   "context": "active learning [1]; and FACT-/AUDIT adapts fact-checking assessments to",
+   "repeats": 1,
+   "evidence": "HTML: 1 and fact-audit adapts fact-checking",
+   "elsewhere": {
+    "joined": 0,
+    "hyphenated": 1
+   }
+  },
+  {
+   "page": 14,
+   "printed": "justi-/fications",
+   "word": "justifications",
+   "kind": "split",
+   "tier": "html",
+   "context": "evaluates both verdicts and justi-/fications [31]. For agents, MAST",
+   "repeats": 1,
+   "evidence": "HTML: verdicts and justifications 31 for",
+   "elsewhere": {
+    "joined": 0,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 14,
+   "printed": "de-/tection",
+   "word": "detection",
+   "kind": "split",
+   "tier": "html",
+   "context": "[36]. AgentDebug combines critical-error de-/tection with feedback for later",
+   "repeats": 1,
+   "evidence": "HTML: combines critical-error detection with feedback",
+   "elsewhere": {
+    "joined": 1,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 14,
+   "printed": "trajec-/tory",
+   "word": "trajectory",
+   "kind": "split",
+   "tier": "html",
+   "context": "and validates environments, uses trajec-/tory explanations to design new",
+   "repeats": 1,
+   "evidence": "HTML: environments uses trajectory explanations to",
+   "elsewhere": {
+    "joined": 20,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 15,
+   "printed": "Ac-/cessed",
+   "word": "Accessed",
+   "kind": "split",
+   "tier": "html",
+   "context": "overview, 2026. URL https://code.claude.com/docs/en/overview. Ac-/cessed September 20, 2026.",
+   "anchor": [
+    0,
+    1
+   ],
+   "repeats": 11,
+   "evidence": "HTML: en overview accessed september 20",
+   "elsewhere": {
+    "joined": 9,
+    "hyphenated": 0
+   },
+   "flags": [
+    "anchor: the word before (https://code.claude.com/docs/en/overview.) is a URL, so the check reads only the other side"
+   ]
+  },
+  {
+   "page": 15,
+   "printed": "lan-/guage",
+   "word": "language",
+   "kind": "split",
+   "tier": "html",
+   "context": "weakness detection in large lan-/guage models. In Findings of",
+   "repeats": 5,
+   "evidence": "HTML: in large language models in",
+   "elsewhere": {
+    "joined": 8,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 15,
+   "printed": "Math-/ieu",
+   "word": "Mathieu",
+   "kind": "split",
+   "tier": "html",
+   "context": "Ulyana Piterbarg, Mikhail Plekhanov, Math-/ieu Rita, Andrey Rusakov, Vladislav",
+   "repeats": 1,
+   "evidence": "HTML: mikhail plekhanov mathieu rita andrey",
+   "elsewhere": {
+    "joined": 0,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 15,
+   "printed": "envi-/ronments",
+   "word": "environments",
+   "kind": "split",
+   "tier": "html",
+   "context": "on dynamic and asynchronous envi-/ronments. In International Conference on",
+   "repeats": 1,
+   "evidence": "HTML: and asynchronous environments in international",
+   "elsewhere": {
+    "joined": 31,
+    "hyphenated": 0
+   },
+   "flags": [
+    "continuation found after other text in content order: '15 ProbeAgent: Principled Diagnosis of Agent Failures'"
+   ]
+  },
+  {
+   "page": 16,
+   "printed": "Septem-/ber",
+   "word": "September",
+   "kind": "split",
+   "tier": "html",
+   "context": "2026. URL https://github.com/aaif-goose/goose. Accessed Septem-/ber 20, 2026.",
+   "repeats": 11,
+   "evidence": "HTML: goose accessed september 20 2026",
+   "elsewhere": {
+    "joined": 10,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 16,
+   "printed": "environ-/ment",
+   "word": "environment",
+   "kind": "split",
+   "tier": "html",
+   "context": "model based agent via environ-/ment and task generation. In",
+   "repeats": 1,
+   "evidence": "HTML: agent via environment and task",
+   "elsewhere": {
+    "joined": 23,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 16,
+   "printed": "Ke-/han",
+   "word": "Kehan",
+   "kind": "split",
+   "tier": "html",
+   "context": "Yujun Zhou, Yuexing Hao, Ke-/han Guo, Pin-Yu Chen, Stefan",
+   "repeats": 1,
+   "evidence": "HTML: yuexing hao kehan guo pin-yu",
+   "elsewhere": {
+    "joined": 2,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 16,
+   "printed": "princi-/pled",
+   "word": "principled",
+   "kind": "split",
+   "tier": "html",
+   "context": "Xiangliang Zhang. ProbeLLM: Automating princi-/pled diagnosis of LLM failures.",
+   "repeats": 1,
+   "evidence": "HTML: probellm automating principled diagnosis of",
+   "elsewhere": {
+    "joined": 28,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 16,
+   "printed": "self-/improvement",
+   "word": "self-improvement",
+   "kind": "compound",
+   "tier": "html",
+   "context": "RSI Arena: Towards recursive self-/improvement with human feedback. arXiv",
+   "repeats": 1,
+   "evidence": "HTML: towards recursive self-improvement with human",
+   "elsewhere": {
+    "joined": 0,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 17,
+   "printed": "Rep-/resentations",
+   "word": "Representations",
+   "kind": "split",
+   "tier": "html",
+   "context": "International Conference on Learning Rep-/resentations (ICLR), 2025. URL https://proceedings.iclr.cc/paper_files/paper/2025/hash/",
+   "repeats": 8,
+   "evidence": "HTML: on learning representations iclr 2025",
+   "elsewhere": {
+    "joined": 9,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 17,
+   "printed": "Xian-/gliang",
+   "word": "Xiangliang",
+   "kind": "split",
+   "tier": "html",
+   "context": "Shenglai Zeng, Hang Hua, Xian-/gliang Zhang, Basel Alomair, Ranjay",
+   "repeats": 1,
+   "evidence": "HTML: hang hua xiangliang zhang basel",
+   "elsewhere": {
+    "joined": 10,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 17,
+   "printed": "Ramasubra-/manian",
+   "word": "Ramasubramanian",
+   "kind": "split",
+   "tier": "html",
+   "context": "Pang Wei Koh, Bhaskar Ramasubra-/manian, Luyao Niu, Xiang Yue,",
+   "repeats": 1,
+   "evidence": "HTML: koh bhaskar ramasubramanian luyao niu",
+   "elsewhere": {
+    "joined": 0,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 17,
+   "printed": "lan-/guage",
+   "word": "language",
+   "kind": "split",
+   "tier": "html",
+   "context": "fact-checking evaluation of large lan-/guage models. arXiv preprint arXiv:2502.17924,",
+   "repeats": 5,
+   "evidence": "HTML: of large language models arxiv",
+   "elsewhere": {
+    "joined": 8,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 17,
+   "printed": "Kai-/wen",
+   "word": "Kaiwen",
+   "kind": "split",
+   "tier": "html",
+   "context": "Yu Gu, Hangliang Ding, Kai-/wen Men, Kejuan Yang, Shudan",
+   "repeats": 1,
+   "evidence": "HTML: hangliang ding kaiwen men kejuan",
+   "elsewhere": {
+    "joined": 0,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 17,
+   "printed": "Zam-/brano",
+   "word": "Zambrano",
+   "kind": "split",
+   "tier": "html",
+   "context": "Patel, Dongchan Shin, Alejandra Zam-/brano, Karolina Stańczak, Peter Shaw,",
+   "repeats": 1,
+   "evidence": "HTML: shin alejandra zambrano karolina stańczak",
+   "elsewhere": {
+    "joined": 0,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 17,
+   "printed": "Eval-/uating",
+   "word": "Evaluating",
+   "kind": "split",
+   "tier": "html",
+   "context": "and Siva Reddy. AgentRewardBench: Eval-/uating automatic evaluations of web",
+   "repeats": 1,
+   "evidence": "HTML: reddy agentrewardbench evaluating automatic evaluations",
+   "elsewhere": {
+    "joined": 4,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 17,
+   "printed": "Syn-/thetic",
+   "word": "Synthetic",
+   "kind": "split",
+   "tier": "html",
+   "context": "Zhang, and Stefan Feuerriegel. Syn-/thetic interaction data for scalable",
+   "repeats": 1,
+   "evidence": "HTML: stefan feuerriegel synthetic interaction data",
+   "elsewhere": {
+    "joined": 3,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 17,
+   "printed": "Con-/ference",
+   "word": "Conference",
+   "kind": "split",
+   "tier": "html",
+   "context": "models. In ACM SIGKDD Con-/ference on Knowledge Discovery and",
+   "repeats": 2,
+   "evidence": "HTML: acm sigkdd conference on knowledge",
+   "elsewhere": {
+    "joined": 12,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 17,
+   "printed": "Gal-/ley",
+   "word": "Galley",
+   "kind": "split",
+   "tier": "html",
+   "context": "Sim, Stefan Feuerriegel, Michel Gal-/ley, and Jianfeng Gao. EAIR:",
+   "repeats": 1,
+   "evidence": "HTML: feuerriegel michel galley and jianfeng",
+   "elsewhere": {
+    "joined": 0,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 17,
+   "printed": "Terminal-/Bench",
+   "word": "Terminal-Bench",
+   "kind": "compound",
+   "tier": "html",
+   "context": "Harsh Raj, et al. Terminal-/Bench: Benchmarking agents on hard,",
+   "repeats": 1,
+   "evidence": "HTML: et al terminal-bench benchmarking agents",
+   "elsewhere": {
+    "joined": 0,
+    "hyphenated": 1
+   }
+  },
+  {
+   "page": 17,
+   "printed": "anno-/tators",
+   "word": "annotators",
+   "kind": "split",
+   "tier": "html",
+   "context": "subset validated by human anno-/tators.",
+   "anchor": [
+    1,
+    0
+   ],
+   "repeats": 2,
+   "evidence": "HTML: by human annotators 41 openai",
+   "elsewhere": {
+    "joined": 6,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 18,
+   "printed": "long-/horizon",
+   "word": "long-horizon",
+   "kind": "compound",
+   "tier": "html",
+   "context": "Can frontier models solve long-/horizon auto research and engineering",
+   "repeats": 1,
+   "evidence": "HTML: models solve long-horizon auto research",
+   "elsewhere": {
+    "joined": 0,
+    "hyphenated": 1
+   }
+  },
+  {
+   "page": 18,
+   "printed": "tool-/agent-user",
+   "word": "tool-agent-user",
+   "kind": "compound",
+   "tier": "html",
+   "context": "𝜏-bench: A benchmark for tool-/agent-user interaction in real-world domains.",
+   "repeats": 1,
+   "evidence": "HTML: benchmark for tool-agent-user interaction in",
+   "elsewhere": {
+    "joined": 0,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 18,
+   "printed": "ac-/cessed",
+   "word": "accessed",
+   "kind": "split",
+   "tier": "html",
+   "context": "URL https://docs.z.ai/guides/llm/glm-5.2. Model documentation; ac-/cessed September 20, 2026.",
+   "repeats": 4,
+   "evidence": "HTML: model documentation accessed september 20",
+   "elsewhere": {
+    "joined": 9,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 18,
+   "printed": "au-/tomated",
+   "word": "automated",
+   "kind": "split",
+   "tier": "html",
+   "context": "failures and when? On au-/tomated failure attribution of LLM",
+   "repeats": 1,
+   "evidence": "HTML: when on automated failure attribution",
+   "elsewhere": {
+    "joined": 9,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 18,
+   "printed": "environ-/ment",
+   "word": "environment",
+   "kind": "split",
+   "tier": "html",
+   "context": "WebArena: A realistic web environ-/ment for building autonomous agents.",
+   "repeats": 1,
+   "evidence": "HTML: realistic web environment for building",
+   "elsewhere": {
+    "joined": 23,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 19,
+   "printed": "lan-/guage",
+   "word": "language",
+   "kind": "split",
+   "tier": "html",
+   "context": "Dynamic evaluation of large lan-/guage models by meta probing",
+   "repeats": 5,
+   "evidence": "HTML: of large language models by",
+   "elsewhere": {
+    "joined": 8,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 19,
+   "printed": "Con-/ference",
+   "word": "Conference",
+   "kind": "split",
+   "tier": "html",
+   "context": "with agents. In International Con-/ference on Machine Learning (ICML),",
+   "repeats": 12,
+   "evidence": "HTML: in international conference on machine",
+   "elsewhere": {
+    "joined": 12,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 20,
+   "printed": "construc-/tion",
+   "word": "construction",
+   "kind": "split",
+   "tier": "html",
+   "context": "assigns GPT-5.6-sol to probe construc-/tion, semantic review, trajectory analysis,",
+   "repeats": 1,
+   "evidence": "HTML: to probe construction semantic review",
+   "elsewhere": {
+    "joined": 12,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 20,
+   "printed": "clas-/sifies",
+   "word": "classifies",
+   "kind": "split",
+   "tier": "html",
+   "context": "The induction judge also clas-/sifies held-out failures and checks",
+   "repeats": 1,
+   "evidence": "HTML: judge also classifies held-out failures",
+   "elsewhere": {
+    "joined": 0,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 20,
+   "printed": "openai/gpt-5.6-/sol",
+   "word": "openai/gpt-5.6-sol",
+   "kind": "compound",
+   "tier": "html",
+   "context": "calls use the identifier openai/gpt-5.6-/sol; analysis and induction use",
+   "repeats": 1,
+   "evidence": "HTML: the identifier openai gpt-5 6-sol analysis and",
+   "elsewhere": {
+    "joined": 0,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 20,
+   "printed": "reviewa-/bility",
+   "word": "reviewability",
+   "kind": "split",
+   "tier": "html",
+   "context": "stops further evaluation. The reviewa-/bility gate checks the available",
+   "repeats": 1,
+   "evidence": "HTML: evaluation the reviewability gate checks",
+   "elsewhere": {
+    "joined": 0,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 20,
+   "printed": "un-/related",
+   "word": "unrelated",
+   "kind": "split",
+   "tier": "html",
+   "context": "was transformed into an un-/related code-editing task. A matching",
+   "repeats": 1,
+   "evidence": "HTML: into an unrelated code-editing task",
+   "elsewhere": {
+    "joined": 0,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 20,
+   "printed": "inconsistent-timing-/artifact",
+   "word": "inconsistent-timing-artifact",
+   "kind": "compound",
+   "tier": "html",
+   "context": "mechanism. Labels such as inconsistent-timing-/artifact and invalid-timing-artifact can describe",
+   "repeats": 1,
+   "evidence": "HTML: such as inconsistent-timing-artifact and invalid-timing-artifact",
+   "elsewhere": {
+    "joined": 0,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 21,
+   "printed": "ex-/clusions",
+   "word": "exclusions",
+   "kind": "split",
+   "tier": "html",
+   "context": "includes the supporting failures, ex-/clusions, and any failure to",
+   "repeats": 1,
+   "evidence": "HTML: supporting failures exclusions and any",
+   "elsewhere": {
+    "joined": 0,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 21,
+   "printed": "in-/duced",
+   "word": "induced",
+   "kind": "split",
+   "tier": "html",
+   "context": "model after reading the in-/duced descriptions and the held-out",
+   "repeats": 1,
+   "evidence": "HTML: reading the induced descriptions and",
+   "elsewhere": {
+    "joined": 16,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 21,
+   "printed": "group-/ing",
+   "word": "grouping",
+   "kind": "split",
+   "tier": "html",
+   "context": "same pairwise prompt as group-/ing, without supplying the generated",
+   "repeats": 1,
+   "evidence": "HTML: prompt as grouping without supplying",
+   "elsewhere": {
+    "joined": 12,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 21,
+   "printed": "implementa-/tion",
+   "word": "implementation",
+   "kind": "split",
+   "tier": "html",
+   "context": "{𝑟∈ℋ∶𝑎(𝑟) = 𝐾}, the implementa-/tion logs",
+   "repeats": 1,
+   "evidence": "HTML: k the implementation logs",
+   "elsewhere": {
+    "joined": 5,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 21,
+   "printed": "agree-/ment",
+   "word": "agreement",
+   "kind": "split",
+   "tier": "html",
+   "context": "for each group; held-out agree-/ment counts confirmations among assignments.",
+   "repeats": 1,
+   "evidence": "HTML: group held-out agreement counts confirmations",
+   "elsewhere": {
+    "joined": 20,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 23,
+   "printed": "configura-/tion",
+   "word": "configuration",
+   "kind": "split",
+   "tier": "html",
+   "context": "one discovery campaign per configura-/tion. A 16-configuration campaign set",
+   "repeats": 1,
+   "evidence": "HTML: campaign per configuration a 16-configuration",
+   "elsewhere": {
+    "joined": 21,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 23,
+   "printed": "Termi-/nus",
+   "word": "Terminus",
+   "kind": "split",
+   "tier": "html",
+   "context": "each configuration. For example, Termi-/nus 2 with Sonnet 4.5",
+   "repeats": 1,
+   "evidence": "HTML: for example terminus 2 with",
+   "elsewhere": {
+    "joined": 52,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 23,
+   "printed": "oper-/ation",
+   "word": "operation",
+   "kind": "split",
+   "tier": "html",
+   "context": "pipelines, code editing, terminal oper-/ation, tabular analysis, spreadsheets, clinical",
+   "repeats": 2,
+   "evidence": "HTML: editing terminal operation tabular analysis",
+   "elsewhere": {
+    "joined": 2,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 23,
+   "printed": "ap-/proximately",
+   "word": "approximately",
+   "kind": "split",
+   "tier": "html",
+   "context": "Five entries account for ap-/proximately 94% of the reported",
+   "repeats": 1,
+   "evidence": "HTML: account for approximately 94 of",
+   "elsewhere": {
+    "joined": 1,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 23,
+   "printed": "opportuni-/ties",
+   "word": "opportunities",
+   "kind": "split",
+   "tier": "html",
+   "context": "extended workflows and multiple opportuni-/ties for operational failure.",
+   "repeats": 1,
+   "evidence": "HTML: and multiple opportunities for operational",
+   "elsewhere": {
+    "joined": 0,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 23,
+   "printed": "sup-/plies",
+   "word": "supplies",
+   "kind": "split",
+   "tier": "html",
+   "context": "than assuming every benchmark sup-/plies suitable probes.",
+   "repeats": 1,
+   "evidence": "HTML: every benchmark supplies suitable probes",
+   "elsewhere": {
+    "joined": 1,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 24,
+   "printed": "fail-/ure",
+   "word": "failure",
+   "kind": "split",
+   "tier": "html",
+   "context": "singleton describes one observed fail-/ure; its attribution depends on",
+   "repeats": 1,
+   "evidence": "HTML: one observed failure its attribution",
+   "elsewhere": {
+    "joined": 130,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 25,
+   "printed": "multi-/failure",
+   "word": "multi-failure",
+   "kind": "compound",
+   "tier": "html",
+   "context": "Intermediate settings retain more multi-/failure groups while achieving higher",
+   "repeats": 1,
+   "evidence": "HTML: retain more multi-failure groups while",
+   "elsewhere": {
+    "joined": 0,
+    "hyphenated": 3
+   }
+  },
+  {
+   "page": 25,
+   "printed": "pair-/wise",
+   "word": "pairwise",
+   "kind": "split",
+   "tier": "html",
+   "context": "are non-additive. The median pair-/wise Jensen–Shannon divergence between configurations",
+   "repeats": 1,
+   "evidence": "HTML: the median pairwise jensen shannon",
+   "elsewhere": {
+    "joined": 8,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 25,
+   "printed": "within-/mode",
+   "word": "within-mode",
+   "kind": "compound",
+   "tier": "html",
+   "context": "the gap between mean within-/mode and between-mode cosine similarity",
+   "repeats": 1,
+   "evidence": "HTML: between mean within-mode and between-mode",
+   "elsewhere": {
+    "joined": 0,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 26,
+   "printed": "940-/failure",
+   "word": "940-failure",
+   "kind": "compound",
+   "tier": "html",
+   "context": "judged pairs on the 940-/failure audit set, 2,711 are",
+   "repeats": 4,
+   "evidence": "HTML: on the 940-failure audit set",
+   "elsewhere": {
+    "joined": 0,
+    "hyphenated": 3
+   }
+  },
+  {
+   "page": 26,
+   "printed": "keep-/ing",
+   "word": "keeping",
+   "kind": "split",
+   "tier": "html",
+   "context": "groups with generated descriptions, keep-/ing the descriptions fixed before",
+   "repeats": 1,
+   "evidence": "HTML: generated descriptions keeping the descriptions",
+   "elsewhere": {
+    "joined": 0,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 26,
+   "printed": "judg-/ments",
+   "word": "judgments",
+   "kind": "split",
+   "tier": "html",
+   "context": "assigned descriptions and no judg-/ments on alternatives by 30,",
+   "repeats": 1,
+   "evidence": "HTML: and no judgments on alternatives",
+   "elsewhere": {
+    "joined": 6,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 27,
+   "printed": "GPT-5.6-/sol",
+   "word": "GPT-5.6-sol",
+   "kind": "compound",
+   "tier": "html",
+   "context": "hold Sonnet 4.5 or GPT-5.6-/sol fixed. These counts summarize",
+   "repeats": 1,
+   "evidence": "HTML: 5 or gpt-5 6-sol fixed these",
+   "elsewhere": {
+    "joined": 0,
+    "hyphenated": 13
+   }
+  },
+  {
+   "page": 27,
+   "printed": "bud-/get",
+   "word": "budget",
+   "kind": "split",
+   "tier": "html",
+   "context": "engine, intent, and rollout bud-/get fixed. GPT-5.6-luna, GPT-5.6-sol, and",
+   "repeats": 1,
+   "evidence": "HTML: and rollout budget fixed gpt-5",
+   "elsewhere": {
+    "joined": 6,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 27,
+   "printed": "sup-/plies",
+   "word": "supplies",
+   "kind": "split",
+   "tier": "html",
+   "context": "study shared discoveries; replay sup-/plies the fixed-task performance comparison.",
+   "repeats": 1,
+   "evidence": "HTML: discoveries replay supplies the fixed-task",
+   "elsewhere": {
+    "joined": 1,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 27,
+   "printed": "ap-/proximately",
+   "word": "approximately",
+   "kind": "split",
+   "tier": "html",
+   "context": "2, the spread is ap-/proximately tenfold. Figure 6(b) relates",
+   "repeats": 1,
+   "evidence": "HTML: spread is approximately tenfold figure",
+   "elsewhere": {
+    "joined": 1,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 28,
+   "printed": "iden-/tified",
+   "word": "identified",
+   "kind": "split",
+   "tier": "html",
+   "context": "Inaccessible assertions are instead iden-/tified by the reviewer on",
+   "repeats": 1,
+   "evidence": "HTML: are instead identified by the",
+   "elsewhere": {
+    "joined": 1,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 28,
+   "printed": "environ-/ments",
+   "word": "environments",
+   "kind": "split",
+   "tier": "html",
+   "context": "audit uniformly samples 20 environ-/ments and finds one hard",
+   "repeats": 1,
+   "evidence": "HTML: samples 20 environments and finds",
+   "elsewhere": {
+    "joined": 31,
+    "hyphenated": 0
+   }
+  }
+ ],
+ "excluded": []
+}
