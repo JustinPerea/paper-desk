@@ -418,34 +418,53 @@ def numbers(text, spaced=True):
     return [n for _, n in sorted(out, key=lambda x: x[0])]
 
 
-def paper_numbers(pdf_text):
-    """Canonical plain numbers printed in the PDF text, each with its sign, and a printed negative's magnitude too
-    (the text may speak of a drop of 0.42 where the table prints -0.42; it may not write -0.42 where the PDF prints
-    only 0.42). Digits right after a letter or _ (the 100 of A100) are part of a word, not a number the text prints;
-    the word itself is in words()."""
-    out = set()
+def _places(text):
+    """Decimal places of a plain number as printed: 0.750 has 3, 1,000 and 3 000 have 0."""
+    m = re.search(r"\.([0-9]+)$", re.sub(r"\s+", "", text))
+    return len(m.group(1)) if m else 0
+
+
+def printed_places(pdf_text):
+    """{canonical plain number printed in the PDF text: the decimal places it is printed with}, each with its sign,
+    and a printed negative's magnitude too (the text may speak of a drop of 0.42 where the table prints -0.42; it may
+    not write -0.42 where the PDF prints only 0.42). 0.75 printed as 0.75 and as 0.750 gives {"0.75": {2, 3}}.
+    Digits right after a letter or _ (the 100 of A100) are part of a word, not a number the text prints; the word
+    itself is in words()."""
+    out = {}
     for n in numbers(pdf_text, spaced="line") + numbers(pdf_text, spaced=False):
         if n.canon is not None and not n.glued:
-            out |= {n.canon, n.canon.lstrip("-")}
+            k = _places(n.text)
+            for c in (n.canon, n.canon.lstrip("-")):
+                out.setdefault(c, set()).add(k)
     return out
 
 
-def _sci_printed(num, sup_text, text):
-    """Is this scientific-notation number printed: as mantissa × 10 with a raised exponent in sup_text (the PDF text
-    with each superscript span marked by ^, which validate.py builds from the span flags; the plain text layer
-    reads 3.0 × 10^5 as "3.0 × 105", and "Page 107" is no 10^7), or in e-notation in text? A bare power of ten must
-    be printed bare, not as the tail of a mantissa's."""
+def paper_numbers(pdf_text):
+    """Canonical plain numbers printed in the PDF text (printed_places' keys)."""
+    return set(printed_places(pdf_text))
+
+
+def _sci_mantissas(num, sup_text, text):
+    """The mantissas, as printed, of this scientific-notation number's printings: as mantissa × 10 with a raised
+    exponent in sup_text (the PDF text with each superscript span marked by ^, which validate.py builds from the span
+    flags; the plain text layer reads 3.0 × 10^5 as "3.0 × 105", and "Page 107" is no 10^7), or in e-notation in
+    text. A bare power of ten must be printed bare, not as the tail of a mantissa's; its mantissa is ""."""
     mant, exp = num.sci
     sign = mant[0] if mant and mant[0] == "-" else ""
     mant = mant.lstrip("-") if mant else None
     lead = r"(?<![\w.-])" + re.escape(sign) if sign else r"(?<![\w.-])"
-    m = "" if mant is None else (re.escape(mant) + (r"0*" if "." in mant else r"(?:\.0+)?"))
+    m = "" if mant is None else ("(" + re.escape(mant) + (r"0*" if "." in mant else r"(?:\.0+)?") + ")")
     e = ("-" if exp < 0 else r"\+?") + str(abs(exp))
-    pats = [(lead + m + r"\s*[×x·]\s*" if m else lead + r"(?<![×x·]\s)(?<![×x·])") + r"10\s*\^\s*\{?\s*" + e
-            + r"(?!\d)"]
+    pats = [((lead + m + r"\s*[×x·]\s*" if m else lead + r"(?<![×x·]\s)(?<![×x·])") + r"10\s*\^\s*\{?\s*" + e
+             + r"(?!\d)", sup_text)]
     if m:
-        pats.append(lead + m + r"[eE]" + e + r"(?!\d)")
-    return bool(re.search(pats[0], sup_text)) or any(re.search(p, text) for p in pats[1:])
+        pats.append((lead + m + r"[eE]" + e + r"(?!\d)", text))
+    return [x.group(1) if m else "" for p, t in pats for x in re.finditer(p, t)]
+
+
+def _sci_printed(num, sup_text, text):
+    """Is this scientific-notation number printed (_sci_mantissas)?"""
+    return bool(_sci_mantissas(num, sup_text, text))
 
 
 # Where values in data units sit in a work/charts JSON (chart_points.py, raster_chart.py), read through explicit
@@ -580,9 +599,55 @@ def witnessed(num, paper, vals, pdf_text="", pdf_words=frozenset(), ids=frozense
     if not (math.isfinite(num.value) and math.isfinite(num.tol)) or re.match(r"-?0\d{2}", num.canon or ""):
         return None
     # a negative number needs a negative value; a positive one may name a negative value's size
-    if any(abs((v if num.value < 0 else abs(v)) - num.value) <= num.tol + 1e-9 * max(1.0, abs(v)) for v in vals):
+    if isinstance(vals, Measured):
+        return "chart" if vals.near(num.value, num.tol) else None
+    if any(_close(v if num.value < 0 else abs(v), num.value, num.tol) for v in vals):
         return "chart"
     return None
+
+
+def _close(w, x, tol):
+    """Is a measured value w (or its size) within tol of x, with a relative 1e-9 for float noise? A value that is not
+    finite is close to nothing (chart_witnesses keeps only finite ones; inf would otherwise pass, as inf <= inf)."""
+    return math.isfinite(w) and abs(w - x) <= tol + 1e-9 * max(1.0, abs(w))
+
+
+class Measured:
+    """Measured values sorted for bisection, signed and as sizes, so witnessed asks only the nearest few whether
+    they are close (_close): its slack grows with the distance from x on each side, so a farther value is never
+    closer. Values that are not finite are left out; none of them is ever close."""
+
+    def __init__(self, vals):
+        fin = [float(v) for v in vals if isinstance(v, (int, float)) and math.isfinite(v)]
+        self.signed, self.sizes = sorted(fin), sorted(abs(v) for v in fin)
+
+    def __iter__(self):
+        return iter(self.signed)
+
+    def __len__(self):
+        return len(self.signed)
+
+    def near(self, x, tol):
+        a = self.signed if x < 0 else self.sizes
+        i = bisect.bisect_left(a, x)
+        return any(_close(w, x, tol) for w in a[max(0, i - 2):i + 2])
+
+
+class MeasuredSet(Measured):
+    """The values of several figures, each read through that figure's own Measured, built once per figure, so a
+    claim citing a new set of figures costs a list, not a sort. key: the figure ids, sorted."""
+
+    def __init__(self, parts, key):
+        self.parts, self.key = list(parts), tuple(key)
+
+    def __iter__(self):
+        return (v for p in self.parts for v in p)
+
+    def __len__(self):
+        return sum(len(p) for p in self.parts)
+
+    def near(self, x, tol):
+        return any(p.near(x, tol) for p in self.parts)
 
 
 # ---------- links, @handles, instructions ----------
@@ -634,9 +699,9 @@ BUNDLE_FILES = {"paper.md", "paper.slim.md", "index.json", "references.json", "e
 # the folder
 HARNESS_MODULES = {"agent_data.py", "assemble.py", "assemble_pdf.py", "build_tex.py", "chart_points.py",
                    "claims_check.py", "cli.py", "confusable_letters.py", "crop_read.py", "eqlayout.py", "fetch.py",
-                    "glyphs.py", "hyphenation.py", "latex_tables.py", "marker_shapes.py", "meaning.py", "ocr_pdf.py",
-                    "pairing.py", "pdftext.py", "prepare_tex.py", "prose_rules.py", "raster_chart.py",
-                    "report_guard.py", "safe_exec.py", "table_grid.py", "texmath.py", "validate.py", "views.py"}
+                   "glyphs.py", "hyphenation.py", "latex_tables.py", "marker_shapes.py", "meaning.py", "ocr_pdf.py",
+                   "owned.py", "pairing.py", "pdftext.py", "prepare_tex.py", "prose_rules.py", "raster_chart.py",
+                   "report_guard.py", "safe_exec.py", "table_grid.py", "texmath.py", "validate.py", "views.py"}
 # file extensions that are no top-level domain: a bare name ending in one is a file (plot_1AU.pdf), not a host. A test
 # checks the list against a pinned copy of IANA's root zone. .py, .md, .zip, .sh and .ai are top-level domains, so a
 # name ending in one passes only as a name the harness gives.
@@ -1073,6 +1138,71 @@ def agent_texts(files, P):
     return out, unreadable, ambiguous
 
 
+# ---------- wording of the Extraction notes ----------
+
+# Agent text may say where the printed values disagree (section 4's PAPER claims) and list spellings kept as printed,
+# but never word either as the paper's or its authors' error: that the printed values disagree is what the check
+# shows, not that the authors erred. Every agent text section 6 reads is checked, sentence by sentence, after the
+# confusable fold (_fold), so no heading, title or look-alike letter moves a sentence out of reach. Strong words
+# almost never describe a result and fail in any sentence. Weak words also describe what a paper measures (a model's
+# wrong answers, a slip of a sliding block), so they fail only in a sentence that names the source: the paper, its
+# authors, its printing or its numbering. A weak word in a sentence that names no source passes (the sign in the
+# second term is wrong): a limit of a wording rule, which no accounting of the paper relies on. A word inside a
+# quotation of four words or more that the PDF's text prints word for word is the paper's own and does not count.
+BLAME_STRONG = [(w, re.compile(rf"(?i)\b{rx}\b")) for w, rx in (
+    ("typo", r"typo(?:s|graph(?:ic|ical)(?:ly)?)?"), ("misprint", r"misprint(?:s|ed|ing)?"),
+    ("erratum", r"errat(?:um|a)"), ("mistype", r"mistyp(?:e|es|ed|ing)"), ("misreport", r"misreport(?:s|ed|ing)?"),
+    ("misstate", r"misstat(?:e|es|ed|ing|ements?)"), ("miscalculate", r"miscalculat(?:e|es|ed|ing|ions?)"),
+    ("miscompute", r"miscomput(?:e|es|ed|ing|ations?)"), ("misquote", r"misquot(?:e|es|ed|ing|ations?)"),
+    ("miscopy", r"miscop(?:y|ies|ied|ying)"), ("erred", r"err(?:ed|ing)"))]
+BLAME_WEAK = [(w, re.compile(rf"(?i)\b{rx}\b")) for w, rx in (
+    ("wrong", r"wrong(?:ly|s)?"), ("incorrect", r"incorrect(?:ly|ness)?"), ("mistake", r"mistak(?:e|es|en|enly)"),
+    ("erroneous", r"erroneous(?:ly)?"), ("slip", r"slip(?:s|ped|ping)?"),
+    ("error", r"(?:authors?(?:'s?|\u2019s?)?\s+(?:own\s+)?errors?|errors?\s+(?:by|of|from|on\s+the\s+part\s+of)\s+the"
+              r"\s+authors?|(?:printing|reporting|copying|calculation|arithmetic(?:al)?|transcription)\s+errors?"
+              r"|(?:an?|the)\s+errors?\s+in\s+the\s+(?:paper|text|table|caption|sum|total|arithmetic|calculation)|in\s+error)"),
+    ("the authors made", r"the\s+authors\s+made"), ("the authors got", r"the\s+authors\s+got"))]
+BLAME = BLAME_STRONG + BLAME_WEAK
+# a sentence that names the source: the paper, its authors, its printing, its numbering and cross-references
+NAMES_SOURCE = re.compile(
+    r"(?i)\b(?:the\s+(?:paper|pdf|text|authors?|original|caption|source|manuscript|article)|authors?(?:'s?|\u2019s?)?"
+    r"|print(?:s|ed|ing)?|typeset|as\s+(?:printed|typeset|written|given|reported)|cross[-\s]?references?"
+    r"|labels?|labell?ed|numbering|numbered|(?:refers?|referring|points?|pointing)\s+to"
+    r"|(?:table|figure|fig\.|eq\.|equation|section)\s*[a-z]?\d+[a-z]?\s+(?:reports?|lists?|gives?|shows?|states?|says?|prints?))\b")
+# a sentence: up to . ! or ? before a space and a capital, a blank line, or a list item, heading or table row
+_SENTENCE_END = re.compile(r"(?<=[.!?])\s+(?=[\"\u201c(]?[A-Z])|\n[ \t]*\n|\n(?=[ \t]*(?:[-*+>]|\d+[.)]|#|\|))")
+_QUOTE = re.compile(r"\"([^\"\n]+)\"|\u201c([^\u201d\n]+)\u201d|\u00ab([^\u00bb\n]+)\u00bb")
+
+
+def _words_of(t):
+    return " ".join(re.findall(r"\w+", t.lower()))
+
+
+def blame_hits(texts, printed):
+    """(word, file) for each BLAME word agent text uses as the paper's or its authors' error: texts as agent_texts
+    gives them (NOT_PROSE left out), printed the PDF's text as B reads it (for quotations)."""
+    pdf = f" {_words_of(_fold(printed))} "
+    out = []
+    for rel, t in texts:
+        if rel in NOT_PROSE:
+            continue
+        found = set()
+        for v in views(t):
+            for sent in _SENTENCE_END.split(_fold(v)):
+                quoted = [m.span(next(g for g in (1, 2, 3) if m.group(g) is not None)) for m in _QUOTE.finditer(sent)
+                          if len((q := _words_of(next(x for x in m.groups() if x is not None))).split()) >= 4
+                          and f" {q} " in pdf]
+                source = NAMES_SOURCE.search(sent) is not None
+                for tier, rules in ((True, BLAME_STRONG), (source, BLAME_WEAK)):
+                    if not tier:
+                        continue
+                    for w, rx in rules:
+                        if any(not any(a <= m.start() and m.end() <= b for a, b in quoted) for m in rx.finditer(sent)):
+                            found.add(w)
+        out += [(w, rel) for w, _ in BLAME if w in found]
+    return out
+
+
 # ---------- the section ----------
 
 # agent files that are inputs to other checks and are not published: claims.json (section 4 re-computes its
@@ -1095,10 +1225,116 @@ def given_names(man, data_names):
             | {f"agent/data/{n}" for n in agent_data.claimed(figs, data_names)})
 
 
-def run(P, man, pdf_text, page_text="", sup_text=""):
-    """(report lines, failures) for validate.py. pdf_text: the PDF's text as validate.py's text accounting reads it;
-    page_text: the same pages as printed, with running heads, footers and the arXiv stamp; sup_text: the printed
-    pages with each superscript span marked by ^ (for powers of ten)."""
+# a figure cited in text: "Figure 3", "Fig. 3b", "Figs. 2 and 4", "Figures 2-4" (its two ends), "Figure S1", "Fig. S-1",
+# "Fig. C.1"
+_FIG_LABEL = r"(?:[a-z][.-]?)?\d+(?:\.\d+)?[a-z]?"
+# a list of labels: "1, 2, and 3", "2 and 4", "2-4" (a range cites its two ends), "S1 or S2"
+_FIG_SEP = r"\s*(?:,(?:\s*(?:and|or|&)(?![a-z]))?|and(?![a-z])|or(?![a-z])|&|-|\u2013|to(?![a-z]))\s*"
+# a supplementary marker: Supplementary, Supplemental, Suppl., Supp, SI, or Supplement after the figure ("Figure 2 of
+# the Supplement"); with a word after it (Supplementary Information, Supplementary Material,)
+_SUPP = r"supplementa(?:ry|l)|suppl?\.?|si"
+# what may stand before Figure, or after it: a supplementary figure is not the main figure of the same number, nor is
+# one of the Extended Data
+FIG_CITE = re.compile(rf"(?i)(?:\b({_SUPP}|extended\s+data)\b\.?(?:\s+(?:information|materials?|data|online|section|"
+                      rf"appendix)\b)?\s*,?\s+)?\b(?:figures?|figs?\.?)\s*({_FIG_LABEL}(?:{_FIG_SEP}{_FIG_LABEL})*)\b"
+                      rf"(?:\s+(?:in|of|from)\s+(?:the\s+)?({_SUPP}|supplement|extended\s+data)\b)?")
+
+
+def _fig_label(x):
+    """A figure label as cited_figures compares it: lower case, and a separator after a leading letter dropped
+    (S-1 and S.1 are S1)."""
+    return re.sub(r"^([a-z])[.-](?=\d)", r"\1", str(x).strip().lower())
+
+
+def cited_figures(text, figs):
+    """The ids of figs ({id: manifest figure}) that text cites by number (FIG_CITE): a figure whose number is a label
+    cited, or a label with a panel letter after a digit (Fig. 3b, Fig. 3B cite Figure 3). A range cites its two
+    ends. "Supplementary Figure 2" cites the figure numbered S2 (and "Supplementary Figure S2", "Suppl. Fig. 2",
+    "SI Fig. 2", "Supplementary Material, Figure 2" and "Figure 2 of the Supplement" too), never Figure 2; "Fig. S-2"
+    is Fig. S2; "Extended Data Fig. 5" cites one numbered ED5 or E5, never Figure 5."""
+    labels = set()
+    for m in FIG_CITE.finditer(text if isinstance(text, str) else ""):
+        pre = re.sub(r"\s+", " ", (m.group(1) or m.group(3) or "").lower())
+        for lab in re.findall(_FIG_LABEL, m.group(2), re.I):
+            lab = _fig_label(lab)
+            got = [lab]
+            if lab[-1].isalpha() and lab[-2:-1].isdigit():
+                got.append(lab[:-1])
+            if pre == "extended data":
+                got = [p + x for x in got for p in ("ed", "e")] if not got[0][0].isalpha() else got
+            elif pre:
+                # any supplementary marker: only a figure numbered S… (never a main or an appendix figure)
+                got = [x if x[0] == "s" else "s" + x for x in got]
+            labels.update(got)
+    return {fid for fid, f in figs.items() if _fig_label(f.get("number", "")) in labels}
+
+
+class Witness:
+    """Where a number in agent text comes from, for one paper: printed in the PDF's text (or in the paper's own arXiv
+    id), or measured by code in a figure. Section 6 reads the numbers of every agent file through one of these and
+    section 4 the numbers of claims.json, so a number passes the same way in both. Measured values come only through
+    chart_witnesses, one call per figure.
+
+    pdf_text: the PDF's text as validate.py's text accounting reads it; page_text: the same pages as printed, with
+    running heads, footers and the arXiv stamp; sup_text: the printed pages with each superscript span marked by ^
+    (for powers of ten)."""
+
+    def __init__(self, P, man, pdf_text, page_text="", sup_text=""):
+        P = Path(P)
+        self.pdf_n = _prep(_unmarked(pdf_text + "\n" + page_text))
+        sup_n = _norm(sup_text)
+        while re.search(r"\^([-+]?\d*)\^", sup_n):  # a sign and its digits set as separate superscript spans: 10^-^9
+            sup_n = re.sub(r"\^([-+]?\d*)\^", r"^\1", sup_n)
+        self.sup_n = sup_n
+        self.places, self.pdf_words = printed_places(self.pdf_n), words(self.pdf_n)
+        try:
+            meta = json.loads((P / "raw/metadata.json").read_text())
+        except (OSError, ValueError, RecursionError):
+            meta = {}
+        self.meta = meta if isinstance(meta, dict) else {}
+        aid = str(self.meta.get("id") or "")
+        if ARXIV_ID.fullmatch(aid):      # the paper's own id (see own_urls), which the PDF prints only in its stamp
+            for c, k in printed_places(re.sub(r"v\d+$", "", aid)).items():
+                self.places.setdefault(c, set()).update(k)
+            self.pdf_words |= words(aid.lower())
+        self.paper = set(self.places)
+        figures = man.get("figures") if isinstance(man.get("figures"), list) else []
+        self.figs = {(f.get("id") or f"fig{f.get('number')}"): f for f in figures if isinstance(f, dict)}
+        self.measured = {fid: chart_witnesses(P, f) for fid, f in self.figs.items()}
+        ids = {str(x["id"]).lower() for k in ("figures", "tables", "equations") for x in man.get(k) or []
+               if isinstance(x, dict) and x.get("id")}
+        self.ids = ids | {Path(str(src)).stem.lower().strip("_") for f in self.figs.values()
+                          for src in (f.get("sources") or []) + [f.get("source_file")] if src}
+        self.every = [v for w in self.measured.values() for v in w]
+
+    def cited(self, text):
+        """The values code measured in the figures text cites (cited_figures): what a claim's where may draw on, as a
+        MeasuredSet over one Measured per figure. Those are built once per figure and kept, at most one per figure of
+        the manifest; a set of figures is never kept."""
+        key = tuple(sorted(cited_figures(text, self.figs)))
+        held = self.__dict__.get("_per_figure")
+        if held is None or held[0] is not self.measured:     # measured replaced: the kept ones are of the old values
+            held = self._per_figure = (self.measured, {})
+        for fid in key:
+            if fid not in held[1]:
+                held[1][fid] = Measured(self.measured.get(fid, []))
+        return MeasuredSet([held[1][fid] for fid in key], key)
+
+    def where(self, num, vals):
+        """'pdf', 'chart' or None for a Num (see witnessed), with vals the measured values it may match."""
+        return witnessed(num, self.paper, vals, self.pdf_n, self.pdf_words, self.ids, self.sup_n)
+
+    def places_of(self, num):
+        """The decimal places the PDF prints a Num with (the mantissa's in scientific notation); empty when it does
+        not print it that way."""
+        if num.canon is not None:
+            return set(self.places.get(num.canon, ()))
+        return {len(m.partition(".")[2]) for m in _sci_mantissas(num, self.sup_n, self.pdf_n)}
+
+
+def run(P, man, pdf_text, page_text="", sup_text="", witness=None):
+    """(report lines, failures) for validate.py. pdf_text, page_text and sup_text as for Witness; witness: one
+    validate.py already built from them, for section 4 too (built here when None)."""
     P = Path(P)
     A = P / "agent"
     rep = ["", "## 6. Agent text (written during extraction)", ""]
@@ -1107,29 +1343,10 @@ def run(P, man, pdf_text, page_text="", sup_text=""):
     if not A.is_dir():
         return rep + ["- no agent/ folder"], []
     fails = []
-    pdf_n = _prep(_unmarked(pdf_text + "\n" + page_text))
-    sup_n = _norm(sup_text)
-    while re.search(r"\^([-+]?\d*)\^", sup_n):      # a sign and its digits set as separate superscript spans: 10^-^9
-        sup_n = re.sub(r"\^([-+]?\d*)\^", r"^\1", sup_n)
-    paper, pdf_words = paper_numbers(pdf_n), words(pdf_n)
-    try:
-        meta = json.loads((P / "raw/metadata.json").read_text())
-    except (OSError, ValueError, RecursionError):
-        meta = {}
-    meta = meta if isinstance(meta, dict) else {}
-    own = own_urls(meta)
-    aid = str(meta.get("id") or "")
-    if ARXIV_ID.fullmatch(aid):          # the paper's own id (see own_urls), which the PDF prints only in its stamp
-        paper |= paper_numbers(re.sub(r"v\d+$", "", aid))
-        pdf_words |= words(aid.lower())
+    W = witness if witness is not None else Witness(P, man, pdf_text, page_text, sup_text)
+    own = own_urls(W.meta)
     tokens = [a | b for a, b in zip(printed_tokens(pdf_text), printed_tokens(page_text, line_end_links=False))]
-    figs = {(f.get("id") or f"fig{f.get('number')}"): f for f in man.get("figures", []) if isinstance(f, dict)}
-    wit = {fid: chart_witnesses(P, f) for fid, f in figs.items()}
-    ids = {str(x["id"]).lower() for k in ("figures", "tables", "equations") for x in man.get(k) or []
-           if isinstance(x, dict) and x.get("id")}
-    ids |= {Path(str(src)).stem.lower().strip("_") for f in figs.values()
-            for src in (f.get("sources") or []) + [f.get("source_file")] if src}
-    every = [v for w in wit.values() for v in w]
+    figs, wit, ids, every = W.figs, W.measured, W.ids, W.every
 
     files, code, symlinks, dirs = agent_files(A)
     texts, unreadable, ambiguous = agent_texts(files, P)
@@ -1161,7 +1378,7 @@ def run(P, man, pdf_text, page_text="", sup_text=""):
         counts, bad = None, []
         for v in views(text):
             nums = numbers(links_out(_blank(_norm(v), [GROUPED, EMAIL])))
-            src = [witnessed(x, paper, vals, pdf_n, pdf_words, ids, sup_n) for x in nums]
+            src = [W.where(x, vals) for x in nums]
             counts = counts or (len(nums), src.count("pdf"), src.count("chart"))
             bad += [x.text for x, w in zip(nums, src) if w is None]
         bad = list(dict.fromkeys(bad))
@@ -1176,6 +1393,15 @@ def run(P, man, pdf_text, page_text="", sup_text=""):
             f"{'OK' if not num_bad else f'FAIL ({num_bad} with neither)'}"] + [f"  {l}" for l in num_lines]
     if num_bad:
         fails.append("agent text: numbers not in the paper")
+
+    # agent text words a disagreement of printed values as what it is, without blaming the paper or its authors
+    blame = blame_hits(texts, pdf_text + "\n" + page_text)
+    rep.append("- wording of the paper's printed values and spellings in agent files: " + (
+        "OK" if not blame else "FAIL (" + "; ".join(f"{w} in `{rel}`" for w, rel in blame[:12]) + "): where the printed "
+                               "values disagree, say so, without blaming the paper or its authors; a spelling kept "
+                               "from the paper is \"as printed\""))
+    if blame:
+        fails.append("agent text: blame wording")
 
     # characters that print nothing
     inv = [(rel, invisible(t)) for rel, t in texts if invisible(t)]

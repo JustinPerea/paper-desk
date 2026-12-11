@@ -34,16 +34,32 @@ test("an OCR word is in a figure's text layer when it is a whole part of a print
 });
 
 /**
- * The figure checks echo the words agent/ocr_misreads.json excuses. Only words OCR read in the figure and the
- * transcription lacks are echoed, so an entry holding markup, a line end, a link or a word OCR didn't read never
- * reaches the report.
+ * agent/ocr_misreads.json excuses nothing: a word OCR reads at high confidence that the transcription lacks fails
+ * whatever the file lists, since the agent that wrote the transcription would be vouching for it. The report gives a
+ * count of the entries, never the words. A file of another shape reads as nothing and fails, as a measure disputes
+ * file does.
  */
-test("the excused words echoed are OCR's own words, whatever agent/ocr_misreads.json holds", { skip: !hasPython }, () => {
+test("agent/ocr_misreads.json excuses nothing, the report counts it, and a file of another shape fails", { skip: !hasPython }, () => {
   const dir = mkdtempSync(join(tmpdir(), "paper-desk-ocr-verdict-"));
   try {
     const r = runPython([join(ROOT, "test/support/ocr_verdict_cases.py"), HARNESS, dir]);
     assert.equal(r.status, 0, r.stderr);
-    assert.deepEqual(JSON.parse(r.stdout), { strong: [], weak: [], excused: ["accuracy", "noise"] });
+    const out = JSON.parse(r.stdout);
+    assert.deepEqual(out.verdict, [["accuracy"], ["noise"]]);
+    assert.deepEqual(out.listed, { fig1: ["<!-- hidden -->", "acc\nuracy", "accuracy", "noise"] });
+    assert.deepEqual(out.listed_counts, [["### Agent excuse files (counts only)", "",
+      "- `agent/ocr_misreads.json`: 4 entries, 4 under a figure of this paper"], []]);
+    assert.equal(out.note, "; 4 words listed in agent/ocr_misreads.json (excuses nothing)");
+    for (const name of ["missing", "empty"]) assert.deepEqual(out[name], { read: {}, fails: [] }, name);
+    for (const name of ["list", "not_a_list", "not_json", "duplicate_key"])
+      assert.deepEqual(out[name], { read: {}, fails: ["ocr_misreads.json shape"] }, name);
+    for (const name of ["number", "nested"]) assert.deepEqual(out[name], { read: { fig1: [] }, fails: ["ocr_misreads.json shape"] }, name);
+    // and in check_figure_text, at both places it asks for a figure's missing words: a listed word still fails
+    // (accuracy, high confidence) and still warns (noise, low), for a raster figure and for a vector figure's render
+    assert.deepEqual(out["call sites"], {
+      raster: { fails: ["figure 1 OCR words"], warned: true },
+      vector: { fails: ["figure 1 OCR words"], warned: true },
+    });
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

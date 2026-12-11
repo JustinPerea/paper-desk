@@ -1642,9 +1642,9 @@ Rules beyond the limits: regular files and directories only (every other typefla
   other entry check, are misses and are never written through: a symlinked entry, a group-writable entry, a FIFO, a
   symlinked folder, a group-writable folder; a new folder gets mode 0700. Five mutants fail it: no `O_NOFOLLOW` on
   the entry or on the folder, no owner and mode check on either, and a folder made with the default mode. The case of
-  another user's entry needs root and is left to the sandbox's smoke run. `test/ocr-words.test.ts` pins the misread
-  echo: whatever `agent/ocr_misreads.json` holds, the report names only words OCR read in the figure (a mutant that
-  echoes the file's entries fails).
+  another user's entry needs root and is left to the sandbox's smoke run. `test/ocr-words.test.ts` pins that
+  `agent/ocr_misreads.json` excuses nothing and that the report gives only a count of its words (see "Claims, OCR
+  misreads and figures with nothing to check" below); the cache's folder rules moved to `owned.py`.
 
 ## Hidden markup in agent files (extraction build, 2026-12-11, branch `extract/hidden-markup`)
 
@@ -2097,6 +2097,193 @@ The PDF route's paragraph text had three defects, all listed in the PR #38 revie
 - **A bar over a letter in an equation.** 2611.33402v1's Eq. (1) prints `\bar{c}`. The text layer gives the bar (¯, CMR10) as its own span before the c (CMMI10), and the bar's box covers 81% of its width of the c. The bundle wrote "¯c" in the glyph string and "c¯" in the layout. Both are now c + U+0304, which Unicode has no single character for. Acceptance check: Eq. (1) goes from FAIL to PASS.
 - **Package data after merging #55.** #55 lists `harness/blocks.json` in `pyproject.toml`'s package data and this branch lists `harness/data/*` (the word list); the merge keeps both, `harness = ["blocks.json", "data/*"]`. #55's test matched the line `harness = ["blocks.json"]` exactly, so it now asks for blocks.json as a member of the list, and `test/vendored-harness.test.ts` asks the same for `data/*`.
 - **Sums and products on the TeX route, traced.** Only `texmath.SYMBOLS`' `sum` and `prod` entries changed (`Sigma` and `Pi` still give Σ and Π). Rerunning the TeX route's assemble step on the 18 bundles with those two entries written as marker characters put a marker at every changed position: 77 signs in `equations.json` (67 `\sum`, 10 `\prod`) and 101 in paper.md (90, 11), none from anything else.
+
+## Claims, OCR misreads and figures with nothing to check (extraction build, 2026-12-11, branch `extract/claims-misreads`)
+
+What changed, in validation's terms. These are checks of what the extraction agent writes; the decisions below are
+the coordinator's rulings.
+
+- **OCR misreads.** `agent/ocr_misreads.json` excuses nothing. A word OCR reads in a figure at fail confidence that
+  the transcription lacks fails whether or not the file lists it, and the report gives how many words the file lists
+  for that figure. A file that is not `{"<figure id>": ["<word>", ...]}` fails (`ocr_misreads.json shape`), as
+  `measure_disputes.json` does. An excuse that code confirms (the word is not in the PDF's text layer in that region)
+  was considered and dropped: a figure checked by OCR has no text layer there, so the check would confirm every
+  excuse. If an honest misread ever needs one, it comes back as its own change.
+- **Figures with nothing to check.** `meaning.figure_reference` says what a figure's transcription is checked against:
+  `printed_lines` (lines of its text layer, from its chart files) and, when there are none, `ocr_words` (words of the
+  paper OCR reads in its image at fail confidence; `null` when OCR did not run). A figure with neither has nothing a
+  transcription could be checked against, so a transcription of it fails (`figure N text unchecked`) and the worklist
+  asks for none. No image, a page the PDF lacks and a box that is no box count as nothing to check by, for that
+  figure only. Each run writes every figure with no printed line to `check/figure_reference.json`
+  (`{"version": 1, "figures": {"<id>": {"printed_lines": 0, "ocr_words": <count> | null}}}`), beside `out/` and never
+  published; those with `ocr_words` 0 or `null` have nothing to check, and the figure step reads the file to write no
+  transcription for them. An id is the manifest's when it is a
+  non-empty string, else `fig<number>`; an id two figures share gets no entry. `figure_reference` switches to the
+  shared `figure_id` when the id grammar lands. The worklist reads the file only in that shape.
+- **`owned.py`** holds the folder and file rules the OCR cache had (a folder of the validator's own: mode 0700,
+  opened with `O_NOFOLLOW`, owned by the effective user, no group or other write; files opened through it with
+  `O_NOFOLLOW | O_NONBLOCK` and written to a new file, then renamed). `cache/ocr/` and `check/` both use it. A
+  `check/` that fails the rules gets nothing written through it, and the run fails.
+- **Claims** (`claims_check.py`). A claim is the agent's own arithmetic over the paper's numbers, so it checks that
+  arithmetic and vouches for nothing else: an OK claim backs no number, and no other check reads `claims.json` for a
+  number (a test seeds one only `claims.json` holds, and section 6 fails it the same with the file there or not).
+  - How exact a number is comes from the paper's printing of it, never from how the claim spells it. A number
+    printed as a decimal stands for every value that rounds to it, half a unit of its last digit either side, with
+    trailing zeros counted (in scientific notation the mantissa's digits); one printed as an integer, or with an
+    integer mantissa (10^2, 3 × 10^9), is exact. A number in `expr` printed more than one way takes the coarsest
+    printing (0.75 and 0.750 give 0.745 to 0.755). A stated value the paper prints as the claim writes it is judged
+    at that printing: 34.50, printed as 34.5 and 34.50, is 34.495 to 34.505, and 34, printed as 34 and 34.0, is
+    exactly 34; one written with fewer digits than any printing takes the coarsest (34 where the paper prints only
+    34.0 is 33.95 to 34.05) (coordinator's ruling after the corpus run, 2026-12-11). The run had found 17 claims
+    written only in integers UNDECIDED, because some of their operands are also printed with decimals and so stand
+    for a range; they stay UNDECIDED, and `round()` settles the 8 whose whole range rounds to the stated integer.
+    A ruling to judge a stated integer at ±0.5 was
+    withdrawn the same day, since it passed round 1's false relations again (0.4 == 0, 99.6 == 100, 0.4*3 == 1, and
+    a stated 1e2 as 50 to 150); the tests hold each of them false with the stated integer printed both ways, and a
+    mutant with ±0.5 dies. A number the claim writes more finely than any printing (0.750 where the paper prints only
+    0.75) counts as unprinted. `prose_rules.Witness.places_of` gives the printed decimal places (kept
+    by `printed_places`, of which `paper_numbers` is the key set, and `_sci_mantissas` for scientific notation). The
+    review found the claim's own spelling set the
+    precision before: "0.330*3" against "1.000" gave PAPER where "0.33*3" gave STALE, and 0.750 written as 0.75 got
+    a ten times wider interval. The Opus review of #71 (2026-12-11) found that a stated integer standing for ±0.5, together with OK for
+    "can hold", passed false relations: 0.4 == 0, 0.5 == 1, 0.4*3 == 1, 99.6 == 100, 1.44 < 1.4 and 7.5 < 7.5 all came
+    out OK, and a stated 1e2 stood for 50 to 150. Exact integers make OK harder to reach; a claim that needs rounding
+    writes `round()`, which takes a half away from zero. The arithmetic is exact over fractions, so a sum of integers equals its printed total
+    exactly; `sqrt`, `log`, `exp` and a power whose exponent is not an exact integer round outward: the argument's
+    bounds go outward to floats first (`_down`, `_up`; for a power, the whole box of base and exponent), then the
+    result moves one float outward for the function's own rounding. The review found the first step missing:
+    float(1 + 1e-15) is above 1 + 1e-15, so `log(1 + 1e-15) * 1e15` gave 1.110223 to 1.110223 against a true value
+    of about 1.0, and `1e300 ** (1/3)` gave bounds below 1e100, so `>= 1e100` could come out false. The tests kill
+    a mutant without each of the three steps. The claim's `tol` is not read: how close is close enough comes from
+    the printed digits on both sides.
+  - `op` stays the relation the claim states. `==` is OK when the whole recomputed interval lies inside the stated
+    value's printed interval, DIFF when the two do not meet, and UNDECIDED otherwise (`_equals`). The Opus review of
+    the second round (2026-12-11) found that OK for "the intervals meet" passed claims whose recomputed side could be
+    almost anything: a term multiplied by zero times a power of ten, a ratio of equal printed values raised to a
+    power, a quotient by a one-digit decimal, or `round()` of a half. Each of those now gives a wide interval and is
+    UNDECIDED, which fails the run. Ties: both ends of the stated interval count (closed containment), since a
+    paper rounds a half either way; an interval that straddles a tie and is not on it is UNDECIDED. Inside `expr`,
+    `==` holds between two exact equal values, fails between two that cannot meet, and is ERROR otherwise.
+    `<`, `>`, `<=` and `>=` are decided at the printed values themselves (each value carries both: `Val.iv` for
+    the precision, `Val.pt` for the value, the second an interval only as wide as outward rounding makes it); a
+    comparison that rounding leaves undecided is ERROR rather than a guess either way. With `expect: "mismatch"`,
+    PAPER when the relation does not hold for some stated value, UNDECIDED when no relation fails but one is
+    undecided, and STALE when all hold.
+  - Every number in `expr` and every stated value passes the numbers rule through `prose_rules.Witness`, which
+    validation builds once and hands to sections 4 and 6: printed in the PDF's text, or a value code measured in a
+    figure that the claim's `where` cites by number (`prose_rules.cited_figures`: "Figure 3", "Fig. 3b" and "Fig. 3B"
+    for Figure 3, "Figs. 2 and 4", "Figs. 1, 2, and 3", "Figure S1", "Fig. C.1"; a range cites its two ends; "Extended
+    Data Fig. 5" cites one numbered ED5 or E5, never the main Figure 5). A supplementary marker before the figure
+    ("Supplementary", "Supplemental", "Suppl.", "Supp", "SI", with "Information", "Material", "Data" and the like after
+    it) or after it ("Figure 2 of the Supplement", "Figure 2 in the SI") cites only figures whose label starts with
+    S, and a separator after the leading letter is dropped on both sides, so "Fig. S-2" is S2. The review of #71 found
+    a list's third figure after ", and" was dropped and both prefixed forms resolved to the main figures; the second
+    review found the other spellings of the marker did too. A value measured in a figure the claim doesn't cite is
+    not known to it (the coordinator's ruling, 2026-12-11). Measured values come only through
+    `prose_rules.chart_witnesses`, the one function to repoint when the measure stage's references replace the chart
+    files.
+  - A value code measured in a figure decides no claim: a claim that rests on one, in `expr` or as its stated value,
+    is UNDECIDED (`MEASURED_ONLY`), which fails the run (coordinator's ruling, 2026-12-11). The chart files are stage
+    A's output, and stage A may only narrow what the validator accepts; before, a measured value stood for every
+    value that rounds to it at the claim's own digits, so a claim could widen it by how it wrote the number. For the
+    measure stage, when its values come back as witnesses: a measured value's width comes from the measurement
+    itself, never from the claim's spelling. In a claim with `expect: "mismatch"` a measured value is no witness at
+    all (UNPRINTED), so PAPER rests on numbers the PDF's text prints, plus CONSTANTS and powers of ten in `expr`.
+  - In `expr` a number may also be 0, 1, 2, 12, 24, 60, 365, 3600, 1024 or a power of ten written as an integer or
+    `1eN`, which is how a claim converts a printed spelling (`61.7/100`, `43.9*1000`, `1 + 40/100`); a power of ten
+    written as a decimal (`0.01`) has to be printed. Any other number in e-notation is ERROR, in `expr` or stated
+    (the coordinator's ruling): a zero or decimal mantissa with a large exponent let the claim's spelling set a
+    width. A number the paper prints in scientific notation is written as a product of a plain number and `1eN`
+    (`3.3*1e9` for 3.3 × 10^9; `_sci_product`), read as one number through the same `_sci_mantissas` lookup, with
+    the mantissa's printed places; a product the paper does not print that way is read as its two factors. A stated
+    value is a JSON number, so it cannot be written as a product: a stated value in e-notation counts when it is a
+    number the PDF prints in scientific notation, with that exponent, through `_sci_mantissas` alone (never a figure
+    measurement), as exact as the printed mantissa; a zero mantissa is refused even when the paper prints one, since a
+    paper can print "0 × 10^300"; any other is ERROR (the coordinator's ruling, 2026-12-11). Physical constants are outside knowledge and fail.
+    A number that passes no rule makes the claim UNPRINTED, which fails.
+  - Cost. The review found one 40 KB claim took 175 s: each number not printed was compared with every measured
+    value in turn, and a long paper's figures give hundreds of thousands (2001.08361: 294,462; a 50 KB claim of
+    decimals took 246 s there). `prose_rules.Measured` keeps the values sorted, signed and as sizes, and asks only the
+    nearest two on each side: `_close`'s slack grows with the distance from the number on each side, so a farther
+    value is never closer (a test compares it with the scan on 9,000 probes). `Witness.cited` keeps one `Measured`
+    per figure and gives a claim a `MeasuredSet` of them, a list, so no set of figures is kept; the claims of one file
+    share their lookups (`seen`, keyed by number and the figures cited), so a number is looked up once per set of
+    figures. The second review found that keeping one per set let 200 claims each citing its own set of figures sort
+    the same values 200 times: on 40 figures of 10,000 values, 200 claims citing 20 each took 16.8 s and peaked at
+    1.5 GB under tracemalloc; one per figure takes 0.3 s and 16 MB, and a test bounds it. The 50 KB claim now takes 0.3 s. A number in scientific notation still costs one search of the whole
+    text (about 1 ms on that paper), so the file has caps that fail the section beyond them: 200 claims, 256 KB and
+    4,000 distinct numbers; at the caps the worst case measured is 4.8 s. `_close` also requires a finite value now:
+    inf <= inf let an infinite value witness any number in the list path (chart_witnesses already keeps only finite
+    values, so nothing changed for real chart files).
+  - Mutants. The review of #71 listed mutants no test killed; each now has a test that fails with it alone: a
+    misreads file excusing words at either `_ocr_verdict` call site in `check_figure_text` (tested through
+    `check_figure_text`, raster and vector, with OCR stubbed); the worklist reading `check/claim_verdicts.json`
+    without `owned` (forged files in a symlinked or shared folder, a symlinked or shared file); integers not exact,
+    stated or printed; e-notation exact whatever its mantissa; PAPER only when every stated value disagrees; each
+    member of CONSTANTS removed, 7 added, round numbers or any mantissa or `1.0e3` taken as a power of ten; and the
+    two size caps, each removed on its own. For the last, `_pow`'s cap gives its own reason ("a power past the size
+    limit"), since `_size` would otherwise report the same text after the power was worked out. For the second round,
+    29 mutants, each killed by `test/claims-check.test.ts`: `==` by meeting, with open ends, or with an undecided
+    interval taken as OK or as DIFF; a measured value deciding a claim; e-notation in `expr` not refused; a stated value in e-notation with a zero
+    mantissa allowed, read through a figure measurement, written more finely than printed, read as exact, or always
+    refused; UNDECIDED passing the
+    run, or a mismatch claim's undecided relation taken as STALE; `seen` keyed without the figures cited; no
+    scientific product, or one read as exact; one `Measured` built over the union per claim, or a set read through its
+    first figure only; no marker after the figure, "SI" not a marker, "S-1" not S1; the blame rule's strong words
+    needing a source, its weak words needing none, no quotation exemption, any quotation exempt, short quotations
+    exempt, no confusable fold, one view of the text only, and `overview.md` read alone. For the stated-value
+    precision, six more: a stated integer at ±0.5 (the withdrawn ruling), a stated value at the coarsest printing as
+    before, an operand judged at its own writing too, a stated value judged at its writing though the paper prints
+    it otherwise, an operand printed as an integer anywhere read as exact, and one lookup shared by `expr` and the
+    stated value. All 35 die; "a stated value in e-notation read as exact" needed a new case once a stated value's
+    own printing decided first (2.5e4 where the paper prints 2.50 × 10^4).
+  - The report gives counts only: `- claims: N checked; OK`, or `- FAIL; claims: N checked, K do not check`. Each
+    claim's record goes to `check/claim_verdicts.json`, rewritten on every run (an empty list when there is no
+    `claims.json`, so the worklist never shows an earlier run's verdicts), and the worklist's new `claims` key words
+    each one that is not OK. When claims are UNDECIDED, a second line counts them by reason (a figure measurement, a
+    range that prints as the stated value only in part), and the worklist asks for each to be based on printed
+    numbers or compared through `round()`, or removed. A PAPER claim reads "the printed values disagree: `<expr>` gives X, the paper prints Y",
+    because a rounded total that misses its printed rows by one is true of the printed numbers without the paper
+    being wrong. An ERROR's reason is one of `claims_check`'s fixed phrases.
+  - Section 6 fails agent text that words a disagreement as the paper's or its authors' error (`blame_hits`), in
+    every agent file but `claims.json`, `ocr_misreads.json` and `measure_disputes.json`, sentence by sentence, in
+    both views of the text and after the confusable fold. The words come in two tiers. A strong word always fails:
+    "typo" and "typographical", "misprint", "erratum", "mistype", "misreport", "misstate", "miscalculate",
+    "miscompute", "misquote", "miscopy", "erred". A weak word fails only in a sentence that names a source
+    (`NAMES_SOURCE`: the paper, the PDF, the text, the authors, the caption, printed or typeset, a cross-reference, a
+    label or numbering, "refers to", "Table 3 reports" and the like): "wrong", "incorrect", "mistake", "erroneous",
+    "slip", "the authors made", "the authors got", and "error" with the authors or the paper's text as its author or
+    place ("the authors' error", "a printing error", "an error in the table", "in error"). A bare "error" passes
+    (test error, error bars, rounding error). A quotation of four words or more that the paper prints is not read,
+    so the agent can quote the paper's own wording. The first version read only the Extraction notes of
+    `overview.md` (`notes_spans`), and every word on one list; the second review of #71 moved the rule to every
+    agent text, in these two tiers (coordinator's ruling, 2026-12-11). Its limit: a weak word in a sentence that
+    names no source passes, so a quality rule does not fail "wrong answers" in a summary of the paper's results.
+    The worklist's wording became "without blaming the authors", since "never as an error by the authors" is itself
+    an error in the authors' sense and the instructions must pass the rule. "Typo" stays on the list: calling a
+    printed spelling a typo says the paper is wrong, which the agent can't check (a proper noun, a chemical name or a
+    coined term can look misspelled). The worklist's overview instructions (`cli.OVERVIEW_INSTRUCTIONS`) and the
+    README ask for spellings "kept as printed", so a clean run never learns the wording from a FAIL; the
+    instructions pass the lint themselves, and the FAIL line repeats the wording. On the 20 lab-corpus papers
+    (2026-12-11, this branch's harness, on Vercel Sandbox), the rule fires in seven files of six papers: "typo" in
+    the overviews of 1512.03385, 1810.04805, 2001.08361, 2305.18290 and 2611.34867 and in 2611.34722's
+    `equations/eq15.md`, where the agent calls a printed subscript a paper typo; and "wrong" in 2305.18290's
+    overview, in a sentence saying cross-references point at another equation than they mean. No other word fires.
+  - Caps, each an ERROR: ASCII only, 2,000 characters and 400 syntax nodes per `expr`, 50 values per claim, 4,096
+    bits in any numerator or denominator (checked before a power is computed), an exponent up to 300 in a literal, and
+    literals written as plain digits, a point and an exponent (no `1_000`, `0x10`, `.5`, `5.`, `1j`). Comprehensions,
+    names, attributes, `//` and `%` are not evaluated.
+  - The decimal comma ("15,02" as one number in a paper that prints decimal commas) is a separate item: `numbers()`
+    reads it as two numbers in every agent file, not only in claims.
+- **Smoke run and route test.** Both used a claim over a number the synthetic page does not print. They now use two
+  claims over numbers it does print (7.5, 300, 0.4), one that holds and one whose printed values disagree, so its
+  `expr` lands in `check/claim_verdicts.json`. That `expr` is the sentinel the runs look for under `out/`, since
+  every number in a claim is now the paper's. The template rebuilds with this change.
+- **Tests.** `test/claims-check.test.ts` (precision, the numbers rule, every ERROR reason, hostile input under the
+  caps, the report, the sidecar and its shape, the worklist's wording, the guards, the wording lint),
+  `test/figure-reference.test.ts` (with the harness's Python, a real one-page PDF for a missing page, a bad box and
+  an icon-sized box), `test/ocr-words.test.ts`, `test/agent-text-route.test.ts` and
+  `test/extractor-sandbox.test.ts`.
 
 ## Extraction commands in namespaces of their own, with no capabilities (2026-12-11, branch `extract/unprivileged-commands`)
 

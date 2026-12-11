@@ -10,17 +10,19 @@ the same thing as the source:
 - figure text: every line of text printed inside a figure must appear verbatim in its transcription. A raster
   figure has no text layer: its transcription must say the labels were read off the image, and the words OCR
   reads in the image that the paper prints elsewhere must be in it: missing at confidence 80 or more fails,
-  below that warns, and agent/ocr_misreads.json excuses words the agent found misread. The same holds for
+  below that warns. agent/ocr_misreads.json, the words the agent says OCR misread, is counted in the report and
+  excuses nothing, since the agent that wrote the transcription would be vouching for it. The same holds for
   words OCR reads in a vector figure that are in neither its text layer (text drawn as outlines) nor the
   transcription. OCR can split a printed word in two, so a word that is a whole part of a word in the text layer
   (split at a camelCase boundary, a hyphen or a digit/letter edge, 4+ letters) counts as in the text layer.
 """
-import hashlib, json, math, os, re, secrets, stat, statistics as st, tempfile, unicodedata
+import hashlib, json, math, os, re, statistics as st, tempfile, unicodedata
 from collections import Counter
 from pathlib import Path
 
 import pymupdf
 import agent_data
+import owned
 import safe_exec
 from texmath import tex_to_text
 from prose_rules import _ESCAPE
@@ -960,48 +962,21 @@ def _ocr_identity(exe):
         return None
 
 
-def _own(s, kind):
-    """True when s (an os.stat_result) is of kind (stat.S_ISDIR or stat.S_ISREG), owned by this process's user, and
-    writable by no group or other user."""
-    return kind(s.st_mode) and s.st_uid == os.geteuid() and not s.st_mode & 0o022
+_own = owned.own
 
 
 def _cache_folder(cache):
     """A descriptor for the OCR cache folder, made with mode 0700 when it is missing, or None when it is a symlink, not
-    a directory, or not this user's own (_own): the cache is then off, with no reads and no writes. Each entry is
-    opened through it, so the folder checked is the folder read."""
-    try:
-        Path(cache).parent.mkdir(parents=True, exist_ok=True)
-        try:
-            os.mkdir(cache, 0o700)
-        except FileExistsError:
-            pass
-        fd = os.open(cache, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
-    except OSError:
-        return None
-    if _own(os.fstat(fd), stat.S_ISDIR):
-        return fd
-    os.close(fd)
-    return None
+    a directory, or not this user's own (owned.folder): the cache is then off, with no reads and no writes. Each entry
+    is opened through it, so the folder checked is the folder read."""
+    return owned.folder(cache)
 
 
 def _cached_words(folder, name):
     """The {word: confidence} entry name holds in the cache folder (a descriptor), or None: a missing entry, a symlink,
-    anything that isn't a regular file of this user's own (_own), or anything that isn't such an object is a miss."""
-    try:
-        # O_NONBLOCK: opening a FIFO returns at once, and fstat then turns it away
-        fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=folder)
-    except OSError:
-        return None
-    try:
-        if not _own(os.fstat(fd), stat.S_ISREG):
-            return None
-        with os.fdopen(os.dup(fd), "rb") as f:
-            words = json.loads(f.read())
-    except (OSError, ValueError):
-        return None
-    finally:
-        os.close(fd)
+    anything that isn't a regular file of this user's own (owned.read_json), or anything that isn't such an object is
+    a miss."""
+    words = owned.read_json(folder, name)
     if isinstance(words, dict) and all(isinstance(w, str) and type(c) in (int, float) and math.isfinite(c)
                                        for w, c in words.items()):
         return dict(sorted(words.items()))
@@ -1058,30 +1033,140 @@ def _ocr_run(exe, img, ident, folder):
                 words[w] = max(words.get(w, 0), round(float(cols[10]), 1))
     words = dict(sorted(words.items()))
     if name:
-        # Written whole or not at all: a run stopped mid-write leaves a .tmp file, never a short entry. A write that
-        # fails removes its .tmp file and leaves the result uncached; the words read this run still count. The .tmp
-        # file is new (O_EXCL), and the rename replaces whatever stood at the entry's name, a symlink included,
-        # without writing through it.
-        tmp = None
-        try:
-            tmp = f"tmp{secrets.token_hex(8)}.tmp"
-            fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600, dir_fd=folder)
-            with os.fdopen(fd, "w") as t:
-                t.write(json.dumps(words, sort_keys=True))
-            os.replace(tmp, name, src_dir_fd=folder, dst_dir_fd=folder)
-        except OSError:
-            if tmp:
-                try:
-                    os.unlink(tmp, dir_fd=folder)
-                except OSError:
-                    pass
+        # Written whole or not at all (owned.write_text): a write that fails leaves the result uncached; the words read
+        # this run still count.
+        owned.write_text(folder, name, json.dumps(words, sort_keys=True))
     return words
 
 
 def _misreads(P):
-    """agent/ocr_misreads.json: {"figN": ["word", ...]}, words the agent checked in the image and found misread."""
+    """agent/ocr_misreads.json: {"figN": ["word", ...]}, words the agent says it checked in the image and found
+    misread. The report counts them; they excuse nothing, since the agent that wrote the transcription would be
+    vouching for it. A file of another shape reads as nothing here (excuse_counts fails it)."""
     f = P / "agent/ocr_misreads.json"
-    return {k: set(v) for k, v in agent_data.load_json(f.read_text()).items()} if f.exists() else {}
+    if not f.exists():
+        return {}
+    try:
+        d = agent_data.load_json(f.read_text())
+    except (ValueError, RecursionError, OSError, UnicodeDecodeError):
+        return {}
+    return {str(k): {x for x in v if isinstance(x, str)} for k, v in d.items()
+            if isinstance(v, list)} if isinstance(d, dict) else {}
+
+
+def _misreads_shape_ok(P):
+    """True when agent/ocr_misreads.json is missing or is {"<figure id>": ["<word>", ...]}."""
+    f = P / "agent/ocr_misreads.json"
+    if not f.exists():
+        return True
+    try:
+        d = agent_data.load_json(f.read_text())
+    except (ValueError, RecursionError, OSError, UnicodeDecodeError):
+        return False
+    return isinstance(d, dict) and all(isinstance(v, list) and all(isinstance(x, str) for x in v) for v in d.values())
+
+
+def _listed(n):
+    """The report's note on a figure's entries in agent/ocr_misreads.json: a count, since the entries are the agent's
+    own words and the report is published."""
+    return (f"; {n} word{'s' if n != 1 else ''} listed in agent/ocr_misreads.json (excuses nothing)" if n else "")
+
+
+def figure_id(f):
+    """A figure's id in check/figure_reference.json: its manifest id when that is a non-empty string, else
+    fig<number>."""
+    i = f.get("id")
+    return i if isinstance(i, str) and i else f"fig{f.get('number')}"
+
+
+def _chart_files(P, f):
+    """The work/charts files of a figure that exist: one per source file and one for its drawn region."""
+    cfs = [P / "work/charts" / f"{Path(s).stem}.json" for s in (f.get("sources") or [f.get("source_file")]) + [_drawn_src(P, f)] if s]
+    return [c for c in cfs if c.exists()]
+
+
+def _printed_lines(cfs):
+    """The non-blank lines of the text blocks in the chart files cfs: what the figure prints in its text layer."""
+    return [l for c in cfs for b in json.loads(c.read_text())["text_blocks"] for l in b["text"].split("\n") if l.strip()]
+
+
+_VOCAB, _FIGURE_OCR = {}, {}
+
+
+def _paper_vocab(P, man):
+    """The 4+ letter words of the paper's text layer: OCR words outside it are mostly misreads of plot marks."""
+    key = str(P)
+    if key not in _VOCAB:
+        pdf = P / man.get("text_pdf", "work/text.pdf" if (P / "work/text.pdf").exists() else "raw/paper.pdf")
+        _VOCAB[key] = set(re.findall(r"[a-z]{4,}", _fig_norm(" ".join(p.get_text() for p in pymupdf.open(pdf)))))
+    return _VOCAB[key]
+
+
+def _figure_ocr(P, man, f, cache):
+    """(image, words) for a figure with no printed line: image is "raster", "vector" (a figure file whose text is drawn
+    as outlines) or None when no image is found or its page or box can't be read; words is {word: confidence} of what
+    OCR reads in it (OCR_SETTINGS) that the paper prints somewhere (_paper_vocab), {} with no image, or None when OCR did
+    not run. Kept for the run, so the figure check and check/figure_reference.json read one OCR."""
+    key = (str(P), json.dumps(f, sort_keys=True, default=str))
+    if key not in _FIGURE_OCR:
+        vector = bool(_chart_files(P, f))
+        try:
+            img = _raster_image(P, man, f, vector=vector)
+        except Exception:       # a page or box the PDF doesn't have: no image, so nothing to check a transcription by
+            img = None
+        if img is None:
+            _FIGURE_OCR[key] = (None, {})
+        else:
+            try:
+                words = _ocr_words(img, cache)
+            except OSError:
+                words = None
+            if words is not None:
+                vocab = _paper_vocab(P, man)
+                words = {w: c for w, c in words.items() if w in vocab}
+            _FIGURE_OCR[key] = ("vector" if vector else "raster", words)
+    return _FIGURE_OCR[key]
+
+
+def figure_reference(P, man, f, cache=None):
+    """What a figure's transcription can be checked against: {"printed_lines": the non-blank lines of its text layer,
+    "ocr_words": for a figure with none, how many words OCR reads in its image at confidence OCR_FAIL or more that the
+    paper prints elsewhere (4+ letters): 0 with no image, None when OCR did not run}. ocr_words is None for a figure
+    with printed lines, whose transcription is checked line by line. A transcription of a figure with neither passes
+    nothing (check_figure_text), and the worklist asks for none."""
+    cfs = _chart_files(P, f)
+    printed = len(_printed_lines(cfs))
+    if printed:
+        return {"printed_lines": printed, "ocr_words": None}
+    _, words = _figure_ocr(P, man, f, cache)
+    return {"printed_lines": 0, "ocr_words": None if words is None else sum(c >= OCR_FAIL for c in words.values())}
+
+
+def write_figure_reference(P, man, cache=None):
+    """(report lines, failures) for <paper>/check/figure_reference.json, written on every run: {"version": 1,
+    "figures": {"<figure id>": figure_reference(...)}} for each figure with no printed line, by figure_id; an id two
+    figures share gets no entry. The folder must be the validator's own (owned.folder); a run that can't write the file
+    fails, so no reader takes an older one for this run's."""
+    refs, seen = {}, Counter(figure_id(f) for f in man["figures"])
+    for f in man["figures"]:
+        fid = figure_id(f)
+        if seen[fid] == 1:
+            r = figure_reference(P, man, f, cache)
+            if r["printed_lines"] == 0:
+                refs[fid] = r
+    text = json.dumps({"version": 1, "figures": dict(sorted(refs.items()))}, indent=1, sort_keys=True) + "\n"
+    fd = owned.folder(P / "check")
+    ok = fd is not None
+    if ok:
+        try:
+            ok = owned.write_text(fd, "figure_reference.json", text)
+        finally:
+            os.close(fd)
+    if ok:
+        return [f"- `check/figure_reference.json`: {len(refs)} figure{'s' if len(refs) != 1 else ''} with no printed "
+                f"line"], []
+    return ["- FAIL; `check/figure_reference.json` could not be written (`check/` must be a folder of this user's own, "
+            "not a symlink, writable by no one else)"], ["figure reference not written"]
 
 
 # where a printed word's parts meet in a way lowercasing hides: a small letter before a capital (LlamaExtract) and a
@@ -1105,12 +1190,11 @@ def _outlined_words(ocr, vocab, printed):
     return {w: c for w, c in ocr.items() if w in vocab and w not in layer}
 
 
-def _ocr_verdict(words, have, excused):
-    """(missing words at fail confidence, missing words below it, excused words) of one figure's OCR words."""
+def _ocr_verdict(words, have):
+    """(missing words at fail confidence, missing words below it) of one figure's OCR words. Nothing the agent writes
+    excuses a word (_misreads)."""
     miss = {w: c for w, c in words.items() if w not in have}
-    strong = sorted(w for w, c in miss.items() if c >= OCR_FAIL and w not in excused)
-    weak = sorted(w for w, c in miss.items() if c < OCR_FAIL and w not in excused)
-    return strong, weak, sorted(w for w in miss if w in excused)
+    return sorted(w for w, c in miss.items() if c >= OCR_FAIL), sorted(w for w, c in miss.items() if c < OCR_FAIL)
 
 _OMITTED_PLOT_RE = re.compile(
     r"(?:plotted\s+(?:values|points|data|bars|curves)|curves,\s*points|data\s+points|individual\s+(?:scores|values|points)|map\s+colou?rs|violin\s+shapes)"
@@ -1175,41 +1259,38 @@ def figure_line_finder(raw_tf):
 def check_figure_text(P, O, man):
     rep, fails = ["### Figure text (every printed line appears verbatim in the transcription)", ""], []
     norm = _fig_norm
-    vocab = None      # words of the paper's text layer: OCR words outside it are mostly misreads of plot marks
     cache, misreads = P / "cache/ocr", _misreads(P)
     for f in man["figures"]:
         n, fid = f["number"], f.get("id", f"fig{f['number']}")
         tf = P / "agent/figures" / f"{fid}.md"
-        cfs = [P / "work/charts" / f"{Path(s).stem}.json" for s in (f.get("sources") or [f.get("source_file")]) + [_drawn_src(P, f)] if s]
-        cfs = [c for c in cfs if c.exists()]
-        cf = cfs[0] if cfs else None
+        cfs = _chart_files(P, f)
         if not tf.exists():
             rep.append(f"- Figure {n or fid}: skipped (no agent transcription)")
             continue
         blocks = [(b["text"], b.get("text_marked")) for c in cfs for b in json.loads(c.read_text())["text_blocks"]]
-        printed = [l for t, _ in blocks for l in t.split("\n") if l.strip()]
+        printed = _printed_lines(cfs)
         if not printed:       # a raster image, or a vector figure whose text is drawn as outlines: read off the image
-            img = _raster_image(P, man, f, vector=bool(cf and cf.exists()))
-            if img is None:
-                rep.append(f"- Figure {n or fid}: skipped (no image found for this figure)")
+            kind, words = _figure_ocr(P, man, f, cache)
+            if not figure_reference(P, man, f, cache)["ocr_words"]:
+                why = ("no image of it was found" if kind is None else
+                       "OCR did not run on its image (tesseract not found or failed; see the warnings)" if words is None
+                       else f"OCR reads no word of the paper in its image at confidence {OCR_FAIL}+")
+                rep.append(f"- Figure {n or fid}: FAIL: it prints no line in its text layer and {why}, so nothing in "
+                           f"its transcription can be checked; a figure like this gets no transcription (remove "
+                           f"`agent/figures/{fid}.md`)")
+                fails.append(f"figure {n or fid} text unchecked")
                 continue
             body = tf.read_text()
             omitted_vals = _check_omitted_plot_values(P, f, fid, n, body)
             marked = re.search(r"read off the (?:[\w-]+ ){0,3}images?\b", body, re.I) is not None
-            words = _ocr_words(img, cache)
-            if words is not None and vocab is None:
-                pdf = P / man.get("text_pdf", "work/text.pdf" if (P / "work/text.pdf").exists() else "raw/paper.pdf")
-                vocab = set(re.findall(r"[a-z]{4,}", norm(" ".join(p.get_text() for p in pymupdf.open(pdf)))))
-            words = {w: c for w, c in words.items() if w in vocab} if words is not None else None
             have = set(re.findall(r"[a-z]{4,}", norm(body)))
-            strong, weak, excused = _ocr_verdict(words or {}, have, misreads.get(fid, set()))
-            ocr = ("OCR not run (tesseract not found or failed; see the warnings)" if words is None else
-                   f"{sum(w in have for w in words)} of {len(words)} words OCR reads in the image (4+ letters, also "
+            strong, weak = _ocr_verdict(words, have)
+            ocr = (f"{sum(w in have for w in words)} of {len(words)} words OCR reads in the image (4+ letters, also "
                    f"printed elsewhere in the paper) occur in the transcription"
                    + (f"; FAIL: missing at OCR confidence {OCR_FAIL}+: {strong[:12]}" if strong else "")
                    + (f"; missing at lower confidence (not a failure): {weak[:12]}" if weak else "")
-                   + (f"; excused as misreads by agent/ocr_misreads.json: {excused}" if excused else ""))
-            rep.append(f"- Figure {n or fid}: {'vector figure with no text layer' if cf and cf.exists() else 'raster image'}; "
+                   + _listed(len(misreads.get(fid, ()))))
+            rep.append(f"- Figure {n or fid}: {'vector figure with no text layer' if kind == 'vector' else 'raster image'}; "
                        f"{'labels marked as read off the image' if marked else 'FAIL: the transcription does not say its labels were read off the image'}; "
                        f"{ocr}" + ("; WARNING: plotted values omitted/not digitized" if omitted_vals else ""))
             if not marked:
@@ -1252,14 +1333,12 @@ def check_figure_text(P, O, man):
             ocr = _ocr_words(img, cache)
             if ocr is None:
                 break
-            if vocab is None:
-                pdf = P / man.get("text_pdf", "work/text.pdf" if (P / "work/text.pdf").exists() else "raw/paper.pdf")
-                vocab = set(re.findall(r"[a-z]{4,}", norm(" ".join(p.get_text() for p in pymupdf.open(pdf)))))
+            vocab = _paper_vocab(P, man)
             have = set(re.findall(r"[a-z]{4,}", tr)) | set(re.findall(r"[a-z]{4,}", tr_j))
             for w, c in _outlined_words(ocr, vocab, printed).items():
                 if c > outlined.get(w, 0):
                     outlined[w] = c
-        strong, weak, excused = _ocr_verdict(outlined, have if outlined else set(), misreads.get(fid, set()))
+        strong, weak = _ocr_verdict(outlined, have if outlined else set())
         if strong:
             fails.append(f"figure {n} OCR words")
         if weak:
@@ -1272,7 +1351,7 @@ def check_figure_text(P, O, man):
                    + (f"; FAIL: OCR of the render reads, at confidence {OCR_FAIL}+, words in neither the text layer "
                       f"nor the transcription (text drawn as outlines?): {strong[:8]}" if strong else "")
                    + (f"; OCR of the render reads, at lower confidence, {weak[:8]} (not a failure)" if weak else "")
-                   + (f"; excused as misreads by agent/ocr_misreads.json: {excused}" if excused else ""))
+                   + _listed(len(misreads.get(fid, ()))))
         if not ok:
             fails.append(f"figure {n} text")
     return rep, fails
@@ -1409,17 +1488,24 @@ def excuse_counts(P, man):
             d = read(P)
             n, k = sum(len(v) for v in d.values()), sum(len(v) for fid, v in d.items() if fid in ids)
             rep.append(f"- `agent/{name}`: {n} entr{'y' if n == 1 else 'ies'}, {k} under a figure of this paper")
+    # a misreads file of another shape is read as nothing (_misreads); it still fails, like a disputes file
+    if not _misreads_shape_ok(P):
+        rep.append("- FAIL; `agent/ocr_misreads.json` is not {\"<figure id>\": [\"<word>\", ...]}")
+        return rep, ["ocr_misreads.json shape"]
     return rep, []
 
 
 def run(P, O, man):
     rep, fails = ["", "## 5. Meaning checks (agent-written content vs source)", ""], []
+    ref_lines, ref_fails = write_figure_reference(P, man, P / "cache/ocr")
     for r, f in (
         check_equations(P, O, man),
         check_charts(P, O, man, P / "work/overlays"),
         check_figure_text(P, O, man),
         check_figure_extrema(P, O, man),
         excuse_counts(P, man),
+        # what each figure with no printed line can be checked against, for the worklist and the figure step
+        (["### Figure references", ""] + ref_lines, ref_fails),
     ):
         rep += r + (["- none"] if len(r) == 2 else []) + [""]
         fails += f

@@ -332,14 +332,19 @@ echo "tex smoke ok in $(( ($(date +%s%N) - T0) / 1000000 )) ms: pdflatex, xelate
  *
  * Then a second run on the same paper, with SMOKE_SENTINEL in the agent files that are never published (claims.json,
  * measure_disputes.json, ocr_misreads.json, the excuse files under the paper's one figure id): it must pass, its
- * report must show that section 4 read the claim and section 5 counted each excuse file's entry, and it must leave the
+ * report must show that section 4 counted the claims and section 5 each excuse file's entry, and it must leave the
  * sentinel in no file under out/, and once the scratch folder is gone, in no file written since the second run began,
- * so no session starts with one.
+ * so no session starts with one. Every number in a claim is one the paper prints (7.5, 300, 0.4 on the synthetic
+ * page), so the second claim's expr, which check/claim_verdicts.json holds beside out/, is the claims' sentinel.
  * test/agent-text-route.test.ts checks the same on this machine.
  */
 export const SMOKE_SENTINEL = "smokesentinel4e1b";
+export const SMOKE_EXPR = "300 * 7.5 - 0.4";
 const SENTINEL_FILES = [
-  ["claims.json", [{ claim: `${SMOKE_SENTINEL} claim`, where: `${SMOKE_SENTINEL} where`, expr: "7.31337", stated: 7.31337 }]],
+  ["claims.json", [
+    { claim: `${SMOKE_SENTINEL} claim`, where: `${SMOKE_SENTINEL} where`, expr: "7.5 * 0.4", stated: 0.4, op: ">" },
+    { claim: `${SMOKE_SENTINEL} claim`, where: `${SMOKE_SENTINEL} where`, expr: SMOKE_EXPR, stated: 0.4, expect: "mismatch" },
+  ]],
   ["measure_disputes.json", { unnumbered1: [`${SMOKE_SENTINEL} bar`] }],
   ["ocr_misreads.json", { unnumbered1: [SMOKE_SENTINEL] }],
 ] as const;
@@ -667,18 +672,20 @@ sys.exit(0 if again == words and len(list((d / "cache").glob("*.json"))) == 1 el
   ...SENTINEL_FILES.map(([name, body]) => `printf '%s\\n' '${JSON.stringify(body)}' >"$W/agent/${name}"`),
   `timeout -k 30 600 ${PAPER_EXTRACT_BIN} run "$W" --route pdf --out "$S/out" >"$S/log2" 2>&1 || { tail -c 3000 "$S/log2"; exit 1; }`,
   'grep -q "^\\*\\*Verdict: PASS\\*\\*" "$B/validation_report.md" || { echo "sentinel run: the report is not PASS"; exit 1; }',
-  // the run read every sentinel file: section 4's claim line, and section 5's count of each excuse file
-  'grep -qx -e "- OK claim 1" "$B/validation_report.md" || { echo "sentinel run: section 4 did not check the claim"; exit 1; }',
+  // the run read every sentinel file: section 4's count of the claims (the second one's verdict in check/), and
+  // section 5's count of each excuse file
+  'grep -qx -e "- claims: 2 checked; OK" "$B/validation_report.md" || { echo "sentinel run: section 4 did not check the claims"; exit 1; }',
+  `grep -qF -e '${SMOKE_EXPR}' "$W/check/claim_verdicts.json" || { echo "sentinel run: no claim verdicts beside out/"; exit 1; }`,
   ...["measure_disputes.json", "ocr_misreads.json"].map(
     (name) => `grep -Fqx -e '- \`agent/${name}\`: 1 entry, 1 under a figure of this paper' "$B/validation_report.md" || { echo "sentinel run: section 5 did not count agent/${name}"; exit 1; }`,
   ),
   // the file names only, never the line that held the sentinel
-  `H=$(cd "$B" && grep -rlF -e ${SMOKE_SENTINEL} -e 7.31337 .) || test $? = 1`,
+  `H=$(cd "$B" && grep -rlF -e ${SMOKE_SENTINEL} -e '${SMOKE_EXPR}' .) || test $? = 1`,
   'if test -n "$H"; then echo "sentinel under out/ in:" $H; exit 1; fi',
   'echo "page count, time limit, bundle listing, worklist, read --status, safe_exec, OCR and the sentinel run ok"',
   'rm -rf "$S"',
   `find / \\( -path /proc -o -path /sys -o -path /dev -o -path /run \\) -prune -o -type f -newer "$M" -print >"$L" 2>/dev/null || true`,
-  `H=$(while IFS= read -r f; do if grep -qF -e ${SMOKE_SENTINEL} -e 7.31337 -- "$f" 2>/dev/null; then echo "$f"; fi; done <"$L")`,
+  `H=$(while IFS= read -r f; do if grep -qF -e ${SMOKE_SENTINEL} -e '${SMOKE_EXPR}' -- "$f" 2>/dev/null; then echo "$f"; fi; done <"$L")`,
   'rm -f "$M" "$L"',
   'if test -n "$H"; then echo "sentinel left after the smoke run in:" $H; exit 1; fi',
 ].join("\n");
