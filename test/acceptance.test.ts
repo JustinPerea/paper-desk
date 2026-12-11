@@ -1,11 +1,12 @@
-import { deepEqual, equal, ok } from "node:assert/strict";
+import { deepEqual, equal, notEqual, ok } from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { cpSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
-import { checkBundle, expectedCounts, familyCounts, gridHasCell, latexToSymbols, foldSymbols, normCell, symbolsMatch, tokens, TRUTH_FIELDS, truthProblems, type GroundTruth, type Verdict, loadTruth } from "../lib/acceptance.ts";
+import { hyphenItems } from "../lib/acceptance-hyphens.ts";
+import { checkBundle, expectedCounts, familyCounts, gridHasCell, latexToSymbols, foldSymbols, normCell, normHeading, symbolsMatch, tokens, TRUTH_FIELDS, truthProblems, type GroundTruth, type Verdict, loadTruth } from "../lib/acceptance.ts";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const FIXTURE = join(root, "test", "fixtures", "bundles", "2611.33791v1-pr38");
@@ -61,6 +62,52 @@ const joinUrls = (dir: string): void => {
 describe("acceptance checks on the PR #38 bundle (a record of known defects)", () => {
   // Every FAIL was checked by hand against the fixture and the truth; the comment on each line is the evidence.
   // Lines are in paper.md of test/fixtures/bundles/2611.33791v1-pr38, pages are the truth's.
+  /** The line-end hyphens paper.md keeps where the PDF breaks a word; each of the other 159 passes. */
+  const HYPHEN_FAILS = [
+    "p1 con-/stitutes", // paper.md line 33 reads 'con-stitutes'
+    "p1 practition-/ers", // paper.md line 33 reads 'practition-ers'
+    "p1 con-/sists", // paper.md line 35 reads 'con-sists'
+    "p2 Nev-/ertheless", // paper.md line 68 reads 'Nev-ertheless'
+    "p2 offer-/ing", // paper.md line 68 reads 'offer-ing'
+    "p2 mod-/elled", // paper.md line 72 reads 'mod-elled'
+    "p2 ex-/amine", // paper.md line 76 reads 'ex-amine'
+    "p3 pre-/defined", // paper.md line 106 reads 'pre-defined'
+    "p3 Contex-/tual", // paper.md line 108 reads 'Contex-tual'
+    "p3 simulta-/neous", // paper.md line 110 reads 'simulta-neous'
+    "p3 hallu-/cinations", // paper.md line 114 reads 'hallu-cinations'
+    "p4 fiction-/alized", // paper.md line 200 reads 'fiction-alized'
+    "p5 ran-/domness", // paper.md line 204 reads 'ran-domness'
+    "p5 atten-/tion", // paper.md line 237 reads 'atten-tion'
+    "p5 be-/havior", // paper.md line 247 reads 'be-havior'
+    "p5 vary-/ing", // paper.md line 247 reads 'vary-ing'
+    "p6 per-/ceptual", // paper.md line 273 reads 'per-ceptual'
+    "p6 al-/location", // paper.md line 273 reads 'al-location'
+    "p6 concen-/trations", // paper.md line 273 reads 'concen-trations'
+    "p6 re-/ject", // paper.md line 273 reads 're-ject'
+    "p7 denomi-/nator", // paper.md line 351 reads 'denomi-nator'
+    "p8 pre-/dictable", // paper.md line 423 reads 'pre-dictable'
+    "p8 tran-/scribed", // paper.md line 431 reads 'tran-scribed'
+    "p8 prop-/agated", // paper.md line 431 reads 'prop-agated'
+    "p8 dis-/tance", // paper.md line 433 reads 'dis-tance'
+    "p8 calcu-/late", // paper.md line 433 reads 'calcu-late'
+    "p9 volun-/teers", // paper.md line 443 reads 'volun-teers'
+    "p9 ab-/stain", // paper.md line 443 reads 'ab-stain'
+    "p9 dis-/criminate", // paper.md line 443 reads 'dis-criminate'
+    "p9 confidential-/ity", // paper.md line 445 reads 'confidential-ity'
+    "p10 Ran-/jeet", // paper.md line 456 reads 'Ran-jeet'
+    "p10 Empir-/ical", // paper.md line 456 reads 'Empir-ical'
+    "p10 Ar-/avind", // paper.md line 460 reads 'Ar-avind'
+    "p10 Di-/mosthenis", // paper.md line 462 reads 'Di-mosthenis'
+    "p10 IC-/DAR2019", // paper.md line 462 reads 'IC-DAR2019'
+    "p10 Cal-/ifornia", // paper.md line 464 reads 'Cal-ifornia'
+    "p10 Mom-/ina", // paper.md line 466 reads 'Mom-ina'
+    "p11 Euro-/pean", // paper.md line 473 reads 'Euro-pean'
+    "p11 Dimosthe-/nis", // paper.md line 474 reads 'Dimosthe-nis'
+    "p11 Mack-/owiak", // paper.md line 476 reads 'Mack-owiak'
+    "p31 rec-/onciliation", // paper.md line 1149 reads 'rec-onciliation'
+  ];
+  const HYPHEN_ITEMS = hyphenItems(TRUTH.hyphens?.entries ?? []);
+  const HYPHENS: Array<[string, string, boolean]> = HYPHEN_ITEMS.map((i) => ["hyphen", i, !HYPHEN_FAILS.includes(i)]);
   const PINNED: Array<[string, string, boolean]> = [
     ["table", "count", true],
     ["table", "Table 1", true],
@@ -192,14 +239,7 @@ describe("acceptance checks on the PR #38 bundle (a record of known defects)", (
     ["references", "count", false], // references.json has 26 entries; truth p10-11 prints 25 (entry 26 is paper.md line 478, '105. URL https://aclanthology.org/2025.emnlp-industry.105/.', the tail of entry [4] at line 456 that continues past a page break)
     ["references", "first entry", true],
     ["references", "last entry", false], // the last entry is that stray URL tail, not '[25] Boyang Zhang, Adrian Lyjak, ...'
-    ["hyphen", "review", true],
-    ["hyphen", "constitutes", false], // paper.md line 33 reads 'con-stitutes'; truth p1
-    ["hyphen", "Nevertheless", false], // paper.md line 68 reads 'Nev-ertheless'; truth p2
-    ["hyphen", "perceptual", false], // paper.md line 273 reads 'per-ceptual'; truth p6
-    ["hyphen", "OpenAI", true],
-    ["hyphen", "demonstrating", true],
-    ["hyphen", "calculate", false], // paper.md line 433 reads 'calcu-late'; truth p8
-    ["hyphen", "multi-hop", true],
+    ...HYPHENS,
     ["accent", "Štěpán Šimsa", false], // paper.md line 474 reads 'Štˇepán' (caron as a separate U+02C7); truth p11
     ["accent", "Milan Šulc", true],
     ["accent", "Michal Uřičář", false], // paper.md line 474 reads 'Uˇriˇcáˇr'; truth p11
@@ -227,6 +267,12 @@ describe("acceptance checks on the PR #38 bundle (a record of known defects)", (
     );
   });
 
+  it("names only hyphens the truth lists, and grades all 200", () => {
+    for (const i of HYPHEN_FAILS) ok(HYPHEN_ITEMS.includes(i), i);
+    equal(HYPHEN_FAILS.length, 41);
+    equal(HYPHENS.length, 200);
+  });
+
   it("gives every verdict a reason", () => {
     for (const v of BASE) ok(v.reason.length > 0, `${v.family} ${v.item}`);
   });
@@ -251,6 +297,7 @@ describe("acceptance checks on the PR #38 bundle (a record of known defects)", (
     equal(lines.filter((l) => /^(PASS|FAIL) /.test(l)).length, PINNED.length);
     ok(lines.includes("table: 11 verdicts, 7 pass, 4 fail"));
     ok(lines.includes("url-split: 1 verdicts, 0 pass, 1 fail"));
+    ok(lines.includes("hyphen: 200 verdicts, 159 pass, 41 fail"));
     ok(lines.includes("truth: 0 verdicts, 0 pass, 0 fail"));
     ok(lines.includes("coverage: 0 verdicts, 0 pass, 0 fail"));
     const j = cli("2611.33791v1", FIXTURE, "--json");
@@ -340,7 +387,7 @@ describe("repair mutants: a FAIL on #38 turns into a PASS when the one defect is
   it("hyphen: 'con-stitutes' joined", () => {
     flips(mutant((d) => {
       edit(d, "paper.md", replaceOnce("con-stitutes", "constitutes"));
-    }), "hyphen", "constitutes");
+    }), "hyphen", "p1 con-/stitutes");
   });
 
   it("accent: the detached caron replaced by the composed letter, in paper.md and references.json", () => {
@@ -410,12 +457,24 @@ describe("failing mutants: one change turns a PASS into a FAIL", () => {
     breaks(vs, "table", "count", /9 table objects in index\.json, printed 10/);
   });
 
-  it("hyphen: a kept compound broken only where the truth samples it", () => {
-    // paper.md keeps "multi-hop" at two other places; the truth samples "larger multi-/hop reasoning" (p24)
+  it("hyphen: a kept compound broken at its own place only", () => {
+    // paper.md keeps "multi-hop" at two other places; the PDF breaks it in "larger multi-/hop reasoning" (p24)
     const dropped = mutant((d) => edit(d, "paper.md", replaceOnce("larger multi-hop reasoning", "larger multihop reasoning")));
-    breaks(dropped, "hyphen", "multi-hop", /hyphen dropped/);
+    breaks(dropped, "hyphen", "p24 multi-/hop", /the hyphen dropped: paper\.md reads "larger multihop reasoning"/);
     const split = mutant((d) => edit(d, "paper.md", replaceOnce("larger multi-hop reasoning", "larger multi- hop reasoning")));
-    breaks(split, "hyphen", "multi-hop", /split form/);
+    breaks(split, "hyphen", "p24 multi-/hop", /left broken before a space: paper\.md reads "larger multi- hop reasoning"/);
+    const spaced = mutant((d) => edit(d, "paper.md", replaceOnce("larger multi-hop reasoning", "larger multi hop reasoning")));
+    breaks(spaced, "hyphen", "p24 multi-/hop", /a space where the PDF has a hyphen/);
+  });
+
+  it("hyphen: a broken word left dangling before a figure", () => {
+    const vs = mutant((d) => edit(d, "paper.md", replaceOnce("human review and", "human re-\n\n**Figure 9.** A caption.\n\nview and")));
+    breaks(vs, "hyphen", "p1 re-/view", /left broken: paper\.md reads "human re-" with the rest of the word elsewhere/);
+  });
+
+  it("hyphen: a broken form at the anchor fails though the joined form is there too", () => {
+    const vs = mutant((d) => edit(d, "paper.md", replaceOnce("human review and", "human review and human re-view and")));
+    breaks(vs, "hyphen", "p1 re-/view", /the hyphen kept/);
   });
 
   it("accent: a character outside the BMP before a name moves no verdict", () => {
@@ -435,17 +494,22 @@ describe("failing mutants: one change turns a PASS into a FAIL", () => {
 
   it("hyphen: a joined word re-split as 're- view'", () => {
     const vs = mutant((d) => edit(d, "paper.md", replaceOnce("human review and", "human re- view and")));
-    breaks(vs, "hyphen", "review");
+    breaks(vs, "hyphen", "p1 re-/view", /left broken before a space/);
   });
 
   it("hyphen: a joined word re-split as 're-view'", () => {
     const vs = mutant((d) => edit(d, "paper.md", replaceOnce("human review and", "human re-view and")));
-    breaks(vs, "hyphen", "review");
+    breaks(vs, "hyphen", "p1 re-/view", /the hyphen kept: paper\.md reads "human re-view and", where the PDF reads "human review and"/);
+  });
+
+  it("hyphen: a joined word dropped", () => {
+    const vs = mutant((d) => edit(d, "paper.md", replaceOnce("human review and", "human and")));
+    breaks(vs, "hyphen", "p1 re-/view", /"human review and" is not in paper\.md; "review" is, \d+ times, not between these words/);
   });
 
   it("hyphen: a kept compound split", () => {
     const vs = mutant((d) => edit(d, "paper.md", replaceAll("multi-hop", "multi- hop")));
-    breaks(vs, "hyphen", "multi-hop", /split form/);
+    breaks(vs, "hyphen", "p24 multi-/hop", /left broken before a space/);
   });
 
   it("table: two tables' part files swapped", () => {
@@ -497,6 +561,17 @@ describe("failing mutants: one change turns a PASS into a FAIL", () => {
   it("heading: an extra heading added", () => {
     const vs = mutant((d) => edit(d, "paper.md", (t) => t + "\n## Appendix Z\n"));
     equal(pick(vs, "heading", "extra headings").pass, false);
+  });
+
+  it("heading: math spacing around a relation is typography, the symbols and numbers are not", () => {
+    // 2611.33402v1 p11 prints "δ = 0.75" (TeX's math spacing); the TeX route copies the source's "δ=0.75"
+    equal(normHeading("Prose guidance, δ=0.75 (excerpt)."), normHeading("Prose guidance, δ = 0.75 (excerpt)."));
+    equal(normHeading("for k ≤ 3"), normHeading("for k≤3"));
+    notEqual(normHeading("δ = 0.75"), normHeading("δ = 0.7 5"));
+    notEqual(normHeading("δ = 0.75"), normHeading("δ ≤ 0.75"));
+    notEqual(normHeading("a - b"), normHeading("a-b"));
+    // the section number is read before the spacing goes
+    equal(normHeading("1. < foo"), normHeading("1 < foo"));
   });
 
   it("heading: a heading inside a code fence is not a heading", () => {
@@ -591,7 +666,7 @@ describe("no silent passes", () => {
   });
 
   it("a family whose truth is null or [] gives no verdicts, and the table count still compares", () => {
-    const empty: GroundTruth = { id: "x", tables: { count: 0, items: [] }, headings: [], references: null, line_end_hyphens: [], accented_names: null, breaks: [], equation1: null };
+    const empty: GroundTruth = { id: "x", pages: 1, tables: { count: 0, items: [] }, headings: [], references: null, line_end_hyphens: [], accented_names: null, breaks: [], equation1: null };
     const vs = checkBundle(FIXTURE, empty);
     deepEqual(vs.map((v) => [v.family, v.item, v.pass]), [["table", "count", false], ["url-split", "urls", false]]);
     equal(checkBundle(FIXTURE, { ...empty, tables: null })[0]?.reason, "10 table objects in index.json, printed 0");
@@ -659,9 +734,9 @@ describe("checks on the other truth files stay well-formed", () => {
     for (const f of readdirSync(join(root, "test", "fixtures", "ground-truth")).filter((n) => n.endsWith(".json"))) {
       const t = loadTruth(join(root, "test", "fixtures", "ground-truth", f));
       deepEqual(truthProblems(t), [], f);
-      // without its grid file, a paper with tables fails the truth check
+      // without its grid and hyphen files, a paper with tables and hand-read hyphens fails the truth check
       const bare = JSON.parse(readFileSync(join(root, "test", "fixtures", "ground-truth", f), "utf8")) as GroundTruth;
-      deepEqual(truthProblems(bare).map((v) => v.item), ["table_grids"], f);
+      deepEqual(truthProblems(bare).map((v) => v.item), ["table_grids", "hyphens"], f);
       for (const k of TRUTH_FIELDS) ok(k in t, `${f}: ${k}`);
       equal(`${t.id}.json`, f);
       ok(t.tables?.items && t.tables.items.length > 0, f);
