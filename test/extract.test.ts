@@ -1,10 +1,13 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { test } from "node:test";
 import * as core from "../agent/lib/extract-core";
 import { ARXIV_VERSIONED_ID } from "../agent/lib/extract-flow";
 import { isPdfRedirect } from "../agent/lib/extract-io";
-import { EXTRACT_ENV, PAPER_EXTRACT_BIN } from "../agent/subagents/extractor/sandbox/sandbox";
+import { EXTRACT_ENV, LOCKDOWN_COMMANDS, PAPER_EXTRACT_BIN, PDF_INBOX } from "../agent/subagents/extractor/sandbox/sandbox";
 import { licenseFromAbsHtml } from "../lib/reader";
 import { reportHead } from "./support/extract-sim";
 
@@ -72,11 +75,191 @@ test("the extractor runs exactly one command, with the paths and environment its
   }
 });
 
+test("every command the extractor's server sends turns user namespaces off, closes other descriptors, and runs under a time limit in its own PID, mount, network and IPC namespaces, with a fresh /proc, an empty /run, a read-only /sys and a minimal /dev, as the child of a first process that checks the seccomp filter, in a bash with no capabilities, no_new_privs and the filter, in a session of its own", () => {
+  const flags = "--no-new-privs --inh-caps=-all --ambient-caps=-all --bounding-set=-all";
+  assert.equal(core.UNPRIVILEGED_FLAGS, flags);
+  assert.equal(core.NAMESPACE_FLAGS, "--pid --fork --mount --kill-child --net --ipc");
+  assert.equal(core.USERNS_OFF, "printf 0 > /proc/sys/user/max_user_namespaces || exit 120");
+  const filter = "/opt/paper-extract/seccomp/filter.bpf";
+  assert.equal(core.SECCOMP_FILTER, filter);
+  assert.match(core.SECCOMP_SHA256, /^[0-9a-f]{64}$/);
+  const setup =
+    'R="/usr/bin/setpriv --reuid=0 --regid=0 --clear-groups -- /usr/bin/env -i"; ' +
+    "$R /usr/bin/umount -n -l /proc && $R /usr/bin/mount -n -t proc -o nosuid,nodev,noexec proc /proc" +
+    " && $R /usr/bin/mount -n -t tmpfs -o ro,nosuid,nodev,noexec,mode=0755,size=4k paper-extract-run /run" +
+    " && $R /usr/bin/umount -n -l /sys && $R /usr/bin/mount -n -t sysfs -o ro,nosuid,nodev,noexec sysfs /sys" +
+    " && $R /usr/bin/umount -n -l /dev && $R /usr/bin/mount -n -t tmpfs -o nosuid,noexec,mode=0755,size=4k paper-extract-dev /dev" +
+    ' && $R /bin/sh -c "cd /dev && /usr/bin/mknod -m 666 null c 1 3 && /usr/bin/mknod -m 666 zero c 1 5 && /usr/bin/mknod -m 666 full c 1 7' +
+    " && /usr/bin/mknod -m 666 random c 1 8 && /usr/bin/mknod -m 666 urandom c 1 9 && /usr/bin/ln -s /proc/self/fd fd" +
+    " && /usr/bin/ln -s /proc/self/fd/0 stdin && /usr/bin/ln -s /proc/self/fd/1 stdout && /usr/bin/ln -s /proc/self/fd/2 stderr" +
+    ' && /usr/bin/mkdir -m 755 shm"' +
+    " && $R /usr/bin/mount -n -t tmpfs -o nosuid,nodev,noexec,mode=1777 paper-extract-shm /dev/shm" +
+    " && $R /usr/bin/mount -n -o remount,ro,bind /dev || exit 121; " +
+    `test "$(/usr/bin/stat -c %u:%g:%a:%F -- ${filter})" = "0:0:644:regular file" && test "$(/usr/bin/sha256sum < ${filter})" = "${core.SECCOMP_SHA256}  -" || exit 122`;
+  assert.equal(core.NAMESPACE_SETUP, setup);
+  // the namespace's first process keeps its capabilities and runs the command as its child: no exec, and a trailing
+  // exit so bash doesn't exec the last command of its -c text in its own place
+  const drop = `/usr/bin/setpriv ${flags} --seccomp-filter ${filter} -- /usr/bin/setsid -w /bin/bash -c "$1"; exit`;
+  assert.equal(core.DROP, drop);
+  const head = `${core.USERNS_OFF}; ${core.CLOSE_FDS}; exec /usr/bin/timeout -k 5`;
+  const inner = `/usr/bin/unshare --pid --fork --mount --kill-child --net --ipc -- /bin/bash -c '${setup}; ${drop}' unprivileged`;
+  assert.equal(
+    core.unprivileged(core.runCommand("2611.33791v1"), core.RUN_SECONDS),
+    `${head} 660 ${inner} 'timeout -k 30 600 /opt/paper-extract/venv/bin/paper-extract run extract/2611.33791v1.pdf --route pdf --out extract/out > extract/run.log 2>&1'`,
+  );
+  assert.ok(core.unprivileged("true").startsWith(`${head} 120 /usr/bin/unshare `));
+  for (const bad of [0, -1, 1.5, 3601, Number.NaN]) assert.throws(() => core.unprivileged("true", bad), /bad time limit/, String(bad));
+  // the whole shell text goes inside, pipes, quotes and redirections included, and comes back out unchanged
+  const commands = [
+    core.runCommand("2611.33791v1"),
+    core.pageCountCommand("extract/2611.33791v1.pdf"),
+    core.bundleListingCommand("extract/out/2611.33791v1/out"),
+    core.clearReportCommand("2611.33791v1"),
+    core.readCommand([{ path: core.reportPath("2611.33791v1"), max: core.MAX_REPORT_BYTES }]),
+    core.tailCommand(),
+  ];
+  for (const c of commands) assert.equal(core.unprivilegedText(core.unprivileged(c)), c, c);
+  for (const c of commands) assert.deepEqual(core.unprivilegedParts(core.unprivileged(c, 77)), { text: c, seconds: 77 }, c);
+  // bash reads each word back as the exact text, whatever quotes, backslashes, dollars or newlines it holds
+  for (const text of [...commands, "it's", "''", "'\\''", "a\\b $HOME `id` \"x\"", "line one\nline two", ""])
+    assert.equal(execFileSync("bash", ["-c", `printf '%s' ${core.shellWord(text)}`], { encoding: "utf8" }), text, JSON.stringify(text));
+  // anything else is not one: no wrapper, other flags, text after the word, an unescaped quote
+  const wrapped = core.unprivileged("true");
+  const others = [
+    wrapped.replace("--bounding-set=-all ", ""),
+    wrapped.replace("--kill-child ", ""),
+    wrapped.replace(" --net", ""),
+    wrapped.replace("--mount ", "--mount-proc "),
+    wrapped.replace("/usr/bin/setsid -w ", ""),
+    wrapped.replace(" || exit 121", ""),
+    wrapped.replace("$R /usr/bin/umount -n -l /proc && $R /usr/bin/mount -n -t proc -o nosuid,nodev,noexec proc /proc && ", ""),
+    wrapped.replace(" && $R /usr/bin/mount -n -t tmpfs -o ro,nosuid,nodev,noexec,mode=0755,size=4k paper-extract-run /run", ""),
+    wrapped.replace('/bin/bash -c "$1"; exit\' unprivileged', "/bin/bash -c; exit' unprivileged"),
+    wrapped.replace(" --ipc", ""),
+    wrapped.replace(`--seccomp-filter ${filter} `, ""),
+    wrapped.replace('"$1"; exit\'', '"$1"\''),
+    wrapped.replace("; /usr/bin/setpriv --no-new-privs", "; exec /usr/bin/setpriv --no-new-privs"),
+    wrapped.replace(" && $R /usr/bin/umount -n -l /sys && $R /usr/bin/mount -n -t sysfs -o ro,nosuid,nodev,noexec sysfs /sys", ""),
+    wrapped.replace(" && $R /usr/bin/mount -n -o remount,ro,bind /dev", ""),
+    wrapped.replace(" || exit 122", ""),
+    wrapped.replace(core.SECCOMP_SHA256, "0".repeat(64)),
+    wrapped.replace(`${core.USERNS_OFF}; `, ""),
+    wrapped.replace(" || exit 120", ""),
+    wrapped.replace(`${core.CLOSE_FDS}; `, ""),
+    wrapped.replace("/usr/bin/timeout -k 5 120 ", ""),
+    wrapped.replace("-k 5 120", "-k 5 0"),
+    wrapped.replace("-k 5 120", "-k 5 99999"),
+  ];
+  for (const c of others) assert.notEqual(c, wrapped, "each variant changes the command");
+  for (const c of ["true", ...others, `${wrapped}; id`, `${wrapped.slice(0, -1)}'x'`, wrapped.replace("exec ", "")])
+    assert.equal(core.unprivilegedText(c), null, c);
+});
+
+test("the wrapper's descriptor loop closes every descriptor above 2 and leaves 0, 1 and 2", (t) => {
+  // it needs bash 4.1 or later ({fd}>&-), as the sandbox has; macOS ships 3.2
+  const bash = ["/bin/bash", "/usr/bin/bash", "/usr/local/bin/bash", "/opt/homebrew/bin/bash"].find((b) => {
+    try {
+      return /^[5-9]/.test(execFileSync(b, ["-c", "echo $BASH_VERSION"], { encoding: "utf8" }));
+    } catch {
+      return false;
+    }
+  });
+  if (!bash && process.platform !== "linux") return t.skip("no bash 5 on this machine");
+  assert.ok(bash, "bash 5 on Linux");
+  // the probe for a closed descriptor fails, so the loop's status is not 0; only the printed list is checked
+  const out = execFileSync(bash, ["-c", `exec 7</dev/null 9>/dev/null 300>/dev/null; ${core.CLOSE_FDS}; for f in 0 1 2 7 9 300; do { true >&$f; } 2>/dev/null && printf '%s ' $f; done; exit 0`], { encoding: "utf8" });
+  assert.equal(out, "0 1 2 ");
+});
+
+test("extract-steps.ts sends every sandbox command through one function, which wraps it in unprivileged()", () => {
+  const src = readFileSync(new URL("../agent/lib/extract-steps.ts", import.meta.url), "utf8");
+  // the calls that run a command: one inside runUnprivileged, and one inside runFull, which runs only the sweep and the
+  // inbox seal, fixed text with no input; no other way into the sandbox's shell
+  assert.equal(src.split("sandbox.run(").length - 1, 2);
+  const fn = src.slice(src.indexOf("function runUnprivileged("), src.indexOf("\n}\n", src.indexOf("function runUnprivileged(")));
+  assert.ok(fn.includes("const wrapped = core.unprivileged(command, opts.seconds);") && fn.includes("sandbox.run(opts.env ? { command: wrapped, env: opts.env } : { command: wrapped })"));
+  const full = src.slice(src.indexOf("async function runFull("), src.indexOf("\n}\n", src.indexOf("async function runFull(")));
+  assert.ok(full.includes('if (command !== core.SWEEP_COMMAND && command !== core.INBOX_SEAL) throw new Error(') && full.includes("const r = await sandbox.run({ command });"));
+  assert.ok(full.indexOf("throw new Error(") < full.indexOf("sandbox.run("), "the check comes before the command runs");
+  assert.deepEqual(src.match(/runFull\(sandbox, [^)]*\)/g), ["runFull(sandbox, core.SWEEP_COMMAND)", "runFull(sandbox, core.INBOX_SEAL)", "runFull(sandbox, core.SWEEP_COMMAND)"]);
+  // sandbox.run is named only there, so no .call, .apply or bind sends a command past them
+  assert.equal(src.split("sandbox.run").length - 1, 2);
+  assert.doesNotMatch(src, /sandbox\??\.(exec|spawn|runCommand)\(/);
+  // files come back only through a wrapped command, never the sandbox's file API
+  assert.doesNotMatch(src, /\.read(Binary)?File\b/);
+  assert.equal(src.split("runUnprivileged(sandbox, ").length - 1, 9);
+  // the server writes one file, and only to the inbox, which no command can write
+  assert.equal(src.split("writeFiles(").length - 1, 1);
+  assert.ok(src.includes("sandbox.writeFiles({ files: [{ path: core.INBOX_PDF, content: pdf.bytes }] });"));
+});
+
+test("the PDF goes in through a root-owned inbox, and a wrapped command copies it to extract/ and checks its SHA-256", () => {
+  const id = "2611.33791v1";
+  const sum = "ab".repeat(32);
+  assert.equal(core.PDF_INBOX, "/opt/paper-extract/inbox");
+  assert.equal(core.INBOX_PDF, `${core.PDF_INBOX}/paper.pdf`);
+  // the template makes it, root's, 755, before the lock-down's chown and chmod (sandbox.ts holds the same path)
+  assert.equal(PDF_INBOX, core.PDF_INBOX);
+  assert.ok(LOCKDOWN_COMMANDS.some((c) => c.startsWith(`sudo install -d -o root -g root -m 0755 ${PDF_INBOX} && sudo chown -R root:root `)));
+  assert.equal(
+    core.stageCommand(id, sum),
+    `rm -rf extract && mkdir -p extract && cp -- /opt/paper-extract/inbox/paper.pdf extract/${id}.pdf && h=$(sha256sum < extract/${id}.pdf) && test "$h" = "${sum}  -" || exit 4`,
+  );
+  for (const bad of ["AB".repeat(32), "ab".repeat(31), `${sum}; true`, ""]) assert.throws(() => core.stageCommand(id, bad), /not a SHA-256/, bad);
+  // run in bash, with the inbox moved to a temporary folder: a fresh extract/, the copy, and exit 4 on another hash
+  const dir = mkdtempSync(join(tmpdir(), "paper-desk-stage-"));
+  try {
+    const inbox = join(dir, "inbox.pdf");
+    writeFileSync(inbox, "%PDF-1.4 staged\n");
+    const right = execFileSync("sha256sum", [inbox], { encoding: "utf8" }).slice(0, 64);
+    mkdirSync(join(dir, "w/extract"), { recursive: true });
+    symlinkSync(join(dir, "elsewhere"), join(dir, `w/extract/${id}.pdf`));
+    const stage = (h: string) => {
+      try {
+        execFileSync("bash", ["-c", core.stageCommand(id, h).replace(core.INBOX_PDF, inbox)], { cwd: join(dir, "w") });
+        return 0;
+      } catch (e) {
+        return (e as { status: number }).status;
+      }
+    };
+    assert.equal(stage(right), 0);
+    assert.equal(readFileSync(join(dir, `w/extract/${id}.pdf`), "utf8"), "%PDF-1.4 staged\n");
+    assert.throws(() => readFileSync(join(dir, "elsewhere")), /ENOENT/, "the symlink was removed with extract/, not followed");
+    assert.equal(stage(sum), 4);
+    rmSync(inbox);
+    assert.equal(stage(right), 4);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("the bundle listing is cut one byte past its cap, and the page count keeps only pdfinfo's Pages line", () => {
   assert.equal(
     core.listingCommand("extract/out/2611.33791v1/out"),
-    "set -o pipefail; find extract/out/2611.33791v1/out -mindepth 1 \\( -type d -printf 'd\\t0\\t%P\\n' \\) -o \\( -type f -printf 'f\\t%s\\t%P\\n' \\) -o -printf 'x\\t0\\t%P\\n' | head -c 262145",
+    "set -o pipefail; find extract/out/2611.33791v1/out -mindepth 1 \\( -type d -uid \"$(id -u)\" -printf 'd\\t0\\t%P\\n' \\) -o \\( -type f -links 1 -uid \"$(id -u)\" -printf 'f\\t%s\\t%P\\n' \\) -o -printf 'x\\t0\\t%P\\n' | head -c 262145",
   );
+  // the server's listing first checks that the bundle folder resolves to itself
+  assert.equal(
+    core.bundleListingCommand("extract/out/2611.33791v1/out"),
+    `test "$(realpath -e -- 'extract/out/2611.33791v1/out')" = "$(pwd -P)/"'extract/out/2611.33791v1/out' || exit 3; ${core.listingCommand("extract/out/2611.33791v1/out")}`,
+  );
+  // a file is read only when it passes the same rule as a bundle file, in the command that reads it, at most max + 1 bytes
+  assert.equal(
+    core.readCommand([{ path: "extract/out/2611.33791v1/out/validation_report.md", max: 10 }]),
+    `set -o pipefail; test "$(realpath -e -- 'extract/out/2611.33791v1/out/validation_report.md')" = "$(pwd -P)/"'extract/out/2611.33791v1/out/validation_report.md' && test "$(find 'extract/out/2611.33791v1/out/validation_report.md' -maxdepth 0 -type f -links 1 -uid "$(id -u)")" = 'extract/out/2611.33791v1/out/validation_report.md' || exit 3; printf 'b '; head -c 11 -- 'extract/out/2611.33791v1/out/validation_report.md' | base64 -w0 || exit 4; echo`,
+  );
+  assert.equal(core.tailCommand(), 'test "$(find extract/run.log -maxdepth 0 -type f -links 1 -uid "$(id -u)")" = extract/run.log && tail -c 1000 extract/run.log');
+  // what a read printed: exactly one line of "b " and canonical base64 per file, the final newline optional
+  const enc = (t: string) => `b ${Buffer.from(t).toString("base64")}`;
+  assert.deepEqual(core.parseReads(`${enc("ab")}\n${enc("")}\n`, 2)?.map((b) => Buffer.from(b).toString()), ["ab", ""]);
+  assert.deepEqual(core.parseReads(enc("xyz"), 1)?.map((b) => Buffer.from(b).toString()), ["xyz"]);
+  for (const [out, n] of [[`${enc("ab")}\n`, 2], [`${enc("ab")}\n${enc("c")}\n`, 1], ["YWI=\n", 1], ["b YW\n", 1], ["b YWJ=\n", 1], ["b YW I=\n", 1], [`${enc("ab")}\n\n`, 1], ["", 1]] as const)
+    assert.equal(core.parseReads(out, n), null, JSON.stringify(out));
+  // reads are grouped up to 4 MiB and 64 files; a larger file goes alone
+  const MiB = 1024 * 1024;
+  assert.deepEqual(core.readBatches([1, 2, 3].map((size) => ({ size: size * MiB }))).map((b) => b.map((f) => f.size / MiB)), [[1, 2], [3]]);
+  assert.deepEqual(core.readBatches([{ size: 5 * MiB }, { size: 1 }]).map((b) => b.length), [1, 1]);
+  assert.deepEqual(core.readBatches(Array.from({ length: 130 }, () => ({ size: 1 }))).map((b) => b.length), [64, 64, 2]);
   assert.equal(core.pageCountCommand("extract/2611.33791v1.pdf"), "set -o pipefail; timeout -k 5 60 pdfinfo extract/2611.33791v1.pdf 2>/dev/null | grep '^Pages:' | head -c 256");
   assert.equal(core.parsePageCount("Pages:          28\n"), 28);
   assert.equal(core.parsePageCount("Pages: 150"), 150);
