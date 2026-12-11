@@ -231,6 +231,9 @@ test("a manifest that names another text layer fails the run, and a line missing
   assert.equal(ocr.status, 1, ocr.log);
   assert.deepEqual([ocr.verdict, ocr.failures], ["FAIL", ["text layer"]]);
   assert.match(ocr.report, /^- FAIL: the manifest names a text layer other than the paper's own PDF; the verifier grades only `raw\/paper\.pdf`$/m);
+  // the manifest's OCR note never reaches the report: validate says in its own words that OCR made the text layer
+  assert.ok(!ocr.report.includes("ocr spoof note") && !ocr.report.includes("every check"), ocr.report);
+  assert.match(ocr.report, /^Route: PDF text layer \(.*\)\. Extraction text layer \(not graded\): an OCR text layer the extraction made\. Equation LaTeX engine: /m);
 
   // work/text.pdf lacks one line the paper prints, and so do paper.md and its slim view: graded against the paper's
   // own PDF, the line is unaccounted

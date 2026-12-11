@@ -1090,7 +1090,9 @@ if man.get("route") == "pdf":
         why = f"automatic PDF-route fallback after {_fbd.get('stage', 'TeX build')} failed (see {_fbd.get('log', 'build/l1.log')})"
     else:
         why = "no TeX source" if (P / "raw/no_tex_source").exists() else "PAPER_ROUTE=pdf"
-    head = [f"Route: PDF text layer ({why}). {('Extraction text layer (not graded): ' + man['ocr'] + '. ') if man.get('ocr') else ''}"
+    # The manifest's own OCR note is the extraction's text: the report says only that it made an OCR text layer.
+    head = [f"Route: PDF text layer ({why}). "
+            f"{'Extraction text layer (not graded): an OCR text layer the extraction made. ' if man.get('ocr') else ''}"
             f"Equation LaTeX engine: {man.get('equation_engine')}."]
     gr = man.get("glyph_repair") or {}
     if gr.get("unmapped"):
