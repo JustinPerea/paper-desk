@@ -101,7 +101,17 @@ export type Installed = {
   secretEnv: readonly string[];
 };
 
+/** package.json's engines field asks for Node 24; under an older Node, npm test stops here with one line. */
+function requireNode24(): void {
+  const major = Number(process.versions.node.split(".")[0]);
+  if (major < 24) {
+    process.stderr.write(`npm test needs Node 24 or later (package.json "engines"); this is Node ${process.versions.node}.\n`);
+    process.exit(1);
+  }
+}
+
 function install(): Installed {
+  requireNode24();
   const g = globalThis as unknown as Record<symbol, Installed | undefined>;
   const existing = g[MARK];
   if (existing) return existing;
