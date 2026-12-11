@@ -225,5 +225,34 @@ test("a real bundle from a paper whose agent files hold a sentinel publishes it 
   assert.equal(r2.result.pr, null);
   assert.match(r2.result.summary, /\(verdict_fail\)/);
   assert.deepEqual(holds([...published(r2.github), r2.result.summary], S), []);
+
+  // agent/data is published as JSON (out/figures) and named in paper.md, but no Markdown file holds its strings:
+  // prose_rules.shown_as_markdown skips its Markdown-only rules for agent/data on that ground.
+  rmSync(join(paper, "agent/overview.md"));
+  mkdirSync(join(paper, "agent/data"));
+  mkdirSync(join(paper, "agent/figures"), { recursive: true });
+  writeFileSync(join(paper, "agent/figures/unnumbered1.md"), "A transcription of the chart.\n");
+  writeFileSync(join(paper, "agent/data/unnumbered1.json"), JSON.stringify({ title: `${S}data`, series: [{ label: `${S}data`, points: [[0, 1]] }] }));
+  const withData = harness(paper);
+  assert.ok(withData.status === 0 || withData.status === 1, withData.stdout + withData.stderr);
+  const dataOut = files(join(paper, "out"));
+  assert.match(dataOut["figures/unnumbered1.json"]!.toString("utf8"), new RegExp(`${S}data`));
+  // the slim view's pointer to the transcription names the data file
+  assert.ok(Object.entries(dataOut).some(([p, b]) => p.endsWith(".md") && b.toString("utf8").includes("data: `figures/unnumbered1.json`")));
+  assert.deepEqual(Object.entries(dataOut).filter(([p, b]) => p.endsWith(".md") && b.toString("utf8").includes(`${S}data`)).map(([p]) => p), []);
   assert.deepEqual(relative(dir, paper), join("out", ID));
+});
+
+test("no harness module puts the strings of agent/data or agent/claims.json into Markdown", () => {
+  // prose_rules.shown_as_markdown skips the rules on HTML first on a line and on tags other than the bare ones allowed
+  // for these two, on this ground. The checkers read them (their report lines are report_guard's); the two
+  // assemblers only test, list and copy the files, and print their names. A new reader fails here until the rule is
+  // looked at again.
+  const MENTION = /agent\/data|A \/ "data"|\("data",|claims\.json/;
+  const CHECKERS = new Set(["agent_data.py", "claims_check.py", "meaning.py", "prose_rules.py", "validate.py"]);
+  const PATH_ONLY = /\.exists\(\)|\.glob\(|^for sub, dest in \(\("data", O \/ "figures"\), \("code", O \/ "code"\)\):$/;
+  const mentions = readdirSync(HARNESS).filter((f) => f.endsWith(".py")).flatMap((f) =>
+    readFileSync(join(HARNESS, f), "utf8").split("\n").filter((l) => MENTION.test(l)).map((l) => [f, l.trim()] as const));
+  assert.deepEqual([...new Set(mentions.map(([f]) => f).filter((f) => !CHECKERS.has(f)))].sort(), ["assemble.py", "assemble_pdf.py"]);
+  assert.deepEqual(mentions.filter(([f, l]) => !CHECKERS.has(f) && !PATH_ONLY.test(l)), []);
 });
