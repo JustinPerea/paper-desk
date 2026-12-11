@@ -1930,6 +1930,22 @@ Rules beyond the limits: regular files and directories only (every other typefla
   now has a twin where the page prints "Table 1" and "Figure 2". The slot family passes those keys: over an author-year
   list it checks only that a key is printed somewhere in the running text. The text family still fails them, since
   it reads each word where it stands and the list prints no number there.
+- An item with no slot used to pass ("no slot of this type"), so a paper.md with no declared blocks passed every slot
+  item. Each slot type now has the truth fact behind it (`expected` in lib/acceptance-slots.ts), with one of three
+  outcomes when paper.md has no slot:
+  - The truth has the fact: FAIL "expected block missing", naming it. The header facts come from the arXiv record:
+    its id, submission date, categories and licence, its comment when arXiv lists one, the authors, and the page
+    count, which the header always gives. Per instance: each numbered figure's head, page and image block (the TeX
+    route's image block, which names files instead of the printed label, counts for the label); each table's head
+    and printed-label block; each table printed across pages; each equation number, which an "Eq. (2) to (4)" head
+    covers when both ends are integers; the reference keys when the PDF prints a list, an author-year list needing
+    one key per reference.
+  - The truth has none (no update, no comment, no table across pages, no arXiv record for source-file): PASS, saying so.
+  - The truth doesn't record the fact: PASS, "not covered", with the reason. This applies to the arXiv title (whether
+    the printed title differs isn't recorded), unknown-glyph pages and uncaptioned images, pgfplots figures, bundle
+    files, and merged cells. The truth's `spans` are header labels, which the header paths carry. A body value
+    covering several columns isn't recorded.
+  Values that are present but missing an instance list both problems in one reason.
 
 ## Prompt, output schema and agent files (figure step, piece 2, 2026-12-10, branch `figure/prompt`)
 

@@ -306,11 +306,11 @@ describe("acceptance checks on the PR #38 bundle (a record of known defects)", (
     ["slot", "page", true],
     ["slot", "page-list", true],
     ["slot", "pages", true],
-    ["slot", "arxiv-id", true],
-    ["slot", "submitted", true],
+    ["slot", "arxiv-id", false], // the header names the source file: the truth has an arXiv record, so its id is expected
+    ["slot", "submitted", false], // the same: no submission date
     ["slot", "updated", true],
-    ["slot", "categories", true],
-    ["slot", "licence", true],
+    ["slot", "categories", false], // the same: no categories
+    ["slot", "licence", false], // the same: no licence
     ["slot", "arxiv-comment", true],
     ["slot", "authors", true],
     ["slot", "arxiv-title", true],
@@ -329,7 +329,7 @@ describe("acceptance checks on the PR #38 bundle (a record of known defects)", (
     ["slot", "column", true],
     ["slot", "column-number", true],
     ["slot", "equation-number", true],
-    ["slot", "cite-label", true],
+    ["slot", "cite-label", false], // the 25 references are written without the reference-key form
     ["blocks", "declared forms", false], // the 15 figure-text heads (lines 45 to 1225) are followed by '- ' items where the registry's list takes '+'
     ...HYPHENS,
     ["accent", "Štěpán Šimsa", false], // paper.md line 474 reads 'Štˇepán' (caron as a separate U+02C7); truth p11

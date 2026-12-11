@@ -5,7 +5,7 @@ import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import { checkDisplays, COMPARED, FOLD } from "../lib/acceptance-display.ts";
 import { loadRegistry, readPaper, REGISTRY_FILE, SLOT_TYPES } from "../lib/acceptance-registry.ts";
-import { BUNDLE_TYPES, checkSlots, citedInText, headerPaths, PATTERN_ONLY, READ_BY_FAMILY, SLOT_CHECKS, slotFamilyItems } from "../lib/acceptance-slots.ts";
+import { BUNDLE_TYPES, checkSlots, citedInText, headerPaths, PATTERN_ONLY, READ_BY_FAMILY, SLOT_CHECKS, type SlotContext, slotFamilyItems } from "../lib/acceptance-slots.ts";
 import { checkPipeTables, type MdPipeTable, type TableGridTruth } from "../lib/acceptance-tables.ts";
 import { checkFigureText, checkRunningText, pieces, readPaperText, type TextTruth, truthWords } from "../lib/acceptance-text.ts";
 
@@ -311,6 +311,65 @@ describe("pipe tables in paper.md (ruling D)", () => {
     const v = verdict(["Table 1"], [{ ...t1, text: first }, { ...t1, text: second, line: t1.line + 10 }], "Table 1");
     equal(v?.pass, false);
     ok(v?.reason.includes(`L${t1.line}, L${t1.line + 10}`), v?.reason);
+  });
+});
+
+describe("slot items the truth expects: an item with no slot passes only when the truth has none (2611.33402v1)", () => {
+  const id = "2611.33402v1";
+  const main = JSON.parse(readFileSync(join(fixtures, "ground-truth", `${id}.json`), "utf8")) as { arxiv: SlotContext["arxiv"]; references: SlotContext["references"] };
+  const grids = (JSON.parse(readFileSync(join(fixtures, "ground-truth", "tables", `${id}.json`), "utf8")) as { tables: TableGridTruth[] }).tables;
+  const t = textTruth(id);
+  const ctx: SlotContext = { id, pages: t.pages, arxiv: main.arxiv, references: main.references, grids, text: t, running: [], dir: null };
+  const items = (md: string) => new Map(checkSlots(readPaper(reg, md), ctx).map((v) => [v.item, v]));
+  const eq = (head: string) => `${head}\n\n\`\`\`text\nx = 1\n\`\`\`\n`;
+
+  it("fail each fact the truth has when paper.md declares no block", () => {
+    const v = items("Plain text and nothing else.\n");
+    for (const k of ["pages", "authors", "arxiv-id", "submitted", "categories", "licence", "arxiv-comment", "figure-number", "figure-label", "figure-page", "table-number", "table-label", "equation-number", "cite-label"]) {
+      equal(v.get(k)?.pass, false, k);
+      match(v.get(k)?.reason ?? "", /^expected block missing: /, k);
+    }
+    equal(v.get("submitted")?.reason, "expected block missing: the truth has its submission date 2026-11-24");
+    equal(v.get("figure-number")?.reason, "expected block missing: 5 of 5 with no slot (Figure 1, Figure 2, Figure 3, Figure 4, Figure 5)");
+    equal(v.get("cite-label")?.reason, "expected block missing: the truth has its list of 28 references");
+  });
+  it("pass an item with no slot where the truth has none, and say so", () => {
+    const v = items("Plain text and nothing else.\n");
+    equal(v.get("updated")?.reason, "none in paper.md, and arXiv lists no update");
+    equal(v.get("source-file")?.reason, "none in paper.md, and the paper has an arXiv record, which the header names instead");
+    equal(v.get("table-page")?.reason, "none in paper.md, and the PDF prints no table across pages");
+  });
+  it("pass an item the truth doesn't record, saying it isn't covered", () => {
+    const v = items("Plain text and nothing else.\n");
+    for (const k of ["arxiv-title", "page", "page-list", "figure-phrase", "plot-header", "plot-value", "cell", "column", "column-number"]) {
+      equal(v.get(k)?.pass, true, k);
+      match(v.get(k)?.reason ?? "", /^none in paper\.md; not covered: /, k);
+    }
+  });
+  it("fail the one figure paper.md leaves out, and the equation no head's range covers", () => {
+    const figs = [1, 2, 3, 5].map((n) => `**Figure ${n}.** A caption.`).join("\n\n");
+    const v = items(`${figs}\n\n${eq("**Eq. (1) to (3).**")}\n${eq("**Eq. (5).**")}`);
+    equal(v.get("figure-number")?.reason, "expected block missing: 1 of 5 with no slot (Figure 4)");
+    equal(v.get("equation-number")?.reason, "expected block missing: 1 of 5 with no slot ((4))");
+    equal(items(`${eq("**Eq. (1) to (5).**")}`).get("equation-number")?.reason, "all 2 read as the truth says");
+  });
+  it("count a figure's image block in the TeX form, which names its files instead of its printed label", () => {
+    const md = [1, 2, 3, 4, 5]
+      .map((n) => `**Figure ${n}.** A caption.\n\n*Image (the figure is drawn in LaTeX; cropped from the PDF, vector copy \`work/figsrc/fig${n}.pdf\`): \`figures/fig${n}.png\` (page ${t.figures[n - 1]?.page} of the PDF). The transcription below was written during extraction; it is not text from the paper.*`)
+      .join("\n\n");
+    const v = items(md);
+    equal(v.get("figure-label")?.pass, true, v.get("figure-label")?.reason);
+    equal(v.get("figure-label")?.reason, "none in paper.md; each of the 5 has its image block in the TeX form, which names the figure's files instead of its printed label");
+    equal(v.get("figure-page")?.reason, "all 5 read as the truth says");
+    const four = items(md.split("\n\n").slice(0, 8).join("\n\n"));
+    equal(four.get("figure-label")?.reason, "expected block missing: 1 of 5 with no slot (Figure 5)");
+  });
+  it("fail an author-year list whose keys don't number its references", () => {
+    const keys = (n: number) => Array.from({ length: n }, (_, i) => `- **[Byron, 1843]** Entry ${i + 1}.`).join("\n");
+    const run = { ...ctx, running: ["byron", "1843"] };
+    const cite = (n: number) => checkSlots(readPaper(reg, `## References\n\n${keys(n)}\n`), run).find((x) => x.item === "cite-label");
+    equal(cite(28)?.pass, true, cite(28)?.reason);
+    equal(cite(27)?.reason, "1 of 27 wrong: 27 keys, the PDF lists 28 references");
   });
 });
 

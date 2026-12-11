@@ -294,15 +294,133 @@ function citeProblems(values: Array<{ v: SlotValue; line: number }>, c: SlotCont
     if (first < 0) return [`keys 1 to ${have.length}, the PDF numbers ${want.length} references`];
     return [`key ${first + 1} reads "${have[first] ?? "(none)"}" at L${values[first]?.line ?? values[values.length - 1]?.line}; numbered keys read 1 to ${want.length} in order`];
   }
-  return values.filter((x) => !citedInText(hyphenTokens(x.v.value), c.running)).map((x) => `L${x.line} "${x.v.value}" is not printed in the running text`);
+  const count = values.length === c.references.count ? [] : [`${values.length} keys, the PDF lists ${c.references.count} references`];
+  return [...count, ...values.filter((x) => !citedInText(hyphenTokens(x.v.value), c.running)).map((x) => `L${x.line} "${x.v.value}" is not printed in the running text`)];
 }
 
+// ---------------------------------------------------------------- what the truth says paper.md holds
+
+type Placed = { v: SlotValue; scope: Scope; line: number; row: SlotValue[] };
+
 /**
- * The slot family: one verdict per checked slot type, every value of that type in paper.md's declared blocks. Types
- * read as paper text and types whose pattern is the check give none; bundle paths are checked only with a bundle.
+ * For one slot type, what the truth says paper.md must hold: `each` lists the things the truth has (a figure, the
+ * submission date) with those paper.md gives no slot for; `none` says the truth has none; `uncovered` says the truth
+ * doesn't record the fact, so an absent slot isn't checked.
+ */
+type Expected = { kind: "each"; what: string[]; missing: string[]; held?: string } | { kind: "none"; why: string } | { kind: "uncovered"; why: string };
+
+const UNCOVERED_GLYPHS = "the truth records neither the lines whose glyphs map to no character nor images printed without a caption";
+const UNCOVERED_PLOTS = "the truth doesn't record which figures are drawn from pgfplots data";
+const UNCOVERED_SPANS = "the truth records the header labels that span columns, which the header paths carry, and not a body value covering several columns";
+
+/** One expected thing, present when `has` holds. */
+const each = (things: Array<[string, boolean]>): Extract<Expected, { kind: "each" }> => ({ kind: "each", what: things.map(([w]) => w), missing: things.filter(([, h]) => !h).map(([w]) => w) });
+const one = (what: string, values: Placed[]): Expected => each([[what, values.length > 0]]);
+const inScope = (x: Placed, kind: "figure" | "table", n: string): boolean => x.scope?.kind === kind && x.scope.number === n;
+const figureNumbers = (c: SlotContext): string[] => c.text.figures.map((f) => f.number ?? f.label.replace(/^Figure\s+/, ""));
+const tableNumber = (label: string): string => label.replace(/^Table\s+/, "");
+
+/** An equation head's numbers: "Eq. (2) to (5)" covers 2 to 5 when both are integers, else only its two numbers. */
+function equationCovers(reading: Reading, n: string): boolean {
+  return reading.segments.some((s) => {
+    const first = s.slots.find((v) => v.type === "equation-number" && v.name === "first")?.value;
+    if (first === undefined) return false;
+    const last = s.slots.find((v) => v.type === "equation-number" && v.name === "last")?.value ?? first;
+    if (n === first || n === last) return true;
+    const [a, b, k] = [first, last, n].map((x) => (/^[0-9]+$/.test(x) ? Number(x) : NaN));
+    return !Number.isNaN(a) && !Number.isNaN(b) && !Number.isNaN(k) && (a as number) <= (k as number) && (k as number) <= (b as number);
+  });
+}
+
+/** The truth fact behind each slot family item, and whether paper.md holds it. */
+function expected(type: SlotType, mine: Placed[], all: Placed[], reading: Reading, c: SlotContext): Expected {
+  const a = c.arxiv;
+  const noRecord: Expected = { kind: "uncovered", why: "the truth has no arXiv record for the paper" };
+  switch (type) {
+    case "pages":
+      return one(`its ${c.pages} pages (the header always gives them)`, mine);
+    case "authors":
+      return a && a.authors.length > 0 ? one(`its ${a.authors.length} authors`, mine) : noRecord;
+    case "arxiv-id":
+      return a ? one(`its arXiv id ${a.id}`, mine) : { kind: "none", why: "the truth has no arXiv record" };
+    case "source-file":
+      return a ? { kind: "none", why: "the paper has an arXiv record, which the header names instead" } : { kind: "uncovered", why: "the truth doesn't record the input file's name" };
+    case "submitted":
+      return !a ? noRecord : a.submitted ? one(`its submission date ${a.submitted}`, mine) : { kind: "none", why: "arXiv gives no submission date" };
+    case "updated":
+      return !a ? noRecord : a.updated ? one(`its update date ${a.updated}`, mine) : { kind: "none", why: "arXiv lists no update" };
+    case "categories":
+      return !a ? noRecord : a.categories.length > 0 ? one(`its arXiv categories ${a.categories.join(", ")}`, mine) : { kind: "none", why: "arXiv lists no category" };
+    case "licence":
+      return !a ? noRecord : a.licence ? one(`its licence <${a.licence}>`, mine) : { kind: "none", why: "arXiv lists no licence" };
+    case "arxiv-comment":
+      return !a ? noRecord : a.comment ? one("its arXiv comment", mine) : { kind: "none", why: "arXiv lists no comment" };
+    case "arxiv-title":
+      return { kind: "uncovered", why: "the truth records the arXiv title, not whether the printed title differs from it" };
+    case "page":
+    case "page-list":
+      return { kind: "uncovered", why: UNCOVERED_GLYPHS };
+    case "bundle-path":
+    case "bundle-paths":
+      return { kind: "uncovered", why: "the truth records no bundle files" };
+    case "figure-phrase":
+    case "plot-header":
+    case "plot-value":
+      return { kind: "uncovered", why: UNCOVERED_PLOTS };
+    case "cell":
+    case "column":
+    case "column-number":
+      return { kind: "uncovered", why: UNCOVERED_SPANS };
+    case "figure-number": {
+      const ns = figureNumbers(c);
+      return ns.length === 0 ? { kind: "none", why: "the PDF prints no numbered figure" } : each(ns.map((n) => [`Figure ${n}`, mine.some((x) => x.v.value === n)]));
+    }
+    case "figure-page": {
+      const ns = figureNumbers(c);
+      return ns.length === 0 ? { kind: "none", why: "the PDF prints no numbered figure" } : each(ns.map((n) => [`Figure ${n}`, mine.some((x) => inScope(x, "figure", n))]));
+    }
+    case "figure-label": {
+      // the TeX route's image block (figure-label-tex) names the figure's files instead of its printed label
+      const ns = figureNumbers(c);
+      const tex = (n: string) => reading.segments.some((s) => s.form === "figure-label-tex" && s.scope?.kind === "figure" && s.scope.number === n);
+      if (ns.length === 0) return { kind: "none", why: "the PDF prints no numbered figure" };
+      return { ...each(ns.map((n) => [`Figure ${n}`, mine.some((x) => inScope(x, "figure", n)) || tex(n)])), held: "its image block in the TeX form, which names the figure's files instead of its printed label" };
+    }
+    case "table-number": {
+      const ns = c.grids.map((g) => tableNumber(g.label));
+      return ns.length === 0 ? { kind: "none", why: "the PDF prints no numbered table" } : each(ns.map((n) => [`Table ${n}`, mine.some((x) => x.v.value === n)]));
+    }
+    case "table-label": {
+      const ns = c.grids.map((g) => tableNumber(g.label));
+      return ns.length === 0 ? { kind: "none", why: "the PDF prints no numbered table" } : each(ns.map((n) => [`Table ${n}`, mine.some((x) => inScope(x, "table", n))]));
+    }
+    case "table-page": {
+      const ns = c.grids.filter((g) => g.pages.length > 1).map((g) => tableNumber(g.label));
+      return ns.length === 0 ? { kind: "none", why: "the PDF prints no table across pages" } : each(ns.map((n) => [`Table ${n}`, mine.some((x) => inScope(x, "table", n))]));
+    }
+    case "equation-number": {
+      const ns = c.text.equation_numbers.map((e) => e.number);
+      return ns.length === 0 ? { kind: "none", why: "the PDF numbers no equation" } : each(ns.map((n) => [`(${n})`, equationCovers(reading, n)]));
+    }
+    case "cite-label":
+      return c.references && c.references.count > 0 ? one(`its list of ${c.references.count} references`, mine) : { kind: "none", why: "the PDF prints no reference list" };
+    default:
+      void all;
+      throw new Error(`slot type "${type}" has no expectation`);
+  }
+}
+
+/** A list of things for a reason, the first `n` named. */
+const listed = (xs: string[], n = 6): string => `${xs.slice(0, n).join(", ")}${xs.length > n ? `, and ${xs.length - n} more` : ""}`;
+
+/**
+ * The slot family: one verdict per checked slot type, every value of that type in paper.md's declared blocks, and
+ * every thing the truth says paper.md holds a slot for (a figure's head, the header's submission date). An item with
+ * no slot passes only when the truth has none, or doesn't record the fact (said in the reason). Types read as paper
+ * text and types whose pattern is the check give none; bundle paths are checked only with a bundle.
  */
 export function checkSlots(reading: Reading, c: SlotContext): Verdict[] {
-  const values: Array<{ v: SlotValue; scope: Scope; line: number; row: SlotValue[] }> = [];
+  const values: Placed[] = [];
   for (const s of reading.segments) {
     const rows = new Map<number | undefined, SlotValue[]>();
     for (const v of s.slots) rows.set(v.item, [...(rows.get(v.item) ?? []), v]);
@@ -318,10 +436,24 @@ export function checkSlots(reading: Reading, c: SlotContext): Verdict[] {
             const why = (SLOT_CHECKS as Record<string, Check>)[type]?.(x.v, x.scope, c, x.row) ?? null;
             return why === null ? [] : [`L${x.line} ${x.v.name}: ${why}`];
           });
+    const want = expected(type, mine, values, reading, c);
+    const missing = want.kind === "each" ? want.missing : [];
+    const parts = [
+      ...(bad.length > 0 ? [`${bad.length} of ${mine.length} wrong: ${bad.slice(0, 4).join("; ")}${bad.length > 4 ? `; and ${bad.length - 4} more` : ""}`] : []),
+      ...(missing.length > 0 && want.kind === "each"
+        ? [`expected block missing: ${missing.length === want.what.length && want.what.length === 1 ? `the truth has ${missing[0]}` : `${missing.length} of ${want.what.length} with no slot (${listed(missing)})`}`]
+        : []),
+    ];
+    const none =
+      want.kind === "none"
+        ? `none in paper.md, and ${want.why}`
+        : want.kind === "uncovered"
+          ? `none in paper.md; not covered: ${want.why}`
+          : `none in paper.md; each of the ${want.what.length} has ${want.held ?? "its slot"}`;
     out.push(
-      bad.length === 0
-        ? { family: "slot", item: type, pass: true, reason: mine.length === 0 ? "no slot of this type in paper.md" : `all ${mine.length} read as the truth says` }
-        : { family: "slot", item: type, pass: false, reason: `${bad.length} of ${mine.length} wrong: ${bad.slice(0, 4).join("; ")}${bad.length > 4 ? `; and ${bad.length - 4} more` : ""}` },
+      parts.length > 0
+        ? { family: "slot", item: type, pass: false, reason: parts.join("; ") }
+        : { family: "slot", item: type, pass: true, reason: mine.length === 0 ? none : `all ${mine.length} read as the truth says` },
     );
   }
   return out;
