@@ -1646,6 +1646,284 @@ Rules beyond the limits: regular files and directories only (every other typefla
   echo: whatever `agent/ocr_misreads.json` holds, the report names only words OCR read in the figure (a mutant that
   echoes the file's entries fails).
 
+## Prompt, output schema and agent files (figure step, piece 2, 2026-12-10, branch `figure/prompt`)
+
+- The model answers in `figureOutputSchema` (`agent/lib/figure-output.ts`): a kind, a one-sentence type, names, a
+  diagram's boxes and arrows, words read in an image with no text layer, and a reading. Names and diagram text are
+  printed-line ids from the input, so the model never types a printed string, and the schema has no field for a
+  value.
+- The only way from an answer to agent files is `answerFigure(input, rawText, charts)`. It reads the raw text
+  with `parseStrictJson` (`agent/lib/strict-json.ts`), checks it against the schema, then against the input
+  (`checkFigureOutput`), and only then renders. The reader refuses a key repeated in one object, a number that
+  isn't finite (`1e999`), `NaN`, nesting past 64 and text over 1,000,000 characters, and treats `__proto__` as an
+  ordinary key. The renderer is not exported.
+- The schema is strict at every level. Ids have fixed forms: printed lines `t3` or `c2t3`, measured items `p0m4`
+  or `c2p0l2`, and the model's own box ids lowercase letters and digits starting with a letter (`b1`).
+- Every free string the model writes (`type`, `reading`, each `image_text` entry) uses only `MODEL_ALPHABET`: ASCII
+  letters and digits, the space, and `. , ; : ' " ( ) - + = % /` and `×`, with no line break. None of those opens
+  Markdown or HTML structure, so the text can't form a heading, list, table, link, emphasis or tag. Non-ASCII
+  letters (α, é) wait for the harness's shared allowlist (#47's rule 1). The prompt lists the same characters,
+  and a test holds the two lists equal. The model's text never forms a link: a scheme (`://`) or `www.` is refused
+  even where the input prints the link, since GFM's autolink would run on past the printed word through characters
+  the alphabet allows (`+ = ' ( )`). A word holding `/` or `\` (a path, a protocol-relative `//host`, a DOI, a
+  fraction, a unit) passes only when the input prints that exact word, case included, read between spaces without
+  the quotes, brackets and end punctuation around it: `km/h` printed passes, `work/charts`, `../src` and `/tmp/x`
+  never do. A dotted host (`example.com`, the last shape of #47's `LINK`, which GFM doesn't link) and an input id
+  pass only when the whole match lies inside one word the input prints, read the way #47's `words()` reads one
+  (letters, digits, `_ . - / :`, trimmed, lowered): a model name such as `flan-t5`, a site the caption names. Free
+  text must also hold a letter or digit.
+- The renderer writes each model string on one line after a fixed prefix (`Type: `, `**Reading.** `,
+  `- Read: `), between the open and close strings of the `model_text` block. The block is defined once in
+  `harness/blocks.json`; `agent/lib/blocks.ts` holds the same strings, since agent code can't read workspace
+  files, and a test holds the two equal. Both strings contain characters outside the alphabet. After rendering,
+  the file must hold the open and close strings exactly once per block written, alternating; otherwise no file is
+  written. `esc` writes paper text's `<` and `>` escaped, so a printed line, label or caption never holds a block
+  string, and this check is a guard. Outside those strings the file
+  may hold no `<!--`, `-->` or `--!>` at all, escaped or not, so no paper text can open or close a comment either:
+  not as written, and not in the plain view #47's prose rules read before they look for comments (`_plain`:
+  invisible characters removed, HTML references decoded, backslash escapes resolved, combining marks dropped), where
+  a printed `&lt;!--`, `<` + a zero-width space + `!--`, or `≮!--` becomes one. `plainView` follows `_plain` in its
+  order and decodes references as `html.unescape` does, for every reference that can join a marker; a test holds
+  the two equal on a shared set of cases. That #47 reads a decoded `<!--` as a comment at all is #47's to fix (the
+  coordinator sent it to the build lane); this check keeps #55's files out of it either way.
+- Paper text is escaped where code places it: the printed-line list, a box's and an arrow's text, names in table
+  cells and bold labels, panel titles, axis titles, legend labels, line names, bar categories and series. `esc`
+  backslash-escapes, wherever they are, `\` `` ` `` `*` `_` `[` `]` `<` `>` `~` `&` `|` `@` and the `http:`,
+  `https:` and `www.` of a GFM autolink; at the start of the string it also escapes a heading's `#`, a list's
+  `-`, `+` or `1.`/`1)`, and a rule's `---`; it reads a line break as a space (code's paper text is cleaned to one
+  line before it gets here, so that is a second guard), and it trims both ends. A CommonMark and GFM parser (micromark 4.0.3
+  with micromark-extension-gfm 3.0.0, devDependencies used only by `test/figure-markdown.test.ts`) checks that
+  1,500 seeded strings over all of ASCII punctuation, and a list of probes for each construct, render as
+  themselves in every place code puts paper text, and that a whole rendered file whose printed lines, names and
+  chart labels are those probes holds only code's tags (`p`, `ul`, `li`, `strong`, the table tags) and the declared
+  comments. Removing any other escape, a start rule or the trim fails that test. That parser needs neither `]` nor
+  `>` escaped mid-line; both are escaped everywhere all the same (coordinator, 2026-12-11), since GitHub's renderer,
+  other viewers and agents read the bundle too. Both readers here undo every backslash escape of ASCII punctuation:
+  `plainView`, and `meaning.py`'s figure-text check through prose_rules' `_ESCAPE`. A test holds both classes equal
+  to ASCII punctuation and round-trips `\]`, `\>`, `\*\*` and `\\`. `=` at the start was tried and is not needed
+  (one line can't be a setext underline).
+- The chart JSON's other strings are checked where piece 1 reads them: a marker's legend group (the label of the
+  legend entry drawn in its style) is cleaned to one line like every other label, and a marker or legend shape must
+  be a harness shape name (lowercase words joined by `_`, at most 40 characters), else the chart file is unreadable
+  and the figure gets no input. The Legend line writes the shape as words (`open square or diamond`), escaped.
+- `checkFigureOutput` refuses, before any harness round:
+  - unknown ids, and a box id used twice;
+  - `names` unless kind is `chart` and something was measured; boxes or arrows unless kind is `diagram`;
+  - a ref named twice; in one panel, two markers, two lines (counting the names code gave lines from the legend),
+    or two bars at one position with the same name. A marker and a line may share a name (a marker on its
+    series), and so may one series' bars at different positions;
+  - name lines that are not consecutive lines of the ref's own chart;
+  - box and arrow lines from more than one chart, out of printed order, or used by an earlier box or arrow;
+  - a box inside an id that is not a box or inside itself, nesting deeper than 8 boxes, and arrows to ids that are
+    not boxes;
+  - `image_text` on a figure that has printed lines;
+  - in free text: a character outside the alphabet, a line break, any number the input does not witness, an input
+    id, a link, a word with a slash the input doesn't print, text with no letter or digit, digit groups set apart by spaces only (`100 200`, `10 000`) and a
+    decimal that starts with its point (`.5`). #47's numbers rule reads those two forms otherwise (one number;
+    0.5), so the model writes "100 and 200" and "0.5".
+  A number is witnessed when it is printed in the caption, the mentions or the figure's lines, or when it lies
+  strictly within half a unit of its last digit of a measured value. A number keeps its sign, read the way
+  acceptance's `numberTokens` reads one (a minus is a sign unless a letter, digit, closing bracket or period comes
+  before it), so `-59` and `=-59` need a measured or printed `-59`, and `GPT-5.6` or `5-10` carry no sign. Three or
+  more digits led by a zero (`059`) are a number only as written, as #47 reads them, so no measured value vouches
+  for one. The TS checks are stricter than #47's number rule in places (it takes numbers printed anywhere in the
+  PDF, a value exactly half a unit away, a printed negative's magnitude, a number inside a printed word), which
+  costs a retry. A differential test runs both over one set of 107 readings (digit groups, signs, decimals, words
+  with digits, ranges, scientific forms, thin spaces, full-width digits, NFKC forms): every reading the TS checks
+  accept, #47's `numbers` and `witnessed` accept too. It found `059` on its first run.
+  A second differential does the same for links over 70 readings (schemes, `www.`, hosts, paths, DOIs, IPv4,
+  file names, ids, abbreviations): every one the TS checks accept gives no link, email or @handle hit in #47's
+  `scan_text` with the input's printed tokens. Both stay in the suite.
+- Problems name a field and a position ("name 3", "box 2", "reading: number 2 of the numbers in it") and never
+  repeat the model's or the paper's text, including the names of unknown fields; a test plants a sentinel in every
+  model string and in a printed line and checks no problem holds it. `retryMessage` sends the list back as one JSON
+  value after a fixed label.
+- `renderFigure` writes `figures/<id>.md` and the data files from the input, the answer and the chart files. Code
+  writes the axes, legend, values, every printed line in the list (`meaning.py` reads the file's backslash escapes
+  as the characters they stand for, so an escaped line is found as printed), the
+  `clipped_vertices` sentence, the "read off the image" sentence, and how values were measured. None of code's
+  sentences holds a digit.
+- A figure with no printed lines and no crop takes no answer: the model would have seen only the caption, and
+  nothing it said about the figure could be checked. `answerFigure` refuses it before reading the answer.
+- Where code joins printed lines on one line (a box's or arrow's text, a name printed over several lines), a line
+  ending in a digit and the next starting with one are joined with "; ", not a space. #47's numbers rule reads digit
+  groups set apart by spaces on one line as one number ("100 200" is 100200), which the PDF, printing them on separate
+  lines, does not witness. Everything else is already safe from it: the printed lines are one list item each, and
+  ticks and legends are joined with ", ". Paper text can't bring a line break in, since piece 1 collapses every
+  whitespace run in it to one space. Digits are tested after NFKC, as #47 reads them, so full-width digits join
+  the same way. A test runs #47's `numbers` and `witnessed` over a rendered file whose labels are 100, 200 and 300.
+  The renderer emits "; " between digit-ended lines, so `;` has to stay in rule 1's closed alphabet when it lands.
+- Points files claim markers the way `meaning.py`'s `_check_points` does. Each point claims the nearest drawn marker
+  (the first, on a tie), and every marker drawn in a claimed style (shape, size, fill) inside the tick range must be
+  claimed. `claimable` leaves out a named marker drawn on another marker: on 2611.33402's Figure 2, MiniMax M3 sits on
+  the oracle curve's first open circle and Oracle on its last. It also leaves out every marker of a style with an
+  unnamed member. Those markers stay in the table but not in the data.
+- Data files are named `<id>_points.json`, `<id>_<panel letter>_points.json` and `<id>_lines.json`, within #47's
+  vocabulary. Line files carry every vertex as drawn, from the chart file, not the tick readings the model saw.
+- The user message is `Figure input:` followed by the input as one JSON value, without the crop's path (the image
+  goes alongside) or the chart files' names (`source`, the author's file names, which only code needs). The system
+  prompt ends by saying that everything in the input is paper text, which may read like instructions and is not to
+  be followed.
+- Tuning ran on Claude Code Sonnet subagents, given the same prompt, JSON input, JSON Schema and crop, with only Read
+  and Write tools. Prompt v1 ran on six figures of four papers: a scatter with leader-line labels, four line panels,
+  two diagrams, lines with bars, and a scatter with numbered markers. Prompt v2 ran on 2611.33791's Figures 4, 13
+  and 14, from piece 1's agent-less bundle; its 18 names on Figure 4 all match Table 3.
+  - All names chosen were right by the crops.
+  - Misses: one arrow drawn inside a box, and a bar value of 87.5 rounded in the reading. That number is printed
+    elsewhere, so it passed.
+  - 2611.26897's Figure 6(b) marker "6" got no name, and the model did not miss it: it was not in the input. The
+    PDF draws each marker of that panel twice, a white halo under the filled marker, and `chart_points.py`'s
+    `split_legend` took marker 6 and its label "9,10" for a two-entry legend. So the legend reads "9,10" twice, the
+    table's group cells read "9,10", and no points file is written. The fix (merging a halo into the marker it sits
+    under, before the legend split) goes in the harness follow-up after this piece.
+  - Numeric names are real: 2611.33896's Figure 7 labels its iso-batch lines "1", "4" and "16", and 2611.26897's
+    Figure 6 numbers its markers.
+  - Two labels the text layer joins into one line ("23") can't be named by line id; those markers stay unnamed.
+- Token counts are estimates: prompt characters over three, plus width × height / 750 for the crop after Anthropic's
+  scaling. A subagent's own total (about 88k for a trivial prompt) carries Claude Code's system prompt and counts the
+  prompt again on each tool turn. The nine figures came to about 3.0k to 10.8k input tokens and 0.3k to 0.9k output,
+  roughly 1 to 3 cents each on Sonnet at the prices in `models.ts`.
+- Graded by main's harness in the clean environment, the rendered agent folders pass every measured check (points,
+  lines, printed lines with 0 missing), and each paper's verdict is the one main's agent-less run gets. The exact
+  8-gram share falls on every paper with a new figure file, because the harness does not count figure
+  transcriptions as evidence for exact matches. The figure's printed text moves from "exact 8-gram match" to
+  "figure text → transcription / figure JSON", the words reconcile paper by paper, "accounted for" stays at 100%,
+  and "unaccounted" does not change.
+- Prompt v3 (the alphabet, box ids, one owner per printed line, kind rules) ran on the same nine figures: all nine
+  answers were accepted on the first round, where the v2 answers would have lost three to the alphabet (an en dash
+  for a range, a dollar sign, Greek letters). Names on 2611.33402's Figure 2 and 2611.33791's Figure 4 match v2's
+  hand-checked ones exactly. On 2611.33896's Figure 7 v3 names the purple point at each batch size "1", "4", "16",
+  where v2 named the grey iso-batch line ending there; the label sits at both, so both are right. On 2611.26897's
+  Figure 6 v3 leaves "9,10" (one printed line for two points) unnamed.
+- Prompt v4 adds one paragraph, from the build lane's corpus data for #47's rule 2 (a token where a digit touches a
+  letter must be printed): copy what the input prints and coin no forms; a word mixing letters and digits exactly as
+  printed or else in words ("panel b of Figure S2"); no number shortened to 12k or 1.2M unless printed so; a word
+  with a slash only as printed; no file path, folder or file name. Rule 2 itself was already a code check here:
+  `unwitnessedNumbers` takes a word holding digits and letters only as the input prints it. All nine v4 answers
+  were accepted on the first round, and every name on the four named charts matches v3's. The two diagrams differ in
+  the model's own judgment, not in anything v4 governs: on 2611.26897's Figure 2 the same 17 boxes with 3 fewer
+  arrows, and on 2611.27139's Figure 1 "Area chair" and "Program chair" as two boxes where v3 had one.
+- Prompt v5 rewrites item 3: one drawn outline is one box, and an outline holding
+  labelled parts joined by an arrow gets a box of its own with each part a box inside it; every arrow the figure
+  draws, including one inside a box, and none it doesn't, even where the layout reads as a sequence; one arrow per
+  head of a branching line; an arrow runs from the box its tail leaves to the box its head touches, which is the
+  outline's box when the head touches an outline; and a last look at the gap between each pair of neighbouring boxes.
+  Scored against the arrows drawn in the crops (8 on 2611.26897's Figure 2, counting "3/3 siblings repeat it → agent
+  behavior"; 16 on 2611.27139's Figure 1, with its outline box, two inner boxes and inner arrow), with Sonnet 5.5 at
+  medium effort, every answer accepted on the first round:
+
+  | Prompt | 26897 Fig. 2 runs: drawn arrows found / not drawn | 27139 Fig. 1 runs |
+  |---|---|---|
+  | v3 | 4 runs: 7/8, 7/8, 7/8, 7/8 found; 2, 0, 5, 5 not drawn | 1 run: 15/16, one box, no inner arrow |
+  | v4 | 1 run: 6/8; 0 | 1 run: 13/16 and 3 not drawn, no outline |
+  | v5 without its last sentence | 3 runs: 6/8, 7/8, 7/8; 0 | 3 runs: 16/16, outline and inner boxes |
+  | v5 | 3 runs: 8/8, 6/8, 7/8; 0 | 3 runs: 16/16, outline and inner boxes |
+
+  v3 links boxes by their layout order, which finds every arrow along a row and invents arrows where there are none
+  (panel c in sequence, the three task cards to "3/3"). Without that, the arrow v5 misses is Build a probe → Admit:
+  a 3.5 pt head on a 9.5 pt shaft, about 7 px in the crop. The last sentence found it once in three runs; three runs
+  can't separate v5 with and without it. The seven charts under v5 were accepted on the first round with every name the same as v4's. Measured arrows (above) take the
+  sighting out of the model's hands.
+
+- Mutation pass (2026-12-11): 217 single edits of `figure-output.ts`, `figure-input.ts` and `strict-json.ts`, each
+  run against the four figure test files; 212 fail a test. The five that pass can't change what the checks accept
+  or refuse: the check that block strings alternate (the count check implies it, since the renderer writes each pair
+  in order and model text holds no `<`); two edits to how the exemption finds a match's word (`HOST` and
+  `INTERNAL_ID` match only characters `WORD` reads as a word, so a match always lies inside one word, and the `!w`
+  branch and the end bound are guards); the comment check on the raw text (`plainView` removes characters or decodes
+  references and never composes, so every raw marker is still in the plain view); and an edit to the numbers lookup
+  that leaves it case-insensitive (the two edits that make it case-sensitive fail tests). The 17 edits the first run
+  left uncaught that could change behaviour have tests since 5fb31cb.
+
+### Piece 3 requirements from piece 2
+
+- The sequence (coordinator's rulings, 2026-12-11, with the sandbox stage-isolation work, "4b"): read the
+  agent-less bundle (work/manifest.json, out/paper.md, work/charts/<stem>.json, out/figures/<id>.png) after the
+  jail step that guarantees no extraction process is still running; per figure, model, then code's checks (a
+  refusal goes straight back); install the files through 4b's agent-files step, whose allowlist is exactly
+  answerFigure's paths (figures/<id>.md, data/<id>_points.json, data/<id>_<letter>_points.json,
+  data/<id>_lines.json, with <id> in the manifest's own figure list and a size cap per file); rerun assemble from
+  work/ plus agent/ as the extraction uid (no re-extraction: a full run per round would pass the 600 s limit over
+  three rounds), then validate as the validate uid in a fresh jail;
+  read only a machine-readable verdict (check/verdict.json: an overall verdict and per-check codes tied to
+  agent-file positions) through the server's hash-checked read; the report (reportPath) is for logs and the PR,
+  never the model. At most 3 rounds. Piece 4's fresh sandbox rebuilds
+  from the PDF (SHA-256 checked) plus agent/ only. Until 4b lands, piece 3 is built against an interface for those
+  steps, with a test double.
+- agent-files refuses the whole set, and agent/ keeps the previous round's files, on any of: a figures/<id>.md over
+  262,144 bytes, a data/*.json over 1,048,576 bytes, more than 200 files, a path outside the four shapes, an id
+  not in the manifest's figure list, or anything but a regular file. Piece 3 applies the same caps before writing
+  and drops a figure's file set rather than sending one that would be refused (a lines file carries every vertex as
+  drawn, so it is the one that can grow: 75 KB on 2611.33791's Figure 14). In data/<a>_<letter>_points.json the
+  letter reads as a panel unless <a>_<letter> is itself a figure id, so a figure id ending in _ and one lowercase
+  letter is ambiguous there.
+- A figure whose paper text trips the comment check gets no file, with a reason code, not a retry: nothing the model
+  writes can change it. The case is a printed `-->` or `<!--`, which `esc` writes as `--\>` or `\<!--`, and the
+  plain view reads as a marker. No figure of the six papers does, before or after `]` and `>` were escaped
+  (0 of 44 figures either way, with a planted `-->` as the control).
+- The model never sees the report's text: per round it gets refusal codes by field position, for its own fields
+  only, from a fixed list, as `retryMessage` does for code's own refusals. A report carries paper text and the
+  checks' wording, and across rounds it would let the model probe the validator.
+- The model call goes through `generateText` and hands the raw text to `answerFigure`. `generateObject` parses
+  before code sees the text, so a repeated key would already be collapsed. A test in `figure-output.test.ts` fails
+  if any agent file that reads the figure answer uses `generateObject` or `streamObject`.
+- `validate.py` reads `harness/blocks.json` and exempts exactly the declared pairs (in order, balanced, never
+  nested, on one line, and only inside a figure transcription) before its html-comment leftover scan; any other
+  comment, and an unbalanced or nested pair, still fails. The scan calls the build lane's `declared_pair_spans(text,
+  path)`, which its agent-text rule (any HTML comment, processing instruction, CDATA section, declaration or tag
+  with attributes fails) also calls, so there is one exemption, not two; the text between the pair is still checked
+  in every view (coordinator, 2026-12-11). Every acceptance family drops the block's text. The agent-text rule also
+  fails any tag but a bare `br`, `sub`, `sup`, `b`, `i`, `em` or `strong`, and any Markdown line that begins with
+  HTML; `declared_pair_spans` is blanked before every part of it, the line-start part included, so a declared
+  marker may stand at the start of a line (build lane, 2026-12-11). The renderer's block lines start with a fixed
+  prefix, and `esc` escapes paper text's `<`. Adding `blocks.json` changes the extractor template's key, so the next
+  `eve build` builds a new template.
+- `meaning.py`'s "read off the image" acceptance must key on code's sentence outside the model block, never on
+  anything inside it, and piece 3 needs a test where a reading holding that sentence, for a figure with no printed
+  lines and no crop, is refused. Piece 3 makes no model call for such a figure (`answerFigure` refuses it anyway).
+- `meaning.py`'s points check finds a point's row by the row's first cell as a reader sees it (`points_cell`,
+  `points_row`): the row split at unescaped pipes, emphasis asterisks at the cell's ends dropped (an escaped one
+  kept), escapes resolved. The renderer reads the cell the same way and compares it with the name as printed, so a
+  point named `Top-1 >90%`, `[CLS]`, `a]b`, `a|b` or `x*` keeps its place in the data file. Before, both compared the
+  name with the cell as written, escapes and all, so the renderer dropped such points (the table kept them). A test
+  renders those five names and checks that `points_row` finds, for each, the row the renderer wrote.
+- The figure-text check reads escapes too: `figure_line_finder` makes one pass from the left that resolves each
+  escape of ASCII punctuation (prose_rules' `_ESCAPE`, imported, so there is one definition) and drops only an
+  unescaped `**` or backtick. A line of punctuation only (`->`, `**`, `]`) is found only as a whole line or a
+  whitespace-delimited token of the transcription's views: `]` is not found inside `[1]`, nor `->` inside `a->b`,
+  while `->` in `a -> b` counts. Before, such a line was found anywhere its characters appeared, and an escaped one
+  not at all. A literal `\*` an agent writes now reads as `*`, as a viewer shows it. The test of the escape class
+  derives it from `meaning._MARKUP`, the pattern the check applies, and checks that `_MARKUP` is built from the
+  imported `_ESCAPE`. The check
+  also reads the transcription's text for the OCR of a vector figure's render, so both reads come from one
+  function, `transcription_views`. Moving them into `figure_line_finder` alone left the OCR step reading names
+  that no longer existed, and every paper with a PDF-sourced figure stopped at the meaning checks; the unit tests
+  call only `figure_line_finder`, so the set c regrade was what showed it. A test now runs the whole
+  `check_figure_text` on a temporary paper folder with a PDF-sourced figure (`test/support/figure_text_check.py`,
+  with PyMuPDF and the OCR call stubbed), so that path runs in the suite.
+- `;` stays in rule 1's closed alphabet: the renderer joins digit-ended printed lines with "; ".
+- No diagram structure in the bundle until it is checked from the drawing (coordinator, 2026-12-11). Nothing
+  verifies a box, an arrow or nesting today: `checkFigureOutput` checks only that an arrow joins two box ids and
+  owns its label lines, the rendered arrow sentence is printed lines (so the text checks pass for any pair), and
+  `meaning.py` reads no structure. The renderer writes each figure's printed lines and reading but no boxes, arrows
+  or nesting, for vector and raster figures alike. The Structure and Arrows sections exist only as the lines
+  `renderFigureStructure` returns, which the tests alone call: a test fails if any code file outside `test/` names
+  it, other than its own definition, whatever the form (import, call, re-export, variable). Another renders a
+  diagram answer with nested boxes and an arrow and finds neither section, every printed line still listed. #55 keeps the
+  schema's box and arrow types and their checks. Raster figures (no drawing in the chart file) never get
+  structure.
+- Measured structure for vector figures is its own piece after piece 3, in this order: (a) piece 1 measures each
+  drawn arrow (id, head, tail, shaft) and box regions from drawn outlines, not nearest words; (b) the schema names a
+  measured arrow id plus its two boxes, and a drawn arrow left unassigned is a refusal naming its id; (c) the TS
+  check, for retries; (d) `meaning.py` re-checks against the PDF drawing in the fresh sandbox, which is the
+  boundary. Structure turns on per figure only when (d) passes. Tests: both tuned diagrams, a planted extra arrow, a
+  dropped arrow, a swapped tail and head, a box claiming a line outside its outline. The measurement design for (a),
+  including how a shaft is matched when two heads sit near one path, goes to the coordinator before building. The
+  data is in piece 1's chart files already: each arrowhead is a small filled triangle in `markers`, and its shaft is
+  a segment or path ending within 1.9 pt of it (8 of 8 drawn arrows on 2611.26897's Figure 2, 16 of 16 on
+  2611.27139's Figure 1, shafts 3.9 to 9.5 pt). The text nearest a shaft's tail is not its box: for Seed tasks →
+  Build a probe it is "Build".
+
 ## TeX route tables: cells where printed, header rows and row colours (2026-12-11, branch `extract/tex-grouped-headers`)
 
 - **One convention with the PDF route.** A `\multicolumn` label sits in the leftmost column of its span with the rest
