@@ -21,7 +21,7 @@
 Writes out/validation_report.md and exits non-zero on failures.
 usage: validate.py <paper_dir>
 """
-import bisect, functools, json, operator, pathlib, re, sys, unicodedata
+import bisect, functools, itertools, json, operator, pathlib, re, sys, unicodedata
 import pymupdf
 import claims_check
 import meaning
@@ -81,8 +81,12 @@ def strip_md(t, stack_sep=" ", stack_lead=""):
     # raised marks; after a one-letter base (n^{2}) it is math and stays
     t = re.sub(r"(?<=[A-Za-z]{3})\^\{[\d,–\-*†‡ ]+\}", "", t)
     t = re.sub(r"\b10\.\d{4,9}/\S+|https?://\S+", lambda m: m.group(0).replace("_", " "), t)  # DOIs/URLs: _ is not a subscript
-    t = re.sub(r"Σ(?=(?:_(?:\{[^{}]*\}|\w+))?\^)", "P", t)     # an upper limit prints glued to the sum: Σ_{i=1}^{d_k} → "Pdk i 1"
-    t = re.sub(r"Σ", " P ", t)                                  # cmex summation glyph extracts as "P"
+    # cmex prints the text-size sum as "P" and product as "Q", an upper limit glued on: ∑_{i=1}^{d_k} → "Pdk i 1",
+    # ∏_{i=1}^j α → "Qj i=1 α". signs_as_printed has already rewritten a sign the PDF prints at display size or as
+    # itself. The letters Σ and Π print as themselves ("density Σ", "rents Π") and stay.
+    for op, code in (("∑", "P"), ("∏", "Q")):
+        t = re.sub(rf"{op}(?=(?:_(?:\{{[^{{}}]*\}}|\w+))?\^)", code, t)
+        t = t.replace(op, f" {code} ")
     # a script inside a braced script prints with it: σ_i^{C_{sw}} → σ_i^{Csw}, so the stacked rule below sees it
     while (t2 := re.sub(r"(\{[^{}]*?)[_^]\{([^{}]*)\}", r"\1\2", t)) != t:
         t = t2
@@ -128,6 +132,118 @@ def norm(t, vocab=None):
     return re.findall(r"[a-z0-9]+", t.lower())
 
 
+# A sum or product sign prints in the PDF's text layer in one of three ways: at text size, as cmex's P or Q with the
+# upper limit glued on ("PK j=k", "Qj i=1"); at display size, as X or Y between its limits, the upper one first
+# ("K Y k=1", "R X r=1"); or as itself (an OpenType math font, or a sign in a text font: "∑r∈𝒟"). The bundle writes ∑
+# and ∏ in every case, so each sign in paper.md is read all three ways, and the reading with more of its word trigrams
+# in the PDF wins, one sign at a time: a line may print several kinds. A sign left as it is goes to strip_md, which
+# maps it to the text-size letter. SIGN_SEP takes the place of a sign printed as itself and stands between the pieces
+# of a display-size reading: norm drops it, as it drops the printed sign, and it is not whitespace, so the line keeps
+# its words (math_groups pairs them with their tokens).
+SIGN_SEP = "\u2063"
+DISPLAY = {"∑": "X", "∏": "Y"}
+
+
+def _script(line, i):
+    """The script at line[i:], after its _ or ^: the inside of a {…} group (braces in it kept), or one word.
+    (text, end), or (None, i) when there is none."""
+    if line[i:i + 1] == "{":
+        depth = 0
+        for j in range(i, len(line)):
+            depth += {"{": 1, "}": -1}.get(line[j], 0)
+            if not depth:
+                return line[i + 1:j], j + 1
+        return None, i
+    m = re.match(r"\w+", line[i:])
+    return (m.group(0), i + m.end()) if m else (None, i)
+
+
+def _display(line, p):
+    """The sign at line[p] read at display size: (its upper limit, X or Y, its lower limit; where the sign ends)."""
+    lim, i = {}, p + 1
+    while line[i:i + 1] in ("_", "^") and line[i] not in lim:
+        g, j = _script(line, i + 1)
+        if g is None:
+            break
+        lim[line[i]], i = g, j
+    return SIGN_SEP.join(("", lim.get("^", ""), DISPLAY[line[p]], lim.get("_", ""), "")), i
+
+
+SIGN_MAX, SIGN_BUDGET = 50, 2_000_000
+
+
+def sign_budget():
+    """A document's budget for signs_as_printed: the characters its search may still score ("left"), and how many
+    lines kept the text-size reading with no search because they hold more than SIGN_MAX signs ("over_cap") or the
+    budget had run out ("over_budget")."""
+    return {"left": SIGN_BUDGET, "over_cap": 0, "over_budget": 0}
+
+
+def sign_budget_warning(budget):
+    """The report's warning when lines kept the text-size reading with no search (see signs_as_printed), else None."""
+    cap, late = budget["over_cap"], budget["over_budget"]
+    why = [f"{n} {w}" for n, w in ((cap, f"{'holds' if cap == 1 else 'hold'} more than {SIGN_MAX} signs"),
+                                   (late, f"came after the search's budget of {SIGN_BUDGET:,} characters ran out"))
+           if n]
+    if not why:
+        return None
+    n = cap + late
+    return (f"{n} paper.md {'line' if n == 1 else 'lines'} with ∑ or ∏ {'was' if n == 1 else 'were'} compared with "
+            "every sign at text size, without the search for how the PDF prints each: " + "; ".join(why))
+
+
+def signs_as_printed(line, grams, budget=None):
+    """line with each ∑ and ∏ read the way the PDF prints it (see above). grams: the PDF's word trigrams.
+    budget: from sign_budget(), shared by a document's lines and drawn down by each; without one the line gets a
+    budget to itself.
+    The search scores the whole line once for each reading it tries: 3^n readings for n ≤ 4 signs, 3n past that.
+    A line with more than SIGN_MAX signs keeps the text-size reading with no search, and so does a line whose search
+    would score more characters than the budget has left. SIGN_BUDGET is about 80 times the 25,140 characters the
+    heaviest of 40 arXiv papers measured scores. Without the bounds a hostile PDF could print one line with
+    thousands of signs (the search grows with the square of it) or many lines of a few. A line read at text size is
+    compared the way a PDF in TeX's fonts prints running text, so a sign printed another way does not match."""
+    pos = [m.start() for m in re.finditer("[∑∏]", line)] if grams else []
+    if not pos:
+        return line
+    budget = sign_budget() if budget is None else budget
+    if len(pos) > SIGN_MAX:
+        budget["over_cap"] += 1
+        return line
+    cost = (3 ** len(pos) if len(pos) <= 4 else 3 * len(pos)) * len(line)
+    if cost > budget["left"]:
+        budget["over_budget"] += 1
+        return line
+    budget["left"] -= cost
+    displayed = {p: _display(line, p) for p in pos}
+
+    def variant(ways):                 # one per sign: 0 text size, 1 display size, 2 printed as itself
+        out, at = [], 0
+        for p, way in zip(pos, ways):
+            if p < at:                 # within the limits of a display-size sign before it
+                continue
+            out.append(line[at:p])
+            text, at = displayed[p] if way == 1 else (line[p] if way == 0 else SIGN_SEP, p + 1)
+            out.append(text)
+        return "".join(out) + line[at:]
+
+    def key(ways):                     # a tie goes to the text size, as cmex prints a sign in running text
+        w = norm(strip_md(variant(ways)))
+        return sum(tuple(w[i:i + 3]) in grams for i in range(len(w) - 2)), -sum(ways)
+
+    if len(pos) <= 4:
+        return variant(max(itertools.product(range(3), repeat=len(pos)), key=key))
+    ways = [0] * len(pos)              # more signs in one line: settled one at a time, left to right
+    for k in range(len(pos)):
+        ways[k] = max(range(3), key=lambda w: key(ways[:k] + [w] + ways[k + 1:]))
+    return variant(ways)
+
+
+SIGN_GRAMS = set()
+if "∑" in md or "∏" in md:
+    for _page in _doc:
+        _w = norm(_page.get_text())
+        SIGN_GRAMS.update(tuple(_w[i:i + 3]) for i in range(len(_w) - 2))
+
 report, failures = ["# Validation report", ""], []
 
 # ---------- 1. text accounting ----------
@@ -148,8 +264,11 @@ evidence = re.sub(r"\*Explanation added during extraction \(not paper text\):\*\
 # quotes a footnote must not stand in for the footnote
 evidence = re.sub(r"(?m)^> \*\*Extraction note:\*\*.*\n(?:>.*\n)*", lambda m: "\n" * m.group(0).count("\n"), evidence)
 md_lines = evidence.split("\n")
+_sign_budget = sign_budget()
+# what is tokenized: the same words, each sign settled
+md_tok_lines = [signs_as_printed(_l, SIGN_GRAMS, _sign_budget) for _l in md_lines]
 mw, ml = [], []          # paper.md tokens and the line each comes from
-for _k, _line in enumerate(md_lines):
+for _k, _line in enumerate(md_tok_lines):
     _t = norm(strip_md(_line))
     mw += _t; ml += [_k] * len(_t)
 vocab = set(mw)
@@ -402,7 +521,7 @@ for _k, _l in enumerate(ml):
 @functools.lru_cache(maxsize=None)
 def _word_tokens(li):
     """The paper.md token index at which each whitespace word of evidence line li starts (and one past the last)."""
-    words, t0 = md_lines[li].split(), _line_tok0.get(li, 0)
+    words, t0 = md_tok_lines[li].split(), _line_tok0.get(li, 0)
     return [t0 + len(norm(strip_md(" ".join(words[:w])))) for w in range(len(words) + 1)]
 
 
@@ -1199,6 +1318,8 @@ if claims_failed:
     failures.append("claims")
 report += mrep
 warnings = list(meaning.WARNINGS)
+if (_w := sign_budget_warning(_sign_budget)):
+    warnings.append(_w)
 if (P / "work/ocr_prepass.json").exists():
     _ocd = json.loads((P / "work/ocr_prepass.json").read_text())
     if _ocd.get("ran"):
