@@ -1,7 +1,6 @@
 import { createHash } from "node:crypto";
 import { defineSandbox } from "eve/sandbox";
 import { VercelSandbox, type VercelSandboxSession } from "eve/sandbox/vercel";
-import { NETWORK_PROBE } from "../../../lib/video-config";
 
 /**
  * The extractor's own sandbox. Like the renderer's, it doesn't share the parent's sandbox, so it carries none of the
@@ -368,9 +367,10 @@ export const NAMESPACE_SETUP =
   " && $R /usr/bin/mount -n -t tmpfs -o nosuid,nodev,noexec,mode=1777 paper-extract-shm /dev/shm" +
   " && $R /usr/bin/mount -n -o remount,ro,bind /dev || exit 121; " +
   `test "$(/usr/bin/stat -c %u:%g:%a:%F -- ${SECCOMP_FILTER})" = "0:0:644:regular file" && test "$(/usr/bin/sha256sum < ${SECCOMP_FILTER})" = "${SECCOMP_SHA256}  -" || exit 122`;
-export const UNPRIVILEGED =
-  `/usr/bin/unshare --pid --fork --mount --kill-child --net --ipc -- /bin/bash -c '${NAMESPACE_SETUP}; ` +
+const namespaced = (flags: string) =>
+  `/usr/bin/unshare ${flags} -- /bin/bash -c '${NAMESPACE_SETUP}; ` +
   `/usr/bin/setpriv --no-new-privs --inh-caps=-all --ambient-caps=-all --bounding-set=-all --seccomp-filter ${SECCOMP_FILTER} -- /usr/bin/setsid -w /bin/bash -c "$1"; exit' unprivileged`;
+export const UNPRIVILEGED = namespaced("--pid --fork --mount --kill-child --net --ipc");
 /** The smoke runs' time limit, in seconds. */
 export const SMOKE_SECONDS = 600;
 
@@ -418,6 +418,41 @@ export const SIGNAL_CHECK_SECONDS = 3;
 export const SIGNAL_CHECK_MAX_MS = 30_000;
 export const unprivileged = (command: string, seconds: number) =>
   `${USERNS_OFF}; ${CLOSE_FDS}; exec /usr/bin/timeout -k 5 ${seconds} ${UNPRIVILEGED} '${command.replaceAll("'", "'\\''")}'`;
+
+/** node on the template's image, by absolute path. The smoke run checks it and every folder above it (see SMOKE_COMMAND). */
+export const NODE = "/usr/local/bin/node";
+/** The network check's own text: node fetches https://api.github.com with a 3 s limit and exits 0 only if the fetch fails. */
+export const NETWORK_PROBE_TEXT =
+  `${NODE} -e 'fetch("https://api.github.com",{signal:AbortSignal.timeout(3000)}).then(()=>process.exit(3),()=>process.exit(0))' >/dev/null 2>&1`;
+export const NETWORK_PROBE_SECONDS = 30;
+/**
+ * Python run by the smoke run on NODE: the path and every folder above it are owned by root, none is a symlink, none is
+ * writable by any other user (no group or other write bit, and the smoke run's own user can't write it), and the path
+ * is a plain executable file. Exits with the reasons when any fails.
+ */
+export const NODE_PATH_CHECK = `
+import os, stat, sys
+path, bad, cur = sys.argv[1], [], "/"
+for part in [""] + path.strip("/").split("/"):
+    cur = os.path.join(cur, part) if part else "/"
+    st = os.lstat(cur)
+    if stat.S_ISLNK(st.st_mode): bad.append(cur + " is a symlink")
+    if st.st_uid != 0: bad.append(cur + " is not owned by root")
+    if st.st_mode & 0o022 or os.access(cur, os.W_OK): bad.append(cur + " is writable by another user")
+st = os.lstat(path)
+if not stat.S_ISREG(st.st_mode) or not os.access(path, os.X_OK): bad.append(path + " is not an executable file")
+if bad: sys.exit("node: " + "; ".join(bad))
+print("node path ok: " + path + " and every folder above it are owned by root, not symlinks, and writable by no other user")
+`;
+/**
+ * The network check as the extractor's server sends it before a paper goes in (extract-core.ts holds the same text):
+ * like every other command, with no capabilities, no_new_privs and the seccomp filter, in PID, mount and IPC
+ * namespaces of its own and under a time limit, but in the sandbox's own network namespace, so the session's network
+ * policy decides what it reaches. prepare sends it while the network is still open (it must exit 3) and again after
+ * deny-all (it must exit 0).
+ */
+export const NETWORK_PROBE =
+  `${USERNS_OFF}; ${CLOSE_FDS}; exec /usr/bin/timeout -k 5 ${NETWORK_PROBE_SECONDS} ${namespaced("--pid --fork --mount --kill-child --ipc")} '${NETWORK_PROBE_TEXT.replaceAll("'", "'\\''")}'`;
 
 export const SMOKE_COMMAND = [
   "set -euo pipefail",
@@ -550,6 +585,8 @@ sys.exit("dev and sys: " + "; ".join(bad) if bad else 0)
   // user namespace.
   `W=$(find / -path /proc -prune -o \\( \\( ! -type l -writable \\) -o -user "$(id -u)" \\) -print 2>/dev/null | grep -v -E '^/(workspace|tmp|var/tmp|dev/shm)(/|$)|^/dev/(null|zero|full|random|urandom)$' | head -n 5 || true); if test -n "$W"; then echo "writable or owned after the build:" $W; exit 1; fi`,
   'case "$(cat /proc/sys/kernel/core_pattern)" in "|"*) echo "core dumps go to a program"; exit 1;; esac',
+  // The network probe's node, which the server names by path (NODE_PATH_CHECK).
+  `${VENV}/bin/python -I -c '${NODE_PATH_CHECK}' ${NODE}`,
   'for f in /proc/$$/fd/*; do n=${f##*/}; if [ "$n" -gt 2 ] && readlink "$f" >/dev/null 2>&1; then echo "file descriptor $n is open: $(readlink "$f")"; exit 1; fi; done',
   'test "$(cat /proc/sys/user/max_user_namespaces)" = 0 || { echo "user namespaces are on"; exit 1; }',
   'if unshare -Ur true 2>/dev/null; then echo "a user namespace was made"; exit 1; fi',
@@ -836,15 +873,20 @@ export async function prepareTemplate(sandbox: VercelSandboxSession): Promise<vo
   for (const command of INSTALL_COMMANDS) await must(sandbox, command);
   for (const command of TEX_INSTALL_COMMANDS) await must(sandbox, command);
   for (const command of LOCKDOWN_COMMANDS) await must(sandbox, command);
+  // The network probe as the server sends it reaches the network while it is still open, so its pass after deny-all
+  // is the firewall's doing.
+  const open = await sandbox.run({ command: NETWORK_PROBE });
+  if (open.exitCode !== 3) throw new Error(`extract sandbox prepare failed: the network probe did not reach the open network (exit ${open.exitCode})`);
   // From here on the template has the firewall every session gets, so the smoke run proves the offline path.
   await sandbox.setNetworkPolicy("deny-all");
-  await must(sandbox, NETWORK_PROBE);
+  const closed = await must(sandbox, NETWORK_PROBE);
+  console.log(`extract sandbox network probe ok: exit ${open.exitCode} with the network open, exit ${closed.exitCode} under deny-all`);
   console.log(`extract sandbox ${(await must(sandbox, FILTER_CONTROL)).stdout.trim()}`);
   console.log(`extract sandbox ${await inboxCheck(sandbox)}`);
   console.log(`extract sandbox ${await namespaceCheck(sandbox)}`);
   // Both smoke runs are sent as the server sends every command: with no capabilities and no_new_privs.
   const smoke = await must(sandbox, unprivileged(SMOKE_COMMAND, SMOKE_SECONDS), { ...EXTRACT_ENV });
-  console.log(`extract sandbox smoke run: ${smoke.stdout.trim()}`);
+  for (const line of smoke.stdout.trim().split("\n")) console.log(`extract sandbox smoke run: ${line}`);
   const texSmoke = await must(sandbox, unprivileged(TEX_SMOKE_COMMAND, SMOKE_SECONDS));
   console.log(`extract sandbox ${texSmoke.stdout.trim()}`);
   console.log(`extract sandbox ${await readCheck(sandbox)}`);
