@@ -1138,13 +1138,6 @@ if unaccounted:
     failures.append("unaccounted text")
 
 # ---------- 1b. symmetric body-prose precision (output -> PDF) ----------
-_BOILER_RE = re.compile(
-    r"^(?:\*?(?:Images?|Data|Printed label|Crop of the printed display|Merged cells|Code|Source|Table notes?):|"
-    r"\*?The transcription below was written during extraction|"
-    r"Text printed inside the figure, machine-extracted|"
-    r"\*?\(verbatim from the paper\)|"
-    r"\*\*(?:Figure|Table|Eq\.|Unnumbered equation)\b)"
-)
 _NEG_WORDS = {"not", "never", "no", "none", "neither", "nor", "without", "cannot", "false", "incorrect", "untrue"}
 _prose_line = []
 _in_code = _in_refs = _past_hdr = False
@@ -1163,21 +1156,29 @@ for _ln in md_lines:
     _prose_line.append(
         _past_hdr and not _in_code and not _in_refs and bool(_s)
         and not _s.startswith(("#", "|", ">", "![", "[^", "---"))
-        and not _BOILER_RE.match(_s)
-        and not fixed_notes.excused(_s, O)
+        and not fixed_notes.excused(_s, O, man)
     )
+# a figure's or table's first line: its head (**Figure 3.**) is the harness's, its caption is graded like the body
+_head_text = [fixed_notes.head_of(_l.strip(), man) if _p else None for _l, _p in zip(md_lines, _prose_line)]
+_graded = [_prose_line[ml[k]] for k in range(len(mw))]
+for _li, _h in enumerate(_head_text):
+    _a, _ht = bisect.bisect_left(ml, _li), norm(strip_md(_h or ""))
+    if _ht and mw[_a:_a + len(_ht)] == _ht:
+        _graded[_a:_a + len(_ht)] = [False] * len(_ht)
+    else:
+        _head_text[_li] = None          # its words are not the head's alone: the whole line is graded
 _pw_vocab = set(pw)
-_prose_toks = [k for k in range(len(mw)) if _prose_line[ml[k]]]
+_prose_toks = [k for k in range(len(mw)) if _graded[k]]
 _prose_exact = sum(1 for k in _prose_toks if md_cov[k])
 _prose_prec = (_prose_exact / len(_prose_toks)) if _prose_toks else 1.0
 inserted_runs = []
 _k = 0
 while _k < len(mw):
-    if md_cov[_k] or not _prose_line[ml[_k]]:
+    if md_cov[_k] or not _graded[_k]:
         _k += 1
         continue
     _j = _k
-    while _j < len(mw) and not md_cov[_j] and _prose_line[ml[_j]] and ml[_j] == ml[_k]:
+    while _j < len(mw) and not md_cov[_j] and _graded[_j] and ml[_j] == ml[_k]:
         _j += 1
     # Case 1: intra-paragraph extra words between bracketing exact 8-grams
     if _k >= N and _j + N <= len(mw) and ml[_k - 1] == ml[_k] and ml[_j] == ml[_k]:
@@ -1201,6 +1202,7 @@ while _k < len(mw):
 for _li, _ln in enumerate(md_lines):
     if not _prose_line[_li]:
         continue
+    _ln = _ln.strip()[len(_head_text[_li] or ""):]
     _toks = [w for w in norm(strip_md(_ln)) if w.isalpha() and len(w) >= 3]
     if len(_toks) >= 8:
         _hit = sum(1 for w in _toks if w in _pw_vocab)

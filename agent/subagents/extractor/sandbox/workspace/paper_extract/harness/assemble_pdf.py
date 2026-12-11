@@ -674,8 +674,7 @@ def figure_block(cap, objs):
         if grid:
             w = max(len(r) for r in grid)
             grid = [r + [""] * (w - len(r)) for r in grid]
-            legend_md += ("\n\n*Table printed with the figure, between the image and the caption (cells from the PDF "
-                          "text layer):*\n\n" + "\n".join(["| " + " | ".join(grid[0]) + " |", "|" + "---|" * w]
+            legend_md += ("\n\n" + fixed_notes.LEGEND_TABLE + "\n\n" + "\n".join(["| " + " | ".join(grid[0]) + " |", "|" + "---|" * w]
                                                        + ["| " + " | ".join(r) + " |" for r in grid[1:]]))
         legend_src += clip_lines(lp, lg["rect"])
     man["figures"].append({"id": fid, "number": n, "caption": rest, "page": str(cap["page"]),
@@ -690,17 +689,15 @@ def figure_block(cap, objs):
         body = V.part(fid, body, "figure transcription", data)
     else:
         note = "> **Extraction note:** no transcription written for this figure yet."
-        auto = ("Text printed inside the figure, machine-extracted from the PDF text layer in block order "
-                "(positions and meaning not interpreted):\n\n" + "\n".join(f"- {l}" for l in inner)) if inner else None
+        auto = (fixed_notes.PRINTED_INSIDE + "\n\n" + "\n".join(f"- {l}" for l in inner)) if inner else None
         body = note + ("\n\n" + V.part(fid, auto, "figure text") if auto else "")
         if unreadable[0]:
             k = unreadable[0]
             body += (f"\n\n> {k} text line{'s are' if k > 1 else ' is'} printed inside this figure in a font with no "
                      f"character map in the PDF, so {'they' if k > 1 else 'it'} cannot be extracted; read the image.")
-    shots = ", ".join(f"`{i}`" for i in images) or "none (no picture found for this caption)"
-    return (f"**Figure {n}.** {rest}".rstrip() + f"\n\n*Printed label: \"{label}\". Image: {shots} (page {cap['page']} of "
-            f"the PDF, cropped). The transcription below was written during extraction; it is not text from the paper.*"
-            f"\n\n{body}{legend_md}")
+    # the head and the line under the caption word for word from fixed_notes, which validate.py excuses
+    return (fixed_notes.head("Figure", n, rest) + "\n\n" + fixed_notes.figure_label(label, images, cap["page"])
+            + f"\n\n{body}{legend_md}")
 
 
 _page_text = {}
@@ -811,14 +808,12 @@ def table_block(cap, objs):
         (O / "tables" / f"{tid}.csv").write_text(buf.getvalue())
         md = "\n".join(["| " + " | ".join(rows[0]) + " |", "|" + "---|" * width] + ["| " + " | ".join(r) + " |" for r in rows[1:]])
         body = V.part(tid, md, f"table ({len(rows) - 1} rows)", f" · CSV: `tables/{tid}.csv`")
-        tail = f"\n\n*Data: `tables/{tid}.csv`*"
+        tail = "\n\n" + fixed_notes.data(tid)
     else:
         body = V.part(tid, "```text\n" + "\n".join(src) + "\n```", "table text (no cell grid detected)")
         tail = ""
-    span = f" Printed across pages {pages[0]}–{pages[-1]}; the header row repeated on later pages is given once." \
-        if len(pages) > 1 else ""
     note = f"\n\n{ov['notes']}" if ov.get("notes") else ""
-    return f"**Table {num}.** {rest}".rstrip() + f"\n\n*Printed label: \"{label}\".{span}*\n\n{body}{tail}{note}"
+    return fixed_notes.head("Table", num, rest) + "\n\n" + fixed_notes.table_label(label, pages) + f"\n\n{body}{tail}{note}"
 
 
 eq_count = 0
@@ -1029,9 +1024,8 @@ def equation_block(it):
     custom = agent_file(f"equations/{eid}.md")
     if custom:
         crop = f"equations/{eid}.png"
-        return custom if crop in custom else custom + f"\n\n*Crop of the printed display: `{crop}`.*"
-    head = (f"**Eq. ({tags[0]}).**" if len(tags) == 1 else f"**Eq. ({tags[0]}) to ({tags[-1]}).**" if tags
-            else f"**Unnumbered equation ({eid}).**")
+        return custom if crop in custom else custom + "\n\n" + fixed_notes.crop(crop)
+    head = fixed_notes.equation_head(tags, eid)
     tagtxt = "".join(f" ({t})" for t in tags)
     if check and check["ok"]:
         rendering = " ".join(tex_to_text(prop).split())
@@ -1155,11 +1149,11 @@ for it in items:
                 (A / "data").glob(f"{name}_*.json"))
             data = "".join(f" · data: `figures/{p.name}`" for p in files)
             body = V.part(name, body, "figure transcription", data)
-            out.append(f"**{what} (unnumbered).**\n\n*Image: `figures/{name}.png` (page {it['page']} of the PDF, cropped; "
-                       f"no caption found). The transcription below was written during extraction; it is not text from the paper.*\n\n{body}")
+            out.append(fixed_notes.head(what, None) + "\n\n" + fixed_notes.uncaptioned(name, it["page"], True)
+                       + f"\n\n{body}")
         else:
-            out.append(f"**{what} (unnumbered).**\n\n*Image: `figures/{name}.png` (page {it['page']} of the PDF, cropped; "
-                       f"no caption found).*" + ("\n\n" + "\n".join(f"- {l}" for l in inner) if inner else ""))
+            out.append(fixed_notes.head(what, None) + "\n\n" + fixed_notes.uncaptioned(name, it["page"], False)
+                       + ("\n\n" + "\n".join(f"- {l}" for l in inner) if inner else ""))
         continue
     text = join_lines(lines)
     if cls == "footnote" or re.match(r"^\[\^\d+\]:", text):

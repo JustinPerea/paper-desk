@@ -18,6 +18,7 @@ Per-table overrides: <paper>/agent/table_overrides.json  {"<number>": {"header_r
 """
 import csv, json, re, shutil, sys, pathlib
 from texmath import brace_ends, find_group, cell_to_text
+import fixed_notes
 
 RULES = re.compile(r"\\(hline|toprule|midrule|bottomrule|addlinespace)\b(?:\s*\[[^\]]*\])?|\\cline\{[^}]*\}|\\cmidrule(\([^)]*\))?\{[^}]*\}"
                    r"|\\specialrule\{[^}]*\}\{[^}]*\}\{[^}]*\}")
@@ -298,8 +299,7 @@ def span_note(cols, rows, spans):
 
 def render_markdown(t, cols, rows, notes=None, spans=(), names=None):
     esc = lambda v: v.replace("|", "\\|")
-    title = f"Table {t['number']}" + (f", part {t['part']}" if t.get("part") else "") if t["number"] else "Table (unnumbered)"
-    lines = [f"**{title}.** {t['caption']}".rstrip(), ""]
+    lines = [fixed_notes.head("Table", t["number"], t["caption"], t.get("part")), ""]
     lines.append("| " + " | ".join(esc(c) for c in cols) + " |")
     lines.append("|" + "|".join("---" for _ in cols) + "|")
     for r in rows:
