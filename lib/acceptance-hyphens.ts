@@ -24,6 +24,7 @@
  */
 import { mdBlocks } from "./acceptance-blocks.ts";
 import { unescapeMarkdown, unwrapEmphasis } from "./acceptance-tables.ts";
+import { clip } from "./acceptance-clip.ts";
 
 interface Verdict {
   family: string;
@@ -145,7 +146,7 @@ export function renderedText(md: string): string {
 }
 
 const times = (n: number): string => (n === 1 ? "once" : `${n} times`);
-const quote = (s: string): string => JSON.stringify(s.length > 80 ? `${s.slice(0, 80)}…` : s);
+const quote = (s: string): string => JSON.stringify(clip(s, 80));
 const isInt = (v: unknown, min: number): v is number => Number.isInteger(v) && (v as number) >= min;
 const halves = (printed: string): [string, string] => printed.split("-/") as [string, string];
 

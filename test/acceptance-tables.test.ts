@@ -6,6 +6,7 @@ import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import { cellKey, checkTableGrids, gridTruthProblem, numberTokens, rawGrid, renderedCell, unescapeMarkdown, type TableGridTruth, type TableGridsFile } from "../lib/acceptance-tables.ts";
 import { checkBundle, coverageVerdicts, expectedCounts, loadTruth } from "../lib/acceptance.ts";
+import { clip, head } from "../lib/acceptance-clip.ts";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const TRUTH_DIR = join(root, "test", "fixtures", "ground-truth");
@@ -341,6 +342,17 @@ describe("the header/body boundary is tied to the header's text", () => {
     const v = run([["Notes", "Approx. MDE"], ["", "(quality)"], ["Distinct DB per instance", "Extraction"]]);
     equal(v.pass, false);
     ok(/the top 1 rows read "Notes \| Approx\. MDE"/.test(v.reason), v.reason);
+  });
+  it("cuts a long header reading by characters, never inside a letter outside the BMP", () => {
+    // 2611.33402v1 Tables 2 and 10 print q_𝒲 in the header; a cut at a UTF-16 index left half of 𝒲 in the report
+    const long = `${"a".repeat(88)} 𝒲`;
+    const v = run([[long, "Approx. MDE"], ["", "(quality)"], ["Distinct DB per instance", "Extraction"]]);
+    equal(v.pass, false);
+    ok(!/\p{Cs}/u.test(v.reason), v.reason);
+    ok(v.reason.includes(`${long}…`), v.reason);
+    equal(clip("q_𝒲", 3), "q_𝒲");
+    equal(clip("q_𝒲x", 3), "q_𝒲…");
+    equal(head("𝒲𝒲𝒲", 2), "𝒲𝒲");
   });
   it("fails a body row taken into the header", () => {
     equal(run([["Notes Distinct DB per instance", "Approx. MDE (quality) Extraction"], ["Claim grounding", "Workflow"]]).pass, false);

@@ -1975,6 +1975,10 @@ Rules beyond the limits: regular files and directories only (every other typefla
   in its group through the same table as `\mathcal` (an unlisted letter is refused); a command's own letters, such
   as `\max` or `\mathrm{d}`, keep their font. `\mathit`, `\mathsf` and `\mathtt` read as their argument, as `\mathbf`
   already did.
+- Reasons were cut at a UTF-16 index, which splits a letter outside the BMP: TeX-route 2611.33402v1 Tables 2 and 10
+  reported "q_\ud835…" for q_𝒲, a lone surrogate in the JSON report. Every cut now counts code points
+  (lib/acceptance-clip.ts). One verdict item is named by a cut too (a break's sentence); no name changed on the twelve
+  bundles.
 
 ## Prompt, output schema and agent files (figure step, piece 2, 2026-12-10, branch `figure/prompt`)
 

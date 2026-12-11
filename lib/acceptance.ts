@@ -27,6 +27,7 @@ import { checkFigureText, checkRunningText, paperTextOnly, readPaperText, type T
 import { nfkcKeeping } from "./acceptance-alphabets.ts";
 import { checkDisplays } from "./acceptance-display.ts";
 import { checkSlots, slotFamilyItems } from "./acceptance-slots.ts";
+import { head } from "./acceptance-clip.ts";
 
 export interface Verdict {
   family: string;
@@ -510,7 +511,7 @@ function checkTables(dir: string, truth: GroundTruth, paperLines: string[] | nul
         }
         const text = parts.join(" ").replace(labelRe, "");
         if (!startsWithSeq(tokens(text), tokens(t.caption_start))) {
-          problems.push(`caption at line ${at} starts "${collapseWs(text).trim().slice(0, 60)}", not the printed "${t.caption_start.slice(0, 60)}"`);
+          problems.push(`caption at line ${at} starts "${head(collapseWs(text).trim(), 60)}", not the printed "${head(t.caption_start, 60)}"`);
         }
       }
     }
@@ -637,7 +638,7 @@ function checkReferences(dir: string, truth: GroundTruth): Verdict[] {
     if (text === null) return fail("references", item, "the entry has no printed text");
     return startsWithSeq(tokens(text), tokens(want))
       ? ok("references", item, "starts as printed")
-      : fail("references", item, `starts "${text.slice(0, 60)}", printed "${want.slice(0, 60)}"`);
+      : fail("references", item, `starts "${head(text, 60)}", printed "${head(want, 60)}"`);
   };
   out.push(start("first entry", texts[0], tr.first_entry_start));
   out.push(start("last entry", texts[texts.length - 1], tr.last_entry_start));
@@ -799,7 +800,7 @@ export function symbolsMatch(a: string, b: string, unordered: string[][] = []): 
 function checkBreaks(truth: GroundTruth, paper: string | null, paperErr: string | null): Verdict[] {
   const br = truth.breaks;
   if (!br || br.length === 0) return [];
-  const item = (b: { page?: number; sentence: string }): string => `${b.page !== undefined ? `p${b.page} ` : ""}${b.sentence.slice(0, 40)}`;
+  const item = (b: { page?: number; sentence: string }): string => `${b.page !== undefined ? `p${b.page} ` : ""}${head(b.sentence, 40)}`;
   if (paper === null) return br.map((b) => fail("break", item(b), paperErr ?? "paper.md unavailable"));
   const t = tokens(paper.replace(/\[\^[^\]]*\]/g, ""));
   return br.map((b): Verdict =>

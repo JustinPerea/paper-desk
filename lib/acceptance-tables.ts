@@ -22,6 +22,7 @@
  */
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { clip as clipText } from "./acceptance-clip.ts";
 
 export interface GridRow {
   part: "header" | "body" | "group";
@@ -162,7 +163,7 @@ export function alnumKey(s: string): string {
 
 const clip = (cells: string[]): string => {
   const s = cells.filter((c) => c.trim() !== "").join(" | ");
-  return s.length > 90 ? `${s.slice(0, 90)}…` : s;
+  return clipText(s, 90);
 };
 
 const list = (xs: string[], max = 12): string => (xs.length > max ? `${xs.slice(0, max).join(", ")} … (${xs.length} in all)` : xs.join(", "));
@@ -357,7 +358,7 @@ export function gridTruthProblem(labels: string[], grids: unknown): string | nul
   return null;
 }
 
-const quote = (s: string): string => JSON.stringify(s.length > 60 ? `${s.slice(0, 60)}…` : s);
+const quote = (s: string): string => JSON.stringify(clipText(s, 60));
 
 /**
  * The `table-cells` verdict for a grid whose shape lets it be aligned with the truth: `head` header rows (between
