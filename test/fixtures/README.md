@@ -85,6 +85,7 @@ How the files were made, on 2026-12-11:
 - `context` is up to four words either side, from the hyphen's text block and its continuation's, in a word stream where every other break is already joined. A heading number, the next reference or a running head is never in it.
 - `anchor` says how many context tokens either side the check reads: one each side unless stated. A side whose nearest word is math (a math font or a math character) or part of a URL reads none, because the routes write those differently; the entry says so in `flags[]`. Every anchor was checked against the PDF's own text with every break joined: no broken form of the word occurs at it anywhere in the PDF, so none had to be widened.
 - `repeats` counts the anchored form in that text; 101 entries occur more than once. The check asks for the form once. Asking for as many as the PDF prints turned one correct PASS on the TeX route into a FAIL: 2611.33791v1 prints "conditional aggregation, relational" in the abstract and again as column heads on page 8, which the TeX bundle does not write as adjacent text.
+- Entries that share an anchored form don't vouch for each other: 2611.33402v1 page 8 has four breaks at "Accessed 2026-10-06", and the check needs the form four times. Nine groups in the six papers share one.
 - The 47 hand-read entries in the truth files' `line_end_hyphens` are each an entry with the same page, printed form and word.
 
 ## records/

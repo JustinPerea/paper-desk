@@ -124,6 +124,24 @@ describe("anchors", () => {
   });
 });
 
+describe("entries that share an anchored form", () => {
+  // 2611.33402v1 p8: three references end "… Ac-/cessed 2026-10-06."
+  const one = entry("split", "Ac-/cessed", "//x.org/a. Ac-/cessed 2026-10-06.", { anchor: [0, 1] });
+  const two = { ...one, context: "//x.org/b. Ac-/cessed 2026-10-06." };
+  const three = { ...one, context: "//x.org/c. Ac-/cessed 2026-10-06." };
+  const run = (paper: string) => checkHyphenTruth(truthOf([one, two, three]), paper, null);
+  it("pass when paper.md holds the form once for each", () => {
+    const vs = run("x.org/a. Accessed 2026-10-06. x.org/b. Accessed 2026-10-06. x.org/c. Accessed 2026-10-06.");
+    deepEqual(vs.map((v) => v.pass), [true, true, true]);
+    equal(vs[0]!.reason, 'split: "accessed 2026-10-06", 3 times for the 3 breaks at it');
+  });
+  it("fail one for each occurrence missing", () => {
+    const vs = run("x.org/a. Accessed 2026-10-06. x.org/c. Accessed 2026-10-06.");
+    deepEqual(vs.map((v) => [v.item, v.pass]), [["p1 Ac-/cessed", true], ["p1 Ac-/cessed #2", true], ["p1 Ac-/cessed #3", false]]);
+    equal(vs[2]!.reason, '"accessed 2026-10-06" is in paper.md 2 times, and the PDF breaks a word at it 3 times');
+  });
+});
+
 describe("items", () => {
   it("are page and printed form, numbered when a page prints one break twice", () => {
     deepEqual(hyphenItems([{ page: 8, printed: "Ac-/cessed" }, { page: 8, printed: "Ac-/cessed" }, { page: 9, printed: "Ac-/cessed" }]),

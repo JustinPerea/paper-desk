@@ -12,7 +12,8 @@
  * other forms (the hyphen kept, dropped, left before a space, or a space in its place) between them, and, for a word
  * that isn't suspended, never leaves its first half ending in a hyphen right after the token before (the continuation
  * gone elsewhere: a figure or a running head spliced in). The truth builder checks each anchor against the PDF's own
- * text: none of those broken forms occurs at it anywhere in the PDF.
+ * text: none of those broken forms occurs at it anywhere in the PDF. Entries that share an anchored form ("Accessed
+ * 2026-10-06" after three references) don't vouch for each other: the k-th of them needs the form k times.
  */
 import { unescapeMarkdown } from "./acceptance-tables.ts";
 
@@ -235,6 +236,18 @@ export function checkHyphenTruth(ht: HyphenTruth | null | undefined, paper: stri
   if (paper === null) return items.map((item) => ({ family: "hyphen", item, pass: false, reason: paperErr ?? "paper.md unavailable" }));
   const toks = hyphenTokens(renderedText(paper));
   const index = indexTokens(toks);
+  // entries that share an anchored form: the k-th needs it k times
+  const goodSeq = (e: HyphenEntry): string[] => {
+    const { before, after } = anchorTokens(e);
+    const [a, b] = halves(e.printed);
+    return [...before, ...hyphenTokens(FORMS[e.kind](a, b)), ...after];
+  };
+  const group = new Map<string, number>();
+  const rank = entries.map((e) => {
+    const k = goodSeq(e).join(" ");
+    group.set(k, (group.get(k) ?? 0) + 1);
+    return group.get(k) as number;
+  });
   return entries.map((e, i): Verdict => {
     const item = items[i] as string;
     const verdict = (pass: boolean, reason: string): Verdict => ({ family: "hyphen", item, pass, reason });
@@ -254,7 +267,13 @@ export function checkHyphenTruth(ht: HyphenTruth | null | undefined, paper: stri
         return verdict(false, `left broken: paper.md reads ${quote([...before, ...bare].join(" "))} with the rest of the word elsewhere, ${pdfReads}`);
       }
     }
-    if (countSeq(toks, index, [...before, ...good, ...after]) > 0) return verdict(true, `${e.kind}: ${show(good)}`);
+    const here = countSeq(toks, index, [...before, ...good, ...after]);
+    const need = rank[i] as number;
+    const shared = group.get(goodSeq(e).join(" ")) as number;
+    if (here >= need) return verdict(true, `${e.kind}: ${show(good)}${shared > 1 ? `, ${here === 1 ? "once" : `${here} times`} for the ${shared} breaks at it` : ""}`);
+    if (here > 0) {
+      return verdict(false, `${show(good)} is in paper.md ${here === 1 ? "once" : `${here} times`}, and the PDF breaks a word at it ${shared} times`);
+    }
     const loose = countSeq(toks, index, good);
     return verdict(false, `${show(good)} is not in paper.md${loose > 0 ? `; ${quote(good.join(" "))} is, ${loose === 1 ? "once" : `${loose} times`}, not between these words` : ""}`);
   });
