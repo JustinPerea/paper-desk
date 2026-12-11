@@ -170,18 +170,214 @@ def tag_starts(t):
     return [(m.group(1), _BARE_TAG.match(t, m.start()) is not None) for m in _TAG_START.finditer(t)]
 
 
+# the declared blocks (harness/blocks.json): model_text, text a model wrote, which the figure step writes into
+# agent/figures/<id>.md, each run of it on a line of its own: one of the prefixes, then open, the text and close
+_BLOCKS = json.loads((Path(__file__).resolve().parent / "blocks.json").read_text())
+_MODEL = _BLOCKS["model_text"]
+_FIGURE_FILE = re.compile(r"agent/figures/[^/]+\.md")
+
+
+# what the text between a model_text line's markers may not hold: either marker, and anything that starts a comment,
+# declaration or CDATA section (<!), a processing instruction (<?) or ends a comment (-->), whose other end a marker's
+# own < or > could be
+_BARRED_IN_TEXT = ("<!", "<?", "-->")
+
+
+def model_text_lines(text):
+    """(open start, close start) of each line of text that is exactly a model_text line: one of the declared
+    prefixes, the open string, text holding no marker and none of <!, <? and -->, and the close string, byte for
+    byte. A line is what lies between line feeds; nothing else is trimmed, so a carriage return before the line feed,
+    or a space before the prefix or after close, makes it no such line."""
+    out, pos = [], 0
+    o, c = _MODEL["open"], _MODEL["close"]
+    while pos <= len(text):
+        end = text.find("\n", pos)
+        end = len(text) if end < 0 else end
+        line = text[pos:end]
+        for pre in _MODEL["prefixes"]:
+            if line.startswith(pre + o) and line.endswith(c) and len(line) >= len(pre) + len(o) + len(c):
+                inner = line[len(pre) + len(o):len(line) - len(c)]
+                if not any(x in inner for x in _BARRED_IN_TEXT):
+                    out.append((pos + len(pre), end - len(c)))
+                break
+        pos = end + 1
+    return out
+
+
 def declared_pair_spans(text, path):
-    """The (start, end) spans of text, a file at path, that are markers the harness declares (harness/blocks.json):
-    HTML comments that the hidden-markup rule (hidden_markup) and validate.py's leftover scan both let stand. None
-    are declared yet."""
-    return []
+    """The (start, end) spans of text, a file at path, that are markers the harness declares (harness/blocks.json),
+    which the hidden-markup rule (hidden_markup) lets stand: in a figure transcription (agent/figures/<id>.md) only,
+    the open and close strings of each model_text line (model_text_lines), and nothing between them. validate.py's
+    scan of paper.md (paper_hidden_html) takes the same lines, inside each transcription's copy there
+    (figure_blocks)."""
+    if not _FIGURE_FILE.fullmatch(path):
+        return []
+    o, c = len(_MODEL["open"]), len(_MODEL["close"])
+    return [span for a, b in model_text_lines(text) for span in ((a, a + o), (b, b + c))]
 
 
-def without_spans(text, spans):
-    """text with each (start, end) span blanked to spaces, so positions and line ends stay where they were."""
-    for a, b in sorted(spans, reverse=True):
-        text = text[:a] + re.sub(r"[^\n]", " ", text[a:b]) + text[b:]
-    return text
+def figure_texts(P):
+    """{figure id: text} of each figure transcription agent/figures/<id>.md, read as section 6 reads every agent file
+    (agent_files, agent_texts: never through a symlink, UTF-8 only)."""
+    P = Path(P)
+    files = [f for f in agent_files(P / "agent")[0] if _FIGURE_FILE.fullmatch(f.relative_to(P).as_posix())]
+    return {rel[len("agent/figures/"):-len(".md")]: t for rel, t in agent_texts(files, P)[0]}
+
+
+# the heading the assembler writes for a figure or table (views.Views.write reads objects at the same lines), and a
+# heading of paper.md's own sections
+_OBJECT_HEAD = re.compile(r"[ \t]*\*\*(?:Figure|Table) (?:[\w.]+?|\(unnumbered\))\.\*\*")
+
+
+def figure_places(lines, figures):
+    """{figure id: (first line, end line)} of each figure's place in paper.md, given as its lines: from the
+    assembler's heading for it, the first line "**Figure N.**" (as validate.py's section reads it), or for an
+    unnumbered figure the first "**Figure (unnumbered).**" whose next non-blank line names its image
+    figures/<id>.<ext>, to the next figure or table heading or "## " heading (or the end). A figure without such a
+    heading has none."""
+    heads = [k for k, l in enumerate(lines) if l.startswith("**Figure ")]
+    ends = [k for k, l in enumerate(lines) if _OBJECT_HEAD.match(l) or l.startswith("## ")]
+    out = {}
+    for f in figures:
+        fid, n = f.get("id"), f.get("number")
+        if n:
+            a = next((k for k in heads if lines[k].startswith(f"**Figure {n}.**")), None)
+        else:
+            image = re.compile(r"`figures/" + re.escape(str(fid)) + r"\.[a-z]+`")
+            a = next((k for k in heads if lines[k].startswith("**Figure (unnumbered).**")
+                      and image.search(next((x for x in lines[k + 1:] if x.strip()), ""))), None)
+        if a is not None:
+            i = bisect.bisect_right(ends, a)
+            out[fid] = (a, ends[i] if i < len(ends) else len(lines))
+    return out
+
+
+def figure_blocks(md, P, figures, index=None):
+    """(spans, problems, index_problems) for validate.py's scan of paper.md. For each figure transcription that holds
+    a model_text line (figure_texts, model_text_lines, as for the file itself), its text as the assembler copies it
+    (stripped) must stand in paper.md as whole lines, once, its first line inside the figure's place
+    (figure_places). spans: the open and close strings of each model_text line of such a copy, read from paper.md's
+    own lines, the only HTML comments in paper.md let stand. problems: (figure id, what is wrong) for each copy that
+    does not; a file whose name is no figure id of the manifest is named by a fixed phrase. index_problems
+    (index_json_problems): index.json's figure objects, each paired with a figure and giving a transcription's
+    figure the range from its place's start to its copy's end; a copy whose range index.json gives otherwise keeps
+    no marker either."""
+    lines = md.split("\n")
+    texts = {fid: t for fid, t in figure_texts(P).items() if model_text_lines(t)}
+    ids = {f.get("id"): f for f in figures}
+    places = figure_places(lines, [ids[fid] for fid in texts if fid in ids])
+    blocks = {fid: t.strip().split("\n") for fid, t in texts.items()}
+    firsts = {}
+    for k, l in enumerate(lines):
+        firsts.setdefault(l, []).append(k)
+    starts, bytes_at = [0], [0]           # each line's start in md, in characters and in UTF-8 bytes
+    for l in lines:
+        starts.append(starts[-1] + len(l) + 1)
+        bytes_at.append(bytes_at[-1] + len(l.encode()) + 1)
+    found, problems = {}, []
+    for fid, bl in sorted(blocks.items()):
+        runs = [k for k in firsts.get(bl[0], ()) if lines[k:k + len(bl)] == bl]
+        name = fid if fid in ids else "a file under agent/figures that names no figure"   # never a name the agent chose
+        if not runs:
+            problems.append((name, "not in paper.md whole"))
+        elif len(runs) > 1:
+            problems.append((name, "in paper.md more than once"))
+        elif fid not in places or not places[fid][0] < runs[0] < places[fid][1]:
+            problems.append((name, "not at its figure"))
+        else:
+            j = runs[0] + len(bl) - 1
+            found[fid] = (runs[0], j, (bytes_at[places[fid][0]], bytes_at[j] + len(lines[j].encode())))
+    index_problems, wrong = index_json_problems(index, figures, {fid: r[2] for fid, r in found.items()})
+    problems += [(fid, "index.json gives it another range") for fid in sorted(wrong)]
+    o, c = len(_MODEL["open"]), len(_MODEL["close"])
+    spans = [x for fid, (a, b, _) in found.items() if fid not in wrong for k in range(a, b + 1)
+             for p, q in model_text_lines(lines[k]) for x in ((starts[k] + p, starts[k] + p + o),
+                                                               (starts[k] + q, starts[k] + q + c))]
+    return sorted(spans), problems, index_problems
+
+
+def index_json_problems(index, figures, ranges):
+    """(problems, wrong) for index.json's objects, which the assembler writes and validate.py never takes a range
+    from. Each figure object pairs with a manifest figure by its number, as views.Views.write names it (the figure
+    of that number, else fig<number>), and its part, when it gives one, is exactly parts/<that id>.md; every
+    object's part is null or of the form parts/<name>.md, and no object of another kind gives a part
+    parts/<id>.md of a figure in ranges. problems: (fixed phrase, count) for each rule an object breaks. wrong: the
+    ids in ranges whose paired figure objects give another (byte_start, byte_end) than ranges gives. No index.json
+    (None) gives neither."""
+    if index is None:
+        return [], set()
+    objects = index.get("objects") if isinstance(index, dict) else None
+    if not isinstance(objects, list):
+        return [("index.json", "no list of objects")], set()
+    by_number = {f.get("number"): f.get("id") for f in figures if f.get("number")}
+    ids = {f.get("id") for f in figures}
+    claimed = {f"parts/{fid}.md" for fid in ranges}
+    bad, wrong = {}, set()
+    for o in objects:
+        whys = []
+        if not isinstance(o, dict):
+            whys.append("an object that is not a JSON object")
+            o = {}
+        part, kind, n = o.get("part"), o.get("kind"), o.get("number")
+        formed = part is None or (isinstance(part, str) and re.fullmatch(r"parts/[^/]+\.md", part))
+        if not formed:
+            whys.append("an object whose part is not parts/<name>.md")
+        if kind == "figure":
+            fid = (by_number.get(n) or f"fig{n}") if isinstance(n, str) and n else None
+            if fid not in ids:
+                whys.append("a figure object that pairs with no figure")
+            else:
+                if formed and part is not None and part != f"parts/{fid}.md":
+                    whys.append("a figure object whose part is another figure's")
+                if fid in ranges and (o.get("byte_start"), o.get("byte_end")) != ranges[fid]:
+                    wrong.add(fid)
+        elif o and part in claimed:
+            whys.append("an object of another kind giving a transcribed figure's part")
+        for why in whys:
+            bad[why] = bad.get(why, 0) + 1
+    return sorted(bad.items()), wrong
+
+
+def stand_ins(text, spans):
+    """text with each declared marker span (declared_pair_spans, figure_blocks), each a comment from <! to >, read as
+    a stand-in of the same length that keeps its < and > and is no HTML: < and >, spaces between. A > a marker
+    holds can end what text opened before it (a declaration, a comment's -->) as in a viewer, so the scans read
+    those; blanking a whole marker would hide them."""
+    parts, pos = [], 0
+    for a, b in sorted(spans):
+        if not (text.startswith("<!", a) and text[b - 1] == ">" and a >= pos):
+            raise ValueError("a declared marker span that is not a comment")
+        parts += [text[pos:a], "<", " " * (b - a - 2), ">"]
+        pos = b
+    return "".join(parts) + text[pos:]
+
+
+def hidden_html(t, unclosed=False):
+    """(kinds, rest, other) of the raw HTML in t that a viewer shows as nothing, outside tags: a "comment" for each
+    <!-- (to its --> or, unclosed, to the end), then in the rest (t without comments) a "processing instruction",
+    "declaration" or "CDATA section" for each raw_other finds (other); with unclosed, also an "unclosed ..." for
+    each <?, <! and a letter, or <![CDATA[ left outside those, which a viewer starts an HTML block with at the start
+    of a line and ends only at its closer. hidden_markup (agent files) and paper_hidden_html (paper.md) read t
+    through this one function."""
+    kinds = ["comment"] * len(_COMMENT.findall(t))
+    rest = _COMMENT.sub("", t)
+    other = raw_other(rest)
+    kinds += [kind for _, _, kind in other]
+    if unclosed:
+        ends = [a for a, _, _ in other]
+        for m in _RAW_OPEN.finditer(rest):
+            i = bisect.bisect_right(ends, m.start()) - 1
+            if i < 0 or m.start() >= other[i][1]:
+                key = m.group(0)[:3] if m.group(0).startswith("<![") else m.group(0)[:2]
+                kinds.append("unclosed " + _RAW_KINDS[key][1])
+    return kinds, rest, other
+
+
+def paper_hidden_html(md, spans):
+    """The kinds (hidden_html, unclosed openers included) of the raw HTML in paper.md a viewer shows as nothing,
+    with only spans, the markers figure_blocks lets stand, read as stand_ins. Code is read like any other text: a
+    comment or opener inside a code block or span fails too."""
+    return hidden_html(stand_ins(md, spans), unclosed=True)[0]
 
 
 # the HTML tags an agent file may hold, bare (no attributes): a viewer shows what each holds, in place
@@ -259,16 +455,12 @@ def shown_as_markdown(path):
 
 def hidden_markup(text, path=""):
     """The kinds of HTML in text, a file at path, that a Markdown viewer hides or shows as nothing, less the markers
-    declared for path (declared_pair_spans): comments, processing instructions, declarations and CDATA sections, read
+    declared for path (declared_pair_spans, read as stand_ins): comments, processing instructions, declarations and CDATA sections, read
     in the text as views reads it; tags with attributes, read that way (_TAG) and, in the text as written (_raw), any
     tag start that is not a bare form (tag_starts); and, where path may be shown as Markdown (shown_as_markdown), a bare
     tag other than BARE_TAGS and HTML first on a line. Agent files may not hold them."""
-    t0 = _line_ends(without_spans(text, declared_pair_spans(text, path)))
-    t = _plain(t0)
-    kinds = ["comment"] * len(_COMMENT.findall(t))
-    t = _COMMENT.sub("", t)
-    other = raw_other(t)
-    kinds += [kind for _, _, kind in other]
+    t0 = _line_ends(stand_ins(text, declared_pair_spans(text, path)))
+    kinds, t, other = hidden_html(_plain(t0))
     kinds += ["tag with attributes" for m in _TAG.finditer(_cut(t, other)) if _attributes(m)]
     raw = _raw(t0)
     starts = tag_starts(raw)

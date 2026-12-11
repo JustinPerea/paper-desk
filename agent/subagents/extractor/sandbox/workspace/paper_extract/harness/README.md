@@ -517,9 +517,13 @@ then reported as `PAPER` and does not fail, and it fails as `STALE` if it ever m
 ## Reading the validation report
 
 - The report opens with **Verdict: PASS** or **Verdict: FAIL (failures: …)**; the same list ends the run's output.
-- Structure counts must match exactly, and leftover placeholders, LaTeX commands, unresolved refs, HTML
-  comments (pandoc's `<!-- -->`) and symbol names written as superscripts (`^{dag}`) must be 0; each fails
-  the run. Agent notes count too, so quote converter debris in code spans only if it must be quoted at all.
+- Structure counts must match exactly, and leftover placeholders, LaTeX commands, unresolved refs, hidden HTML
+  and symbol names written as superscripts (`^{dag}`) must be 0; each fails the run. Hidden HTML is what a viewer
+  shows as nothing: a comment (pandoc's `<!-- -->`), processing instruction, declaration or CDATA section, or the
+  opener of one left unclosed, counted by kind wherever it stands in `paper.md`, inside code too. The one
+  exception is the figure step's model text markers (`harness/blocks.json`), on their lines inside a figure
+  transcription's copy, which must stand in `paper.md` as whole lines, once, at its own figure. Agent notes count
+  too, so quote converter debris in code spans only if it must be quoted at all, and never as markup.
   Each leftover LaTeX command is listed with its `paper.md` line and the heading or object it sits under
   (explanation bullets included).
 - Missing numeric tokens must be 0 (the run fails otherwise). Superscript digits count as digits.

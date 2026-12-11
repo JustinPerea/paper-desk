@@ -1706,10 +1706,49 @@ Rules beyond the limits: regular files and directories only (every other typefla
   which harness modules name these files and that the assemblers only test, list and copy them and print
   their names. Table override notes
   are JSON too, but `assemble_pdf` writes them into `paper.md` as a paragraph, so they get every rule.
-- `declared_pair_spans(text, path)` is the one place that lets markers stand: the rule and `validate.py`'s
-  `html comments` leftover scan of `paper.md` both blank its spans first. It returns none yet; the figure step's
-  block markers (`harness/blocks.json`) will be declared there, each pair only inside a figure transcription, in
-  order, balanced and on one line, with the text between still read by every rule.
+- `declared_pair_spans(text, path)` is the one place that lets markers stand in an agent file; `figure_blocks`
+  is the one place for `paper.md`. Both read lines through `model_text_lines`: a line (between line feeds, nothing
+  else trimmed) that is exactly one of `blocks.json`'s model_text `prefixes` ("Type: ", "- Read: ",
+  "**Reading.** ", the figure step's, taken from its commit on #65's branch), the open string, text holding no
+  marker and none of `<!`, `<?` and `-->`, and the close string. The text between is read by every rule. In an
+  agent file the markers stand only in `agent/figures/<id>.md`. This replaces the plan for pairs "in order,
+  balanced, on one line" above and in the figure step's notes: a line holds exactly one pair, in a form the figure
+  step writes. Before this, a figure step transcription failed validation twice over: its markers in the agent
+  file and their copies in `paper.md`.
+- A marker that stands is read as a stand-in (`stand_ins`): `<`, spaces, `>`, its own length. It is no HTML itself,
+  and its `>` still ends a declaration or comment opened before it, as in a viewer, so the scan counts what the
+  viewer hides there. The text between the markers may not hold `<!` or `<?` (coordinator's review of 7922464,
+  2026-12-11), since a marker's own `<` or `>` could be the other end of what they open.
+  `hidden_html` is the one scan of comments, PIs, declarations and CDATA sections; `hidden_markup` and validate.py's
+  `paper_hidden_html` both call it.
+- validate.py's scan of `paper.md` (`paper_hidden_html`, report line "leftover hidden html", failure "hidden
+  html") counts by kind, never quoting text: every comment, closed or not, every PI, declaration and CDATA
+  section, and every `<?`, `<!` and a letter, or `<![CDATA[` left unclosed, which a viewer opens an HTML block with
+  at a line start and ends only at its closer. Code is not blanked, so the scan needs no reader of fences and code
+  spans of its own, which could disagree with a viewer's about where code starts and ends.
+  In the harness `paper.md` of the 20 corpus papers and the six, no comment or opener stands anywhere, code
+  included, so blanking excused nothing. The cost: a paper that prints one of these openers inside verbatim text
+  fails until a writer represents it another way; a corpus paper that does goes to the coordinator (coordinator,
+  2026-12-11).
+- `figure_blocks` does not take the transcription's place from `index.json`, which the assembler writes: a field the
+  pipeline writes may only narrow the validator's checks (coordinator, 2026-12-11). It reads each transcription with
+  model text through section 6's own reader (`figure_texts`: `agent_files`, `agent_texts`), strips it as the
+  assembler does, and requires its lines to stand in `paper.md` as whole lines, once, the first inside the
+  figure's place (`figure_places`: from the assembler's `**Figure N.**` heading, or for an unnumbered figure the
+  `**Figure (unnumbered).**` whose image line names `figures/<id>.<ext>`, to the next figure, table or `## `
+  heading). The marker spans come from `paper.md`'s own lines in that range. A copy that fails keeps none of its
+  markers, so they count as hidden HTML as well, and the report names the figure (a file under `agent/figures` that
+  names no figure gets a fixed phrase, since the report is published). An `<id>.md` without model text is not
+  looked for. One line table serves every figure: 800 transcribed figures over 200,000 lines take 0.2 s, where the
+  first version took 21.8 s on the same input.
+- `index_json_problems` pairs every figure object with a manifest figure by its number, as `views.py` names it
+  (the figure of that number, else `fig<number>`); unnumbered figures get no object there. A figure object that
+  pairs with none, a part not of the form `parts/<name>.md`, a figure object whose part is another figure's, and an
+  object of another kind giving a transcribed figure's part each fail ("index.json figure objects", by count), and
+  a transcribed figure's paired objects must give its range from the heading to the copy's end, in bytes, or the
+  copy keeps no marker. Over the 20 corpus papers and the six, every figure object pairs, every part is
+  `parts/<id>.md`, and each of the 185 numbered figures with a transcription has, in `index.json`, the range
+  validate.py finds for its copy.
 - The rule does not try to match what each viewer hides. A file that fails it fails whatever its other readings find,
   so no view has to agree with a viewer about where such markup starts and ends.
 - The worklist (`cli.py worklist`, JSON and text) now carries `rules`, a list of what every agent file is held to; its
