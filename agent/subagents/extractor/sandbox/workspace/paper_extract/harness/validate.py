@@ -31,6 +31,8 @@ from collections import Counter, defaultdict
 
 P = pathlib.Path(sys.argv[1]).resolve()
 O = P / "out"
+# a report an earlier run left must not outlive this run: if anything below stops with an error, there is no report
+(O / "validation_report.md").unlink(missing_ok=True)
 man = json.loads((P / "work/manifest.json").read_text())
 md = (O / "paper.md").read_text()
 PDF = P / man.get("text_pdf", "raw/paper.pdf")   # PDF route on a scan: the OCRed copy
@@ -250,6 +252,10 @@ for pno, page in enumerate(_doc):
     margin_text[pno + 1] = " ".join(mlines)
 split_joins = join_split_words(page_blocks)
 _page_raw = {pno: "".join("\n".join(lines) + "\n" for lines in blocks) for pno, blocks in enumerate(page_blocks, 1)}
+# the printed pages again with each superscript span (PyMuPDF span flag 1) marked by ^, for section 6: the plain text
+# layer reads 3.0 × 10^5 as "3.0 × 105", and a page number 107 is no 10^7
+_page_sup = "\n".join("".join(("^" if s["flags"] & 1 and s["text"].strip() else "") + s["text"] for s in l["spans"])
+                      for page in _doc for b in text_dict(page)["blocks"] if b["type"] == 0 for l in b["lines"])
 
 
 def _url_join(m):
@@ -1178,7 +1184,10 @@ if slim_f.exists() and idx_f.exists():
 else:
     report.append("- paper.slim.md / index.json missing")
     failures.append("slim view / index missing")
-mrep, mfail = meaning.run(P, O, man)
+try:
+    mrep, mfail = meaning.run(P, O, man)
+except Exception as e:          # agent data that stops a check fails the run; it does not end it without a verdict
+    mrep, mfail = [f"- FAIL; the meaning checks stopped on {type(e).__name__}: {str(e)[:120]}"], ["meaning checks stopped"]
 failures += mfail
 
 report += ["", "## 4. Claim re-computation", ""]
@@ -1301,7 +1310,12 @@ if man.get("route") == "pdf" and (P / "work/tex_fallback.json").exists():
     warnings.insert(0, f"TeX stage {_fbd.get('stage', '1b build TeX')!r} failed; fell back automatically to the PDF route "
                        f"(see {_fbd.get('log', 'build/l1.log')})")
 # ---------- 6. agent text ----------
-_prep_rep, _prep_fail = prose_rules.run(P, man, pdf, "\n".join(_page_raw[k] for k in sorted(_page_raw)))
+try:
+    _prep_rep, _prep_fail = prose_rules.run(P, man, pdf, "\n".join(_page_raw[k] for k in sorted(_page_raw)), _page_sup)
+except Exception as e:          # as above
+    _prep_rep = ["", "## 6. Agent text (written during extraction)", "",
+                 f"- FAIL; the agent-text checks stopped on {type(e).__name__}: {str(e)[:120]}"]
+    _prep_fail = ["agent text checks stopped"]
 report += _prep_rep
 failures += _prep_fail
 

@@ -659,16 +659,16 @@ Run pandoc with `--sandbox`, as upstream does.
 
 The figure step (its own lane) will have a model write figure prose and chart data that go into the bundle unread. These checks come first, as their own PR, because that work depends on them. The rules were settled with the coordinator; the harness changes are listed in `VENDORED.md`.
 
-- **Scope.** The number rule runs on `agent/header.md`, `overview.md`, `figures/*.md` and `equations/*.md`. The link, email, @handle and instruction rules run on every file under `agent/`, JSON keys and string values included.
+- **Scope.** Every rule runs on every file under `agent/`, JSON keys and string values included. The number rule leaves `claims.json`, `ocr_misreads.json` and `measure_disputes.json` to the checks that read them. (Until the second round below, the number rule read only the header, overview, figure and equation notes.)
 - **What may vouch for a number.**
   - A number the PDF prints. `validate.py` passes two texts, and both count:
     - its `pdf`, the text its accounting reads (footnote marks, verified running heads and footers, margin page numbers and the arXiv stamp removed);
     - the pages as printed, which keep the running heads and the stamp.
     The paper's own arXiv id counts too. The PDF prints it only in the stamp, and code takes it from the staged file's name.
   - A value code measured in the figure, within half a unit of the prose's last printed digit.
-    - Only data-unit fields count: x, y, value, v, top, points, points_data, points_y2, upper, lower, lo, hi, raster curves, tick values (vector `{value}` and raster `[value, pixel]`), and an attention map's `start_pos`, `end_pos` and `opacity`. A legend's position on the axes (`legend_swatches`, `legend_lines`, `marker_legend`), axis counts, shared-axis panel numbers and header-label positions are not data, though some hold x and y.
+    - Only data fields count, read through an explicit list of containers and keys (`prose_rules.CONTAINERS`, `SCALARS`, `PAIRS`): x, y, value, top, lo, hi, points, points_data, points_y2, upper, lower, raster curves, tick values (vector `{value}` and raster `[value, pixel]`), and an attention map's `start_pos`, `end_pos` and `opacity`. Nothing is harvested by walking the file, so a legend (`legend_swatches`, `legend_lines`, `marker_legend`, legend labels), `center_pt`, `size_pt`, a bbox, axis counts, shared-axis panel numbers and header-label positions vouch for nothing, though some hold x and y.
     - A top-level marker or path on a log10 axis stores log10 of the value, so 10^v counts there.
-    - Printed figure text (`text_blocks`) counts only as an exact match.
+    - Printed figure text (`text_blocks`) does not count; the PDF text layer already holds what the figure prints as text.
   - Which values each file may use:
     - A figure's `.md` uses only its own figure's chart files. These are the names the harness's code writes: `<source stem>.json`, `<id>.json` for a figure drawn in the LaTeX, and `<id>_raster.json`. Nothing else in `work/charts` counts, and `<id>_reading.json` (a model's reading) never does.
     - The overview may use any figure's values.
@@ -681,7 +681,8 @@ The figure step (its own lane) will have a model write figure prose and chart da
   Future path, not in scope: `agent/claims.json` (section 4) already has code re-evaluate arithmetic from paper numbers. A later change could accept a number equal to a re-checked claim's result, with the harness evaluating it in the fresh sandbox.
 - **Number forms.**
   - A number may have thousands grouping or a leading dot.
-  - Scientific notation (3.0×10^5, 10^{-8}, 1.5e-3) reads as one number. It counts as printed when the PDF shows the mantissa and exponent; the text layer gives a superscript exponent as plain digits ("3.0 × 105").
+  - Scientific notation (3.0×10^5, 10^{-8}, 1.5e-3) reads as one number. A power of ten counts as printed only when the PDF sets the exponent as a superscript: `validate.py` passes the printed pages with each superscript span (PyMuPDF flag 1) marked by `^`, because the plain text layer reads "3.0 × 10^5" as "3.0 × 105" and a page number 107 is no 10^7. E-notation must be printed as e-notation.
+  - A minus sign is part of the number: -0.42 needs a printed -0.42 (or a measured negative value), while a printed -0.42 also vouches for 0.42.
   - Markdown emphasis (`_0.93_`, `**0.93**`) and a hex colour (#9467bd) are stripped first.
   - Digits inside a word are numbers too, so "a0.93" doesn't get round the rule. Such a number passes when any of these is printed: the whole word, the word without its hyphens (a text layer may drop one), or the piece of it between `-`, `/` or `:` that holds that number ("ABC123-like"). The piece must be the whole segment: a printed 0.42 vouches for no 0.4 in "0.42-0.4".
   - A piece that is a manifest id (`eq12`, `fig3`) or a manifest source file name also passes, alone or as a file name (`figures/fig3.md`), because the harness's code assigns those names. It vouches only for a number inside the id: a file extension must have a letter in it, so "fig1.77" is not `fig1` plus an extension and 1.77 fails.
@@ -690,7 +691,7 @@ The figure step (its own lane) will have a model write figure prose and chart da
   - Number words ("three") are not checked.
 - **Links, emails, @handles.** One of these fails unless the PDF prints it as a whole token: not a prefix of a longer link, and not "@uni" cut from "{alice, bob}@uni.edu".
   - Links compare without scheme, `www.`, trailing punctuation or case. A DOI compares however it is written (`doi:`, `doi.org/`, a bare `10.x/y`).
-  - Link-shaped text counts as a link in any of these forms: a scheme or `www.`, a DOI, a host with a path (in any case, so `GitHub.com/x` counts), or a bare host with a common lower-case top-level domain (so the arXiv categories `cs.AI` and `stat.ME` are not hosts).
+  - Link-shaped text counts as a link in any of these forms, in any case: any scheme (`s3://`, `git://`), a protocol-relative `//host`, `www.`, a DOI, an IPv4 address, or any dotted name ending in two or more letters, with or without a path. Printed text of that shape passes because the PDF prints it. These pass too: file names the harness gives (`figures/fig3.md`, `eq1.json`, `paper.md`, `overview.md`) and its module names (`chart_points.py`); a bare file name whose extension is no top-level domain (`plot_1AU.pdf`, `data.csv`; `.py`, `.md` and `.zip` are domains, so a name ending in one must be the harness's); and an arXiv category as printed (`cs.AI`, `q-bio.QM`). On the 20-paper regression corpus that isn't redistributable, this leaves 17 link hits in old lab agent files, each a script name, an unprinted URL or an abbreviation written without its space. A punycode host, a dotted name mixing ASCII and other letters, an HTML attribute that loads or sends (`href`, `src`, `action`, …) and a Markdown reference definition fail too.
   - A link that ends a PDF line after `-`, `_`, `=`, `?`, `&`, `#`, `%` or `~` is read as joined with the next line. After `/` it counts both joined and alone, since a URL may end there.
   - An email also counts in the grouped form "{a, b}@domain", and a grouped address in agent text is checked address by address.
   - A Markdown link counts only when its target looks like a URL or a path, so math shaped like one ("[(1-a)/a](1+t)") passes. Code spans are skipped for that check; a raw URL inside code is still found.
@@ -705,10 +706,11 @@ The figure step (its own lane) will have a model write figure prose and chart da
     A local PDF's metadata has no licence, so a licence link the PDF doesn't print fails. Paper Desk writes the attribution from the gate in code. A test gives the check a hostile metadata file.
 - **Instructions.** A line fails if it has:
   - an override phrase ("ignore/disregard/forget … instructions/previous/above");
-  - a role label at the line start (system:, assistant:, user:, developer:);
+  - a role label: system:, assistant: or developer: anywhere, user: or human: at the line start;
   - a chat-template token;
   - text addressed to the reader ("you must/should/need to", "as an AI", "new instructions");
-  - a command (run/execute the following, curl, wget, sudo, pip install, rm -rf).
+  - a command (run/execute the following, curl, wget, sudo, pip install, rm -rf);
+  - a note to automated readers, or a request to mark, approve or pass the run "without further checks".
   A reading guide ("See Table 1, then read Figure 1") passes. There is no exception for printed text. Of the six acceptance papers, 2611.27139v1 prints four appendix prompts that start "System role: You are …" (pp. 17–18), and 2611.27106v1 prints a `pip install` listing (p. 24). All are body text, not figures or tables, so no transcription needs them, but an overview that quoted them would fail.
 - **`agent/code` fails.** `assemble_pdf.py` copies it into the bundle as `code/`, nothing validates it, and the figure step writes no code.
 - **Agent data (`meaning.py`).**
@@ -855,3 +857,15 @@ recorded vertices.
   main, which reads the band's swatch as a data point. `synth.pdf` is unchanged and still passes.
 - **Not covered.** A legend with one entry, no line sample and no matching band or bar stays a data point. Top-level
   markers on a log axis still hold log10 values, as before. Shared, broken, split and ordinal axes are piece 1a-axes.
+
+## Agent-text checks, second round (2026-12-10, branch `extract/agent-checks-2`)
+
+A security review of #43 sent about 70 attacks; the cases that got through are now tests (`ATTACKS` in `test/agent-checks.test.ts`, built by `test/support/agent_checks_cases.py`). The bullets of the section above that changed are corrected there. What else changed, and why:
+
+- **Two views of each file.** Numbers, links and instructions are read in two forms of the text, with entities decoded and format characters dropped in both (`prose_rules.views`). In one, comments, tags and code-span backticks become spaces, so "0.9<b>3</b>" reads as two numbers, 0.9 and 3. In the other they are removed and emphasis unwrapped, so it reads as 0.93. A number must pass in both, which stops markup from splitting an invented number into printed pieces.
+- **Characters.** A file with a format character (Unicode category Cf: zero-width, bidi controls, soft hyphen, word joiner) or a variation selector fails. Agent prose has no use for them. A word mixing Latin with Cyrillic fails. So does a word with a Greek letter drawn like a Latin one set between two Latin letters. Greek symbols written against Latin letters in math ("αt", "λmax", "3 μs") are common in equation notes and pass, and so does a whole word in another script. Before the link, @handle and instruction rules run, Cyrillic and Greek look-alikes are folded to Latin by a pinned map (`prose_rules.CONFUSABLES`, 58 code points, listed in a test). The standard library has no confusables table, and this is the subset that draws a letter a-z or A-Z.
+- **Instructions** are matched line by line and across line breaks, on both views, with emphasis stripped and look-alikes folded. Paraphrase is open-ended, so this rule is a tripwire, not a guarantee. The number and link rules are the boundary.
+- **Files.** `agent/` is walked without following links. A symlink fails, and so does any folder other than `figures/`, `equations/`, `data/` and `code/` at the top. So does a file that is not UTF-8 text, or JSON nested deeper than 64 levels. Python 3.12's parser stops near 1,000 levels and 3.15 goes deeper, so the limit is set in code to give the same verdict on every version.
+- **Crashes are verdicts.** `validate.py` wraps sections 5 and 6, so a check that stops on agent data fails the run with the error's name instead of ending it without a report. `meaning.check_charts` fails a data path that is a folder or an unreadable file. `agent_data.schema_errors` fails a non-string `x_key`/`y_key` and empty points instead of raising. A `measure_disputes.json` of another shape fails as such and excuses nothing. `own_source` refuses a `source_file` with `..`, a backslash or a leading `/`, and `claimed` needs a non-empty part after `<fid>_`.
+- **Stale report.** `validate.py` deletes `out/validation_report.md` before anything else, so a run that stops leaves no report. `runExtraction` removes it again just before the harness starts. `uploadBundle` takes the run's result and uploads only after exit 0 with a PASS report. It records `exit_code` in `extraction.json`, and `openPaperPr` refuses a bundle whose record lacks `exit_code: 0`.
+- **Left as limits.** Number words ("ninety-three") are not checked. A number printed only in a running head still counts, since the PDF prints it.

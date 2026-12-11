@@ -341,8 +341,8 @@ def check_charts(P, O, man, out_dir):
             rel = f"agent/data/{data_f.name}"
             try:
                 data = json.loads(data_f.read_text())
-            except ValueError as e:
-                rep.append(f"- Figure {n}: FAIL; `{rel}` is not valid JSON ({e})")
+            except (ValueError, RecursionError, OSError, UnicodeDecodeError) as e:
+                rep.append(f"- Figure {n}: FAIL; `{rel}` is not a readable JSON file ({type(e).__name__})")
                 fails.append(f"figure {n} data")
                 continue
             # every key is one the checks below compare: a file is published as figures/<name>, so a key no check
@@ -434,6 +434,17 @@ def check_charts(P, O, man, out_dir):
                 rep.append(line.replace(f"- Figure {n}:", f"- Figure {n} (pgfplots source vs `{_drawn_src(P, f)}`):", 1))
                 if not ok:
                     fails.append(f"figure {n} pgfplots")
+    # a disputes file of another shape is read as excusing nothing (_disputes); it still fails, since it is published
+    df = P / "agent/measure_disputes.json"
+    if df.exists():
+        try:
+            d = json.loads(df.read_text())
+            ok = isinstance(d, dict) and all(isinstance(v, list) and all(isinstance(x, str) for x in v) for v in d.values())
+        except (ValueError, RecursionError, OSError, UnicodeDecodeError):
+            ok = False
+        if not ok:
+            rep.append("- FAIL; `agent/measure_disputes.json` is not {\"<figure id>\": [\"<category or point id>\", ...]}")
+            fails.append("measure_disputes.json shape")
     # every file in agent/data is copied into the bundle; one that no figure claims is never checked
     if (P / "agent/data").is_dir():
         names = sorted(f.name for f in (P / "agent/data").iterdir())
@@ -549,7 +560,15 @@ def _disputes(P):
     image and found the raster measurement wrong. The report lists them; they excuse nothing, since the agent that
     wrote the value would be vouching for it."""
     f = P / "agent/measure_disputes.json"
-    return {k: set(v) for k, v in json.loads(f.read_text()).items()} if f.exists() else {}
+    if not f.exists():
+        return {}
+    try:
+        d = json.loads(f.read_text())
+    except (ValueError, RecursionError, OSError, UnicodeDecodeError):
+        return {}
+    # a file of another shape excuses nothing either; it is listed as nothing rather than crashing the check
+    return {str(k): {str(x) for x in v if isinstance(x, (str, int, float))} for k, v in d.items()
+            if isinstance(v, list)} if isinstance(d, dict) else {}
 
 
 def _panel_sections(text):

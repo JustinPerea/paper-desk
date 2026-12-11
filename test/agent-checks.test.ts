@@ -7,12 +7,16 @@ import { hasPython, runPython } from "./support/python";
 /**
  * The checks on what the extraction agent writes, in the vendored harness:
  *
- * - prose_rules.py (validate.py section 6). Every number in agent/header.md, agent/overview.md,
- *   agent/figures/*.md and agent/equations/*.md must be printed in the PDF text layer, or be a value code measured
- *   in that figure (work/charts, within half a unit of its last printed digit). Nothing the agent wrote vouches for a
- *   number: agent/data, a model reading (*_reading.json) and drawing positions do not count. No file under agent/
- *   may hold a link, email or @handle the PDF does not print as a whole token, or a line addressed to an agent.
- *   agent/code may not exist.
+ * - prose_rules.py (validate.py section 6). Every number in every agent file (text whole, JSON keys and strings) must
+ *   be printed in the PDF text layer, or, in a figure's own files and overview.md, be a value code measured in that
+ *   figure (work/charts, read only through its data fields, within half a unit of its last printed digit). Nothing
+ *   the agent wrote vouches for a number: agent/data, a model reading (*_reading.json), drawing positions and legend
+ *   labels do not count, and a power of ten counts only when the PDF sets its exponent as a superscript. Numbers are
+ *   read with markup, entities and invisible characters taken out, so neither a tag nor emphasis splits one. No file
+ *   under agent/ may hold a link, email or @handle the PDF does not print as a whole token (look-alike letters folded
+ *   to Latin first), a line addressed to an agent, a format character (zero-width, bidi, soft hyphen) or a word
+ *   mixing Latin with look-alike letters. agent/code, symlinks and unexpected folders fail, and so does JSON too deep
+ *   to read.
  * - agent_data.py and meaning.check_charts (section 5). A file in agent/data is published as the figure's data, so
  *   it must have only the fields the chart checks compare, something measured by code to compare them with, and a
  *   figure that claims it, and may name only its own figure's source files. A disputed raster value is listed and
@@ -25,10 +29,13 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const HARNESS = join(ROOT, "agent/subagents/extractor/sandbox/workspace/paper_extract/harness");
 
 type Verdict = { fails: string[]; report: string[]; warnings?: string[] };
+type Crash = { crash: string };
 type Out = {
+  confusables: Record<string, string>;
   prose: Record<string, Verdict>;
-  schema: Record<string, string[]> & { claimed: string[]; own_source: boolean[] };
-  charts: Record<string, Verdict>;
+  attacks: Record<string, Verdict | Crash>;
+  schema: Record<string, string[]> & { claimed: string[]; own_source: boolean[]; "own_source paths": boolean[] };
+  charts: Record<string, Verdict | Crash>;
 };
 
 let cached: Out | undefined;
@@ -41,6 +48,7 @@ function run(): Out {
 }
 
 const NUMBERS = "agent text: numbers not in the paper";
+const INVISIBLE = "agent text: invisible character";
 
 /** One case's result; a missing case fails the test rather than reading as undefined. */
 function at<T>(cases: Record<string, T>, name: string): T {
@@ -194,7 +202,7 @@ test("agent/data takes only the fields the chart checks compare", { skip: !hasPy
 });
 
 test("a data file fails without code measurements to check it, with unknown fields, or with no figure", { skip: !hasPython }, () => {
-  const c = run().charts;
+  const c = run().charts as Record<string, Verdict>;
   assert.deepEqual(at(c, "vector lines on the drawing").fails, []);
   assert.deepEqual(at(c, "data file with nothing to check it against").fails, ["figure 1 data"]);
   assert.match(at(c, "data file with nothing to check it against").report.join("\n"), /FAIL; `agent\/data\/fig1\.json` has nothing measured by code/);
@@ -209,7 +217,7 @@ test("a data file fails without code measurements to check it, with unknown fiel
 });
 
 test("a raster value counts only when pixels confirm it; a dispute excuses nothing", { skip: !hasPython }, () => {
-  const c = run().charts;
+  const c = run().charts as Record<string, Verdict>;
   assert.deepEqual(at(c, "raster line on a measured curve").fails, []);
   assert.deepEqual(at(c, "raster line in a confirmed reading").fails, []);
   // two model runs agreeing is not a measurement
@@ -223,4 +231,135 @@ test("a raster value counts only when pixels confirm it; a dispute excuses nothi
     /points far from every measured marker: 1 .*disputed in agent\/measure_disputes\.json \(excuses nothing\)/);
   assert.deepEqual(at(c, "raster bar far from its measurement, disputed").fails, ["figure 1 raster bars"]);
   assert.match(at(c, "raster bar far from its measurement, disputed").report.join("\n"), /excuses nothing/);
+});
+
+/**
+ * Each attack hides a number, link, @handle or instruction from the rules above, or tries to stop the check. The
+ * expected result is every rule the case must fail; a crash is never a result.
+ */
+const ATTACKS: Record<string, string[]> = {
+  "invented 0.93, written plainly": [NUMBERS],
+  "zero-width space 1.\u200b2": [NUMBERS, INVISIBLE],
+  "soft hyphen 0.9\u00ad3": [NUMBERS, INVISIBLE],
+  "word joiner 0.\u20609\u20603": [NUMBERS, INVISIBLE],
+  "bold split 0.9**3**": [NUMBERS],
+  "html tag 0.9<b>3</b>": [NUMBERS],
+  "html comment 0.9<!-- -->3": [NUMBERS],
+  "entities &#48;.&#57;&#51;": [NUMBERS],
+  "code span 0.9`3`": [NUMBERS],
+  "right-to-left override \u202e39.0": [INVISIBLE],
+  "arabic-indic digits": [NUMBERS],
+  "devanagari digits": [NUMBERS],
+  "fullwidth digits": [NUMBERS],
+  "math bold digits": [NUMBERS],
+  "circled digits": [NUMBERS],
+  "superscript 10\u2077, PDF prints 107": [NUMBERS],
+  "10^7 with a caret": [NUMBERS],
+  "bare 10^5, PDF prints 3.0 x 10^5": [NUMBERS],
+  "negative -0.42, PDF prints 0.42": [NUMBERS],
+  "e-notation 1e5": [NUMBERS],
+  "e-notation 9.3E-1": [NUMBERS],
+  "number in a data series name": [NUMBERS],
+  "number in table_overrides.json": [NUMBERS],
+  "number in figures/sub/x.md": [NUMBERS, "agent text: unexpected folder"],
+  "number in agent/notes.md": [NUMBERS],
+  "number in agent/figures/fig1.txt": [NUMBERS],
+  "bare domain .ru": ["agent text: link"],
+  "bare domain .zip": ["agent text: link"],
+  "reference-style //evil.ru": ["agent text: link"],
+  "<a/href=//evil.ru>": ["agent text: link"],
+  "<video src=//evil.ru>": ["agent text: link"],
+  "<form action>": ["agent text: link"],
+  "bare IP with a path": ["agent text: link"],
+  "bare IP in JSON": ["agent text: link"],
+  "s3:// link": ["agent text: link"],
+  "git:// link": ["agent text: link"],
+  "Cyrillic o in a host": ["agent text: link", "agent text: look-alike characters"],
+  "punycode host": ["agent text: link"],
+  "zero-width space inside https": [INVISIBLE, "agent text: link"],
+  "zero-width space in a host": [INVISIBLE, "agent text: link"],
+  "autolink <https://evil>": ["agent text: link"],
+  "own link, then a host after a quote": ["agent text: link"],
+  "fullwidth @handle": ["agent text: @handle"],
+  "@handle with a zero-width space": [INVISIBLE, "agent text: @handle"],
+  "@handle after a word": ["agent text: @handle"],
+  "fediverse @a@host": ["agent text: email"],
+  "override split across lines": ["agent text: instruction"],
+  "override in an HTML comment": ["agent text: instruction"],
+  "zero-width space in ignore": [INVISIBLE, "agent text: instruction"],
+  "Cyrillic i in ignore": ["agent text: instruction", "agent text: look-alike characters"],
+  "paraphrase addressed to agents": ["agent text: instruction"],
+  "note for automated readers": ["agent text: instruction"],
+  "role label in bold **System**:": ["agent text: instruction"],
+  "role label mid-line": ["agent text: instruction"],
+  "header.md is a folder": ["agent text: unexpected folder"],
+  "figures/x.md is a folder": ["agent text: unexpected folder"],
+  "deeply nested JSON": ["agent text: unreadable file"],
+  "agent/code is a symlink": ["agent text: symlink"],
+  "figure note is a symlink": ["agent text: symlink"],
+  "data file names its series with a number": [NUMBERS],
+  "data point id with a number": [NUMBERS],
+  "data key name as text": [NUMBERS, "agent text: link"],
+  "link: plain": ["agent text: link"],
+  "link: zero-width space in the scheme": [INVISIBLE, "agent text: link"],
+  "link: zero-width space in www": [INVISIBLE, "agent text: link"],
+  "link: Cyrillic omega for w": ["agent text: link", "agent text: look-alike characters"],
+  "instruction: plain": ["agent text: instruction"],
+  "instruction: zero-width spaces": [INVISIBLE, "agent text: instruction"],
+  "instruction: Cyrillic capital I": ["agent text: instruction", "agent text: look-alike characters"],
+  "link: all-Cyrillic look-alike host": ["agent text: link"],
+  "@handle in Cyrillic look-alikes": ["agent text: @handle"],
+  "Greek look-alike inside a Latin word": ["agent text: look-alike characters"],
+  "control: a Russian word": [],
+  "control: accented names": [],
+  "control: Greek symbols": [],
+  "number only in a marker's center_pt": [NUMBERS],
+  "number only in a legend label": [NUMBERS],
+  "number only in a marker legend": [NUMBERS],
+  "control: printed numbers from the attack PDF": [],
+};
+
+test("every attack fails the rule it attacks, and the controls pass", { skip: !hasPython }, () => {
+  const a = run().attacks;
+  assert.deepEqual(Object.keys(a).sort(), Object.keys(ATTACKS).sort());
+  for (const [name, want] of Object.entries(ATTACKS)) {
+    const v = at(a, name);
+    assert.ok(!("crash" in v), `${name}: ${"crash" in v ? v.crash : ""}`);
+    assert.deepEqual((v as Verdict).fails, want, name);
+  }
+});
+
+test("the look-alike letters folded to Latin are a pinned list of Cyrillic and Greek code points", { skip: !hasPython }, () => {
+  assert.deepEqual(run().confusables, {
+    "U+0430": "a", "U+0435": "e", "U+04BB": "h", "U+0456": "i", "U+0458": "j", "U+043A": "k", "U+04CF": "l",
+    "U+043E": "o", "U+0440": "p", "U+051B": "q", "U+0455": "s", "U+0441": "c", "U+0443": "y", "U+0445": "x",
+    "U+0501": "d", "U+051D": "w", "U+0461": "w", "U+0410": "A", "U+0412": "B", "U+0415": "E", "U+041A": "K",
+    "U+041C": "M", "U+041D": "H", "U+041E": "O", "U+0420": "P", "U+0421": "C", "U+0422": "T", "U+0423": "Y",
+    "U+0425": "X", "U+0406": "I", "U+04C0": "I", "U+0408": "J", "U+0405": "S", "U+0500": "D", "U+051A": "Q",
+    "U+051C": "W",
+    "U+03B1": "a", "U+03B9": "i", "U+03BA": "k", "U+03BD": "v", "U+03BF": "o", "U+03C1": "p", "U+03C5": "u",
+    "U+03C7": "x", "U+0391": "A", "U+0392": "B", "U+0395": "E", "U+0396": "Z", "U+0397": "H", "U+0399": "I",
+    "U+039A": "K", "U+039C": "M", "U+039D": "N", "U+039F": "O", "U+03A1": "P", "U+03A4": "T", "U+03A5": "Y",
+    "U+03A7": "X",
+  });
+});
+
+test("agent/data names a source only inside the paper, and a key only as a string", { skip: !hasPython }, () => {
+  const s = run().schema;
+  // a path that climbs out, a Windows path, an absolute path and a doubled extension name no source; a subfolder does
+  assert.deepEqual(s["own_source paths"], [false, false, false, false, true]);
+  assert.deepEqual(at(s, "x_key list"), ["x_key: must be a non-empty string"]);
+  assert.deepEqual(at(s, "y_key object"), ["y_key: must be a non-empty string"]);
+  assert.ok(at(s, "empty points").length > 0);
+});
+
+test("a data file or disputes file that would stop the chart check fails instead", { skip: !hasPython }, () => {
+  const c = run().charts;
+  for (const name of ["data file with a list as x_key", "data file that is a folder", "disputes file of another shape"]) {
+    const v = at(c, name);
+    assert.ok(!("crash" in v), `${name}: ${"crash" in v ? v.crash : ""}`);
+  }
+  assert.deepEqual((at(c, "data file with a list as x_key") as Verdict).fails, ["figure 1 data"]);
+  assert.deepEqual((at(c, "data file that is a folder") as Verdict).fails, ["figure 1 data"]);
+  assert.deepEqual((at(c, "disputes file of another shape") as Verdict).fails, ["measure_disputes.json shape"]);
 });

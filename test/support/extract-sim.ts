@@ -125,6 +125,11 @@ export class FakeExtractSandbox {
     }
     this.commands.push(command);
     this.envs.push(env);
+    const clear = /^rm -f (extract\/out\/\S+\/out\/validation_report\.md)$/.exec(command);
+    if (clear) {
+      rmSync(this.at(clear[1]!), { force: true });
+      return done(0);
+    }
     if (command === "rm -rf extract && mkdir -p extract") {
       rmSync(this.at("extract"), { recursive: true, force: true });
       mkdirSync(this.at("extract"), { recursive: true });

@@ -62,7 +62,9 @@ def _points_errors(data):
         return errs + ["points: must be a list of objects"]
     for key in ("x_key", "y_key"):
         if key in data and not (isinstance(data[key], str) and data[key]):
-            errs.append(f"{key}: must be a non-empty string")
+            return errs + [f"{key}: must be a non-empty string"]
+    if not pts:
+        return errs + ["points: empty"]
     xkey, ykey = point_keys(data, pts[0])
     if xkey is None or ykey is None or xkey == ykey:
         return errs + ["points: no distinct x and y keys"]
@@ -182,7 +184,9 @@ def own_source(name, stems):
     """Does a source_file a data file names belong to the figure whose source stems are given? It may be one of them, or
     a stem one of them extends with a panel or threshold suffix (<stem>_p<n>, <stem>_t<value>), as the chart lookup
     allows."""
-    st = re.sub(r"\.[A-Za-z0-9]{1,5}$", "", name.replace("\\", "/").rsplit("/", 1)[-1])
+    if not isinstance(name, str) or "\\" in name or name.startswith("/") or ".." in name.split("/"):
+        return False                     # a path that climbs out, or a Windows path, names no source of the paper
+    st = re.sub(r"\.[A-Za-z0-9]{1,5}$", "", name.rsplit("/", 1)[-1])
     return any(re.fullmatch(re.escape(st) + r"(?:_p\d+)?(?:_t[-+.\de]+)?", o) for o in stems)
 
 
@@ -191,6 +195,6 @@ def claimed(fids, names):
     meaning._data_files and the assemble steps find them. Anything else in agent/data is published unchecked."""
     own = set()
     for fid in fids:
-        pat = re.compile(re.escape(fid) + r"(?:_[^/]*)?\.json")
+        pat = re.compile(re.escape(fid) + r"(?:_[A-Za-z0-9][\w.-]*)?\.json")
         own |= {n for n in names if pat.fullmatch(n)}
     return own
