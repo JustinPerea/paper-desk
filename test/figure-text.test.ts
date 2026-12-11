@@ -1,0 +1,215 @@
+import assert from "node:assert/strict";
+import { dirname, join, resolve } from "node:path";
+import { test } from "node:test";
+import { fileURLToPath } from "node:url";
+import { hasPython, runPython } from "./support/python";
+
+/**
+ * Text a figure or a code listing prints, kept out of the body's paragraphs and headings
+ * (harness/assemble_pdf.py): a block set in a fixed-width font is a code fence (monospaced, code_block), and a
+ * captioned figure takes the labels and text the layout model gave as separate blocks (claim_figure_text).
+ * test/support/figure-text-cases.py runs them on the blocks below.
+ */
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const HARNESS = join(ROOT, "agent/subagents/extractor/sandbox/workspace/paper_extract/harness");
+const skip = !hasPython && "no python3 on this machine";
+
+type Box = [number, number, number, number];
+type Span = [string, string, number] | [string, string, number, Box];
+type Block = { cls: string; rect: Box; spans: Span[]; lines?: string[]; caption?: boolean };
+type Claim = { region: Box; caption: Box; prose?: Box[]; blocks: Block[] };
+type Request = { mono?: [string, number][][]; fence?: string[][]; claims?: Claim[] };
+type Result = { mono: (boolean | null)[]; fence: string[]; claims: { claimed: [string, string][]; cut: string[] }[] };
+
+function run(req: Request): Result {
+  const r = runPython([join(ROOT, "test/support/figure-text-cases.py"), HARNESS], { input: JSON.stringify(req) });
+  assert.equal(r.status, 0, r.stderr);
+  return JSON.parse(r.stdout) as Result;
+}
+
+/** A block's characters, each letter's advance as a share of the font size: fixed width or a proportional font's. */
+const chars = (text: string, width: (c: string) => number): [string, number][] => [...text].map((c) => [c, width(c)]);
+const FIXED = () => 0.525;
+const PROPORTIONAL = (c: string) =>
+  (({ i: 0.28, l: 0.28, j: 0.31, t: 0.39, f: 0.31, r: 0.39, I: 0.36, m: 0.83, w: 0.72, M: 0.92, W: 1.03 }) as Record<string, number>)[c] ??
+  (/\d/.test(c) ? 0.5 : 0.5);
+
+test("a block set in a fixed-width font is code; one in a proportional font, or with too few letters, is not", { skip }, () => {
+  // Advances measured on 2611.27106v1 page 25: LMMono10 gives the narrow and wide letters one width (1.00), the
+  // paper's LMRoman10 paragraphs 0.33 to 0.63. A table of numbers in a proportional font has digits of one width,
+  // which says nothing, and few letters, so it is left unclassified. Mutants caught: deciding at 0.75 fences the
+  // paragraph with code in it (0.8); no minimum count classifies the short line; reading digits as letters of two
+  // widths (1 narrow, 0 wide) fences the table.
+  const out = run({
+    mono: [
+      chars("# Resume uses the same id and validates compatible metadata:", FIXED),
+      chars("The runner writes each completed row before the next call.", PROPORTIONAL),
+      chars("Method Win 10.1 11.0 10.0 100.1 0.10 1.01 11.10 10.01", PROPORTIONAL),
+      chars("id: tl", FIXED),
+      chars("run with --resume to continue it", (c) => (c === "m" || c === "w" ? 0.6 : 0.48)),
+    ],
+  });
+  assert.deepEqual(out.mono, [true, false, null, null, null]);
+});
+
+test("a code block keeps its lines, and its fence is longer than any backticks inside", { skip }, () => {
+  const out = run({ fence: [["# Resume uses the same id:", "python scripts/run.py --all \\"], ["print('```')"]] });
+  assert.deepEqual(out.fence, ["```\n# Resume uses the same id:\npython scripts/run.py --all \\\n```", "````\nprint('```')\n````"]);
+});
+
+const BODY = "TeXGyrePagella-Regular";
+const HEAD = "TeXGyrePagella-Bold";
+const SANS = "SourceSansPro-Regular";
+/** Body paragraphs and a numbered heading, so the paper's body and heading styles are known. */
+const PAPER: Block[] = [
+  { cls: "text", rect: [62.4, 705, 532.9, 730], spans: [["These counts describe adaptive testing on the full benchmark. ".repeat(3), BODY, 10.9]] },
+  { cls: "section-header", rect: [62.4, 740, 261.1, 750.8], spans: [["4.3. Accuracy of failure-mode induction", HEAD, 12]] },
+];
+
+test("a figure takes the labels and text it prints, inside its region, between it and its caption and above it", { skip }, () => {
+  // 2611.26897v1 Figure 4 is drawn as paths (no picture block); the layout model gave its title and labels as blocks
+  // and the title as a section-header. 2611.33791v1 page 5 prints "ExtractBench Pro" between Figure 3 and its
+  // caption; pages 13 to 22 print an example card's title and question above its picture. 2611.26897v1 Figure 9
+  // prints its panel labels just above its panels. Mutants caught: without the region rule Figure 4 keeps its text in
+  // the body; without the label rule above, the card and panel labels stay; without the chain, the card title (above
+  // the question) stays; without the rule below, "ExtractBench Pro" stays.
+  const out = run({
+    claims: [
+      {
+        region: [62.6, 302.7, 517.9, 381.6],
+        caption: [62.4, 389.8, 519.5, 421.1],
+        blocks: [
+          ...PAPER,
+          { cls: "section-header", rect: [62.6, 305.8, 257.7, 315.5], spans: [["Pairs that share at least one induced group", "SourceSansPro-Semibold", 9]] },
+          { cls: "text", rect: [62.6, 319.6, 173.0, 327.8], spans: [["Share of configuration pairs, %", SANS, 7]] },
+          { cls: "text", rect: [62.6, 337.1, 517.9, 380.2], spans: [["Related pairs", SANS, 7], ["Unrelated pairs", SANS, 7]] },
+        ],
+      },
+      {
+        region: [302, 63, 546, 201],
+        caption: [311, 234.6, 540, 277.4],
+        blocks: [
+          ...PAPER,
+          { cls: "section-header", rect: [324.3, 206.1, 416.2, 214.3], spans: [["ExtractBench Pro", "NimbusSanL-Bold", 11]] },
+        ],
+      },
+      {
+        region: [74, 155, 538, 652],
+        caption: [72, 676.2, 540, 697.1],
+        blocks: [
+          ...PAPER,
+          { cls: "section-header", rect: [74.3, 112.7, 255.7, 126.6], spans: [["holdings[14].value", "CourierNewPSMT", 16.8]] },
+          { cls: "text", rect: [74.3, 137.2, 449.4, 147.2], spans: [["What is the recorded value of AVELING POWER S A?", "Arial-ItalicMT", 10.8]] },
+        ],
+      },
+      {
+        region: [61, 206, 537, 444],
+        caption: [62.4, 453.7, 518.3, 499.8],
+        prose: [[62, 88.1, 534.7, 180.4]],
+        blocks: [
+          ...PAPER,
+          { cls: "text", rect: [62, 88.1, 534.7, 180.4], spans: [["The similarity margin controls how broadly failures are grouped.", BODY, 10.9]] },
+          { cls: "section-header", rect: [62.6, 193.0, 138.7, 202.6], spans: [["(a) Group counts", "SourceSansPro-Semibold", 8.5]] },
+          { cls: "section-header", rect: [308.4, 192.9, 429.0, 202.7], spans: [["(b) Description agreement", "SourceSansPro-Semibold", 8.5]] },
+        ],
+      },
+    ],
+  });
+  assert.deepEqual(out.claims, [
+    { claimed: [["Pairs that share at least one induced group", "inside"], ["Share of configuration pairs, %", "inside"], ["Related pairs Unrelated pairs", "inside"]], cut: [] },
+    { claimed: [["ExtractBench Pro", "below"]], cut: [] },
+    { claimed: [["What is the recorded value of AVELING POWER S A?", "above"], ["holdings[14].value", "above"]], cut: [] },
+    { claimed: [["(a) Group counts", "above"], ["(b) Description agreement", "above"]], cut: [] },
+  ]);
+});
+
+test("a paragraph running through a figure and its caption keeps only its own lines", { skip }, () => {
+  // 2611.33896v1 page 1: one layout box holds the paragraph beside Figure 1, the chart's legend and the caption's
+  // lines, so "pro-" and "duce" had the legend between them. The paragraph's own lines are in a body paragraph of
+  // the text layer (prose); the legend is not. Mutants caught: no cut leaves the legend and the caption line in the
+  // paragraph; cutting only in the figure's region leaves the caption line.
+  const LM = "LMRoman10-Regular";
+  const out = run({
+    claims: [{
+      region: [330.1, 354.2, 546.8, 478.4],
+      caption: [330.1, 481.6, 548.4, 544.6],
+      prose: [[64.8, 355.7, 320, 545], [64.8, 546, 547.1, 580.3]],
+      blocks: [
+        ...PAPER,
+        {
+          cls: "text",
+          rect: [64.8, 355.7, 547.1, 580.3],
+          spans: [
+            ["Autoregressive (AR) transformer language models pro-", LM, 9.9, [64.8, 356, 318, 366]],
+            ["Floodgates (Ours) Fastest prior method", "LMSans10-Regular", 6, [340, 358, 500, 366]],
+            ["duce text one token after another.", LM, 9.9, [64.8, 367, 318, 377]],
+            ["Figure 1 Floodgates is up to 7.5× faster than au-", LM, 9.9, [330.1, 482, 548, 492]],
+            ["In each layer, the hidden state is updated.", LM, 9.9, [64.8, 550, 547, 560]],
+          ],
+        },
+      ],
+    }],
+  });
+  assert.deepEqual(out.claims, [{
+    claimed: [],
+    cut: ["Autoregressive (AR) transformer language models produce text one token after another. In each layer, the hidden state is updated."],
+  }]);
+});
+
+test("body text, headings, captions and far or wide blocks stay out of a figure", { skip }, () => {
+  // Must not fire, one case per figure:
+  // - a paragraph whose lines run into the figure's region but sit in a body paragraph of the text layer: not cut
+  //   (mutant: no prose test on the cut), and a block inside the region that is one (mutant: no prose test inside);
+  // - "Acknowledgements" in the paper's heading style 8 pt above the figure, and inside another figure's region
+  //   (mutant: no heading-style test);
+  // - a one-line sentence in the body's style 6 pt above it (mutant: no body-style test for labels);
+  // - a label 14 pt above it (mutant: no 12 pt bound);
+  // - a label above it in the other column (mutant: no column test);
+  // - a label of three lines (mutant: no two-line bound);
+  // - a label under the caption (mutant: no caption bound below);
+  // - a table's caption inside the region (mutant: captions read).
+  const above = (spans: Span[], rect: Box, lines?: string[]): Claim => ({
+    region: [302, 155, 546, 400],
+    caption: [302, 410, 546, 430],
+    blocks: [...PAPER, { cls: "text", rect, spans, ...(lines ? { lines } : {}) }],
+  });
+  const out = run({
+    claims: [
+      {
+        region: [302, 155, 546, 400],
+        caption: [302, 410, 546, 430],
+        prose: [[72, 300, 546, 380]],
+        blocks: [
+          ...PAPER,
+          {
+            cls: "text",
+            rect: [72, 300, 546, 340],
+            spans: [
+              ["A paragraph across the page that runs into the figure's box.", BODY, 10.9, [72, 300, 546, 310]],
+              ["Its second line is inside the box.", BODY, 10.9, [310, 312, 540, 322]],
+              ["Its third is not.", BODY, 10.9, [72, 325, 290, 335]],
+            ],
+          },
+          { cls: "text", rect: [310, 345, 540, 378], spans: [["A short paragraph that sits inside the figure's box.", BODY, 10.9], ["It is body text all the same.", BODY, 10.9]] },
+        ],
+      },
+      { ...above([["Acknowledgements", HEAD, 12]], [302, 135, 420, 147]), blocks: [...PAPER, { cls: "section-header", rect: [302, 135, 420, 147], spans: [["Acknowledgements", HEAD, 12]] }] },
+      { ...above([], [0, 0, 0, 0]), blocks: [...PAPER, { cls: "section-header", rect: [310, 200, 420, 212], spans: [["Acknowledgements", HEAD, 12]] }] },
+      above([["We show the results below.", BODY, 10.9]], [302, 138, 450, 149]),
+      above([["Panel title", SANS, 8]], [302, 131, 400, 141]),
+      above([["Panel title", SANS, 8]], [72, 146, 200, 153]),
+      above([["One", SANS, 8], ["Two", SANS, 8], ["Three", SANS, 8]], [302, 120, 400, 150]),
+      above([["Source: our data", SANS, 8]], [302, 432, 400, 440]),
+      {
+        region: [302, 155, 546, 400],
+        caption: [302, 410, 546, 430],
+        blocks: [...PAPER, { cls: "text", rect: [310, 300, 540, 320], spans: [["Table 2. Results.", SANS, 8]], caption: true }],
+      },
+    ],
+  });
+  assert.deepEqual(out.claims, [
+    { claimed: [], cut: [] }, { claimed: [], cut: [] }, { claimed: [], cut: [] }, { claimed: [], cut: [] },
+    { claimed: [], cut: [] }, { claimed: [], cut: [] }, { claimed: [], cut: [] }, { claimed: [], cut: [] },
+    { claimed: [], cut: [] },
+  ]);
+});

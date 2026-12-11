@@ -1293,7 +1293,7 @@ def prose_rects(pno):
 def in_prose_block(it):
     """Whether any of a block's printed spans has its centre in one of the page's body paragraphs (prose_rects)."""
     rs = prose_rects(it["page"] - 1)
-    return any(r.contains(pymupdf.Point(*_centre(s["bbox"]))) for s in _spans(it) for r in rs)
+    return any(r.contains(_centre(s["bbox"])) for s in _spans(it) for r in rs)
 
 
 def claim_figure_text(items):
@@ -1306,8 +1306,8 @@ def claim_figure_text(items):
       objects, each within 12 pt of the figure or of a label already claimed, printed in a style that shares no
       (font, size) with the body text or with the paper's numbered headings (so a run-in heading or
       "Acknowledgements" set like the other headings stays in the body).
-    Never claimed: a caption, a numbered heading, a block printed in a style of the paper's numbered headings, or one
-    with words in a body paragraph as validate.py finds them (prose_rects). A claimed block is owned, so it leaves the
+    Never claimed: a caption, a block with a span in a style of the paper's numbered headings (so no numbered heading
+    either), or one with words in a body paragraph as validate.py finds them (prose_rects). A claimed block is owned, so it leaves the
     body, and figure_block grows the crop to cover it, so its words are in the figure's source text and its block.
     A paragraph that runs through a figure's region or its caption's box (2611.33896v1 page 1: the text beside
     Figure 1 read as one box with the chart's legend and the caption's lines) loses the spans printed there that
@@ -1324,12 +1324,12 @@ def claim_figure_text(items):
             continue
         free = [b for b in items if b["page"] == cap["page"] and b is not cap and not b.get("owned")
                 and not b.get("caption") and b["cls"] in ("text", "section-header", "list-item") and b["lines"]
-                and not sec_number(join_lines(b["lines"])) and not span_style(b) & heads]
+                and not span_style(b) & heads]
         took = []
         for b in free:
             if inside(b["rect"], region, 0.9) and not in_prose_block(b):
                 took.append((b, "inside"))
-        label = [b for b in free if len(b["lines"]) <= 2 and not span_style(b) & (body | heads)
+        label = [b for b in free if len(b["lines"]) <= 2 and not span_style(b) & body
                  and b["rect"].x0 >= region.x0 - 2 and b["rect"].x1 <= region.x1 + 2 and not in_prose_block(b)
                  and all(b is not t for t, _ in took)]
         below = cap["rect"].y0 >= region.y1 - 1
@@ -1354,8 +1354,7 @@ def claim_figure_text(items):
                     or not b["box"].textlines or ((b["rect"] & region).is_empty and (b["rect"] & cbox).is_empty):
                 continue
             rs = prose_rects(b["page"] - 1)
-            out = lambda c: cbox.contains(pymupdf.Point(*c)) or (
-                region.contains(pymupdf.Point(*c)) and not any(r.contains(pymupdf.Point(*c)) for r in rs))
+            out = lambda c: cbox.contains(c) or (region.contains(c) and not any(r.contains(c) for r in rs))
             spans = _spans(b)
             if any(out(_centre(x["bbox"])) for x in spans) and not all(out(_centre(x["bbox"])) for x in spans):
                 part = _text_part(b, lambda c: not out(c), b["cls"])
