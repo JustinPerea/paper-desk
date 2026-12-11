@@ -6,9 +6,11 @@ Usage: python3 -I -B validator-operators.py <harness dir>. Prints JSON:
            as P and Q)
   printed  the same for a PDF whose text layer prints ∑ or ∏ itself, each sign settled by validate.signs_as_printed
   meaning  for each [LaTeX, agent block]: "OK" or "FAIL" from meaning.check_equations on the TeX route
-  bound    signs_as_printed on hostile lines: for each, how many lines it changed (the rest keep the text-size
-           reading, as written) and its time over the time of one norm(strip_md(...)) pass on the same text, the fastest of three
-           runs of each; the "budget" case runs many lines at the sign cap under one budget and gives the budget left
+  bound    signs_as_printed on hostile lines and at its limits: for each, how many lines it changed (the rest keep
+           the text-size reading, as written), its time over the time of one norm(strip_md(...)) pass on the same text
+           (the fastest of three runs of each), and the budget after; "budget" runs 400 lines at the sign cap under a
+           300,000-character budget, "searched" four with the whole budget, "cap" and "over" 50 and 51 signs
+  warning  validate.sign_budget_warning after "searched", "budget" and "many": the report's line, or null
 validate.py is a script that opens a paper when imported, so strip_md, norm and the helpers they call are loaded
 from its source on their own (ast); nothing else in it runs. meaning.py needs PyMuPDF only for types it does not use
 here, so an empty stand-in is enough.
@@ -22,7 +24,8 @@ import meaning  # noqa: E402
 
 src = (H / "validate.py").read_text(encoding="utf-8")
 names = {"plain", "strip_md", "stack_parts", "norm", "SUB", "SUP", "STACKED", "UNKNOWN_WORD", "signs_as_printed",
-         "SIGN_SEP", "DISPLAY", "_script", "_display", "SIGN_MAX", "SIGN_BUDGET"}
+         "SIGN_SEP", "DISPLAY", "_script", "_display", "SIGN_MAX", "SIGN_BUDGET", "sign_budget",
+         "sign_budget_warning"}
 keep = [n for n in ast.parse(src).body
         if isinstance(n, ast.FunctionDef) and n.name in names
         or isinstance(n, ast.Assign) and any(isinstance(t, ast.Name) and t.id in names
@@ -105,28 +108,39 @@ def fastest(f):
     return best, out
 
 
-def bound(lines, budget=None):
-    """(how many lines it changed, the time of signs_as_printed over all lines / the time of one norm(strip_md)
-    pass over them, the budget left)"""
-    grams = {("x", "i", "1")}
-    left = [None]
+# the display reading of this sum prints "X" before its lower limit, "x i 1" in tokens: a trigram of the PDF's here,
+# so a search over a line of them changes every sign, and a line read with no search comes back as written
+GRAMS = {("x", "i", "1")}
+SUM = "∑_{i=1}^{n} x_i"
+
+
+def bound(lines, left=None):
+    """[how many lines signs_as_printed changed, its time over the time of one norm(strip_md) pass over the same
+    lines, the budget after (left, over_cap, over_budget)]; all lines share one budget from sign_budget(), with
+    left set when given"""
+    after = {}
 
     def signs():
-        b = None if budget is None else [budget]
-        out = [v["signs_as_printed"](ln, grams, b) for ln in lines]
-        left[0] = None if b is None else b[0]
+        b = v["sign_budget"]()
+        if left is not None:
+            b["left"] = left
+        out = [v["signs_as_printed"](ln, GRAMS, b) for ln in lines]
+        after.update(b)
         return out
 
     t_signs, out = fastest(signs)
     t_line, _ = fastest(lambda: [v["norm"](v["strip_md"](ln)) for ln in lines])
-    return [sum(a != b for a, b in zip(out, lines)), t_signs / t_line, left[0]]
+    return [sum(a != b for a, b in zip(out, lines)), t_signs / t_line, after]
 
 
-at_cap = " + ".join(["∑_{i=1}^{n} x_i"] * v["SIGN_MAX"])
+at_cap = " + ".join([SUM] * v["SIGN_MAX"])
 bounds = {
-    "many": bound([" + ".join(["∑_{i=1}^{n} x_i"] * 10000)]),     # 10,000 signs on one line
-    "unbalanced": bound(["∑_{" * 5000]),                          # each would scan to the line's end for its "}"
-    "budget": bound([at_cap] * 400, budget=300_000),              # the search fits about three of these lines
+    "many": bound([" + ".join([SUM] * 10000)]),                # 10,000 signs on one line
+    "unbalanced": bound(["∑_{" * 5000]),                       # each would scan to the line's end for its "}"
+    "budget": bound([at_cap] * 400, left=300_000),             # the search fits two of these lines
+    "searched": bound([at_cap] * 4),                           # the whole budget: each line is searched
+    "cap": bound([at_cap]),                                    # 50 signs: searched
+    "over": bound([at_cap + " + " + SUM]),                     # 51: not
 }
 print(json.dumps({
     "text": text,
@@ -134,5 +148,6 @@ print(json.dumps({
     "display": display,
     "meaning": [check(t, b) for t, b in MEANING],
     "bound": bounds,
+    "warning": [v["sign_budget_warning"](b) for _, _, b in (bounds["searched"], bounds["budget"], bounds["many"])],
     "cap": [v["SIGN_MAX"], len(at_cap)],
 }, ensure_ascii=False))

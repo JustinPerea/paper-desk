@@ -172,10 +172,30 @@ def _display(line, p):
 SIGN_MAX, SIGN_BUDGET = 50, 2_000_000
 
 
+def sign_budget():
+    """A document's budget for signs_as_printed: the characters its search may still score ("left"), and how many
+    lines kept the text-size reading with no search because they hold more than SIGN_MAX signs ("over_cap") or the
+    budget had run out ("over_budget")."""
+    return {"left": SIGN_BUDGET, "over_cap": 0, "over_budget": 0}
+
+
+def sign_budget_warning(budget):
+    """The report's warning when lines kept the text-size reading with no search (see signs_as_printed), else None."""
+    cap, late = budget["over_cap"], budget["over_budget"]
+    why = [f"{n} {w}" for n, w in ((cap, f"{'holds' if cap == 1 else 'hold'} more than {SIGN_MAX} signs"),
+                                   (late, f"came after the search's budget of {SIGN_BUDGET:,} characters ran out"))
+           if n]
+    if not why:
+        return None
+    n = cap + late
+    return (f"{n} paper.md {'line' if n == 1 else 'lines'} with ∑ or ∏ {'was' if n == 1 else 'were'} compared with "
+            "every sign at text size, without the search for how the PDF prints each: " + "; ".join(why))
+
+
 def signs_as_printed(line, grams, budget=None):
     """line with each ∑ and ∏ read the way the PDF prints it (see above). grams: the PDF's word trigrams.
-    budget: a one-item list, the characters the search may still score in this document, drawn down by each line;
-    without one the line gets SIGN_BUDGET to itself.
+    budget: from sign_budget(), shared by a document's lines and drawn down by each; without one the line gets a
+    budget to itself.
     The search scores the whole line once for each reading it tries: 3^n readings for n ≤ 4 signs, 3n past that.
     A line with more than SIGN_MAX signs keeps the text-size reading with no search, and so does a line whose search
     would score more characters than the budget has left. SIGN_BUDGET is about 80 times the 25,140 characters the
@@ -183,13 +203,17 @@ def signs_as_printed(line, grams, budget=None):
     thousands of signs (the search grows with the square of it) or many lines of a few. A line read at text size is
     compared the way a PDF in TeX's fonts prints running text, so a sign printed another way does not match."""
     pos = [m.start() for m in re.finditer("[∑∏]", line)] if grams else []
-    if not pos or len(pos) > SIGN_MAX:
+    if not pos:
         return line
-    budget = [SIGN_BUDGET] if budget is None else budget
+    budget = sign_budget() if budget is None else budget
+    if len(pos) > SIGN_MAX:
+        budget["over_cap"] += 1
+        return line
     cost = (3 ** len(pos) if len(pos) <= 4 else 3 * len(pos)) * len(line)
-    if cost > budget[0]:
+    if cost > budget["left"]:
+        budget["over_budget"] += 1
         return line
-    budget[0] -= cost
+    budget["left"] -= cost
     displayed = {p: _display(line, p) for p in pos}
 
     def variant(ways):                 # one per sign: 0 text size, 1 display size, 2 printed as itself
@@ -240,7 +264,7 @@ evidence = re.sub(r"\*Explanation added during extraction \(not paper text\):\*\
 # quotes a footnote must not stand in for the footnote
 evidence = re.sub(r"(?m)^> \*\*Extraction note:\*\*.*\n(?:>.*\n)*", lambda m: "\n" * m.group(0).count("\n"), evidence)
 md_lines = evidence.split("\n")
-_sign_budget = [SIGN_BUDGET]
+_sign_budget = sign_budget()
 # what is tokenized: the same words, each sign settled
 md_tok_lines = [signs_as_printed(_l, SIGN_GRAMS, _sign_budget) for _l in md_lines]
 mw, ml = [], []          # paper.md tokens and the line each comes from
@@ -1294,6 +1318,8 @@ if claims_failed:
     failures.append("claims")
 report += mrep
 warnings = list(meaning.WARNINGS)
+if (_w := sign_budget_warning(_sign_budget)):
+    warnings.append(_w)
 if (P / "work/ocr_prepass.json").exists():
     _ocd = json.loads((P / "work/ocr_prepass.json").read_text())
     if _ocd.get("ran"):

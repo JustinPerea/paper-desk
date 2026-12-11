@@ -150,10 +150,14 @@ def url_continues(text, line, ev=None):
         rest = re.split(r"://", tok.rstrip("."), maxsplit=1)[-1]
         return "/" not in rest or "." not in rest.rsplit("/", 1)[-1]
     if last.isdigit():
-        # a digit, or a dot or slash closed up to what follows, goes on ("…/abs/2602.1" + "2394", "…/2017" +
-        # ".05.166"); a word can start a new one ("…/v2" + "for details", "…/10.1016/j.rser.2017.05.166" + "Get"),
-        # so it goes on only when the document prints the two joined elsewhere ("…/repo2" + "vec" with repo2vec)
-        if re.match(r"\d|[./]\S", line):
+        # a digit, or a dot or slash closed up to what follows or ending the line, goes on ("…/abs/2602.1" + "2394",
+        # "…/2017" + ".05.166"), and so does an arXiv version after an identifier, new style or old
+        # ("…/abs/2310.06770" or "…/abs/hep-th/9901001" + "v2"), which is printed once. A word can start a new one
+        # ("…/v2" + "for details", "…/10.1016/j.rser.2017.05.166" + "Get"), so it goes on only when the document
+        # prints the two joined elsewhere ("…/repo2" + "vec")
+        if re.match(r"\d|[./](?:\S|$)", line):
+            return True
+        if re.search(r"(?:\d{4}\.\d{4,5}|/\d{7})$", tok) and re.match(r"v\d+(?:$|[\s.,;:)\]}>])", line):
             return True
         j = len(tok)
         while j and tok[j - 1].isalnum():     # the last word of the token, walked back as in hyphen_end

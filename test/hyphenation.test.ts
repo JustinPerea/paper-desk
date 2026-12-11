@@ -140,6 +140,15 @@ test("a URL broken across lines goes on without a space; a sentence after a URL 
     ["see https://example.com/v2", "for details", false],
     ["https://github.com/org/repo1", "and data", false],
     ["https://github.com/org/repo2", "vec/blob/main", false],
+    // an arXiv version after its identifier, new style or old; not a word that starts with v
+    ["https://arxiv.org/abs/2310.06770", "v2", true],
+    ["https://arxiv.org/abs/2310.06770", "v2.", true],
+    ["https://arxiv.org/abs/hep-th/9901001", "v3)", true],
+    ["https://arxiv.org/abs/2310.06770", "vision models", false],
+    ["https://example.com/v2", "v3 of", false],
+    // a dot or slash alone on the next line
+    ["https://example.org/2017", ".", true],
+    ["https://example.org/1", "/", true],
   ];
   const out = run({ url: cases.map(([t, l]) => [t, l]) });
   assert.deepEqual(out.url, cases.map(([, , e]) => e));
@@ -154,6 +163,7 @@ test("a URL that ends a line in a digit is followed by the next line's word, spa
       { lines: ["code at https://github.com/org/repo1", "and data at"] },
       { lines: ["at https://github.com/org/repo2", "vec/blob/main"], counts: { repo2vec: 1 } },
       { lines: ["https://arxiv.org/abs/2602.1", "2394 and"] },
+      { lines: ["see https://arxiv.org/abs/2310.06770", "v2 for details"] },
     ],
   });
   assert.deepEqual(out.join, [
@@ -161,6 +171,7 @@ test("a URL that ends a line in a digit is followed by the next line's word, spa
     "code at https://github.com/org/repo1 and data at",
     "at https://github.com/org/repo2vec/blob/main",
     "https://arxiv.org/abs/2602.12394 and",
+    "see https://arxiv.org/abs/2310.06770v2 for details",
   ]);
 });
 

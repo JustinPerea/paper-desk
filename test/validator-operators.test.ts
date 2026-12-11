@@ -18,14 +18,16 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const HARNESS = join(ROOT, "agent/subagents/extractor/sandbox/workspace/paper_extract/harness");
 
 type Pairs = [string[], string[]][];
-type Bound = [changed: number, ratio: number, left: number | null];
+type Budget = { left: number; over_cap: number; over_budget: number };
+type Bound = [changed: number, ratio: number, after: Budget];
 type Out = {
   text: Pairs;
   printed: Pairs;
   display: Pairs;
   meaning: string[];
-  bound: { many: Bound; unbalanced: Bound; budget: Bound };
+  bound: Record<"many" | "unbalanced" | "budget" | "searched" | "cap" | "over", Bound>;
   cap: [signs: number, length: number];
+  warning: (string | null)[];
 };
 
 let cached: Out | undefined;
@@ -66,23 +68,36 @@ test("a sign printed at display size reads as X or Y between its limits, one sig
 test("the sign search is bounded: a hostile line, or many lines, keep the text-size reading", { skip }, () => {
   // The search scores the whole line once for each reading it tries, so 2,000 signs on one line took 6.4 s and 6,000
   // took 59 s, and 5,000 unbalanced "∑_{" took 11 s. Each ratio is the time over one norm(strip_md()) pass on the same
-  // text, the fastest of three runs of each, so the bound holds whatever the machine's load.
+  // text, the fastest of three runs of each, so the bound holds whatever the machine's load. The test line's display
+  // reading gives a trigram the PDF has, so a searched line always changes and an unsearched one never does.
   const { bound, cap } = run();
-  const [manyChanged, manyRatio] = bound.many;
-  assert.equal(manyChanged, 0, "10,000 signs on one line keep the text-size reading");
-  assert.ok(manyRatio < 5, `10,000 signs: ${manyRatio.toFixed(2)} scoring passes`);
-  const [openChanged, openRatio] = bound.unbalanced;
-  assert.equal(openChanged, 0);
-  assert.ok(openRatio < 5, `5,000 unbalanced groups: ${openRatio.toFixed(2)} scoring passes`);
-  // 400 lines of 50 signs (the cap) under a budget of 300,000 characters: each line's search scores 150 times its
-  // length, so the budget pays for two lines and the other 398 are read at text size. With no budget the same lines
-  // took about 150 scoring passes.
   const [signs, length] = cap;
-  const [changed, ratio, left] = bound.budget;
   assert.equal(signs, 50);
-  assert.ok(changed <= Math.floor(300_000 / (3 * signs * length)), `${changed} lines searched`);
-  assert.ok(left !== null && left >= 0 && left < 300_000, `budget left: ${left}`);
+  for (const k of ["many", "unbalanced"] as const) {
+    const [changed, ratio, after] = bound[k];
+    assert.equal(changed, 0, `${k}: the line keeps the text-size reading`);
+    assert.deepEqual([after.over_cap, after.over_budget], [1, 0], k);
+    assert.ok(ratio < 5, `${k}: ${ratio.toFixed(2)} scoring passes`);
+  }
+  // 50 signs are searched and 51 are not
+  assert.equal(bound.cap[0], 1);
+  assert.deepEqual([bound.over[0], bound.over[2].over_cap], [0, 1]);
+  // each line at the cap costs 150 scorings of its length: the whole budget searches all four, and 300,000
+  // characters pay for two of 400, so the other 398 come back as written and are counted
+  const cost = 3 * signs * length;
+  assert.deepEqual([bound.searched[0], bound.searched[2].over_budget], [4, 0]);
+  const [changed, ratio, after] = bound.budget;
+  assert.equal(changed, 2);
+  assert.deepEqual(after, { left: 300_000 - 2 * cost, over_cap: 0, over_budget: 398 });
   assert.ok(ratio < 20, `400 lines at the cap: ${ratio.toFixed(2)} scoring passes`);
+  // a line read with no search is named in the report's warnings, never silently
+  assert.deepEqual(run().warning, [
+    null,
+    "398 paper.md lines with ∑ or ∏ were compared with every sign at text size, without the search for how the PDF " +
+      "prints each: 398 came after the search's budget of 2,000,000 characters ran out",
+    "1 paper.md line with ∑ or ∏ was compared with every sign at text size, without the search for how the PDF " +
+      "prints each: 1 holds more than 50 signs",
+  ]);
 });
 
 test("the TeX route's meaning check takes a product written as Π or ∏, and a sum as Σ or ∑", { skip }, () => {
