@@ -919,19 +919,48 @@ def abstract_macro(defs):
     return found
 
 
+def abstract_run_in(defs, stored=None):
+    """The label the class prints in front of the abstract when it runs it into the text ("Abstract."), or None when
+    the label is a heading of its own line, as in the standard classes. Read from the code that prints the abstract:
+    before the stored macro (stored: its name) or at the start of the class's abstract environment."""
+    if stored:
+        sites = [m for m in re.finditer(r"\\" + re.escape(stored) + r"(?![A-Za-z@])", defs)
+                 if not re.search(r"\\[gex]?def\s*$", defs[max(0, m.start() - 12):m.start()])]
+        code = defs[max(0, sites[-1].start() - 400):sites[-1].start()] if sites else ""
+    else:
+        envs = list(re.finditer(r"\\(?:re)?newenvironment\*?\s*\{abstract\}\s*(?:\[\d\])?\s*\{", defs))
+        code = find_group(defs, envs[-1].end() - 1)[0] if envs else ""
+    labels = list(re.finditer(r"(?<![A-Za-z@\\])(Abstract|ABSTRACT)(?![A-Za-z])\s*(\.|:|---|--|—|–)?|\\abstractname(?![A-Za-z])"
+                              r"\s*(\.|:|---|--|—|–)?", code))
+    if not labels:
+        return None
+    after = code[labels[-1].end():]
+    if re.search(r"\\par(?![A-Za-z])|\\\\|\\newline|\\linebreak|\\(?:v|med|big|small)skip|\\vspace|\n\s*\n|"
+                 r"\\(?:begin|end)\{(?:center|flushleft|flushright|quotation|quote|list|trivlist|itemize|description)\}|"
+                 r"\\section", after):
+        return None
+    if re.search(r"\\centerline\s*\{(?:[^{}]|\{[^{}]*\})*$", code[:labels[-1].start()]):
+        return None             # a centred line of its own (\centerline{\bf Abstract})
+    word = labels[-1].group(1) or "Abstract"
+    punct = (labels[-1].group(2) or labels[-1].group(3) or "").replace("---", "—").replace("--", "–")
+    return word + punct
+
+
 def _last_call(name, t):
     calls = list(re.finditer(r"\\" + re.escape(name) + r"(?![A-Za-z@])\s*\{", t))
     return calls[-1] if calls else None
 
 
-abstract = ""
+abstract, abstract_label = "", None
 m = re.search(r"\\begin\{abstract\}(.*?)\\end\{abstract\}", doc, re.S)
 if m:
     abstract = cell_to_text(m.group(1).strip())
+    abstract_label = abstract_run_in(STYLE_DEFS)
     doc = doc[:m.start()] + doc[m.end():]
 elif (m := re.search(r"\\begin\{abstract\}(.*?)\\end\{abstract\}", preamble, re.S)):
     # Classes such as googledeepmind, revtex, elsarticle, and acmart place abstract in the preamble before \begin{document}
     abstract = cell_to_text(m.group(1).strip())
+    abstract_label = abstract_run_in(STYLE_DEFS)
 elif (m := re.search(r"\\abstract\s*\{", doc)):
     # A&A: \abstract{context}{aims}{methods}{results}{conclusions}, printed with run-in labels
     parts, end = [], m.end() - 1
@@ -948,6 +977,9 @@ elif (_store := abstract_macro(STYLE_DEFS)) and ((m := _last_call(_store, doc)) 
     # 2611.33791v1's \LIAbstract{..}): the paper's last call holds it
     _g, _end = find_group(m.string, m.end() - 1)
     abstract = cell_to_text(_g.strip())
+    _stored = re.search(r"\\" + re.escape(_store) + r"\}?\s*\[1\]\s*\{\s*(?:\\long\s*)?\\[gex]?def\s*\\([A-Za-z@]+)", STYLE_DEFS) or \
+        re.search(r"\\g?def\s*\\" + re.escape(_store) + r"\s*#1\s*\{\s*(?:\\long\s*)?\\[gex]?def\s*\\([A-Za-z@]+)", STYLE_DEFS)
+    abstract_label = abstract_run_in(STYLE_DEFS, _stored.group(1)) if _stored else None
     if m.string is doc:
         doc = doc[:m.start()] + doc[_end:]
 for _cmd in ("institute", "affiliations", "keywords", "date"):     # printed from the title block (front)
@@ -1080,7 +1112,7 @@ doc = re.sub(r"\\bibliography\{[^}]*\}|\\printbibliography(?:\[[^\]]*\])?", "\n\
 doc = re.sub(r"\\begin\{thebibliography\}.*?\\end\{thebibliography\}", "\n\nZZREFERENCESZZ\n\n", doc, flags=re.S)
 
 manifest = {"main_tex": main_name, "citation_style": style, "natbib_options": natbib_opts, "title_block": front, "labels": labels, "citations": cites,
-            "bibliography": bib, "abstract": abstract, "source_comments": comments,
+            "bibliography": bib, "abstract": abstract, "abstract_run_in": abstract_label, "source_comments": comments,
             "figures": [], "tables": [], "equations": [], "prompts": []}
 
 

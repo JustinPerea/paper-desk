@@ -1088,5 +1088,11 @@ The `table` family samples: a caption start and one distinct cell per table. `ta
   (`\newblock`, `\bibitem`, `\bibinfo` and the like, not `\url` or `\doi`, which papers also define for body
   text) are now left out of every collected macro set. `cell_to_text` also drops `\hskip`, `\vskip`, `\mskip` and
   `\kern` with their whole glue, `\@plus`/`\@minus` included.
+- **A run-in abstract label.** Run-in titles follow the class with no exception for the abstract (coordinator,
+  2026-12-11). 2611.33896v1's class prints "Abstract." run into the text, so the bundle writes `**Abstract.**` there
+  in place of `## Abstract`. prepare_tex reads the class code that prints the abstract (before the stored macro, or at
+  the start of the class's `abstract` environment) and records the label in the manifest as `abstract_run_in` when
+  nothing after it ends the line (`\par`, `\\`, a vertical skip, a centred or list environment, `\centerline`). A
+  class whose definition the source does not ship keeps the standard display heading.
 - **Joining branches.** When a kept branch ends in a control word and the text after it starts with a letter, a space goes between them (`\ifpre\hline\fi` then `cell` would read as `\hlinecell`). The line end after `\fi` is dropped as TeX drops it.
 - **Tests.** `test/tex-conditionals.test.ts`: the scan, the markers, the value read from log lines, the resolution, a probe that compiles differently, and a paper written for the test built with real pdflatex (skipped without it). A second paper sets the flag inside table cells from macros, globally and for one cell only; its three table conditionals stay as written. Mutations, each caught: no level check, no nonce filter, no space when joining, no construct detection, no check of the probe's compile, no branch check, no prefix check, no guard, settings inside definitions not marked.

@@ -300,7 +300,9 @@ for c in prose:
 (O / "source_comments.md").write_text("\n".join(sc))
 header = agent_file("header.md") or auto_header(P, meta, man)
 overview = agent_file("overview.md") or ""
-abstract = f"## Abstract\n\n{man['abstract']}"
+# a class that runs its label into the abstract ("Abstract." then the text, 2611.33896v1) prints no heading
+abstract = (f"**{man['abstract_run_in']}** {man['abstract']}" if man.get("abstract_run_in")
+            else f"## Abstract\n\n{man['abstract']}")
 paper, slim = V.write("\n\n".join(x for x in [header, overview, abstract, md.strip()] if x) + "\n")
 
 (W / "missing_agent_files.json").write_text(json.dumps(missing))

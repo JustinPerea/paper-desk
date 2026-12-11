@@ -364,26 +364,46 @@ test("\\paragraph runs into its text as the class prints it, and stays a heading
 });
 
 test("an abstract the class takes as an argument is the bundle's abstract (2611.33896v1, 2611.33791v1)", { skip }, () => {
-  const cases: [string, Record<string, string>][] = [
+  const cases: [string, Record<string, string>, string | null][] = [
     ["\\abstract{..} in the preamble", {
       "main.tex": "\\documentclass{lab}\n\\abstract{We decode faster.\\\\[2pt]\n\\textbf{Code:} \\url{https://example.org/x}}\n" +
         "\\begin{document}\n\\maketitle\nBody.\n\\end{document}\n",
-      "lab.cls": "\\LoadClass{article}\n\\renewcommand{\\abstract}[1]{\\def\\abstracttext{#1}}\n",
-    }],
+      "lab.cls": "\\LoadClass{article}\n\\renewcommand{\\abstract}[1]{\\def\\abstracttext{#1}}\n" +
+        "\\renewcommand{\\maketitle}{{\\sffamily\\bfseries Abstract.\\quad}{\\normalsize\\abstracttext\\par}}\n",
+    }, "Abstract."],
     ["\\LIAbstract{\\input{..}} in a branch TeX took", {
       "main.tex": "\\documentclass{article}\n\\def\\branded{}\n\\ifdefined\\branded\n\\usepackage{lpaper}\n\\fi\n" +
         "\\ifdefined\\branded\n\\LIAbstract{\\input{abs}}\n\\fi\n\\begin{document}\n\\maketitle\nBody.\n\\end{document}\n",
-      "lpaper.sty": "\\newcommand{\\LIAbstract}[1]{\\long\\gdef\\li@abstract{#1}}\n\\LIAbstract{}\n",
+      "lpaper.sty": "\\newcommand{\\LIAbstract}[1]{\\long\\gdef\\li@abstract{#1}}\n\\LIAbstract{}\n" +
+        "\\renewcommand{\\maketitle}{{\\small\\bfseries Abstract\\par}\\noindent\\li@abstract\\par}\n",
       "abs.tex": "We decode faster.\\\\[2pt]\n\\textbf{Code:} \\url{https://example.org/x}\n",
-    }],
+    }, null],
+    ["an abstract environment the class runs in", {
+      "main.tex": "\\documentclass{runin}\n\\begin{document}\n\\begin{abstract}We decode faster.\\\\[2pt]\n" +
+        "\\textbf{Code:} \\url{https://example.org/x}\\end{abstract}\nBody.\n\\end{document}\n",
+      "runin.cls": "\\LoadClass{article}\n\\renewenvironment{abstract}{\\noindent\\textbf{Abstract:}\\ }{\\par}\n",
+    }, "Abstract:"],
+    ["an abstract environment centred above the text (ACL)", {
+      "main.tex": "\\documentclass{article}\n\\usepackage{acl}\n\\begin{document}\n\\begin{abstract}We decode faster.\\\\[2pt]\n" +
+        "\\textbf{Code:} \\url{https://example.org/x}\\end{abstract}\nBody.\n\\end{document}\n",
+      "acl.sty": "\\renewenvironment{abstract}{\\begin{center}\\large\\textbf{\\abstractname}\\end{center}" +
+        "\\begin{list}{}{}\\item[]\\ignorespaces}{\\unskip\\end{list}}\n",
+    }, null],
+    ["an abstract label on a centred line of its own", {
+      "main.tex": "\\documentclass{cl}\n\\begin{document}\n\\begin{abstract}We decode faster.\\\\[2pt]\n" +
+        "\\textbf{Code:} \\url{https://example.org/x}\\end{abstract}\nBody.\n\\end{document}\n",
+      "cl.cls": "\\LoadClass{article}\n\\renewenvironment{abstract}{\\centerline{\\bfseries Abstract}}{}\n",
+    }, null],
   ];
-  for (const [name, files] of cases) {
+  for (const [name, files, runIn] of cases) {
     const dir = paper(files);
     try {
       const r = prepare(dir);
       assert.equal(r.status, 0, `${name}: ${r.stderr}`);
-      const m = JSON.parse(readFileSync(join(dir, "work/manifest.json"), "utf8")) as { abstract: string };
+      const m = JSON.parse(readFileSync(join(dir, "work/manifest.json"), "utf8")) as { abstract: string; abstract_run_in: string | null };
       assert.equal(m.abstract.replace(/\s+/g, " "), "We decode faster. **Code:** https://example.org/x", name);
+      // the label the class runs into the abstract, printed as **Abstract.** in place of the ## Abstract heading
+      assert.equal(m.abstract_run_in, runIn, name);
       assert.doesNotMatch(r.body, /LIAbstract|We decode faster/, name);
     } finally {
       rmSync(dir, { recursive: true, force: true });
