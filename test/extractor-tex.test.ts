@@ -86,9 +86,10 @@ test("pandoc comes from its own release, checked by the tarball's SHA-256 and in
   assert.ok(INSTALL_COMMANDS.some((c) => c.includes("uv-x86_64-unknown-linux-gnu.tar.gz")));
 });
 
-test("texmf.cnf turns off shell escape, reads and writes outside the folder, and run-time font making", () => {
+test("texmf.cnf turns off shell escape, first-line options, reads and writes outside the folder, and run-time font making", () => {
   assert.deepEqual(TEXMF_CNF_HARDENING.slice(1), [
     "shell_escape = f",
+    "parse_first_line = f",
     "openin_any = p",
     "openout_any = p",
     "MKTEXTEX = 0",
@@ -103,7 +104,8 @@ test("texmf.cnf turns off shell escape, reads and writes outside the folder, and
   const cnf = command("texmf.cnf");
   assert.ok(cnf.endsWith("| sudo tee -a /etc/texmf/web2c/texmf.cnf >/dev/null"));
   for (const line of TEXMF_CNF_HARDENING) assert.ok(cnf.includes(`'${line}'`), line);
-  // The smoke run reads each value back through kpathsea.
+  // The smoke run reads each value back through kpathsea, as each program that runs sees it.
+  assert.ok(TEX_SMOKE_COMMAND.includes("for p in pdflatex xelatex bibtex; do v=$(kpsewhich -progname=$p -var-value $1)"));
   for (const line of TEXMF_CNF_HARDENING.slice(1)) {
     const [key, value] = line.split(" = ");
     assert.ok(TEX_SMOKE_COMMAND.includes(`cnf ${key} ${value}`), `the smoke run checks ${key}`);
@@ -130,7 +132,7 @@ test("the TeX smoke run proves the template's machine, programs, packages and fi
   const s = TEX_SMOKE_COMMAND;
   assert.ok(s.startsWith("set -euo pipefail\n"));
   assert.ok(s.includes('test "$(uname -m)" = x86_64'));
-  assert.ok(s.includes('if command -v biber >/dev/null; then fail "biber is installed"; fi'));
+  assert.ok(s.includes('for x in biber gs latexmk pythontex arara pygmentize; do if command -v $x >/dev/null; then fail "$x is installed"; fi; done'));
   assert.ok(s.includes('if tex lualatex $T lua.tex; then fail "lualatex compiled"; fi'));
   // Every package's main file resolves inside TEXMFLOCAL, not in a distribution or home tree.
   assert.ok(s.includes(`case "$p" in ${TEXMF_LOCAL}/*) ;;`));
@@ -141,6 +143,11 @@ test("the TeX smoke run proves the template's machine, programs, packages and fi
   assert.ok(s.includes('case "$f" in *"Type 3"*) fail'));
   // Each refusal sits beside a control that shows the check can see a read, in both environments.
   assert.ok(s.includes("for mode in tex route; do"));
+  // Each engine reports shell escape off (0), not restricted (2), and the control shows the probe sees restricted mode.
+  assert.ok(s.includes("\\typeout{PROBE SE=\\the\\pdfshellescape}") && s.includes("\\typeout{PROBE SE=\\the\\shellescape}"));
+  assert.ok(s.includes(`grep -q 'PROBE SE=0' se$e.log || fail "$mode $e: shell escape is not off"`));
+  assert.ok(s.includes("tex env shell_escape=p $e -interaction=nonstopmode se$e.tex"));
+  assert.ok(s.includes(`grep -q 'PROBE SE=2' se$e.log || fail`));
   assert.ok(s.includes("PROBE inside READ") && s.includes("PROBE absolute refused") && s.includes("PROBE parent refused"));
   assert.ok(s.includes('test -e written-inside.tex || fail "$mode $e: the in-folder control wrote nothing"'));
   assert.ok(s.includes('if test -e "$W/written-parent.tex" || test -e "$W/written-absolute.tex"; then fail'));

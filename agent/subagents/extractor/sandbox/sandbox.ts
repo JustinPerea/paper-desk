@@ -65,7 +65,8 @@ export const INSTALL_COMMANDS = [
  * never change, so each TeX and font package is pinned to its version there. The shared libraries they load come
  * unpinned from the archive's signed indexes, as poppler's do, so security updates still reach a rebuilt template.
  * Left out: luatex (lualatex can't write its font cache under openout_any=p, and none of the measured sources used it),
- * biber (none of the measured papers needs it), bibtex-extra and fonts-extra.
+ * biber (none of the measured papers needs it), bibtex-extra and fonts-extra. Ghostscript is left out, so an EPS
+ * figure fails the build. Ask the coordinator before adding it.
  */
 const TEXLIVE_VERSION = "2025.20260124-1";
 export const TEX_APT_PACKAGES = [
@@ -120,13 +121,15 @@ const PANDOC_SHA256 = "8f8f67fdd540b6519326b0ac49d5c55c5d5d15e43920e80a086e02c8a
 const PANDOC_BIN_SHA256 = "02a59bd935b02364e6dee67093874532c096adcb60374a53a0f3ba5310ab1229";
 
 /**
- * Appended to the texmf.cnf that kpathsea reads first, so these hold for every TeX program, whatever environment it is
- * started with: no shell escape, no file read or written outside the working folder and the TeX trees (no absolute
- * path, no `..`, no dotfile), and no font, format or TFM made at run time, so a missing font is an error.
+ * Appended to the texmf.cnf that kpathsea reads first, so these are every TeX program's defaults: no shell escape, no
+ * options from a `%&` first line, no file read or written outside the working folder and the TeX trees (no absolute
+ * path, no `..`, no dotfile), and no font, format or TFM made at run time, so a missing font is an error. An
+ * environment variable of the same name overrides texmf.cnf, so the harness runs TeX with a fixed environment.
  */
 export const TEXMF_CNF_HARDENING = [
-  "% Paper Desk: no shell escape, no reads or writes outside the working folder and the TeX trees, no mktex runs.",
+  "% Paper Desk: no shell escape, no first-line options, no reads or writes outside the working folder and the TeX trees, no mktex runs.",
   "shell_escape = f",
+  "parse_first_line = f",
   "openin_any = p",
   "openout_any = p",
   "MKTEXTEX = 0",
@@ -159,8 +162,9 @@ export const TEX_INSTALL_COMMANDS = [
  * showed on arm64: the machine, the programs and their versions, texmf.cnf's values, that TeX finds the nine packages
  * in TEXMFLOCAL, that documents using every added font compile and embed outline fonts (no bitmap Type 3) with
  * TEXMFHOME and TEXMFCONFIG empty, that a TeX engine and bibtex read in their folder but not outside it, run no shell
- * and write nothing outside it, in both the plain environment and the TeX route's, that pandoc --sandbox reads no
- * other file, and that biber is absent and lualatex fails. A control beside each refusal shows the check can see a read.
+ * and write nothing outside it, in both the plain environment and the TeX route's, that each engine reports shell
+ * escape off, that pandoc --sandbox reads no other file, that biber, gs, latexmk, pythontex, arara and pygmentize are
+ * absent, and that lualatex fails. A control beside each refusal shows the check can see a read or a mode.
  */
 export const TEX_SMOKE_COMMAND = String.raw`set -euo pipefail
 T0=$(date +%s%N)
@@ -169,12 +173,12 @@ test "$(uname -m)" = x86_64 || fail "machine $(uname -m)"
 for t in pdflatex xelatex bibtex kpsewhich pdffonts; do command -v $t >/dev/null || fail "missing $t"; done
 v=$(pdflatex --version); case "$v" in "pdfTeX 3.141592653-2.6-1.40.28 (TeX Live 2025/Debian)"$'\n'*) ;; *) fail "pdflatex: $v";; esac
 v=$(xelatex --version); case "$v" in "XeTeX 3.141592653-2.6-0.999997 (TeX Live 2025/Debian)"$'\n'*) ;; *) fail "xelatex: $v";; esac
-if command -v biber >/dev/null; then fail "biber is installed"; fi
+for x in biber gs latexmk pythontex arara pygmentize; do if command -v $x >/dev/null; then fail "$x is installed"; fi; done
 test "$(command -v pandoc)" = /usr/local/bin/pandoc || fail "pandoc at $(command -v pandoc)"
 v=$(pandoc --version); case "$v" in "pandoc ${PANDOC_VERSION}"$'\n'*) ;; *) fail "pandoc: $v";; esac
 echo "${PANDOC_BIN_SHA256}  /usr/local/bin/pandoc" | sha256sum -c --quiet - || fail "pandoc binary hash"
-cnf() { test "$(kpsewhich -var-value $1)" = "$2" || fail "texmf.cnf $1 = $(kpsewhich -var-value $1)"; }
-cnf shell_escape f; cnf openin_any p; cnf openout_any p; cnf MKTEXTEX 0; cnf MKTEXPK 0; cnf MKTEXTFM 0; cnf MKTEXMF 0; cnf MKTEXFMT 0
+cnf() { for p in pdflatex xelatex bibtex; do v=$(kpsewhich -progname=$p -var-value $1); test "$v" = "$2" || fail "texmf.cnf $1 for $p = $v"; done; }
+cnf shell_escape f; cnf parse_first_line f; cnf openin_any p; cnf openout_any p; cnf MKTEXTEX 0; cnf MKTEXPK 0; cnf MKTEXTFM 0; cnf MKTEXMF 0; cnf MKTEXFMT 0
 for f in fontawesome5.sty inconsolata.sty plex-sans.sty plex-mono.sty newtxtext.sty newtxmath.sty mweights.sty XCharter.sty zlmtt.sty econ.bst NewCMMath-Book.otf; do
   p=$(kpsewhich $f) || fail "kpsewhich $f found nothing"
   case "$p" in ${TEXMF_LOCAL}/*) ;; *) fail "kpsewhich $f: $p";; esac
@@ -251,11 +255,15 @@ printf '%s\n' '\immediate\openout15=written-inside.tex \immediate\write15{x}\imm
 printf '%s\n' '\immediate\openout15=../written-parent.tex \immediate\write15{x}\immediate\closeout15 \end' > wparent.tex
 printf '%s\n' '\immediate\openout15=@W@/written-absolute.tex \immediate\write15{x}\immediate\closeout15 \end' > wabsolute.tex
 sed -i "s#@W@#$W#g" read.tex wabsolute.tex
+printf '%s\n' '\typeout{PROBE SE=\the\pdfshellescape}\stop' > sepdflatex.tex
+printf '%s\n' '\typeout{PROBE SE=\the\shellescape}\stop' > sexelatex.tex
 printf '%s\n' '\relax' '\citation{leak}' '\bibstyle{plain}' '\bibdata{inside}' > bin.aux
 printf '%s\n' '\relax' '\citation{leak}' '\bibstyle{plain}' "\\bibdata{$W/secret}" > babs.aux
 for mode in tex route; do
   for e in pdflatex xelatex; do
-    rm -f read.log shell-ran written-inside.tex
+    rm -f read.log shell-ran written-inside.tex se$e.log
+    $mode $e -interaction=nonstopmode se$e.tex || true
+    grep -q 'PROBE SE=0' se$e.log || fail "$mode $e: shell escape is not off"
     $mode $e -interaction=nonstopmode read.tex || true
     grep -q 'PROBE inside READ' read.log || fail "$mode $e: the in-folder control read nothing"
     grep -q 'PROBE absolute refused' read.log && grep -q 'PROBE parent refused' read.log || fail "$mode $e read outside its folder"
@@ -268,6 +276,10 @@ for mode in tex route; do
   grep -qi canarybib bin.bbl || fail "$mode bibtex: the in-folder control read nothing"
   if grep -qi canarybib babs.bbl 2>/dev/null; then fail "$mode bibtex read a .bib by absolute path"; fi
 done
+for e in pdflatex xelatex; do
+  rm -f se$e.log; tex env shell_escape=p $e -interaction=nonstopmode se$e.tex || true
+  grep -q 'PROBE SE=2' se$e.log || fail "$e: the shell-escape control did not see restricted mode"
+done
 if command -v lualatex >/dev/null; then
   printf '%s\n' '\documentclass{article}' '\begin{document}x\end{document}' > lua.tex
   if tex lualatex $T lua.tex; then fail "lualatex compiled"; fi
@@ -279,7 +291,7 @@ grep -q CANARY-TEXT open.txt || fail "pandoc control: no read without --sandbox"
 pandoc --sandbox -f latex -t plain pd.tex -o sandboxed.txt 2>/dev/null || true
 if grep -q CANARY sandboxed.txt; then fail "pandoc --sandbox read a file"; fi
 cd / && rm -rf "$W"
-echo "tex smoke ok in $(( ($(date +%s%N) - T0) / 1000000 )) ms: pdflatex, xelatex, bibtex, pandoc ${PANDOC_VERSION}, 9 packages, folder-only reads and writes in both environments, no biber, lualatex fails"`;
+echo "tex smoke ok in $(( ($(date +%s%N) - T0) / 1000000 )) ms: pdflatex, xelatex, bibtex, pandoc ${PANDOC_VERSION}, 9 packages, folder-only reads and writes in both environments, shell escape off, no biber or gs, lualatex fails"`;
 
 /**
  * The offline smoke run: the harness's own synthetic chart PDF (generated by tests/chart_panels/gen.py, so it carries
