@@ -1,0 +1,604 @@
+{
+  "id": "2611.33791v1",
+  "pages": 33,
+  "tables": {
+    "count": 10,
+    "items": [
+      {
+        "label": "Table 1",
+        "page": 3,
+        "caption_position": "below",
+        "caption_start": "Coverage of extraction challenges and evaluation measures. Checkmarks indicate reported",
+        "first_row": [
+          "",
+          "Extraction challenges",
+          "Evaluation"
+        ],
+        "distinct_cell": "Extraction challenges",
+        "distinct_cell_row": "first"
+      },
+      {
+        "label": "Table 2",
+        "page": 6,
+        "caption_position": "below",
+        "caption_start": "Dataset composition across challenge groups. Values are scalar fields in",
+        "first_row": [
+          "Challenge group",
+          "Main elements",
+          "Generators",
+          "Docs",
+          "Pages",
+          "Values"
+        ],
+        "distinct_cell": "Challenge group",
+        "distinct_cell_row": "first"
+      },
+      {
+        "label": "Table 3",
+        "page": 7,
+        "caption_position": "below",
+        "caption_start": "Overall results. Bold and underline mark the highest and second-highest",
+        "first_row": [
+          "System",
+          "Perfect Value F1",
+          "Value F1",
+          "Grounding F1",
+          "¢/page"
+        ],
+        "distinct_cell": "¢/page",
+        "distinct_cell_row": "first"
+      },
+      {
+        "label": "Table 4",
+        "page": 8,
+        "caption_position": "below",
+        "caption_start": "Perfect Value F1 / Value F1 by challenge, in percent. Bold and",
+        "first_row": [
+          "System",
+          "Interpretation rules",
+          "Custom terminology",
+          "Conditional aggregation",
+          "Relational diagrams",
+          "Charts and maps",
+          "Long single pages"
+        ],
+        "distinct_cell": "97.2",
+        "distinct_cell_row": "data"
+      },
+      {
+        "label": "Table 5",
+        "page": 26,
+        "caption_position": "below",
+        "caption_start": "Grounding F1 by challenge under the three-hour execution budget across",
+        "first_row": [
+          "",
+          "Grounding F1"
+        ],
+        "distinct_cell": "92.2",
+        "distinct_cell_row": "data"
+      },
+      {
+        "label": "Table 6",
+        "page": 27,
+        "caption_position": "below",
+        "caption_start": "Wall-clock time per document over runs with a recorded duration,",
+        "first_row": [
+          "",
+          "Minutes per document",
+          "Runs scoring 0"
+        ],
+        "distinct_cell": "Minutes per document",
+        "distinct_cell_row": "first"
+      },
+      {
+        "label": "Table 7",
+        "page": 27,
+        "caption_position": "below",
+        "caption_start": "Scores with a 30-minute limit and the primary three-hour limit,",
+        "first_row": [
+          "",
+          "Perfect Value F1 (%)",
+          "Value F1",
+          "Grounding F1"
+        ],
+        "distinct_cell": "Perfect Value F1 (%)",
+        "distinct_cell_row": "first"
+      },
+      {
+        "label": "Table 8",
+        "page": 28,
+        "caption_position": "below",
+        "caption_start": "Mean document-level cost per page (¢) by challenge. A long",
+        "first_row": [
+          "System",
+          "Interp.",
+          "Terms",
+          "Aggr.",
+          "Diagr.",
+          "Charts/maps",
+          "Long"
+        ],
+        "distinct_cell": "Charts/maps",
+        "distinct_cell_row": "first"
+      },
+      {
+        "label": "Table 9",
+        "page": 30,
+        "caption_position": "below",
+        "caption_start": "Value F1 (%) on the ten documents with the lowest mean Value",
+        "first_row": [
+          "",
+          "",
+          "Extraction APIs",
+          "Coding agents",
+          ""
+        ],
+        "distinct_cell": "Water loss audit 02",
+        "distinct_cell_row": "data"
+      },
+      {
+        "label": "Table 10",
+        "page": 33,
+        "caption_position": "below",
+        "caption_start": "Reasoning effort on all 100 documents, with a one-hour execution budget",
+        "first_row": [
+          "System",
+          "Effort",
+          "Perfect (%)",
+          "Value F1 [95% CI]",
+          "Cost (¢/page)",
+          "Median (min)"
+        ],
+        "distinct_cell": "Value F1 [95% CI]",
+        "distinct_cell_row": "first"
+      }
+    ]
+  },
+  "headings": [
+    {
+      "text": "Abstract",
+      "page": 1,
+      "text_directly_under": true
+    },
+    {
+      "text": "1 Introduction",
+      "page": 1,
+      "text_directly_under": true
+    },
+    {
+      "text": "2 Related Work",
+      "page": 2,
+      "text_directly_under": true
+    },
+    {
+      "text": "3 Controllable Synthesis of Extraction Tasks",
+      "page": 3,
+      "text_directly_under": true
+    },
+    {
+      "text": "3.1 Task Definition",
+      "page": 4,
+      "text_directly_under": true
+    },
+    {
+      "text": "3.2 From Real Documents to Synthetic Tasks",
+      "page": 4,
+      "text_directly_under": true
+    },
+    {
+      "text": "3.3 Generator Development with Coding Agents",
+      "page": 5,
+      "text_directly_under": true
+    },
+    {
+      "text": "4 ExtractBench Pro",
+      "page": 5,
+      "text_directly_under": true
+    },
+    {
+      "text": "4.1 Benchmark Construction",
+      "page": 5,
+      "text_directly_under": true
+    },
+    {
+      "text": "4.2 Evaluation Metrics",
+      "page": 6,
+      "text_directly_under": true
+    },
+    {
+      "text": "5 Experiments",
+      "page": 6,
+      "text_directly_under": false
+    },
+    {
+      "text": "5.1 Setup",
+      "page": 6,
+      "text_directly_under": true
+    },
+    {
+      "text": "5.2 Overall Results",
+      "page": 7,
+      "text_directly_under": true
+    },
+    {
+      "text": "5.3 Results by Challenge",
+      "page": 8,
+      "text_directly_under": true
+    },
+    {
+      "text": "5.4 Trace Analysis",
+      "page": 8,
+      "text_directly_under": true
+    },
+    {
+      "text": "5.5 Realism",
+      "page": 9,
+      "text_directly_under": true
+    },
+    {
+      "text": "6 Conclusion",
+      "page": 9,
+      "text_directly_under": true
+    },
+    {
+      "text": "References",
+      "page": 10,
+      "text_directly_under": true
+    },
+    {
+      "text": "A Dataset Details",
+      "page": 12,
+      "text_directly_under": false
+    },
+    {
+      "text": "A.1 Gallery",
+      "page": 12,
+      "text_directly_under": true
+    },
+    {
+      "text": "A.2 Examples",
+      "page": 12,
+      "text_directly_under": false
+    },
+    {
+      "text": "A.2.1 Interpretation rules",
+      "page": 13,
+      "text_directly_under": true
+    },
+    {
+      "text": "A.2.2 Custom terminology",
+      "page": 15,
+      "text_directly_under": true
+    },
+    {
+      "text": "A.2.3 Conditional aggregation",
+      "page": 16,
+      "text_directly_under": true
+    },
+    {
+      "text": "A.2.4 Relational diagrams",
+      "page": 18,
+      "text_directly_under": true
+    },
+    {
+      "text": "A.2.5 Charts and maps",
+      "page": 20,
+      "text_directly_under": true
+    },
+    {
+      "text": "A.2.6 Long single pages",
+      "page": 22,
+      "text_directly_under": true
+    },
+    {
+      "text": "B Generator Details",
+      "page": 23,
+      "text_directly_under": false
+    },
+    {
+      "text": "B.1 Sources of the Challenges",
+      "page": 23,
+      "text_directly_under": true
+    },
+    {
+      "text": "B.2 Challenging Elements",
+      "page": 23,
+      "text_directly_under": true
+    },
+    {
+      "text": "B.3 A Page at Four Stages",
+      "page": 24,
+      "text_directly_under": false
+    },
+    {
+      "text": "B.4 Validation",
+      "page": 25,
+      "text_directly_under": true
+    },
+    {
+      "text": "C Evaluation Protocol",
+      "page": 25,
+      "text_directly_under": false
+    },
+    {
+      "text": "C.1 Systems and Data Versions",
+      "page": 25,
+      "text_directly_under": true
+    },
+    {
+      "text": "C.2 Cost and Latency",
+      "page": 25,
+      "text_directly_under": true
+    },
+    {
+      "text": "D Detailed Results",
+      "page": 25,
+      "text_directly_under": false
+    },
+    {
+      "text": "D.1 Grounding by Challenge",
+      "page": 25,
+      "text_directly_under": true
+    },
+    {
+      "text": "D.2 Latency and Execution Outcomes",
+      "page": 26,
+      "text_directly_under": true
+    },
+    {
+      "text": "D.3 Cost by Challenge",
+      "page": 28,
+      "text_directly_under": true
+    },
+    {
+      "text": "D.4 Per-Document Results",
+      "page": 28,
+      "text_directly_under": true
+    },
+    {
+      "text": "E Failure Cases",
+      "page": 31,
+      "text_directly_under": false
+    },
+    {
+      "text": "E.1 Case Selection",
+      "page": 31,
+      "text_directly_under": true
+    },
+    {
+      "text": "E.2 Examples",
+      "page": 31,
+      "text_directly_under": true
+    },
+    {
+      "text": "F Additional Analyses",
+      "page": 32,
+      "text_directly_under": false
+    },
+    {
+      "text": "F.1 Document-Level Score Distributions",
+      "page": 32,
+      "text_directly_under": true
+    },
+    {
+      "text": "F.2 System Complementarity and Oracle Coverage",
+      "page": 32,
+      "text_directly_under": true
+    },
+    {
+      "text": "F.3 Reasoning-Effort Scaling",
+      "page": 32,
+      "text_directly_under": true
+    }
+  ],
+  "references": {
+    "count": 25,
+    "numbered": true,
+    "first_entry_start": "Anthropic. Claude code. https://claude.com/product/claude-code, 2026.",
+    "last_entry_start": "Boyang Zhang, Adrian Lyjak, Eli Stewart, Zhaoqi Li, and",
+    "pages": [
+      10,
+      11
+    ]
+  },
+  "line_end_hyphens": [
+    {
+      "page": 1,
+      "printed": "re-/view",
+      "word": "review",
+      "context": "costly additional human re-/view and correction, especially"
+    },
+    {
+      "page": 1,
+      "printed": "con-/stitutes",
+      "word": "constitutes",
+      "context": "textual elements. This con-/stitutes a long tail"
+    },
+    {
+      "page": 2,
+      "printed": "Nev-/ertheless",
+      "word": "Nevertheless",
+      "context": "and code execution. Nev-/ertheless, the benchmark is"
+    },
+    {
+      "page": 6,
+      "printed": "per-/ceptual",
+      "word": "perceptual",
+      "context": "several reasoning or per-/ceptual steps. For example,"
+    },
+    {
+      "page": 6,
+      "printed": "Ope-/nAI",
+      "word": "OpenAI",
+      "context": "coding-agent configurations from Ope-/nAI, Anthropic, Google, and"
+    },
+    {
+      "page": 7,
+      "printed": "demonstrat-/ing",
+      "word": "demonstrating",
+      "context": "average Value F1, demonstrat-/ing that it is"
+    },
+    {
+      "page": 8,
+      "printed": "calcu-/late",
+      "word": "calculate",
+      "context": "geometric intersections to calcu-/late progress and crossing"
+    },
+    {
+      "page": 24,
+      "printed": "multi-/hop",
+      "word": "multi-hop",
+      "context": "these into larger multi-/hop reasoning chains by"
+    }
+  ],
+  "accented_names": [
+    {
+      "name": "Štěpán Šimsa",
+      "page": 11
+    },
+    {
+      "name": "Milan Šulc",
+      "page": 11
+    },
+    {
+      "name": "Michal Uřičář",
+      "page": 11
+    },
+    {
+      "name": "Matěj Kocián",
+      "page": 11
+    },
+    {
+      "name": "Matyáš Skalický",
+      "page": 11
+    },
+    {
+      "name": "Jiří Matas",
+      "page": 11
+    },
+    {
+      "name": "Mickaël Coustaty",
+      "page": 11
+    },
+    {
+      "name": "Andrés Muñoz Garza",
+      "page": 11
+    },
+    {
+      "name": "Filip Graliński",
+      "page": 11
+    },
+    {
+      "name": "Anna Wróblewska",
+      "page": 11
+    },
+    {
+      "name": "Dawid Lipiński",
+      "page": 11
+    }
+  ],
+  "breaks": [
+    {
+      "page": 1,
+      "kind": "column",
+      "sentence": "Domains such as engineering and planning feature documents containing non-textual elements like relational diagrams, charts, and maps."
+    },
+    {
+      "page": 2,
+      "kind": "column",
+      "sentence": "We examine their traces and mistakes and develop intuitions for how future extraction systems may improve."
+    },
+    {
+      "page": 7,
+      "kind": "column",
+      "sentence": "On weaker-performing systems, perfect document rate tends to decline faster than average Value F1, demonstrating that it is far more difficult to extract a document perfectly (thereby solving all challenges present in that document) than it is to extract most of the values correctly."
+    },
+    {
+      "page": 7,
+      "kind": "page",
+      "sentence": "For example, although Pulse Effort achieves about 75% of the Value F1 of the leading extractors, it extracts less than one-third as many documents perfectly."
+    },
+    {
+      "page": 8,
+      "kind": "page",
+      "sentence": "Coding agents also still struggled to provide evidence for derived answers."
+    }
+  ],
+  "equation1": {
+    "page": 6,
+    "symbols": "F1,d=2CdMd+Gd.",
+    "description": "F_{1,d} = \\frac{2 C_d}{M_d + G_d}."
+  },
+  "flags": [
+    {
+      "page": 3,
+      "item": "Table 1 first_row",
+      "why": "Header is two printed rows; 'Benchmark' is vertically centred across both, so the first printed row is read as empty cell, 'Extraction challenges' (spanning), 'Evaluation' (spanning). Column labels Long lists, Degraded pages, ... are on the second row."
+    },
+    {
+      "page": 26,
+      "item": "Table 5 first_row",
+      "why": "First printed row has an empty System cell and the spanning 'Grounding F1'; 'System' / 'Boxed values (%)' and column labels are on rows 2-3. Every first-row cell recurs in other tables, so distinct_cell is from the first data row (Codex GPT-6 Astra)."
+    },
+    {
+      "page": 27,
+      "item": "Table 6 and Table 7 first_row",
+      "why": "Spanning group headers are the first printed row; 'System' is vertically centred over two header rows, recorded as empty in row 1."
+    },
+    {
+      "page": 8,
+      "item": "Table 4 distinct_cell",
+      "why": "All first-row cells recur in Table 2 (challenge group names) or elsewhere; distinct_cell is the number 97.2 from the first data row (Codex GPT-6 Astra), which occurs in no other table (checked in the text layer)."
+    },
+    {
+      "page": 30,
+      "item": "Table 9",
+      "why": "Rotated column headers (system names) sit between the first printed row (Extraction APIs / Coding agents groups) and the data; first_row records only the group row. Table is rotated labels but page itself is upright. distinct_cell from first data row 'Water loss audit 02' (cell text wraps to two lines)."
+    },
+    {
+      "page": 1,
+      "item": "Abstract heading",
+      "why": "'Abstract' is printed in a shaded title box above the body; included as a heading with text under it."
+    },
+    {
+      "page": 2,
+      "item": "Run-in headings excluded",
+      "why": "Bold run-in headings such as 'Methods for Document Extraction.', 'Benchmarks for Document Extraction.', 'Design goals.', 'Challenge mining.', 'Limitations.', 'Value F1.' and E.2's 'Interpretation rules.' etc. start paragraphs on the same line and are excluded."
+    },
+    {
+      "page": 11,
+      "item": "accented_names",
+      "why": "'Tomasz Stanisławek' and 'Przemysław Biecek' contain only ł (stroke, not a diacritic mark) and were left out; 'Filip Graliński', 'Dawid Lipiński', 'Anna Wróblewska' included for ń/ó."
+    },
+    {
+      "page": 13,
+      "item": "text_directly_under for A.2.x",
+      "why": "A.2.1-A.2.6 headings are followed by a code-style field name, a question, and a figure; the body paragraph is on the following page (e.g. p14 for A.2.1). Recorded true when body text appears before the next heading."
+    },
+    {
+      "page": 24,
+      "item": "B.3 text_directly_under",
+      "why": "B.3 is followed only by Figure 12 and its caption, no body paragraph, so false."
+    },
+    {
+      "page": 31,
+      "item": "E.2 text_directly_under",
+      "why": "E.2 is followed by run-in bold paragraph openers (Interpretation rules. ...) which are body text, recorded true."
+    },
+    {
+      "page": 6,
+      "item": "Equation (1)",
+      "why": "Only display equation numbered (1); symbols recorded as F, subscript 1,d, =, numerator 2 C subscript d, denominator M subscript d + G subscript d, final period."
+    },
+    {
+      "page": 10,
+      "item": "references",
+      "why": "Entries [1] to [25] numbered consecutively, none skipped or repeated; list spans pp. 10-11."
+    },
+    {
+      "page": 33,
+      "item": "Table 10",
+      "why": "Printed with no horizontal rules between rows besides top/mid/bottom rules; caption below."
+    }
+  ]
+}
