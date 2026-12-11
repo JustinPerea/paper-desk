@@ -6,7 +6,7 @@ transcriptions (agent/), verbatim prompts and the bibliography into out/paper.md
 sidecar files: references.json, equations.json, source_comments.md, figures/*.png.
 usage: assemble.py <paper_dir>
 """
-import json, pathlib, re, shutil, sys
+import json, os, pathlib, re, shutil, sys
 import safe_exec
 import agent_files
 from texmath import tex_to_text
@@ -29,8 +29,16 @@ for _f in man["figures"]:
 meta = json.loads((P / "raw/metadata.json").read_text())
 tables = latex_tables.main(P)
 
-safe_exec.run(["pandoc", "--sandbox", str(W / "body.tex"), "-f", "latex", "-t", "gfm", "--wrap=none",
-                "--shift-heading-level-by=1", "-o", str(W / "pandoc.md")], check=True)
+# pandoc's whole environment: PATH, the locale, and a HOME of its own with nothing in it
+_home = W / "_pandoc_home"
+if _home.is_symlink() or _home.is_file():
+    _home.unlink()
+elif _home.exists():
+    shutil.rmtree(_home)
+_home.mkdir()
+_env = {k: os.environ[k] for k in ("PATH", "LANG", "LC_ALL", "LC_CTYPE") if k in os.environ} | {"HOME": str(_home)}
+safe_exec.run(["pandoc", *safe_exec.PANDOC_RTS, "--sandbox", str(W / "body.tex"), "-f", "latex", "-t", "gfm",
+               "--wrap=none", "--shift-heading-level-by=1", "-o", str(W / "pandoc.md")], check=True, env=_env)
 md = (W / "pandoc.md").read_text()
 md = re.sub(r"\$`(.+?)`\$", lambda m: tex_to_text(m.group(1).replace("\n", " ")), md, flags=re.S)
 md = re.sub(r"(?m)^ZZBULLETZZ ", "- ", md)

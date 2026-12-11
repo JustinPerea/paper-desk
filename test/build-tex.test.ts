@@ -92,18 +92,18 @@ test("build_tex.py stops before biber on a refused .bcf, and runs biber with no 
   }
 });
 
-test("every TeX engine pass runs with -no-shell-escape, nonstopmode and -halt-on-error", skip, () => {
+test("every TeX engine pass runs with -no-shell-escape, -no-parse-first-line, its own format, nonstopmode and -halt-on-error", skip, () => {
   const ok = results().main_benign as Main;
   assert.equal(ok.engines.length, 3);
   for (const argv of ok.engines) {
-    assert.deepEqual(argv.slice(1, 4), ["-no-shell-escape", "-interaction=nonstopmode", "-halt-on-error"]);
-    assert.deepEqual(argv.slice(-2), ["--", "main.tex"]);
+    assert.deepEqual(argv, ["pdflatex", "-no-shell-escape", "-no-parse-first-line", "-interaction=nonstopmode",
+      "-halt-on-error", "-fmt=pdflatex", "--", "main.tex"]);
   }
   const src = readFileSync(join(VENDOR, "harness/build_tex.py"), "utf8");
   // engines start only through compile_cmd, in every pass and retry
   assert.equal([...src.matchAll(/run\(compile_cmd\(engine\), "l[123]\.log"\)/g)].length, 4);
   assert.doesNotMatch(src, /\[\s*"(?:pdf|xe|lua)latex"/, "no argv list names an engine directly");
-  assert.match(src, /def compile_cmd\(eng\):\n\s+return \[eng, "-no-shell-escape", "-interaction=nonstopmode", "-halt-on-error", "--", main_name\]/);
+  assert.match(src, /def compile_cmd\(eng\):\n\s+return safe_exec\.engine_argv\(eng, main_name\)/);
 });
 
 test("a paper that needs lualatex stops at stage 1b with the reason, before any engine runs it", skip, () => {
@@ -260,4 +260,135 @@ test("both assemblers copy agent sidecars only through agent_files.copy_sidecars
     const src = readFileSync(join(VENDOR, "harness", name), "utf8");
     assert.match(src, /def agent_file\(rel\):\n\s+f = agent_files\.checked\(A, rel\)/, name);
   }
+});
+
+/**
+ * The TeX route's run rules, checked in safe_exec with hostile sources and settings: stand-in programs record the
+ * argv, the whole environment and the limits each TeX program starts with (test/support/tex-run-rules.py).
+ */
+type Started = { error: string | null; ran: string[] };
+type Built = { code: number; error: string | null; programs: string[]; engine?: string | null };
+let rules: { status: number | null; stderr: string; stdout: string } | undefined;
+const runRules = (): Record<string, any> => {
+  rules ??= runPython([join(ROOT, "test/support/tex-run-rules.py"), VENDOR], { timeout: 300_000 });  // once, pass or fail
+  assert.equal(rules.status, 0, rules.stderr);
+  return JSON.parse(rules.stdout) as Record<string, any>;
+};
+
+test("safe_exec starts a TeX program only with the route's argv and an environment of the allowed keys and settings", skip, () => {
+  const d = runRules().direct as Record<string, Started>;
+  for (const name of ["good", "biber_good", "pandoc_good"]) assert.equal(d[name]!.error, null, name);
+  const refused: Record<string, RegExp> = {
+    no_env: /explicit env=/, until_no_env: /explicit env=/, openin_any_a: /lacks the TeX route's settings/,
+    texformats_dot: /lacks the TeX route's settings/, no_home_tree: /lacks the TeX route's settings/,
+    extra_key: /environment keys not allowed: \['TEXINPUTS'\]/,
+    no_parse_first_line_missing: /not the argv/, shell_escape_added: /not the argv/, other_format: /not the argv/,
+    file_like_flag: /not the argv/, biber_conf: /not the argv/, bibtex_flag: /not the argv/,
+    lualatex: /not an allowed tool: 'lualatex'/, latexmk: /not an allowed tool: 'latexmk'/,
+    pandoc_no_rts: /\+RTS -M2g -RTS --sandbox/, pandoc_second_rts: /\+RTS -M2g -RTS --sandbox/,
+    pandoc_no_sandbox: /\+RTS -M2g -RTS --sandbox/, pandoc_inherits: /explicit env=/, pandoc_data_dir: /explicit env=/,
+  };
+  for (const [name, re] of Object.entries(refused)) {
+    assert.match(String(d[name]!.error), re, name);
+    assert.deepEqual(d[name]!.ran, [], name);
+  }
+});
+
+test("a TeX program starts under the file-size and address-space limits, and not at all when one cannot be set", skip, () => {
+  const o = runRules();
+  // 2 GiB per file and 4 GiB of address space (macOS cannot lower the address space, so there it is left as it was)
+  const want = JSON.parse(o.expected_limits) as Record<string, string>;
+  assert.equal(want.RLIMIT_FSIZE, String(2 ** 31));
+  if (o.platform !== "darwin") assert.equal(want.RLIMIT_AS, String(2 ** 32));
+  assert.deepEqual(o.benign.limits.map((l: string) => JSON.parse(l)), [want]);
+  assert.match(o.direct.limit_not_set.error, /^SubprocessError/);
+  assert.deepEqual(o.direct.limit_not_set.ran, []);
+});
+
+test("every TeX program in a build gets only the allowed keys, whatever this process's environment holds", skip, () => {
+  const o = runRules();
+  assert.equal(o.benign.code, 0, String(o.benign.error));
+  assert.deepEqual(o.benign.programs, ["pdflatex", "bibtex", "pdflatex", "pdflatex", "pdfinfo"]);
+  // the parent environment held openin_any=a, TEXINPUTS, TEXFORMATS=., TEXMFCNF, LD_PRELOAD, PERL5OPT, HOME and more
+  const keys = (o.benign.env_keys as string[]).filter((k) => !(o.platform === "darwin" && k === "__CF_USER_TEXT_ENCODING"));
+  assert.deepEqual(keys, [...o.parent_locale_keys, "HOME", "PATH", "TEXFORMATS", "TEXMFCONFIG", "TEXMFHOME", "TEXMFVAR",
+    "openin_any", "openout_any", "shell_escape", "shell_escape_commands"].sort());
+  assert.deepEqual(o.benign.env_fixed, [{ openin_any: "p", openout_any: "p", shell_escape: "f",
+    shell_escape_commands: "", TEXFORMATS: "{!!$TEXMFLOCAL,!!$TEXMFSYSCONFIG,!!$TEXMFSYSVAR,!!$TEXMFDIST}/web2c{/$engine,}" }]);
+  assert.equal(o.benign.home_in_build, true);
+  assert.equal(o.benign.trees_in_build, true);
+});
+
+test("a source or build with a link, a special file or a format file stops the TeX stage before the next program", skip, () => {
+  const o = runRules();
+  for (const name of ["link_inside", "link_outside", "folder_link", "fifo", "fmt", "pool", "base", "mem", "src_is_link", "raw_is_link"]) {
+    const m = o["tree_" + name] as Built;
+    assert.equal(m.code, 1, name);
+    assert.match(String(m.error), /^TeX not run: raw\/ is not plain files and folders/, name);
+    assert.deepEqual(m.programs, [], name);
+  }
+  for (const name of ["planted_link", "planted_fmt"]) {
+    const m = o[name] as Built;
+    assert.match(String(m.error), /^TeX not run: build\/ is not plain files and folders/, name);
+    assert.deepEqual(m.programs, ["pdflatex"], name);  // the pass that left it, and nothing after
+  }
+  assert.match(String(o.prepare_link), /^prepare_tex: build\/ is not plain files and folders \(it holds 1 symbolic link/);
+  assert.equal(o.prepare_link_work, false);
+});
+
+test("the engine is 00README.json's compiler when it is exactly pdflatex or xelatex, else chosen from the packages", skip, () => {
+  const o = runRules();
+  const want: Record<string, string> = {
+    magic_lualatex: "pdflatex", magic_xelatex: "pdflatex", latexmkrc_arara: "pdflatex", readme_xelatex: "xelatex",
+    readme_lualatex: "pdflatex", readme_list: "pdflatex", readme_flags: "pdflatex", readme_case: "pdflatex",
+    readme_garbage: "pdflatex", readme_array: "pdflatex", fontspec: "xelatex",
+  };
+  for (const [name, engine] of Object.entries(want)) {
+    const m = o["engine_" + name] as Built;
+    assert.equal(m.code, 0, `${name}: ${m.error}`);
+    assert.equal(m.engine, engine, name);
+    assert.deepEqual(m.programs, [engine, "bibtex", engine, engine, "pdfinfo"], name);
+  }
+});
+
+test("TeX finds formats only in the distribution's trees, never one the build holds (where TeX is installed)", skip, (t) => {
+  const real = runRules().real as Record<string, any>;
+  if (!real.fmt_path_pdflatex) return t.skip("no kpsewhich on this machine");
+  for (const prog of ["pdflatex", "xelatex"]) {
+    const f = real[`fmt_path_${prog}`];
+    assert.ok(f.entries > 0, prog);
+    assert.deepEqual(f.dot_or_relative, [], prog);
+    assert.deepEqual(f.in_build, [], prog);
+    assert.equal(f.found_outside_build, true, prog);
+  }
+  if (real.planted_format) {
+    // a pdflatex.fmt in the folder and a first line naming evil.fmt (both junk): the engine loads its own and compiles
+    assert.deepEqual(real.planted_format, { code: 0, pdf: true, format_error: false });
+  }
+});
+
+test("a biber.conf or .biber.conf in the source cannot send biber's output out of the build (where biber is installed)", skip, (t) => {
+  const real = runRules().real as Record<string, any>;
+  if (!real.biber_conf) return t.skip("no pdflatex, biber or biblatex on this machine");
+  assert.deepEqual(real.biber_conf, { code: 0, bibliography: "biber", bbl_in_build: true, away_files: [] });
+});
+
+test("only build_tex (its page count) and prepare_tex (label pages) open the PDF the TeX route compiles", () => {
+  const files = ["build_tex.py", "prepare_tex.py", "assemble.py", "latex_tables.py", "chart_points.py", "raster_chart.py",
+    "crop_read.py", "validate.py", "views.py", "meaning.py", "cli.py"];
+  const uses: string[] = [];
+  for (const f of files) {
+    for (const line of readFileSync(join(VENDOR, "harness", f), "utf8").split("\n")) {
+      if (/\{stem\}\.pdf/.test(line)) uses.push(`${f}: ${line.trim()}`);
+    }
+  }
+  assert.deepEqual(uses, [
+    'build_tex.py: pdf = BUILD / f"{stem}.pdf"',
+    'prepare_tex.py: _dests = pymupdf.open(BUILD / f"{stem}.pdf").resolve_names()',
+  ]);
+  // build_tex only checks that the built PDF exists and counts its pages
+  const bt = readFileSync(join(VENDOR, "harness/build_tex.py"), "utf8").split("\n");
+  assert.deepEqual(bt.filter((l) => /(?<![.\w])pdf\b/.test(l)).map((l) => l.trim()), [
+    'pdf = BUILD / f"{stem}.pdf"', "if not pdf.exists():", 'ours, theirs = pages(pdf), pages(P / "raw/paper.pdf")',
+  ]);
 });

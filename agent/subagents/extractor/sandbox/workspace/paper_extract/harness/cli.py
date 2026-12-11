@@ -144,7 +144,9 @@ def _find_missing_agent_files(P):
 # measured, the longest a stopped stage can take to go (run_until: SIGTERM, a grace period, SIGKILL, a grace period,
 # then one more for its pipes) and a margin.
 HARNESS_LIMIT_S = 600
-PDF_ROUTE_WORST_S = 240  # PROVISIONAL until the 4-vCPU timing of the six and the corpus is in
+# The slowest PDF route measured: 117 s (2611.34798) of 26 papers, the six and the corpus, each alone in a 4-CPU
+# container on Apple silicon (2026-12-11). 240 leaves twice that for the sandbox's slower vCPUs.
+PDF_ROUTE_WORST_S = 240
 STOP_S = 3 * safe_exec.GRACE_S
 MARGIN_S = 60
 TEX_BUDGET_S = float(HARNESS_LIMIT_S - PDF_ROUTE_WORST_S - STOP_S - MARGIN_S)

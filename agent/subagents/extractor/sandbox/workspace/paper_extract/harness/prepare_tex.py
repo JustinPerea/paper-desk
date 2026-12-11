@@ -9,9 +9,14 @@ Outputs: <paper_dir>/work/body.tex      prose with citations/refs resolved and p
 import json, os, re, sys, pathlib
 from collections import Counter
 from texmath import find_group, cell_to_text, find_main
+from build_tex import tree_problem
 
 P = pathlib.Path(sys.argv[1]).resolve()
 SRC, BUILD, WORK = P / "raw/src", P / "build", P / "work"
+# the files this stage reads hold only plain files and folders (build_tex checks the same before every TeX run)
+for _where, _root in (("raw/src", SRC), ("build/", BUILD)):
+    if tree_problem(_root):
+        sys.exit(f"prepare_tex: {_where} is not plain files and folders ({tree_problem(_root)})")
 WORK.mkdir(exist_ok=True)
 
 main_name = find_main(SRC)

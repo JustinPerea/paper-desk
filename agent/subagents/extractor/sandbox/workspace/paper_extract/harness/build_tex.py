@@ -5,13 +5,14 @@ The .aux file gives ground-truth numbers for sections, figures, tables and equat
 .bbl file gives formatted references and author-year labels. Compiling ourselves is more
 reliable than re-implementing LaTeX numbering or natbib/biblatex formatting.
 
-Supports pdflatex, xelatex, and lualatex (auto-detected from magic comments / packages, with
-automatic retry on fontspec/XeTeX/LuaTeX errors) as well as bibtex and biber (biblatex).
-Copies raw/src to <paper_dir>/build, runs engine -> bibtex/biber -> engine x2, then compares
-the page count with raw/paper.pdf. Skips work if build/<stem>.aux already exists unless --force.
+Runs pdflatex or xelatex (safe_exec.ENGINES: the compiler arXiv's 00README.json names when it is one of them, else
+chosen from the packages, with a retry on xelatex when pdflatex fails asking for XeTeX), and bibtex or biber
+(biblatex). A paper that needs lualatex stops here. Copies raw/src to <paper_dir>/build, runs engine -> bibtex/biber ->
+engine x2, then compares the page count with raw/paper.pdf. Skips work if build/<stem>.aux already exists unless --force.
+The source and the build hold only regular files and folders (tree_problem), checked before every program runs.
 usage: build_tex.py <paper_dir> [--force]
 """
-import json, os, pathlib, re, shutil, sys
+import json, os, pathlib, re, shutil, stat, sys
 import xml.etree.ElementTree as ET
 import safe_exec
 
@@ -25,22 +26,56 @@ TEXMF_TREES = {"TEXMFHOME": "home", "TEXMFCONFIG": "config", "TEXMFVAR": "var"}
 
 
 def _tex_env(build):
-    """Scrubbed environment that disables shell-escape, confines TeX/BibTeX/Biber file I/O to cwd, and points the
-    per-user TeX trees at empty folders under build/_texmf (made here; a _texmf the paper ships is removed)."""
+    """The whole environment of a TeX, BibTeX or biber run, built from nothing: the keys in _SAFE_ENV_KEYS from this
+    process, HOME and the per-user TeX trees at empty folders under build/_texmf (made here; a _texmf the paper ships is
+    removed), and safe_exec.TEX_ENV: no shell escape, file reads and writes kept to the working folder, formats only
+    from the distribution."""
     env = {k: os.environ[k] for k in _SAFE_ENV_KEYS if k in os.environ}
     root = pathlib.Path(build) / "_texmf"
     if root.is_symlink() or root.is_file():
         root.unlink()
     elif root.exists():
         shutil.rmtree(root)
-    for var, sub in TEXMF_TREES.items():
+    for var, sub in {**TEXMF_TREES, "HOME": "user"}.items():
         (root / sub).mkdir(parents=True)
         env[var] = str(root / sub)
-    env["openin_any"] = "p"
-    env["openout_any"] = "p"
-    env["shell_escape"] = "f"
-    env["shell_escape_commands"] = ""
+    env.update(safe_exec.TEX_ENV)
     return env
+
+
+# what a TeX run never reads from the source or the build: compiled formats and pool files (TeX, Metafont, MetaPost)
+FORMAT_SUFFIXES = (".fmt", ".pool", ".base", ".mem")
+
+
+def tree_problem(root):
+    """Why TeX must not run on the files under root, or None. Allowed: root, a folder that is not a symbolic link, holding
+    only regular files and folders, none of them a link, and no file named like a format (FORMAT_SUFFIXES, any case).
+    The reason gives counts, never a name from the paper."""
+    try:
+        if not stat.S_ISDIR(os.lstat(root).st_mode):
+            return "the folder is a link or not a folder"
+    except OSError:
+        return "the folder cannot be read"
+    links = others = formats = 0
+
+    def unreadable(err):
+        raise err
+    try:
+        for d, dirs, files in os.walk(root, onerror=unreadable, followlinks=False):
+            for name in dirs + files:
+                mode = os.lstat(os.path.join(d, name)).st_mode
+                if stat.S_ISLNK(mode):
+                    links += 1
+                elif not (stat.S_ISDIR(mode) or stat.S_ISREG(mode)):
+                    others += 1
+                elif stat.S_ISREG(mode) and name.lower().endswith(FORMAT_SUFFIXES):
+                    formats += 1
+    except OSError:
+        return "a folder in it cannot be read"
+    if links or others or formats:
+        return (f"it holds {links} symbolic link(s), {others} file(s) that are neither regular files nor folders, "
+                f"and {formats} format file(s)")
+    return None
 
 
 # lualatex can't run under openout_any=p: luaotfload must write its font cache and is refused (exit 255, even for an
@@ -49,20 +84,18 @@ LUALATEX_REFUSED = ("lualatex is not run: under openout_any=p luaotfload cannot 
                     "so the TeX route cannot build this paper")
 
 
-def detect_engine(main_src):
-    """Choose pdflatex, xelatex, or lualatex from TeX magic comments or Unicode/font packages."""
-    m = re.search(r"^\s*%\s*!TEX\s+(?:TS-)?program\s*=\s*(pdflatex|xelatex|lualatex)\b", main_src[:1024], re.I | re.M)
-    if m and safe_exec.which(m.group(1).lower()):
-        return m.group(1).lower()
+def detect_engine(main_src, compiler=None):
+    """The engine for this paper: `compiler` (00README.json's) when it is exactly one of safe_exec.ENGINES; otherwise
+    lualatex for LuaTeX packages (which main() refuses), xelatex for Unicode/font packages, else pdflatex. Nothing else
+    in the source chooses it: no magic comment, latexmkrc or arara line."""
+    if isinstance(compiler, str) and compiler in safe_exec.ENGINES:
+        return compiler
     # Strip commented lines before inspecting \usepackage
     active = re.sub(r"(?m)(?<!\\)%.*$", "", main_src)
-    if re.search(r"\\usepackage(?:\[[^\]]*\])?\{[^}]*\b(?:luacode|luatexbase|luatextra)\b", active) and safe_exec.which("lualatex"):
+    if re.search(r"\\usepackage(?:\[[^\]]*\])?\{[^}]*\b(?:luacode|luatexbase|luatextra)\b", active):
         return "lualatex"
     if re.search(r"\\usepackage(?:\[[^\]]*\])?\{[^}]*\b(?:fontspec|unicode-math|xeCJK|polyglossia|xltxtra|xunicode)\b", active):
-        if safe_exec.which("xelatex"):
-            return "xelatex"
-        if safe_exec.which("lualatex"):
-            return "lualatex"
+        return "xelatex"
     return "pdflatex"
 
 
@@ -137,8 +170,12 @@ def main(paper_dir, force=False):
     SRC, BUILD = P / "raw/src", P / "build"
 
     sys.path.insert(0, str(pathlib.Path(__file__).parent))
-    from texmath import find_main
+    from texmath import arxiv_readme, find_main
 
+    for where, root in (("raw/", P / "raw"), ("raw/src", SRC)):
+        why = tree_problem(root)
+        if why:
+            sys.exit(f"TeX not run: {where} is not plain files and folders ({why})")
     main_name = find_main(SRC)
     main_rel = pathlib.Path(main_name)
     if main_rel.is_absolute() or ".." in main_rel.parts or main_name.startswith("-"):
@@ -151,21 +188,17 @@ def main(paper_dir, force=False):
     if BUILD.exists():
         shutil.rmtree(BUILD)
     shutil.copytree(SRC, BUILD, symlinks=True)
-    # Remove any symlink inside BUILD that points outside BUILD before invoking TeX
     build_root = BUILD.resolve()
-    for p in list(BUILD.rglob("*")):
-        if p.is_symlink():
-            try:
-                if not p.resolve().is_relative_to(build_root):
-                    p.unlink()
-            except OSError:
-                p.unlink()
     if not (BUILD / main_rel).resolve().is_relative_to(build_root):
         sys.exit(f"main TeX file escapes build dir: {main_name!r}")
 
     env = _tex_env(BUILD)
 
     def run(cmd, log, timeout=TEX_TIMEOUT):
+        # before every program: the build holds only what tree_problem allows, whatever the last pass wrote
+        why = tree_problem(BUILD)
+        if why:
+            sys.exit(f"TeX not run: build/ is not plain files and folders ({why})")
         try:
             r = safe_exec.run(cmd, cwd=BUILD, env=env, capture_output=True, text=True,
                                errors="replace", stdin=safe_exec.DEVNULL, timeout=timeout)
@@ -179,7 +212,8 @@ def main(paper_dir, force=False):
             return 124
 
     main_src = (BUILD / main_rel).read_text(errors="ignore")
-    engine = detect_engine(main_src)
+    process = arxiv_readme(SRC).get("process")
+    engine = detect_engine(main_src, process.get("compiler") if isinstance(process, dict) else None)
     if engine == "lualatex":
         sys.exit(LUALATEX_REFUSED)
     is_biblatex = _uses_biblatex(main_src)
@@ -202,19 +236,17 @@ def main(paper_dir, force=False):
         shutil.copy(shipped[0], BUILD / f"{stem}.bbl")
 
     def compile_cmd(eng):
-        return [eng, "-no-shell-escape", "-interaction=nonstopmode", "-halt-on-error", "--", main_name]
+        return safe_exec.engine_argv(eng, main_name)
 
     codes = [run(compile_cmd(engine), "l1.log")]
     # If pdflatex failed because an included package/class requires XeTeX or LuaTeX, retry automatically
     if codes[0] != 0 and engine == "pdflatex":
         log1 = (BUILD / "l1.log").read_text(errors="ignore")
         retry_eng = None
-        if re.search(r"LuaTeX is required|requires LuaTeX", log1, re.I) and safe_exec.which("lualatex"):
-            retry_eng = "lualatex"
-        elif re.search(r"fontspec|XeTeX is required|requires XeTeX|XeTeX or LuaTeX", log1, re.I):
-            retry_eng = "xelatex" if safe_exec.which("xelatex") else ("lualatex" if safe_exec.which("lualatex") else None)
-        if retry_eng == "lualatex":
+        if re.search(r"LuaTeX is required|requires LuaTeX", log1, re.I):
             sys.exit(LUALATEX_REFUSED)
+        elif re.search(r"fontspec|XeTeX is required|requires XeTeX|XeTeX or LuaTeX", log1, re.I) and safe_exec.which("xelatex"):
+            retry_eng = "xelatex"
         if retry_eng:
             engine = retry_eng
             codes = [run(compile_cmd(engine), "l1.log")]

@@ -2,10 +2,12 @@
 
 run() and run_until() accept the Python interpreter running the harness (for its own stage scripts) and the tools
 named in TOOLS, taken from PATH. Any other program raises PermissionError: neither a paper nor a setting can choose
-what runs.
+what runs. The TeX route's programs (TEX_PROGRAMS and pandoc) also run only in the shape checked here: their flags, an
+environment made only of the keys allowed below, and limits on file size and memory.
 """
 import errno
 import os
+import resource
 import shutil
 import signal
 import subprocess
@@ -18,8 +20,33 @@ TOOLS = frozenset({
     "tesseract",  # OCR of tick labels, figure text and unmapped glyphs
     "ocrmypdf",  # text layer for a scanned PDF (optional; not installed in the sandbox)
     "docling",  # equation LaTeX (optional; not installed in the sandbox)
-    "pandoc", "pdflatex", "xelatex", "lualatex", "bibtex", "biber",  # TeX route
+    "pandoc", "pdflatex", "xelatex", "bibtex", "biber",  # TeX route
 })
+
+# The TeX route's engines, the only ones it runs. Each pass is `<engine> ENGINE_FLAGS -fmt=<engine> -- <file>`
+# (engine_argv): no shell escape, the first line of the file never chooses a format, the engine's own format.
+ENGINES = ("pdflatex", "xelatex")
+TEX_PROGRAMS = frozenset(ENGINES) | {"bibtex", "biber"}
+ENGINE_FLAGS = ("-no-shell-escape", "-no-parse-first-line", "-interaction=nonstopmode", "-halt-on-error")
+# biber with no configuration file, its data files looked up in the working folder
+BIBER_FLAGS = ("--noconf", "--input-directory=.")
+# Where TeX looks for a format: the distribution's own trees. TeX's default also looks in the working folder and in the
+# per-user trees, which the TeX route places in the build.
+TEXFORMATS = "{!!$TEXMFLOCAL,!!$TEXMFSYSCONFIG,!!$TEXMFSYSVAR,!!$TEXMFDIST}/web2c{/$engine,}"
+# Settings every TeX program gets, and the only keys its environment may hold (kpathsea takes a setting from the
+# environment before texmf.cnf, so nothing else may pass)
+TEX_ENV = {"openin_any": "p", "openout_any": "p", "shell_escape": "f", "shell_escape_commands": "",
+           "TEXFORMATS": TEXFORMATS}
+TEX_TREES = ("TEXMFHOME", "TEXMFCONFIG", "TEXMFVAR")
+TEX_ENV_KEYS = frozenset({"PATH", "HOME", "TMPDIR", "LANG", "LC_ALL", "LC_CTYPE", *TEX_TREES, *TEX_ENV})
+# The largest file a TeX program may write, and its address space. macOS does not let a process lower its
+# address-space limit, so there only the file size applies; elsewhere a limit that cannot be set stops the program
+# before it starts.
+TEX_LIMITS = ((resource.RLIMIT_FSIZE, 2 << 30),) if sys.platform == "darwin" else \
+    ((resource.RLIMIT_FSIZE, 2 << 30), (resource.RLIMIT_AS, 4 << 30))
+# pandoc's heap limit (GHC runtime options, first on its command line), and the keys its environment may hold
+PANDOC_RTS = ("+RTS", "-M2g", "-RTS")
+PANDOC_ENV_KEYS = frozenset({"PATH", "HOME", "LANG", "LC_ALL", "LC_CTYPE"})
 
 DEVNULL = subprocess.DEVNULL
 TimeoutExpired = subprocess.TimeoutExpired
@@ -38,11 +65,57 @@ def which(name):
     return shutil.which(name)
 
 
+def engine_argv(engine, file):
+    """The argv of one engine pass over `file`, the only shape run() starts an engine in."""
+    return [engine, *ENGINE_FLAGS, f"-fmt={engine}", "--", file]
+
+
+def _apply_tex_limits():
+    """In the child, before a TeX program starts: lower its file-size and address-space limits (to the current hard
+    limit if that is lower already). An error here stops the program from starting."""
+    for res, value in TEX_LIMITS:
+        hard = resource.getrlimit(res)[1]
+        value = value if hard == resource.RLIM_INFINITY else min(value, hard)
+        resource.setrlimit(res, (value, value))
+
+
+def _tex_checked(name, args, kwargs):
+    """PermissionError unless a TeX program's argv (without the program) and environment have the TeX route's shape."""
+    env = kwargs.get("env")
+    if not isinstance(env, dict):
+        raise PermissionError(f"{name} runs only with an explicit env=")
+    if set(env) - TEX_ENV_KEYS:
+        raise PermissionError(f"{name}: environment keys not allowed: {sorted(set(env) - TEX_ENV_KEYS)}")
+    if any(env.get(k) != v for k, v in TEX_ENV.items()) or not all(env.get(k) for k in TEX_TREES):
+        raise PermissionError(f"{name}: the environment lacks the TeX route's settings")
+    if name in ENGINES:
+        ok = (len(args) == len(ENGINE_FLAGS) + 3 and args[:-1] == engine_argv(name, "")[1:-1]
+              and not args[-1].startswith("-"))
+    elif name == "biber":
+        ok = (len(args) == 5 and tuple(args[:2]) == BIBER_FLAGS and args[2].startswith("--output-file=")
+              and args[3] == "--" and not args[4].startswith("-"))
+    else:  # bibtex
+        ok = len(args) == 1 and not args[0].startswith("-")
+    if not ok:
+        raise PermissionError(f"{name}: not the argv the TeX route runs it with")
+
+
+def _pandoc_checked(args, kwargs):
+    env = kwargs.get("env")
+    if not isinstance(env, dict) or set(env) - PANDOC_ENV_KEYS:
+        raise PermissionError("pandoc runs only with an explicit env= of PATH, HOME and the locale")
+    if tuple(args[:3]) != PANDOC_RTS or "--sandbox" not in args[3:] or any(a.startswith(("+RTS", "--RTS")) for a in args[3:]):
+        raise PermissionError("pandoc runs only as: pandoc +RTS -M2g -RTS --sandbox ...")
+
+
 def _checked(cmd, kwargs):
-    """The argv to start, with an allowed tool's PATH copy in front; PermissionError for anything else.
+    """The argv to start, with an allowed tool's PATH copy in front; PermissionError for anything else. Returns the
+    argv and the keyword arguments to start it with.
 
     A shell, another executable for the same argv (`executable=`) and code run in the child before it starts
-    (`preexec_fn=`) are refused, so the program that runs is always the one checked here."""
+    (`preexec_fn=`) are refused, so the program that runs is always the one checked here. A TeX program or pandoc is
+    also checked for the TeX route's shape (_tex_checked, _pandoc_checked), and a TeX program starts under
+    TEX_LIMITS."""
     if kwargs.get("shell"):
         raise PermissionError("a shell is not allowed")
     for key in ("executable", "preexec_fn"):
@@ -55,15 +128,21 @@ def _checked(cmd, kwargs):
         path = which(name)
         if exe not in (name, path):
             raise PermissionError(f"not an allowed tool: {exe!r}")
+        if name in TEX_PROGRAMS:
+            _tex_checked(name, cmd[1:], kwargs)
+            kwargs = {**kwargs, "preexec_fn": _apply_tex_limits}
+        elif name == "pandoc":
+            _pandoc_checked(cmd[1:], kwargs)
         if path is None:
             raise FileNotFoundError(errno.ENOENT, "not found on PATH", name)
         cmd[0] = path
-    return cmd
+    return cmd, kwargs
 
 
 def run(cmd, **kwargs):
     """subprocess.run for an allowed program, given by bare name or by the path which() returns."""
-    return subprocess.run(_checked(cmd, kwargs), **kwargs)
+    cmd, kwargs = _checked(cmd, kwargs)
+    return subprocess.run(cmd, **kwargs)
 
 
 def _stop_group(proc):
@@ -123,7 +202,7 @@ def run_until(cmd, deadline, **kwargs):
     for key in ("start_new_session", "process_group"):
         if key in kwargs:
             raise PermissionError(f"{key}= is not allowed")
-    cmd = _checked(cmd, kwargs)
+    cmd, kwargs = _checked(cmd, kwargs)
     if kwargs.pop("capture_output", False):
         kwargs["stdout"] = kwargs["stderr"] = subprocess.PIPE
     start = time.monotonic()

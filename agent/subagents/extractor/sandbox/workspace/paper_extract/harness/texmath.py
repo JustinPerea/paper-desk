@@ -445,18 +445,36 @@ if __name__ == "__main__":
     print(cell_to_text(r"L6$^\star$ & \myMethod{}$^{\dagger}$ $<0.1$K $+313/-15$ $cp\theta$ \textbf{0.916} --"))
 
 
+README_MAX_BYTES = 1 << 20
+
+
+def arxiv_readme(src):
+    """arXiv's 00README.json in an arXiv source directory, as a dict: {} when it is missing, not a regular file, over
+    README_MAX_BYTES, or not a JSON object in UTF-8."""
+    import json, os, stat
+    f = os.path.join(src, "00README.json")
+    try:
+        st = os.lstat(f)
+        if not stat.S_ISREG(st.st_mode) or st.st_size > README_MAX_BYTES:
+            return {}
+        with open(f, "rb") as fh:
+            d = json.loads(fh.read(README_MAX_BYTES + 1).decode("utf-8"))
+    except (OSError, ValueError, RecursionError):
+        return {}
+    return d if isinstance(d, dict) else {}
+
+
 def find_main(src):
     """Name of the top-level .tex file in an arXiv source directory."""
-    import json, pathlib
+    import pathlib
     src = pathlib.Path(src).resolve()
-    readme = src / "00README.json"
-    if readme.exists():
-        for s in json.loads(readme.read_text()).get("sources", []):
-            fn = s.get("filename") or ""
-            if s.get("usage", "toplevel") == "toplevel" and fn.endswith(".tex"):
-                cand = (src / fn).resolve()
-                if cand.is_relative_to(src) and cand.is_file():
-                    return cand.relative_to(src).as_posix()
+    sources = arxiv_readme(src).get("sources")
+    for s in sources if isinstance(sources, list) else []:
+        fn = s.get("filename") if isinstance(s, dict) else None
+        if isinstance(fn, str) and s.get("usage", "toplevel") == "toplevel" and fn.endswith(".tex"):
+            cand = (src / fn).resolve()
+            if cand.is_relative_to(src) and cand.is_file():
+                return cand.relative_to(src).as_posix()
     tops = [f for f in sorted(src.glob("*.tex"))
             if f.resolve().is_relative_to(src)
             and re.search(r"^[^%\n]*\\documentclass", f.read_text(errors="ignore"), re.M)

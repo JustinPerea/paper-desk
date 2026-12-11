@@ -6,7 +6,7 @@ route**; papers that arXiv only has as a PDF take the **PDF route** (below), inc
 
 ## Requirements
 
-- `pandoc`, TeX Live (`pdflatex`, `xelatex`/`lualatex`, `bibtex`/`biber`), poppler (`pdftotext`, `pdftoppm`, `pdfinfo`)
+- `pandoc`, TeX Live (`pdflatex`, `xelatex`, `bibtex`/`biber`), poppler (`pdftotext`, `pdftoppm`, `pdfinfo`)
 - Python 3.11+ via `pyproject.toml`: `uv pip install -e . --python .venv/bin/python` (or `pip install -e .`),
   which installs the `paper-extract` console script and runtime dependencies (`pymupdf`, `numpy`, `bibtexparser`,
   `pylatexenc`, `tiktoken`, `fonttools`, `pyyaml`, `requests`, `tabulate`).
@@ -92,7 +92,7 @@ the `failures: [...]` list.
 | # | Script | Reads | Writes |
 |---|---|---|---|
 | 1 | `fetch.py <spec> <paper_dir>` | arXiv API/URL, DOI, PDF/landing URL (with OpenAlex/Crossref/arXiv mirror fallback), or local PDF | `raw/` |
-| 1b | `build_tex.py <paper_dir>` | `raw/src` (auto-detects `pdflatex`/`xelatex`/`lualatex` and `bibtex`/`biber`) | `build/` (.aux, .bbl, .pdf) |
+| 1b | `build_tex.py <paper_dir>` | `raw/src` (`pdflatex` or `xelatex`: 00README.json's compiler, else chosen from the packages; `bibtex`/`biber`) | `build/` (.aux, .bbl, .pdf) |
 | 1c | `ocr_pdf.py <paper_dir>` | `raw/paper.pdf` (PDF route; no-op on born-digital PDFs; Tesseract OCR pre-pass on scans) | searchable `work/ocr.pdf`, `work/ocr_prepass.json` (`raw/paper.pdf` untouched) |
 | 2 | `prepare_tex.py <paper_dir>` | `raw/src`, `build/` | `work/body.tex`, `work/manifest.json` |
 | 3 | `latex_tables.py <paper_dir>` | manifest, `agent/table_overrides.json` | `out/tables/` (rebuilt from scratch) |

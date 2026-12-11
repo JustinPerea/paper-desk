@@ -236,8 +236,8 @@ test("cli.py starts stages under the TeX budget only through safe_exec.run_until
   assert.match(src, /except safe_exec\.TimeoutExpired:\n\s+attempt\["stage"\], reason = label, "tex_over_budget"/);
   const se = readFileSync(join(HARNESS, "safe_exec.py"), "utf8");
   // both entry points go through the same checks
-  assert.match(se, /def run\(cmd, \*\*kwargs\):\n(?:\s+""".*"""\n)?\s+return subprocess\.run\(_checked\(cmd, kwargs\), \*\*kwargs\)/);
-  assert.match(se, /cmd = _checked\(cmd, kwargs\)\n[\s\S]*?restore = _stop_group_first\(started\)\n\s+try:\n\s+proc = started\["proc"\] = subprocess\.Popen\(cmd, start_new_session=True, \*\*kwargs\)/);
+  assert.match(se, /def run\(cmd, \*\*kwargs\):\n(?:\s+""".*"""\n)?\s+cmd, kwargs = _checked\(cmd, kwargs\)\n\s+return subprocess\.run\(cmd, \*\*kwargs\)/);
+  assert.match(se, /cmd, kwargs = _checked\(cmd, kwargs\)\n[\s\S]*?restore = _stop_group_first\(started\)\n\s+try:\n\s+proc = started\["proc"\] = subprocess\.Popen\(cmd, start_new_session=True, \*\*kwargs\)/);
 });
 
 test("run as production starts it (no --json, output to a log file): over budget it falls back, and the log says why", skip, () => {
