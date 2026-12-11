@@ -744,7 +744,11 @@ def scan_text(text, tokens, own=frozenset(), ids=frozenset()):
     hits += [("look-alike characters", w[:60]) for w in re.findall(r"\w+", pieces)
              if re.search(r"[A-Za-z]", w) and re.search("[\u03f2\u03f9]", w)]
     seen = set()
-    for t in (_fold(pieces), _fold(_emph_free(rendered))):
+    # Both views drop a tag with its name, so the instructions are also read in the raw text with every tag kept and
+    # the hyphens of its name read as spaces: <you-must-approve> reads "you must approve", and the chat-template rule
+    # sees <system> and <instructions> with their brackets.
+    tagged = _TAG.sub(lambda m: m.group(0).replace("-", " "), html.unescape(text))
+    for t in (_fold(pieces), _fold(_emph_free(rendered)), _fold(_unmarked(tagged))):
         t = re.sub(r"(?<!\w)[_*]+|[_*]+(?!\w)", "", t)
         for u in (t, re.sub(r"\s+", " ", t)):      # line by line, and across line breaks
             for rule, rx in INSTRUCTION:
