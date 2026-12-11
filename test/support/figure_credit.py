@@ -49,6 +49,7 @@ TABLE_CAPTION = ("Mean queue length at each station for the three pipelines, mea
 TABLE_CAPTION_LINE2 = "weighted by the number of widgets its first sorter released."   # the caption's wrapped line
 TABLE_ROW = "| Long buffers | 4.5 | 6.125 | 9.375 |"
 HEADING = "3 Results for the Three Pipelines on the Floor"
+SC_HEADING = "4 Discussion of Buffer Sizes Across the Floor"
 BODY = ("The figure shows that the pipeline with the largest buffers keeps the highest throughput throughout the "
         "period, and that the ordering of the stations matters less once the buffers are large enough to absorb a batch.")
 NOTE = ("A full week of counts covers fifteen shifts across the three pipelines on the floor, counted",
@@ -64,6 +65,19 @@ def marked(page, y, text, mark):
     """A body line that ends in a raised footnote mark."""
     page.insert_text((L, y), text, fontsize=10, fontname="tiro")
     page.insert_text((L + pymupdf.get_text_length(text, "tiro", 10) + 1, y - 4), mark, fontsize=6, fontname="tiro")
+
+
+def small_caps(page, y, text):
+    """A numbered heading in small capitals: the number and each capitalised word's initial at 12 pt, the rest in
+    capitals at 9.6 pt (ICLR's style); the body is 10 pt."""
+    x = L
+    for k, word in enumerate(text.split()):
+        big = word if k == 0 else word[0] if word[0].isupper() else ""
+        for part, size in ((big, 12.0), (word[len(big):].upper(), 9.6)):
+            if part:
+                page.insert_text((x, y), part, fontsize=size, fontname="tiro")
+                x += pymupdf.get_text_length(part, "tiro", size)
+        x += pymupdf.get_text_length(" ", "tiro", 12.0)
 
 
 def build_pdf(out):
@@ -92,7 +106,12 @@ def build_pdf(out):
     marked(p2, y + 8, "Operators preferred the long buffers once they had seen a full week of counts", "2")
     p2.insert_text((L, y + 20), "from the floor, and kept them for the rest of the measurement period described here.",
                    fontsize=10, fontname="tiro")
-    y = para(p2, y + 30, f"Table 1: {TABLE_CAPTION}", size=9, h=40)
+    # the label set bold with no punctuation after its number (as Springer's "Fig. 1 Linear ..."), then two lines
+    p2.insert_text((L, y + 40), "Table 1", fontsize=9, fontname="tibo")
+    cut = TABLE_CAPTION.index("each shift weighted")
+    p2.insert_text((L + pymupdf.get_text_length("Table 1 ", "tibo", 9), y + 40), TABLE_CAPTION[:cut].strip(), fontsize=9, fontname="tiro")
+    p2.insert_text((L, y + 51), TABLE_CAPTION[cut:], fontsize=9, fontname="tiro")
+    y += 58
     rows = [["Pipeline", "Station A", "Station B", "Station C"], ["Short buffers", "12.5", "18.25", "31.75"],
             ["Long buffers", "4.5", "6.125", "9.375"], ["Reordered", "7.25", "11.5", "14.625"]]
     p2.draw_line((L, y), (R, y), width=0.6)
@@ -102,7 +121,8 @@ def build_pdf(out):
     p2.draw_line((L, y + 18), (R, y + 18), width=0.4)
     y += 14 + len(rows) * 16
     p2.draw_line((L, y - 8), (R, y - 8), width=0.6)
-    para(p2, y + 4, "Across the three pipelines the reordered line sits between the other two at every station, which "
+    small_caps(p2, y + 12, SC_HEADING)
+    para(p2, y + 20, "Across the three pipelines the reordered line sits between the other two at every station, which "
                     "matches the prediction of the buffer model without any fitted parameter beyond the measured service rates.")
     p2.draw_line((L, 640), (L + 150, 640), width=0.4)
     p2.insert_text((L, 652), "2", fontsize=5, fontname="tiro")
@@ -131,6 +151,7 @@ CLASSES = {
     "other caption": (2, TABLE_CAPTION),
     "other caption, wrapped line": (2, TABLE_CAPTION_LINE2),
     "heading": (2, HEADING),
+    "small-capitals heading": (2, SC_HEADING.upper()),   # paper.md holds it as printed, in capitals
     "footnote": (2, f"{NOTE[0]} {NOTE[1]}"),
     "own caption": (2, FIG_CAPTION),
     "table cells": (2, TABLE_ROW),

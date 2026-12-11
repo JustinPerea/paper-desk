@@ -69,6 +69,7 @@ const ELSEWHERE: [string, string][] = [
   ["other caption", "another float's caption"],
   ["other caption, wrapped line", "the wrapped line of another float's caption"],
   ["heading", "a numbered heading"],
+  ["small-capitals heading", "a numbered heading in small capitals"],
   ["footnote", "a footnote"],
   ["body", "a whole body paragraph"],
 ];

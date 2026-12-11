@@ -936,7 +936,7 @@ def in_prose(i, j):
 # here, never the manifest, paper.md or a crop: a figure credits a word only when this reading does not place it
 # elsewhere, so a crop that grows over another float's caption, a heading or a footnote earns nothing for it.
 import difflib
-FLOAT_LABEL = re.compile(r"\s*(Figure|Fig\.?|FIG\.?|Table|TABLE|Tab\.?)\s*([A-Z]?\d+(?:\.\d+)*[a-z]?|[IVXLC]+)\s*(?:[:.|]|$)")
+FLOAT_LABEL = re.compile(r"\s*(Figure|Fig\.?|FIG\.?|Table|TABLE|Tab\.?)\s*([A-Z]?\d+(?:\.\d+)*[a-z]?|[IVXLC]+)(?:\s*([:.|])|\s|$)")
 HEADING_NUM = re.compile(r"\s*(?:\d{1,2}(?:\.\d{1,2}){0,3}\.?|[A-H](?:\.\d{1,2}){1,3}\.?|[IVX]{1,5}\.|[A-H]\.)\s+[A-Z]")
 
 
@@ -947,7 +947,8 @@ def _text_spans(l):
 def _caption_tag(l):
     spans = _text_spans(l)
     m = FLOAT_LABEL.match(join_spans(l["spans"])) if spans else None
-    if m and (m.group(0).rstrip()[-1:] in ":.|" or spans[0]["flags"] & 16):
+    # punctuation after the number, a label set bold (Fig. 1 Linear ...), or the label alone on its line
+    if m and (m.group(3) or spans[0]["flags"] & 16 or not join_spans(l["spans"])[m.end():].strip()):
         return ("caption", "figure" if m.group(1)[0] in "Ff" else "table", m.group(2))
     return None
 
