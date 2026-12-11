@@ -110,10 +110,84 @@ _ESCAPE = re.compile(r"\\([!-/:-@\[-`{-~])")
 
 
 def _tag_inside(m):
-    """What the pieces view reads of an HTML tag: everything after its name (attribute names and values, which a
-    viewer may show as a tooltip or alt text, or not at all), between spaces."""
-    inside = m.group(0)[1 + (m.group(0)[1] == "/") + len(m.group(1) or m.group(2)):-1].rstrip("/")
-    return f" {inside} "
+    """What the pieces view reads of an HTML tag: its name and attributes (which a viewer may show as a tooltip or alt
+    text, or not at all), between spaces."""
+    return f" {m.group(0)[1 + (m.group(0)[1] == '/'):-1].rstrip('/')} "
+
+
+def _attributes(m):
+    """What an HTML tag holds after its name, without white space and the closing slash."""
+    return m.group(0)[1 + (m.group(0)[1] == "/") + len(m.group(1) or m.group(2)):-1].strip().rstrip("/").strip()
+
+
+def declared_pair_spans(text, path):
+    """The (start, end) spans of text, a file at path, that are markers the harness declares (harness/blocks.json):
+    HTML comments that the hidden-markup rule (hidden_markup) and validate.py's leftover scan both let stand. None
+    are declared yet."""
+    return []
+
+
+def without_spans(text, spans):
+    """text with each (start, end) span blanked to spaces, so positions and line ends stay where they were."""
+    for a, b in sorted(spans, reverse=True):
+        text = text[:a] + re.sub(r"[^\n]", " ", text[a:b]) + text[b:]
+    return text
+
+
+# the HTML tags an agent file may hold, bare (no attributes): a viewer shows what each holds, in place
+BARE_TAGS = ("br", "sub", "sup", "b", "i", "em", "strong")
+# a backslash-escaped < (\<), which a viewer shows as text: an odd run of backslashes before it
+_ESCAPED_LT = re.compile(r"(?<!\\)((?:\\\\)*)\\<")
+# a line a Markdown viewer may start an HTML block with (CommonMark 0.31, "HTML blocks"), whose lines up to a blank
+# one go to the browser as they stand: < and a letter, /, ! or ? first on the line, after spaces, tabs and
+# block-quote, list and footnote markers. Code fences, code spans and indented code are not modelled, and neither is
+# whether CommonMark would open a block there: such a line fails anyway.
+_LINE_START_HTML = re.compile(
+    r"^(?:[ \t]*(?:>|[-+*](?=[ \t]|$)|\d+[.)](?=[ \t]|$)|\[\^[^\]\n]*\]:))*[ \t]*(?=<[A-Za-z/!?])", re.M)
+
+
+def _line_ends(t):
+    """t with each lone carriage return read as the line end CommonMark counts it as; the same length, so positions
+    stay."""
+    return re.sub(r"\r(?!\n)", "\n", t)
+
+
+def _raw(t):
+    """t as a viewer's Markdown parser meets it, for the tag rules: entities and escapes as written (a tag whose
+    syntax an entity would break when decoded is still a tag here), each backslash-escaped < blanked; the same length,
+    so positions stay."""
+    return _ESCAPED_LT.sub(lambda m: m.group(1) + "  ", t)
+
+
+def shown_as_markdown(path):
+    """Whether a reader may put path's text into Markdown. agent/data (published as JSON, its strings compared with
+    the drawing) and agent/claims.json (read by claims_check only) are never; test/agent-text-route.test.ts fails if a
+    harness module starts to."""
+    return not (path.startswith("agent/data/") or path == "agent/claims.json")
+
+
+def hidden_markup(text, path=""):
+    """The kinds of HTML in text, a file at path, that a Markdown viewer hides or shows as nothing, less the markers
+    declared for path (declared_pair_spans): comments, processing instructions, declarations and CDATA sections, read
+    in the text as views reads it; tags with attributes, read that way and in the text as written (_raw); and, where
+    path may be shown as Markdown (shown_as_markdown), any other tag than BARE_TAGS and HTML first on a line. Agent
+    files may not hold them."""
+    t0 = _line_ends(without_spans(text, declared_pair_spans(text, path)))
+    t = _plain(t0)
+    kinds = ["comment"] * len(_COMMENT.findall(t))
+    t = _COMMENT.sub("", t)
+    for m in _RAW_OTHER.finditer(t):
+        kinds.append("processing instruction" if m.group(0).startswith("<?") else
+                     "CDATA section" if m.group(0).startswith("<![") else "declaration")
+    raw = _raw(t0)
+    raw_tags = list(_TAG.finditer(raw))
+    kinds += ["tag with attributes" for m in [*_TAG.finditer(_RAW_OTHER.sub("", t)), *raw_tags] if _attributes(m)]
+    if shown_as_markdown(path):
+        kinds += ["other tag" for m in raw_tags
+                  if not _attributes(m) and (m.group(1) or m.group(2)).lower() not in BARE_TAGS]
+        if any(not AUTOLINK.match(raw, m.end()) for m in _LINE_START_HTML.finditer(raw)):
+            kinds.append("HTML first on a line")
+    return sorted(set(kinds))
 
 
 def _unmarked(t):
@@ -133,11 +207,12 @@ _EMPH = re.compile(r"(\*{1,3})(?=\S)(.+?)(?<=\S)\1")
 
 def views(text):
     """(pieces, rendered): agent text as the rules read it (_plain: entities decoded, invisible characters, backslash
-    escapes and combining marks removed). pieces turns each HTML tag into what follows its name (_tag_inside),
+    escapes and combining marks removed). pieces turns each HTML tag into its name and attributes (_tag_inside),
     comment delimiters and code backticks into spaces, and keeps what comments, processing instructions,
     declarations and CDATA hold; rendered is what a Markdown viewer shows: tags, comments and the other raw HTML
     dropped whole and the text around them joined (0.9<b>3</b>, 0.9<span title="a">3</span>, 0.9`3`, 0.9**3** and
-    0.9<!-- -->3 all read 0.93). A number, link, @handle or instruction is looked for in both."""
+    0.9<!-- -->3 all read 0.93). A number, link, @handle or instruction is looked for in both. What rendered drops
+    with its contents fails the file (hidden_markup)."""
     t = _plain(text)
     pieces = _COMMENT.sub(lambda m: " " + m.group(0)[4:].removesuffix("-->") + " ", t)
     pieces = _TAG.sub(_tag_inside, pieces).replace("`", " ")
@@ -1017,6 +1092,13 @@ def run(P, man, pdf_text, page_text="", sup_text=""):
         rep.append(f"- FAIL; invisible characters (format, bidi, zero-width) in agent files: "
                    + "; ".join(f"`{rel}` {cps[:6]}" for rel, cps in inv[:10]))
         fails.append("agent text: invisible character")
+
+    # HTML whose contents the rendered view drops (hidden_markup)
+    hid = [(rel, k) for rel, t in texts if (k := hidden_markup(t, rel))]
+    if hid:
+        rep.append("- FAIL; HTML a viewer hides in agent files (only bare " + ", ".join(BARE_TAGS) + " may stand): "
+                   + "; ".join(f"`{rel}` ({', '.join(k)})" for rel, k in hid[:10]))
+        fails.append("agent text: hidden markup")
 
     # links, @handles, look-alikes, instructions
     found = [(rel, rule, ex) for rel, t in texts for rule, ex in scan_text(t, tokens, own, ids)]

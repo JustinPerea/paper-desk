@@ -1645,3 +1645,56 @@ Rules beyond the limits: regular files and directories only (every other typefla
   another user's entry needs root and is left to the sandbox's smoke run. `test/ocr-words.test.ts` pins the misread
   echo: whatever `agent/ocr_misreads.json` holds, the report names only words OCR read in the figure (a mutant that
   echoes the file's entries fails).
+
+## Hidden markup in agent files (extraction build, 2026-12-11, branch `extract/hidden-markup`)
+
+- Agent files may use only these HTML tags, bare: br, sub, sup, b, i, em and strong. They may not hold comments,
+  processing instructions, declarations or CDATA sections, and no Markdown line may begin with HTML, since a viewer
+  hides what those hold or shows them as nothing. A file that does fails with `agent text: hidden markup`; the report
+  names the file and the kinds (`comment`, `processing instruction`, `declaration`, `CDATA section`, `tag with
+  attributes`, `other tag`, `HTML first on a line`), never the text.
+- An allowlist, not a list of elements that hide what they hold (the coordinator's choice): viewers disagree (GFM's tag
+  filter prints `<script>` and `<title>` as text, a browser hides what they hold), and no test can show such a list
+  complete for every viewer and every element to come.
+- The rule reads each file two ways. Comments, processing instructions, declarations and CDATA are looked for in the
+  text as `views` reads it (entities decoded, escapes resolved, invisible characters and marks removed), so whatever
+  the rendered view drops is caught. Tags are looked for there and in the text as written (`_raw`), where an entity
+  stays an entity and only a backslash-escaped `<` (an odd run of backslashes before it) is text: that is how a viewer's
+  parser meets a tag. A lone carriage return counts as a line end, as in CommonMark.
+- HTML first on a line (after spaces, tabs and block-quote, list or footnote markers) fails whether or not CommonMark
+  would open an HTML block there; autolinks are left out, since a line cannot start a block with one. Code fences, code
+  spans and indented code are not modelled, so a tag inside them fails too. That is the safe side, and a literal token
+  is written `\<EOS>` anyway.
+- `agent/data` and `agent/claims.json` are held to the comment, processing-instruction, declaration, CDATA and
+  attribute parts only (`shown_as_markdown`): their strings go into no Markdown file (agent/data is published as JSON
+  under `figures/` and named in the slim view; claims.json feeds claims_check). Two tests hold that: a real PDF-route
+  bundle whose agent/data holds a sentinel has it in `figures/<fid>.json` and in no `.md` file, and a static check pins
+  which harness modules name these files and that the assemblers only test, list and copy them and print
+  their names. Table override notes
+  are JSON too, but `assemble_pdf` writes them into `paper.md` as a paragraph, so they get every rule.
+- `declared_pair_spans(text, path)` is the one place that lets markers stand: the rule and `validate.py`'s
+  `html comments` leftover scan of `paper.md` both blank its spans first. It returns none yet; the figure step's
+  block markers (`harness/blocks.json`) will be declared there, each pair only inside a figure transcription, in
+  order, balanced and on one line, with the text between still read by every rule.
+- The rule does not try to match what each viewer hides. A file that fails it fails whatever its other readings find,
+  so no view has to agree with a viewer about where such markup starts and ends.
+- The worklist (`cli.py worklist`, JSON and text) now carries `rules`, a list of what every agent file is held to; its
+  first line is this rule, built from `prose_rules.BARE_TAGS`.
+- Corpus: Of the 600 agent files of the 20 corpus papers that have them, five now fail, all for `other tag`:
+  1706.03762's `agent/overview.md` and `agent/figures/fig3.md`, `fig4.md` and `fig5.md` write the `<EOS>` and `<pad>`
+  tokens bare, and 2611.34867's `agent/figures/fig1.md` writes a bare `<H>`. A viewer shows each as nothing, so the
+  reader loses the token; written `\<EOS>`, it shows. Both papers already fail section 6 on numbers, so no verdict
+  changes. The other 18 papers give the same failures and the same section 6, line for line, on main and with this
+  change. No agent file begins a Markdown line with HTML or holds a comment, processing instruction, declaration,
+  CDATA section or tag with attributes; the 55 line-start tokens are attention-map labels in agent/data.
+- Tests: `test/hidden-markup-oracle.test.ts` uses micromark with GFM (pinned on main for Markdown conformance) as the
+  parser: over a grid of 31 tag forms, 13 line starts (plain, indented, quoted, listed, footnoted, mid-line) and three
+  line ends, in three layouts, every text it passes HTML through for, other than an allowed bare tag, must fail the
+  rule; escaped and entity-written tokens, allowed tags, a line-start autolink, comparisons like `a<b` and tokens in
+  agent/data and claims.json pass. Nine mutants, one per part (tags only in the decoded text, no other-tag part, no
+  line-start part, a lone CR kept, an escaped `<` kept, escape parity ignored, every file as Markdown, no autolink
+  exception, a wider allowlist), each fail it. `test/agent-checks.test.ts` adds 19 attack cases and a control through
+  the whole of section 6; the h2-heading control fails now, and 18 older cases that hold a comment, a processing
+  instruction, CDATA, an attribute, a tag outside the allowlist or HTML first on a line fail this rule beside the rule
+  they test. The reader tests in `test/agent-text-route.test.ts` fail when an assembler prints agent/data strings or a
+  new module names these files (both checked with a mutant).
