@@ -2177,3 +2177,41 @@ the coordinator's rulings.
   `test/figure-reference.test.ts` (with the harness's Python, a real one-page PDF for a missing page, a bad box and
   an icon-sized box), `test/ocr-words.test.ts`, `test/agent-text-route.test.ts` and
   `test/extractor-sandbox.test.ts`.
+
+## Image text read back by OCR (figure step, 2026-12-11, branch `figure/ocr-union`)
+
+A raster figure's transcription lists what the model read off the image as `- Read:` lines. Before this branch the
+verifier checked only recall (the words OCR reads must be in the transcription), so a word or number the model
+invented in those lines passed. `meaning.image_text_verdict` now checks the other way, against OCR of the image alone.
+
+- **Rules.** Every word of 4+ letters must be read as a word, or be a spelled form whose symbol is read ("squared" for
+  ², "above" for ≥). Every short word on a closed list that changes meaning (no, not, min, max, or and the rest in
+  `IMAGE_TEXT_SHORT`) must be read. Every number must be read as the same digit string, separators included, so 7.5
+  read as 75 does not count. Every Greek letter's name must be read as a word, or Tesseract's Greek data must read one
+  of its letters. Other short words, and spelled forms whose symbol isn't read, may stay unread up to 12 per figure.
+- **Why a Greek letter needs a letter with no Latin twin.** The Greek data reads Latin text as Greek: a test image of
+  the word noise came back as σηοἰςσθ. So α, ο, ν, ρ, χ, γ, ι, κ, υ and the Greek capitals that look like Latin ones
+  vouch for nothing, and a name with no letter left (alpha, kappa, rho and the rest of `GREEK_NAMES`' empty entries)
+  is never read that way.
+- **Passes.** The image as the recall check reads it, then turned a quarter clockwise, three grey thresholds (160, 96,
+  128) and a 2x upscale. Each pass after the first runs only while a word, listed short word or number is still
+  unread, so most figures cost one Tesseract call; the first pass is the recall check's own call (`_RUN_TOKENS`), and
+  the Greek data runs once, on the image as is, only when a Greek name isn't read as a word. Each pass and language
+  has its own OCR cache entry. The turn catches labels set vertically, the thresholds light text on colour and faint
+  text, the upscale small labels.
+- **Accents.** OCR text is folded (NFKC, combining marks off, lowercased) because the model's alphabet has no accented
+  letter: Cramér can only come back as Cramer. Nothing the alphabet can write is folded.
+- **Superscripts.** A superscript or subscript digit run is a number of its own: 10² holds 10 and 2, never 102.
+- **What a failure does.** The figure fails with `figure N image text unread`, and the report gives the reason (word,
+  short word, number, Greek letter, short words) and counts, never the words, which are the model's. The round loop
+  (piece 3) removes the whole `agent/figures/<id>.md` on this failure, without a retry and without telling the model
+  why: the union of passes depends only on the image, so a retry could only push the model to delete printed words.
+  The whole file goes, Reading included, because the Reading isn't checked against the image. With the file gone the
+  figure is "skipped (no agent transcription)", and the recall check does not fail the paper.
+- **Read lines where the figure prints text.** A figure with a text layer gets no OCR of its image for this, so a
+  `- Read:` line in its file fails the same way.
+- **Language data.** The sandbox pins `tesseract-ocr-eng` and `tesseract-ocr-ell` at Ubuntu 26.04's 1:4.1.0-2build1
+  and checks both traineddata files' SHA-256 after install (`TESSDATA_SHA256`); the build fails on a mismatch. They are
+  tessdata_fast's files at commit 87416418657359cb625c412a48b6e1d6d41c29bd, which Debian's and Ubuntu's 4.1.0-2
+  packages ship unchanged. CI installs Ubuntu 24.04's 1:4.1.0-2, the same files, and checks the same hashes. `_ocr_identity` hashes `ell.traineddata` (null when it isn't installed), so installing it
+  misses every old cache entry. Without the Greek data no Greek letter is read, and a figure that names one fails.

@@ -4,7 +4,7 @@ import { dirname, join, resolve } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import * as core from "../agent/lib/extract-core";
-import { EXTRACT_ENV, EXTRACT_HOME, INSTALL_COMMANDS, PAPER_EXTRACT_BIN, SMOKE_COMMAND, SMOKE_EXPR, SMOKE_SENTINEL } from "../agent/subagents/extractor/sandbox/sandbox";
+import { EXTRACT_ENV, EXTRACT_HOME, INSTALL_COMMANDS, PAPER_EXTRACT_BIN, SMOKE_COMMAND, SMOKE_EXPR, SMOKE_SENTINEL, TESSDATA_PACKAGE_VERSION, TESSDATA_SHA256 } from "../agent/subagents/extractor/sandbox/sandbox";
 
 /**
  * The extractor's sandbox: what its template installs, how it is pinned, and how sessions open it. eve's template key
@@ -163,4 +163,24 @@ test("the smoke run sends the extractor code's own commands, so the template bui
   // The listing check needs the files uploadBundle requires, and sizes that match the files.
   assert.match(SMOKE_COMMAND, /\{"paper\.md", "index\.json", "validation_report\.md"\} <= names/);
   assert.match(SMOKE_COMMAND, /int\(r\[1\]\) != os\.path\.getsize/);
+});
+
+test("the OCR language data is pinned by package version and checked file by file after install, here and in CI", () => {
+  const apt = INSTALL_COMMANDS.findIndex((c) => /apt-get install .*tesseract-ocr /.test(c));
+  assert.ok(apt >= 0);
+  for (const pkg of ["tesseract-ocr-eng", "tesseract-ocr-ell"]) {
+    assert.ok(INSTALL_COMMANDS[apt]!.includes(` ${pkg}=${TESSDATA_PACKAGE_VERSION} `), pkg);
+  }
+  const check = INSTALL_COMMANDS.findIndex((c) => c.includes("sha256sum -c -") && c.includes("tesseract --list-langs"));
+  assert.ok(check > apt, "the check runs after the install");
+  assert.deepEqual(Object.keys(TESSDATA_SHA256), ["eng.traineddata", "ell.traineddata"]);
+  for (const [file, sha] of Object.entries(TESSDATA_SHA256)) {
+    assert.match(sha, /^[0-9a-f]{64}$/);
+    assert.ok(INSTALL_COMMANDS[check]!.includes(`${sha} "$d/${file}"`), file);
+  }
+  // CI installs and checks the same data, so the tests read with what the sandbox reads with
+  const ci = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../.github/workflows/test.yml"), "utf8");
+  // (at its own archive's version string of the same 4.1.0-2 release; the hashes are what must match)
+  for (const pkg of ["tesseract-ocr-eng", "tesseract-ocr-ell"]) assert.match(ci, new RegExp(` ${pkg}=1:4\\.1\\.0-2(?:build\\d+)?(?: |\\n)`), pkg);
+  for (const [file, sha] of Object.entries(TESSDATA_SHA256)) assert.ok(ci.includes(`${sha} "$d/${file}"`), file);
 });

@@ -40,9 +40,14 @@ jobs:
       - name: System packages
         run: |
           sudo apt-get update -qq
-          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends poppler-utils tesseract-ocr tesseract-ocr-eng
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends poppler-utils tesseract-ocr tesseract-ocr-eng=1:4.1.0-2 tesseract-ocr-ell=1:4.1.0-2
           pdfinfo -v
           tesseract --version
+          # the OCR language data the sandbox pins (sandbox.ts TESSDATA_SHA256), checked the same way; Ubuntu 24.04's
+          # 1:4.1.0-2 packages hold the same files as the sandbox image's 1:4.1.0-2build1
+          d="$(tesseract --list-langs 2>&1 | sed -n 's/^List of available languages in "\(.*\)".*/\1/p')"
+          test -n "$d"
+          printf '%s  %s\n' 7d4322bd2a7749724879683fc3912cb542f19906c83bcc1a52132556427170b2 "$d/eng.traineddata" 4fba8a0b461038d51f1c20d043d4f2ac38c4e778f1b90830847f7bd8fa3ba726 "$d/ell.traineddata" | sha256sum -c -
 
       # The pandoc build the sandbox uses (agent/subagents/extractor/sandbox/sandbox.ts), checked by SHA-256.
       - name: pandoc
