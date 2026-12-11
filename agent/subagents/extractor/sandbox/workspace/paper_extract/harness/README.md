@@ -458,7 +458,8 @@ Skeletons (copy the examples for full layouts):
 header.md       # Title / **Authors:** … / **Affiliations:** … / **arXiv:** id · dates · categories · pages / **Code:** … · **License:** …
 overview.md     ## About this file (added during extraction, not part of the paper) / **Map of the paper** / **Paper in one
                 paragraph.** / **Key numbers** (| Quantity | Value | Where |) / **Setup at a glance.** / **Notation** (| Symbol |
-                Meaning |) / **Abbreviations.** / **Extraction notes** (where the printed values disagree). Only the first
+                Meaning |) / **Abbreviations.** / **Extraction notes** (where the printed values disagree; spellings kept as
+                printed). Only the first
                 line is a heading: each extra ## heading becomes a section in index.json
 figures/figN.md Type: … / Axes and ticks / Legend / | data table | or nested list of boxes and arrows / Reading (no heading line)
 equations/eqN.md **Eq. (N): title** / ```text <Unicode math> (N)``` / *Explanation added during extraction (not paper text):* / - `sym`: meaning
@@ -514,9 +515,9 @@ is published and `claims.json` is not, so the report counts the claims and the o
 claim's verdict, with what its `expr` gives and what the paper prints, is on the worklist (from
 `check/claim_verdicts.json`). Where `overview.md`'s Extraction notes mention a `PAPER` claim, word it as the
 worklist does: "the printed values disagree: <expr> gives X, the paper prints Y", never as an error by the
-authors. Section 6 fails Extraction notes that use "typo", "mistake", "erroneous", "incorrect", "the
-authors made" or "the authors got" (a bare "error" passes, as in test error or error bars); a spelling the paper prints and the bundle keeps is noted
-"as printed".
+authors. List spellings the paper prints as kept as printed, without calling them errors. Section 6 fails
+Extraction notes that use "typo", "mistake", "erroneous", "incorrect", "the authors made" or "the authors got" (a
+bare "error" passes, as in test error or error bars).
 ## Output bundle (`<papers_root>/<id>/out/`)
 
 - `paper.md`: the full paper, in reading order, with labeled extraction notes

@@ -2045,9 +2045,12 @@ the coordinator's rulings.
   - Section 6 fails Extraction notes in `overview.md` that word a disagreement as the authors' error: "typo",
     "mistake", "erroneous", "incorrect", "the authors made", "the authors got", in either view of the text, from the
     notes' heading or bold label to the next heading or the bold label of another part. A bare "error" passes (test
-    error, error bars). The FAIL line also says what to write for a misspelling the bundle keeps from the paper
-    ("as printed"): a dry run on the 20 lab-corpus overviews found the word "typo" used only that way, in 5 of the
-    17 that have Extraction notes.
+    error, error bars). "Typo" stays on the list: calling a printed spelling a typo says the paper is wrong,
+    which the agent can't check (a proper noun, a chemical name or a coined term can look misspelled). The
+    worklist's overview instructions (`cli.OVERVIEW_INSTRUCTIONS`) and the README ask for spellings "kept as
+    printed", so a clean run never learns the wording from a FAIL; the instructions pass the lint themselves, and the
+    FAIL line repeats the wording. A dry run on the 20 lab-corpus overviews found "typo" used only for kept
+    spellings, in 5 of the 17 that have Extraction notes, and none of the other words.
   - Caps, each an ERROR: ASCII only, 2,000 characters and 400 syntax nodes per `expr`, 50 values per claim, 4,096
     bits in any numerator or denominator (checked before a power is computed), an exponent up to 300 in a literal, and
     literals written as plain digits, a point and an exponent (no `1_000`, `0x10`, `.5`, `5.`, `1j`). Comprehensions,

@@ -190,6 +190,8 @@ test("the Extraction notes never word a disagreement as the authors' error; a ba
     "fails: after a bold note inside": fails("mistake"),
     "fails: as a heading": fails("the authors got"),
     "no notes": [[], []],
+    "passes: the worklist's instructions": ok,
+    "passes: spellings kept as printed": ok,
   };
   assert.deepEqual(b, expect);
 });

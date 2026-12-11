@@ -128,6 +128,17 @@ def _STRS(v):
 
 
 # each verdict's record in check/claim_verdicts.json, as claims_check.verdict writes it: its keys and their test
+# The worklist's instructions for agent/overview.md. Section 6 fails Extraction notes that word a disagreement as the
+# authors' error (prose_rules.BLAME), so these say how to word both things the notes hold, and pass that check
+# themselves (test/claims-check.test.ts).
+OVERVIEW_INSTRUCTIONS = (
+    "Write a concise reading guide: paper map, 1-paragraph summary, key numbers table with exact locations, "
+    "notation/abbreviations, and Extraction notes: where the printed values disagree, say so in those words (\"the "
+    "printed values disagree: <expr> gives X, the paper prints Y\"), never as an error by the authors. List spellings "
+    "the paper prints as kept as printed, without calling them errors."
+)
+
+
 _CLAIM_RECORDS = {
     "OK": {},
     "ERROR": {"why": lambda v: isinstance(v, str)},
@@ -376,12 +387,7 @@ def build_worklist(P):
             "target": "agent/overview.md",
             "kind": "overview",
             "evidence": [str(P / "out/paper.md"), str(P / "out/index.json")],
-            "instructions": (
-                "Write a concise reading guide: paper map, 1-paragraph summary, key numbers table with exact "
-                "locations, notation/abbreviations, and Extraction notes: where the printed values disagree, "
-                "say so in those words (\"the printed values disagree: <expr> gives X, the paper prints Y\"), "
-                "never as an error by the authors."
-            ),
+            "instructions": OVERVIEW_INSTRUCTIONS,
         })
 
     unchecked = _unchecked_figures(P)

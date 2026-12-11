@@ -205,6 +205,10 @@ blame |= {
     "fails: after a bold note inside": NOTES.format("fine.") + "**Note:** a mistake in the sum.\n",
     "fails: as a heading": "## Extraction notes\nthe authors got the sum wrong.\n",
     "no notes": "**Key numbers** a typo.\n",
+    # the worklist's own instructions, copied into the notes, pass; so does the wording they ask for
+    "passes: the worklist's instructions": NOTES.format(cli.OVERVIEW_INSTRUCTIONS),
+    "passes: spellings kept as printed": NOTES.format("fine.") + "- Spellings kept as printed: \"recieve\" "
+                                         "(Section 2), \"teh\" (Table 1).\n",
 }
 B = D / "blame"
 (B / "agent").mkdir(parents=True)
