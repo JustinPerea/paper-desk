@@ -34,7 +34,7 @@ type Out = {
 };
 type Paper = {
   runs: Record<string, { code: number; last: string; err: string }>; probe: { ran: boolean; failed: string | null }; flags: string[];
-  decisions: Record<string, [string | null, string | null]>; body: string; captions: string[];
+  decisions: Record<string, [string | null, string | null]>; body: string; captions: string[]; table_captions: string[];
   bibliography: { venue: string }[]; probe_dir_gone: boolean; forged_gone: boolean;
 };
 let cached: Out | undefined;
@@ -144,7 +144,8 @@ test("pdflatex decides a paper's flags and \\ifdefined tests, and prepare_tex ke
   assert.deepEqual(by("cvprbuild"), [["F", null]], "in the shipped .bbl");
   assert.deepEqual(by("iffalse"), [["F", null]]);
   const pre = by("ifpre");
-  assert.equal(pre.filter(([v]) => v === "T").length, 5, "the body, two \\input files, the caption and the table row");
+  assert.equal(pre.filter(([v]) => v === "T").length, 6,
+    "the body, two \\input files, the caption, the table row and the floats' branch");
   assert.ok(pre.some(([, why]) => /inside a definition/.test(String(why))));
   assert.ok(pre.some(([, why]) => /\\unless/.test(String(why))));
   assert.ok(pre.some(([, why]) => /never reached/.test(String(why))), "inside the \\iffalse block");
@@ -155,7 +156,9 @@ test("pdflatex decides a paper's flags and \\ifdefined tests, and prepare_tex ke
   assert.match(b, /The main text reports the repeated evaluations\.\s+With the same cache\./, "2611.26897v1's appendix");
   assert.doesNotMatch(b, /^CLEAN\./m);
   assert.ok(b.includes("\\unless\\ifpre UNLESS-YES\\else UNLESS-NO\\fi"), "undecided: left as written for the leak record");
-  assert.deepEqual(t.captions, ["Cap CAP-ON."]);
+  assert.deepEqual(t.captions, ["Cap CAP-ON.", "Figure PRE-FIG."]);
+  // the floats of the branch TeX did not take are not extracted, and none is printed twice (2611.26897v1's Table 2)
+  assert.deepEqual(t.table_captions, ["Table PRE-TAB."]);
   assert.equal(t.bibliography[0]?.venue, "Available at the web.");
 });
 

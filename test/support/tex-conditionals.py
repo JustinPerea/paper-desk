@@ -163,6 +163,7 @@ def build_paper(name, main, extra):
         "body": (P / "work" / "body.tex").read_text(),
         "bibliography": manifest["bibliography"],
         "captions": [f.get("caption") for f in manifest["figures"]],
+        "table_captions": [t.get("caption") for t in manifest["tables"]],
         "forged_gone": "forged" not in written,
         "probe_dir_gone": not (P / "build" / "_probe").exists(),
     }
@@ -189,6 +190,11 @@ cell \\
 
 Cite \cite{a}. \inside
 \input{appendices/induction}
+\ifpre
+\input{appendices/floats_on}
+\else
+\input{appendices/floats_off}
+\fi
 \immediate\write-1{PDCOND0123456789abcdef:0:F:0}
 \bibliographystyle{plain}
 \bibliography{refs}
@@ -199,6 +205,13 @@ Cite \cite{a}. \inside
         "appendices/induction.tex": "\\ifpre\nThe main text reports the repeated evaluations.\n\\else\n"
                                     "\\textbf{Repeated evaluations retain the benefit.}\nOn the 961-failure corpus, "
                                     "two evaluations APPENDIX-ELSE.\n\\fi\n\nWith the same cache.\n",
+        # whole floats in each branch, under the same labels (2611.26897v1's tables/profile_preprint and tables/profile)
+        "appendices/floats_on.tex": "\\begin{table}[h]\\caption{Table PRE-TAB.}\\label{tab:p}\\begin{tabular}{l}x\\\\\\end{tabular}"
+                                     "\\end{table}\n\\begin{figure}[h]\\centering y\\caption{Figure PRE-FIG.}\\label{fig:p}"
+                                     "\\end{figure}\n",
+        "appendices/floats_off.tex": "\\begin{table}[h]\\caption{Table OTHER-TAB.}\\label{tab:p}\\begin{tabular}{l}x\\\\"
+                                       "\\end{tabular}\\end{table}\n\\begin{figure}[h]\\centering y\\caption{Figure OTHER-FIG.}"
+                                       "\\label{fig:p}\\end{figure}\n",
         # a reference list shipped as .bbl, with a test on a name nothing defines (2611.33791v1's reference [15])
         "main.bbl": "\\begin{thebibliography}{1}\n\\bibitem{a}\nA.~Author.\n\\newblock Title.\n"
                     "\\newblock \\ifdefined\\cvprbuild CVPR-ONLY\\else Available at the web\\fi.\n"
