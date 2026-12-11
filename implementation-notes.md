@@ -1665,6 +1665,113 @@ Rules beyond the limits: regular files and directories only (every other typefla
   echo: whatever `agent/ocr_misreads.json` holds, the report names only words OCR read in the figure (a mutant that
   echoes the file's entries fails).
 
+## Hidden markup in agent files (extraction build, 2026-12-11, branch `extract/hidden-markup`)
+
+- Agent files may use only these HTML tags, bare: br, sub, sup, b, i, em and strong. They may not hold comments,
+  processing instructions, declarations or CDATA sections, and no Markdown line may begin with HTML, since a viewer
+  hides what those hold or shows them as nothing. A file that does fails with `agent text: hidden markup`; the report
+  names the file and the kinds (`comment`, `processing instruction`, `declaration`, `CDATA section`, `tag with
+  attributes`, `other tag`, `HTML first on a line`), never the text.
+- An allowlist, not a list of elements that hide what they hold (the coordinator's choice): viewers disagree (GFM's tag
+  filter prints `<script>` and `<title>` as text, a browser hides what they hold), and no test can show such a list
+  complete for every viewer and every element to come.
+- The rule reads each file two ways. Comments, processing instructions, declarations and CDATA are looked for in the
+  text as `views` reads it (entities decoded, escapes resolved, invisible characters and marks removed), so whatever
+  the rendered view drops is caught, and so are tags with attributes. In the text as written (`_raw`), where an entity
+  stays an entity and a backslash-escaped `<` (an odd run of backslashes before it) is text unless its backslash
+  follows `://`, `www.`, `mailto:` or `xmpp:` in the same run of characters between ASCII white space (GFM reads such a
+  run as a literal autolink, which holds the backslash, so the `<` opens a tag; any run holding one counts, which is
+  wider than the autolink grammar: `(\<EOS>)`, ` \<EOS>` and `a@b.co\<EOS>` stay text. A marker whose colon has a
+  backslash right before it, `https\://` or `mailto\:` as the figure step's `esc()` writes paper text, is no address,
+  since GFM never autolinks it, so the escape after it stands), the rule reads tag
+  starts (`tag_starts`), wider than any parser: `<` or `</`, an ASCII letter, letters, digits and hyphens, then white
+  space of any kind (Unicode's, line ends included), `/`, `>` or the end of the text. A tag start passes only as
+  `<name>`, `</name>`, `<name/>` or `<name />`, complete on its line, with a name in the allowlist. Attributes are never
+  read, so the rule does not depend on where a parser would end one, which is where a mirrored attribute grammar goes
+  wrong. `p<0.05`, `<b,` and `a < b` are text; `a<b and c` fails, and is written `a < b` or `a\<b`. A lone carriage
+  return counts as a line end, as in CommonMark.
+- HTML first on a line fails whether or not CommonMark would open an HTML block there (`line_starts`): after spaces,
+  tabs and block-quote or list markers, or after a link or footnote label of any shape. On a line whose markers are
+  followed by `[`, a tag after any `]:` on that line (and markers after it) counts, so escaped and paired brackets in a
+  label change nothing. The scan reads each line once from its start and once from each `]:`, linear in the text, where
+  a label pattern nested in the marker pattern could backtrack without bound. Autolinks are left out, since a line
+  cannot start a block with one. Code fences, code
+  spans and indented code are not modelled, so a tag inside them fails too. That is the safe side, and a literal token
+  is written `\<EOS>` anyway.
+  A byte-order mark at the start of the file is skipped before the first line is read, since a parser drops it there
+  (micromark's `preprocess`); one anywhere else is a character of the line, and `invisible` fails the file either way.
+- Processing instructions (`<?` to `?>`), declarations (`<!` and a letter, to `>`) and CDATA sections (`<![CDATA[` to
+  `]]>`) are found by `raw_other` in one pass, which `hidden_markup` and `views` share. Each opener looks for its
+  closer once, from its own end. A closer found ends the match, so the next opener starts past it and searches
+  again; a search that finds none is kept for its kind, since no later opener of that kind can find one either. That gives the spans the regex `<\?.*?\?>|<![A-Za-z][^>]*>|<!\[CDATA\[.*?\]\]>` gave (a
+  test compares them over 30,000 generated texts), in time linear in the text, where the regex's lazy scan ran to the
+  end of the text from every unclosed opener. An unclosed one at a line start is still `HTML first on a line`.
+  `test/hidden-markup-oracle.test.ts` times `hidden_markup` and `views` on each unclosed opener repeated to 12,500 and
+  100,000 characters, in CPU time, as a ratio (8 times the text, at most twice 8 times the time) rather than a fixed
+  limit, which fails on a loaded machine. A second byte-order mark at the start, or one at the start of a later
+  line, is a character of its line: two controls pass, and micromark opens no HTML block for either. Six mutants
+  each fail the tests: no byte-order-mark skip; a byte-order mark skipped at every line start; no closer kept as
+  none, so every opener searches again (quadratic); no closer for one kind stopping the search for every kind; a
+  processing instruction counted as a declaration; spans allowed to overlap.
+- Known strict cases, which fail although a viewer shows them as written; each is the safe side and stays: an entity
+  spelling a tag with attributes (`&lt;span class=a&gt;`, read with entities decoded); a line that wraps onto one
+  starting with an allowed tag (`Write H` then `<sub>2</sub>O` on the next line, which reads as HTML first on a line);
+  tags in code spans and fences; and `a<b and c`.
+- JSON files directly in `agent/data` and `agent/claims.json` are held to the comment, processing-instruction,
+  declaration, CDATA and tag-start parts only (`shown_as_markdown`, by exact name: `agent/data/fig1.md` gets the whole
+  rule, and fails as an unexpected file too): their strings go into no Markdown file (agent/data is published as JSON
+  under `figures/` and named in the slim view; claims.json feeds claims_check). Two tests hold that: a real PDF-route
+  bundle whose agent/data holds a sentinel has it in `figures/<fid>.json` and in no `.md` file, and a static check pins
+  which harness modules name these files and that the assemblers only test, list and copy them and print
+  their names. Table override notes
+  are JSON too, but `assemble_pdf` writes them into `paper.md` as a paragraph, so they get every rule.
+- `declared_pair_spans(text, path)` is the one place that lets markers stand: the rule and `validate.py`'s
+  `html comments` leftover scan of `paper.md` both blank its spans first. It returns none yet; the figure step's
+  block markers (`harness/blocks.json`) will be declared there, each pair only inside a figure transcription, in
+  order, balanced and on one line, with the text between still read by every rule.
+- The rule does not try to match what each viewer hides. A file that fails it fails whatever its other readings find,
+  so no view has to agree with a viewer about where such markup starts and ends.
+- The worklist (`cli.py worklist`, JSON and text) now carries `rules`, a list of what every agent file is held to; its
+  first line is this rule, built from `prose_rules.BARE_TAGS`, and says how to write a token and a comparison.
+- Corpus: Of the 600 agent files of the 20 corpus papers that have them, five now fail, all for `other tag`:
+  1706.03762's `agent/overview.md` and `agent/figures/fig3.md`, `fig4.md` and `fig5.md` write the `<EOS>` and `<pad>`
+  tokens bare, and 2611.34867's `agent/figures/fig1.md` writes a bare `<H>`. A viewer shows each as nothing, so the
+  reader loses the token; written `\<EOS>`, it shows. Both papers already fail section 6 on numbers, so no verdict
+  changes. The other 18 papers give the same failures and the same section 6, line for line, on main and with this
+  change. No agent file begins a Markdown line with HTML or holds a comment, processing instruction, declaration,
+  CDATA section or tag with attributes; the 55 line-start tokens are attention-map labels in agent/data.
+- Tests: `test/hidden-markup-oracle.test.ts` uses micromark with GFM (pinned on main for Markdown conformance) as the
+  parser: every text it passes HTML through for, other than an allowed bare tag, must fail the rule. The texts are a
+  grid of 57 tag forms (attribute values holding a no-break space, an ideographic space or a line separator among
+  them, and tags after a URL's backslash, its scheme's colon escaped or not), 13 line starts (plain, indented, quoted, listed, footnoted, mid-line) and
+  three line ends, in four layouts, with a tag continued onto its container's next line, plus 7 footnote and link
+  labels holding escaped and paired brackets before 5 tags at each line start; every HTML element name (the WHATWG element index, its obsolete
+  elements, math and svg) in five bare forms, where every name outside the allowlist must fail and the allowed ones
+  pass, against an allowlist written into the test; and 4,000 tags from a seeded generator (mulberry32, seed
+  20261211): up to three attributes, values quoted or not, 18 kinds of white space inside and between them,
+  container prefixes, line ends, URLs (http://, https:// and www., with and without a path, and http, https, mailto
+  and xmpp addresses with the colon escaped) before a backslash, and labels before the tag. 1,290 of those are raw
+  HTML to micromark, 278 with Unicode white space in a value, 132 across a container's line, 103 after a URL's
+  backslash and 26 HTML blocks after a label holding an escaped or paired bracket; the generator and parser take
+  about 0.2 s. A further test holds the escaped colon: every line start with each such address before an escaped
+  bare tag, and `esc()`'s output for printed URLs right before a tag-like token, show no HTML in micromark and pass;
+  the 283 generated cases with one give the same micromark result and the same kinds as the same text with a plain
+  word in its place; and a token with attributes still fails the reading with escapes resolved, with or without an
+  address before it. Controls pass: escaped and
+  entity-written tokens, the allowed tags in each bare form, a line-start autolink, `p<0.05`, `a < b`, an escaped
+  token after a parenthesis, white space or an email address, and tokens in agent/data and claims.json. Seventeen
+  mutants, one per part, each fail these tests: a wider allowlist (span), only
+  ASCII white space ending a name, a space before `>` counted bare, attributes on one line counted bare, no tag-start
+  part, no other-tag part, the data skip by prefix, no line-start part, a lone CR kept, an escaped `<` kept, escape
+  parity ignored, no autolink exception, every escaped `<` kept after a URL, `www.` not counted as a URL, an escaped
+  scheme colon counted as a URL, labels read only up to the first `]`, and no label part. Two of them needed a test shape of their own: a name followed by a form feed
+  or a no-break space (no Markdown parser reads it as a tag; a browser ends a name at a form feed), and an allowed tag
+  alone on a line after a lone CR, which opens an HTML block. `test/agent-checks.test.ts` adds 24 attack cases and a
+  control through the whole of section 6; the h2-heading control fails now, and 20 older cases that hold a comment, a
+  processing instruction, CDATA, an attribute, a tag outside the allowlist, a tag start that is not bare or HTML first
+  on a line fail this rule beside the rule they test. The reader tests in `test/agent-text-route.test.ts` fail when an
+  assembler prints agent/data strings or a new module names these files (both checked with a mutant).
+
 ## Prompt, output schema and agent files (figure step, piece 2, 2026-12-10, branch `figure/prompt`)
 
 - The model answers in `figureOutputSchema` (`agent/lib/figure-output.ts`): a kind, a one-sentence type, names, a
