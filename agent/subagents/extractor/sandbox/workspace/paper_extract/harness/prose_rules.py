@@ -112,21 +112,23 @@ _RAW_KINDS = {"<?": ("?>", "processing instruction"), "<![": ("]]>", "CDATA sect
 def raw_other(t):
     """[(start, end, kind)] of each processing instruction, declaration and CDATA section in t, in order and not
     overlapping: the first one from each place on, as a regex alternation of the three forms would find them. One
-    pass: each opener looks for its closer once, and a search that finds none ends the search for its kind, since no
-    later opener of that kind can find one either."""
-    out, pos, closer_at = [], 0, {}
+    pass: each opener looks for its closer once, from its own end. A closer found ends the match, so the next opener
+    of any kind starts past it and searches again; a search that finds none is kept for its kind, since no later
+    opener of that kind can find one either."""
+    out, pos, none_for = [], 0, set()
     for m in _RAW_OPEN.finditer(t):
         if m.start() < pos:
             continue
         key = m.group(0)[:3] if m.group(0).startswith("<![") else m.group(0)[:2]
+        if key in none_for:
+            continue
         close, kind = _RAW_KINDS[key]
-        at = closer_at.get(key)
-        # an earlier search's closer still holds when it lies past this opener; none found means none from here on
-        if at is None or 0 <= at < m.end():
-            at = closer_at[key] = t.find(close, m.end())
-        if at >= 0:
-            pos = at + len(close)
-            out.append((m.start(), pos, kind))
+        at = t.find(close, m.end())
+        if at < 0:
+            none_for.add(key)
+            continue
+        pos = at + len(close)
+        out.append((m.start(), pos, kind))
     return out
 
 

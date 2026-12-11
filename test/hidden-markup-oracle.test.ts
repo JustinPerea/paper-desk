@@ -256,8 +256,13 @@ test("the forms a viewer shows as written, and the allowed bare tags, pass; a < 
     ["agent/overview.md", "(\\<EOS>) \\<EOS> a@b.co\\<EOS> see https://x.org/a \\<EOS>"],
     ["agent/data/fig3.json", "<EOS>\n\n<pad>"],
     ["agent/claims.json", "<EOS>"],
+    // a parser drops a byte-order mark only at the start of the text: a second one there, or one at the start of a
+    // later line, is a character of its line, which then starts with no HTML
+    ["agent/overview.md", "\ufeff\ufeff<?php\n"],
+    ["agent/overview.md", "x\n\ufeff<b>\nx"],
   ];
   assert.deepEqual(verdicts(pass), pass.map(() => []));
+  for (const t of ["\ufeff\ufeff<?php\n", "x\n\ufeff<b>\nx"]) assert.ok(rawHtml(t).every(([type]) => type !== "htmlFlow"), t);
   const fail: [string, string][] = [
     ["agent/overview.md", "if a<b and c then"],
     ["agent/overview.md", "x <b >y</b>"],

@@ -1683,15 +1683,17 @@ Rules beyond the limits: regular files and directories only (every other typefla
   (micromark's `preprocess`); one anywhere else is a character of the line, and `invisible` fails the file either way.
 - Processing instructions (`<?` to `?>`), declarations (`<!` and a letter, to `>`) and CDATA sections (`<![CDATA[` to
   `]]>`) are found by `raw_other` in one pass, which `hidden_markup` and `views` share. Each opener looks for its
-  closer once, from its own end; a search that finds none ends the search for that kind, since no later opener of the
-  kind can find one either. That gives the spans the regex `<\?.*?\?>|<![A-Za-z][^>]*>|<!\[CDATA\[.*?\]\]>` gave (a
+  closer once, from its own end. A closer found ends the match, so the next opener starts past it and searches
+  again; a search that finds none is kept for its kind, since no later opener of that kind can find one either. That gives the spans the regex `<\?.*?\?>|<![A-Za-z][^>]*>|<!\[CDATA\[.*?\]\]>` gave (a
   test compares them over 30,000 generated texts), in time linear in the text, where the regex's lazy scan ran to the
   end of the text from every unclosed opener. An unclosed one at a line start is still `HTML first on a line`.
   `test/hidden-markup-oracle.test.ts` times `hidden_markup` and `views` on each unclosed opener repeated to 12,500 and
   100,000 characters, in CPU time, as a ratio (8 times the text, at most twice 8 times the time) rather than a fixed
-  limit, which fails on a loaded machine. Five mutants fail the tests: no byte-order-mark skip, a closer search never
-  repeated, a search repeated after none was found (quadratic again), a processing instruction counted as a
-  declaration, and overlapping spans.
+  limit, which fails on a loaded machine. A second byte-order mark at the start, or one at the start of a later
+  line, is a character of its line: two controls pass, and micromark opens no HTML block for either. Six mutants
+  each fail the tests: no byte-order-mark skip; a byte-order mark skipped at every line start; no closer kept as
+  none, so every opener searches again (quadratic); no closer for one kind stopping the search for every kind; a
+  processing instruction counted as a declaration; spans allowed to overlap.
 - Known strict cases, which fail although a viewer shows them as written; each is the safe side and stays: an entity
   spelling a tag with attributes (`&lt;span class=a&gt;`, read with entities decoded); a line that wraps onto one
   starting with an allowed tag (`Write H` then `<sub>2</sub>O` on the next line, which reads as HTML first on a line);
