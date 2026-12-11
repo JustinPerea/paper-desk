@@ -87,6 +87,38 @@ test("safe_exec allows the harness's own Python and a fixed list of tools from P
   assert.match(src, /if exe not in \(name, path\):\n\s+raise PermissionError/);
 });
 
+test("after kill_children_on_exit, safe_exec starts programs only from the main thread", { skip: !hasPython && "no python3 on this machine" }, () => {
+  // Linux sends the parent-death signal when the thread that started a program ends, so a program started from a pool
+  // thread would be stopped when that thread ends. The refusal holds on every system, whether or not it has the signal.
+  const script = `
+import sys, threading
+sys.path.insert(0, sys.argv[1])
+from harness import safe_exec
+def from_thread():
+    out = []
+    def go():
+        try:
+            out.append(safe_exec.run([sys.executable, "-c", "print(1)"], capture_output=True, text=True).stdout.strip())
+        except PermissionError as e:
+            out.append(str(e))
+    t = threading.Thread(target=go)
+    t.start()
+    t.join()
+    return out[0]
+print(from_thread())
+safe_exec.kill_children_on_exit()
+print(from_thread())
+print(safe_exec.run([sys.executable, "-c", "print(2)"], capture_output=True, text=True).stdout.strip())
+`;
+  const r = runPython(["-c", script, VENDOR]);
+  assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual(r.stdout.trim().split("\n"), [
+    "1",
+    "after kill_children_on_exit(), programs start only from the main thread",
+    "2",
+  ]);
+});
+
 test("safe_exec refuses a shell, another executable and a preexec_fn, and runs the harness's own Python", { skip: !hasPython && "no python3 on this machine" }, () => {
   // runPython starts python3 -I -B: -I ignores the environment and the user site; -B writes no __pycache__ into the
   // template's workspace.

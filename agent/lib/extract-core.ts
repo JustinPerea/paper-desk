@@ -63,11 +63,27 @@ export const UNPRIVILEGED_FLAGS = "--no-new-privs --inh-caps=-all --ambient-caps
 export const DROP = `/usr/bin/setpriv ${UNPRIVILEGED_FLAGS} --seccomp-filter ${SECCOMP_FILTER} -- /usr/bin/setsid -w /bin/bash -c "$1"; exit`;
 /** A command's time limit in seconds when it names none. */
 export const COMMAND_SECONDS = 120;
-const prefix = (seconds: number) =>
-  `${USERNS_OFF}; ${CLOSE_FDS}; exec /usr/bin/timeout -k 5 ${seconds} /usr/bin/unshare ${NAMESPACE_FLAGS} -- /bin/bash -c '${NAMESPACE_SETUP}; ${DROP}' unprivileged `;
+const prefix = (seconds: number, flags = NAMESPACE_FLAGS) =>
+  `${USERNS_OFF}; ${CLOSE_FDS}; exec /usr/bin/timeout -k 5 ${seconds} /usr/bin/unshare ${flags} -- /bin/bash -c '${NAMESPACE_SETUP}; ${DROP}' unprivileged `;
 
 /** One bash word that stands for `text` exactly: the text in single quotes, each ' in it written as '\''. */
 export const shellWord = (text: string) => `'${text.replaceAll("'", "'\\''")}'`;
+
+/** node on the extractor's image, by absolute path; the template's smoke run checks it and every folder above it. */
+export const NODE = "/usr/local/bin/node";
+/** The network check's own text: node fetches https://api.github.com with a 3 s limit and exits 0 only if the fetch fails. */
+export const NETWORK_PROBE_TEXT =
+  `${NODE} -e 'fetch("https://api.github.com",{signal:AbortSignal.timeout(3000)}).then(()=>process.exit(3),()=>process.exit(0))' >/dev/null 2>&1`;
+/** The network check's namespaces: NAMESPACE_FLAGS without --net, so it sees the sandbox's own network. */
+export const NETWORK_PROBE_FLAGS = "--pid --fork --mount --kill-child --ipc";
+export const NETWORK_PROBE_SECONDS = 30;
+/**
+ * The network check stagePaper runs before a paper goes in: sent as every other command is (no capabilities,
+ * no_new_privs, the seccomp filter, PID, mount and IPC namespaces of its own, a time limit), but in the sandbox's own
+ * network namespace, so the session's network policy decides what it reaches. Exit 0: the fetch failed. sandbox.ts
+ * holds the same text, and the template build sends it with the network open (exit 3) and after deny-all (exit 0).
+ */
+export const NETWORK_PROBE = prefix(NETWORK_PROBE_SECONDS, NETWORK_PROBE_FLAGS) + shellWord(NETWORK_PROBE_TEXT);
 
 /**
  * A command as the extractor's server sends it: the whole shell text, pipes and redirections included, run by a bash

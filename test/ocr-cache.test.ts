@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { afterEach, test } from "node:test";
@@ -100,8 +100,9 @@ test("the validator keeps no OCR cache: each validation runs Tesseract on the fi
   };
   const harness = (input: string) => {
     const code = 'import sys; sys.path.insert(0, sys.argv[1]); sys.argv = ["paper-extract", "run", sys.argv[2], "--route", "pdf", "--out", sys.argv[3]]; from harness.cli import main; sys.exit(main())';
-    // as the extractor runs it: with the SHA-256 of the PDF it fetched
-    const hash = createHash("sha256").update(readFileSync(input)).digest("hex");
+    // as the extractor runs it: with the SHA-256 of the PDF it fetched (a paper folder's raw/paper.pdf on a rerun)
+    const pdf = statSync(input).isDirectory() ? join(input, "raw/paper.pdf") : input;
+    const hash = createHash("sha256").update(readFileSync(pdf)).digest("hex");
     const r = runPython(["-c", code, dirname(HARNESS), input, join(dir, "out")], { python: PY!, env: { ...env, PAPER_PDF_SHA256: hash }, timeout: 300_000 });
     assert.equal(r.status, 0, r.stdout + r.stderr);
   };

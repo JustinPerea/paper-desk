@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, relative, resolve } from "node:path";
 import { afterEach, test } from "node:test";
@@ -180,8 +180,9 @@ test("a real bundle from a paper whose agent files hold a sentinel publishes it 
   };
   const harness = (input: string) => {
     const code = 'import sys; sys.path.insert(0, sys.argv[1]); sys.argv = ["paper-extract", "run", sys.argv[2], "--route", "pdf", "--out", sys.argv[3]]; from harness.cli import main; sys.exit(main())';
-    // as the extractor runs it: with the SHA-256 of the PDF it fetched
-    const hash = createHash("sha256").update(readFileSync(input)).digest("hex");
+    // as the extractor runs it: with the SHA-256 of the PDF it fetched (a paper folder's raw/paper.pdf on a rerun)
+    const pdf = statSync(input).isDirectory() ? join(input, "raw/paper.pdf") : input;
+    const hash = createHash("sha256").update(readFileSync(pdf)).digest("hex");
     return runPython(["-c", code, dirname(HARNESS), input, join(dir, "out")], { python: PY!, env: { ...env, PAPER_PDF_SHA256: hash }, timeout: 300_000 });
   };
   const paper = join(dir, "out", ID);

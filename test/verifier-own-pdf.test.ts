@@ -35,7 +35,7 @@ function closure(start: string): string[] {
 
 test("the verifier reads raw/paper.pdf once, through paper_pdf.bound, and grades only those bytes", () => {
   const mods = closure("validate.py");
-  assert.deepEqual(mods, ["agent_data.py", "claims_check.py", "confusable_letters.py", "meaning.py", "paper_pdf.py",
+  assert.deepEqual(mods, ["agent_data.py", "claims_check.py", "confusable_letters.py", "fixed_notes.py", "meaning.py", "paper_pdf.py",
     "pdftext.py", "prose_rules.py", "report_guard.py", "safe_exec.py", "texmath.py", "validate.py"]);
   const v = src("validate.py");
   // not dumpable before anything but safe_exec is imported (safe_exec.py: a leftover stage can't ptrace it)
