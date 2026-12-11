@@ -51,11 +51,11 @@ export const INSTALL_COMMANDS = [
   // The lock files are compiled for Python 3.12 and eve's base image ships 3.14, so uv installs its own build of
   // 3.12.16, which it checks against the SHA-256 in the download list compiled into this uv release.
   `${UV_ENV} ${UV} venv -q --python 3.12.16 --python-preference only-managed ${VENV}`,
-  `${UV_ENV} ${UV} pip install -q --require-hashes -r /workspace/extract-requirements.txt -r /workspace/extract-build-requirements.txt`,
+  `${UV_ENV} ${UV} pip install -q --compile-bytecode --require-hashes -r /workspace/extract-requirements.txt -r /workspace/extract-build-requirements.txt`,
   // The harness from a copy, so the build leaves no build/ or egg-info in /workspace. --offline and
   // --no-build-isolation: setuptools comes from the hashed install above, never from the index.
   `rm -rf /tmp/paper_extract && cp -r /workspace/paper_extract /tmp/paper_extract` +
-    ` && ${UV_ENV} ${UV} pip install -q --offline --no-deps --no-build-isolation /tmp/paper_extract && rm -rf /tmp/paper_extract`,
+    ` && ${UV_ENV} ${UV} pip install -q --compile-bytecode --offline --no-deps --no-build-isolation /tmp/paper_extract && rm -rf /tmp/paper_extract`,
   // tiktoken checks the file against the hash it ships for o200k_base.
   `TIKTOKEN_CACHE_DIR=${EXTRACT_ENV.TIKTOKEN_CACHE_DIR} ${VENV}/bin/python -I -c 'import tiktoken; tiktoken.get_encoding("o200k_base")'`,
   `rm -rf ${EXTRACT_HOME}/uv-cache`,

@@ -85,8 +85,9 @@ test("the extractor is hidden from the root model, has no default tools and open
 test("every Python package is installed from a hashed lock, and the harness offline with no build isolation", () => {
   const installs = INSTALL_COMMANDS.filter((c) => /\bpip install\b/.test(c));
   assert.equal(installs.length, 2);
-  assert.match(installs[0]!, /pip install -q --require-hashes -r \/workspace\/extract-requirements\.txt -r \/workspace\/extract-build-requirements\.txt$/);
-  assert.match(installs[1]!, /pip install -q --offline --no-deps --no-build-isolation \/tmp\/paper_extract /);
+  // bytecode compiled at install: no stage can write it into the read-only venv, so each stage would recompile every module
+  assert.match(installs[0]!, /pip install -q --compile-bytecode --require-hashes -r \/workspace\/extract-requirements\.txt -r \/workspace\/extract-build-requirements\.txt$/);
+  assert.match(installs[1]!, /pip install -q --compile-bytecode --offline --no-deps --no-build-isolation \/tmp\/paper_extract /);
   for (const lock of ["extract-requirements.txt", "extract-build-requirements.txt"]) {
     const text = read(`${WORKSPACE}/${lock}`);
     const pins = [...text.matchAll(/^([A-Za-z0-9_.-]+)==([^ \\\n]+)/gm)];
