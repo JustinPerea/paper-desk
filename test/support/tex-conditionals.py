@@ -139,6 +139,7 @@ def build_paper(name, main, extra):
     P = TMP / name
     S = P / "raw" / "src"
     (S / "sections").mkdir(parents=True)
+    (S / "appendices").mkdir()
     # the flag is declared in a package (2611.26897v1) and set in the preamble
     (S / "flags.sty").write_text("\\NeedsTeXFormat{LaTeX2e}\n\\ProvidesPackage{flags}\n\\newif\\ifpre\n")
     (S / "main.tex").write_text(main)
@@ -187,12 +188,17 @@ cell \\
 \end{tabular}
 
 Cite \cite{a}. \inside
+\input{appendices/induction}
 \immediate\write-1{PDCOND0123456789abcdef:0:F:0}
 \bibliographystyle{plain}
 \bibliography{refs}
 \end{document}
 """, {
         "sections/body.tex": "Section text \\ifpre SEC-ON\n\\else SEC-OFF\\fi\nafter.\n",
+        # an appendix paragraph only the other build prints (2611.26897v1's appendices/induction.tex)
+        "appendices/induction.tex": "\\ifpre\nThe main text reports the repeated evaluations.\n\\else\n"
+                                    "\\textbf{Repeated evaluations retain the benefit.}\nOn the 961-failure corpus, "
+                                    "two evaluations APPENDIX-ELSE.\n\\fi\n\nWith the same cache.\n",
         # a reference list shipped as .bbl, with a test on a name nothing defines (2611.33791v1's reference [15])
         "main.bbl": "\\begin{thebibliography}{1}\n\\bibitem{a}\nA.~Author.\n\\newblock Title.\n"
                     "\\newblock \\ifdefined\\cvprbuild CVPR-ONLY\\else Available at the web\\fi.\n"

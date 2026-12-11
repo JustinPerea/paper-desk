@@ -144,14 +144,15 @@ test("pdflatex decides a paper's flags and \\ifdefined tests, and prepare_tex ke
   assert.deepEqual(by("cvprbuild"), [["F", null]], "in the shipped .bbl");
   assert.deepEqual(by("iffalse"), [["F", null]]);
   const pre = by("ifpre");
-  assert.equal(pre.filter(([v]) => v === "T").length, 4, "the body, the \\input file, the caption and the table row");
+  assert.equal(pre.filter(([v]) => v === "T").length, 5, "the body, two \\input files, the caption and the table row");
   assert.ok(pre.some(([, why]) => /inside a definition/.test(String(why))));
   assert.ok(pre.some(([, why]) => /\\unless/.test(String(why))));
   assert.ok(pre.some(([, why]) => /never reached/.test(String(why))), "inside the \\iffalse block");
 
   const b = t.body;
   for (const s of ["PRE-ON{} end.", "BRANDED.", "NOTCLEAN.", "SEC-ON", "\\hline cell"]) assert.ok(b.includes(s), s);
-  for (const s of ["PRE-OFF", "PLAIN", "HIDDEN-BLOCK", "SEC-OFF", "\\pretrue"]) assert.ok(!b.includes(s), s);
+  for (const s of ["PRE-OFF", "PLAIN", "HIDDEN-BLOCK", "SEC-OFF", "\\pretrue", "APPENDIX-ELSE", "961-failure"]) assert.ok(!b.includes(s), s);
+  assert.match(b, /The main text reports the repeated evaluations\.\s+With the same cache\./, "2611.26897v1's appendix");
   assert.doesNotMatch(b, /^CLEAN\./m);
   assert.ok(b.includes("\\unless\\ifpre UNLESS-YES\\else UNLESS-NO\\fi"), "undecided: left as written for the leak record");
   assert.deepEqual(t.captions, ["Cap CAP-ON."]);
