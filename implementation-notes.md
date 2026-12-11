@@ -1926,6 +1926,10 @@ Rules beyond the limits: regular files and directories only (every other typefla
   carry their item (`SlotValue.item`), and a check sees the values that share its row or item. New verdicts:
   `column-number` on all twelve bundles, all passing with no value (no bundle names a column by number; TeX
   2611.33896v1's merged cells name theirs by path).
+- The test that numbered keys over an author-year list fail passed only because its toy page never printed "1". It
+  now has a twin where the page prints "Table 1" and "Figure 2". The slot family passes those keys: over an author-year
+  list it checks only that a key is printed somewhere in the running text. The text family still fails them, since
+  it reads each word where it stands and the list prints no number there.
 
 ## Prompt, output schema and agent files (figure step, piece 2, 2026-12-10, branch `figure/prompt`)
 

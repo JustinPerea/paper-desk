@@ -330,6 +330,21 @@ describe("reference keys in running text (ruling A)", () => {
     equal(v?.pass, false);
     ok(v?.reason.includes('L3 "1"') && v.reason.includes('L4 "2"'), v?.reason);
   });
+  it("numbered keys over an author-year list fail the text family even where the page prints 1 and 2 elsewhere", () => {
+    // the slot family's limit: over an author-year list a key is checked only for being printed in the running text,
+    // and "Table 1" and "Figure 2" print both numbers, so the slot family passes these keys
+    const words = "we follow table 1 and figure 2 references ada byron notes 1843 alan turing machines 1950";
+    const t = truth(words);
+    const m = `We follow Table 1 and Figure 2.\n\n${md(["1", "2"])}`;
+    const ctx = { id: t.id, pages: 1, arxiv: null, references: { count: 2, numbered: false }, grids: [], text: t, running: words.split(" "), dir: null };
+    const slot = checkSlots(readPaper(reg, m), ctx).find((x) => x.item === "cite-label");
+    equal(slot?.pass, true);
+    equal(slot?.reason, "all 2 read as the truth says");
+    // the text family reads each word where it stands: the keys sit in the list, where the page prints no number
+    const v = page(t, m);
+    equal(v?.pass, false);
+    ok(v?.reason.includes('L5 "1"') && v.reason.includes('L6 "2"'), v?.reason);
+  });
   it("an author-year key isn't printed, and stays unread", () => {
     equal(page(authorYear, md(["Byron, 1843", "Turing, 1950"]))?.pass, true);
   });
