@@ -835,7 +835,8 @@ def agent_texts(files, P):
             continue
         if f.suffix == ".json":
             try:
-                out.append((rel, "\n".join(_json_strings(agent_data.load_json(raw), not rel.startswith("agent/data/")))))
+                # a blank line between values, which no number reads across: "…2" and "368…" are two values
+                out.append((rel, "\n\n".join(_json_strings(agent_data.load_json(raw), not rel.startswith("agent/data/")))))
             except RecursionError:
                 unreadable.append(rel)
             except agent_data.AmbiguousJSON as e:

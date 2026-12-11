@@ -305,6 +305,8 @@ ATTACKS = {
     "JSON number in an agent file": put("agent/glyphs.json", {"accuracy": 0.93}),
     "JSON number in table_overrides.json": put("agent/table_overrides.json", {"1": {"header_rows": 1,
                                                                                     "columns": [0.93]}}),
+    # two JSON values are read apart: "Figure 1" then "105 tokens" is not 1105
+    "control: digits at the edges of two JSON values": put("agent/glyphs.json", {"a": "Figure 1", "b": "105 tokens"}),
     "control: JSON true and agent/data numbers": lambda P: (
         put("agent/table_overrides.json", {"1": {"merge": True}})(P),
         put("agent/data/fig1.json", {"points": [{"x": 20, "y": 0.5917}]})(P)),

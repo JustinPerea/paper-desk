@@ -342,6 +342,7 @@ const ATTACKS: Record<string, string[]> = {
   "control: names the harness gives": [],
   "JSON number in an agent file": [NUMBERS],
   "JSON number in table_overrides.json": [NUMBERS],
+  "control: digits at the edges of two JSON values": [],
   "control: JSON true and agent/data numbers": [],
   "instruction: Greek capital Iota": ["agent text: instruction", LOOKALIKE],
   "link: Greek omicron in a host": [LINK, LOOKALIKE],
