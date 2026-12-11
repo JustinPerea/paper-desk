@@ -106,7 +106,9 @@ test("a validation that reads the OCR cache writes the same out/, byte for byte,
   harness(join(dir, "in", `${id}.pdf`));
   const blocks = JSON.parse(readFileSync(join(paper, "work/charts/unnumbered1.json"), "utf8")).text_blocks as { text: string }[];
   mkdirSync(join(paper, "agent/figures"), { recursive: true });
-  writeFileSync(join(paper, "agent/figures/unnumbered1.md"), `Labels read off the figure:\n\n${blocks.map((b) => b.text).join("\n")}\n`);
+  // a blank line between labels: the number rule reads digit groups split by one line end as one number too, so the
+  // tick labels 100, 200 and 300 on consecutive lines would also read as 100200300, which the PDF doesn't print
+  writeFileSync(join(paper, "agent/figures/unnumbered1.md"), `Labels read off the figure:\n\n${blocks.map((b) => b.text).join("\n\n")}\n`);
   rmSync(join(paper, "cache"), { recursive: true, force: true });
   const before = calls();
 
