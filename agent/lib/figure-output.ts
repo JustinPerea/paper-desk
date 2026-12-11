@@ -135,7 +135,7 @@ const joined = (ids: string[], text: Map<string, { text: string }>) =>
   ids
     .map((id) => text.get(id)?.text.trim() ?? "")
     .filter(Boolean)
-    .reduce((acc, t) => (acc === "" ? t : `${acc}${/\d$/.test(acc) && /^\d/.test(t) ? "; " : " "}${t}`), "");
+    .reduce((acc, t) => (acc === "" ? t : `${acc}${/\d$/.test(acc.normalize("NFKC")) && /^\d/.test(t.normalize("NFKC")) ? "; " : " "}${t}`), "");
 
 // ---------------------------------------------------------------------------------------------------------------------
 // Numbers
@@ -207,7 +207,9 @@ export function unwitnessedNumbers(text: string, input: FigureInput): string[] {
   for (const w of signedWords(text)) {
     if (!/\d/.test(w)) continue;
     if (words.has(w.toLowerCase())) continue;
-    const plain = w.match(/^-?\d+(?:\.(\d+))?$/);
+    // a measured value vouches only for a number written plainly; three or more digits led by a zero (059) are a
+    // number only as written, as #47's numbers rule reads them
+    const plain = /^-?0\d{2}/.test(w) ? null : w.match(/^-?\d+(?:\.(\d+))?$/);
     if (plain) {
       const half = 0.5 * 10 ** -(plain[1]?.length ?? 0);
       if (values.some((v) => Math.abs(v - Number(w)) < half - 1e-9)) continue;
@@ -220,9 +222,23 @@ export function unwitnessedNumbers(text: string, input: FigureInput): string[] {
 // ---------------------------------------------------------------------------------------------------------------------
 // Checks
 
-const INTERNAL_ID = /\b(?:c\d+)?(?:p\d+[mlb]\d+|t\d+)\b/;
-/** A link or web address. The alphabet keeps out markup links, autolink brackets and handles, but not these. */
-const LINK = /[A-Za-z][A-Za-z0-9+.-]*:\/\/|\bwww\./i;
+const INTERNAL_ID = /\b(?:c\d+)?(?:p\d+[mlb]\d+|t\d+)\b/g;
+/**
+ * A link or web address. The alphabet keeps out markup links, autolink brackets and handles, but not these: a scheme
+ * (https://), www., or a dotted name ending in two or more letters (example.com/data), the shapes of #47's LINK.
+ */
+const LINK = /[A-Za-z][A-Za-z0-9+.-]*:\/\/|\bwww\.|\b[a-z0-9_][a-z0-9_-]*(?:\.[a-z0-9_-]+)*\.[a-z]{2,}(?![a-z0-9_-])/gi;
+/**
+ * Number forms that #47's numbers rule reads differently from unwitnessedNumbers: digit groups set apart by spaces
+ * only ("100 200", "10 000", one number there) and a decimal that starts with its point (".5", 0.5 there).
+ */
+const SPACED_DIGITS = /(?<![\p{L}\p{N}_])[1-9]\d{0,2}(?:[ \t]+\d{3})+(?!\d)/u;
+const LEADING_POINT = /(?<![\p{L}\p{N}_.])\.\d/u;
+/** A word as #47's prose_rules.words() reads one: letters, digits, _ . - / and :. */
+const WORD = /[\p{L}\p{N}_.\-/:]+/gu;
+const wordKey = (w: string) => w.replace(/^[.\-/:]+|[.\-/:]+$/g, "").toLowerCase();
+/** Box nesting deeper than this is refused. */
+export const MAX_BOX_DEPTH = 8;
 
 /**
  * The characters the model's own text (type, reading, image_text) may use: ASCII letters and digits, the space, and
@@ -238,12 +254,24 @@ function freeTextProblems(field: string, value: string, input: FigureInput): str
   const bad = chars.findIndex((c) => !MODEL_ALPHABET.test(c));
   if (/[\n\r\u2028\u2029]/.test(value)) out.push(`${field}: holds a line break`);
   else if (bad >= 0) out.push(`${field}: character ${bad + 1} is not one of the allowed characters`);
+  if (!/[A-Za-z0-9]/.test(value)) out.push(`${field}: has no letter or digit`);
+  if (SPACED_DIGITS.test(value)) out.push(`${field}: has digits set apart by spaces only, which read as one number; separate them with a word or a comma`);
+  if (LEADING_POINT.test(value)) out.push(`${field}: has a decimal starting with its point; write the 0 before it`);
   const words = signedWords(value).filter((w) => /\d/.test(w));
   const unwitnessed = new Set(unwitnessedNumbers(value, input));
   const at = words.flatMap((w, k) => (unwitnessed.has(w) ? [k + 1] : []));
   if (at.length) out.push(`${field}: number${at.length > 1 ? "s" : ""} ${at.join(", ")} of the numbers in it ${at.length > 1 ? "are" : "is"} not in the input`);
-  if (INTERNAL_ID.test(value)) out.push(`${field}: refers to an input id; describe the thing instead`);
-  if (LINK.test(value)) out.push(`${field}: holds a link or web address`);
+  // an id- or host-shaped word passes only when the input prints it as a word (a model name such as flan-t5, a site
+  // the caption names), read as #47's words(): letters, digits, _ . - / and :, trimmed of . - / and :, lowered
+  const printed = new Set(printedText(input).flatMap((t) => [...t.matchAll(WORD)].map((m) => wordKey(m[0]))));
+  const valueWords = [...value.matchAll(WORD)];
+  const unprinted = (rx: RegExp) => [...value.matchAll(rx)].some((m) => {
+    const at = m.index ?? 0;
+    const w = valueWords.find((x) => (x.index ?? 0) <= at && at < (x.index ?? 0) + x[0].length);
+    return !w || !printed.has(wordKey(w[0]));
+  });
+  if (unprinted(INTERNAL_ID)) out.push(`${field}: refers to an input id; describe the thing instead`);
+  if (unprinted(LINK)) out.push(`${field}: holds a link or web address`);
   return out;
 }
 
@@ -335,6 +363,7 @@ export function checkFigureOutput(input: FigureInput, out: FigureOutput): string
       problems.push(`box ${k + 1}: is inside itself`);
       break;
     }
+    if (seen.size > MAX_BOX_DEPTH) problems.push(`box ${k + 1}: is nested more than ${MAX_BOX_DEPTH} boxes deep`);
   }
   out.arrows.forEach((a, k) => {
     if (!boxAt.has(a.from) || !boxAt.has(a.to)) problems.push(`arrow ${k + 1}: joins an id that is not a box`);
@@ -387,6 +416,11 @@ export type FigureAnswer = { ok: true; output: FigureOutput; files: AgentFile[] 
  * (checkFigureOutput), and only then rendered; the rendered figure file is checked once more for its blocks.
  */
 export function answerFigure(input: FigureInput, raw: string, charts: Record<string, ChartJson>): FigureAnswer {
+  // with no printed line and no crop the model saw only the caption, and nothing it says about the figure can be
+  // checked against it (piece 3 makes no call for such a figure)
+  if (!input.image && input.charts.every((c) => c.text.length === 0)) {
+    return { ok: false, problems: ["this figure has no printed lines and no image, so no answer is taken for it"] };
+  }
   const parsed = parseFigureOutput(raw);
   if (!parsed.ok) return parsed;
   const problems = checkFigureOutput(input, parsed.output);
@@ -404,8 +438,22 @@ export interface AgentFile {
 }
 
 const letter = (i: number) => String.fromCharCode(97 + (i % 26));
-const quote = (s: string) => `"${s}"`;
-const cell = (s: string) => s.replace(/\|/g, "\\|");
+/**
+ * Paper text as Markdown that renders as exactly that text, with no structure of its own, wherever code places it: a
+ * list item, a bold label, a table cell, an arrow line. Each character that can open inline structure is
+ * backslash-escaped wherever it is: \ (an escape), ` (code), * and _ (emphasis, rules), [ (links, definitions,
+ * footnotes, task items), < (HTML, autolinks), ~ (strikethrough, fences), & (entities), | (table cells), @ (email
+ * autolinks); so are the "http:", "https:" and "www." of a GFM autolink. At the start, a heading's #, a quote's >, a
+ * list's -, + or "1." and a rule's --- are escaped too. Spaces at either end are trimmed. A CommonMark and GFM parser
+ * (test/figure-markdown.test.ts) checks that the text renders as itself in each place, and that each escape is needed.
+ */
+export function esc(text: string): string {
+  let s = text.trim().replace(/[\\`*_[<~&|@]/g, "\\$&").replace(/(https?)(?=:)/gi, "$1\\").replace(/(www)(?=\.)/gi, "$1\\");
+  s = s.replace(/^(\d{1,9})([.)])(?=[ \t]|$)/, "$1\\$2");
+  if (/^(?:#{1,6}(?:[ \t]|$)|>|[-+](?:[ \t]|$)|-[- \t]*$)/.test(s)) s = `\\${s}`;
+  return s;
+}
+const quote = (s: string) => `"${esc(s)}"`;
 /** Text the model wrote, between the declared block's open and close strings (harness/blocks.json). */
 const modelText = (s: string) => `${BLOCKS.model_text.open}${s.trim()}${BLOCKS.model_text.close}`;
 
@@ -420,7 +468,7 @@ function axisLine(p: PanelInput): string | null {
 
 function panelHeading(p: PanelInput, multi: boolean): string | null {
   if (!multi) return null;
-  return `**${p.title ?? `Panel ${letter(p.panel)}`}.**`;
+  return `**${p.title ? esc(p.title) : `Panel ${letter(p.panel)}`}.**`;
 }
 
 /**
@@ -495,7 +543,7 @@ function renderFigure(input: FigureInput, out: FigureOutput, raw: Record<string,
       if (namedMarkers.length) {
         const group = p.markers.some((m) => m.legend);
         const xh = p.x?.label ?? "x", yh = p.y?.label ?? "y";
-        md.push(`| Name |${group ? " Group |" : ""}${p.x ? ` ${cell(xh)} |` : ""} ${cell(yh)} |`);
+        md.push(`| Name |${group ? " Group |" : ""}${p.x ? ` ${esc(xh)} |` : ""} ${esc(yh)} |`);
         md.push(`|---|${group ? "---|" : ""}${p.x ? "---:|" : ""}---:|`);
         // meaning.py finds a point's row as the first whose first cell is its id or starts with the id and a space, so
         // a name goes above any longer name it starts ("LlamaExtract Agentic" above "LlamaExtract Agentic Plus")
@@ -507,7 +555,7 @@ function renderFigure(input: FigureInput, out: FigureOutput, raw: Record<string,
           else named.splice(at, 0, m);
         }
         for (const m of named) {
-          const row = `| ${cell(nameOf.get(m.id)!)} |${group ? ` ${m.legend ? cell(m.legend) : ""} |` : ""}${p.x ? ` ${m.x} |` : ""} ${m.y} |`;
+          const row = `| ${esc(nameOf.get(m.id)!)} |${group ? ` ${m.legend ? esc(m.legend) : ""} |` : ""}${p.x ? ` ${m.x} |` : ""} ${m.y} |`;
           md.push(row);
           rowOf.set(m.id, row);
         }
@@ -522,7 +570,7 @@ function renderFigure(input: FigureInput, out: FigureOutput, raw: Record<string,
       const ticked = p.lines.filter((l) => l.at_ticks);
       for (const l of p.lines.filter((l) => !l.at_ticks)) {
         const name = nameOf.get(l.id) ?? l.name;
-        const label = name ? `**${name}**` : "An unlabelled line";
+        const label = name ? `**${esc(name)}**` : "An unlabelled line";
         const style = l.dashed ? " (dashed)" : "";
         if (l.vertices) {
           md.push(`${label}${style}, vertices as drawn: ${l.vertices.filter(Boolean).map((v) => `(${v![0]}, ${v![1]})`).join(", ")}.`, "");
@@ -543,7 +591,7 @@ function renderFigure(input: FigureInput, out: FigureOutput, raw: Record<string,
         };
         if (named.length) {
           md.push(`Lines read at each x tick, from the vertices drawn there (a step drawn at a tick gives the level before, then after):`, "");
-          md.push(`| ${cell(p.x?.label ?? "x")} | ${named.map((l) => cell(nameOf.get(l.id) ?? l.name!)).join(" | ")} |`);
+          md.push(`| ${esc(p.x?.label ?? "x")} | ${named.map((l) => esc(nameOf.get(l.id) ?? l.name!)).join(" | ")} |`);
           md.push(`|---:|${named.map(() => "---:|").join("")}`);
           xs.forEach((x, i) => md.push(`| ${x} | ${named.map((l) => show(l, i)).join(" | ")} |`));
           md.push("");
@@ -560,8 +608,8 @@ function renderFigure(input: FigureInput, out: FigureOutput, raw: Record<string,
       if (series.length && ci === 0) linePanels.push({ panel: p.panel, series });
 
       if (p.bars.length) {
-        md.push(`| ${p.x ? cell(p.x.label ?? "x") : "Category"} | Series | ${cell(p.y?.label ?? "Value")} |`, "|---|---|---:|");
-        for (const b of p.bars) md.push(`| ${b.x ?? (b.category ? cell(b.category) : "")} | ${cell(nameOf.get(b.id) ?? b.series ?? "")} | ${b.value} |`);
+        md.push(`| ${p.x ? esc(p.x.label ?? "x") : "Category"} | Series | ${esc(p.y?.label ?? "Value")} |`, "|---|---|---:|");
+        for (const b of p.bars) md.push(`| ${b.x ?? (b.category ? esc(b.category) : "")} | ${esc(nameOf.get(b.id) ?? b.series ?? "")} | ${b.value} |`);
         md.push("");
       }
     }
@@ -572,14 +620,14 @@ function renderFigure(input: FigureInput, out: FigureOutput, raw: Record<string,
     const kids = (parent: string | null, depth: number) => {
       for (const b of out.boxes.filter((x) => x.inside === parent)) {
         const t = joined(b.text_ids, text);
-        md.push(`${"  ".repeat(depth)}- ${t || "(a box with no printed text)"}`);
+        md.push(`${"  ".repeat(depth)}- ${t ? esc(t) : "(a box with no printed text)"}`);
         kids(b.id, depth + 1);
       }
     };
     kids(null, 0);
     md.push("");
     if (out.arrows.length) {
-      const label = (id: string) => joined(out.boxes.find((b) => b.id === id)!.text_ids, text) || "an unlabelled box";
+      const label = (id: string) => esc(joined(out.boxes.find((b) => b.id === id)!.text_ids, text)) || "an unlabelled box";
       md.push("**Arrows.**", "");
       for (const a of out.arrows) {
         const t = joined(a.text_ids, text);
@@ -589,9 +637,10 @@ function renderFigure(input: FigureInput, out: FigureOutput, raw: Record<string,
     }
   }
 
-  // every printed line verbatim (meaning.py), each in this list whether or not a box or arrow also holds it
+  // every printed line (meaning.py), each in this list whether or not a box or arrow also holds it; escaped, so
+  // meaning.py finds a line with escaped characters by its letters and digits in order
   const printed = input.charts.flatMap((c) => c.text.map((t) => t.text));
-  if (printed.length) md.push("**Text printed in the figure**, line by line as the PDF's text layer holds it:", "", ...printed.map((t) => `- ${t}`), "");
+  if (printed.length) md.push("**Text printed in the figure**, line by line as the PDF's text layer holds it:", "", ...printed.map((t) => `- ${esc(t)}`), "");
   if (!text.size && input.image) {
     md.push("The figure has no text layer: its labels were read off the image.", "");
     if (out.image_text.length) md.push(...out.image_text.map((t) => `- Read: ${modelText(t)}`), "");
@@ -609,6 +658,10 @@ function renderFigure(input: FigureInput, out: FigureOutput, raw: Record<string,
   const marks = [...content.matchAll(new RegExp(`${escapeRe(open)}|${escapeRe(close)}`, "g"))].map((m) => m[0]);
   if (marks.length !== 2 * blocks || marks.some((m, k) => m !== (k % 2 === 0 ? open : close))) {
     return { ok: false, problems: ["the figure's printed text holds a block's open or close string, so no file is written"] };
+  }
+  // outside the declared strings the file holds no HTML comment marker, so no printed line can open or close a comment
+  if (/<!--|--!?>/.test(content.split(open).join("").split(close).join(""))) {
+    return { ok: false, problems: ["the figure's text holds an HTML comment marker, so no file is written"] };
   }
   files.push({ path: `figures/${input.id}.md`, content });
 

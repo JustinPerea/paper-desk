@@ -6,11 +6,12 @@ import { fileURLToPath } from "node:url";
 import type { ChartJson } from "../agent/lib/chart-math";
 import { type FigureInput, figureInputs } from "../agent/lib/figure-input";
 import { BLOCKS } from "../agent/lib/blocks";
-import { answerFigure, checkFigureOutput, claimable, type FigureOutput, figureOutputSchema, issueMessage, MODEL_ALPHABET, parseFigureOutput, unwitnessedNumbers } from "../agent/lib/figure-output";
+import { answerFigure, checkFigureOutput, claimable, type FigureOutput, figureOutputSchema, issueMessage, measuredValues, MODEL_ALPHABET, parseFigureOutput, printedText, unwitnessedNumbers } from "../agent/lib/figure-output";
 import { FIGURE_SYSTEM, figureMessage, retryMessage } from "../agent/lib/figure-prompt";
 import { hasPython, runPython } from "./support/python";
 
 // 2611.33791v1 (CC BY 4.0), the piece-1 fixture: main's harness with no agent files
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const DIR = resolve(dirname(fileURLToPath(import.meta.url)), "fixtures/figure-input/2611.33791v1");
 const raw = (stem: string) => JSON.parse(readFileSync(join(DIR, `work/charts/${stem}.json`), "utf8")) as ChartJson;
 const { figures: inputs } = await figureInputs({
@@ -174,6 +175,8 @@ test("the checks refuse names code cannot write from", () => {
   has(problemsAfter((o) => (o.names[1]!.text_ids = o.names[0]!.text_ids)), /^name \d+: gives a marker the same name as another marker in its panel$/);
   has(problemsAfter((o) => (o.names[0]!.text_ids = ["t9999"])), "name 1: uses a printed-line id that is not in the input");
   has(problemsAfter((o) => (o.names[0]!.text_ids = [o.names[2]!.text_ids[0]!, o.names[0]!.text_ids[0]!])), "name 1: its printed lines must be consecutive lines of its own chart");
+  // consecutive, not merely increasing
+  has(problemsAfter((o) => (o.names[0]!.text_ids = ["t1", "t3"])), "name 1: its printed lines must be consecutive lines of its own chart");
   // a printed line of another chart file can't name a ref of this one
   const f4 = input("fig4");
   const two: FigureInput = { ...f4, charts: [f4.charts[0]!, { ...f4.charts[0]!, source: "second", text: [{ id: "c2t1", text: "Second file" }], panels: [] }] };
@@ -216,6 +219,10 @@ test("the checks refuse boxes and arrows code cannot write from", () => {
   has(problemsAfter((o) => asDiagram(o, [box("b1", [t[0]!], "b9")])), "box 1: is inside an id that is not a box");
   has(problemsAfter((o) => asDiagram(o, [box("b1", [t[0]!], "b1")])), "box 1: is inside itself");
   has(problemsAfter((o) => asDiagram(o, [box("b1", [t[0]!], "b2"), box("b2", [t[1]!], "b1")])), "box 1: is inside itself");
+  // nesting: 8 deep is fine, 9 deep is refused
+  const chain = (n: number) => Array.from({ length: n }, (_, k) => box(`b${k}`, [t[k]!], k === 0 ? null : `b${k - 1}`));
+  assert.deepEqual(problemsAfter((o) => asDiagram(o, chain(8))).filter((x) => /nested/.test(x)), []);
+  has(problemsAfter((o) => asDiagram(o, chain(9))), "box 9: is nested more than 8 boxes deep");
   has(problemsAfter((o) => asDiagram(o, [box("b1", [t[0]!])], [{ from: "b1", to: "b2", text_ids: [] }])), "arrow 1: joins an id that is not a box");
   has(problemsAfter((o) => asDiagram(o, [box("b1", [t[0]!])], [{ from: "b2", to: "b1", text_ids: [] }])), "arrow 1: joins an id that is not a box");
   has(problemsAfter((o) => asDiagram(o, [box("b1", [t[0]!]), box("b2", [t[1]!])], [{ from: "b1", to: "b2", text_ids: ["t9999"] }])), "arrow 1: uses a printed-line id that is not in the input");
@@ -240,6 +247,13 @@ test("the model's free text uses only the closed alphabet, on one line", () => {
     has(problemsAfter((o) => (o.type = `Scatter ${c} plot`)), "type: character 9 is not one of the allowed characters");
   }
   for (const br of ["\n", "\r", " ", " "]) has(problemsAfter((o) => (o.reading = `Scores rise${br}with cost.`)), "reading: holds a line break");
+  // every printable ASCII character: exactly the listed ones pass
+  const allowed = new Set([..."ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789 .,;:'\"()-+=%/"]);
+  for (let code = 0x20; code < 0x7f; code++) {
+    const c = String.fromCharCode(code);
+    const charProblem = problemsAfter((o) => (o.reading = `Scores rise ${c} with cost.`)).some((x) => /allowed characters/.test(x));
+    assert.equal(charProblem, !allowed.has(c), `character ${JSON.stringify(c)}`);
+  }
   // every allowed character together raises no character problem
   const all = "Aa Zz 1 . , ; : ' \" ( ) - + = % / ×";
   assert.deepEqual(problemsAfter((o) => (o.reading = all)).filter((p) => /character|line break/.test(p)), []);
@@ -248,6 +262,23 @@ test("the model's free text uses only the closed alphabet, on one line", () => {
   has(problemsAfter((o) => (o.reading = "See www.example.org for more.")), "reading: holds a link or web address");
   has(problemsAfter((o) => (o.reading = "See ftp://example.org for more.")), "reading: holds a link or web address");
   has(problemsAfter((o) => (o.reading = "The best marker is p0m5.")), "reading: refers to an input id; describe the thing instead");
+  has(problemsAfter((o) => (o.reading = "The best label is t12.")), "reading: refers to an input id; describe the thing instead");
+  has(problemsAfter((o) => (o.reading = "See WWW.x for more.")), "reading: holds a link or web address");
+  has(problemsAfter((o) => (o.reading = "See example.com/data for more.")), "reading: holds a link or web address");
+  has(problemsAfter((o) => (o.reading = "See Example.COM for more.")), "reading: holds a link or web address");
+  // an id- or host-shaped word the input prints is the paper's word, not an input id or an outside link
+  const flan: FigureInput = { ...input("fig4"), mentions: ["We compare flan-t5 and models listed at example.org."] };
+  assert.deepEqual(checkFigureOutput(flan, { ...fig4Answer(), reading: "Flan-t5 scores lowest, as example.org lists." }).filter((x) => /input id|link/.test(x)), []);
+  // abbreviations are not hosts
+  assert.deepEqual(problemsAfter((o) => (o.reading = "Coding agents, e.g. Claude Code, i.e. agents, cost more.")).filter((x) => /link/.test(x)), []);
+  // number forms #47 reads otherwise, and text with nothing in it
+  has(problemsAfter((o) => (o.reading = "Scores of 100 200 stand out.")), "reading: has digits set apart by spaces only, which read as one number; separate them with a word or a comma");
+  has(problemsAfter((o) => (o.reading = "About 10 000 pages.")), "reading: has digits set apart by spaces only, which read as one number; separate them with a word or a comma");
+  assert.deepEqual(problemsAfter((o) => (o.reading = "In 2020 100 pages, and 61 or 59 at 41.2.")).filter((x) => /spaces only/.test(x)), []);
+  has(problemsAfter((o) => (o.reading = "A share of .5 of the pages.")), "reading: has a decimal starting with its point; write the 0 before it");
+  assert.deepEqual(problemsAfter((o) => (o.reading = "Claude Code Opus 5.5 costs 41.2 cents.")).filter((x) => /point/.test(x)), []);
+  has(problemsAfter((o) => (o.reading = "   ")), "reading: has no letter or digit");
+  has(problemsAfter((o) => (o.type = " - ")), "type: has no letter or digit");
   has(problemsAfter((o) => (o.reading = "Claude Code Opus 5.5 reaches 62.4 at 41.2 cents.")), "reading: number 2 of the numbers in it is not in the input");
   // image_text: only with no printed lines, and held to the same rules
   has(problemsAfter((o) => (o.image_text = ["Cost"])), "image_text: only for a figure with no printed lines");
@@ -274,6 +305,17 @@ test("each run of model text is one block on one line after a fixed prefix, and 
     assert.ok(!r.ok);
     assert.deepEqual(r.problems, ["the figure's printed text holds a block's open or close string, so no file is written"]);
   }
+  // a balanced forged pair in a printed line is refused too
+  const pair: FigureInput = { ...f, charts: [{ ...f.charts[0]!, text: [...f.charts[0]!.text, { id: `t${f.charts[0]!.text.length + 1}`, text: `${OPEN}x${CLOSE}` }] }] };
+  const rp = answerFigure(pair, JSON.stringify(fig4Answer()), rawOf(f));
+  assert.ok(!rp.ok && rp.problems[0] === "the figure's printed text holds a block's open or close string, so no file is written");
+  // and so is any other HTML comment marker: a printed line that opens or closes a comment
+  for (const marker of ["<!--", "-->", "x --!> y", "a <!-- b"]) {
+    const bad: FigureInput = { ...f, charts: [{ ...f.charts[0]!, text: [...f.charts[0]!.text, { id: `t${f.charts[0]!.text.length + 1}`, text: marker }] }] };
+    const r = answerFigure(bad, JSON.stringify(fig4Answer()), rawOf(f));
+    assert.ok(!r.ok, marker);
+    assert.deepEqual(r.problems, ["the figure's text holds an HTML comment marker, so no file is written"], marker);
+  }
   // both strings hold a character outside the model's alphabet, so model text can't contain either
   assert.ok(/[<>!]/.test(OPEN) && /[<>!]/.test(CLOSE));
 });
@@ -281,7 +323,6 @@ test("each run of model text is one block on one line after a fixed prefix, and 
 test("labels printed one per line never read as one number under #47's numbers rule", { skip: !hasPython && "no python3" }, () => {
   // three three-digit labels, printed one per line: in the file's list, in a box that holds all three, in an arrow's
   // label and in a name made of two of them; the PDF prints each on its own line
-  const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
   const f = input("fig4");
   const labels = [{ id: "t1", text: "100" }, { id: "t2", text: "200" }, { id: "t3", text: "300" }, { id: "t4", text: "Stage" }];
   const diagram: FigureInput = { ...f, caption: "Figure 4: Stages.", mentions: [], charts: [{ ...f.charts[0]!, text: labels, panels: [] }] };
@@ -294,6 +335,10 @@ test("labels printed one per line never read as one number under #47's numbers r
   assert.ok(r.ok, JSON.stringify(r));
   const md = r.files[0]!.content;
   assert.ok(md.includes("100; 200; 300"), md);
+  // full-width digits are digits once NFKC-normalized, as #47 reads them
+  const wide: FigureInput = { ...diagram, charts: [{ ...diagram.charts[0]!, text: [{ id: "t1", text: "１００" }, { id: "t2", text: "２００" }, { id: "t3", text: "300" }, { id: "t4", text: "Stage" }] }] };
+  const rw = answerFigure(wide, JSON.stringify(out), {});
+  assert.ok(rw.ok && rw.files[0]!.content.includes("１００; ２００; 300"), JSON.stringify(rw).slice(0, 300));
   const read = (md: string, pdf: string) => {
     const p = runPython([join(ROOT, "test/support/figure_numbers.py"), join(ROOT, "agent/subagents/extractor/sandbox/workspace/paper_extract/harness")], { input: JSON.stringify({ md, pdf }) });
     assert.equal(p.status, 0, p.stderr);
@@ -330,6 +375,17 @@ test("blocks.ts holds the harness's blocks.json strings, and the harness package
   assert.equal(json.model_text.close, CLOSE);
   // setuptools installs only .py files from a package unless package-data names the others
   assert.match(readFileSync(join(pe, "pyproject.toml"), "utf8"), /^\[tool\.setuptools\.package-data\]\n(?:#.*\n)*harness = \["blocks\.json"\]$/m);
+});
+
+test("a figure with no printed lines and no crop takes no answer: nothing the model says about it could be checked", () => {
+  const f = input("fig4");
+  const blind: FigureInput = { ...f, image: null, charts: [{ ...f.charts[0]!, text: [] }] };
+  const answer = { ...fig4Answer(), kind: "image", names: [], reading: "Its labels were read off the image." };
+  const r = answerFigure(blind, JSON.stringify(answer), rawOf(f));
+  assert.ok(!r.ok);
+  assert.deepEqual(r.problems, ["this figure has no printed lines and no image, so no answer is taken for it"]);
+  // with a crop, or with printed lines, an answer is taken
+  assert.ok(answerFigure({ ...blind, image: f.image }, JSON.stringify(answer), rawOf(f)).ok);
 });
 
 test("the raw answer is read strictly and checked by the schema before anything renders", () => {
@@ -440,6 +496,39 @@ test("no problem repeats the model's or the paper's text", () => {
   }
 });
 
+// readings the TS checks and #47's numbers rule might read differently: digit groups, signs, decimals, words with
+// digits, ranges, scientific forms, and the forms outside the model's alphabet (thin spaces, full-width digits)
+const NUMBER_CASES = [
+  "Scores 59 and 61", "61 at 41.2", "59-61", "from 59 to 61", "-59", "scores -59", "(59)", "(-59)", "=-59", "x=-59",
+  "59=-59", "59%", "59.0", "59.00", "059", "0059", "61.", "41.2.", "41,2", "1,000", "3,000", "3000", "3 000", "300 0",
+  "100 200", "100, 200", "100 and 200", "100; 200", "100 200 300", "1 2", "12 34", "1 000 000", "60 000", "59 061",
+  "1 059", "0.5", ".5", "5.", "0.50", "GPT-6.1", "GPT 6.1", "6.1", "GPT-6", "Opus 5.5", "5.5", "x 1 = 2", "1.5B",
+  "1.5 B", "1.5", "v2.0.1", "2.0.1", "5%", "-0.42", "0.42", "1e-3", "1e3", "1E5", "1.0e5", "10e5", "0.001", "1000",
+  "10 to 15", "10-15", "10/15", "1:2", "2x", "x2", "A100", "100A", "3rd", "1st", "Stage 300", "Stage300", "300",
+  "4.1 and 27", "4.1-27", "e.g. 61", "Fig. 4", "Figure 4", "fig4", "Table 3", "2026", "Dec 11, 2026", "11.12.2026",
+  "1.2.3", "1. 2. 3.", "41.2 cents", "41.20", "95.2 percent", "1/2", "0.5x", "-0", "+61", "61+", "5 x 10", "5x10",
+  "5 × 10", "10\u2009000", "10\u00a0000", "１００", "１００ ２００", "½", "²", "x²", "①", "100\t200", "100  200",
+];
+
+test("every reading the TS checks accept, #47's numbers rule accepts too (one shared set of cases)", { skip: !hasPython && "no python3" }, () => {
+  const f = input("fig4");
+  const extra = ["100", "200", "Stage 300", "0.5", "10 000", "x_1 = 2", "3,000", "1.5B", "v2.0.1", "5%", "−0.42", "1e-3", "GPT-6.1 and GPT-6", "Opus 5.5"];
+  const g: FigureInput = { ...f, charts: [{ ...f.charts[0]!, text: [...f.charts[0]!.text, ...extra.map((text, k) => ({ id: `t${f.charts[0]!.text.length + k + 1}`, text }))] }] };
+  const pdf = printedText(g).join("\n"), vals = measuredValues(g);
+  const accepted = NUMBER_CASES.map((c) => `The figure reads ${c} here.`)
+    .filter((reading) => !checkFigureOutput(g, { ...fig4Answer(), reading }).some((x) => x.startsWith("reading:")));
+  const p = runPython([join(ROOT, "test/support/figure_numbers.py"), join(ROOT, "agent/subagents/extractor/sandbox/workspace/paper_extract/harness")],
+    { input: JSON.stringify(accepted.map((md) => ({ md, pdf, vals }))) });
+  assert.equal(p.status, 0, p.stderr);
+  const read = JSON.parse(p.stdout) as { text: string; witnessed: string | null }[][];
+  const disagree = accepted.flatMap((md, k) => (read[k]!.some((n) => n.witnessed === null) ? [`${md} -> ${JSON.stringify(read[k]!.filter((n) => n.witnessed === null).map((n) => n.text))}`] : []));
+  assert.deepEqual(disagree, []);
+  // the set reaches both sides: many cases are accepted (47 of 107 today; the TS checks are stricter than #47's in
+  // places, which costs a retry, never a failed check), and the refused ones include the forms #47 reads otherwise
+  assert.ok(accepted.length >= 40, `${accepted.length} of ${NUMBER_CASES.length}`);
+  for (const c of ["100 200", "60 000", ".5", "１００"]) assert.ok(!accepted.includes(`The figure reads ${c} here.`), c);
+});
+
 test("a number in prose is witnessed by a measured value within half a unit of its last digit, or by printed text", () => {
   const f = input("fig4");
   // 4.7057 is measured: 4.706, 4.71 and 4.7 lie within half a unit of their last digit
@@ -450,6 +539,11 @@ test("a number in prose is witnessed by a measured value within half a unit of i
   // printed words holding digits count whole, not as numbers
   assert.deepEqual(unwitnessedNumbers("Codex GPT-6.1 Sol and GPT-7", f), ["GPT-7"]);
   assert.deepEqual(unwitnessedNumbers("a 1,000 page set", f), ["1000"]);
+  // exactly half a unit away is refused, just inside is not: a marker measured at 77.5 witnesses 77.5 and 77.50 but
+  // neither 77 nor 78 (each 0.5 away, half a unit of a whole number)
+  const half: FigureInput = { ...f, charts: [{ ...f.charts[0]!, panels: [{ ...f.charts[0]!.panels[0]!, markers: [{ ...f.charts[0]!.panels[0]!.markers[0]!, y: 77.5 }] }] }] };
+  assert.deepEqual(unwitnessedNumbers("77.5 and 77.50", half), []);
+  assert.deepEqual(unwitnessedNumbers("77 or 78", half), ["77", "78"]);
   // a number keeps its sign: 59 is measured, -59 is not; a hyphen inside a word is no sign
   assert.deepEqual(unwitnessedNumbers("scores 59", f), []);
   assert.deepEqual(unwitnessedNumbers("scores -59", f), ["-59"]);
@@ -459,6 +553,12 @@ test("a number in prose is witnessed by a measured value within half a unit of i
   assert.deepEqual(unwitnessedNumbers("score=-59", f), ["-59"]);
   assert.deepEqual(unwitnessedNumbers("from 59%-61%", f), ["-61"]);
   assert.deepEqual(unwitnessedNumbers("from (59)-61", f), []);
+  // an en dash (printed text has them) after a letter, digit, closing bracket or period is a range, not a sign
+  for (const before of ["59", "a", ")", "]", "}", "."]) assert.deepEqual(unwitnessedNumbers(`from ${before}–61`, f), [], before);
+  // at the start of the text, or after a space, a minus or en dash is a sign
+  assert.deepEqual(unwitnessedNumbers("-61 at the start", f), ["-61"]);
+  assert.deepEqual(unwitnessedNumbers("–61 at the start", f), ["-61"]);
+  assert.deepEqual(unwitnessedNumbers("drops to –61", f), ["-61"]);
   // a printed word's sign counts too: printed -7.25 witnesses -7.25 and not 7.25 (7.34 is measured, 0.09 away)
   const signed: FigureInput = { ...f, charts: [{ ...f.charts[0]!, text: [...f.charts[0]!.text, { id: "t999", text: "drops by -7.25" }] }] };
   assert.deepEqual(unwitnessedNumbers("drops by -7.25", signed), []);

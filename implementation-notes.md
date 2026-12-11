@@ -1238,15 +1238,29 @@ The TeX route needs TeX Live in the extractor's sandbox. `sandbox.ts` installs o
   letters and digits, the space, and `. , ; : ' " ( ) - + = % /` and `×`, with no line break. None of those opens
   Markdown or HTML structure, so the text can't form a heading, list, table, link, emphasis or tag. Non-ASCII
   letters (α, é) wait for the harness's shared allowlist (#47's rule 1). The prompt lists the same characters,
-  and a test holds the two lists equal. Links the alphabet can still spell (`https://…`, `www.`) and input ids are
-  refused by their own rules.
+  and a test holds the two lists equal. Links the alphabet can still spell (`https://…`, `www.`, a dotted host such
+  as `example.com`, the shapes of #47's `LINK`) and input ids are refused by their own rules, unless the input
+  prints that word, read the way #47's `words()` reads one (letters, digits, `_ . - / :`, trimmed, lowered): a model
+  name such as `flan-t5`, a site the caption names. Free text must also hold a letter or digit.
 - The renderer writes each model string on one line after a fixed prefix (`Type: `, `**Reading.** `,
   `- Read: `), between the open and close strings of the `model_text` block. The block is defined once in
   `harness/blocks.json`; `agent/lib/blocks.ts` holds the same strings, since agent code can't read workspace
   files, and a test holds the two equal. Both strings contain characters outside the alphabet. After rendering,
-  the file must hold the open and close strings exactly once per block written, alternating, and every printed line
-  of the figure; otherwise no file is written. That covers a printed line, label or caption that holds a block
-  string.
+  the file must hold the open and close strings exactly once per block written, alternating; otherwise no file is
+  written. That covers a printed line, label or caption that holds a block string. Outside those strings the file
+  may hold no `<!--`, `-->` or `--!>` at all, escaped or not, so no paper text can open or close a comment either.
+- Paper text is escaped where code places it: the printed-line list, a box's and an arrow's text, names in table
+  cells and bold labels, panel titles, axis titles, legend labels, line names, bar categories and series. `esc`
+  backslash-escapes, wherever they are, `\` `` ` `` `*` `_` `[` `<` `~` `&` `|` `@` and the `http:`, `https:` and
+  `www.` of a GFM autolink; at the start of the string it also escapes a heading's `#`, a quote's `>`, a list's
+  `-`, `+` or `1.`/`1)`, and a rule's `---`; and it trims both ends. A CommonMark and GFM parser (micromark 4.0.3
+  with micromark-extension-gfm 3.0.0, devDependencies used only by `test/figure-markdown.test.ts`) checks that
+  1,500 seeded strings over all of ASCII punctuation, and a list of probes for each construct, render as
+  themselves in every place code puts paper text, and that a whole rendered file whose printed lines, names and
+  chart labels are those probes holds only code's tags (`p`, `ul`, `li`, `strong`, the table tags) and the declared
+  comments. Removing any one escape, start rule or the trim fails that test; `]`, `>` mid-line and `=` at the
+  start were tried and are not needed (without `[` nothing opens a link, and one line can't be a setext
+  underline).
 - `checkFigureOutput` refuses, before any harness round:
   - unknown ids, and a box id used twice;
   - `names` unless kind is `chart` and something was measured; boxes or arrows unless kind is `diagram`;
@@ -1255,31 +1269,42 @@ The TeX route needs TeX Live in the extractor's sandbox. `sandbox.ts` installs o
     series), and so may one series' bars at different positions;
   - name lines that are not consecutive lines of the ref's own chart;
   - box and arrow lines from more than one chart, out of printed order, or used by an earlier box or arrow;
-  - a box inside an id that is not a box or inside itself, and arrows to ids that are not boxes;
+  - a box inside an id that is not a box or inside itself, nesting deeper than 8 boxes, and arrows to ids that are
+    not boxes;
   - `image_text` on a figure that has printed lines;
   - in free text: a character outside the alphabet, a line break, any number the input does not witness, an input
-    id, or a link.
+    id, a link, text with no letter or digit, digit groups set apart by spaces only (`100 200`, `10 000`) and a
+    decimal that starts with its point (`.5`). #47's numbers rule reads those two forms otherwise (one number;
+    0.5), so the model writes "100 and 200" and "0.5".
   A number is witnessed when it is printed in the caption, the mentions or the figure's lines, or when it lies
   strictly within half a unit of its last digit of a measured value. A number keeps its sign, read the way
   acceptance's `numberTokens` reads one (a minus is a sign unless a letter, digit, closing bracket or period comes
-  before it), so `-59` and `=-59` need a measured or printed `-59`, and `GPT-5.6` or `5-10` carry no sign. That is stricter than #47's
-  number rule, which takes numbers printed anywhere in the PDF, a value exactly half a unit away (88 for a bar at
-  87.5), and ignores sign.
+  before it), so `-59` and `=-59` need a measured or printed `-59`, and `GPT-5.6` or `5-10` carry no sign. Three or
+  more digits led by a zero (`059`) are a number only as written, as #47 reads them, so no measured value vouches
+  for one. The TS checks are stricter than #47's number rule in places (it takes numbers printed anywhere in the
+  PDF, a value exactly half a unit away, a printed negative's magnitude, a number inside a printed word), which
+  costs a retry. A differential test runs both over one set of 107 readings (digit groups, signs, decimals, words
+  with digits, ranges, scientific forms, thin spaces, full-width digits, NFKC forms): every reading the TS checks
+  accept, #47's `numbers` and `witnessed` accept too. It found `059` on its first run.
 - Problems name a field and a position ("name 3", "box 2", "reading: number 2 of the numbers in it") and never
   repeat the model's or the paper's text, including the names of unknown fields; a test plants a sentinel in every
   model string and in a printed line and checks no problem holds it. `retryMessage` sends the list back as one JSON
   value after a fixed label.
 - `renderFigure` writes `figures/<id>.md` and the data files from the input, the answer and the chart files. Code
-  writes the axes, legend, values, every printed line in the list (`meaning.py` wants each verbatim; a line a box
-  or arrow holds stays in the list too), the `clipped_vertices` sentence, the "read off the image" sentence, and
-  how values were measured. None of code's sentences holds a digit.
+  writes the axes, legend, values, every printed line in the list (a line a box or arrow holds stays in the list
+  too; `meaning.py` finds a line whose characters were escaped by its letters and digits in order), the
+  `clipped_vertices` sentence, the "read off the image" sentence, and how values were measured. None of code's
+  sentences holds a digit.
+- A figure with no printed lines and no crop takes no answer: the model would have seen only the caption, and
+  nothing it said about the figure could be checked. `answerFigure` refuses it before reading the answer.
 - Where code joins printed lines on one line (a box's or arrow's text, a name printed over several lines), a line
   ending in a digit and the next starting with one are joined with "; ", not a space. #47's numbers rule reads digit
   groups set apart by spaces on one line as one number ("100 200" is 100200), which the PDF, printing them on separate
   lines, does not witness. Everything else is already safe from it: the printed lines are one list item each, and
   ticks and legends are joined with ", ". Paper text can't bring a line break in, since piece 1 collapses every
-  whitespace run in it to one space. A test runs #47's `numbers` and `witnessed` over a rendered file whose labels are
-  100, 200 and 300.
+  whitespace run in it to one space. Digits are tested after NFKC, as #47 reads them, so full-width digits join
+  the same way. A test runs #47's `numbers` and `witnessed` over a rendered file whose labels are 100, 200 and 300.
+  The renderer emits "; " between digit-ended lines, so `;` has to stay in rule 1's closed alphabet when it lands.
 - Points files claim markers the way `meaning.py`'s `_check_points` does. Each point claims the nearest drawn marker
   (the first, on a tie), and every marker drawn in a claimed style (shape, size, fill) inside the tick range must be
   claimed. `claimable` leaves out a named marker drawn on another marker: on 2611.33402's Figure 2, MiniMax M3 sits on
@@ -1325,6 +1350,22 @@ The TeX route needs TeX Live in the extractor's sandbox. `sandbox.ts` installs o
 
 ### Piece 3 requirements from piece 2
 
+- The sequence (coordinator's rulings, 2026-12-11, with the sandbox stage-isolation work, "4b"): read the
+  agent-less bundle (work/manifest.json, out/paper.md, work/charts/<stem>.json, out/figures/<id>.png) after the
+  jail step that guarantees no extraction process is still running; per figure, model, then code's checks (a
+  refusal goes straight back); install the files through 4b's agent-files step, whose allowlist is exactly
+  answerFigure's paths (figures/<id>.md, data/<id>_points.json, data/<id>_<letter>_points.json,
+  data/<id>_lines.json, with <id> in the manifest's own figure list and a size cap per file); rerun assemble from
+  work/ plus agent/ as the extraction uid (no re-extraction: a full run per round would pass the 600 s limit over
+  three rounds), then validate as the validate uid in a fresh jail;
+  read only a machine-readable verdict (check/verdict.json: an overall verdict and per-check codes tied to
+  agent-file positions) through the server's hash-checked read; the report (reportPath) is for logs and the PR,
+  never the model. At most 3 rounds. Piece 4's fresh sandbox rebuilds
+  from the PDF (SHA-256 checked) plus agent/ only. Until 4b lands, piece 3 is built against an interface for those
+  steps, with a test double.
+- The model never sees the report's text: per round it gets refusal codes by field position, for its own fields
+  only, from a fixed list, as `retryMessage` does for code's own refusals. A report carries paper text and the
+  checks' wording, and across rounds it would let the model probe the validator.
 - The model call goes through `generateText` and hands the raw text to `answerFigure`. `generateObject` parses
   before code sees the text, so a repeated key would already be collapsed. A test in `figure-output.test.ts` fails
   if any agent file that reads the figure answer uses `generateObject` or `streamObject`.
@@ -1332,6 +1373,15 @@ The TeX route needs TeX Live in the extractor's sandbox. `sandbox.ts` installs o
   nested, on one line) before its html-comment leftover scan; any other comment, and an unbalanced or nested pair,
   still fails. Every acceptance family drops the block's text. Adding `blocks.json` changes the extractor template's
   key, so the next `eve build` builds a new template.
+- `meaning.py`'s "read off the image" acceptance must key on code's sentence outside the model block, never on
+  anything inside it, and piece 3 needs a test where a reading holding that sentence, for a figure with no printed
+  lines and no crop, is refused. Piece 3 makes no model call for such a figure (`answerFigure` refuses it anyway).
+- `meaning.py` compares a points file's names with the table's first cells as written, so a name with an escaped
+  character finds no row: the renderer drops those points from the data file (the table keeps them), and
+  `meaning.py`'s figure-text check finds such a line by its letters and digits, except a line of two or more
+  escaped characters only (`**`, `[]`), which it would miss. Reading Markdown backslash escapes as the characters
+  they stand for in both places fixes both.
+- `;` stays in rule 1's closed alphabet: the renderer joins digit-ended printed lines with "; ".
 - A name is checked as a printed line of the figure, not as the right line for that series. An answer can swap two
   series' names (the renderer's `nameOf` writes whatever the model chose), and only the harness's geometry checks
   can catch it. Where the legend has swatches, code could match each swatch's colour and shape to the series it
