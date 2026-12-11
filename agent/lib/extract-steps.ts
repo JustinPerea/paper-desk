@@ -30,12 +30,21 @@ function runUnprivileged(sandbox: Sandbox, command: string, opts: { env?: Record
 }
 
 /**
- * The two commands this module runs with the sandbox's full capabilities, outside unprivileged(): the sweep and the
- * inbox seal (extract-core.ts). Both are fixed text that takes no input. A sweep that leaves a process stops the step.
+ * The three commands this module runs with the sandbox's full capabilities, outside unprivileged(), each fixed text
+ * that takes no input: the network probe, the sweep and the inbox seal (extract-core.ts). The probe runs here because
+ * a wrapped command has a network namespace of its own, so only a command in the sandbox's own namespace tests the
+ * session's network policy. Each starts in /, outside the working folders that commands can write.
  */
-async function runFull(sandbox: Sandbox, command: string): Promise<void> {
-  if (command !== core.SWEEP_COMMAND && command !== core.INBOX_SEAL) throw new Error("runFull runs only the sweep and the inbox seal");
-  const r = await sandbox.run({ command });
+const FULL_COMMANDS: readonly string[] = [NETWORK_PROBE, core.SWEEP_COMMAND, core.INBOX_SEAL];
+
+function runFull(sandbox: Sandbox, command: string) {
+  if (!FULL_COMMANDS.includes(command)) throw new Error("runFull runs only the network probe, the sweep and the inbox seal");
+  return sandbox.run({ command, workingDirectory: "/" });
+}
+
+/** The sweep or the inbox seal: one that fails stops the step. A sweep that leaves a process fails. */
+async function mustFull(sandbox: Sandbox, command: string): Promise<void> {
+  const r = await runFull(sandbox, command);
   if (r.exitCode !== 0) throw new Error(`extract: ${command === core.SWEEP_COMMAND ? "the sweep" : "the inbox seal"} failed (exit ${r.exitCode}): ${r.stdout.slice(0, 300)}`);
 }
 
@@ -90,9 +99,9 @@ export async function gatePaper(id: string): Promise<PaperGate> {
 }
 
 /**
- * extract_pdf's first step. Checks the caller, runs the network probe in the sandbox before any input goes in, checks
- * the licence again (the id reached this tool through a model turn), fetches the PDF here on the eve server and writes
- * its bytes into the sandbox as extract/<id>.pdf. The harness takes the bundle's id from that file name. Then poppler
+ * extract_pdf's first step. Checks the caller, runs the network probe in the sandbox's own network namespace before any
+ * input goes in, checks the licence again (the id reached this tool through a model turn), fetches the PDF here on the
+ * eve server and writes its bytes into the sandbox as extract/<id>.pdf. The harness takes the bundle's id from that file name. Then poppler
  * counts the pages in the sandbox, and a PDF over MAX_PAGES, or one it can't read, goes no further.
  */
 export async function stagePaper(
@@ -107,7 +116,7 @@ export async function stagePaper(
   }
   requireId(id);
   const sandbox = await ctx.getSandbox();
-  const probe = await runUnprivileged(sandbox, NETWORK_PROBE);
+  const probe = await runFull(sandbox, NETWORK_PROBE);
   if (probe.exitCode !== 0) return { ok: false, code: "network_open" };
   const abs = await readAbs(id);
   if (!abs) return { ok: false, code: "abs_unavailable" };
@@ -117,9 +126,9 @@ export async function stagePaper(
   if (!pdf.ok) return { ok: false, code: pdf.code };
   // The server writes only to the inbox, which no command can write, once no process an earlier command started is
   // left; the file becomes root's and read-only, and a wrapped command copies it into extract/ and checks its hash.
-  await runFull(sandbox, core.SWEEP_COMMAND);
+  await mustFull(sandbox, core.SWEEP_COMMAND);
   await sandbox.writeFiles({ files: [{ path: core.INBOX_PDF, content: pdf.bytes }] });
-  await runFull(sandbox, core.INBOX_SEAL);
+  await mustFull(sandbox, core.INBOX_SEAL);
   const stage = await runUnprivileged(sandbox, core.stageCommand(id, pdf.sha256));
   if (stage.exitCode !== 0) throw new Error(`extract_pdf: could not stage the PDF in extract/ (exit ${stage.exitCode})`);
   const info = await runUnprivileged(sandbox, core.pageCountCommand(core.pdfPath(id)));
@@ -184,7 +193,7 @@ export async function uploadBundle(ctx: WorkflowStepToolContext, id: string, pdf
   const sandbox = await ctx.getSandbox();
   const dir = core.bundleDir(id);
   // No process the run left may change the bundle between the listing and the reads.
-  await runFull(sandbox, core.SWEEP_COMMAND);
+  await mustFull(sandbox, core.SWEEP_COMMAND);
   // The listing is cut at one byte past its cap, so a longer one is seen and refused rather than read whole.
   const ls = await runUnprivileged(sandbox, core.bundleListingCommand(dir));
   if (ls.exitCode !== 0 || Buffer.byteLength(ls.stdout, "utf8") > core.MAX_LISTING_BYTES) return refuse("extraction_failed");

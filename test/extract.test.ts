@@ -172,21 +172,29 @@ test("the wrapper's descriptor loop closes every descriptor above 2 and leaves 0
 
 test("extract-steps.ts sends every sandbox command through one function, which wraps it in unprivileged()", () => {
   const src = readFileSync(new URL("../agent/lib/extract-steps.ts", import.meta.url), "utf8");
-  // the calls that run a command: one inside runUnprivileged, and one inside runFull, which runs only the sweep and the
-  // inbox seal, fixed text with no input; no other way into the sandbox's shell
+  // the calls that run a command: one inside runUnprivileged, and one inside runFull, which runs only the network probe,
+  // the sweep and the inbox seal, fixed text with no input, from /; no other way into the sandbox's shell
   assert.equal(src.split("sandbox.run(").length - 1, 2);
   const fn = src.slice(src.indexOf("function runUnprivileged("), src.indexOf("\n}\n", src.indexOf("function runUnprivileged(")));
   assert.ok(fn.includes("const wrapped = core.unprivileged(command, opts.seconds);") && fn.includes("sandbox.run(opts.env ? { command: wrapped, env: opts.env } : { command: wrapped })"));
-  const full = src.slice(src.indexOf("async function runFull("), src.indexOf("\n}\n", src.indexOf("async function runFull(")));
-  assert.ok(full.includes('if (command !== core.SWEEP_COMMAND && command !== core.INBOX_SEAL) throw new Error(') && full.includes("const r = await sandbox.run({ command });"));
+  assert.ok(src.includes("\nconst FULL_COMMANDS: readonly string[] = [NETWORK_PROBE, core.SWEEP_COMMAND, core.INBOX_SEAL];\n"));
+  assert.equal(src.split("FULL_COMMANDS").length - 1, 2);
+  const full = src.slice(src.indexOf("function runFull("), src.indexOf("\n}\n", src.indexOf("function runFull(")));
+  assert.ok(full.includes("if (!FULL_COMMANDS.includes(command)) throw new Error(") && full.includes('return sandbox.run({ command, workingDirectory: "/" });'));
   assert.ok(full.indexOf("throw new Error(") < full.indexOf("sandbox.run("), "the check comes before the command runs");
-  assert.deepEqual(src.match(/runFull\(sandbox, [^)]*\)/g), ["runFull(sandbox, core.SWEEP_COMMAND)", "runFull(sandbox, core.INBOX_SEAL)", "runFull(sandbox, core.SWEEP_COMMAND)"]);
+  // the probe in the sandbox's own network namespace (a wrapped command has one of its own), before anything else
+  assert.deepEqual(src.match(/(?:runFull|mustFull)\(sandbox, [^)]*\)/g), [
+    "runFull(sandbox, command)", "runFull(sandbox, NETWORK_PROBE)", "mustFull(sandbox, core.SWEEP_COMMAND)", "mustFull(sandbox, core.INBOX_SEAL)", "mustFull(sandbox, core.SWEEP_COMMAND)",
+  ]);
+  assert.doesNotMatch(src, /runUnprivileged\(sandbox, NETWORK_PROBE/);
+  const stage = src.slice(src.indexOf("export async function stagePaper("), src.indexOf("\n}\n", src.indexOf("export async function stagePaper(")));
+  assert.ok(stage.indexOf("runFull(sandbox, NETWORK_PROBE)") > 0 && stage.indexOf("runFull(sandbox, NETWORK_PROBE)") < stage.search(/runUnprivileged|mustFull|readAbs|writeFiles/));
   // sandbox.run is named only there, so no .call, .apply or bind sends a command past them
   assert.equal(src.split("sandbox.run").length - 1, 2);
   assert.doesNotMatch(src, /sandbox\??\.(exec|spawn|runCommand)\(/);
   // files come back only through a wrapped command, never the sandbox's file API
   assert.doesNotMatch(src, /\.read(Binary)?File\b/);
-  assert.equal(src.split("runUnprivileged(sandbox, ").length - 1, 9);
+  assert.equal(src.split("runUnprivileged(sandbox, ").length - 1, 8);
   // the server writes one file, and only to the inbox, which no command can write
   assert.equal(src.split("writeFiles(").length - 1, 1);
   assert.ok(src.includes("sandbox.writeFiles({ files: [{ path: core.INBOX_PDF, content: pdf.bytes }] });"));

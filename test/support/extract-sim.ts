@@ -80,10 +80,14 @@ export class FakeExtractSandbox {
   inbox?: Uint8Array;
   /** Every path the server wrote through writeFiles, in order. */
   written: string[] = [];
-  /** The full-capability commands that arrived (core.SWEEP_COMMAND and core.INBOX_SEAL, the only two allowed), in order. */
-  full: ("sweep" | "seal")[] = [];
+  /**
+   * The full-capability commands that arrived (NETWORK_PROBE, core.SWEEP_COMMAND and core.INBOX_SEAL, the only three
+   * allowed), in order. Each must start in /; one that names another working folder is a violation.
+   */
+  full: ("probe" | "sweep" | "seal")[] = [];
   /** Replaces the sweep's exit status (1 is what it returns when a process is left). */
   sweepExit?: number;
+  /** The session's network: open, the probe's fetch succeeds in the sandbox's own namespace (exit 3). */
   networkOpen = false;
   /** The page count pdfinfo reports for the PDF; null makes pdfinfo fail, as it does on a file it can't read. */
   pages: number | null = 30;
@@ -168,16 +172,25 @@ export class FakeExtractSandbox {
     }
   }
 
-  async run(args: { command: string; env?: Record<string, string> }): Promise<{ exitCode: number; stdout: string; stderr: string }> {
+  async run(args: { command: string; env?: Record<string, string>; workingDirectory?: string }): Promise<{ exitCode: number; stdout: string; stderr: string }> {
     const result = await this.runOne(args);
     this.afterRun?.(unprivilegedParts(args.command)?.text ?? "");
     return result;
   }
 
-  private async runOne({ command: sent, env }: { command: string; env?: Record<string, string> }): Promise<{ exitCode: number; stdout: string; stderr: string }> {
+  private async runOne({ command: sent, env, workingDirectory }: { command: string; env?: Record<string, string>; workingDirectory?: string }): Promise<{ exitCode: number; stdout: string; stderr: string }> {
     const done = (exitCode: number, stdout = "", stderr = "") => ({ exitCode, stdout: this.stdoutWithoutFinalNewline ? stdout.replace(/\n$/, "") : stdout, stderr });
     this.sent.push(sent);
-    // the two commands the server runs with full capabilities: the sweep removes the inbox's file, the seal needs one
+    // the three commands the server runs with full capabilities, from /: the probe sees the session's network, the
+    // sweep removes the inbox's file, the seal needs one
+    if ((sent === NETWORK_PROBE || sent === SWEEP_COMMAND || sent === INBOX_SEAL) && workingDirectory !== "/") {
+      this.violations.push(`a full-capability command outside /: ${workingDirectory ?? "the default working folder"}`);
+    }
+    if (sent === NETWORK_PROBE) {
+      this.full.push("probe");
+      this.probes++;
+      return done(this.networkOpen ? 3 : 0);
+    }
     if (sent === SWEEP_COMMAND) {
       this.full.push("sweep");
       this.inbox = undefined;
@@ -194,8 +207,10 @@ export class FakeExtractSandbox {
     }
     const command = parts.text;
     if (command === NETWORK_PROBE) {
-      this.probes++;
-      return done(this.networkOpen ? 3 : 0);
+      // a wrapped command has a network namespace of its own with no network, whatever the session's policy: its
+      // fetch fails, so the probe passes and tells nothing about the session
+      this.violations.push("the network probe inside unprivileged(), in a network namespace of its own");
+      return done(0);
     }
     this.commands.push(command);
     this.seconds.push(parts.seconds);
