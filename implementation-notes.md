@@ -1221,6 +1221,127 @@ The TeX route needs TeX Live in the extractor's sandbox. `sandbox.ts` installs o
 - Not covered: a caption whose number has no separator and whose first word is not one of those four, such as "Listing 2".
 - `test/support/drawn-region.py` stands in for PyMuPDF and numpy (the test Python has neither) and runs the vendored `drawn_region` on synthetic pages of the 2611.33402v1 shape. Each rule of the stop (the stop itself, the lines after the opening line, the size rule, each float name) was removed in turn, and each removal fails a test.
 
+## TeX source fetch and validation (2026-12-11, branch `tex/infra-source`)
+
+`agent/lib/extract-source.ts` fetches a paper's arXiv source and unpacks it, all-or-nothing, for the TeX route. **Not wired yet**: `stagePaper`, `extract-core.ts`'s commands and `agent/subagents/` are untouched. A later piece writes each file to `sourceFilePath(id, path)`, records the source's SHA-256 next to the PDF's, and chooses the route. Until then nothing calls `fetchArxivSource`.
+
+**Where untrusted bytes go.** Only `https://arxiv.org/src/<id>` is fetched, with the id checked against `ARXIV_VERSIONED_ID` first (it throws, and nothing is fetched, on anything else). Redirects are followed by hand, at most 3, only to that same URL (`isSourceRedirect`: https, host exactly arxiv.org, no credentials, query or fragment). The request asks for `accept-encoding: identity`, and a response with any Content-Encoding is refused before its body is read (`content_encoding`), so fetch never decodes a body ahead of the cap and the hash; arXiv sends none, asked for identity or for gzip. The body is capped while it streams. `unpackSource` types the bytes by magic only (never Content-Type or file name), inflates a gzip once into memory, reads the tar header by header and returns `{ path, bytes }` entries. Nothing touches disk, nothing is executed, and no member is inflated or unpacked: a `.gz`, `.tar` or `.zip` inside the archive stays opaque bytes. The failure result carries `code` and a fixed `reason` token from that file, never a path or any archive text.
+
+**Limits and why.**
+
+| Limit | Value | Why |
+|---|---|---|
+| Download | 50 MiB (`MAX_SOURCE_BYTES`) | Same as the PDF. Checked on Content-Length and while streaming. |
+| Inflated gzip | 200 MiB (`MAX_SOURCE_UNPACKED_BYTES`) | `maxOutputLength` stops a gzip bomb at the cap instead of inflating it. The same number caps the files' total. |
+| One file | 50 MiB (`MAX_SOURCE_MEMBER_BYTES`) | Checked from the header, before any data is looked at. |
+| Entries | 2000 (`MAX_SOURCE_MEMBERS`) | Every header counts, directories and path headers included. Checked before the header's checksum, so a long run of tiny headers stops at the count. |
+| Path | 255 UTF-8 bytes, 16 segments | After removing one leading `./`. |
+| Path headers | 8 KiB | A PAX or GNU long-name record carries one path. |
+
+Rules beyond the limits: regular files and directories only (every other typeflag, including `g` and `K`, is rejected); PAX `x` may set `path` and nothing else; GNU `L` sets the path; no path header may be followed by another or by the end of the archive. Paths must be valid UTF-8 with no absolute path, empty, `.` or `..` segment, backslash, C0/DEL/C1 control character, Unicode format character (`\p{Cf}`: bidi overrides, zero-width characters, a byte order mark) or segment starting with `-`, and no segment may be `texmf.cnf`, `biber.conf`, `.latexmkrc` or `latexmkrc` in any case (`reserved_name`: a TeX tool reads each as its own configuration when it sits in the working folder). Duplicates are compared after NFC normalization and case folding (upper then lower case, so `A.tex` and `a.tex`, or `ß` and `ss`, are one path, as on a case-insensitive file system); a path may not be both a file and a directory, and a file may not be a prefix of another path. The returned path keeps the archive's own spelling. A tar needs both end blocks; a cut anywhere is `source_rejected`. A tar's own `./` root entry creates nothing.
+
+**Decisions.**
+
+- A gzip or plain stream is a tar when `ustar` sits at offset 257, and then every header's checksum, the first included, is verified. The brief typed a tar by magic plus a valid checksum, but then a gzipped tar whose first header is corrupt would be handed on as a single `main.tex` of binary junk. This way it is `source_rejected`.
+- Only a POSIX ustar header (magic `ustar\0`, version `00`) has a path prefix at offset 345. GNU tar's header (magic `ustar  \0`) keeps atime, ctime and sparse data there, so a GNU header's name is never prefixed. All six papers' e-prints, downloaded for the TeX measurement, are GNU tar; `unpackSource` returns the same 234 files as `tar xzf`, byte for byte.
+- An empty single-file e-print is `no_tex_source`. A single file over the member cap is `source_rejected`.
+- Files are views into the one inflated buffer, not copies.
+- **Where the files go.** `sourceDir(id)` is `raw/src` in the harness's paper folder (`extract/out/<id>`, the parent of `bundleDir`), where `run.sh` looks to choose the TeX route and `build_tex.py` and `prepare_tex.py` read. It is a folder of its own: never the paper folder, and not an ancestor of `out/`, `work/`, `build/`, `cache/` (the OCR cache, `cache/ocr`) or `raw/paper.pdf`. `sourceFilePath` checks the file's path with the same rules again before joining it, so a member named `cache/ocr/x.json` lands at `raw/src/cache/ocr/x.json` and `../cache/ocr/x.json` throws. The folder must be new when the files are written: `stagePaper` already empties `extract/` first, so no earlier link can sit under `raw/src`.
+- Only zero bytes may follow the two end blocks (`trailing_data` otherwise). GNU tar pads an archive to its 10 KiB record with zeros; the six papers' archives are all padded that way and pass.
+
+**What holds, and the test that shows it** (`test/extract-source.test.ts`, 113 tests, built from synthetic ustar bytes and a fake fetch). Each guard was removed in turn and the file run; at least one test failed every time. A first pass found six guards no test noticed (the `onlyReadStatus` read skip, the request timeout, the octal size parse, three PAX record checks, the NFC form of path prefixes); each got a test, and one check that another check fully covered was dropped (the explicit past-the-end test on a member's data, since the next header read reports it).
+
+- Download cap: "a download over the cap is source_fetch_too_large". Id check: the `id ... throws and nothing is fetched` cases. Redirects: one test per rule and "three redirects are followed and a fourth is not". Non-200: the status cases and "a response that is not 200 is never read". Timeout: "each request gets the source timeout".
+- Typing: "a PDF, PostScript, HTML and arbitrary bytes are no_tex_source", "a tar is typed by its bytes even when it is served as text/html".
+- Gzip: "a gzip over the unpacked cap stops at the cap", "a truncated gzip and a corrupt gzip are rejected".
+- Tar: the truncation, checksum, entry-type, path, duplicate, conflict, PAX and cap tests, and "the reader stops at the first limit" (2001 empty headers followed by a bad checksum fail for the count, while the same archive cut to 2000 headers reaches the checksum) and "the count is checked before the checksum" (a bad checksum on the 2001st header fails for the count). "A GNU tar header's atime and ctime are not read as a path prefix" covers the GNU header; the bad-path cases include a right-to-left override, a zero-width space and a byte order mark.
+- Later rules: "paths that differ only in case are duplicates", "only zero bytes may follow the end blocks", "a response with any Content-Encoding is refused and its body never read", and the reserved-name cases among the bad paths.
+- Destination: "the source goes to raw/src in the paper folder" checks the folder against each thing the harness keeps there, and "a member named for the OCR cache lands under raw/src" unpacks `cache/ocr/x.json` into `raw/src` and refuses `../cache/ocr/x.json` (as a name, as a PAX path, and in `sourceFilePath`). "A .gz member inside the archive stays its compressed bytes" shows nothing is unpacked twice.
+
+**Not covered.** PAX headers that real tools add beyond `path` (GNU tar's `--format=posix` writes `atime` and `ctime`) are rejected, as the brief says; if arXiv archives turn out to carry them the TeX route will fail closed on those papers and the rule would have to be widened to an allowlist of harmless keys. A tar without the `ustar` magic (v7) in a gzip is read as a single file. Nothing has been fetched from arXiv in this piece: every test is offline.
+
+**For piece 6.** `fetch.py`'s local-PDF path (`_fetch_local`, the one the sandbox uses) writes `raw/no_tex_source` whether or not `raw/src` exists. With the source staged, `run.sh` would take the TeX route (it checks only for `raw/src`), while `cli.py` and `validate.py` would read the marker and treat the paper as a PDF-route paper. Piece 6 writes the marker only when `raw/src` is absent.
+
+## Extra text, and the follow-ups from #51's check (2026-12-11, branch `extract/acceptance-extra-text`)
+
+- **One block scanner for paper.md** (`lib/acceptance-blocks.ts`). The hyphen family unwrapped emphasis per paragraph and skipped fenced code, but saw neither an indented code block nor a fence indented inside a list item, so an emphasised copy in either could count (the coordinator's check of #51, items a and b). The scanner follows CommonMark's containers (quotes and list items, with each item's content column), lazy continuation, fenced and indented code at any depth, headings, pipe tables and thematic breaks. It leaves out HTML blocks, setext headings and link reference definitions, which no check reads. On the twelve bundles the hyphen tokens are identical to the old reading; the new tests fail on the old one.
+- **`READ` is keyed by occurrence** (item c). A key is page, PyMuPDF block and the occurrence with two words either side, as the builder names it when it stops. A key that matches two occurrences stops the builder. Keyed by block alone, one reading covered five occurrences in 2611.33402v1's p3 annotation paragraph and three in Figure 1's caption. The 16 block readings became 23 occurrence readings, all from the same page-image views, and the six truth files rebuild byte for byte.
+- **`pages` is a required truth field**, and the hyphen file's entry, exclusion and `uncounted` pages are checked against it. The coordinator's plan put the count in the hyphen file; the main truth already held it for all six papers, so the hyphen file uses that one rather than a second copy.
+- **An entry with no anchor fails as "unchecked"** unless its count falls short, which fails as before (the coordinator's ruling: unchecked is never a pass). Only 2611.33402v1 p3 "sub-/task" has none; on the twelve bundles it is the one verdict that moved, PASS to FAIL on both routes.
+- **Three headings added to 2611.33402v1's truth** (the TeX lane's question; the coordinator's rule: a title printed alone on its own line is a heading). "Prose guidance, δ = 0.75 (excerpt).", "ViBench request." and "Terminal-Bench request." are set like 2611.27139v1's "Area chair.": bold, body size, alone above an indented quote. Both routes print all three as headings. The TeX route writes "δ=0.75" where the PDF sets TeX's math spacing, "δ = 0.75", so heading text is now compared with no space around a relation symbol (= < > ≤ ≥ ≈ ≠ ∈). The six hyphen truths still rebuild byte for byte; they don't read the main truth.
+- **#57's review: four scanner and heading fixes.** A tab now counts to the next multiple of four columns wherever it falls, so "-\tx" and "1.\tx" are list items and a tab after ">" fills the columns it does in CommonMark; `lines` keeps the line as written. A list item interrupts an open paragraph only when it has text and, if ordered, starts at 1 ("foo\n2019. bar" stays one paragraph). An item that opens with a blank line ends at the next blank line. normHeading reads the section number before it drops the spaces around a relation, so "1. < foo" equals "1 < foo". No verdict moves on the twelve bundles.
+
+## OCR words split in two (extraction build, 2026-12-11, branch `extract/ocr-split`)
+
+- 2611.33791v1 Figure 4 failed `figure 4 OCR words: extract`. The label "LlamaExtract" is in the figure's text layer,
+  and Tesseract (`--psm 11`, 300 dpi render) reads it as two words, "Mama" and "Extract" (96). The paper prints
+  "extract" elsewhere, so the whole-word comparison counted it as text drawn as outlines; "mama" is printed nowhere
+  and was never checked.
+- The coordinator ruled that the fix goes in `meaning.py`, not in a model-written `agent/ocr_misreads.json`: an
+  excuse file written by the agent would vouch for its own transcription.
+- Rule: an OCR word counts as in the figure's text layer when it is a whole part of a printed word. Printed words are
+  cut at a camelCase boundary (`(?<=[a-z])(?=[A-Z])` and, for runs of capitals, `(?<=[A-Z])(?=[A-Z][a-z])`) before
+  lowercasing (case is the evidence of the boundary). A first version also cut at a hyphen and a digit/letter edge;
+  the review of the PR found that removing either left every test green, because the parts are runs of `[a-z]` on the
+  lowercased text, which stop at any non-letter anyway. Those alternatives are gone, and each camelCase alternative
+  has a case that fails without it ("LlamaExtract", "LLaMAExtract"). Parts of 4+ letters are
+  kept, as the ruling says; the check compares only OCR words of 4+ letters, so a shorter part could not match one
+  anyway. `_outlined_words` holds the rule as a pure function, so `test/ocr-words.test.ts` runs it without rendering
+  or OCR.
+- Main's word match (`[a-z]{4,}` on the lowercased line) already stops at a hyphen or a digit, so "Self-Attention"
+  and "GPT4Vision" were split before; the new reach is the case boundary. The hyphen and digit cases stay in the test
+  so the split keeps them.
+- What still fails: a word that is only a piece of a printed word ("tract" in "LlamaExtract", "extract" in
+  "extraction") and a word the figure doesn't print.
+- What the rule lets through: an OCR word is excused when it is a whole part of any word the figure's text layer
+  prints. A figure that prints "LlamaExtract" in its text layer and also draws "Extract" alone as outlines would pass
+  that word unchecked, so an omission can hide when outlined and printed text share a part. Against main's rule the test fails on the two camelCase cases;
+  against a plain substring rule it fails on both pieces.
+- The transcription side is unchanged: a word OCR reads must still be in the transcription unless the text layer
+  holds it. `have` is built from lowercased text, so it could not be split at case changes anyway.
+- Counts, `check_figure_text` on the 20 corpus papers with agent files and the six e2e papers, main 63f151d against
+  this branch: no OCR-word FAIL and no lower-confidence miss on any of the 26 under either rule, and the parts rule
+  lets through no word the whole-word rule counted as outlined. The six e2e copies have no transcriptions, so their
+  figures' OCR check doesn't run; 33791's Figure 4 was checked on its own (render at 300 dpi, the same `--psm 11`
+  reading): main's rule fails on "extract" at 96.1, and this branch's passes.
+
+## OCR cache key (extraction build, 2026-12-11, branch `extract/ocr-split`)
+
+- The coordinator asked for it in the same PR. Validation kept Tesseract's words in `work/ocr_cache/<SHA-1 of the
+  image>.json`, so after a Tesseract or language-data upgrade a rerun read the old reading. The cache is now
+  `<paper>/cache/ocr/`, beside `out/` (never published, and nothing lists the paper folder's top level), keyed on a
+  SHA-256 over:
+  - the image's SHA-256;
+  - `tesseract --version`, all of it: Leptonica and the image libraries decode the PNG, so their versions count too;
+  - the SHA-256 of `eng.traineddata` and `configs/tsv` in the folder `tesseract --list-langs` names (it follows
+    `TESSDATA_PREFIX`). The sandbox installs Debian's `tesseract-ocr-eng`, so the folder differs from a Mac's;
+  - `OCR_SETTINGS`: the command line after the image, now with `-l eng` (Tesseract's default, made explicit) and
+    `--oem 1`, the environment Tesseract runs with (`OMP_THREAD_LIMIT=1`), the confidence floor, the word pattern,
+    the normal form and a format number. The code reads its settings from the same constant, so a change to any of
+    them misses every old entry. The review asked for the engine and the thread count: the default engine is LSTM
+    only when the language data has it, and a multi-threaded LSTM run may read differently on another core count, so
+    both are pinned and the pins are in the key.
+- Nothing is cached when a key part can't be read (no `--list-langs` folder, a missing file, `--version` failing):
+  OCR runs every time instead. An entry that isn't a `{word: finite number}` object is a miss and is rewritten. An
+  entry is written to a temporary file in the same folder and renamed, so a stopped run never leaves a short entry. A
+  write that fails (a full disk, a folder that can't be written) removes its temporary file and caches nothing; the
+  words read in that run still count.
+- Version and file hashes are kept per process, keyed on the file's inode, size and modification time, so each
+  validation hashes the language file (4 MB here) once.
+- A miss now returns the words sorted, as a hit always did. The verdicts sort their lists, so the report never
+  depended on the order; the test can now compare a hit and a miss directly.
+- Only the harness writes `cache/`. The extraction model has no shell and writes only the agent files the harness
+  names, so it can't plant an entry; if a later step gives a model a shell in the sandbox, a planted entry would decide
+  the OCR check, and the run that decides publishing would have to start with an empty cache. A test in
+  `test/extractor-sandbox.test.ts` holds that assumption: the extractor's folder has only `agent.ts`,
+  `instructions.md`, `sandbox/` and `tools/`, its one tool is `extract_pdf`, which takes only an arXiv id, and its
+  config has `defaultTools: false` and no other keys.
+- Tests: `test/ocr-cache.test.ts` runs `_ocr_words` with a stand-in Tesseract (a shell script that logs its OCR
+  calls) through every key part, bad entries and unknown parts; mutants that leave the language data or the settings
+  out of the key fail it. With the harness's Python it runs the real harness on its synthetic chart PDF with a
+  transcription, behind a script that counts real Tesseract calls: an empty cache, a hit and an empty cache again give
+  the same `out/`, byte for byte, and the hit runs no OCR.
+
 ## Prompt, output schema and agent files (figure step, piece 2, 2026-12-10, branch `figure/prompt`)
 
 - The model answers in `figureOutputSchema` (`agent/lib/figure-output.ts`): a kind, a one-sentence type, names, a

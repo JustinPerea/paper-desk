@@ -32,6 +32,28 @@ test("the extractor pins the same uv build as the renderer, as literals in its o
   assert.match(uv!, /sha256sum -c -/);
 });
 
+/**
+ * The OCR cache (meaning._ocr_words, <paper>/cache/ocr) trusts that only the harness writes the paper folder: the
+ * extractor's model has no shell and no file tools, and its one tool takes an arXiv id and runs fixed harness
+ * commands. A subagent has only what its own folder gives it (tools/, skills/, connections/, subagents/, extensions/)
+ * plus eve's default tools unless defaultTools is false. If this test has to change, revisit the cache's trust model.
+ * The TeX route also writes into the paper folder, from the paper's source archive, which an attacker can shape: every
+ * member goes through sourceFilePath, under sourceDir (raw/src), in agent/lib/extract-source.ts, never into cache/ocr or
+ * a folder above it. test/extract-source.test.ts holds both: raw/src is no ancestor of cache/ocr, and a member named
+ * cache/ocr/… lands under raw/src while one that climbs out is refused.
+ */
+test("the extractor's model has one tool, extract_pdf, which takes only an arXiv id, and no default tools", () => {
+  assert.deepEqual(readdirSync(join(ROOT, EXTRACTOR)).sort(), ["agent.ts", "instructions.md", "sandbox", "tools"]);
+  assert.deepEqual(readdirSync(join(ROOT, EXTRACTOR, "tools")), ["extract_pdf.ts"]);
+  const agent = read(`${EXTRACTOR}/agent.ts`);
+  assert.match(agent, /defaultTools: false,/);
+  const config = agent.slice(agent.indexOf("defineAgent({"));
+  assert.deepEqual([...config.matchAll(/^  (\.\.\.)?(\w+)/gm)].map((m) => m[0].trim()),
+    ["description", "model", "...modelSettings", "tool", "defaultTools", "limits"]);
+  const tool = read(`${EXTRACTOR}/tools/extract_pdf.ts`);
+  assert.match(tool, /inputSchema: z\.object\(\{\n    arxiv_id: z\.string\(\)\.regex\(ARXIV_VERSIONED_ID\),\n  \}\),/);
+});
+
 test("the extractor is hidden from the root model, has no default tools and opens its own sandbox with no network", () => {
   const agent = read(`${EXTRACTOR}/agent.ts`);
   assert.match(agent, /tool: false,/);
@@ -89,6 +111,10 @@ test("prepare ends with an offline smoke run of the extractor's own command", ()
   assert.ok(SMOKE_COMMAND.includes(`${PAPER_EXTRACT_BIN} worklist "$S/out/smoke" --json`));
   assert.ok(SMOKE_COMMAND.includes(`${PAPER_EXTRACT_BIN} read "$S/out/smoke" --status --json`));
   assert.match(SMOKE_COMMAND, /\["id"\]; sys\.exit\(0 if i == "smoke"/);
+  // OCR with the figure checks' own settings on the image's Tesseract and language data, and a hit from the OCR cache
+  assert.ok(SMOKE_COMMAND.includes("words = meaning._ocr_words(img, d / \"cache\")"));
+  assert.ok(SMOKE_COMMAND.includes("again = meaning._ocr_words(img, d / \"cache\")"));
+  assert.match(SMOKE_COMMAND, /if not words or meaning\.WARNINGS:/);
   assert.ok(SMOKE_COMMAND.includes(`if ${PAPER_EXTRACT_BIN} decompose x >/dev/null 2>&1; then`));
   assert.ok(SMOKE_COMMAND.includes('refused(["sh", "-c", "true"]) and refused(["/tmp/tesseract", "--version"]) and refused(["pdfinfo", "-v"], shell=True)'));
   assert.ok(SMOKE_COMMAND.includes('refused(["pdfinfo", "-v"], executable="/bin/sh") and refused(["pdfinfo", "-v"], preexec_fn=print)'));
