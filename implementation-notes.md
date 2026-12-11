@@ -1016,3 +1016,32 @@ After an independent review of #46:
   lets through no word the whole-word rule counted as outlined. The six e2e copies have no transcriptions, so their
   figures' OCR check doesn't run; 33791's Figure 4 was checked on its own (render at 300 dpi, the same `--psm 11`
   reading): main's rule fails on "extract" at 96.1, and this branch's passes.
+
+## OCR cache key (extraction build, 2026-12-11, branch `extract/ocr-split`)
+
+- The coordinator asked for it in the same PR. Validation kept Tesseract's words in `work/ocr_cache/<SHA-1 of the
+  image>.json`, so after a Tesseract or language-data upgrade a rerun read the old reading. The cache is now
+  `<paper>/cache/ocr/`, beside `out/` (never published, and nothing lists the paper folder's top level), keyed on a
+  SHA-256 over:
+  - the image's SHA-256;
+  - `tesseract --version`, all of it: Leptonica and the image libraries decode the PNG, so their versions count too;
+  - the SHA-256 of `eng.traineddata` and `configs/tsv` in the folder `tesseract --list-langs` names (it follows
+    `TESSDATA_PREFIX`). The sandbox installs Debian's `tesseract-ocr-eng`, so the folder differs from a Mac's;
+  - `OCR_SETTINGS`: the command line after the image, now with `-l eng` (Tesseract's default, made explicit), the
+    confidence floor, the word pattern, the normal form and a format number. The code reads its settings from the same
+    constant, so a change to any of them misses every old entry.
+- Nothing is cached when a key part can't be read (no `--list-langs` folder, a missing file, `--version` failing):
+  OCR runs every time instead. An entry that isn't a `{word: finite number}` object is a miss and is rewritten. An
+  entry is written to a temporary file in the same folder and renamed, so a stopped run never leaves a short entry.
+- Version and file hashes are kept per process, keyed on the file's inode, size and modification time, so each
+  validation hashes the language file (4 MB here) once.
+- A miss now returns the words sorted, as a hit always did. The verdicts sort their lists, so the report never
+  depended on the order; the test can now compare a hit and a miss directly.
+- Only the harness writes `cache/`. The extraction model has no shell and writes only the agent files the harness
+  names, so it can't plant an entry; if a later step gives a model a shell in the sandbox, a planted entry would decide
+  the OCR check, and the run that decides publishing would have to start with an empty cache.
+- Tests: `test/ocr-cache.test.ts` runs `_ocr_words` with a stand-in Tesseract (a shell script that logs its OCR
+  calls) through every key part, bad entries and unknown parts; mutants that leave the language data or the settings
+  out of the key fail it. With the harness's Python it runs the real harness on its synthetic chart PDF with a
+  transcription, behind a script that counts real Tesseract calls: an empty cache, a hit and an empty cache again give
+  the same `out/`, byte for byte, and the hit runs no OCR.

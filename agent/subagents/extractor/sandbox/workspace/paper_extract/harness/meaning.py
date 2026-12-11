@@ -15,7 +15,7 @@ the same thing as the source:
   transcription. OCR can split a printed word in two, so a word that is a whole part of a word in the text layer
   (split at a camelCase boundary, a hyphen or a digit/letter edge, 4+ letters) counts as in the text layer.
 """
-import hashlib, json, math, re, statistics as st, tempfile, unicodedata
+import hashlib, json, math, os, re, statistics as st, tempfile, unicodedata
 from collections import Counter
 from pathlib import Path
 
@@ -805,19 +805,70 @@ def _raster_image(P, man, f, vector=False):
 OCR_FAIL = 80     # confidence from which an OCR word the transcription lacks fails the run (warning from 60)
 
 
+# Tesseract's command line after the image, and how its TSV is read. The OCR cache key holds all of it, so a change
+# here misses every old entry; format numbers the cache's own layout.
+OCR_SETTINGS = {"args": ["stdout", "-l", "eng", "--psm", "11", "tsv"], "min_conf": 60, "words": "[a-z]{4,}",
+                "normalize": "NFKC", "format": 1}
+_OCR_TOOL, _FILE_SHA = {}, {}
+
+
+def _stat_key(p):
+    s = Path(p).stat()
+    return (str(p), s.st_ino, s.st_size, s.st_mtime_ns)
+
+
+def _sha256_file(p):
+    k = _stat_key(p)
+    if k not in _FILE_SHA:
+        _FILE_SHA[k] = hashlib.sha256(Path(p).read_bytes()).hexdigest()
+    return _FILE_SHA[k]
+
+
+def _ocr_identity(exe):
+    """What decides Tesseract's reading besides the image and OCR_SETTINGS: its --version text (Tesseract, Leptonica
+    and the image libraries) and the SHA-256 of the language data it loads, eng.traineddata and configs/tsv in the
+    folder --list-langs names (TESSDATA_PREFIX moves it, and --list-langs follows). None when any of it can't be read."""
+    try:
+        k = _stat_key(exe)
+        if k not in _OCR_TOOL:
+            run = lambda *a: safe_exec.run([exe, *a], capture_output=True, stdin=safe_exec.DEVNULL)
+            v, l = run("--version"), run("--list-langs")
+            m = re.search(rb'List of available languages in "([^"\n]+)"', l.stdout + l.stderr)
+            _OCR_TOOL[k] = ((v.stdout + v.stderr).decode("utf-8", "replace").strip() if v.returncode == 0 else "",
+                            Path(m.group(1).decode("utf-8", "replace")) if l.returncode == 0 and m else None)
+        version, data = _OCR_TOOL[k]
+        if not version or data is None:
+            return None
+        return {"tesseract": version, "data": {n: _sha256_file(data / n) for n in ("eng.traineddata", "configs/tsv")}}
+    except OSError:
+        return None
+
+
 def _ocr_words(img, cache=None):
-    """{word: best confidence} for the 4+ letter words Tesseract reads at confidence 60 or more. Results are kept in
-    cache/<hash of the image>.json, so a rerun on the same image costs nothing."""
+    """{word: best confidence}, sorted by word, for the words of OCR_SETTINGS["words"] that Tesseract reads at
+    confidence OCR_SETTINGS["min_conf"] or more. With a cache folder (<paper>/cache/ocr) a result is kept there under
+    a SHA-256 of the image, _ocr_identity and OCR_SETTINGS, so a rerun on the same image with the same Tesseract
+    costs nothing. Nothing is cached when any part of that key can't be read, and an entry that isn't a
+    {word: confidence} object is a miss and is written again. Only the harness writes the folder, and it is not
+    published."""
     exe = _tesseract()
     if not exe or not img:
         return None
-    key = None
+    entry = None
     if cache:
-        key = Path(cache) / (hashlib.sha1(Path(img).read_bytes()).hexdigest() + ".json")
-        if key.exists():
-            return json.loads(key.read_text())
+        ident = _ocr_identity(exe)
+        if ident is not None:
+            key = {"image": hashlib.sha256(Path(img).read_bytes()).hexdigest(), **ident, "settings": OCR_SETTINGS}
+            entry = Path(cache) / (hashlib.sha256(json.dumps(key, sort_keys=True).encode()).hexdigest() + ".json")
+            try:
+                words = json.loads(entry.read_text())
+                if isinstance(words, dict) and all(isinstance(w, str) and type(c) in (int, float) and math.isfinite(c)
+                                                   for w, c in words.items()):
+                    return dict(sorted(words.items()))
+            except (OSError, ValueError):
+                pass
     # a resolved path: Leptonica cannot open some symlinked paths (/tmp on macOS) when Tesseract runs from Python
-    r = safe_exec.run([exe, str(Path(img).resolve()), "stdout", "--psm", "11", "tsv"], capture_output=True,
+    r = safe_exec.run([exe, str(Path(img).resolve()), *OCR_SETTINGS["args"]], capture_output=True,
                        stdin=safe_exec.DEVNULL)
     if r.returncode != 0:
         err = r.stderr.decode("utf-8", "replace").strip().splitlines()
@@ -828,12 +879,17 @@ def _ocr_words(img, cache=None):
     for row in r.stdout.decode("utf-8", "replace").splitlines()[1:]:
         cols = row.split("\t")
         # plot marks and map tiles come back as words at low confidence ("green" at 7 in a hexagon map)
-        if len(cols) == 12 and float(cols[10] or -1) >= 60:
-            for w in re.findall(r"[a-z]{4,}", unicodedata.normalize("NFKC", cols[11]).lower()):
+        if len(cols) == 12 and float(cols[10] or -1) >= OCR_SETTINGS["min_conf"]:
+            text = unicodedata.normalize(OCR_SETTINGS["normalize"], cols[11]).lower()
+            for w in re.findall(OCR_SETTINGS["words"], text):
                 words[w] = max(words.get(w, 0), round(float(cols[10]), 1))
-    if key:
-        key.parent.mkdir(parents=True, exist_ok=True)
-        key.write_text(json.dumps(words, sort_keys=True))
+    words = dict(sorted(words.items()))
+    if entry:
+        # written whole or not at all: a run stopped mid-write leaves a .tmp file, never a short entry
+        entry.parent.mkdir(parents=True, exist_ok=True)
+        with tempfile.NamedTemporaryFile("w", dir=entry.parent, suffix=".tmp", delete=False) as t:
+            t.write(json.dumps(words, sort_keys=True))
+        os.replace(t.name, entry)
     return words
 
 
@@ -893,7 +949,7 @@ def check_figure_text(P, O, man):
     rep, fails = ["### Figure text (every printed line appears verbatim in the transcription)", ""], []
     norm = lambda s: re.sub(r"\s+", " ", unicodedata.normalize("NFKC", s)).strip().lower()
     vocab = None      # words of the paper's text layer: OCR words outside it are mostly misreads of plot marks
-    cache, misreads = P / "work/ocr_cache", _misreads(P)
+    cache, misreads = P / "cache/ocr", _misreads(P)
     for f in man["figures"]:
         n, fid = f["number"], f.get("id", f"fig{f['number']}")
         tf = P / "agent/figures" / f"{fid}.md"

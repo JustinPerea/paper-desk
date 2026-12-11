@@ -510,7 +510,10 @@ then reported as `PAPER` and does not fail, and it fails as `STALE` if it ever m
   figure's text layer counts as in the text layer, because OCR can split one printed word in two (2611.33791
   Figure 4's label "LlamaExtract" is read as "Mama" and "Extract"). A part is cut at a camelCase boundary, a
   hyphen or a digit/letter edge and has 4+ letters; a word that is only a piece of a printed word, such as
-  "tract" in "LlamaExtract", is still checked. OCR results are cached in `work/ocr_cache/` by image hash. A Tesseract run
+  "tract" in "LlamaExtract", is still checked. OCR results are cached in `cache/ocr/`, beside `out/`, under a SHA-256 of the image, Tesseract's
+  `--version` text, its language data (`eng.traineddata` and `configs/tsv`, in the folder `--list-langs` names) and
+  `meaning.OCR_SETTINGS`; when any of these can't be read nothing is cached, and an entry that isn't a
+  word-to-confidence object is a miss and is written again. A Tesseract run
   that fails (exit code not 0) is a warning naming the image and the error, is not cached, and leaves that
   figure's OCR check unrun rather than passing it on an empty reading. Images are passed by resolved path: run
   from Python, Tesseract's image library could not open files under the `/tmp` symlink on macOS.
