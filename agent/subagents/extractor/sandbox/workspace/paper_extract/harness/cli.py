@@ -14,6 +14,7 @@ import os
 import pathlib
 import re
 import shutil
+import stat
 import sys
 
 HARNESS = pathlib.Path(__file__).resolve().parent
@@ -198,20 +199,39 @@ def _stages(P, ocr):
 
 
 def _remove(path):
-    """Removes a file, a symlink (not what it points to) or a directory tree."""
-    if path.is_symlink() or path.is_file():
-        path.unlink()
-    elif path.is_dir():
+    """Removes whatever is at path and never follows a link: a real directory with its contents (rmtree), anything else
+    (a file, a symbolic link, a FIFO, a socket, a device) with os.unlink. Nothing there is not an error."""
+    try:
+        mode = os.lstat(path).st_mode
+    except FileNotFoundError:
+        return
+    if stat.S_ISDIR(mode):
         shutil.rmtree(path)
+    else:
+        os.unlink(path)
 
 
 def _empty(path):
-    """Removes what is in the folder at path and keeps the folder; anything else at path (a link, a file) is removed."""
-    if path.is_dir() and not path.is_symlink():
+    """Removes what is in the folder at path and keeps the folder; anything else at path (a link, a file, a FIFO) is
+    removed, for a stage to create the folder again."""
+    if os.path.lexists(path) and stat.S_ISDIR(os.lstat(path).st_mode):
         for entry in list(path.iterdir()):
             _remove(entry)
     else:
         _remove(path)
+
+
+def _write_new(path, text):
+    """Writes text to a file that did not exist before: whatever is at path is removed first, then the file is created
+    with O_EXCL and O_NOFOLLOW, so a link or special file a stage planted there is never written through. A stage runs
+    before this and can plant one; a link as work/ itself stops the write."""
+    parent = path.parent
+    if stat.S_ISLNK(os.lstat(parent).st_mode):
+        raise SystemExit(f"{parent.name}/ is a symbolic link")
+    _remove(path)
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o644)
+    with os.fdopen(fd, "w") as fh:
+        fh.write(text)
 
 
 def _run_route(stages, env, quiet):
@@ -234,7 +254,7 @@ def _write_marker(P, record):
     marker = {"route": record["route"], "route_reason": record["route_reason"],
               "fallback_from_tex": record["fallback_from_tex"]}
     tmp = P / (STOP_MARKER + ".tmp")
-    tmp.write_text(json.dumps(marker, indent=1) + "\n")
+    _write_new(tmp, json.dumps(marker, indent=1) + "\n")
     os.replace(tmp, P / STOP_MARKER)
 
 
@@ -297,7 +317,7 @@ def run_pipeline(spec, out_root=None, paper_dir=None, route=None, ocr="auto", qu
 
     record = {"route": mode, "route_reason": reason, "fallback_from_tex": reason in FALLBACK_REASONS}
     (P / "work").mkdir(exist_ok=True)
-    (P / "work/route.json").write_text(json.dumps(record, indent=1) + "\n")
+    _write_new(P / "work/route.json", json.dumps(record, indent=1) + "\n")
     if stop_before_validate:
         _write_marker(P, record)  # the last thing the run writes
 

@@ -41,6 +41,13 @@ bad_agent = any("999.99" in f.read_text(errors="replace") for f in agent_files)
 if action == "fail" or (action == "fail_if_agent" and agent_files):
     print(label + " stand-in failed")
     sys.exit(3)
+if action in ("plant_links", "plant_fifo"):  # a stage that plants a link or a FIFO where the run writes its record
+    t = P.parent / "outside_target.txt"
+    t.write_text("outside\n")
+    for rel in ("work/route.json", "work/stopped_before_validate.json", "work/stopped_before_validate.json.tmp"):
+        (P / rel).unlink(missing_ok=True)
+        os.symlink(t, P / rel) if action == "plant_links" else os.mkfifo(P / rel)
+    sys.exit(0)
 if action == "agentcheck":  # validate: PASS unless an agent file fails the agent-text check
     if bad_agent:
         (P / "out/validation_report.md").write_text("**Verdict: FAIL** (failures: agent text: numbers not in the paper)\n")
@@ -150,7 +157,7 @@ def run(P, spec, source=None, **kw):
     started = pids(P)
     files = sorted(p.relative_to(P).as_posix() for p in P.rglob("*") if p.is_file() and not p.is_symlink()
                    and p.relative_to(P).parts[0] != "raw")
-    read = lambda rel: json.loads((P / rel).read_text()) if (P / rel).exists() else None
+    read = lambda rel: json.loads((P / rel).read_text()) if (P / rel).is_file() else None  # not a FIFO's: that blocks
     keys = ("route", "route_reason", "fallback_from_tex", "exit_code", "verdict")
     return {
         "summary": {k: res[k] for k in keys} if res else None,
@@ -193,6 +200,63 @@ P = paper("tex_source_marked_absent")
 (P / "raw/no_tex_source").write_text("arXiv /src returned the PDF\n")
 out["tex_source_marked_absent"] = run(P, PASS, route="tex")
 
+# The clean slate removes whatever is at out/, work/ and build/ without following a link: a link to a folder outside is
+# removed (the folder is untouched), a file where a folder belongs is removed, and a FIFO or socket inside is removed
+# (and the run does not hang on it).
+import socket
+
+
+def clean_case(name, setup, spec=PASS, **kw):
+    P = paper(name)
+    outside = TMP / name / "elsewhere"
+    outside.mkdir()
+    (outside / "keep.txt").write_text("kept\n")
+    setup(P, outside)
+    r = run(P, spec, route="pdf", **kw)
+    r["outside"] = sorted(p.name for p in outside.iterdir())
+    r["kept"] = (outside / "keep.txt").read_text() if (outside / "keep.txt").exists() else None
+    r["real_dirs"] = {d: (P / d).is_dir() and not (P / d).is_symlink() for d in cli.OUTPUTS}
+    r["leftovers"] = sorted(p.relative_to(P).as_posix() for p in P.rglob("*") if p.is_symlink() or p.is_fifo() or p.is_socket())
+    return r
+
+
+def fifo_in(d):
+    def setup(P, outside):
+        (P / d).mkdir()
+        os.mkfifo(P / d / "pipe")
+    return setup
+
+
+def socket_in(d):
+    def setup(P, outside):
+        (P / d).mkdir()
+        cwd = os.getcwd()
+        os.chdir(P / d)  # a relative name keeps the socket's path short
+        try:
+            socket.socket(socket.AF_UNIX).bind("sock")
+        finally:
+            os.chdir(cwd)
+    return setup
+
+
+out["clean_out_link"] = clean_case("clean_out_link", lambda P, o: (P / "out").symlink_to(o, target_is_directory=True))
+out["clean_work_link"] = clean_case("clean_work_link", lambda P, o: (P / "work").symlink_to(o, target_is_directory=True))
+out["clean_build_link"] = clean_case("clean_build_link", lambda P, o: (P / "build").symlink_to(o, target_is_directory=True))
+out["clean_out_file"] = clean_case("clean_out_file", lambda P, o: (P / "out").write_text("not a folder\n"))
+out["clean_work_file"] = clean_case("clean_work_file", lambda P, o: (P / "work").write_text("not a folder\n"))
+out["clean_work_fifo"] = clean_case("clean_work_fifo", fifo_in("work"))
+out["clean_out_fifo"] = clean_case("clean_out_fifo", fifo_in("out"))
+out["clean_build_fifo"] = clean_case("clean_build_fifo", fifo_in("build"))
+out["clean_work_socket"] = clean_case("clean_work_socket", socket_in("work"))
+# links inside the three folders to a file and a folder outside: removed, never followed
+def links_in(P, outside):
+    for d in cli.OUTPUTS:
+        (P / d).mkdir()
+        (P / d / "f").symlink_to(outside / "keep.txt")
+        (P / d / "d").symlink_to(outside, target_is_directory=True)
+
+
+out["clean_inner_links"] = clean_case("clean_inner_links", links_in)
 # a link or a special file anywhere under agent/ stops the run before any stage starts (validate and meaning.py read
 # agent/ files directly), on either route
 secret = TMP / "agent_secret.md"
@@ -265,7 +329,7 @@ if os.geteuid() != 0:  # root ignores the folder's mode
 # --stop-before-validate: every stage but validate runs, and the marker is the last thing the run writes.
 def marker(P):
     m = P / cli.STOP_MARKER
-    if not m.exists():
+    if not m.is_file():
         return None
     written = [p.stat().st_mtime_ns for p in P.rglob("*") if p.is_file() and p != m and p.relative_to(P).parts[0] in cli.OUTPUTS]
     return {"content": json.loads(m.read_text()), "last": all(t <= m.stat().st_mtime_ns for t in written),
@@ -277,6 +341,19 @@ def stopped(P, spec, **kw):
     r["marker"] = marker(P)
     return r
 
+
+# a stage plants a link, or a FIFO, at the record's paths: the record is written over it, never through it
+for kind in ("plant_links", "plant_fifo"):
+    for stop in (False, True):
+        name = f"record_{kind}{'_stop' if stop else ''}"
+        P = paper(name)
+        r = stopped(P, {**PASS, "pdf:2 PDF route": kind}, route="pdf") if stop else run(P, {**PASS, "pdf:2 PDF route": kind}, route="pdf")
+        t = P.parent / "outside_target.txt"
+        r["target"] = t.read_text() if t.exists() else None
+        r["record_is_file"] = {rel: (P / rel).is_file() and not (P / rel).is_symlink()
+                               for rel in ("work/route.json", cli.STOP_MARKER)}
+        r["tmp_left"] = os.path.lexists(P / (cli.STOP_MARKER + ".tmp"))
+        out[name] = r
 
 out["stop_tex"] = stopped(paper("stop_tex"), PASS, route="tex")
 out["stop_tex_stage_failed"] = stopped(paper("stop_tex_stage_failed"), {**PASS, "tex:3 tables": "fail"}, route="tex")

@@ -26,6 +26,13 @@ type Run = {
   route_json: Record_ | null;
   env: Record<string, { PAPER_ROUTE: string | null; PAPER_ROUTE_REASON: string | null }>;
   gone: Record<string, boolean>;
+  outside: string[];
+  kept: string | null;
+  target: string | null;
+  real_dirs: Record<string, boolean>;
+  leftovers: string[];
+  record_is_file: Record<string, boolean>;
+  tmp_left: boolean;
   marker?: { content: Record_; last: boolean; tmp_left: boolean } | null;
 };
 type Drive = { returncode: number | string; seconds: number; log: string; route_json: Run["route_json"]; gone: Record<string, boolean> };
@@ -210,6 +217,53 @@ test("each run in a folder starts from raw/ and agent/ only, on either route, an
   const pdf = o.rerun_3_pdf!;
   assert.ok(!pdf.files.some((f) => /tex_/.test(f) || f.startsWith("build/")), pdf.files.join(" "));
   assert.deepEqual(o.rerun_kept, { agent: true, scratch: true, symlink_target: true, raw: true });
+});
+
+test("the clean slate removes a link, a file, a FIFO or a socket at or inside out/, work/ and build/, and never follows a link", skip, () => {
+  const o = results();
+  // a link to a folder outside: the folder is untouched, and the run writes a real folder in its place
+  for (const [name, dir] of [["clean_out_link", "out"], ["clean_work_link", "work"], ["clean_build_link", "build"]] as const) {
+    const r = o[name]!;
+    assert.equal(r.error, null, name);
+    assert.deepEqual([r.outside, r.kept], [["keep.txt"], "kept\n"], name);
+    assert.equal(r.real_dirs[dir], dir !== "build", name);
+    assert.deepEqual(r.leftovers, [], name);
+  }
+  assert.equal(o.clean_out_link!.real_dirs.out, true);
+  assert.ok(o.clean_out_link!.files.includes("out/pdf_2.txt"));
+  assert.ok(o.clean_work_link!.files.includes("work/route.json"));
+  // a file where a folder belongs
+  for (const name of ["clean_out_file", "clean_work_file"]) {
+    const r = o[name]!;
+    assert.equal(r.error, null, name);
+    assert.deepEqual([r.real_dirs.out, r.real_dirs.work], [true, true], name);
+    assert.deepEqual(stems(under(r.files, "out")), PDF_FILES, name);
+  }
+  // a FIFO or a socket inside: gone, and the run did not hang on it
+  for (const name of ["clean_work_fifo", "clean_out_fifo", "clean_build_fifo", "clean_work_socket", "clean_inner_links"]) {
+    const r = o[name]!;
+    assert.equal(r.error, null, name);
+    assert.deepEqual(r.leftovers, [], name);
+    assert.equal(r.summary!.verdict, "PASS", name);
+  }
+  // links inside the three folders to a file and a folder outside: removed, the targets untouched
+  assert.deepEqual([o.clean_inner_links!.outside, o.clean_inner_links!.kept], [["keep.txt"], "kept\n"]);
+});
+
+test("the record and the marker are written over a link or FIFO a stage planted at their paths, never through it", skip, () => {
+  const o = results();
+  for (const name of ["record_plant_links", "record_plant_fifo", "record_plant_links_stop", "record_plant_fifo_stop"]) {
+    const r = o[name]!;
+    assert.equal(r.error, null, name);
+    assert.ok(r.target === null || r.target === "outside\n", `${name}: the file outside was written through`);
+    assert.equal(r.record_is_file["work/route.json"], true, name);
+    assert.deepEqual(r.route_json, { route: "pdf", route_reason: "route_forced_pdf", fallback_from_tex: false }, name);
+    if (name.endsWith("_stop")) {
+      assert.equal(r.tmp_left, false, name);
+      assert.equal(r.record_is_file["work/stopped_before_validate.json"], true, name);
+      assert.deepEqual(r.marker, { content: { route: "pdf", route_reason: "route_forced_pdf", fallback_from_tex: false }, last: true, tmp_left: false }, name);
+    }
+  }
 });
 
 test("a kept route reads agent files: a FAIL stays a FAIL on that route, and a failing stage stops the run", skip, () => {
