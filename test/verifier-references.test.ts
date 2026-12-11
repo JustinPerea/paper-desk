@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
+import * as core from "../agent/lib/extract-core";
 import { hasPython, runPython } from "./support/python";
 
 /**
@@ -16,6 +17,8 @@ import { hasPython, runPython } from "./support/python";
  * do not call furniture stays in the accounting. test/support/furniture_cases.py runs the rules on synthetic pages;
  * test/support/verifier_references.py builds a synthetic paper, writes a passing bundle for it, then grades one
  * change at a time with the real validate.py.
+ *
+ * Page limit. The verifier reads at most as many pages as the pipeline takes (MAX_PAGES), and a longer PDF fails.
  */
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const HARNESS = join(ROOT, "agent/subagents/extractor/sandbox/workspace/paper_extract/harness");
@@ -228,6 +231,19 @@ test("a paper with more than 8% of its words in page furniture fails", GATE, () 
   assert.equal(g.verdict, "FAIL");
   assert.deepEqual(g.failures, ["too much page furniture"]);
   assert.equal(at("a paper whose running foot is short").verdict, "PASS");
+});
+
+test("the verifier reads a PDF of 150 pages, as many as the pipeline takes, and fails one of 151", GATE, () => {
+  assert.equal(at("a paper of 150 pages").verdict, "PASS");
+  const g = at("a paper of 151 pages");
+  assert.equal(g.verdict, "FAIL");
+  assert.deepEqual(g.failures, ["pdf too long"]);
+});
+
+test("the verifier's page limit is the pipeline's", () => {
+  const m = /^MAX_PAGES = (\d+)$/m.exec(readFileSync(join(HARNESS, "validate.py"), "utf8"));
+  assert.ok(m, "validate.py sets MAX_PAGES");
+  assert.equal(Number(m[1]), core.MAX_PAGES);
 });
 
 test("agent text: a number the paper prints only as a page number is not in the paper", GATE, () => {

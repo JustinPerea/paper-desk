@@ -20,6 +20,7 @@
 6. Agent text: every number in the header, overview, figure transcriptions and equation notes is printed in the
    PDF or measured by code in the figure; no links, emails, @handles or instructions in agent/; no agent/code
    (prose_rules.py).
+A PDF of more than MAX_PAGES pages fails ("pdf too long") before any check reads it.
 Writes out/validation_report.md and exits non-zero on failures.
 usage: validate.py <paper_dir>
 """
@@ -50,6 +51,16 @@ UNKNOWN_RULE = "word pieces joined to a glyph the PDF maps to no character (⍰)
 # like free-form into "freeform") and merges side-by-side captions; PyMuPDF keeps both as printed.
 
 _doc = pymupdf.open(PDF)
+# the most pages the verifier reads, as many as the pipeline takes (MAX_PAGES in agent/lib/extract-core.ts; a test
+# holds the two equal): a longer PDF fails here
+MAX_PAGES = 150
+if _doc.page_count > MAX_PAGES:
+    _head = ["**Verdict: FAIL** (failures: pdf too long)", ""]
+    (O / "validation_report.md").write_text("\n".join(["# Validation report", ""] + _head + [
+        "## PDF", "", f"- {_doc.page_count} pages, more than the {MAX_PAGES} the verifier reads: FAIL"]) + "\n")
+    print("\n".join(_head))
+    print("failures:", ["pdf too long"])
+    sys.exit(1)
 _marks = footnote_marks(_doc)
 n_marks = sum(len(v) for v in _marks.values())
 sidecars = " ".join(p.read_text() for p in (O / "tables").glob("*.csv"))

@@ -10,7 +10,8 @@ printed in page 4's right margin, and "3" in page 3's last sentence. The base pa
 the page numbers, the running head and the stamp, and the manifest's furniture list names those as the layout model
 would. Each other case leaves one printed line, or part of one, out of paper.md; some also add a furniture entry that
 names it. Two cases add an agent overview that cites a number. A second paper prints ten lines of text on each page
-over a running foot of 13 words (9% of its words) or 6 (4%).
+over a running foot of 13 words (9% of its words) or 6 (4%). A third prints two lines of text on each of 150 or 151
+pages.
 """
 import json
 import random
@@ -194,6 +195,29 @@ for _k, _foot in FEET.items():
     _m["furniture"] = []
     bundle(ROOT / f"footed-{_k}", [" ".join(SHORT[p]) for p in range(1, 7)], _m, pdf=f"footed-{_k}.pdf")
     OUT[f"a paper whose running foot is {_k}"] = validate(ROOT / f"footed-{_k}")
+
+
+# a third paper: two lines of text on each of 150 or 151 pages, the most pages the verifier reads and one more
+LONG = {p: [sentence(7), sentence(7)] for p in range(1, 152)}
+
+
+def make_long(path, n):
+    doc = pymupdf.open()
+    for p in range(1, n + 1):
+        page = doc.new_page(width=612, height=792)
+        if p == 1:
+            page.insert_text((72, 120), TITLE, fontsize=16, fontname="helv")
+        for k, line in enumerate(LONG[p]):
+            page.insert_text((72, 160 + 14 * k), line, fontsize=10, fontname="helv")
+    doc.save(path)
+
+
+for _n in (150, 151):
+    make_long(ROOT / f"long-{_n}.pdf", _n)
+    _m = manifest()
+    _m["furniture"] = []
+    bundle(ROOT / f"long-{_n}", [" ".join(LONG[p]) for p in range(1, _n + 1)], _m, pdf=f"long-{_n}.pdf")
+    OUT[f"a paper of {_n} pages"] = validate(ROOT / f"long-{_n}")
 
 
 def lone_note_mark():
