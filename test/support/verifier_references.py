@@ -10,6 +10,11 @@ printed in page 4's right margin, and "3" in page 3's last sentence. The base pa
 the page numbers, the running head and the stamp, and the manifest's furniture list names those as the layout model
 would. Each other case leaves one printed line, or part of one, out of paper.md; some also add a furniture entry that
 names it.
+
+A second synthetic paper, four pages, prints a figure with its caption ("Figure 1. ..."), a display with its number
+"(1)" at the text column's right edge, and a References heading over entries [1] to [3]. Its base bundle has each
+as paper.md writes them; each other case writes one of them another way, with the manifest to match, so the text
+is all still in paper.md.
 """
 import json
 import random
@@ -97,15 +102,15 @@ def manifest():
             "equation_engine": "not installed", "title_block": {"source_text": TITLE}, "references_source": {}}
 
 
-def bundle(d, paras, man):
+def bundle(d, paras, man, pdf="paper.pdf", title=TITLE):
     shutil.rmtree(d, ignore_errors=True)
     for sub in ("raw", "work", "out"):
         (d / sub).mkdir(parents=True)
-    shutil.copy(ROOT / "paper.pdf", d / "raw/paper.pdf")
+    shutil.copy(ROOT / pdf, d / "raw/paper.pdf")
     (d / "raw/no_tex_source").write_text("")
     (d / "work/manifest.json").write_text(json.dumps(man))
-    meta = {"title": TITLE, "id": "2611.99999"}
-    Views(d / "out", meta, man).write(f"# {TITLE}\n\n" + "\n\n".join(paras) + "\n")
+    meta = {"title": title, "id": "2611.99999"}
+    Views(d / "out", meta, man).write(f"# {title}\n\n" + "\n\n".join(paras) + "\n")
 
 
 def validate(d):
@@ -159,6 +164,92 @@ OUT["a number in the page margin left out"] = case("margin", drop(MARGIN4))
 OUT["the page's number in a body sentence left out"] = case(
     "number", lambda ps: [p.replace("after 3 rounds", "after rounds") for p in ps])
 
+
+# ---------- the second paper: a figure, a numbered display and a numbered reference list ----------
+C_TITLE = "Counting Widgets in Stable Orders"
+C_BODY = {p: [sentence(60), sentence(50)] for p in range(1, 5)}
+C_CAP = "Widget scores rise with each round of review."
+C_EQ = "score = rank + swap"
+C_REFS = ["[1] A. Widget. Stable widget ordering. Widget Journal, 2021.",
+          "[2] B. Sorter. Adjacent swaps in practice. Sorting Letters, 2022.",
+          "[3] C. Merger. Merging ranked lists. Widget Review, 2023."]
+
+
+def c_make_pdf(path):
+    """Justified paragraphs (their lines end at the column edge, x = 540), the figure and its caption on page 2,
+    the display on page 3 with "(1)" ending at the edge, the reference list on page 4, page numbers at the foot."""
+    doc = pymupdf.open()
+    for p in range(1, 5):
+        page = doc.new_page(width=612, height=792)
+        y = 72
+        if p == 1:
+            page.insert_text((72, y + 16), C_TITLE, fontsize=16, fontname="helv")
+            y += 40
+        for k, t in enumerate(C_BODY[p]):
+            left = page.insert_textbox(pymupdf.Rect(72, y, 540, y + 150), t, fontsize=10, fontname="helv",
+                                       align=pymupdf.TEXT_ALIGN_JUSTIFY)
+            y += 150 - left + 12
+            if p == 2 and k == 0:
+                page.draw_rect(pymupdf.Rect(200, y, 400, y + 120), color=(0, 0, 0), fill=(0.8, 0.8, 0.8))
+                page.insert_text((72, y + 135), "Figure 1. " + C_CAP, fontsize=9, fontname="helv")
+                y += 155
+            if p == 3 and k == 0:
+                w = pymupdf.get_text_length(C_EQ, fontname="helv", fontsize=10)
+                page.insert_text((306 - w / 2, y + 10), C_EQ, fontsize=10, fontname="helv")
+                page.insert_text((540 - pymupdf.get_text_length("(1)", fontname="helv", fontsize=10), y + 10), "(1)",
+                                 fontsize=10, fontname="helv")
+                y += 30
+        if p == 4:
+            page.insert_text((72, y + 12), "References", fontsize=12, fontname="helv")
+            for k, t in enumerate(C_REFS):
+                page.insert_text((72, y + 30 + 13 * k), t, fontsize=9, fontname="helv")
+        page.insert_text((303, 750), str(p), fontsize=10, fontname="helv")
+    doc.save(path)
+
+
+def c_paper_md(figure="**Figure 1.** " + C_CAP, equation=f"**Eq. (1).**\n\n```text\n{C_EQ} (1)\n```",
+               references="## References\n\n" + "\n".join("- " + r for r in C_REFS)):
+    out = []
+    for p in range(1, 5):
+        out.append(C_BODY[p][0])
+        out += [figure] if p == 2 else [equation] if p == 3 else []
+        out.append(C_BODY[p][1])
+    return out + [references]
+
+
+def c_manifest(figures=({"id": "fig1", "number": "1", "page": "2", "caption": C_CAP},),
+               equations=({"id": "eq1", "number": "1", "numbers": ["1"], "page": "3", "glyphs": C_EQ, "latex": None,
+                           "glyphs_checked": C_EQ, "glyphs_unmapped": 0},)):
+    man = manifest()
+    man.update(figures=list(figures), equations=list(equations), title_block={"source_text": C_TITLE},
+               furniture=[{"page": p, "kind": "page-footer", "text": str(p)} for p in range(1, 5)])
+    return man
+
+
+def c_case(name, paras=None, man=None):
+    d = ROOT / ("counts-" + re.sub(r"\W+", "-", name))
+    bundle(d, paras or c_paper_md(), man or c_manifest(), pdf="counts.pdf", title=C_TITLE)
+    return validate(d)
+
+
+c_make_pdf(ROOT / "counts.pdf")
+OUT["counts: base"] = c_case("base")
+# the figure left out of the manifest and paper.md, its caption kept as a paragraph of text
+OUT["counts: a figure left out, its caption kept as text"] = c_case(
+    "figure-text", c_paper_md(figure="Figure 1. " + C_CAP), c_manifest(figures=()))
+# the figure written as an unnumbered one
+OUT["counts: a figure written as Figure (unnumbered)"] = c_case(
+    "figure-unnumbered", c_paper_md(figure="**Figure (unnumbered).** Figure 1. " + C_CAP),
+    c_manifest(figures=({"id": "fig1", "number": None, "page": "2", "caption": "Figure 1. " + C_CAP},)))
+# the display left inline in a paragraph, with no equation in the manifest
+OUT["counts: an equation left inline in a paragraph"] = c_case(
+    "equation-inline", c_paper_md(equation=f"Then {C_EQ} (1) holds."), c_manifest(equations=()))
+# the reference list without its heading, its entries in a paragraph
+OUT["counts: the references heading left out, its entries in a paragraph"] = c_case(
+    "references-paragraph", c_paper_md(references="References " + " ".join(C_REFS)))
+# entry [2] joined to the end of entry [1]
+OUT["counts: a numbered entry joined to the one before"] = c_case(
+    "references-joined", c_paper_md(references="## References\n\n- " + C_REFS[0] + " " + C_REFS[1] + "\n- " + C_REFS[2]))
 
 def lone_note_mark():
     """footnote_marks on a page whose note number is a line of its own at the left of the note: the number is a mark;

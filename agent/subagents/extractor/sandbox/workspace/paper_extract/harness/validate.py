@@ -14,7 +14,9 @@
       a glyph the PDF maps to no character
    Anything else is listed in full as unaccounted and fails the run.
 2. Numbers: every numeric token in the PDF must appear in paper.md (or a sidecar file).
-3. Structure: object counts, leftover placeholders / LaTeX commands / unresolved refs.
+3. Structure: every figure and table caption, equation number and numbered reference that raw/paper.pdf itself
+   prints is in paper.md (refgeom.py); object counts against the manifest; leftover placeholders / LaTeX commands /
+   unresolved refs.
 4. Claims: arithmetic re-checks listed in agent/claims.json.
 5. Meaning: agent-written equations, chart data and figure text against the source (meaning.py).
 6. Agent text: every number in the header, overview, figure transcriptions and equation notes is printed in the
@@ -29,6 +31,7 @@ import claims_check
 import furniture
 import meaning
 import prose_rules
+import refgeom
 import report_guard
 from pdftext import MATHFONT, footnote_marks, text_dict
 from texmath import tex_to_text
@@ -1190,6 +1193,30 @@ if man.get("citations") and not man["bibliography"]:
     # 0 = 0 above: a bibliography format the parser does not know yields no entries at all
     report.append(f"- bibliography: the text cites {len(man['citations'])} keys but no reference entry was parsed: FAIL")
     failures.append("no reference entries parsed")
+# what the arXiv PDF itself prints, read from raw/paper.pdf here (refgeom.py): every printed caption number, equation
+# number and numbered reference must be in paper.md
+printed, in_md = refgeom.read_pdf(P / "raw/paper.pdf"), refgeom.paper_md(md)
+if not printed["text"]:
+    report.append("- objects printed in the PDF: raw/paper.pdf has no text layer, so they are not counted")
+for kind, label in (("figure", "figures"), ("table", "tables"), ("equation", "equation numbers")):
+    lack = refgeom.missing(printed[kind], in_md[kind])
+    report.append(f"- {label} printed in the PDF: {len(printed[kind])}, in paper.md: {len(printed[kind]) - len(lack)}"
+                  + ("; missing: " + ", ".join(f"{n} (p{printed[kind][n][0]})" for n in lack[:20]) + ": FAIL" if lack
+                     else " OK"))
+    if lack:
+        failures.append(f"printed {label} missing")
+refs, md_refs = printed["references"], in_md["references"]
+if refs["heading"]:
+    lack = [n for n in range(1, (refs["numbered"] or 0) + 1) if n not in md_refs["numbers"]]
+    bad = (["paper.md has no references heading"] if not md_refs["heading"] else []) + \
+          ([f"entries missing from paper.md: {lack[:20]}"] if lack else [])
+    report.append(f"- reference list printed in the PDF (heading on p{refs['heading'][0]}): "
+                  + (f"numbered [1] to [{refs['numbered']}]" if refs["numbered"] else "not numbered [1], [2], …, so entries are not counted")
+                  + (f"; {'; '.join(bad)}: FAIL" if bad else " OK"))
+    if bad:
+        failures.append("printed references missing")
+else:
+    report.append("- reference list printed in the PDF: no References or Bibliography heading found, not checked")
 # code blocks blanked line for line, so match positions keep paper.md's line numbers
 body_no_code = re.sub(r"```.*?```", lambda m: "\n" * m.group().count("\n"), md, flags=re.S)
 # Commands literally printed in the PDF (e.g., dataset excerpts quoting LaTeX or \n escapes) are content, not converter debris
@@ -1239,9 +1266,11 @@ if slim_f.exists() and idx_f.exists():
     bad += [f"byte range of {s['title']}" for s in idx["sections"]
             if md.encode()[s["byte_start"]:s["byte_end"]].decode(errors="replace").split("\n")[0].lstrip("#").strip() != s["title"]]
     kinds = Counter(o["kind"] for o in idx["objects"])
-    want = {"figure": sum(1 for f in man["figures"] if f["number"]),
-            "table": sum(1 for t in man["tables"] if t["number"] and not t.get("part")),
-            "equation": len(man["equations"])}
+    # every object paper.md labels (the labels views.py indexes), checked above against what the PDF prints
+    want = Counter("equation" if m.group(1) is None else m.group(1).lower() for m in re.finditer(
+        r"(?m)^[ \t]*\*\*(?:(Figure|Table) [\w.]+?\.\*\*|Eq\. \((?:[^()\s]|\([^()\s]*\))+\)(?:[.:]| to \()"
+        r"|Unnumbered equation \(eq\d+\))", md))
+    want = {k: want[k] for k in ("figure", "table", "equation")}
     bad += [f"index lists {kinds[k]} {k}s, paper has {n}" for k, n in want.items() if kinds[k] != n]
     report.append(f"- index.json: {len(idx['sections'])} sections, {len(idx['objects'])} objects; "
                   f"ranges that do not start at their heading/object: {len(bad)}" + (f" {bad}" if bad else ""))

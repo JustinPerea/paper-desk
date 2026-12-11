@@ -16,6 +16,11 @@ import { hasPython, runPython } from "./support/python";
  * do not call furniture stays in the accounting. test/support/furniture_cases.py runs the rules on synthetic pages;
  * test/support/verifier_references.py builds a synthetic paper, writes a passing bundle for it, then grades one
  * change at a time with the real validate.py.
+ *
+ * Printed objects. refgeom.py opens raw/paper.pdf and lists the figure and table captions, equation numbers and
+ * numbered reference entries its pages print; each must be in paper.md. test/support/refgeom_cases.py runs it on
+ * small PDFs made for the test; a second synthetic paper in verifier_references.py grades bundles that write a
+ * printed object another way, with the manifest to match.
  */
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const HARNESS = join(ROOT, "agent/subagents/extractor/sandbox/workspace/paper_extract/harness");
@@ -177,4 +182,65 @@ test("printed text left out of paper.md fails as unaccounted text: an arXiv-styl
 
 test("a note number set as a line of its own beside its note is a footnote mark; a small number inside a paragraph line is not", GATE, () => {
   assert.deepEqual(grade().marks, ["5"]);
+});
+
+/** refgeom.py on small PDFs made for the test (invented text), with the harness's Python. */
+let rg: Record<string, unknown> | undefined;
+function refgeom(): Record<string, unknown> {
+  if (!rg) {
+    const dir = mkdtempSync(join(tmpdir(), "paper-desk-refgeom-"));
+    temps.push(dir);
+    const r = runPython([join(ROOT, "test/support/refgeom_cases.py"), HARNESS, dir], { python: PY! });
+    assert.equal(r.status, 0, r.stderr);
+    rg = JSON.parse(r.stdout) as Record<string, unknown>;
+  }
+  return rg;
+}
+
+test("captions: a line that starts a figure or table label; a sentence that starts with one is not a caption", GATE, () => {
+  // "Figure 3 shows …", "Figure 4, left, …" and "Figure 5 (right) …" are sentences; "Fig. 2. continued …" is a caption
+  assert.deepEqual(refgeom().captions, { figure: ["1", "2"], table: ["2", "B.1", "S3"] });
+});
+
+test("equation numbers: a \"(N)\" set apart at a text column's right edge, to within 3 pt; not a value in a table column", GATE, () => {
+  // (1) ends at the edge, (2) 2 pt short of it; (3) is 6 pt short, (100) ends in a table column, (4) follows its text
+  assert.deepEqual(refgeom().tags, ["1", "2"]);
+});
+
+test("a Roman table number matches its value; a number is met by its lettered parts", GATE, () => {
+  assert.deepEqual(refgeom()["Table I against paper.md"], {
+    "**Table 1.** Widget counts.": [],
+    "**Table I.** Widget counts.": [],
+    "**Table 2.** Widget counts.": ["1"],
+  });
+  assert.deepEqual(refgeom()["Table S2 against paper.md"], {
+    "**Table S2a.** Models.\n\n**Table S2b.** Models.": [],
+    "**Table S3.** Models.": ["S2"],
+  });
+});
+
+test("a reference list is counted only when its entries run [1] to [K] with no gap; a later line that starts with a citation is not an entry", GATE, () => {
+  assert.deepEqual(refgeom()["a numbered list"], { numbered: 3, entries: 3, heading: true });
+  assert.deepEqual(refgeom()["a numbered list with a gap"], { numbered: null, entries: 4, heading: true });
+  assert.deepEqual(refgeom()["a numbered list, then a line that starts with a citation"], { numbered: 3, entries: 3, heading: true });
+  assert.deepEqual(refgeom()["text layer: a page of text, a page with only a drawing"], [true, false]);
+});
+
+test("the second synthetic paper's base bundle passes, with its figure, equation number and reference list found in the PDF", GATE, () => {
+  const g = at("counts: base");
+  assert.equal(g.verdict, "PASS", JSON.stringify(g));
+});
+
+test("an object the PDF prints, written another way in paper.md with the manifest to match, fails on that object alone", GATE, () => {
+  for (const [name, failure] of [
+    ["counts: a figure left out, its caption kept as text", "printed figures missing"],
+    ["counts: a figure written as Figure (unnumbered)", "printed figures missing"],
+    ["counts: an equation left inline in a paragraph", "printed equation numbers missing"],
+    ["counts: the references heading left out, its entries in a paragraph", "printed references missing"],
+    ["counts: a numbered entry joined to the one before", "printed references missing"],
+  ] as const) {
+    const g = at(name);
+    assert.equal(g.verdict, "FAIL", name);
+    assert.deepEqual(g.failures, [failure], name);
+  }
 });
