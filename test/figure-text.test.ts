@@ -20,8 +20,8 @@ type Block = { cls: string; rect: Box; spans: Span[]; lines?: string[]; caption?
 type Claim = { region: Box; caption: Box; prose?: Box[]; objs?: Box[]; clips?: Box[]; words?: [string, Box][]; blocks: Block[] };
 type TextBlock = { bbox: Box; lines: { bbox: Box; spans: [string, number][] }[] };
 type Prose = { width: number; size: number; blocks: TextBlock[]; points: [number, number][] };
-type Request = { mono?: [string, number][][]; mono_below?: [string, number][]; fence?: string[][]; claims?: Claim[]; prose?: Prose[] };
-type Result = { mono: (boolean | null)[]; fence: string[]; claims: { claimed: [string, string][]; cut: string[] }[]; prose: boolean[][] };
+type Request = { mono?: [string, number][][]; mono_below?: [string, number][]; crop?: { region: Box; claimed: [Box, string[]][]; has_text: boolean }[]; fence?: string[][]; claims?: Claim[]; prose?: Prose[] };
+type Result = { mono: (boolean | null)[]; crop: [Box, string[]][]; fence: string[]; claims: { claimed: [string, string][]; cut: string[] }[]; prose: boolean[][] };
 
 function run(req: Request): Result {
   const r = runPython([join(ROOT, "test/support/figure-text-cases.py"), HARNESS], { input: JSON.stringify(req) });
@@ -351,4 +351,37 @@ test("a claim whose growth of the crop would take in other words is refused", { 
     { claimed: [["(a) Panel", "refused"], ["Inside label", "inside"]], cut: [] },
     { claimed: [["TL", "refused"], ["BR", "refused"]], cut: [] },
   ]);
+});
+
+/** meaning.check_figure_text on figures whose crop files print these lines (test/support/figure_text_check.py). */
+function figureCheck(figures: { lines: string[]; transcription: string }[]): string[] {
+  const p = runPython([join(ROOT, "test/support/figure_text_check.py"), HARNESS], { input: JSON.stringify({ figures }) });
+  assert.equal(p.status, 0, p.stderr);
+  return (JSON.parse(p.stdout) as { report: string[] }).report;
+}
+
+test("a figure whose crop prints no text keeps its crop: its claimed labels are listed beside it, and its text is still read off the image", { skip }, () => {
+  // assemble_pdf.crop_with_claims. 2611.32084 Figure 4 prints "(a) (b)" above a figure whose own labels are outlines:
+  // its crop holds no text-layer words, so the verifier reads its text off the image (OCR). A crop grown over the
+  // labels would hold two text lines, and the verifier would compare those instead. 2001.08361 Figure 2's crop prints
+  // its axes, so it grows over the panel titles above it. Mutants caught: growing every crop (the first figure takes
+  // in the labels); growing none (the second keeps its old top); listing nothing beside the crop (the labels vanish).
+  const out = run({
+    crop: [
+      { region: [51, 93.2, 544.1, 305.1], claimed: [[[51, 83.2, 317.1, 91.1], ["(a) (b)"]]], has_text: false },
+      { region: [94, 99, 520, 241.3], claimed: [[[138.3, 73.3, 281.1, 92.7], ["Larger models require fewer samples"]]], has_text: true },
+    ],
+  });
+  assert.deepEqual(out.crop, [
+    [[51, 93.2, 544.1, 305.1], ["(a) (b)"]],
+    [[94, 73.3, 520, 241.3], []],
+  ]);
+  // what the verifier does with each crop file: no text lines, the OCR path; the labels in it, the printed-lines path
+  const report = figureCheck([
+    { lines: [], transcription: "**Reading.** Two panels, (a) and (b); labels read off the image." },
+    { lines: ["(a) (b)"], transcription: "**Text printed in the figure**:\n\n- (a) (b)\n" },
+  ]);
+  const line = (n: number) => report.find((l) => l.startsWith(`- Figure ${n}:`)) ?? "";
+  assert.match(line(1), /vector figure with no text layer/);
+  assert.match(line(2), /1 printed lines/);
 });

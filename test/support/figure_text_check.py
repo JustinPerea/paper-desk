@@ -35,7 +35,8 @@ for sub in ("raw/src", "work/charts", "agent/figures", "out"):
 (P / "raw/paper.pdf").write_bytes(b"%PDF")
 man = {"figures": []}
 for k, f in enumerate(d["figures"], 1):
-    man["figures"].append({"number": k, "id": f"fig{k}", "sources": [f"fig{k}.pdf"]})
+    # as assemble_pdf.figure_block writes a figure with a crop file: meaning.py renders source_file for OCR
+    man["figures"].append({"number": k, "id": f"fig{k}", "sources": [f"fig{k}.pdf"], "source_file": f"fig{k}.pdf"})
     (P / "raw/src" / f"fig{k}.pdf").write_bytes(b"%PDF")
     (P / "work/charts" / f"fig{k}.json").write_text(json.dumps({"text_blocks": [{"text": "\n".join(f["lines"])}]}))
     (P / "agent/figures" / f"fig{k}.md").write_text(f["transcription"])

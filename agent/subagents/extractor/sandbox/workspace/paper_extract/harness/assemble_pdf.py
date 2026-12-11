@@ -629,14 +629,27 @@ def figure_region(cap, objs):
     return region
 
 
+def crop_with_claims(region, claimed, has_text):
+    """A figure's crop and the claimed text listed with the figure but outside its crop. The crop grows over each
+    claimed block when the figure's own crop prints text-layer words (has_text). When it prints none, the crop stays
+    as it is and the claimed blocks' text is returned to be listed and kept as source text: meaning.check_figure_text
+    reads text off the figure's image (OCR) only when the crop's file holds no text lines, so a claimed label must not
+    turn that check off (2611.32084 Figures 4, 7 and 8: "(a) (b)" printed above figures whose labels are outlines)."""
+    if has_text:
+        for c in claimed:
+            region |= c["rect"]
+        return region, []
+    return region, [join_lines(c["lines"]) for c in claimed]
+
+
 def figure_block(cap, objs):
     m = cap["caption"]
     n = cap_number(m, "fn")
     fid = f"fig{n}"
     page = doc[cap["page"] - 1]
     region = pymupdf.Rect(cap["region"]) if "region" in cap else figure_region(cap, objs)
-    for c in cap.get("claimed", []):
-        region |= c["rect"]       # text the figure prints around its objects (claim_figure_text): the crop only grows
+    # text the figure prints around its objects (claim_figure_text)
+    region, beside = crop_with_claims(region, cap.get("claimed", []), not region.is_empty and bool(clip_lines(page, region)))
     rest = join_lines(cap["lines"])[m.end():].strip()
     label = m.group("label").strip()
     images, source = [], None
@@ -689,7 +702,7 @@ def figure_block(cap, objs):
     man["figures"].append({"id": fid, "number": n, "caption": rest, "page": str(cap["page"]),
                            "bbox": [round(v, 1) for v in region] if not region.is_empty else None,
                            "source_file": source, "sources": [source] if source else [],
-                           "source_text": "\n".join(cap["lines"] + inner + legend_src)})
+                           "source_text": "\n".join(cap["lines"] + inner + beside + legend_src)})
     body = agent_file(f"figures/{fid}.md")
     files = ([A / "data" / f"{fid}.json"] if (A / "data" / f"{fid}.json").exists() else []) + sorted(
         (A / "data").glob(f"{fid}_*.json"))
@@ -699,7 +712,7 @@ def figure_block(cap, objs):
     else:
         note = "> **Extraction note:** no transcription written for this figure yet."
         auto = ("Text printed inside the figure, machine-extracted from the PDF text layer in block order "
-                "(positions and meaning not interpreted):\n\n" + "\n".join(f"- {l}" for l in inner)) if inner else None
+                "(positions and meaning not interpreted):\n\n" + "\n".join(f"- {l}" for l in inner + beside)) if inner + beside else None
         body = note + ("\n\n" + V.part(fid, auto, "figure text") if auto else "")
         if unreadable[0]:
             k = unreadable[0]

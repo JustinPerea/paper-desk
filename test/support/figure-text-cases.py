@@ -5,6 +5,7 @@ Usage: python3 -I -B figure-text-cases.py <harness dir>, with a JSON object on s
   mono:   [[[char, advance as a share of the font size], ...]]   one block's characters, at 10 pt, on one line
   mono_below: [[char, advance], ...]                             a line the page prints under each of those blocks
   fence:  [[line, ...]]                                          code_block on these lines
+  crop:   [{region, claimed: [[rect, [line, ...]], ...], has_text}]   crop_with_claims: [crop, text listed beside it]
   claims: [{region, caption, prose?, objs?, clips?, words?, blocks: [{cls, rect, spans: [[text, font, size, bbox?], ...],
           lines?, caption?}]}]   one captioned figure on page 1: figure_region gives region, prose_rects gives prose
           (the line boxes of validate.py's body paragraphs), objs are the figure's pictures, graphic_clips gives clips,
@@ -71,7 +72,7 @@ req = json.load(sys.stdin)
 src = open(sys.argv[1] + "/assemble_pdf.py", encoding="utf-8").read()
 WANT = {"join_lines", "sec_number", "_spans", "_style", "span_style", "body_style", "inside", "_centre",
         "in_prose_block", "claim_figure_text", "letter_widths", "monospaced", "code_block", "SECNUM",
-        "prose_line_boxes", "clip_growth", "crop_growth",
+        "prose_line_boxes", "clip_growth", "crop_growth", "crop_with_claims",
         "NARROW_LETTERS", "WIDE_LETTERS"}
 A = {"re": re, "Counter": Counter, "hyphenation": hy, "EVIDENCE": hy.Evidence(),
      "pymupdf": types.SimpleNamespace(Rect=Rect, Point=Point), "line_spans": lambda l, pno: l["spans"]}
@@ -115,6 +116,10 @@ for chars in req.get("mono", []):
     out["mono"].append(A["monospaced"](*A["letter_widths"](
         {"page": 1, "box": types.SimpleNamespace(textlines=[{"bbox": (0, 0, width, 10), "spans": []}])})))
 out["fence"] = [A["code_block"](lines) for lines in req.get("fence", [])]
+out["crop"] = []
+for c in req.get("crop", []):
+    r, beside = A["crop_with_claims"](Rect(c["region"]), [{"rect": Rect(x), "lines": l} for x, l in c["claimed"]], c["has_text"])
+    out["crop"].append([[r.x0, r.y0, r.x1, r.y1], beside])
 claims = []
 for case in req.get("claims", []):
     blocks = []
