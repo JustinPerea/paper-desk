@@ -1305,6 +1305,32 @@ def in_prose_block(it):
     return any(r.contains(_centre(s["bbox"])) for s in _spans(it) for r in rs)
 
 
+def words_in(pno, r):
+    """The words the text layer prints inside r on a page (numbered from 0), read as figure_block reads a figure's
+    source text (clip_lines)."""
+    return Counter(w for l in clip_lines(doc[pno], r) for w in l.split())
+
+
+def crop_growth(pno, region, took, log, cap):
+    """The claims whose blocks figure_block may grow the crop over. The crop is what the figure's source text reads
+    (validate.py credits figure text from it), so the grown crop may take in only the claimed blocks' own words: when
+    it takes in any other word, the claims whose own growth reaches such a word are refused (logged "refused"), or
+    all of them when the word comes only from their union, and the rest is checked again."""
+    words = lambda r: words_in(pno, r)
+    base = words(region)
+    while took:
+        grown = pymupdf.Rect(region)
+        for b, _ in took:
+            grown |= b["rect"]
+        extra = words(grown) - base - sum((words(b["rect"] + (-1, -1, 1, 1)) for b, _ in took), Counter())
+        if not extra:
+            break
+        bad = [t for t in took if (words(region | t[0]["rect"]) - base) & extra] or list(took)
+        log += [(cap, b, "refused") for b, _ in bad]
+        took = [t for t in took if all(t is not x for x in bad)]
+    return took
+
+
 _clips = {}
 
 
@@ -1345,6 +1371,8 @@ def claim_figure_text(items):
     Never claimed: a caption, a block with a span in a style of the paper's numbered headings (so no numbered heading
     either), or one with words in a body paragraph as validate.py finds them (prose_rects). A claimed block is owned, so it leaves the
     body, and figure_block grows the crop to cover it, so its words are in the figure's source text and its block.
+    A claim whose growth of the crop would take in words of anything but the claimed block is refused and logged
+    "refused" (crop_growth): the crop decides what the figure's source text holds, and validate.py reads that text.
     A paragraph that runs through a figure's region or its caption's box (2611.33896v1 page 1: the text beside
     Figure 1 read as one box with the chart's legend and the caption's lines) loses the spans printed there that
     are not in a body paragraph, and all the spans inside the caption's box, which the caption prints.
@@ -1389,6 +1417,7 @@ def claim_figure_text(items):
             top = min(b["rect"].y0 for b in near)
         if below:        # labels between the figure and its caption under it
             took += [(b, "below") for b in label if b["rect"].y0 >= bottom - 1 and b["rect"].y1 <= cap["rect"].y0 + 1]
+        took = crop_growth(cap["page"] - 1, region, took, log, cap)
         for b, why in took:
             b["owned"] = True
             cap.setdefault("claimed", []).append(b)

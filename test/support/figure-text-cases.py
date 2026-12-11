@@ -4,9 +4,10 @@ code_block, and claim_figure_text, on made-up blocks, without PyMuPDF.
 Usage: python3 -I -B figure-text-cases.py <harness dir>, with a JSON object on stdin:
   mono:   [[[char, advance as a share of the font size], ...]]   one block's characters, at 10 pt
   fence:  [[line, ...]]                                          code_block on these lines
-  claims: [{region, caption, prose?, objs?, clips?, blocks: [{cls, rect, spans: [[text, font, size, bbox?], ...],
+  claims: [{region, caption, prose?, objs?, clips?, words?, blocks: [{cls, rect, spans: [[text, font, size, bbox?], ...],
           lines?, caption?}]}]   one captioned figure on page 1: figure_region gives region, prose_rects gives prose
-          (the line boxes of validate.py's body paragraphs), objs are the figure's pictures, graphic_clips gives clips;
+          (the line boxes of validate.py's body paragraphs), objs are the figure's pictures, graphic_clips gives clips,
+          words_in reads words ([text, bbox], counted in a box when their centre is);
           each span's bbox defaults to its block's rect, each block's lines to one line per span; a block with
           caption: true is a table's caption
   prose:  [{width, size, blocks: [{bbox, lines: [{bbox, spans: [[text, size]]}]}], points: [[x, y]]}]
@@ -58,6 +59,9 @@ class Rect:
     def __getitem__(self, i):
         return (self.x0, self.y0, self.x1, self.y1)[i]
 
+    def __add__(self, d):
+        return Rect(self.x0 + d[0], self.y0 + d[1], self.x1 + d[2], self.y1 + d[3])
+
     def contains(self, p):
         return self.x0 <= p.x <= self.x1 and self.y0 <= p.y <= self.y1
 
@@ -66,7 +70,7 @@ req = json.load(sys.stdin)
 src = open(sys.argv[1] + "/assemble_pdf.py", encoding="utf-8").read()
 WANT = {"join_lines", "sec_number", "_spans", "_style", "span_style", "body_style", "inside", "_centre",
         "in_prose_block", "claim_figure_text", "letter_widths", "monospaced", "code_block", "SECNUM",
-        "prose_line_boxes", "clip_growth",
+        "prose_line_boxes", "clip_growth", "crop_growth",
         "NARROW_LETTERS", "WIDE_LETTERS"}
 A = {"re": re, "Counter": Counter, "hyphenation": hy, "EVIDENCE": hy.Evidence(),
      "pymupdf": types.SimpleNamespace(Rect=Rect, Point=Point), "line_spans": lambda l, pno: l["spans"]}
@@ -111,6 +115,9 @@ for case in req.get("claims", []):
            "caption": True, "kind": "figure", "objs": objs, "box": types.SimpleNamespace(textlines=[])}
     items = blocks + objs + [cap]
     A["graphic_clips"] = lambda pno, cs=case.get("clips", []): [Rect(c) for c in cs]
+    # the page's printed words, each counted inside a box when its centre is
+    A["words_in"] = lambda pno, r, ws=case.get("words", []): Counter(
+        t for t, bb in ws if r.contains(Point((bb[0] + bb[2]) / 2, (bb[1] + bb[3]) / 2)))
     A["figure_region"] = lambda c, objs, r=case["region"]: Rect(r)
     A["prose_rects"] = lambda pno, rs=case.get("prose", []): [Rect(x) for x in rs]
     log = A["claim_figure_text"](items)

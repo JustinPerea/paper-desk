@@ -17,7 +17,7 @@ const skip = !hasPython && "no python3 on this machine";
 type Box = [number, number, number, number];
 type Span = [string, string, number] | [string, string, number, Box];
 type Block = { cls: string; rect: Box; spans: Span[]; lines?: string[]; caption?: boolean };
-type Claim = { region: Box; caption: Box; prose?: Box[]; objs?: Box[]; clips?: Box[]; blocks: Block[] };
+type Claim = { region: Box; caption: Box; prose?: Box[]; objs?: Box[]; clips?: Box[]; words?: [string, Box][]; blocks: Block[] };
 type TextBlock = { bbox: Box; lines: { bbox: Box; spans: [string, number][] }[] };
 type Prose = { width: number; size: number; blocks: TextBlock[]; points: [number, number][] };
 type Request = { mono?: [string, number][][]; fence?: string[][]; claims?: Claim[]; prose?: Prose[] };
@@ -242,7 +242,7 @@ test("a figure whose objects are part of an included graphic takes the graphic's
   // 2611.33791v1 page 15: the example card is one included graphic (its box 73,104 to 539,507); the layout model
   // found two pictures in it from x 85.1, and the card's title and question above them start at 74.3, 14.8 pt above
   // the "Page 22" label. A larger box around the card, which also fits, holds a label outside it: the smallest box
-  // that fits is the graphic. Mutants caught: without the graphic's box the title and question stay in the body; the
+  // that fits is the graphic. The crop grown over the three claimed blocks takes in only their own words. Mutants caught: without the graphic's box the title and question stay in the body; the
   // largest fitting box takes the outside label.
   const out = run({
     claims: [{
@@ -256,6 +256,13 @@ test("a figure whose objects are part of an included graphic takes the graphic's
         { cls: "text", rect: [74.3, 137.2, 295.7, 147.4], spans: [["Category of Keelson Title & Escrow’s booking.", "Arial-ItalicMT", 10.8]] },
         { cls: "text", rect: [85.1, 162.2, 110.1, 168.4], spans: [["Page 22", "ArialMT", 6.7]] },
         { cls: "text", rect: [62, 70, 140, 80], spans: [["Outside label", "ArialMT", 8]] },
+      ],
+      words: [
+        ["bookings[17].category", [74.3, 112.7, 285.9, 126.6]],
+        ...["Category", "of", "Keelson", "Title", "&", "Escrow’s", "booking."].map((w, k): [string, Box] => [w, [74.3 + 30 * k, 137.2, 100 + 30 * k, 147.4]]),
+        ["Page", [85.1, 162.2, 100, 168.4]],
+        ["22", [101, 162.2, 110.1, 168.4]],
+        ["inside", [200, 300, 230, 310]],
       ],
     }],
   });
@@ -293,4 +300,39 @@ test("a graphic's box is not taken when it holds body text, the caption or anoth
     ],
   });
   assert.deepEqual(out.claims, Array.from({ length: 8 }, () => ({ claimed: [], cut: [] })));
+});
+
+test("a claim whose growth of the crop would take in other words is refused", { skip }, () => {
+  // assemble_pdf.crop_growth: the crop is what the figure's source text reads, and validate.py credits figure text
+  // from it, so the crop grown over the claimed blocks may take in only their own words.
+  // 1. A label above the figure: the crop grown up to it spans the figure's width and takes in a word printed beside
+  //    the label. The label is refused; a label inside the figure, which grows nothing, is kept.
+  // 2. Two blocks in the graphic's box, one above left of the figure and one below right: the crop grown over both
+  //    takes in a word at the top right that neither growth reaches alone. Both are refused.
+  // Mutants caught: no check (1, 2); the claimed blocks' own words not allowed (the card test); every claim refused
+  // when one reaches a word (1); a word only the union reaches accepted (2); a claim's reach read from its own box
+  // instead of the crop grown over it (1).
+  const label = (text: string, rect: Box): Block => ({ cls: "text", rect, spans: [[text, "ArialMT", 8]] });
+  const out = run({
+    claims: [
+      {
+        region: [100, 200, 300, 400],
+        caption: [100, 420, 300, 440],
+        blocks: [...PAPER, label("(a) Panel", [100, 185, 150, 195]), label("Inside label", [150, 300, 200, 310])],
+        words: [["(a)", [100, 185, 115, 195]], ["Panel", [117, 185, 150, 195]], ["word", [250, 186, 290, 194]], ["Inside", [150, 300, 175, 310]], ["label", [176, 300, 200, 310]]],
+      },
+      {
+        region: [100, 200, 300, 400],
+        caption: [80, 440, 320, 450],
+        objs: [[100, 200, 300, 400]],
+        clips: [[80, 180, 320, 430]],
+        blocks: [...PAPER, { cls: "text", rect: [82, 182, 98, 192], spans: [["TL", "CourierNewPSMT", 8]] }, { cls: "text", rect: [302, 418, 318, 428], spans: [["BR", "CourierNewPSMT", 8]] }],
+        words: [["TL", [82, 182, 98, 192]], ["BR", [302, 418, 318, 428]], ["TR", [305, 183, 318, 191]]],
+      },
+    ],
+  });
+  assert.deepEqual(out.claims, [
+    { claimed: [["(a) Panel", "refused"], ["Inside label", "inside"]], cut: [] },
+    { claimed: [["TL", "refused"], ["BR", "refused"]], cut: [] },
+  ]);
 });
