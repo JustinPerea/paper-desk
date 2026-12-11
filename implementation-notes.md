@@ -1666,6 +1666,27 @@ Rules beyond the limits: regular files and directories only (every other typefla
   were accepted on the first round, and every name on the four named charts matches v3's. The two diagrams differ in
   the model's own judgment, not in anything v4 governs: on 2611.26897's Figure 2 the same 17 boxes with 3 fewer
   arrows, and on 2611.27139's Figure 1 "Area chair" and "Program chair" as two boxes where v3 had one.
+- Prompt v5 (with the sweep sentence, "v5b") rewrites item 3: one drawn outline is one box, and an outline holding
+  labelled parts joined by an arrow gets a box of its own with each part a box inside it; every arrow the figure
+  draws, including one inside a box, and none it doesn't, even where the layout reads as a sequence; one arrow per
+  head of a branching line; an arrow runs from the box its tail leaves to the box its head touches, which is the
+  outline's box when the head touches an outline; and a last look at the gap between each pair of neighbouring boxes.
+  Scored against the arrows drawn in the crops (8 on 2611.26897's Figure 2, counting "3/3 siblings repeat it → agent
+  behavior"; 16 on 2611.27139's Figure 1, with its outline box, two inner boxes and inner arrow), with Sonnet 5.5 at
+  medium effort, every answer accepted on the first round:
+
+  | Prompt | 26897 Fig. 2 runs: drawn arrows found / not drawn | 27139 Fig. 1 runs |
+  |---|---|---|
+  | v3 | 4 runs: 7/8, 7/8, 7/8, 7/8 found; 2, 0, 5, 5 not drawn | 1 run: 15/16, one box, no inner arrow |
+  | v4 | 1 run: 6/8; 0 | 1 run: 13/16 and 3 not drawn, no outline |
+  | v5 | 3 runs: 6/8, 7/8, 7/8; 0 | 3 runs: 16/16, outline and inner boxes |
+  | v5b | 3 runs: 8/8, 6/8, 7/8; 0 | 3 runs: 16/16, outline and inner boxes |
+
+  v3 links boxes by their layout order, which finds every arrow along a row and invents arrows where there are none
+  (panel c in sequence, the three task cards to "3/3"). Without that, the arrow v5 misses is Build a probe → Admit:
+  a 3.5 pt head on a 9.5 pt shaft, about 7 px in the crop. Three runs can't separate v5 from v5b. The seven charts
+  under v5b were accepted on the first round with every name the same as v4's. Measured arrows (above) take the
+  sighting out of the model's hands.
 
 ### Piece 3 requirements from piece 2
 
@@ -1696,8 +1717,11 @@ Rules beyond the limits: regular files and directories only (every other typefla
   before code sees the text, so a repeated key would already be collapsed. A test in `figure-output.test.ts` fails
   if any agent file that reads the figure answer uses `generateObject` or `streamObject`.
 - `validate.py` reads `harness/blocks.json` and exempts exactly the declared pairs (in order, balanced, never
-  nested, on one line) before its html-comment leftover scan; any other comment, and an unbalanced or nested pair,
-  still fails. Every acceptance family drops the block's text. Adding `blocks.json` changes the extractor template's
+  nested, on one line, and only inside a figure transcription) before its html-comment leftover scan; any other
+  comment, and an unbalanced or nested pair, still fails. The scan calls the build lane's `declared_pair_spans(text,
+  path)`, which its agent-text rule (any HTML comment, processing instruction, CDATA section, declaration or tag
+  with attributes fails) also calls, so there is one exemption, not two; the text between the pair is still checked
+  in every view (coordinator, 2026-12-11). Every acceptance family drops the block's text. Adding `blocks.json` changes the extractor template's
   key, so the next `eve build` builds a new template.
 - `meaning.py`'s "read off the image" acceptance must key on code's sentence outside the model block, never on
   anything inside it, and piece 3 needs a test where a reading holding that sentence, for a figure with no printed
@@ -1708,6 +1732,24 @@ Rules beyond the limits: regular files and directories only (every other typefla
   escaped characters only (`**`, `[]`), which it would miss. Reading Markdown backslash escapes as the characters
   they stand for in both places fixes both.
 - `;` stays in rule 1's closed alphabet: the renderer joins digit-ended printed lines with "; ".
+- No diagram structure in the bundle until it is checked from the drawing (coordinator, 2026-12-11). Nothing
+  verifies a box, an arrow or nesting today: `checkFigureOutput` checks only that an arrow joins two box ids and
+  owns its label lines, the rendered arrow sentence is printed lines (so the text checks pass for any pair), and
+  `meaning.py` reads no structure. Piece 3 writes each figure's printed lines and reading but no boxes, arrows or
+  nesting, for vector and raster figures alike, with a test that an answer holding boxes and arrows installs a file
+  without them. #55 keeps the schema's box and arrow types, since it changes no run. Raster figures (no drawing in
+  the chart file) never get structure.
+- Measured structure for vector figures is its own piece after piece 3, in this order: (a) piece 1 measures each
+  drawn arrow (id, head, tail, shaft) and box regions from drawn outlines, not nearest words; (b) the schema names a
+  measured arrow id plus its two boxes, and a drawn arrow left unassigned is a refusal naming its id; (c) the TS
+  check, for retries; (d) `meaning.py` re-checks against the PDF drawing in the fresh sandbox, which is the
+  boundary. Structure turns on per figure only when (d) passes. Tests: both tuned diagrams, a planted extra arrow, a
+  dropped arrow, a swapped tail and head, a box claiming a line outside its outline. The measurement design for (a),
+  including how a shaft is matched when two heads sit near one path, goes to the coordinator before building. The
+  data is in piece 1's chart files already: each arrowhead is a small filled triangle in `markers`, and its shaft is
+  a segment or path ending within 1.9 pt of it (8 of 8 drawn arrows on 2611.26897's Figure 2, 16 of 16 on
+  2611.27139's Figure 1, shafts 3.9 to 9.5 pt). The text nearest a shaft's tail is not its box: for Seed tasks →
+  Build a probe it is "Build".
 - A name is checked as a printed line of the figure, not as the right line for that series. An answer can swap two
   series' names (the renderer's `nameOf` writes whatever the model chose), and only the harness's geometry checks
   can catch it. Where the legend has swatches, code could match each swatch's colour and shape to the series it
