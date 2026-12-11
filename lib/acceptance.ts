@@ -923,7 +923,14 @@ export function checkBundle(dir: string, truth: GroundTruth): Verdict[] {
     ...checkBreaks(truth, paper, paperRead.error),
     ...checkUrlSplit(dir, paper, paperRead.error),
   ];
-  // every family gives one verdict per truth entry; fewer or more means a check skipped or doubled something
+  return [...vs, ...coverageVerdicts(truth, vs)];
+}
+
+/**
+ * The `coverage` FAILs for a run's verdicts: every family gives one verdict per truth entry, and fewer or more means a
+ * check skipped or doubled something.
+ */
+export function coverageVerdicts(truth: GroundTruth, vs: Verdict[]): Verdict[] {
   const counts = familyCounts(vs);
   const cover: Verdict[] = [];
   for (const [f, want] of Object.entries(expectedCounts(truth))) {
@@ -931,5 +938,5 @@ export function checkBundle(dir: string, truth: GroundTruth): Verdict[] {
     if (c.pass + c.fail !== want) cover.push(fail("coverage", f, `${c.pass + c.fail} verdicts, the truth calls for ${want}`));
   }
   if (vs.length === 0) cover.push(fail("coverage", "all", "no verdicts"));
-  return [...vs, ...cover];
+  return cover;
 }

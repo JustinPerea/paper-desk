@@ -8,6 +8,7 @@
    "header_lines": 2,
    "body_rows": 38,
    "columns": 12,
+   "spans": [{"row": 1, "column": 3, "columns": 2}, {"row": 1, "column": 5, "columns": 2}, {"row": 1, "column": 7, "columns": 2}, {"row": 1, "column": 9, "columns": 2}, {"row": 1, "column": 11, "columns": 2}],
    "notes_below": null,
    "rows": [
     {"part": "header", "cells": ["", "", "GSM8K", "", "MATH-500", "", "HumanEval+", "", "MBPP+", "", "BBH", ""]},
@@ -64,6 +65,7 @@
    "header_lines": 2,
    "body_rows": 14,
    "columns": 6,
+   "spans": [{"row": 1, "column": 3, "columns": 2}, {"row": 1, "column": 5, "columns": 2}],
    "notes_below": null,
    "rows": [
     {"part": "header", "cells": ["", "", "GSM8K", "", "MATH-500", ""]},
@@ -322,6 +324,7 @@
    "header_lines": 2,
    "body_rows": 6,
    "columns": 12,
+   "spans": [{"row": 1, "column": 3, "columns": 2}, {"row": 1, "column": 5, "columns": 2}, {"row": 1, "column": 7, "columns": 2}, {"row": 1, "column": 9, "columns": 2}, {"row": 1, "column": 11, "columns": 2}],
    "notes_below": null,
    "rows": [
     {"part": "header", "cells": ["", "", "GSM8K", "", "MATH-500", "", "HumanEval+", "", "MBPP+", "", "BBH", ""]},

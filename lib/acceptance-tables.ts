@@ -7,9 +7,11 @@
  *   (wrapped labels joined) and `header_lines` (one row per printed line) rows whose letters and digits are exactly
  *   the printed header's.
  * - `table-numbers`: the multiset of numbers in the bundle grid equals the multiset printed in the table's grid.
- * - `table-cells`: every cell reads as printed (`cellKey` on both sides). Body and group cells are compared at their
- *   printed row and column. The header is compared column by column, each column's text read top to bottom, since a
- *   label that wraps inside the header may come out on one row or on a row per printed line.
+ * - `table-cells`: every cell reads as printed (`cellKey` on both sides, the bundle's markdown escapes undone first).
+ *   Body and group cells are compared at their printed row and column. The header is compared column by column, each
+ *   column's text read top to bottom, since a label that wraps inside the header may come out on one row or on a row
+ *   per printed line; then every label the truth records as spanning columns (`spans`) must sit on a row above each
+ *   label printed under it, so header rows cannot trade places.
  *
  * Numbers come from one tokenizer, `numberTokens`, used on the truth's cells and the bundle's alike. A raised or
  * lowered run (`^{1}`, `_{2}`, `<sup>1</sup>`, a Unicode superscript digit) is a token of its own, so a footnote mark
@@ -33,6 +35,11 @@ export interface TableGridTruth {
   body_rows: number;
   columns: number;
   rows: GridRow[];
+  /**
+   * Header labels that span columns, counted from 1: the label is the cell at `row` and `column`, the `columns` - 1
+   * cells to its right in that row are empty, and everything printed under those columns sits below it.
+   */
+  spans?: Array<{ row: number; column: number; columns: number }>;
   notes_below?: string | null;
   flags?: Array<{ row: number | null; why: string }>;
 }
@@ -85,20 +92,26 @@ export function numberTokens(s: string): string[] {
 
 const SCRIPT_TAG = /<(sup|sub)>(.*?)<\/\1>/gi;
 const HYPHENS = /[\u2010\u2011]/g;
+/**
+ * The compatibility characters `cellKey` folds, and no others: fullwidth ASCII, Latin ligatures, mathematical italic
+ * letters (the face a variable is set in, so 𝑞 is q; ℎ is the italic h) and mathematical digits of every face. Script,
+ * fraktur, double-struck and bold letters stay themselves (ℒ is not L), and so do ℓ, ①, µ and the rest.
+ */
+const COMPAT_FOLDS = /[\uFF01-\uFF5E\uFB00-\uFB06\u210E\u{1D434}-\u{1D467}\u{1D6E2}-\u{1D71B}\u{1D7CE}-\u{1D7FF}]/gu;
 
 /**
  * A cell as compared by `table-cells`. Raised and lowered runs become `^{…}` and `_{…}` whatever the markup (`<sup>`,
  * a Unicode superscript or subscript, the truth's own braces), adjacent runs of one kind merge, and a run sits against
- * the text before it. Then NFKC, spaces of every width as one space, a hyphen (U+2010, U+2011) as "-", and a sign
- * before a number (the same rule as `numberTokens`) as U+2212. Dashes that stand for no value, or join a range, stay
- * as printed.
+ * the text before it. Then NFC with the folds in `COMPAT_FOLDS` (not NFKC, which makes ℒ an L), spaces of every
+ * width as one space, a hyphen (U+2010, U+2011) as "-", and a sign before a number (the same rule as `numberTokens`)
+ * as U+2212. Case is kept. Dashes that stand for no value, or join a range, stay as printed.
  */
 export function cellKey(s: string): string {
   let t = s.normalize("NFC").replace(ZERO_WIDTH, "");
   t = t.replace(SCRIPT_TAG, (_m, tag: string, x: string) => `${tag.toLowerCase() === "sup" ? "^" : "_"}{${x}}`);
   t = t.replace(/[⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻]+/g, (r) => `^{${Array.from(r, (c) => SUP[c]).join("")}}`);
   t = t.replace(/[₀₁₂₃₄₅₆₇₈₉₊₋]+/g, (r) => `_{${Array.from(r, (c) => SUB[c]).join("")}}`);
-  t = t.normalize("NFKC").replace(SPACES, " ").replace(HYPHENS, "-");
+  t = t.normalize("NFC").replace(COMPAT_FOLDS, (c) => c.normalize("NFKC")).replace(SPACES, " ").replace(HYPHENS, "-");
   t = t.replace(/([\^_])\{\s*([^{}]*?)\s*\}/g, "$1{$2}");
   let prev = "";
   while (prev !== t) {
@@ -176,6 +189,14 @@ export function splitRowRaw(line: string): string[] {
   return cells.map((c) => c.trim());
 }
 
+/**
+ * A bundle cell's markdown backslash escapes undone: a backslash before ASCII punctuation (CommonMark) gives the
+ * punctuation, so provider\_calls reads provider_calls. Any other backslash is text, and a doubled one is one.
+ */
+export function unescapeMarkdown(s: string): string {
+  return s.replace(/\\([\x21-\x2f\x3a-\x40\x5b-\x60\x7b-\x7e])/g, "$1");
+}
+
 /** Rows of every pipe grid in a part file, raw cell text, separator rows and rows with no text left out. */
 export function rawGrid(text: string): string[][] {
   const rows: string[][] = [];
@@ -223,7 +244,7 @@ function bundleGrids(dir: string): Map<string, string[][] | string> | string {
       grids.set(num, `${o.part} is missing`);
       continue;
     }
-    const rows = rawGrid(readFileSync(f, "utf8"));
+    const rows = rawGrid(readFileSync(f, "utf8")).map((r) => r.map(unescapeMarkdown));
     grids.set(num, rows.length > 0 ? rows : `${o.part} holds no grid rows`);
   }
   return grids;
@@ -259,6 +280,18 @@ export function gridTruthProblem(labels: string[], grids: unknown): string | nul
         return `${where} row ${i + 1} needs ${g.columns} string cells`;
       }
     }
+    if (g.spans !== undefined && !Array.isArray(g.spans)) return `${where} spans must be a list`;
+    for (const s of g.spans ?? []) {
+      if (!s || !isCount(s.row, 1) || !isCount(s.column, 1) || !isCount(s.columns, 2)) {
+        return `${where} each span needs row and column (from 1) and columns (at least 2)`;
+      }
+      if (s.row >= g.header_rows) return `${where} a span sits in a header row above the last`;
+      if (s.column + s.columns - 1 > g.columns) return `${where} the span at row ${s.row}, column ${s.column} runs past the last column`;
+      const cells = (g.rows[s.row - 1] as GridRow).cells;
+      if ((cells[s.column - 1] as string).trim() === "" || cells.slice(s.column, s.column - 1 + s.columns).some((c) => c.trim() !== "")) {
+        return `${where} the span at row ${s.row}, column ${s.column} needs its label there and the rest of its cells empty`;
+      }
+    }
   }
   return null;
 }
@@ -279,14 +312,56 @@ const columnText = (cells: string[]): string =>
     .filter((c) => c !== "")
     .reduce((acc, c) => (acc === "" ? c : /[-\u2010\u2011]$/.test(acc) ? acc + c : `${acc} ${c}`), "");
 
+/**
+ * Where the truth's header rows above `upto` end in grid column `col`: the grid rows holding their text (the shortest
+ * run of the column's non-empty header cells that reads the same) and the grid row of the next text below. Null when
+ * no run reads the same.
+ */
+function headerRun(rows: string[][], head: number, col: number, truthHead: GridRow[], upto: number): { used: number[]; next: number | undefined } | null {
+  const frags = rows
+    .slice(0, head)
+    .map((r, i) => ({ i, text: (r[col] ?? "").trim() }))
+    .filter((f) => f.text !== "");
+  const want = cellKey(columnText(truthHead.slice(0, upto).map((r) => r.cells[col] ?? "")));
+  if (want === "") return { used: [], next: frags[0]?.i };
+  for (let k = 0; k < frags.length; k++) {
+    if (cellKey(columnText(frags.slice(0, k + 1).map((f) => f.text))) === want) return { used: frags.slice(0, k + 1).map((f) => f.i), next: frags[k + 1]?.i };
+  }
+  return null;
+}
+
 function cellMismatches(g: TableGridTruth, rows: string[][], head: number): string[] {
   const out: string[] = [];
   const truthHead = g.rows.slice(0, g.header_rows);
   // the header by column: which printed line a wrapped label's words sit on is layout, not content
+  const wrong = new Set<number>();
   for (let j = 0; j < g.columns; j++) {
     const want = columnText(truthHead.map((r) => r.cells[j] ?? ""));
     const have = columnText(rows.slice(0, head).map((r) => r[j] ?? ""));
-    if (cellKey(have) !== cellKey(want)) out.push(`header, column ${j + 1}: printed ${quote(want)}, grid ${quote(have)}`);
+    if (cellKey(have) !== cellKey(want)) {
+      out.push(`header, column ${j + 1}: printed ${quote(want)}, grid ${quote(have)}`);
+      wrong.add(j);
+    }
+  }
+  // which row a label sits on is content when the label spans columns: it heads what is printed under it
+  for (const s of g.spans ?? []) {
+    const r0 = s.row - 1;
+    const j0 = s.column - 1;
+    if (wrong.has(j0)) continue;
+    const label = truthHead[r0]?.cells[j0] ?? "";
+    const at = headerRun(rows, head, j0, truthHead, r0 + 1)?.used.at(-1);
+    if (at === undefined) continue;
+    for (let c = j0; c < j0 + s.columns; c++) {
+      if (wrong.has(c)) continue;
+      for (let r = r0 + 1; r < g.header_rows; r++) {
+        const sub = truthHead[r]?.cells[c] ?? "";
+        if (sub.trim() === "") continue;
+        const below = headerRun(rows, head, c, truthHead, r)?.next;
+        if (below !== undefined && below <= at) {
+          out.push(`header, column ${c + 1}: ${quote(sub)} on grid row ${below + 1}, not below ${quote(label)} (row ${at + 1}), which spans columns ${s.column}-${s.column + s.columns - 1}`);
+        }
+      }
+    }
   }
   g.rows.slice(g.header_rows).forEach((r, i) =>
     r.cells.forEach((c, j) => {

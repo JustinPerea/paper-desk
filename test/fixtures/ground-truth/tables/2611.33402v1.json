@@ -35,6 +35,7 @@
    "header_lines": 2,
    "body_rows": 9,
    "columns": 7,
+   "spans": [{"row": 1, "column": 2, "columns": 2}, {"row": 1, "column": 5, "columns": 3}],
    "notes_below": null,
    "rows": [
     {"part": "header", "cells": ["", "Quality", "", "Saving (%)", "Tier at δ =", "", ""]},
@@ -64,6 +65,7 @@
    "header_lines": 3,
    "body_rows": 11,
    "columns": 5,
+   "spans": [{"row": 1, "column": 2, "columns": 2}, {"row": 1, "column": 4, "columns": 2}],
    "notes_below": null,
    "rows": [
     {"part": "header", "cells": ["", "ViBench", "", "Terminal-Bench", ""]},
@@ -93,6 +95,7 @@
    "header_lines": 2,
    "body_rows": 7,
    "columns": 5,
+   "spans": [{"row": 1, "column": 3, "columns": 3}],
    "notes_below": null,
    "rows": [
     {"part": "header", "cells": ["", "", "Ours, δ =", "", ""]},
@@ -117,6 +120,7 @@
    "header_lines": 2,
    "body_rows": 9,
    "columns": 16,
+   "spans": [{"row": 1, "column": 3, "columns": 3}, {"row": 1, "column": 6, "columns": 2}, {"row": 1, "column": 8, "columns": 3}, {"row": 1, "column": 11, "columns": 6}],
    "notes_below": null,
    "rows": [
     {"part": "header", "cells": ["", "", "Cost per task", "", "", "Quality", "", "Risk terms", "", "", "Tier at δ =", "", "", "", "", ""]},
@@ -144,6 +148,7 @@
    "header_lines": 2,
    "body_rows": 10,
    "columns": 8,
+   "spans": [{"row": 1, "column": 3, "columns": 5}],
    "notes_below": null,
    "rows": [
     {"part": "header", "cells": ["", "", "Judge re-runs (same annotation)", "", "", "", "", "Annotation re-runs"]},
@@ -172,6 +177,7 @@
    "header_lines": 2,
    "body_rows": 6,
    "columns": 7,
+   "spans": [{"row": 1, "column": 3, "columns": 2}, {"row": 1, "column": 6, "columns": 2}],
    "notes_below": null,
    "rows": [
     {"part": "header", "cells": ["", "Hand-offs", "Lead steps", "", "Browser QA", "Run 1", ""]},
@@ -219,6 +225,7 @@
    "header_lines": 2,
    "body_rows": 11,
    "columns": 7,
+   "spans": [{"row": 1, "column": 2, "columns": 2}, {"row": 1, "column": 4, "columns": 2}, {"row": 1, "column": 6, "columns": 2}],
    "notes_below": null,
    "rows": [
     {"part": "header", "cells": ["", "Profiling (5)", "", "Held-out (10)", "", "All (15)", ""]},
@@ -247,6 +254,7 @@
    "header_lines": 2,
    "body_rows": 6,
    "columns": 8,
+   "spans": [{"row": 1, "column": 2, "columns": 2}, {"row": 1, "column": 6, "columns": 3}],
    "notes_below": null,
    "rows": [
     {"part": "header", "cells": ["", "Quality", "", "Saving (%)", "", "Tier at δ =", "", ""]},
@@ -271,6 +279,7 @@
    "header_lines": 2,
    "body_rows": 8,
    "columns": 5,
+   "spans": [{"row": 1, "column": 3, "columns": 3}],
    "notes_below": null,
    "rows": [
     {"part": "header", "cells": ["", "", "Ours, δ =", "", ""]},

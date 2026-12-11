@@ -8,6 +8,7 @@
    "header_lines": 3,
    "body_rows": 8,
    "columns": 8,
+   "spans": [{"row": 1, "column": 2, "columns": 5}, {"row": 1, "column": 7, "columns": 2}],
    "notes_below": null,
    "rows": [
     {"part": "header", "cells": ["", "Extraction challenges", "", "", "", "", "Evaluation", ""]},
@@ -95,6 +96,7 @@
    "header_lines": 3,
    "body_rows": 20,
    "columns": 13,
+   "spans": [{"row": 1, "column": 2, "columns": 2}, {"row": 1, "column": 4, "columns": 2}, {"row": 1, "column": 6, "columns": 2}, {"row": 1, "column": 8, "columns": 2}, {"row": 1, "column": 10, "columns": 2}, {"row": 1, "column": 12, "columns": 2}],
    "notes_below": null,
    "rows": [
     {"part": "header", "cells": ["System", "Interpretation rules", "", "Custom terminology", "", "Conditional aggregation", "", "Relational diagrams", "", "Charts and maps", "", "Long single pages", ""]},
@@ -133,6 +135,7 @@
    "header_lines": 3,
    "body_rows": 20,
    "columns": 8,
+   "spans": [{"row": 1, "column": 2, "columns": 7}],
    "notes_below": null,
    "rows": [
     {"part": "header", "cells": ["", "Grounding F1", "", "", "", "", "", ""]},
@@ -171,6 +174,7 @@
    "header_lines": 3,
    "body_rows": 21,
    "columns": 7,
+   "spans": [{"row": 1, "column": 2, "columns": 3}, {"row": 1, "column": 5, "columns": 3}],
    "notes_below": null,
    "rows": [
     {"part": "header", "cells": ["", "Minutes per document", "", "", "Runs scoring 0", "", ""]},
@@ -211,6 +215,7 @@
    "header_lines": 2,
    "body_rows": 20,
    "columns": 7,
+   "spans": [{"row": 1, "column": 2, "columns": 2}, {"row": 1, "column": 4, "columns": 2}, {"row": 1, "column": 6, "columns": 2}],
    "notes_below": null,
    "rows": [
     {"part": "header", "cells": ["", "Perfect Value F1 (%)", "", "Value F1", "", "Grounding F1", ""]},
@@ -282,6 +287,7 @@
    "header_lines": 2,
    "body_rows": 10,
    "columns": 21,
+   "spans": [{"row": 1, "column": 3, "columns": 8}, {"row": 1, "column": 11, "columns": 10}],
    "notes_below": null,
    "rows": [
     {"part": "header", "cells": ["", "", "Extraction APIs", "", "", "", "", "", "", "", "Coding agents", "", "", "", "", "", "", "", "", "", ""]},

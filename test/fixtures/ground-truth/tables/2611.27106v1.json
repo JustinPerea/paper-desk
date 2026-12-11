@@ -13,13 +13,13 @@
     {"part": "header", "cells": ["Benchmark family", "Typical unit of analysis", "Gap relative to this protocol"]},
     {"part": "body", "cells": ["Constrained decoding / JSON Schema benches (e.g., JSONSchemaBench, StructEval, SOB)", "Schema coverage, parseability, constrained-decoding engines", "Rarely compares application-boundary implementations on matched business tasks with shared task scorers."]},
     {"part": "body", "cells": ["Validity–correctness studies (e.g., Constraint Tax)", "Paired validity vs. answer/executable accuracy", "Strong on metric separation; not a multi-framework business-workflow harness."]},
-    {"part": "body", "cells": ["Agent tool/state benches (e.g., Agent-Bench, CORE, tool-trace validators)", "Tools, trajectories, path or state success", "Often omit a shared schema-validity surface and an SDK reference that isolates provider enforcement."]},
+    {"part": "body", "cells": ["Agent tool/state benches (e.g., AgentBench, CORE, tool-trace validators)", "Tools, trajectories, path or state success", "Often omit a shared schema-validity surface and an SDK reference that isolates provider enforcement."]},
     {"part": "body", "cells": ["Business-task evals (SQL, extraction, factuality)", "Task correctness on domain data", "Often report correctness without comparing the engineering boundary that accepted the output."]},
     {"part": "body", "cells": ["This protocol", "Implementation condition × business task under shared schemas, scorers, and provenance", "Connects structural validity, task scoring, cost, and mechanism ablations under a frozen confirmatory plan."]}
    ],
    "flags": [
     {"row": null, "why": "wrapped cell lines joined with a space; hyphen at the wrap removed where it splits a word, kept where the hyphen is part of the compound. Row boundaries decided on the image: each body row starts where its first-column text starts; all cells of a row are top-aligned, 5 body rows."},
-    {"row": 3, "why": "'Validity–correctness' uses an en dash as printed. 'constrained-decoding' (row 2) and 'multi-framework' (row 3), 'Agent-Bench', 'tool-trace' are real hyphens that fall at line ends; kept."}
+    {"row": 3, "why": "'Validity–correctness' uses an en dash as printed. 'constrained-decoding' (row 2), 'multi-framework' (row 3) and 'tool-trace' (row 3) are real hyphens that fall at line ends; kept, as the arXiv HTML has them. 'Agent-' ending a line in row 3 is the wrap's hyphen: the HTML at this cell reads 'AgentBench', the benchmark's name; joined."}
    ]
   },
   {

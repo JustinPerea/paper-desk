@@ -4,7 +4,8 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
-import { cellKey, checkTableGrids, gridTruthProblem, numberTokens, rawGrid, type TableGridsFile } from "../lib/acceptance-tables.ts";
+import { cellKey, checkTableGrids, gridTruthProblem, numberTokens, rawGrid, unescapeMarkdown, type TableGridTruth, type TableGridsFile } from "../lib/acceptance-tables.ts";
+import { checkBundle, coverageVerdicts, expectedCounts, loadTruth } from "../lib/acceptance.ts";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const TRUTH_DIR = join(root, "test", "fixtures", "ground-truth");
@@ -176,6 +177,102 @@ describe("table-shape, table-numbers and table-cells on single grids", () => {
     ok(!w.pass && /^not compared: the grid has 2 rows of 3 cells, printed 1 header \+ 2 body rows of 3/.test(w.reason), w.reason);
   });
   it("an all-empty row is not a row", () => ok(run([good[0]!, ["", "", ""], good[1]!, good[2]!]).every((v) => v.pass)));
+  it("fails a cell that differs only in case", () => {
+    const v = run([good[0]!, ["gpt-5.6", "0.81^{1}", "−0.12"], good[2]!]).find((x) => x.family === "table-cells")!;
+    ok(!v.pass && /printed "GPT-5\.6", grid "gpt-5\.6"/.test(v.reason), v.reason);
+  });
+});
+
+describe("a short row is never padded to fit", () => {
+  // the printed table leaves the last cell of a body row empty; a grid that drops that cell must not line up with it
+  const truth: TableGridTruth = {
+    label: "Table 1",
+    pages: [1],
+    header_rows: 1,
+    header_lines: 1,
+    body_rows: 2,
+    columns: 3,
+    rows: [
+      { part: "header", cells: ["Model", "Acc", "Note"] },
+      { part: "body", cells: ["GPT-5.6", "0.81", ""] },
+      { part: "body", cells: ["Ours", "0.90", "best"] },
+    ],
+  };
+  const run = (md: string) => {
+    const dir = mkdtempSync(join(tmpdir(), "acceptance-tables-"));
+    try {
+      writeFileSync(join(dir, "table.md"), md);
+      writeFileSync(join(dir, "index.json"), JSON.stringify({ objects: [{ kind: "table", number: "1", part: "table.md" }] }));
+      return checkTableGrids(dir, ["Table 1"], [truth]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  };
+  it("passes the row with its empty cell written", () => ok(run("| Model | Acc | Note |\n|---|---|---|\n| GPT-5.6 | 0.81 |  |\n| Ours | 0.90 | best |\n").every((v) => v.pass)));
+  it("fails shape and leaves cells uncompared when the row is one cell short", () => {
+    const vs = run("| Model | Acc | Note |\n|---|---|---|\n| GPT-5.6 | 0.81 |\n| Ours | 0.90 | best |\n");
+    const shape = vs.find((v) => v.family === "table-shape")!;
+    ok(!shape.pass && /rows of unequal width \(3, 2 cells\)/.test(shape.reason), shape.reason);
+    const cells = vs.find((v) => v.family === "table-cells")!;
+    ok(!cells.pass && /^not compared: the grid has 3 rows of 3\/2 cells/.test(cells.reason), cells.reason);
+  });
+});
+
+describe("a label that spans columns sits above what it heads", () => {
+  const truth: TableGridTruth = {
+    label: "Table 1",
+    pages: [1],
+    header_rows: 2,
+    header_lines: 3,
+    body_rows: 1,
+    columns: 3,
+    spans: [{ row: 1, column: 2, columns: 2 }],
+    rows: [
+      { part: "header", cells: ["", "Quality score", ""] },
+      { part: "header", cells: ["Subtask", "Lead", "Worker"] },
+      { part: "body", cells: ["Planning", "8.2", "6.4"] },
+    ],
+  };
+  const cells = (rows: string[][]) => {
+    const b = oneTable(rows);
+    try {
+      return checkTableGrids(b.dir, ["Table 1"], [truth]).find((v) => v.family === "table-cells")!;
+    } finally {
+      b.done();
+    }
+  };
+  it("passes the header as printed, and a spanning label wrapped over two rows above its sub-labels", () => {
+    ok(cells([["", "Quality score", ""], ["Subtask", "Lead", "Worker"], ["Planning", "8.2", "6.4"]]).pass);
+    ok(cells([["", "Quality", ""], ["", "score", ""], ["Subtask", "Lead", "Worker"], ["Planning", "8.2", "6.4"]]).pass);
+    ok(cells([["Subtask", "Quality score", ""], ["", "Lead", "Worker"], ["Planning", "8.2", "6.4"]]).pass, "a label outside every span may sit on either row");
+  });
+  it("fails the two header rows swapped", () => {
+    const v = cells([["Subtask", "Lead", "Worker"], ["", "Quality score", ""], ["Planning", "8.2", "6.4"]]);
+    ok(!v.pass && /^1 of 9 cells differ: header, column 2: printed "Quality score Lead", grid "Lead Quality score"$/.test(v.reason), v.reason);
+  });
+  it("fails swapped rows that every column reads the same top to bottom", () => {
+    const t: TableGridTruth = {
+      ...truth,
+      header_lines: 2,
+      spans: [{ row: 1, column: 1, columns: 3 }],
+      rows: [{ part: "header", cells: ["Group", "", ""] }, { part: "header", cells: ["", "B", "C"] }, { part: "body", cells: ["x", "1", "2"] }],
+    };
+    const run = (rows: string[][]) => {
+      const b = oneTable(rows);
+      try {
+        return checkTableGrids(b.dir, ["Table 1"], [t]).find((v) => v.family === "table-cells")!;
+      } finally {
+        b.done();
+      }
+    };
+    ok(run([["Group", "", ""], ["", "B", "C"], ["x", "1", "2"]]).pass);
+    const v = run([["", "B", "C"], ["Group", "", ""], ["x", "1", "2"]]);
+    ok(!v.pass && /^2 of 9 cells differ: header, column 2: "B" on grid row 1, not below "Group" \(row 2\), which spans columns 1-3; header, column 3: "C"/.test(v.reason), v.reason);
+  });
+  it("fails a sub-label set beside its spanning label", () => {
+    const v = cells([["", "Quality score", "Worker"], ["Subtask", "Lead", ""], ["Planning", "8.2", "6.4"]]);
+    ok(!v.pass && /column 3: "Worker" on grid row 1/.test(v.reason), v.reason);
+  });
 });
 
 describe("the header/body boundary is tied to the header's text", () => {
@@ -246,6 +343,68 @@ describe("the header/body boundary is tied to the header's text", () => {
   });
 });
 
+describe("accents are for table-cells, not table-shape", () => {
+  const truth: TableGridTruth = {
+    label: "Table 1",
+    pages: [1],
+    header_rows: 1,
+    header_lines: 1,
+    body_rows: 1,
+    columns: 2,
+    rows: [
+      { part: "header", cells: ["Subtask", "ḡ"] },
+      { part: "body", cells: ["Planning", "0.4"] },
+    ],
+  };
+  it("a header that lost its macron keeps its shape and fails its cells", () => {
+    const b = oneTable([["Subtask", "g"], ["Planning", "0.4"]]);
+    try {
+      const vs = checkTableGrids(b.dir, ["Table 1"], [truth]);
+      equal(vs.find((v) => v.family === "table-shape")!.pass, true);
+      const v = vs.find((x) => x.family === "table-cells")!;
+      ok(!v.pass && /header, column 2: printed "ḡ", grid "g"/.test(v.reason), v.reason);
+    } finally {
+      b.done();
+    }
+  });
+});
+
+describe("markdown escapes in bundle cells", () => {
+  it("undoes a backslash before punctuation and keeps any other backslash", () => {
+    equal(unescapeMarkdown("provider\\_calls"), "provider_calls");
+    equal(unescapeMarkdown("a\\*b\\#"), "a*b#");
+    equal(unescapeMarkdown("Pattern \\ Final"), "Pattern \\ Final");
+    equal(unescapeMarkdown("C:\\path"), "C:\\path");
+    equal(unescapeMarkdown("a\\\\b"), "a\\b");
+  });
+  const truth: TableGridTruth = {
+    label: "Table 1",
+    pages: [1],
+    header_rows: 1,
+    header_lines: 1,
+    body_rows: 1,
+    columns: 2,
+    rows: [
+      { part: "header", cells: ["Pattern \\ Final", "Field"] },
+      { part: "body", cells: ["adopted", "provider_calls"] },
+    ],
+  };
+  const cells = (rows: string[][]) => {
+    const b = oneTable(rows);
+    try {
+      return checkTableGrids(b.dir, ["Table 1"], [truth]).find((v) => v.family === "table-cells")!;
+    } finally {
+      b.done();
+    }
+  };
+  it("an escaped underscore reads as the printed one; a printed backslash must still be there", () => {
+    ok(cells([["Pattern \\ Final", "Field"], ["adopted", "provider\\_calls"]]).pass);
+    ok(cells([["Pattern \\\\ Final", "Field"], ["adopted", "provider_calls"]]).pass);
+    ok(!cells([["Pattern  Final", "Field"], ["adopted", "provider_calls"]]).pass);
+    ok(!cells([["Pattern \\ Final", "Field"], ["adopted", "provider\\calls"]]).pass);
+  });
+});
+
 describe("cell keys", () => {
   const same = (a: string, b: string) => equal(cellKey(a), cellKey(b), `${a} vs ${b}`);
   const differ = (a: string, b: string) => ok(cellKey(a) !== cellKey(b), `${a} should differ from ${b}`);
@@ -271,11 +430,24 @@ describe("cell keys", () => {
     same("1 000", "1\u2009000");
     same("two  words", " two words ");
     same("ＡＢ", "AB");
+    same("ﬁnal", "final");
+    same("𝑞_{ℒ}", "q_{ℒ}");
+    same("ℎ", "h");
+    same("𝟏𝟐", "12");
     differ("–", "-");
     differ("0–100", "0-100");
     differ("+0.05", "0.05");
     differ("Cross-references", "Cross- references");
     differ("integrations", "inte- grations");
+  });
+  it("keeps compatibility characters that are other symbols, and keeps case", () => {
+    differ("q_{ℒ}", "q_{L}");
+    differ("q_{𝒲}", "q_{W}");
+    differ("ℓ", "l");
+    differ("①", "1");
+    differ("µs", "μs");
+    differ("𝐱", "x");
+    differ("ADOPTED", "adopted");
   });
 });
 
@@ -296,7 +468,44 @@ describe("grid truth records are checked before use", () => {
     parts[0]!.rows[0]!.part = "body";
     ok(/wrong part/.test(gridTruthProblem(labels, parts)!));
   });
+  it("refuses a span that is not a label with empty cells to its right in an upper header row", () => {
+    const withSpan = (s: unknown) => {
+      const t = structuredClone(good);
+      (t[0] as unknown as { spans: unknown }).spans = s;
+      return gridTruthProblem(labels, t);
+    };
+    equal(withSpan([{ row: 1, column: 2, columns: 3 }]), null);
+    ok(/a list/.test(withSpan({ row: 1 })!));
+    ok(/at least 2/.test(withSpan([{ row: 1, column: 2, columns: 1 }])!));
+    ok(/above the last/.test(withSpan([{ row: 2, column: 2, columns: 3 }])!));
+    ok(/past the last column/.test(withSpan([{ row: 1, column: 7, columns: 3 }])!));
+    ok(/label there/.test(withSpan([{ row: 1, column: 2, columns: 4 }])!));
+    ok(/label there/.test(withSpan([{ row: 1, column: 3, columns: 2 }])!));
+  });
   it("a paper with no tables needs no records", () => equal(gridTruthProblem([], undefined), null));
+});
+
+describe("coverage counts the table-grid families", () => {
+  const truth = loadTruth(join(TRUTH_DIR, "2611.33791v1.json"));
+  const FIXTURE = join(root, "test", "fixtures", "bundles", "2611.33791v1-pr38");
+  const n = truth.tables!.items.length;
+  it("calls for one verdict per table in each", () => {
+    const want = expectedCounts(truth);
+    equal(want["table-shape"], n);
+    equal(want["table-numbers"], n);
+    equal(want["table-cells"], n);
+  });
+  for (const family of ["table-shape", "table-numbers", "table-cells"]) {
+    it(`a run with no ${family} verdicts fails coverage for ${family}`, () => {
+      const vs = checkBundle(FIXTURE, truth).filter((v) => v.family !== "coverage");
+      deepEqual(coverageVerdicts(truth, vs), []);
+      const cover = coverageVerdicts(truth, vs.filter((v) => v.family !== family));
+      deepEqual(
+        cover.map((v) => [v.item, v.pass, v.reason]),
+        [[family, false, `0 verdicts, the truth calls for ${n}`]],
+      );
+    });
+  }
 });
 
 describe("mutant pairs on the PR #38 bundle", () => {

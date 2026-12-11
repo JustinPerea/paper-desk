@@ -8,6 +8,7 @@
    "header_lines": 2,
    "body_rows": 9,
    "columns": 8,
+   "spans": [{"row": 1, "column": 2, "columns": 3}, {"row": 1, "column": 5, "columns": 3}],
    "notes_below": null,
    "rows": [
     {"part": "header", "cells": ["", "Vanilla", "", "", "Obligation", "", "", ""]},
@@ -57,6 +58,7 @@
    "header_lines": 2,
    "body_rows": 9,
    "columns": 7,
+   "spans": [{"row": 1, "column": 2, "columns": 3}, {"row": 1, "column": 5, "columns": 3}],
    "notes_below": null,
    "rows": [
     {"part": "header", "cells": ["", "Vanilla", "", "", "Obligation", "", ""]},
@@ -82,6 +84,7 @@
    "header_lines": 2,
    "body_rows": 8,
    "columns": 10,
+   "spans": [{"row": 1, "column": 2, "columns": 4}, {"row": 1, "column": 6, "columns": 4}],
    "notes_below": null,
    "rows": [
     {"part": "header", "cells": ["", "Vanilla", "", "", "", "Obligation", "", "", "", ""]},
@@ -274,6 +277,7 @@
    "header_lines": 2,
    "body_rows": 8,
    "columns": 9,
+   "spans": [{"row": 1, "column": 2, "columns": 4}, {"row": 1, "column": 6, "columns": 4}],
    "notes_below": null,
    "rows": [
     {"part": "header", "cells": ["", "Vanilla", "", "", "", "Obligation", "", "", ""]},
@@ -298,6 +302,7 @@
    "header_lines": 2,
    "body_rows": 9,
    "columns": 9,
+   "spans": [{"row": 1, "column": 2, "columns": 4}, {"row": 1, "column": 6, "columns": 4}],
    "notes_below": null,
    "rows": [
     {"part": "header", "cells": ["", "Vanilla", "", "", "", "Obligation", "", "", ""]},
