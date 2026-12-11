@@ -1174,20 +1174,32 @@ def given_names(man, data_names):
 
 # a figure cited in text: "Figure 3", "Fig. 3b", "Figs. 2 and 4", "Figures 2-4" (its two ends), "Figure S1", "Fig. C.1"
 _FIG_LABEL = r"(?:[a-z]\.?)?\d+(?:\.\d+)?[a-z]?"
-FIG_CITE = re.compile(rf"(?i)\b(?:figures?|figs?\.?)\s*({_FIG_LABEL}(?:\s*(?:,|and|&|or|-|\u2013|to)\s*{_FIG_LABEL})*)\b")
+# a list of labels: "1, 2, and 3", "2 and 4", "2-4" (a range cites its two ends), "S1 or S2"
+_FIG_SEP = r"\s*(?:,(?:\s*(?:and|or|&)(?![a-z]))?|and(?![a-z])|or(?![a-z])|&|-|\u2013|to(?![a-z]))\s*"
+# what may stand before Figure: a supplementary figure is not the main figure of the same number, nor is one of the
+# Extended Data
+FIG_CITE = re.compile(rf"(?i)(?:\b(supplementary|supplemental|supp\.|extended\s+data)\s+)?\b(?:figures?|figs?\.?)\s*"
+                      rf"({_FIG_LABEL}(?:{_FIG_SEP}{_FIG_LABEL})*)\b")
 
 
 def cited_figures(text, figs):
     """The ids of figs ({id: manifest figure}) that text cites by number (FIG_CITE): a figure whose number is a label
     cited, or a label with a panel letter after a digit (Fig. 3b, Fig. 3B cite Figure 3). A range cites its two
-    ends."""
+    ends. "Supplementary Figure 2" cites the figure numbered S2 (and "Supplementary Figure S2" too), never Figure 2;
+    "Extended Data Fig. 5" cites one numbered ED5 or E5, never Figure 5."""
     labels = set()
     for m in FIG_CITE.finditer(text if isinstance(text, str) else ""):
-        for lab in re.findall(_FIG_LABEL, m.group(1), re.I):
+        pre = (m.group(1) or "").lower()
+        for lab in re.findall(_FIG_LABEL, m.group(2), re.I):
             lab = lab.lower()
-            labels.add(lab)
+            got = [lab]
             if lab[-1].isalpha() and lab[-2:-1].isdigit():
-                labels.add(lab[:-1])
+                got.append(lab[:-1])
+            if pre.startswith("supp"):
+                got = [x if x[0].isalpha() else "s" + x for x in got]
+            elif pre:
+                got = [p + x for x in got for p in ("ed", "e")] if not got[0][0].isalpha() else got
+            labels.update(got)
     return {fid for fid, f in figs.items() if str(f.get("number", "")).strip().lower() in labels}
 
 

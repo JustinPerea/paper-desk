@@ -500,8 +500,8 @@ with a list of expressions (or one expression returning a list); `op` is one val
 the claim holds only if every pair holds.
 
 Every number in `expr`, and every stated value, must be printed in the paper, or measured by code in a figure that
-the claim's `where` cites by number ("Figure 3", "Fig. 3b", "Figs. 2 and 4"); a value measured in another figure does
-not count. A number in `expr` may also be 0, 1, 2, 12, 24, 60, 365, 3600, 1024 or a power
+the claim's `where` cites by number ("Figure 3", "Fig. 3b", "Figs. 2, 3, and 4"; "Supplementary Figure 2" is figure
+S2, never Figure 2); a value measured in another figure does not count. A number in `expr` may also be 0, 1, 2, 12, 24, 60, 365, 3600, 1024 or a power
 of ten, which convert a printed spelling inside `expr`: `61.7/100` for 61.7%, `43.9*1000` for 43.9K, `1 + 40/100`
 for +40%. Physical constants are not numbers the paper prints. How exact a number is comes from how the paper prints
 it, not from how the claim writes it: a number printed with a decimal point stands for every value that rounds to it

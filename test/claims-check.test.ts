@@ -248,7 +248,7 @@ test("the Extraction notes never word a disagreement as the authors' error; a ba
   assert.deepEqual(b, expect);
 });
 
-test("a where cites a figure by its number, with a panel letter or in a list; a range cites its ends", { skip: !hasPython }, () => {
+test("a where cites a figure by its number, with a panel letter or in a list of any length; a range cites its ends; a supplementary or Extended Data figure is never the main one", { skip: !hasPython }, () => {
   assert.deepEqual(run().cited, {
     "Figure 1": ["fig1"],
     "see Figure 1.": ["fig1"],
@@ -267,6 +267,23 @@ test("a where cites a figure by its number, with a panel letter or in a list; a 
     "Figure": [],
     "Eq. (2)": [],
     "Section 3, Figure 22": [],
+    "Figs. 1, 2, and 3": ["fig1", "fig2", "fig3"],
+    "Figures 1, 2, 3 and 4": ["fig1", "fig2", "fig3", "fig4"],
+    "Figs. 1, 3, or 5": ["fig1", "fig3", "fig5"],
+    "Figures 1, 2 & 4": ["fig1", "fig2", "fig4"],
+    "Supplementary Figure 2": ["figS2"],
+    "Supplementary Fig. S2b": ["figS2"],
+    "Supplemental Figs. 1 and 2": ["figS1", "figS2"],
+    "Supp. Fig. 1": ["figS1"],
+    "Extended Data Fig. 5": ["figED5"],
+    "Extended Data Figures 2 and 5": ["figED5"],
+    "Figure 2 and Supplementary Figure 1": ["fig2", "figS1"],
+    "Figure 2 ordering": ["fig2"],
+    "Figure 3 and Table 1": ["fig3"],
     "not a string": [],
   });
+  // the third of three figures is cited, and a supplementary figure's values count for it and not the main one's
+  assert.equal(v("third figure cited"), "OK");
+  assert.equal(v("supplementary figure"), "OK");
+  assert.deepEqual(verdicts()["supplementary figure, not the main one"], { verdict: "UNPRINTED", numbers: ["0.55"] });
 });

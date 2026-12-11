@@ -100,6 +100,11 @@ out = {"verdicts": {
     "fraction, cited among others": claim(where=["Table 2", "Figs. 1 and 2"], expr="10 / 40", stated=0.25),
     "measured in expr, cited": claim(where="Figure S1 caption", expr="0.8 * 1", stated=0.8),
     "measured in expr, not cited": claim(where="Figure 2", expr="0.8 * 1", stated=0.8),
+    # the third of three cited figures, after ", and", is cited too
+    "third figure cited": claim(where="Figs. 1, 2, and S1", expr="0.8 * 1", stated=0.8),
+    # Supplementary Figure 1 is figure S1, so its 0.8 counts; Figure 1's 0.55 does not
+    "supplementary figure": claim(where="Supplementary Figure 1", expr="0.8 * 1", stated=0.8),
+    "supplementary figure, not the main one": claim(where="Supplementary Figure 1", expr="0.5", stated=0.55),
     # the numbers rule
     "constant": claim(expr="7 * 3600", stated=0.4, op=">"),
     "unprinted constant": claim(expr="8 * 86400", stated=0.4, op=">"),
@@ -315,10 +320,17 @@ for name, text in blame.items():
     rep, fails = prose_rules.run(B, {}, PRINTED + " Figure 1, 100 + 200 gives 300, 0.3.")
     out["blame"][name] = [[l for l in rep if "Extraction notes" in l], [f for f in fails if "blame" in f]]
 # the figures a where cites, by number
-FIGS = {f"fig{n}": {"id": f"fig{n}", "number": n} for n in ("1", "2", "3", "4", "10", "S1", "C.1")}
+FIGS = {f"fig{n}": {"id": f"fig{n}", "number": n} for n in ("1", "2", "3", "4", "5", "10", "S1", "S2", "C.1", "ED5")}
 out["cited"] = {t: sorted(prose_rules.cited_figures(t, FIGS)) for t in (
     "Figure 1", "see Figure 1.", "Fig. 2b", "Fig. 2B", "Fig.3", "figure 3 caption vs Table 4", "Figs. 1 and 3",
     "Figures 2-4", "Figures 2\u20134", "Figure 1a and 2", "Figure S1 (measured)", "Fig. C.1", "Figure 10",
-    "Table 1", "Figure", "Eq. (2)", "Section 3, Figure 22")}
+    "Table 1", "Figure", "Eq. (2)", "Section 3, Figure 22",
+    # three or more in one list, with or without a comma before and/or
+    "Figs. 1, 2, and 3", "Figures 1, 2, 3 and 4", "Figs. 1, 3, or 5", "Figures 1, 2 & 4",
+    # a supplementary or Extended Data figure is not the main figure of that number
+    "Supplementary Figure 2", "Supplementary Fig. S2b", "Supplemental Figs. 1 and 2", "Supp. Fig. 1",
+    "Extended Data Fig. 5", "Extended Data Figures 2 and 5", "Figure 2 and Supplementary Figure 1",
+    # words that only begin like a separator
+    "Figure 2 ordering", "Figure 3 and Table 1")}
 out["cited"]["not a string"] = sorted(prose_rules.cited_figures(5, FIGS))
 print(json.dumps(out, default=str))

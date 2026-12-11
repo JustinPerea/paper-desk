@@ -2151,8 +2151,10 @@ the coordinator's rulings.
   - Every number in `expr` and every stated value passes the numbers rule through `prose_rules.Witness`, which
     validation builds once and hands to sections 4 and 6: printed in the PDF's text, or a value code measured in a
     figure that the claim's `where` cites by number (`prose_rules.cited_figures`: "Figure 3", "Fig. 3b" and "Fig. 3B"
-    for Figure 3, "Figs. 2 and 4", "Figure S1", "Fig. C.1"; a range cites its two ends; `Witness.cited` gives those
-    figures' values). A value measured in a figure the claim doesn't cite is not a witness for it (the coordinator's
+    for Figure 3, "Figs. 2 and 4", "Figs. 1, 2, and 3", "Figure S1", "Fig. C.1"; a range cites its two ends;
+    "Supplementary Figure 2" cites the figure numbered S2 and "Extended Data Fig. 5" one numbered ED5 or E5, never
+    the main Figure 2 or 5; `Witness.cited` gives those figures' values). The review of #71 found a list's third
+    figure after ", and" was dropped, and both prefixed forms resolved to the main figures. A value measured in a figure the claim doesn't cite is not a witness for it (the coordinator's
     ruling, 2026-12-11). Measured values come only through `prose_rules.chart_witnesses`, the one function
     to repoint when the measure stage's references replace the chart files. In `expr` a number may also be 0, 1, 2,
     12, 24, 60, 365, 3600, 1024 or a power of ten written as an integer or `1eN`, which is how a claim converts a
