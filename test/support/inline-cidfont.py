@@ -1,30 +1,36 @@
-"""Runs the vendored harness's glyph check on Type0 fonts whose CIDFont is written in each way a PDF can write it.
+"""Runs the vendored harness's glyph check, and its validator, on Type0 fonts whose CIDFont is written each way a PDF
+can write it.
 
 Usage: <harness python> -I -B inline-cidfont.py <harness dir>. Needs the harness's own Python (PyMuPDF, fontTools).
 A TrueType font made here draws A, B and C, which the font's ToUnicode maps, and a fourth glyph it maps to no
-character. Five PDFs draw the four with one Type0 font, its DescendantFonts written as
+character. Each PDF draws the four with one Type0 font, and "Widget" in Helvetica below them, the Type0 font's
+DescendantFonts written as
   one reference          [10 0 R], as PyMuPDF writes it
   one reference, object  an object of its own holding [10 0 R]
   inline                 [<<CIDFont>>], the CIDFont written in the array, its CIDSystemInfo's Ordering and Registry
                          indirect strings, so that the array's first "N 0 R" is the Ordering string (2612.07781's
                          font 104, which made fonts_with_gaps rename a string)
   inline, object         an object of its own holding [<<CIDFont>>]
-  two references         [10 0 R 11 0 R], not one CIDFont
-  two inline             [<<CIDFont>> <<CIDFont>>], not one CIDFont
-Prints JSON, per PDF: what extraction gives today; what _ref returns for DescendantFonts on the file as written and
-the Subtype of that object; fonts_with_gaps' unmapped and mapped codes and the fonts it could not check; and repair's
+  two references         [10 0 R 11 0 R]
+  two inline             [<<CIDFont>> <<CIDFont>>]
+  empty                  []
+  not a CIDFont          [12 0 R], 12 a string
+  inline, not a CIDFont  [<</Type/Font>>]
+  hostile name           two references, the Type0 font's BaseFont holding Markdown: Evil(x)[l]`*
+Prints JSON, per PDF: what extraction gives today for the Type0 font's line; what _ref returns for DescendantFonts on the file as written and
+the Subtype of that object; fonts_with_gaps' unmapped and mapped codes and the fonts it could not check; repair's
 summary, the text of the work/text.pdf it writes with agent/glyphs.json labelling the fourth glyph Ω, its WARNING
-lines, and whether the input file is unchanged. "report" holds validate.unchecked_fonts (report lines, failures) for
-one skipped font, for none, and for an entry whose fields hold Markdown and a line break; "safe names" holds
-glyphs.safe_font_name for three names; validate.py is a script that opens a paper when imported, so the function is loaded from its
-source on its own (ast).
+lines, and whether the input file is unchanged; and "validate": validate.py run as a script on a bundle of that PDF
+whose manifest lists no font as unchecked, giving its failures and the report's lines about unreadable fonts.
+"safe names" holds glyphs.safe_font_name for three names.
 """
-import ast, contextlib, hashlib, io, json, pathlib, re, sys, tempfile
+import contextlib, hashlib, io, json, pathlib, re, subprocess, sys, tempfile
 
 H = pathlib.Path(sys.argv[1])
 sys.path.insert(0, str(H))
 import glyphs  # noqa: E402
 import pymupdf  # noqa: E402
+pymupdf.TOOLS.mupdf_display_errors(False)      # MuPDF reports a font it cannot load on stdout
 from fontTools.fontBuilder import FontBuilder  # noqa: E402
 from fontTools.pens.ttGlyphPen import TTGlyphPen  # noqa: E402
 
@@ -55,16 +61,23 @@ def font_bytes():
     return out.getvalue()
 
 
+LINE = pymupdf.Rect(0, 0, 300, 125)       # the line the Type0 font draws; "Widget" is below it
+
+
 def base_pdf():
-    """One page drawing codes 1 to 4 (A, B, C and the unmapped glyph) with one Type0 font. (bytes, Type0 xref,
-    CIDFont xref)."""
+    """One page drawing codes 1 to 4 (A, B, C and the unmapped glyph) with one Type0 font, and "Widget" below them in
+    Helvetica, so that the page has a word whatever the Type0 font gives. (bytes, Type0 xref, CIDFont xref)."""
     doc = pymupdf.open()
     page = doc.new_page(width=300, height=200)
     page.insert_font(fontname="F0", fontbuffer=font_bytes())
     page.insert_text((40, 100), "ABC", fontname="F0", fontsize=24)
-    x = page.get_fonts(full=True)[0][0]
+    page.insert_text((40, 160), "Widget", fontname="helv", fontsize=12)
+    x = next(f[0] for f in page.get_fonts(full=True) if f[2] == "Type0")
     cid = int(re.fullmatch(r"\[(\d+) 0 R\]", doc.xref_get_key(x, "DescendantFonts")[1]).group(1))
-    doc.update_stream(page.get_contents()[0], b"BT /F0 24 Tf 40 100 Td <0001000200030004> Tj ET")
+    streams = page.get_contents()
+    doc.update_stream(streams[0], b"BT /F0 24 Tf 40 100 Td <0001000200030004> Tj ET BT /helv 12 Tf 40 40 Td (Widget) Tj ET")
+    for c in streams[1:]:
+        doc.update_stream(c, b"")
     return doc.tobytes(), x, cid
 
 
@@ -76,10 +89,20 @@ def variant(data, x, cid, form):
         n = doc.get_new_xref()
         doc.update_object(n, f"[{cid} 0 R]")
         doc.xref_set_key(x, "DescendantFonts", f"{n} 0 R")
-    elif form == "two references":
+    elif form in ("two references", "hostile name"):
         n = doc.get_new_xref()
         doc.update_object(n, doc.xref_object(cid, compressed=True))
         doc.xref_set_key(x, "DescendantFonts", f"[{cid} 0 R {n} 0 R]")
+        if form == "hostile name":
+            doc.xref_set_key(x, "BaseFont", "/Evil#28x#29#5Bl#5D#60*")
+    elif form == "empty":
+        doc.xref_set_key(x, "DescendantFonts", "[]")
+    elif form == "inline, not a CIDFont":
+        doc.xref_set_key(x, "DescendantFonts", "[<</Type/Font>>]")
+    elif form == "not a CIDFont":
+        n = doc.get_new_xref()
+        doc.update_object(n, "(Identity)")
+        doc.xref_set_key(x, "DescendantFonts", f"[{n} 0 R]")
     else:
         strings = {}
         for key, text in (("Ordering", "(Identity)"), ("Registry", "(Adobe)")):
@@ -121,13 +144,13 @@ def check(path, x):
     with contextlib.redirect_stdout(log):
         fixed, summary = glyphs.repair(str(path), str(paper))
     return {
-        "extracted": doc[0].get_text().strip(),
+        "extracted": doc[0].get_text(clip=LINE).strip(),
         "ref": {"xref": ref, "subtype": subtype(doc, ref)},
         "gaps": [{"xref": g["xref"], "unmapped": g["unmapped"], "mapped": {str(c): t for c, t in g["mapped"].items()}}
                  for g in gaps],
         "unchecked": [{**f, "is the font": f["xref"] == x} for f in unchecked],
         "repair": {
-            "text": pymupdf.open(fixed)[0].get_text().strip() if fixed else None,
+            "text": pymupdf.open(fixed)[0].get_text(clip=LINE).strip() if fixed else None,
             "unmapped": summary["unmapped"],
             "labelled_agent": summary.get("labelled_agent"),
             "fonts_unchecked": summary.get("fonts_unchecked", []),
@@ -137,15 +160,31 @@ def check(path, x):
     }
 
 
-def validate_fn(name):
-    src = (H / "validate.py").read_text(encoding="utf-8")
-    keep = [n for n in ast.parse(src).body if isinstance(n, ast.FunctionDef) and n.name == name]
-    v = {"re": re}
-    exec(compile(ast.Module(body=keep, type_ignores=[]), "validate.py", "exec"), v)
-    return v[name]
+MANIFEST = {"route": "pdf", "text_pdf": "raw/paper.pdf", "ocr": None, "glyph_repair": {"unmapped": 0},
+            "broken_math_glyphs": 0, "src_root": "work/figsrc", "labels": {}, "bibliography": [], "prompts": [],
+            "source_comments": [], "abstract": None, "figures": [], "tables": [], "equations": [], "furniture": [],
+            "equation_engine": None, "equation_source": "layout", "title_block": {"author": [], "source_text": ""}}
 
 
-FORMS = ["one reference", "one reference, object", "inline", "inline, object", "two references", "two inline"]
+def validate(path):
+    """validate.py, as the harness runs it, on a bundle of path whose manifest says no font went unchecked: its
+    failures and the report's lines about fonts it cannot read. Started without -I, so that it imports its siblings and
+    stays offline (test/support/offline-python)."""
+    paper = path.parent / "bundle"
+    for d in ("raw", "work", "out"):
+        (paper / d).mkdir(parents=True)
+    (paper / "raw/paper.pdf").write_bytes(path.read_bytes())
+    (paper / "work/manifest.json").write_text(json.dumps(MANIFEST))
+    (paper / "out/paper.md").write_text("ABC\n\nWidget\n")
+    r = subprocess.run([sys.executable, "-B", str(H / "validate.py"), str(paper)], cwd=H, capture_output=True, text=True)
+    report = (paper / "out/validation_report.md").read_text(encoding="utf-8")
+    failures = re.search(r"\*\*Verdict: \w+\*\*(?: \(failures: ([^)]*)\))?", report).group(1) or ""
+    return {"exit": r.returncode, "failures": [f for f in failures.split(", ") if f],
+            "lines": [l for l in report.splitlines() if "glyph check cannot read font" in l]}
+
+
+FORMS = ["one reference", "one reference, object", "inline", "inline, object", "two references", "two inline",
+         "empty", "not a CIDFont", "inline, not a CIDFont", "hostile name"]
 data, x, cid = base_pdf()
 out = {}
 with tempfile.TemporaryDirectory() as tmp:
@@ -153,13 +192,6 @@ with tempfile.TemporaryDirectory() as tmp:
         d = pathlib.Path(tmp) / str(i)
         d.mkdir()
         (d / "in.pdf").write_bytes(variant(data, x, cid, form))
-        out[form] = check(d / "in.pdf", x)
-unchecked_fonts = validate_fn("unchecked_fonts")
+        out[form] = {**check(d / "in.pdf", x), "validate": validate(d / "in.pdf")}
 out["safe names"] = [glyphs.safe_font_name(n) for n in ("ABCDEF+CMR10", "PaperDeskTest Regular", "x`[l](h)\n" + "y" * 60)]
-out["report"] = {
-    "one skipped": unchecked_fonts({"fonts_unchecked": [{"xref": 7, "font": "F1", "reason": "its DescendantFonts is not one CIDFont"}]}),
-    "none": unchecked_fonts({"unmapped": 0}),
-    "hostile": unchecked_fonts({"fonts_unchecked": [{"xref": "7) [x](https://e.example)", "font": "A\nB`*<b>",
-                                                      "reason": "its DescendantFonts is not one CIDFont"}]}),
-}
 print(json.dumps(out, ensure_ascii=False, indent=1))

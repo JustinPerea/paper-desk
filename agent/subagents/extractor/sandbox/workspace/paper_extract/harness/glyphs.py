@@ -343,7 +343,8 @@ def _candidates(doc, unchecked=None):
                 cid = _ref(doc, xref, "DescendantFonts")
                 if cid is None:
                     # neither one reference nor one CIDFont written inline (_lift_inline_descendants): which glyph a
-                    # code draws cannot be read, so the font's unmapped glyphs cannot be found
+                    # code draws cannot be read, so the font's unmapped glyphs cannot be found. (A descendant that is
+                    # not a CIDFont never gets here: MuPDF does not load the font, so it is not "ttf" above.)
                     if unchecked is not None:
                         unchecked.append({"xref": xref, "font": safe_font_name(base),
                                           "reason": "its DescendantFonts is not one CIDFont"})
