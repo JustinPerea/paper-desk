@@ -67,5 +67,10 @@ CASES = {
     "a limit of a limit": [display(), [atom("l", 129, 131, 108.25, 7), atom("i", 131, 133, 108.25, 7),
                                        atom("m", 133, 140, 108.25, 7)], script(134.5, top=110.5, size=5, t="n")],
 }
+# a glyph whose size is not a number, its box where a limit's would be: a NaN fails every comparison, so it would pass
+# for script size
+nan_script = script(mid, top=HOST[3] + 3)
+nan_script[0]["size"] = float("nan")
+CASES["a glyph size that is not a number"] = [display(), nan_script]
 out["cases"] = {name: limit_boxes(boxes) for name, boxes in CASES.items()}
 print(json.dumps(out, ensure_ascii=False, indent=1))

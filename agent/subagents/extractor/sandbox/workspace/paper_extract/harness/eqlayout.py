@@ -13,7 +13,7 @@ Every glyph is used once and the only characters added are the layout marks _ ^ 
 is the PDF's own text with its structure inferred. Stretched delimiter pieces (⎧ ⎨ ⎩ ...) become one bracket.
 usage: eqlayout.py <pdf> <page (1-based)> <x0> <y0> <x1> <y1>
 """
-import re, sys, unicodedata
+import math, re, sys, unicodedata
 import pymupdf
 
 BIG_OPS = set("∑∏∐⋃⋂⨄⨆⨁⨂⨀∫∮⋁⋀ΣΠ")
@@ -202,16 +202,19 @@ def limit_boxes(boxes):
     of it, as in _is_script), and the run sits under or over one of j's hosts (_hosts) with its centre within the
     host's width (0.5 pt of slack, as linear() allows), starting no higher than a quarter of the base size above the
     host's bottom (or ending that far below its top) and at most LIMIT_GAP of the base size away. Of several such
-    hosts, the nearest wins. A limit of such a limit belongs to the display the first one belongs to (each step is
-    smaller than 0.88 of the one above it, so there is no cycle)."""
+    hosts, the nearest wins. A limit of such a limit belongs to the display the first one belongs to. A box with a
+    glyph size that is not a positive number takes no part, and a chain longer than the page's boxes (a cycle, which
+    sizes as printed cannot make) ends with the box kept as a display."""
+    sized = lambda run: all(isinstance(a["size"], (int, float)) and math.isfinite(a["size"]) and a["size"] > 0
+                            for a in run)
     out, best = [None] * len(boxes), [None] * len(boxes)
     for j, other in enumerate(boxes):
-        if not other:
+        if not other or not sized(other):
             continue
         bs = _base_size(other)
         hosts = _hosts(other, bs)
         for k, run in enumerate(boxes):
-            if k == j or not run or max(a["size"] for a in run) >= 0.88 * bs:
+            if k == j or not run or not sized(run) or max(a["size"] for a in run) >= 0.88 * bs:
                 continue
             rx0, rx1 = min(a["x0"] for a in run), max(a["x1"] for a in run)
             ry0, ry1 = min(a["y0"] for a in run), max(a["y1"] for a in run)
@@ -222,10 +225,13 @@ def limit_boxes(boxes):
                 gap = (ry0 - h["y1"]) if ry0 >= h["y1"] - 0.25 * bs else (h["y0"] - ry1) if ry1 <= h["y0"] + 0.25 * bs else None
                 if gap is not None and gap <= LIMIT_GAP * bs and (best[k] is None or gap / bs < best[k]):
                     out[k], best[k] = j, gap / bs
-    for k in range(len(out)):
-        while out[k] is not None and out[out[k]] is not None:
-            out[k] = out[out[k]]
-    return out
+    top = []
+    for k, j in enumerate(out):
+        steps = 0
+        while j is not None and out[j] is not None and steps < len(out):
+            j, steps = out[j], steps + 1
+        top.append(None if steps >= len(out) else j)
+    return top
 
 
 def _base_size(atoms):

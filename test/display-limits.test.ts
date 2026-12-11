@@ -59,3 +59,7 @@ test("a box between two displays joins the nearer, and a limit's own limit joins
   assert.deepEqual(cases["between two displays"], [null, 2, null]);
   assert.deepEqual(cases["a limit of a limit"], [null, 0, 0]);
 });
+
+test("a glyph whose size is not a number joins nothing", { skip }, () => {
+  assert.deepEqual(run().cases["a glyph size that is not a number"], [null, null]);
+});
