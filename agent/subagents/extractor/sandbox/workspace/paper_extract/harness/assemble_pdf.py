@@ -15,6 +15,7 @@ from collections import Counter
 import pymupdf
 import safe_exec
 import pairing
+import table_grid
 from pymupdf4llm.helpers.document_layout import parse_document
 from texmath import tex_to_text
 from views import Views, auto_header, count_tokens
@@ -679,97 +680,23 @@ def figure_block(cap, objs):
             f"\n\n{body}{legend_md}")
 
 
+_page_text = {}
+
+
+def page_text(page):
+    """What the table grid (table_grid) reads from a page: its words (pdftext.script_words), each PDF text line's
+    font and direction keyed (block, line) as the words number them, and its horizontal rules."""
+    if page.number not in _page_text:
+        _page_text.clear()
+        _page_text[page.number] = (script_words(page), table_grid.line_info(page.get_text("rawdict")),
+                                   table_grid.hrules(page.get_drawings()))
+    return _page_text[page.number]
+
+
 def regrid(t, page):
-    """Cell text rebuilt from the PDF's own words on the layout model's cell geometry. A word that lies across a
-    column boundary ("HoMe" centred over two columns, "Hypothalamic MERFISH" across all of them) makes those cells
-    one spanning cell for that row, its text in the first; words inside a cell keep line order, and a line-end
-    hyphen is joined as in paragraphs ("descrip- tions")."""
-    rows, cells = [list(r) for r in (t.get("extract") or [])], t.get("cells") or []
-    if not cells or len(cells) != len(rows):
-        return rows
-    words = script_words(page)
-    out = []
-    for r, geo in zip(rows, cells):
-        cols = [c for c in geo if c]
-        if len(cols) != len(geo):
-            out.append(r)
-            continue
-        y0, y1 = min(c[1] for c in cols), max(c[3] for c in cols)
-        x0, x1 = cols[0][0], cols[-1][2]
-        ws = [w for w in words if y0 <= (w[1] + w[3]) / 2 <= y1 and x0 - 1 <= (w[0] + w[2]) / 2 <= x1 + 1]
-        group = list(range(len(cols)))       # union of columns a word lies across
-
-        def root(i):
-            while group[i] != i:
-                i = group[i]
-            return i
-        home = []
-        for w in ws:
-            wd = max(w[2] - w[0], 1e-6)
-            hit = [i for i, c in enumerate(cols) if min(w[2], c[2]) - max(w[0], c[0]) > 0.25 * wd]
-            mid = (w[0] + w[2]) / 2
-            own = next((i for i, c in enumerate(cols) if c[0] <= mid <= c[2]), hit[0] if hit else 0)
-            for i in hit:
-                group[root(i)] = root(own)
-            home.append(own)
-        # a line that runs on across a column boundary with an ordinary word space is one cell spanning those
-        # columns: a group label printed across the table ("Model 4: Telocentric % + genome size + chromosome number")
-        on_line = {}
-        for w, i in zip(ws, home):
-            on_line.setdefault((w[5], w[6]), []).append((w, i))
-        for items in on_line.values():
-            items.sort(key=lambda p: p[0][0])
-            for (a, ia), (b, ib) in zip(items, items[1:]):
-                if root(ia) != root(ib) and 0 <= b[0] - a[2] < 0.3 * min(a[3] - a[1], b[3] - b[1]):
-                    group[root(ib)] = root(ia)
-        texts = {}
-        for w, i in sorted(zip(ws, home), key=lambda p: (p[0][5], p[0][6], p[0][7])):
-            texts.setdefault(root(i), {}).setdefault((w[5], w[6]), []).append(w[4])
-        row = [""] * len(cols)
-        for g, lines in texts.items():
-            first = min(i for i in range(len(cols)) if root(i) == g)
-            cell = []
-            for ln in (" ".join(v) for v in lines.values()):
-                m, n = re.search(r"([A-Za-z]+)-$", cell[-1]) if cell else None, re.match(r"([a-z]+)", ln)
-                if m and n and all_words[(m.group(1) + n.group(1)).lower()] > 0:
-                    cell[-1] = cell[-1][:-1] + ln
-                else:
-                    cell.append(ln)
-            row[first] = "\n".join(cell)
-        out.append(row if ws else r)     # no words (text drawn as paths): the layout model's text
-    return out
-
-
-def split_columns(raw):
-    """Columns holding only the wrapped ends of the column to their left ("Unanswered callbacks in one | year"):
-    empty in the first row, and every filled cell lower case next to a filled cell."""
-    if not raw or len(raw[0]) < 3:
-        return []
-    out = []
-    for j in range(1, len(raw[0])):
-        col = [(r[j] if j < len(r) else "") or "" for r in raw]
-        left = [(r[j - 1] if j - 1 < len(r) else "") or "" for r in raw]
-        if col[0].strip() or not any(c.strip() for c in col):
-            continue
-        if all(not c.strip() or (re.match(r"^[a-z(]", c.strip()) and l.strip()) for c, l in zip(col, left)):
-            out.append(j)
-    return out
-
-
-def merged_geometry(t, cols):
-    """The layout model's table with each column in cols joined to the one on its left."""
-    t = dict(t)
-    ext, geo = [list(r) for r in t.get("extract") or []], [list(r) for r in t.get("cells") or []]
-    for j in sorted(cols, reverse=True):
-        for r in ext:
-            if j < len(r):
-                r[j - 1:j + 1] = [" ".join(x for x in r[j - 1:j + 1] if x)]
-        for r in geo:
-            if j < len(r):
-                a, b = r[j - 1], r[j]
-                r[j - 1:j + 1] = [[min(a[0], b[0]), min(a[1], b[1]), max(a[2], b[2]), max(a[3], b[3])] if a and b else a or b]
-    t["extract"], t["cells"] = ext, geo
-    return t
+    """Rows of cell text for a layout table, from the PDF's words (table_grid.regrid)."""
+    words, info, rules = page_text(page)
+    return table_grid.regrid(t, words, join_lines, info, rules)[0]
 
 
 def rows_from_words(page, region, starts):
@@ -791,31 +718,6 @@ def rows_from_words(page, region, starts):
             row[max([k for k, s in enumerate(starts) if s <= xc + 1] or [0])].append(w[4])
         rows.append([" ".join(c) for c in row])
     return rows
-
-
-NUMERIC_CELL = re.compile(r"[\d\s.,:/%€$£±+\-–−()]*\d[\d\s.,:/%€$£±+\-–−()]*")      # 0.670, 8:10, +94/ − 18
-
-
-def merge_wrapped(rows):
-    """A row that only continues text cells of the row above (a label wrapped onto a second line, its values left
-    blank) joins that row, never the first row. Lower case alone is no evidence (row labels like "baseline …" or
-    "ensemble"): the row above must hold at least two numeric values that this row leaves empty, and this row no
-    numbers, or the row above must end inside an open parenthesis."""
-    out = []
-    for r in rows:
-        prev = out[-1] if len(out) > 1 else None
-        filled = [i for i, c in enumerate(r) if c.strip()]
-        ok = prev and filled and re.match(r"^[a-z(]", r[filled[0]].strip()) and all(prev[i].strip() for i in filled)
-        if ok:
-            nums = [i for i, c in enumerate(prev) if NUMERIC_CELL.fullmatch(c.strip())]
-            values = len(nums) >= 2 and not set(nums) & set(filled) and \
-                not any(NUMERIC_CELL.fullmatch(r[i].strip()) for i in filled)
-            ok = values or any(prev[i].count("(") > prev[i].count(")") for i in filled)
-        if ok:
-            out[-1] = [p + (" " + c if c.strip() else "") for p, c in zip(prev, r)]
-        else:
-            out.append(list(r))
-    return out
 
 
 TABLE_OV = json.loads((A / "table_overrides.json").read_text()) if (A / "table_overrides.json").exists() else {}
@@ -850,11 +752,8 @@ def table_block(cap, objs):
     for o in objs:
         t = o["box"].table or {}
         page = doc[o["page"] - 1]
-        raw = regrid(t, page)
-        cols = split_columns(raw)
-        if cols:
-            t = merged_geometry(t, cols)
-            raw = regrid(t, page)
+        words, info, rules = page_text(page)
+        raw, starts = table_grid.grid(t, words, join_lines, info, rules)
         repeat = None    # the header row printed again on a continuation page: given once, listed as excluded
         if rows and raw and len(raw[0]) == len(rows[0]) and any("\n" in (c or "") for c in raw[0]) and \
                 all(esc((c or "").split("\n")[0]) == h for c, h in zip(raw[0], rows[0])):
@@ -869,12 +768,11 @@ def table_block(cap, objs):
                               "text": " ".join(" ".join((c or "").split()) for c in repeat)})
         rows += grid
         src += clip_lines(page, o["rect"])
-        geo = next((g for g in t.get("cells") or [] if g and all(g)), None)
-        if o.get("absorbed") and geo:
+        if o.get("absorbed") and starts:
             region = pymupdf.Rect()
             for x in o["absorbed"]:
                 region |= x["rect"]
-            rows += [[esc(c) for c in r] for r in rows_from_words(page, region, [g[0] for g in geo])]
+            rows += [[esc(c) for c in r] for r in rows_from_words(page, region, starts)]
             src += clip_lines(page, region)
     pages = sorted({cap["page"]} | {o["page"] for o in objs})
     man["tables"].append({"id": tid, "number": num, "caption": rest, "page": str(cap["page"]),
@@ -882,7 +780,7 @@ def table_block(cap, objs):
     if rows:
         rows = [[esc(x)] for x in cap.get("lead", [])] + rows
         width = max(len(r) for r in rows)
-        rows = merge_wrapped([r + [""] * (width - len(r)) for r in rows])
+        rows = table_grid.merge_wrapped([r + [""] * (width - len(r)) for r in rows])
         rows = apply_overrides(rows, ov) if ov else rows
         width = max(len(r) for r in rows)
         buf = io.StringIO()
