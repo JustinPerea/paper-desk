@@ -10,7 +10,7 @@ validate.py is a script that opens a paper when imported, so strip_md, norm and 
 from its source on their own (ast); nothing else in it runs. meaning.py needs PyMuPDF only for types it does not use
 here, so an empty stand-in is enough.
 """
-import ast, json, pathlib, re, sys, tempfile, types, unicodedata
+import ast, itertools, json, pathlib, re, sys, tempfile, types, unicodedata
 
 sys.modules.setdefault("pymupdf", types.SimpleNamespace())
 H = pathlib.Path(sys.argv[1])
@@ -19,13 +19,13 @@ import meaning  # noqa: E402
 
 src = (H / "validate.py").read_text(encoding="utf-8")
 names = {"plain", "strip_md", "stack_parts", "norm", "SUB", "SUP", "STACKED", "UNKNOWN_WORD", "signs_as_printed",
-         "KEPT_SIGN"}
+         "SIGN_SEP", "DISPLAY", "_script", "_display"}
 keep = [n for n in ast.parse(src).body
         if isinstance(n, ast.FunctionDef) and n.name in names
         or isinstance(n, ast.Assign) and any(isinstance(t, ast.Name) and t.id in names
                                              or isinstance(t, ast.Tuple) and any(getattr(e, "id", "") in names for e in t.elts)
                                              for t in n.targets)]
-v = {"re": re, "unicodedata": unicodedata}
+v = {"re": re, "unicodedata": unicodedata, "itertools": itertools}
 exec(compile(ast.Module(body=keep, type_ignores=[]), "validate.py", "exec"), v)
 
 TEXT = [
@@ -73,14 +73,26 @@ PRINTED = [
 
 def tokens(md, pdf):
     w = v["norm"](pdf)
-    grams = {tuple(w[i:i + 3]) for i in range(len(w) - 2)} if re.search("[∑∏]", pdf) else set()
+    grams = {tuple(w[i:i + 3]) for i in range(len(w) - 2)} if re.search("[∑∏]", md) else set()
     return [v["norm"](v["strip_md"](v["signs_as_printed"](md, grams))), w]
 
 
+# a sign at display size: X or Y between its limits, the upper one first
+DISPLAY_SIZE = [
+    # 2305.18290 p17: a display product and, in the fraction under it, a text-size sum
+    ["= ∏_{k=1}^K (exp(r(x,y_{τ(k)}) + f(x)))/(∑_{j=k}^K exp(r(x,y_{τ(j)}) + f(x)))",
+     "=\nK\nY\nk=1\nexp(r(x, yτ(k)) + f(x))\nPK\nj=k exp(r(x, yτ(j)) + f(x))"],
+    # 2611.34722 p5 Eq. 6 (CMEX), the sign and its limits; 2611.27106v1 p7 Eq. 1 (Latin Modern), a lower limit only
+    ["J_s = ∑_{l=0}^{s−1}", "Js =\ns−1\nX\nl=0"],
+    ["FinalValid(f,t) = 1/(|D_{f,t}|) ∑_{i∈D_{f,t}} ⊮[v_i = 1], (1)",
+     "FinalValid(f, t) =\n1\n|Df,t|\nX\ni∈Df,t\n⊮[vi = 1],\n(1)"],
+]
 text = [tokens(md, pdf) for md, pdf in TEXT]
 printed = [tokens(md, pdf) for md, pdf in PRINTED]
+display = [tokens(md, pdf) for md, pdf in DISPLAY_SIZE]
 print(json.dumps({
     "text": text,
     "printed": printed,
+    "display": display,
     "meaning": [check(t, b) for t, b in MEANING],
 }, ensure_ascii=False))

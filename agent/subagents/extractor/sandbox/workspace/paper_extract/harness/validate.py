@@ -21,7 +21,7 @@
 Writes out/validation_report.md and exits non-zero on failures.
 usage: validate.py <paper_dir>
 """
-import ast, bisect, functools, json, math, operator, pathlib, re, sys, unicodedata
+import ast, bisect, functools, itertools, json, math, operator, pathlib, re, sys, unicodedata
 import pymupdf
 import meaning
 import prose_rules
@@ -77,9 +77,9 @@ def strip_md(t, stack_sep=" ", stack_lead=""):
     # raised marks; after a one-letter base (n^{2}) it is math and stays
     t = re.sub(r"(?<=[A-Za-z]{3})\^\{[\d,–\-*†‡ ]+\}", "", t)
     t = re.sub(r"\b10\.\d{4,9}/\S+|https?://\S+", lambda m: m.group(0).replace("_", " "), t)  # DOIs/URLs: _ is not a subscript
-    # cmex prints the sum as "P" and the product as "Q", an upper limit glued on: ∑_{i=1}^{d_k} → "Pdk i 1",
-    # ∏_{i=1}^j α → "Qj i=1 α". The letters Σ and Π print as themselves ("density Σ", "rents Π") and stay, and so
-    # does a sign that signs_as_printed found printed as itself (KEPT_SIGN).
+    # cmex prints the text-size sum as "P" and product as "Q", an upper limit glued on: ∑_{i=1}^{d_k} → "Pdk i 1",
+    # ∏_{i=1}^j α → "Qj i=1 α". signs_as_printed has already rewritten a sign the PDF prints at display size or as
+    # itself. The letters Σ and Π print as themselves ("density Σ", "rents Π") and stay.
     for op, code in (("∑", "P"), ("∏", "Q")):
         t = re.sub(rf"{op}(?=(?:_(?:\{{[^{{}}]*\}}|\w+))?\^)", code, t)
         t = t.replace(op, f" {code} ")
@@ -128,42 +128,76 @@ def norm(t, vocab=None):
     return re.findall(r"[a-z0-9]+", t.lower())
 
 
-# A sum or product sign that the PDF's text layer prints as itself (an OpenType math font, or a sign in a text font)
-# rather than as cmex's P or Q. The bundle writes ∑ and ∏ either way, so each sign in paper.md is read both ways and
-# the reading with more of its word trigrams in the PDF wins: per sign, so a page may print both kinds. KEPT_SIGN takes
-# the place of a sign printed as itself; strip_md leaves it, norm drops it as it drops the printed sign, and it is not
-# whitespace, so the line's words stay as they were.
-KEPT_SIGN = "\u2063"
+# A sum or product sign prints in the PDF's text layer in one of three ways: at text size, as cmex's P or Q with the
+# upper limit glued on ("PK j=k", "Qj i=1"); at display size, as X or Y between its limits, the upper one first
+# ("K Y k=1", "R X r=1"); or as itself (an OpenType math font, or a sign in a text font: "∑r∈𝒟"). The bundle writes ∑
+# and ∏ in every case, so each sign in paper.md is read all three ways, and the reading with more of its word trigrams
+# in the PDF wins, one sign at a time: a line may print several kinds. A sign left as it is goes to strip_md, which
+# maps it to the text-size letter. SIGN_SEP takes the place of a sign printed as itself and stands between the pieces
+# of a display-size reading: norm drops it, as it drops the printed sign, and it is not whitespace, so the line keeps
+# its words (math_groups pairs them with their tokens).
+SIGN_SEP = "\u2063"
+DISPLAY = {"∑": "X", "∏": "Y"}
+
+
+def _script(line, i):
+    """The script at line[i:], after its _ or ^: the inside of a {…} group (braces in it kept), or one word.
+    (text, end), or (None, i) when there is none."""
+    if line[i:i + 1] == "{":
+        depth = 0
+        for j in range(i, len(line)):
+            depth += {"{": 1, "}": -1}.get(line[j], 0)
+            if not depth:
+                return line[i + 1:j], j + 1
+        return None, i
+    m = re.match(r"\w+", line[i:])
+    return (m.group(0), i + m.end()) if m else (None, i)
+
+
+def _display(line, p):
+    """The sign at line[p] read at display size: (its upper limit, X or Y, its lower limit; where the sign ends)."""
+    lim, i = {}, p + 1
+    while line[i:i + 1] in ("_", "^") and line[i] not in lim:
+        g, j = _script(line, i + 1)
+        if g is None:
+            break
+        lim[line[i]], i = g, j
+    return SIGN_SEP.join(("", lim.get("^", ""), DISPLAY[line[p]], lim.get("_", ""), "")), i
 
 
 def signs_as_printed(line, grams):
-    """line with each ∑ or ∏ that the PDF prints as itself replaced by KEPT_SIGN. grams: the PDF's word trigrams,
-    empty when its text layer prints neither sign (then every sign is cmex's)."""
+    """line with each ∑ and ∏ read the way the PDF prints it (see above). grams: the PDF's word trigrams."""
     pos = [m.start() for m in re.finditer("[∑∏]", line)] if grams else []
     if not pos:
         return line
+    displayed = {p: _display(line, p) for p in pos}
 
-    def variant(kept):
-        s = list(line)
-        for k, p in enumerate(pos):
-            if kept >> k & 1:
-                s[p] = KEPT_SIGN
-        return "".join(s)
+    def variant(ways):                 # one per sign: 0 text size, 1 display size, 2 printed as itself
+        out, at = [], 0
+        for p, way in zip(pos, ways):
+            if p < at:                 # within the limits of a display-size sign before it
+                continue
+            out.append(line[at:p])
+            text, at = displayed[p] if way == 1 else (line[p] if way == 0 else SIGN_SEP, p + 1)
+            out.append(text)
+        return "".join(out) + line[at:]
 
-    def found(kept):
-        w = norm(strip_md(variant(kept)))
-        return sum(tuple(w[i:i + 3]) in grams for i in range(len(w) - 2))
+    def key(ways):                     # a tie goes to the text size, as cmex prints a sign in running text
+        w = norm(strip_md(variant(ways)))
+        return sum(tuple(w[i:i + 3]) in grams for i in range(len(w) - 2)), -sum(ways)
 
-    # every combination up to six signs in a line, else all mapped or all kept; a tie maps, as cmex prints it
-    choices = range(1 << len(pos)) if len(pos) <= 6 else (0, (1 << len(pos)) - 1)
-    return variant(max(choices, key=lambda kept: (found(kept), -bin(kept).count("1"))))
+    if len(pos) <= 4:
+        return variant(max(itertools.product(range(3), repeat=len(pos)), key=key))
+    ways = [0] * len(pos)              # more signs in one line: settled one at a time, left to right
+    for k in range(len(pos)):
+        ways[k] = max(range(3), key=lambda w: key(ways[:k] + [w] + ways[k + 1:]))
+    return variant(ways)
 
 
-_page_texts = [page.get_text() for page in _doc]
 SIGN_GRAMS = set()
-if any(c in t for t in _page_texts for c in "∑∏"):
-    for _pt in _page_texts:
-        _w = norm(_pt)
+if "∑" in md or "∏" in md:
+    for _page in _doc:
+        _w = norm(_page.get_text())
         SIGN_GRAMS.update(tuple(_w[i:i + 3]) for i in range(len(_w) - 2))
 
 report, failures = ["# Validation report", ""], []

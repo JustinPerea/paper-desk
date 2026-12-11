@@ -5,18 +5,20 @@ import { fileURLToPath } from "node:url";
 import { hasPython, runPython } from "./support/python";
 
 /**
- * The bundle writes a sum as ∑ and a product as ∏ (the letters Σ and Π stay for themselves). The validator's text
- * accounting maps each sign to the code TeX's cmex font prints in the text layer (validate.strip_md): "P" for ∑ and
- * "Q" for ∏. The letters print as themselves and stay. A PDF set in an OpenType math font prints ∑ and ∏ themselves,
- * and such a sign stays too: validate.signs_as_printed reads each sign both ways and keeps the reading the PDF's
- * words bear out, so one page may hold both kinds. The TeX route's meaning check folds ∑ into Σ and ∏ into Π (meaning.CANON), so an agent's equation block
- * may use the letter or the operator.
+ * The bundle writes a sum as ∑ and a product as ∏ (the letters Σ and Π stay for themselves). TeX's cmex font prints
+ * a sign at text size as "P" or "Q" with the upper limit glued on, and at display size as "X" or "Y" between its
+ * limits, the upper one first; a PDF set in an OpenType math font prints ∑ and ∏ themselves. The validator's text
+ * accounting reads each sign all three ways (validate.signs_as_printed) and keeps the reading the PDF's words bear
+ * out, so one line may hold several kinds; a sign left as it is maps to the text-size code (validate.strip_md). The
+ * letters print as themselves and stay. The TeX route's meaning check folds ∑ into Σ and ∏ into Π (meaning.CANON), so
+ * an agent's equation block may use the letter or the operator.
  * test/support/validator-operators.py runs both on the vendored harness.
  */
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const HARNESS = join(ROOT, "agent/subagents/extractor/sandbox/workspace/paper_extract/harness");
 
-type Out = { text: [string[], string[]][]; printed: [string[], string[]][]; meaning: string[] };
+type Pairs = [string[], string[]][];
+type Out = { text: Pairs; printed: Pairs; display: Pairs; meaning: string[] };
 
 function run(): Out {
   const r = runPython([join(ROOT, "test/support/validator-operators.py"), HARNESS]);
@@ -40,6 +42,14 @@ test("a sign the PDF prints as itself stays a sign, one sign at a time", { skip 
   const { printed } = run();
   for (const [md, pdf] of printed) assert.deepEqual(md, pdf);
   assert.equal(printed.length, 3);
+});
+
+test("a sign printed at display size reads as X or Y between its limits, one sign at a time", { skip }, () => {
+  // 2305.18290 p17 prints a display product ("K Y k=1") over a fraction whose text-size sum prints "PK j=k"; the
+  // others are display sums in CMEX (2611.34722) and Latin Modern (2611.27106v1), one with a lower limit only
+  const { display } = run();
+  for (const [md, pdf] of display) assert.deepEqual(md, pdf);
+  assert.equal(display.length, 3);
 });
 
 test("the TeX route's meaning check takes a product written as Π or ∏, and a sum as Σ or ∑", { skip }, () => {
