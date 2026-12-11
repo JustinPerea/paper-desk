@@ -28,7 +28,7 @@ const skip = { skip: !hasPython && "no python3 on this machine" };
 
 test("a .bcf shaped like biblatex's, naming BibTeX files in the build folder, passes", skip, () => {
   const o = results();
-  for (const name of ["benign", "benign_subfolder", "no_datasource"]) assert.equal(o[name], null, name);
+  for (const name of ["benign", "benign_subfolder", "no_datasource", "comment_outside_name"]) assert.equal(o[name], null, name);
 });
 
 test("a .bcf whose datasource leaves the build folder, or isn't a plain BibTeX file there, is refused", skip, () => {
@@ -61,11 +61,29 @@ test("a .bcf that sets another biber option, declares entities, or can't be read
   assert.match(String(o.huge), /link or too large/);
 });
 
+test("a .bcf the two XML readers could read differently is refused", skip, () => {
+  // biber reads the .bcf with another XML library that strips namespace prefixes, so only biblatex's own shape passes
+  const o = results();
+  const refused = {
+    comment_in_name: /not a plain BibTeX file/,
+    pi_in_name: /not a plain BibTeX file/,
+    child_in_name: /not a plain BibTeX file/,
+    extra_attribute: /not a plain BibTeX file/,
+    foreign_ns_datasource: /outside the bcf namespace/,
+    prefixed_attribute: /outside the bcf namespace/,
+    key_with_child: /biber option 'debug'/,
+    declared_latin1: /not plain UTF-8/,
+    bom: /not plain UTF-8/,
+    non_ascii_name: /not a plain relative path/,
+  };
+  for (const [name, re] of Object.entries(refused)) assert.match(String(o[name]), re, name);
+});
+
 test("build_tex.py stops before biber on a refused .bcf, and runs biber with no config file on a checked one", skip, () => {
   const o = results();
   const ok = o.main_benign as Main;
   assert.equal(ok.code, 0, String(ok.error));
-  assert.deepEqual(ok.biber, ["biber", "--noconf", "--input-directory=.", "--", "main"]);
+  assert.deepEqual(ok.biber, ["biber", "--noconf", "--input-directory=.", "--output-file=main.bbl", "--", "main"]);
   for (const name of ["main_parent", "main_option"]) {
     const m = o[name] as Main;
     assert.equal(m.code, 1, name);
@@ -102,7 +120,7 @@ test("a paper that needs lualatex stops at stage 1b with the reason, before any 
 test("build_tex.py starts biber in one place, after bcf_problem", () => {
   const src = readFileSync(join(VENDOR, "harness/build_tex.py"), "utf8");
   assert.equal([...src.matchAll(/\["biber"/g)].length, 1, "one argv starts with biber");
-  assert.match(src, /why = bcf_problem\(bcf, build_root\)\n\s+if why:\n\s+sys\.exit\(f"biber not run: \{why\}"\)\n\s+brc = run\(\["biber", \*BIBER_ARGS, "--", stem\], "b\.log"\)/);
+  assert.match(src, /why = bcf_problem\(bcf, build_root\)\n\s+if why:\n\s+sys\.exit\(f"biber not run: \{why\}"\)\n\s+brc = run\(\["biber", \*BIBER_ARGS, f"--output-file=\{stem\}\.bbl", "--", stem\], "b\.log"\)/);
 });
 
 type Entry = { id: string; number: string; page: string | null };

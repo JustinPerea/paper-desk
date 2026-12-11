@@ -63,6 +63,23 @@ CASES = {
     "malformed": dict(text=bcf(plain("refs.bib"))[:-40]),
     "latin1": dict(raw=bcf(plain("caf\u00e9.bib")).encode("latin-1")),
     "no_datasource": dict(text=bcf([])),
+    # shapes the two XML readers could see differently (biber's strips namespace prefixes)
+    "comment_in_name": dict(text=bcf(plain("refs.bib")).replace(">refs.bib<", ">refs<!-- x -->.bib<")),
+    "pi_in_name": dict(text=bcf(plain("refs.bib")).replace(">refs.bib<", ">refs<?x y?>.bib<")),
+    "child_in_name": dict(text=bcf(plain("refs.bib")).replace(">refs.bib<", "><bcf:x>refs.bib</bcf:x><")),
+    "foreign_ns_datasource": dict(text=bcf(plain("refs.bib")).replace(
+        "<bcf:bibdata section=\"0\">\n", '<bcf:bibdata section="0">\n<o:datasource xmlns:o="urn:other" type="file" '
+        'datatype="bibtex" glob="false">../outside/secret.bib</o:datasource>\n')),
+    "prefixed_attribute": dict(text=bcf(plain("refs.bib")).replace(
+        '<bcf:datasource type="file"', '<bcf:datasource xmlns:o="urn:other" o:glob="true" type="file"')),
+    "extra_attribute": dict(text=bcf(plain("refs.bib")).replace('<bcf:datasource type="file"',
+                                                                '<bcf:datasource where="../outside" type="file"')),
+    "key_with_child": dict(text=bcf(plain("refs.bib"), '<bcf:option type="singlevalued"><bcf:key>debug<bcf:x>'
+                                    'input_directory</bcf:x></bcf:key><bcf:value>1</bcf:value></bcf:option>\n')),
+    "declared_latin1": dict(text=bcf(plain("refs.bib")).replace('encoding="UTF-8"', 'encoding="ISO-8859-1"')),
+    "bom": dict(raw=b"\xef\xbb\xbf" + bcf(plain("refs.bib")).encode()),
+    "non_ascii_name": dict(text=bcf(plain("r\u0435fs.bib"))),
+    "comment_outside_name": dict(text=bcf(plain("refs.bib")).replace("<bcf:bibdata", "<!-- BIBDATA -->\n<bcf:bibdata")),
 }
 
 out = {}

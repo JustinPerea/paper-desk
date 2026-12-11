@@ -70,6 +70,8 @@ def detect_engine(main_src):
 BIBER_BCF_OPTIONS = frozenset({"output_encoding", "input_encoding", "debug", "mincrossrefs", "minxrefs", "sortcase",
                                "sortupper"})
 BCF_MAX_BYTES = 8 << 20
+BCF_NS = "{https://sourceforge.net/projects/biblatex}"
+BCF_DATASOURCE_ATTRS = frozenset({"type", "datatype", "glob", "encoding"})
 # biber with no config file (it reads biber.conf from the folder it runs in), its data files looked up in the build
 BIBER_ARGS = ["--noconf", "--input-directory=."]
 
@@ -77,8 +79,10 @@ BIBER_ARGS = ["--noconf", "--input-directory=."]
 def bcf_problem(bcf, build_root):
     """Why biber must not run on this .bcf, or None. biber reads every datasource the .bcf names, wherever it is, and
     takes any biber option it sets; a paper's TeX can write the .bcf. Allowed: biblatex's own biber options, and
-    datasources of type file and datatype bibtex whose names are relative paths to regular files inside the build
-    folder, with no symbolic link on the way."""
+    datasources of type file and datatype bibtex whose names are relative ASCII paths to regular files inside the build
+    folder, with no symbolic link on the way. biber reads the file with another XML parser, which strips namespace
+    prefixes, so the shape is checked as strictly as biblatex writes it: UTF-8, every element in the bcf namespace, no
+    prefixed attribute, and nothing but text inside a datasource or an option key."""
     try:
         if bcf.is_symlink() or bcf.stat().st_size > BCF_MAX_BYTES:
             return "the .bcf is a link or too large"
@@ -87,24 +91,31 @@ def bcf_problem(bcf, build_root):
         return "the .bcf cannot be read as UTF-8"
     if re.search(r"<!DOCTYPE|<!ENTITY|xinclude", text, re.I):
         return "the .bcf declares a document type, entities or XInclude"
+    decl = re.match(r"\s*<\?xml\b[^>]*?\bencoding\s*=\s*[\"']([^\"']*)[\"']", text)
+    if text.startswith("\ufeff") or (decl and decl.group(1).lower().replace("-", "") != "utf8"):
+        return "the .bcf is not plain UTF-8"
     try:
-        root = ET.fromstring(text)
+        root = ET.fromstring(text, parser=ET.XMLParser(target=ET.TreeBuilder(insert_comments=True, insert_pis=True)))
     except ET.ParseError:
         return "the .bcf is not well-formed XML"
-    local = lambda el: el.tag.rsplit("}", 1)[-1]
     for el in root.iter():
-        if local(el) == "options" and el.get("component") == "biber":
-            for key in el.iter():
-                if local(key) == "key" and (key.text or "") not in BIBER_BCF_OPTIONS:
+        if not isinstance(el.tag, str):  # a comment or processing instruction, where biblatex puts them
+            continue
+        if not el.tag.startswith(BCF_NS) or any(k.startswith("{") for k in el.attrib):
+            return "the .bcf has an element or attribute outside the bcf namespace"
+        if el.tag == BCF_NS + "options" and el.get("component") == "biber":
+            for key in el.iter(BCF_NS + "key"):
+                if len(key) or (key.text or "") not in BIBER_BCF_OPTIONS:
                     return f"the .bcf sets the biber option {key.text!r}"
-        if local(el) != "datasource":
+        if el.tag != BCF_NS + "datasource":
             continue
         name = el.text or ""
-        if el.get("type") != "file" or el.get("datatype") != "bibtex" or el.get("glob", "false") != "false":
+        if (len(el) or set(el.attrib) - BCF_DATASOURCE_ATTRS or el.get("type") != "file"
+                or el.get("datatype") != "bibtex" or el.get("glob", "false") != "false"):
             return "a .bcf datasource is not a plain BibTeX file"
         rel = pathlib.PurePosixPath(name)
-        if (not name or name != name.strip() or rel.is_absolute() or ".." in rel.parts or "\\" in name
-                or re.search(r"[\x00-\x1f~*?\[\]{}]|://|^-", name)):
+        if (not name or not name.isascii() or name != name.strip() or rel.is_absolute() or ".." in rel.parts
+                or "\\" in name or re.search(r"[\x00-\x1f\x7f~*?\[\]{}]|://|^-", name)):
             return f"the .bcf datasource {name!r} is not a plain relative path"
         cur = build_root
         for part in rel.parts:
@@ -216,7 +227,7 @@ def main(paper_dir, force=False):
             why = bcf_problem(bcf, build_root)
             if why:
                 sys.exit(f"biber not run: {why}")
-            brc = run(["biber", *BIBER_ARGS, "--", stem], "b.log")
+            brc = run(["biber", *BIBER_ARGS, f"--output-file={stem}.bbl", "--", stem], "b.log")
             codes.append(brc)
             if brc == 0:
                 bib_mode = "biber"
