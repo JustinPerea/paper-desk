@@ -17,9 +17,11 @@ const skip = !hasPython && "no python3 on this machine";
 type Box = [number, number, number, number];
 type Span = [string, string, number] | [string, string, number, Box];
 type Block = { cls: string; rect: Box; spans: Span[]; lines?: string[]; caption?: boolean };
-type Claim = { region: Box; caption: Box; prose?: Box[]; blocks: Block[] };
-type Request = { mono?: [string, number][][]; fence?: string[][]; claims?: Claim[] };
-type Result = { mono: (boolean | null)[]; fence: string[]; claims: { claimed: [string, string][]; cut: string[] }[] };
+type Claim = { region: Box; caption: Box; prose?: Box[]; objs?: Box[]; clips?: Box[]; blocks: Block[] };
+type TextBlock = { bbox: Box; lines: { bbox: Box; spans: [string, number][] }[] };
+type Prose = { width: number; size: number; blocks: TextBlock[]; points: [number, number][] };
+type Request = { mono?: [string, number][][]; fence?: string[][]; claims?: Claim[]; prose?: Prose[] };
+type Result = { mono: (boolean | null)[]; fence: string[]; claims: { claimed: [string, string][]; cut: string[] }[]; prose: boolean[][] };
 
 function run(req: Request): Result {
   const r = runPython([join(ROOT, "test/support/figure-text-cases.py"), HARNESS], { input: JSON.stringify(req) });
@@ -212,4 +214,83 @@ test("body text, headings, captions and far or wide blocks stay out of a figure"
     { claimed: [], cut: [] }, { claimed: [], cut: [] }, { claimed: [], cut: [] }, { claimed: [], cut: [] },
     { claimed: [], cut: [] },
   ]);
+});
+
+test("a body paragraph is its lines, not its box", { skip }, () => {
+  // assemble_pdf.prose_line_boxes, as validate.py reads paragraphs: 2611.33896v1 page 1's paragraph beside Figure 1
+  // runs full width under it, so its box covers the legend "Floodgates (Ours)", which is on no line of it. Mutants
+  // caught: the block's box in place of its lines takes the legend; no two-line, width or size test takes the
+  // one-line block, the narrow one and the caption-size one.
+  const L = (y: number, x1: number, size = 10.1): { bbox: Box; spans: [string, number][] } => ({ bbox: [65.2, y, x1, y + 10], spans: [["words on a line", size]] });
+  const out = run({
+    prose: [{
+      width: 612,
+      size: 10.1,
+      blocks: [
+        { bbox: [64.8, 355.3, 547.1, 580.6], lines: [L(355.3, 312), L(367.3, 310.4), L(560, 547.1)] },
+        { bbox: [65.2, 600, 547, 610], lines: [L(600, 547)] },
+        { bbox: [65.2, 620, 150, 650], lines: [L(620, 150), L(632, 150)] },
+        { bbox: [65.2, 660, 547, 690], lines: [L(660, 547, 8), L(672, 547, 8)] },
+      ],
+      points: [[100, 360], [464, 365], [300, 565], [300, 605], [100, 625], [300, 665]],
+    }],
+  });
+  assert.deepEqual(out.prose, [[true, false, true, false, false, false]]);
+});
+
+test("a figure whose objects are part of an included graphic takes the graphic's other text", { skip }, () => {
+  // 2611.33791v1 page 15: the example card is one included graphic (its box 73,104 to 539,507); the layout model
+  // found two pictures in it from x 85.1, and the card's title and question above them start at 74.3, 14.8 pt above
+  // the "Page 22" label. A larger box around the card, which also fits, holds a label outside it: the smallest box
+  // that fits is the graphic. Mutants caught: without the graphic's box the title and question stay in the body; the
+  // largest fitting box takes the outside label.
+  const out = run({
+    claims: [{
+      region: [85.1, 174.6, 526.9, 485],
+      caption: [72, 518.7, 540, 539.6],
+      objs: [[85.1, 174.6, 526.9, 262.9], [92, 268, 450, 485]],
+      clips: [[60, 60, 560, 510], [73, 104, 539, 507], [10, 0, 46, 569]],
+      blocks: [
+        ...PAPER,
+        { cls: "section-header", rect: [74.3, 112.7, 285.9, 126.6], spans: [["bookings[17].category", "CourierNewPSMT", 16.8]] },
+        { cls: "text", rect: [74.3, 137.2, 295.7, 147.4], spans: [["Category of Keelson Title & Escrow’s booking.", "Arial-ItalicMT", 10.8]] },
+        { cls: "text", rect: [85.1, 162.2, 110.1, 168.4], spans: [["Page 22", "ArialMT", 6.7]] },
+        { cls: "text", rect: [62, 70, 140, 80], spans: [["Outside label", "ArialMT", 8]] },
+      ],
+    }],
+  });
+  assert.deepEqual(out.claims, [{
+    claimed: [["bookings[17].category", "clip"], ["Category of Keelson Title & Escrow’s booking.", "clip"], ["Page 22", "clip"]],
+    cut: [],
+  }]);
+});
+
+test("a graphic's box is not taken when it holds body text, the caption or another float, or is far larger", { skip }, () => {
+  // Must not fire, one case each: the box holds a line of a body paragraph (mutant: no prose keep-out); it holds the
+  // figure's caption (mutant: no caption keep-out); it is 2.15 times the region's area (mutant: no area bound); it
+  // holds half the region (mutant: no 90% test); the block in it is in the body's style (mutant: no style test); the
+  // figure has no objects, its region drawn (mutant: no objects test); it holds another table (mutant: no keep-out
+  // for other floats); the block sits on a body line that starts left of the box, so the line's centre is outside it
+  // (mutant: no prose test on the block).
+  const card = (over: Partial<Claim>, title: Block = { cls: "section-header", rect: [74.3, 112.7, 285.9, 126.6], spans: [["bookings[17].category", "CourierNewPSMT", 16.8]] }): Claim => ({
+    region: [85.1, 174.6, 526.9, 485],
+    caption: [72, 518.7, 540, 539.6],
+    objs: [[85.1, 174.6, 526.9, 485]],
+    clips: [[73, 104, 539, 507]],
+    blocks: [...PAPER, title],
+    ...over,
+  });
+  const out = run({
+    claims: [
+      card({ prose: [[74, 490, 539, 500]] }),
+      card({ clips: [[73, 104, 539, 545]] }),
+      card({ clips: [[5, 20, 607, 510]] }),
+      card({ clips: [[73, 104, 539, 330]] }),
+      card({}, { cls: "text", rect: [74.3, 112.7, 285.9, 126.6], spans: [["A sentence of body text.", BODY, 10.9]] }),
+      card({ objs: [] }),
+      card({ blocks: [...PAPER, { cls: "section-header", rect: [74.3, 112.7, 285.9, 126.6], spans: [["bookings[17].category", "CourierNewPSMT", 16.8]] }, { cls: "table", rect: [80, 488, 300, 505], spans: [] }] }),
+      card({ prose: [[20, 110, 120, 120]] }, { cls: "text", rect: [74.3, 110, 118, 120], spans: [["a word", "CourierNewPSMT", 10]] }),
+    ],
+  });
+  assert.deepEqual(out.claims, Array.from({ length: 8 }, () => ({ claimed: [], cut: [] })));
 });

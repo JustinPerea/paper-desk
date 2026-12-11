@@ -4,11 +4,15 @@ code_block, and claim_figure_text, on made-up blocks, without PyMuPDF.
 Usage: python3 -I -B figure-text-cases.py <harness dir>, with a JSON object on stdin:
   mono:   [[[char, advance as a share of the font size], ...]]   one block's characters, at 10 pt
   fence:  [[line, ...]]                                          code_block on these lines
-  claims: [{region, caption, prose?, blocks: [{cls, rect, spans: [[text, font, size, bbox?], ...], lines?, caption?}]}]
-          one captioned figure on page 1: figure_region gives region, prose_rects gives prose (validate.py's body
-          paragraphs), each span's bbox defaults to its block's rect, each block's lines to one line per span;
-          a block with caption: true is a table's caption
-Prints {"mono": [true | false | null], "fence": [text], "claims": [{"claimed": [[text, rule]], "cut": [text]}]}:
+  claims: [{region, caption, prose?, objs?, clips?, blocks: [{cls, rect, spans: [[text, font, size, bbox?], ...],
+          lines?, caption?}]}]   one captioned figure on page 1: figure_region gives region, prose_rects gives prose
+          (the line boxes of validate.py's body paragraphs), objs are the figure's pictures, graphic_clips gives clips;
+          each span's bbox defaults to its block's rect, each block's lines to one line per span; a block with
+          caption: true is a table's caption
+  prose:  [{width, size, blocks: [{bbox, lines: [{bbox, spans: [[text, size]]}]}], points: [[x, y]]}]
+          prose_line_boxes on text-layer blocks, and whether each point is on one of the boxes it gives
+Prints {"mono": [true | false | null], "fence": [text], "claims": [{"claimed": [[text, rule]], "cut": [text]}],
+"prose": [[bool]]}:
 for claims, the blocks the figure takes with the rule that took each, and what is left of each block that lost
 spans to the figure or its caption. The functions are read from assemble_pdf.py's source (ast), as assemble_pdf.py is
 a script that opens a paper when imported; figure_region, prose_rects and _text_part (which reads a layout box) are
@@ -51,6 +55,9 @@ class Rect:
     def __iter__(self):
         return iter((self.x0, self.y0, self.x1, self.y1))
 
+    def __getitem__(self, i):
+        return (self.x0, self.y0, self.x1, self.y1)[i]
+
     def contains(self, p):
         return self.x0 <= p.x <= self.x1 and self.y0 <= p.y <= self.y1
 
@@ -59,6 +66,7 @@ req = json.load(sys.stdin)
 src = open(sys.argv[1] + "/assemble_pdf.py", encoding="utf-8").read()
 WANT = {"join_lines", "sec_number", "_spans", "_style", "span_style", "body_style", "inside", "_centre",
         "in_prose_block", "claim_figure_text", "letter_widths", "monospaced", "code_block", "SECNUM",
+        "prose_line_boxes", "clip_growth",
         "NARROW_LETTERS", "WIDE_LETTERS"}
 A = {"re": re, "Counter": Counter, "hyphenation": hy, "EVIDENCE": hy.Evidence(),
      "pymupdf": types.SimpleNamespace(Rect=Rect, Point=Point), "line_spans": lambda l, pno: l["spans"]}
@@ -97,13 +105,22 @@ for case in req.get("claims", []):
         lines = [{"spans": [{"text": t, "font": f, "size": z, "bbox": tuple(bb[0] if bb else r)}]} for t, f, z, *bb in b["spans"]]
         blocks.append({"cls": b["cls"], "page": 1, "rect": Rect(r), "lines": b.get("lines", [s[0] for s in b["spans"]]),
                        "box": types.SimpleNamespace(textlines=lines), **({"caption": True, "kind": "table"} if b.get("caption") else {})})
+    objs = [{"cls": "picture", "page": 1, "rect": Rect(r), "lines": [], "owned": True,
+             "box": types.SimpleNamespace(textlines=[])} for r in case.get("objs", [])]
     cap = {"cls": "caption", "page": 1, "rect": Rect(case["caption"]), "lines": ["Figure 1. A figure."],
-           "caption": True, "kind": "figure", "objs": [], "box": types.SimpleNamespace(textlines=[])}
-    items = blocks + [cap]
+           "caption": True, "kind": "figure", "objs": objs, "box": types.SimpleNamespace(textlines=[])}
+    items = blocks + objs + [cap]
+    A["graphic_clips"] = lambda pno, cs=case.get("clips", []): [Rect(c) for c in cs]
     A["figure_region"] = lambda c, objs, r=case["region"]: Rect(r)
     A["prose_rects"] = lambda pno, rs=case.get("prose", []): [Rect(x) for x in rs]
     log = A["claim_figure_text"](items)
     claims.append({"claimed": [[A["join_lines"](b["lines"]), why] for _, b, why in log if why != "cut"],
                    "cut": [A["join_lines"](b["lines"]) for _, b, why in log if why == "cut"]})
 out["claims"] = claims
+out["prose"] = []
+for case in req.get("prose", []):
+    blocks = [{"type": 0, "bbox": b["bbox"], "lines": [{"bbox": l["bbox"], "spans": [{"text": t, "size": z} for t, z in l["spans"]]}
+                                                      for l in b["lines"]]} for b in case["blocks"]]
+    boxes = A["prose_line_boxes"](blocks, case["width"], case["size"])
+    out["prose"].append([any(r.contains(Point(x, y)) for r in boxes) for x, y in case["points"]])
 print(json.dumps(out, ensure_ascii=False))

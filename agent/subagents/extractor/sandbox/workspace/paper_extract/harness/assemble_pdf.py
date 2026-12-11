@@ -1267,34 +1267,67 @@ def indented_headings(items):
     return out
 
 
+def prose_line_boxes(blocks, width, size):
+    """The line boxes of the body paragraphs among a page's text-layer blocks, as validate.py finds them (its
+    prose_text): blocks of 2+ lines, at least 30% of the page wide, with at least 80% of their characters within
+    0.3 pt of the paper's commonest size. validate.py reads such a block's lines' text, so a word counts as in one
+    when it is on one of its lines: the block's own box can be far larger (2611.33896v1 page 1: the paragraph beside
+    Figure 1 runs full width under it, so its box covers the figure's legend, which is no line of it)."""
+    out = []
+    for b in blocks:
+        if b["type"] != 0 or len(b["lines"]) < 2 or b["bbox"][2] - b["bbox"][0] < 0.3 * width:
+            continue
+        sp = [x for l in b["lines"] for x in l["spans"]]
+        n = sum(len(x["text"].strip()) for x in sp)
+        if n and sum(len(x["text"].strip()) for x in sp if abs(x["size"] - size) <= 0.3) >= 0.8 * n:
+            out += [pymupdf.Rect(l["bbox"]) for l in b["lines"]]
+    return out
+
+
 _prose = {}
 
 
 def prose_rects(pno):
-    """The page's body paragraphs as validate.py finds them (its prose_text): text-layer blocks of 2+ lines, at least
-    30% of the page wide, with at least 80% of their characters within 0.3 pt of the paper's commonest size. A
-    figure cannot account for words printed in one of these, so no rule here moves them out of the body."""
+    """prose_line_boxes for a page (numbered from 0), the paper's commonest size counted as validate.py counts it.
+    A figure cannot account for words printed on these lines, so no rule here moves them out of the body."""
     if not _prose:
         sizes = Counter(round(sp["size"], 1) for pg in doc for b in text_dict(pg)["blocks"] if b["type"] == 0
                         for l in b["lines"] for sp in l["spans"] for _ in sp["text"].strip())
         _prose["size"] = sizes.most_common(1)[0][0] if sizes else 0
     if pno not in _prose:
-        pg, rs = doc[pno], []
-        for b in text_dict(pg)["blocks"]:
-            if b["type"] != 0 or len(b["lines"]) < 2 or b["bbox"][2] - b["bbox"][0] < 0.3 * pg.rect.width:
-                continue
-            sp = [x for l in b["lines"] for x in l["spans"]]
-            n = sum(len(x["text"].strip()) for x in sp)
-            if n and sum(len(x["text"].strip()) for x in sp if abs(x["size"] - _prose["size"]) <= 0.3) >= 0.8 * n:
-                rs.append(pymupdf.Rect(b["bbox"]))
-        _prose[pno] = rs
+        _prose[pno] = prose_line_boxes(text_dict(doc[pno])["blocks"], doc[pno].rect.width, _prose["size"])
     return _prose[pno]
 
 
 def in_prose_block(it):
-    """Whether any of a block's printed spans has its centre in one of the page's body paragraphs (prose_rects)."""
+    """Whether any of a block's printed spans has its centre on a line of a body paragraph (prose_rects)."""
     rs = prose_rects(it["page"] - 1)
     return any(r.contains(_centre(s["bbox"])) for s in _spans(it) for r in rs)
+
+
+_clips = {}
+
+
+def graphic_clips(pno):
+    """The boxes of the graphics a page includes whole (a form XObject's box, which PyMuPDF reports as a clip at
+    level 0), page numbered from 0."""
+    if pno not in _clips:
+        _clips[pno] = [pymupdf.Rect(x["scissor"]) & doc[pno].rect for x in doc[pno].get_drawings(extended=True)
+                       if x.get("type") == "clip" and x.get("level") == 0 and x.get("scissor")]
+    return _clips[pno]
+
+
+def clip_growth(region, clips, keep_out):
+    """The included graphic a figure's region belongs to, or None: the smallest clip box that holds at least 90% of
+    the region, is at most twice its area, and has none of keep_out's points inside (the figure's caption, other
+    floats and their captions, body paragraph lines). 2611.33791v1 pages 13 to 22 include each example card whole:
+    the card's title and question sit in its box above the pictures the layout model found, and on page 15 left of
+    them. Most level-0 clips on the 26 test PDFs are table cells, arXiv's side stamp or a picture's own box; the area
+    and keep-out tests leave those out."""
+    area = region.get_area()
+    fit = [c for c in clips if area > 0 and inside(region, c, 0.9) and c.get_area() <= 2 * area
+           and not any(c.contains(p) for p in keep_out)]
+    return min(fit, key=lambda c: c.get_area()) if fit else None
 
 
 def claim_figure_text(items):
@@ -1303,6 +1336,8 @@ def claim_figure_text(items):
     ("ExtractBench Pro" on 2611.33791v1 page 5) and an example card's title and question above its picture (33791
     pages 13 to 22). The figure claims a block when
     - the block lies inside the figure's region (figure_region), or
+    - it lies inside the box of the graphic the figure's objects belong to (clip_growth) and is printed in a style
+      that shares no (font, size) with the body text, or
     - it is a label of at most two lines in the figure's column, between its objects and the caption or above its
       objects, each within 12 pt of the figure or of a label already claimed, printed in a style that shares no
       (font, size) with the body text or with the paper's numbered headings (so a run-in heading or
@@ -1330,6 +1365,16 @@ def claim_figure_text(items):
         for b in free:
             if inside(b["rect"], region, 0.9) and not in_prose_block(b):
                 took.append((b, "inside"))
+        if cap.get("objs"):
+            # the included graphic the figure's objects are part of: text in its box, not in the body's style
+            objs = {id(o) for o in cap["objs"]}
+            keep_out = [_centre(o["rect"]) for o in items if o["page"] == cap["page"] and id(o) not in objs
+                        and (o.get("caption") or o["cls"] in ("picture", "table", "formula"))]
+            keep_out += [_centre(r) for r in prose_rects(cap["page"] - 1)]
+            clip = clip_growth(region, graphic_clips(cap["page"] - 1), keep_out)
+            if clip is not None:
+                took += [(b, "clip") for b in free if all(b is not t for t, _ in took) and inside(b["rect"], clip, 0.9)
+                         and not span_style(b) & body and not in_prose_block(b)]
         label = [b for b in free if len(b["lines"]) <= 2 and not span_style(b) & body
                  and b["rect"].x0 >= region.x0 - 2 and b["rect"].x1 <= region.x1 + 2 and not in_prose_block(b)
                  and all(b is not t for t, _ in took)]
