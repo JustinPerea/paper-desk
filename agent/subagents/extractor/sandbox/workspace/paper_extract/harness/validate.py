@@ -653,9 +653,10 @@ def split_window(i, j):
     need = Counter(pw[i:j])
     return min((a + b for a in halves_l for b in halves_r), key=lambda bag: sum((need - bag).values()))
 
-def section(start, stops):
+def section(start, stops, at=None):
+    """paper.md from the first line that starts with start (or from line at) to the next line that starts a stop."""
     lines = md.split("\n")
-    a = next((k for k, l in enumerate(lines) if l.startswith(start)), None)
+    a = next((k for k, l in enumerate(lines) if l.startswith(start)), None) if at is None else at
     if a is None:
         return ""
     # a figure or table ends at the next "**Figure N.**" / "**Table N.**" the assembler writes, not at an agent's
@@ -767,11 +768,11 @@ def eq_output(text):
     eq_joined[id(bag)] = "".join(norm(strip_md(text))) + " " + "".join(norm(strip_md(sw)))
     return bag
 # The page each figure, table and equation is printed on, found from the PDF itself (placement.py): a caption's start
-# or an equation's tag in its text layer, or, for an unnumbered display, the glyphs printed in the box stated for it.
-# An object it finds no page for is credited on no page: its words count only where paper.md matches the PDF.
+# or an equation's tag in its text layer, or, for an unnumbered display, figure or table, what the PDF prints in the box
+# stated for it. An object it finds no page for is credited on no page: its words count only where paper.md matches
+# the PDF. An unnumbered figure or table is credited with the words its box holds, under its own section of paper.md.
 _dict_pages = [text_dict(page)["blocks"] for page in _doc]
-place_pages, place_counts = placement.place(md, man, O, _doc, placement.page_lines(
-    [page.rect.width for page in _doc], _dict_pages, lambda l: join_spans(l["spans"])))
+place_pages, place_counts, place_boxes = placement.place(md, man, O, _doc, _dict_pages, lambda l: join_spans(l["spans"]))
 stated_bad = placement.stated_pages(md, man, O, place_pages)
 
 
@@ -781,22 +782,32 @@ def split_alnum(t):
     return re.sub(r"(?<=[^\W\d_])(?=\d)|(?<=\d)(?=[^\W\d_])", " ", t)
 
 
+def box_bag(text):
+    """The words of the lines in an unnumbered figure's or table's box, as the PDF prints them, in the three
+    normalisations a figure's own text gets."""
+    return Counter(norm(text)) | Counter(norm(text, vocab=True)) | Counter(norm(split_alnum(text)))
+
+
 for fi, f in enumerate(man["figures"]):
     src = Counter()
+    box = place_boxes.get(("figures", fi))
     drawn = [f"{f['id']}.pdf"] if f.get("drawn_in_tex") and f.get("id") and not f.get("sources") else []
-    for s in (f.get("sources") or ([f["source_file"]] if f.get("source_file") else [])) + drawn:
+    for s in ((f.get("sources") or ([f["source_file"]] if f.get("source_file") else [])) + drawn if f["number"] else []):
         cj = P / "work/charts" / f"{pathlib.Path(s).stem}.json"
         if cj.exists():
             ct = " ".join(b["text"] + " " + b.get("text_marked", "") for b in json.loads(cj.read_text())["text_blocks"])
             src += Counter(norm(ct)) | Counter(norm(ct, vocab=True)) | Counter(norm(split_alnum(ct)))
-    if f.get("pgfplots"):
+    if f.get("pgfplots") and f["number"]:
         pj = json.dumps(f["pgfplots"], ensure_ascii=False)
         src += tex_tokens(pj) | Counter(norm(pj))
         # pgfplots prints tick labels with a thousands separator: 1000 -> "1,000"
         src += Counter(norm(" ".join(f"{int(n):,}" for n in re.findall(r"(?<![\d.])\d{4,}(?![\d.])", pj))))
     title = f"Figure {f['number']}" if f["number"] else "Figure (unnumbered)"
-    src += tex_tokens(f"{title}: " + f["caption"]) + Counter(norm(f.get("source_text", "")))
-    out = section(f"**{title}.**", ["## ", "**Figure ", "**Table "])
+    if f["number"]:
+        src += tex_tokens(f"{title}: " + f["caption"]) + Counter(norm(f.get("source_text", "")))
+    else:
+        src += tex_tokens(f"{title}:") + (box_bag(box["text"]) if box else Counter())
+    out = section(f"**{title}.**", ["## ", "**Figure ", "**Table "], at=box["line"] if box else None)
     fj = O / "figures" / f"{f.get('id', 'fig' + str(f['number']))}.json"
     out += fj.read_text() if fj.exists() else ""
     # ... and a script printed apart from its base (10^5 drawn as "10" and a raised "5")
@@ -814,9 +825,9 @@ for _s in range(len(mw) - N + 1):
             md_cov[_k] = True
 
 
-def section_tokens(start, stops):
+def section_tokens(start, stops, at=None):
     """The paper.md tokens of the section that section() returns, as indices into mw."""
-    a = next((k for k, l in enumerate(md_lines) if l.startswith(start)), None)
+    a = next((k for k, l in enumerate(md_lines) if l.startswith(start)), None) if at is None else at
     if a is None:
         return range(0)
     b = next((k for k in range(a + 1, len(md_lines)) if any(md_lines[k].startswith(s) and
@@ -829,9 +840,14 @@ for ti, t in enumerate(man["tables"]):
     title = (f"Table {t['number']}" + (f", part {t['part']}" if t.get("part") else "")) if t["number"] else "Table (unnumbered)"
     # paper.md's own table, not the CSV (a row deleted from paper.md is still in the CSV), and only its words that no
     # exact 8-gram covers, each credited once: the copy of a number in the next row cannot stand in for a deleted cell
-    out = Counter(mw[k] for k in section_tokens(f"**{title}.**", ["## ", "**Figure ", "**Table ", "*Data:"]) if not md_cov[k])
-    src = (tex_tokens(t.get("tabular", "")) + tex_tokens(f"{title}: " + t.get("caption", ""))
-           + Counter(norm(t.get("source_text", ""))))
+    box = place_boxes.get(("tables", ti))
+    out = Counter(mw[k] for k in section_tokens(f"**{title}.**", ["## ", "**Figure ", "**Table ", "*Data:"],
+                                                at=box["line"] if box else None) if not md_cov[k])
+    if t["number"]:
+        src = (tex_tokens(t.get("tabular", "")) + tex_tokens(f"{title}: " + t.get("caption", ""))
+               + Counter(norm(t.get("source_text", ""))))
+    else:
+        src = tex_tokens(f"{title}:") + (box_bag(box["text"]) if box else Counter())
     if place_pages[("tables", ti)]:
         objects[place_pages[("tables", ti)]].append(("table", title, src, out))
 eq_blocks = re.findall(r"```text\n(.*?)```", md, re.S)
@@ -888,24 +904,13 @@ for ei, e in enumerate(man["equations"]):
 
 # Body paragraphs: blocks of 2+ lines, mostly in the body font size, at least 30% of the page wide. A run found there
 # with its neighbouring words is prose the PDF prints in a paragraph: a figure or table cannot account for it.
-_sizes = Counter()
-for _bl in _dict_pages:
-    for b in _bl:
-        if b["type"] == 0:
-            for l in b["lines"]:
-                for s in l["spans"]:
-                    _sizes[round(s["size"], 1)] += len(s["text"].strip())
-BODY_SIZE = _sizes.most_common(1)[0][0] if _sizes else 0
+BODY_SIZE = placement.body_size(_dict_pages)
 prose_text = {}
 for pno, _bl in enumerate(_dict_pages, 1):
     W_ = _doc[pno - 1].rect.width
     chunks = []
     for bi, b in enumerate(_bl):
-        if b["type"] != 0 or len(b["lines"]) < 2 or b["bbox"][2] - b["bbox"][0] < 0.3 * W_:
-            continue
-        spans = [s for l in b["lines"] for s in l["spans"]]
-        n_all = sum(len(s["text"].strip()) for s in spans)
-        if n_all and sum(len(s["text"].strip()) for s in spans if abs(s["size"] - BODY_SIZE) <= 0.3) >= 0.8 * n_all:
+        if placement.body_paragraph(b, W_, BODY_SIZE):
             # without the marks dropped from the PDF text, so the paragraph reads like the run it is checked against
             chunks.append(" ".join(norm("\n".join(
                 join_spans([s for k, s in enumerate(l["spans"]) if (bi, li, k) not in _marks.get(pno - 1, ())])
@@ -1275,6 +1280,13 @@ report.append(f"- numbered figures, tables and equations on the one page that pr
                   f"{w} {place_counts[k]}" for k, w in _no_page.items() if place_counts[k]) + ")"))
 report.append(f"- unnumbered equations whose display is the glyphs printed in the box stated for them: "
               f"{place_counts['unnumbered equations placed']}/{place_counts['unnumbered equations']}")
+report.append(f"- unnumbered figures and tables whose stated box holds what such an object prints: "
+              f"{place_counts['unnumbered figures and tables placed']}/{place_counts['unnumbered figures and tables']}")
+_written = place_counts["numbered objects written as unnumbered"]
+report.append(f"- unnumbered figures and tables whose box holds a caption of a figure or table number the bundle "
+              f"does not have: {_written}" + (" FAIL" if _written else " OK"))
+if _written:
+    failures.append("numbered object written as unnumbered")
 _stated = sum(stated_bad.values())
 report.append(f"- pages stated for a figure, table or equation that are not the page it is printed on: {_stated}"
               + (" FAIL" if _stated else " OK"))
