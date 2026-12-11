@@ -133,7 +133,7 @@ after(() => {
   for (const d of temps) rmSync(d, { recursive: true, force: true });
 });
 type Graded = { rc: number; verdict: string | null; failures: string[]; nominations: string; stderr: string };
-let graded: Record<string, Graded | string[]> | undefined;
+let graded: Record<string, Graded | Record<string, string[]>> | undefined;
 function grade(): Record<string, Graded | string[]> {
   if (!graded) {
     const dir = mkdtempSync(join(tmpdir(), "paper-desk-verifier-refs-"));
@@ -191,6 +191,8 @@ test("printed text left out of paper.md fails as unaccounted text: an arXiv-styl
   }
 });
 
-test("a note number set as a line of its own beside its note is a footnote mark; a small number inside a paragraph line is not", GATE, () => {
-  assert.deepEqual(grade().marks, ["5"]);
+test("a note number set as a line of its own beside its note, in smaller type than the body, in the bottom band or under a footnote rule, is a footnote mark", GATE, () => {
+  // page 1: the note in the bottom band, not the small "1" inside a paragraph line; page 2: the note under its rule;
+  // page 3: the same note with no rule, above the band; page 4: a small number beside text in the body size
+  assert.deepEqual(grade().marks, { "page 1": ["5"], "page 2": ["5"] });
 });

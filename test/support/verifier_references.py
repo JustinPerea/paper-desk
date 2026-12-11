@@ -161,25 +161,39 @@ OUT["the page's number in a body sentence left out"] = case(
 
 
 def lone_note_mark():
-    """footnote_marks on a page whose note number is a line of its own at the left of the note: the number is a mark;
-    a small number in the middle of a body line beside larger text is not."""
+    """footnote_marks on pages whose note number is a line of its own at the left of the note. Per page, the mark
+    texts. Page 1: a note in the bottom band (a mark), and a small number in the middle of a body line beside larger
+    text (not one). Page 2: a note above the band right under a footnote rule (a mark). Page 3: the same note with no
+    rule (not one). Page 4: a small "37" alone at the left of a line in the bottom band, beside text in the body
+    size (not one)."""
     from pdftext import footnote_marks
     doc = pymupdf.open()
-    page = doc.new_page(width=612, height=792)
-    for k in range(30):
-        page.insert_text((72, 100 + 14 * k), sentence(7) + " " + sentence(5), fontsize=10, fontname="helv")
-    # a paragraph whose middle line ends in a small "1" set apart from the words after it
-    page.insert_text((72, 527), "the first line of the paragraph runs across the whole column", fontsize=10, fontname="helv")
-    page.insert_text((72, 541), "widgets per round once the order is stable", fontsize=10, fontname="helv")
-    page.insert_text((290, 538.5), "1", fontsize=7, fontname="helv")
-    page.insert_text((302, 541), "(Table 2). Then", fontsize=10, fontname="helv")
-    page.insert_text((72, 555), "the last line of the paragraph runs across the whole column too", fontsize=10, fontname="helv")
-    # a note whose number is a line of its own, raised and set a little apart from the note's text
-    page.insert_text((72, 699.5), "5", fontsize=7, fontname="helv")
-    page.insert_text((84.6, 701), "https://widgets.example.org/data", fontsize=10, fontname="helv")
-    d = page.get_text("dict")["blocks"]
-    marks = footnote_marks(doc).get(0, set())
-    return sorted(d[bi]["lines"][li]["spans"][k]["text"] for bi, li, k in marks)
+    for n in range(4):
+        page = doc.new_page(width=612, height=792)
+        for k in range(30):
+            page.insert_text((72, 100 + 14 * k), sentence(7) + " " + sentence(5), fontsize=10, fontname="helv")
+        if n == 0:
+            # a paragraph whose middle line ends in a small "1" set apart from the words after it
+            page.insert_text((72, 527), "the first line of the paragraph runs across the whole column", fontsize=10, fontname="helv")
+            page.insert_text((72, 541), "widgets per round once the order is stable", fontsize=10, fontname="helv")
+            page.insert_text((290, 538.5), "1", fontsize=7, fontname="helv")
+            page.insert_text((302, 541), "(Table 2). Then", fontsize=10, fontname="helv")
+            page.insert_text((72, 555), "the last line of the paragraph runs across the whole column too", fontsize=10, fontname="helv")
+        if n < 3:
+            # a note whose number is a line of its own, raised and set a little apart from the note's smaller text
+            y = 699.5 if n == 0 else 619.5
+            if n == 1:
+                page.draw_line((72, y - 10), (250, y - 10), width=0.4)
+            page.insert_text((72, y), "5", fontsize=6, fontname="helv")
+            page.insert_text((84.6, y + 1.5), "https://widgets.example.org/data", fontsize=8.5, fontname="helv")
+        else:
+            page.insert_text((100, 709.5), "37", fontsize=7, fontname="helv")
+            page.insert_text((116.5, 711), "widgets were left over after the last round", fontsize=10, fontname="helv")
+    out = {}
+    for pno, keys in sorted(footnote_marks(doc).items()):
+        d = doc[pno].get_text("dict")["blocks"]
+        out[f"page {pno + 1}"] = sorted(d[bi]["lines"][li]["spans"][k]["text"] for bi, li, k in keys)
+    return out
 
 
 OUT["marks"] = lone_note_mark()

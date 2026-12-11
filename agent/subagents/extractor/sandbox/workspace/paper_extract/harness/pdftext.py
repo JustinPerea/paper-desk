@@ -8,6 +8,16 @@ MATHFONT = re.compile(r"^(CMMI|CMSY|CMEX|MSAM|MSBM|CMBSY|LMMathItalic|LMMathSymb
                       r"|CambriaMath|Cambria-Math|STIXMath|STIXTwoMath|XITSMath|LatinModernMath)", re.I)
 
 
+NOTE_TEXT = 0.9     # a note's text is set at most this share of the body size
+NOTE_BAND = 0.14    # the bottom band of the page (as furniture.BAND), where a note block needs no rule above it
+
+
+def footnote_rules(page, body):
+    """Horizontal rules drawn on the page, as a footnote rule is: a path at most 1.5 pt tall and 3 body sizes wide."""
+    return [r for kind, r in page.get_bboxlog()
+            if kind in ("fill-path", "stroke-path") and r[3] - r[1] <= 1.5 and r[2] - r[0] >= 3 * body]
+
+
 def footnote_marks(doc):
     """Footnote/affiliation marks: raised digits or symbols in the text font, note numbers that start a small-font
     line in the lower part of a page, and raised note letters after a mark or at the start of a note. Math superscripts (math fonts, or after a digit) are kept.
@@ -32,6 +42,7 @@ def footnote_marks(doc):
             affil.add(pno)
     marks = {}
     for pno, page in enumerate(doc):
+        rules = None
         for bi, b in enumerate(page.get_text("dict")["blocks"]):
             for li, l in enumerate(b.get("lines", [])):
                 sp = l["spans"]
@@ -64,16 +75,22 @@ def footnote_marks(doc):
                     note_start = (k == 0 and 0.5 * body <= s["size"] <= 0.75 * body and k + 1 < len(sp)
                                   and (s["bbox"][1] > 0.5 * page.rect.height or pno in affil))
                     # the note number set as a line of its own at the left of its note block, the note's first
-                    # line beside it in larger type
+                    # line beside it in larger type that is still smaller than body text, the block in the page's
+                    # bottom band or right under a footnote rule
                     nl = b["lines"][li + 1] if li + 1 < len(b["lines"]) else None
                     note_alone = (k == 0 and len(sp) == 1 and nl is not None and nl["spans"]
                                   and 0.5 * body <= s["size"] <= 0.75 * body
                                   and re.fullmatch(r"[1-9]\d{0,2}", s["text"].strip())
                                   and l["bbox"][0] <= b["bbox"][0] + 1
-                                  and (s["bbox"][1] > 0.5 * page.rect.height or pno in affil)
-                                  and nl["spans"][0]["size"] >= 1.2 * s["size"]
+                                  and 1.2 * s["size"] <= nl["spans"][0]["size"] <= NOTE_TEXT * body
                                   and l["bbox"][2] <= nl["bbox"][0] <= l["bbox"][2] + 1.5 * body
                                   and nl["bbox"][1] < l["bbox"][3] and l["bbox"][1] < nl["bbox"][3])
+                    if note_alone:
+                        if rules is None:
+                            rules = footnote_rules(page, body)
+                        note_alone = (b["bbox"][1] >= (1 - NOTE_BAND) * page.rect.height
+                                      or any(abs(r[0] - b["bbox"][0]) <= body and 0 <= b["bbox"][1] - r[3] <= 1.5 * body
+                                             for r in rules))
                     if raised or note_start or note_alone or affil_p1:
                         marks.setdefault(pno, set()).add((bi, li, k))
     footnote_marks.affiliation_pages = affil
