@@ -142,9 +142,15 @@ def segments_and_boxes(page, words, is_marker, plot_areas=()):
 #   edge set apart from its labels). Strokes the vote turns down start at every distance from 0 pt on, so the band
 #   does not separate them; the shared offset does. Which mark each label gets is the same for every band from 18 pt
 #   to 45 pt, the largest measured.
+# - MARK_INTO_LABEL: a mark may end inside its label's word box, by up to this share of the box's extent across the
+#   axis: the box is the font's, taller than the glyphs, and a major tick often reaches into it while the minor tick
+#   beside it does not (matplotlib's log axes). Agreed marks reach at most 0.13 of the extent in; the marks each label
+#   gets are the same for every share from 0.14 up to no limit, and at 0.10 they change on 153 axes: 93 snap nothing
+#   and 49 snap to marks farther from their labels.
 # - SNAP_AGREE_PT: one axis's marks agree on their offset from their labels and on where they end, to within this.
 MARK_WINDOW_PT = 8.0
 MARK_BAND_PT = 24.0
+MARK_INTO_LABEL = 0.25
 SNAP_AGREE_PT = 0.5
 
 
@@ -200,7 +206,8 @@ def axis_marks(page):
 def _own_marks(labels, marks, along):
     """For each of one axis's tick labels [(value, word box)], the position along the axis of its own mark, or None.
     A label's candidate marks are the strokes of axis_marks perpendicular to the axis, within MARK_WINDOW_PT of its
-    centre along the axis and starting within MARK_BAND_PT of its edge across it. Each label votes once, with its
+    centre along the axis and starting within MARK_BAND_PT of its edge across it, or inside its box by at most
+    MARK_INTO_LABEL of the box's extent across the axis. Each label votes once, with its
     nearest candidate, for that mark's offset from the label's centre and for where the mark ends (either end: ticks
     drawn outward share the end at the spine, ticks drawn inward and grid lines the end nearest the labels). A vote's
     support is the labels with a candidate on the same side at that offset and that end, each to within SNAP_AGREE_PT.
@@ -213,13 +220,14 @@ def _own_marks(labels, marks, along):
     for _, w in labels:
         c = (w[1] + w[3]) / 2 if along == "y" else (w[0] + w[2]) / 2
         a0, a1 = (w[0], w[2]) if along == "y" else (w[1], w[3])
+        into = MARK_INTO_LABEL * (a1 - a0)
         cs = []
         for pos, lo, hi in segs:
             if abs(pos - c) >= MARK_WINDOW_PT:
                 continue
-            if a1 - 1 <= lo <= a1 + MARK_BAND_PT:          # (side, offset, near end, far end, position, gap)
+            if a1 - into <= lo <= a1 + MARK_BAND_PT:       # (side, offset, near end, far end, position, gap)
                 cs.append((1, pos - c, lo, hi, pos, lo - a1))
-            elif a0 - MARK_BAND_PT <= hi <= a0 + 1:
+            elif a0 - MARK_BAND_PT <= hi <= a0 + into:
                 cs.append((-1, pos - c, hi, lo, pos, a0 - hi))
         cands.append(cs)
     votes = set()
