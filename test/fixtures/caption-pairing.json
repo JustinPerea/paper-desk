@@ -1,0 +1,4926 @@
+{
+"papers": {
+"2611.33791v1": {
+"items": [
+{
+"k": 80,
+"page": 7,
+"cls": "picture",
+"bbox": [
+72.0,
+71.0,
+541.0,
+283.0
+],
+"first_line": "70",
+"n_lines": 23
+},
+{
+"k": 81,
+"page": 7,
+"cls": "caption",
+"bbox": [
+72.0,
+294.5,
+540.0,
+313.4
+],
+"first_line": "Figure 4: Perfect Value F1 and mean document-level cost per page. The dashed line joins th",
+"n_lines": 2
+},
+{
+"k": 82,
+"page": 7,
+"cls": "text",
+"bbox": [
+72.0,
+339.9,
+301.0,
+430.5
+],
+"first_line": "PDF and schema as files and are asked to return evidence.",
+"n_lines": 8
+},
+{
+"k": 83,
+"page": 7,
+"cls": "section-header",
+"bbox": [
+72.0,
+450.7,
+177.5,
+459.2
+],
+"first_line": "5.2 Overall Results",
+"n_lines": 1
+},
+{
+"k": 84,
+"page": 7,
+"cls": "text",
+"bbox": [
+72.0,
+470.8,
+301.0,
+599.3
+],
+"first_line": "Overall, the top extraction systems on ExtractBench Pro",
+"n_lines": 11
+},
+{
+"k": 85,
+"page": 7,
+"cls": "text",
+"bbox": [
+72.0,
+602.3,
+301.0,
+683.0
+],
+"first_line": "For comparison, applying ExtractBench’s 30-minute",
+"n_lines": 7
+},
+{
+"k": 86,
+"page": 7,
+"cls": "text",
+"bbox": [
+72.0,
+686.0,
+301.0,
+718.9
+],
+"first_line": "High Value F1 can coexist with low Perfect Value F1.",
+"n_lines": 3
+},
+{
+"k": 87,
+"page": 7,
+"cls": "table",
+"bbox": [
+312.3,
+341.8,
+538.7,
+585.1
+],
+"first_line": "",
+"n_lines": 0
+},
+{
+"k": 88,
+"page": 7,
+"cls": "text",
+"bbox": [
+311.0,
+600.5,
+540.0,
+632.6
+],
+"first_line": "Table 3: Overall results. Bold and underline mark the",
+"n_lines": 3
+},
+{
+"k": 89,
+"page": 7,
+"cls": "text",
+"bbox": [
+311.0,
+657.9,
+540.0,
+714.7
+],
+"first_line": "ing that it is far more difficult to extract a document per-",
+"n_lines": 5
+},
+{
+"k": 90,
+"page": 8,
+"cls": "table",
+"bbox": [
+95.0,
+77.1,
+517.0,
+336.1
+],
+"first_line": "",
+"n_lines": 0
+},
+{
+"k": 91,
+"page": 8,
+"cls": "caption",
+"bbox": [
+72.0,
+351.5,
+540.0,
+371.6
+],
+"first_line": "Table 4: Perfect Value F1 / Value F1 by challenge, in percent. Bold and underline mark the",
+"n_lines": 2
+},
+{
+"k": 92,
+"page": 8,
+"cls": "text",
+"bbox": [
+72.0,
+396.9,
+248.8,
+405.9
+],
+"first_line": "than one-third as many documents perfectly.",
+"n_lines": 1
+},
+{
+"k": 93,
+"page": 8,
+"cls": "text",
+"bbox": [
+72.0,
+408.9,
+301.0,
+561.3
+],
+"first_line": "Viewing results against cost clarifies the tradeoff be-",
+"n_lines": 13
+},
+{
+"k": 94,
+"page": 8,
+"cls": "section-header",
+"bbox": [
+72.0,
+579.4,
+205.8,
+590.1
+],
+"first_line": "5.3 Results by Challenge",
+"n_lines": 1
+},
+{
+"k": 95,
+"page": 8,
+"cls": "text",
+"bbox": [
+72.0,
+599.5,
+301.0,
+716.1
+],
+"first_line": "Separating results by challenge group explains why no",
+"n_lines": 10
+},
+{
+"k": 96,
+"page": 8,
+"cls": "text",
+"bbox": [
+311.0,
+396.9,
+540.0,
+417.8
+],
+"first_line": "biggest difference on diagrams, charts, and long sheets.",
+"n_lines": 2
+},
+{
+"k": 97,
+"page": 8,
+"cls": "section-header",
+"bbox": [
+311.0,
+435.9,
+413.0,
+446.6
+],
+"first_line": "5.4 Trace Analysis",
+"n_lines": 1
+},
+{
+"k": 98,
+"page": 8,
+"cls": "text",
+"bbox": [
+311.0,
+456.1,
+540.0,
+558.6
+],
+"first_line": "We inspected saved tool calls, generated scripts, and inter-",
+"n_lines": 9
+},
+{
+"k": 99,
+"page": 8,
+"cls": "text",
+"bbox": [
+311.0,
+563.7,
+540.0,
+632.4
+],
+"first_line": "Visual extraction also involved explicit measurement",
+"n_lines": 6
+},
+{
+"k": 100,
+"page": 8,
+"cls": "text",
+"bbox": [
+311.0,
+635.4,
+540.0,
+704.1
+],
+"first_line": "Despite these impressive programs, coding agents are",
+"n_lines": 6
+},
+{
+"k": 101,
+"page": 8,
+"cls": "text",
+"bbox": [
+320.9,
+707.1,
+540.0,
+716.1
+],
+"first_line": "Coding agents also still struggled to provide evidence",
+"n_lines": 1
+},
+{
+"k": 232,
+"page": 26,
+"cls": "table",
+"bbox": [
+108.3,
+76.4,
+503.7,
+316.2
+],
+"first_line": "",
+"n_lines": 0
+},
+{
+"k": 233,
+"page": 26,
+"cls": "text",
+"bbox": [
+72.0,
+331.3,
+540.0,
+374.1
+],
+"first_line": "Table 5: Grounding F1 by challenge under the three-hour execution budget across the 81 doc",
+"n_lines": 4
+},
+{
+"k": 234,
+"page": 26,
+"cls": "section-header",
+"bbox": [
+72.0,
+399.2,
+273.0,
+409.9
+],
+"first_line": "D.2 Latency and Execution Outcomes",
+"n_lines": 1
+},
+{
+"k": 235,
+"page": 26,
+"cls": "text",
+"bbox": [
+72.0,
+419.3,
+379.2,
+428.3
+],
+"first_line": "Table 6 reports runtime and execution outcomes under the three-hour budget.",
+"n_lines": 1
+},
+{
+"k": 236,
+"page": 27,
+"cls": "table",
+"bbox": [
+122.5,
+77.1,
+489.6,
+350.2
+],
+"first_line": "",
+"n_lines": 0
+},
+{
+"k": 237,
+"page": 27,
+"cls": "text",
+"bbox": [
+72.0,
+367.4,
+540.0,
+388.4
+],
+"first_line": "Table 6: Wall-clock time per document over runs with a recorded duration, and runs scoring",
+"n_lines": 2
+},
+{
+"k": 238,
+"page": 27,
+"cls": "table",
+"bbox": [
+117.0,
+405.9,
+495.0,
+654.1
+],
+"first_line": "",
+"n_lines": 0
+},
+{
+"k": 239,
+"page": 27,
+"cls": "text",
+"bbox": [
+72.0,
+669.4,
+540.0,
+690.4
+],
+"first_line": "Table 7: Scores with a 30-minute limit and the primary three-hour limit, on the same saved",
+"n_lines": 2
+},
+{
+"k": 240,
+"page": 28,
+"cls": "section-header",
+"bbox": [
+72.0,
+73.7,
+194.3,
+84.4
+],
+"first_line": "D.3 Cost by Challenge",
+"n_lines": 1
+},
+{
+"k": 241,
+"page": 28,
+"cls": "text",
+"bbox": [
+72.0,
+93.8,
+540.0,
+138.7
+],
+"first_line": "Long single pages account for much higher per-page costs than the other challenges. On the",
+"n_lines": 4
+},
+{
+"k": 242,
+"page": 28,
+"cls": "table",
+"bbox": [
+123.7,
+155.7,
+488.3,
+388.0
+],
+"first_line": "",
+"n_lines": 0
+},
+{
+"k": 243,
+"page": 28,
+"cls": "text",
+"bbox": [
+72.0,
+403.4,
+540.0,
+436.3
+],
+"first_line": "Table 8: Mean document-level cost per page (¢) by challenge. A long chart sheet is one pag",
+"n_lines": 3
+},
+{
+"k": 244,
+"page": 28,
+"cls": "section-header",
+"bbox": [
+72.0,
+467.8,
+215.2,
+476.2
+],
+"first_line": "D.4 Per-Document Results",
+"n_lines": 1
+},
+{
+"k": 245,
+"page": 28,
+"cls": "text",
+"bbox": [
+72.0,
+487.9,
+540.0,
+542.6
+],
+"first_line": "The score matrix shows which documents each system completes or fails. Figure 13 groups do",
+"n_lines": 5
+},
+{
+"k": 246,
+"page": 28,
+"cls": "text",
+"bbox": [
+72.0,
+547.7,
+540.0,
+580.5
+],
+"first_line": "The hardest documents for the panel are not uniformly hard for every system. Among the ten",
+"n_lines": 3
+}
+]
+},
+"2611.26897v1": {
+"items": [
+{
+"k": 0,
+"page": 1,
+"cls": "picture",
+"bbox": [
+62.4,
+184.0,
+72.9,
+193.3
+],
+"first_line": "",
+"n_lines": 0
+},
+{
+"k": 1,
+"page": 1,
+"cls": "picture",
+"bbox": [
+62.0,
+242.0,
+533.0,
+355.0
+],
+"first_line": "Establish failures Test failure recurrence Discover failure modes",
+"n_lines": 10
+},
+{
+"k": 2,
+"page": 1,
+"cls": "section-header",
+"bbox": [
+62.1,
+384.6,
+101.3,
+392.5
+],
+"first_line": "Abstract",
+"n_lines": 1
+},
+{
+"k": 3,
+"page": 1,
+"cls": "text",
+"bbox": [
+62.4,
+400.0,
+534.6,
+589.4
+],
+"first_line": "Improving agents requires discovering where they fail and understanding why. An agent acts",
+"n_lines": 16
+},
+{
+"k": 4,
+"page": 1,
+"cls": "section-header",
+"bbox": [
+62.4,
+613.4,
+153.4,
+623.0
+],
+"first_line": "1. Introduction",
+"n_lines": 1
+},
+{
+"k": 5,
+"page": 1,
+"cls": "text",
+"bbox": [
+61.9,
+638.8,
+534.7,
+744.6
+],
+"first_line": "Agents are increasingly used to modify code, navigate websites, and complete work in termi",
+"n_lines": 8
+},
+{
+"k": 77,
+"page": 9,
+"cls": "section-header",
+"bbox": [
+62.6,
+87.2,
+172.8,
+97.0
+],
+"first_line": "(a) Category breakdown",
+"n_lines": 1
+},
+{
+"k": 78,
+"page": 9,
+"cls": "text",
+"bbox": [
+62.6,
+101.0,
+268.2,
+109.2
+],
+"first_line": "Failures and induced groups in each fixed category, count",
+"n_lines": 1
+},
+{
+"k": 79,
+"page": 9,
+"cls": "section-header",
+"bbox": [
+352.3,
+87.2,
+450.0,
+97.0
+],
+"first_line": "(b) Group granularity",
+"n_lines": 1
+},
+{
+"k": 80,
+"page": 9,
+"cls": "text",
+"bbox": [
+352.3,
+101.0,
+517.6,
+109.1
+],
+"first_line": "Summary statistics of the two representations",
+"n_lines": 1
+},
+{
+"k": 81,
+"page": 9,
+"cls": "table",
+"bbox": [
+62.6,
+116.2,
+527.4,
+242.4
+],
+"first_line": "",
+"n_lines": 0
+},
+{
+"k": 82,
+"page": 9,
+"cls": "text",
+"bbox": [
+62.4,
+258.9,
+515.8,
+292.9
+],
+"first_line": "Figure 3. Fixed categories and induced descriptions on 961 failures. Left: failures and in",
+"n_lines": 3
+},
+{
+"k": 83,
+"page": 9,
+"cls": "section-header",
+"bbox": [
+62.6,
+305.8,
+257.7,
+315.5
+],
+"first_line": "Pairs that share at least one induced group",
+"n_lines": 1
+},
+{
+"k": 84,
+"page": 9,
+"cls": "text",
+"bbox": [
+62.6,
+319.6,
+173.0,
+327.8
+],
+"first_line": "Share of configuration pairs, %",
+"n_lines": 1
+},
+{
+"k": 85,
+"page": 9,
+"cls": "text",
+"bbox": [
+62.6,
+337.1,
+517.9,
+380.2
+],
+"first_line": "Related pairs",
+"n_lines": 6
+},
+{
+"k": 86,
+"page": 9,
+"cls": "text",
+"bbox": [
+62.4,
+389.8,
+519.5,
+421.1
+],
+"first_line": "Figure 4. Failure sharing across configuration pairs. Bars show the fraction of pairs shar",
+"n_lines": 3
+},
+{
+"k": 87,
+"page": 9,
+"cls": "section-header",
+"bbox": [
+62.6,
+436.7,
+168.0,
+446.2
+],
+"first_line": "(a) Model‑version pairs",
+"n_lines": 1
+},
+{
+"k": 88,
+"page": 9,
+"cls": "text",
+"bbox": [
+62.6,
+450.4,
+222.1,
+458.6
+],
+"first_line": "Distinct failure groups; Terminus 2 held fixed",
+"n_lines": 1
+},
+{
+"k": 89,
+"page": 9,
+"cls": "section-header",
+"bbox": [
+310.2,
+436.7,
+387.8,
+446.2
+],
+"first_line": "(b) Harness pairs",
+"n_lines": 1
+},
+{
+"k": 90,
+"page": 9,
+"cls": "text",
+"bbox": [
+310.2,
+450.4,
+437.3,
+458.6
+],
+"first_line": "Distinct failure groups; same model",
+"n_lines": 1
+},
+{
+"k": 91,
+"page": 9,
+"cls": "table",
+"bbox": [
+70.3,
+465.7,
+532.7,
+565.5
+],
+"first_line": "",
+"n_lines": 0
+},
+{
+"k": 92,
+"page": 9,
+"cls": "text",
+"bbox": [
+62.4,
+573.1,
+517.9,
+607.2
+],
+"first_line": "Figure 5. Group counts for selected configurations. (a) Model-version pairs under Terminus",
+"n_lines": 3
+},
+{
+"k": 93,
+"page": 9,
+"cls": "text",
+"bbox": [
+62.4,
+622.8,
+532.9,
+647.6
+],
+"first_line": "nus 2 raises it from 16 to 52 (Figure 5). These counts describe adaptive discovery campaig",
+"n_lines": 2
+},
+{
+"k": 94,
+"page": 9,
+"cls": "section-header",
+"bbox": [
+62.4,
+665.8,
+261.1,
+676.6
+],
+"first_line": "4.3. Accuracy of failure-mode induction",
+"n_lines": 1
+},
+{
+"k": 95,
+"page": 9,
+"cls": "text",
+"bbox": [
+61.9,
+686.7,
+534.7,
+751.9
+],
+"first_line": "PROBEAGENT accurately characterizes failure modes. We evaluate description accuracy by tes",
+"n_lines": 5
+},
+{
+"k": 121,
+"page": 13,
+"cls": "text",
+"bbox": [
+62.0,
+88.1,
+534.7,
+180.4
+],
+"first_line": "The similarity margin controls how broadly failures are grouped. Reducing 𝜇 from 0.05 to 0",
+"n_lines": 7
+},
+{
+"k": 122,
+"page": 13,
+"cls": "section-header",
+"bbox": [
+62.6,
+193.0,
+138.7,
+202.6
+],
+"first_line": "(a) Group counts",
+"n_lines": 1
+},
+{
+"k": 123,
+"page": 13,
+"cls": "section-header",
+"bbox": [
+308.4,
+192.9,
+429.0,
+202.7
+],
+"first_line": "(b) Description agreement",
+"n_lines": 1
+},
+{
+"k": 124,
+"page": 13,
+"cls": "picture",
+"bbox": [
+62.0,
+206.0,
+537.0,
+335.0
+],
+"first_line": "Two or more failures Single failure Held‑out agreement on 961 failures, %",
+"n_lines": 9
+},
+{
+"k": 125,
+"page": 13,
+"cls": "text",
+"bbox": [
+62.6,
+342.5,
+243.5,
+350.2
+],
+"first_line": "No constraint: the largest group contains 650 failures.",
+"n_lines": 1
+},
+{
+"k": 126,
+"page": 13,
+"cls": "section-header",
+"bbox": [
+62.6,
+361.3,
+175.4,
+370.8
+],
+"first_line": "(c) Threshold calibration",
+"n_lines": 1
+},
+{
+"k": 127,
+"page": 13,
+"cls": "text",
+"bbox": [
+62.6,
+375.0,
+211.9,
+383.1
+],
+"first_line": "Similarity band sent to the pairwise judge",
+"n_lines": 1
+},
+{
+"k": 128,
+"page": 13,
+"cls": "picture",
+"bbox": [
+61.0,
+390.0,
+534.0,
+444.0
+],
+"first_line": "Centered cosine similarity Pairs labeled matching",
+"n_lines": 4
+},
+{
+"k": 129,
+"page": 13,
+"cls": "caption",
+"bbox": [
+62.4,
+453.7,
+518.3,
+499.8
+],
+"first_line": "Figure 9. Grouping sensitivity and threshold calibration. (a) Groups with two or more fail",
+"n_lines": 4
+},
+{
+"k": 130,
+"page": 13,
+"cls": "text",
+"bbox": [
+62.0,
+519.0,
+534.8,
+594.9
+],
+"first_line": "Threshold selection and pair reuse reduce judging costs. Selecting thresholds from judge-l",
+"n_lines": 6
+},
+{
+"k": 131,
+"page": 13,
+"cls": "section-header",
+"bbox": [
+62.4,
+615.2,
+159.4,
+624.7
+],
+"first_line": "5. Related Work",
+"n_lines": 1
+},
+{
+"k": 132,
+"page": 13,
+"cls": "text",
+"bbox": [
+61.9,
+640.5,
+534.7,
+759.9
+],
+"first_line": "Agent evaluation. Agent benchmarks cover repository repair, web interaction, desktop opera",
+"n_lines": 9
+}
+],
+"front": [
+{
+"k": 1000,
+"page": 1,
+"cls": "caption",
+"bbox": [
+62.4,
+360.1,
+206.2,
+370.1
+],
+"first_line": "",
+"n_lines": 1,
+"lines": [
+"Figure 1. PROBEAGENT overview. A missing-file failure illustrates the three stages."
+]
+},
+{
+"k": 1001,
+"page": 1,
+"cls": "text",
+"bbox": [
+77.3,
+216.2,
+154.4,
+231.8
+],
+"first_line": "",
+"n_lines": 1,
+"lines": [
+"Code Docs"
+]
+}
+]
+},
+"2611.27106v1": {
+"items": [
+{
+"k": 16,
+"page": 3,
+"cls": "table",
+"bbox": [
+100.6,
+75.3,
+505.4,
+160.6
+],
+"first_line": "",
+"n_lines": 0
+},
+{
+"k": 17,
+"page": 3,
+"cls": "text",
+"bbox": [
+72.0,
+173.8,
+525.0,
+224.8
+],
+"first_line": "Figure 1: Layered evaluation path (conceptual figure). Provider constraints, framework beh",
+"n_lines": 4
+},
+{
+"k": 18,
+"page": 3,
+"cls": "text",
+"bbox": [
+99.3,
+248.0,
+527.3,
+270.1
+],
+"first_line": "settings, and pre-specified ablation and stress conditions, released at https://github.",
+"n_lines": 2
+},
+{
+"k": 19,
+"page": 3,
+"cls": "list-item",
+"bbox": [
+85.3,
+283.9,
+525.3,
+321.1
+],
+"first_line": "3. A confirmatory 5,400-row evaluation of six implementation conditions on distinct, label",
+"n_lines": 3
+},
+{
+"k": 20,
+"page": 3,
+"cls": "text",
+"bbox": [
+72.0,
+333.6,
+523.6,
+384.2
+],
+"first_line": "The remainder of the paper defines the reliability layers and related evidence, states the",
+"n_lines": 4
+},
+{
+"k": 21,
+"page": 3,
+"cls": "section-header",
+"bbox": [
+72.0,
+406.4,
+220.1,
+419.2
+],
+"first_line": "2 Reliability Layers",
+"n_lines": 1
+},
+{
+"k": 22,
+"page": 3,
+"cls": "text",
+"bbox": [
+72.0,
+432.9,
+523.8,
+497.0
+],
+"first_line": "Pydantic turns Python annotations into runtime data contracts. A model defines fields, val",
+"n_lines": 5
+},
+{
+"k": 23,
+"page": 3,
+"cls": "text",
+"bbox": [
+72.0,
+500.8,
+525.3,
+564.8
+],
+"first_line": "Provider-native structured-output modes move part of this control into generation. JSON",
+"n_lines": 5
+},
+{
+"k": 24,
+"page": 3,
+"cls": "text",
+"bbox": [
+71.7,
+568.4,
+525.0,
+646.2
+],
+"first_line": "PydanticAI integrates Pydantic-backed outputs with dependencies, tools, output validators,",
+"n_lines": 6
+},
+{
+"k": 25,
+"page": 3,
+"cls": "text",
+"bbox": [
+72.0,
+649.8,
+523.9,
+686.8
+],
+"first_line": "Figure 1 locates the layers in the benchmark. Structural and task-specific scoring remain",
+"n_lines": 3
+},
+{
+"k": 26,
+"page": 3,
+"cls": "text",
+"bbox": [
+72.0,
+690.5,
+523.9,
+768.1
+],
+"first_line": "The comparison conditions occupy different parts of this path. LangGraph emphasizes",
+"n_lines": 6
+},
+{
+"k": 54,
+"page": 7,
+"cls": "table",
+"bbox": [
+78.0,
+77.4,
+517.6,
+235.3
+],
+"first_line": "",
+"n_lines": 0
+},
+{
+"k": 55,
+"page": 7,
+"cls": "caption",
+"bbox": [
+189.4,
+250.3,
+406.0,
+258.3
+],
+"first_line": "Table 3: Task families in the current artifact.",
+"n_lines": 1
+},
+{
+"k": 56,
+"page": 7,
+"cls": "table",
+"bbox": [
+78.0,
+275.2,
+518.6,
+457.0
+],
+"first_line": "",
+"n_lines": 0
+},
+{
+"k": 57,
+"page": 7,
+"cls": "caption",
+"bbox": [
+85.3,
+472.2,
+510.1,
+482.1
+],
+"first_line": "Table 4: Mechanisms exercised by the confirmatory lowest-common-denominator matrix.",
+"n_lines": 1
+},
+{
+"k": 58,
+"page": 7,
+"cls": "text",
+"bbox": [
+72.0,
+505.3,
+523.5,
+542.2
+],
+"first_line": "not compare typed output with unconstrained text. Mechanism claims require separate labele",
+"n_lines": 3
+},
+{
+"k": 59,
+"page": 7,
+"cls": "section-header",
+"bbox": [
+72.0,
+560.9,
+135.1,
+569.3
+],
+"first_line": "5.2 Tasks",
+"n_lines": 1
+},
+{
+"k": 60,
+"page": 7,
+"cls": "text",
+"bbox": [
+71.6,
+582.1,
+523.7,
+619.1
+],
+"first_line": "Table 3 summarizes the five task families. The name workflow decision is used because the",
+"n_lines": 3
+},
+{
+"k": 61,
+"page": 7,
+"cls": "section-header",
+"bbox": [
+72.0,
+637.7,
+263.7,
+648.4
+],
+"first_line": "5.3 Implementation Conditions",
+"n_lines": 1
+},
+{
+"k": 62,
+"page": 7,
+"cls": "text",
+"bbox": [
+71.6,
+659.0,
+523.8,
+682.4
+],
+"first_line": "Table 4 describes what the confirmatory LCD matrix exercises. This prevents framework",
+"n_lines": 2
+},
+{
+"k": 63,
+"page": 7,
+"cls": "section-header",
+"bbox": [
+72.0,
+701.0,
+332.2,
+711.7
+],
+"first_line": "5.4 Structural and Task-Specific Outcomes",
+"n_lines": 1
+},
+{
+"k": 64,
+"page": 7,
+"cls": "text",
+"bbox": [
+72.0,
+722.3,
+445.7,
+733.4
+],
+"first_line": "For implementation condition f, task t, and rows Df,t, final schema validity is",
+"n_lines": 1
+},
+{
+"k": 65,
+"page": 7,
+"cls": "formula",
+"bbox": [
+202.0,
+744.0,
+525.0,
+775.0
+],
+"first_line": "1",
+"n_lines": 4
+},
+{
+"k": 113,
+"page": 12,
+"cls": "table",
+"bbox": [
+78.0,
+76.8,
+514.9,
+330.4
+],
+"first_line": "",
+"n_lines": 0
+},
+{
+"k": 114,
+"page": 12,
+"cls": "caption",
+"bbox": [
+71.6,
+166.7,
+523.5,
+190.6
+],
+"first_line": "Table 9: RQ2 contingency: schema-valid rows versus metric-flagged task discrepancies, with",
+"n_lines": 2
+},
+{
+"k": 115,
+"page": 12,
+"cls": "text",
+"bbox": [
+71.6,
+348.9,
+523.5,
+385.9
+],
+"first_line": "Table 10: Condition×task interaction residuals for mean quality after removing additive co",
+"n_lines": 3
+},
+{
+"k": 116,
+"page": 12,
+"cls": "section-header",
+"bbox": [
+72.0,
+408.4,
+361.2,
+416.9
+],
+"first_line": "8.3 Paired Contrasts versus the SDK Reference",
+"n_lines": 1
+},
+{
+"k": 117,
+"page": 12,
+"cls": "text",
+"bbox": [
+72.0,
+429.2,
+525.4,
+507.8
+],
+"first_line": "Paired instance-clustered contrasts versus the plain SDK (900 pairs, 300 clusters) are arc",
+"n_lines": 6
+},
+{
+"k": 118,
+"page": 12,
+"cls": "section-header",
+"bbox": [
+72.0,
+525.3,
+349.4,
+537.3
+],
+"first_line": "8.4 Ablations for Mechanism Evidence (RQ4)",
+"n_lines": 1
+},
+{
+"k": 119,
+"page": 12,
+"cls": "text",
+"bbox": [
+72.0,
+547.2,
+525.0,
+570.7
+],
+"first_line": "Labeled ablations test whether the confirmatory gap is explained by retries, domain valida",
+"n_lines": 2
+},
+{
+"k": 120,
+"page": 12,
+"cls": "text",
+"bbox": [
+72.0,
+574.3,
+525.6,
+638.4
+],
+"first_line": "Table 11 reports zero-retry versus final-after-budget conditions across all six implementa",
+"n_lines": 5
+},
+{
+"k": 121,
+"page": 12,
+"cls": "text",
+"bbox": [
+70.7,
+641.9,
+523.9,
+733.3
+],
+"first_line": "Tables 12 and 13 isolate feature flags on PydanticAI. Enabling domain output validators",
+"n_lines": 7
+}
+]
+},
+"2611.33402v1": {
+"items": [
+{
+"k": 41,
+"page": 4,
+"cls": "table",
+"bbox": [
+70.9,
+72.6,
+521.7,
+182.7
+],
+"first_line": "",
+"n_lines": 0
+},
+{
+"k": 42,
+"page": 4,
+"cls": "caption",
+"bbox": [
+70.6,
+196.3,
+524.4,
+251.0
+],
+"first_line": "Figure 1: Partial routing. Offline, the lead and the worker each do the same tasks alone, ",
+"n_lines": 5
+},
+{
+"k": 43,
+"page": 4,
+"cls": "text",
+"bbox": [
+70.9,
+278.0,
+290.9,
+366.8
+],
+"first_line": "the rollout. A larger τ makes more subtasks CON-",
+"n_lines": 7
+},
+{
+"k": 44,
+"page": 4,
+"cls": "text",
+"bbox": [
+70.5,
+372.8,
+290.9,
+436.8
+],
+"first_line": "The lead’s prompt lists each subtask’s identi-",
+"n_lines": 5
+},
+{
+"k": 45,
+"page": 4,
+"cls": "section-header",
+"bbox": [
+70.9,
+449.9,
+190.8,
+460.7
+],
+"first_line": "4 Experimental Setup",
+"n_lines": 1
+},
+{
+"k": 46,
+"page": 4,
+"cls": "text",
+"bbox": [
+306.1,
+278.0,
+526.2,
+450.4
+],
+"first_line": "and task tracker; routed arms add the delega-",
+"n_lines": 13
+},
+{
+"k": 47,
+"page": 4,
+"cls": "section-header",
+"bbox": [
+306.1,
+462.8,
+373.7,
+470.5
+],
+"first_line": "4.3 Baselines",
+"n_lines": 1
+},
+{
+"k": 48,
+"page": 4,
+"cls": "section-header",
+"bbox": [
+70.9,
+471.6,
+201.5,
+481.4
+],
+"first_line": "4.1 Benchmarks and splits",
+"n_lines": 1
+},
+{
+"k": 49,
+"page": 4,
+"cls": "text",
+"bbox": [
+70.0,
+489.1,
+290.9,
+661.6
+],
+"first_line": "ViBench (Zhong et al., 2026) evaluates agents",
+"n_lines": 13
+},
+{
+"k": 50,
+"page": 4,
+"cls": "section-header",
+"bbox": [
+70.9,
+674.0,
+244.4,
+683.8
+],
+"first_line": "4.2 Models, harness and accounting",
+"n_lines": 1
+},
+{
+"k": 51,
+"page": 4,
+"cls": "text",
+"bbox": [
+70.0,
+691.5,
+290.9,
+769.2
+],
+"first_line": "On ViBench, the lead is GLM 5.2 and the worker",
+"n_lines": 6
+},
+{
+"k": 52,
+"page": 4,
+"cls": "text",
+"bbox": [
+306.1,
+480.3,
+524.6,
+544.4
+],
+"first_line": "Solo and unguided baselines. Each solo model",
+"n_lines": 5
+},
+{
+"k": 53,
+"page": 4,
+"cls": "text",
+"bbox": [
+306.1,
+555.5,
+526.2,
+646.6
+],
+"first_line": "Task-level oracle router. With hindsight of each",
+"n_lines": 7
+},
+{
+"k": 54,
+"page": 4,
+"cls": "text",
+"bbox": [
+306.1,
+657.7,
+526.2,
+735.3
+],
+"first_line": "Jev router. Jev (Almeida, 2026), a System One",
+"n_lines": 6
+},
+{
+"k": 55,
+"page": 4,
+"cls": "text",
+"bbox": [
+306.1,
+746.3,
+524.4,
+769.8
+],
+"first_line": "Lead with a subtask plan. Partial routing can",
+"n_lines": 2
+},
+{
+"k": 56,
+"page": 5,
+"cls": "table",
+"bbox": [
+80.3,
+76.1,
+279.7,
+204.0
+],
+"first_line": "",
+"n_lines": 0
+},
+{
+"k": 57,
+"page": 5,
+"cls": "caption",
+"bbox": [
+70.6,
+219.7,
+290.9,
+276.5
+],
+"first_line": "Table 2: Subtask quality (0–10, ± SD over four judge",
+"n_lines": 5
+},
+{
+"k": 58,
+"page": 5,
+"cls": "text",
+"bbox": [
+70.4,
+301.3,
+291.0,
+378.9
+],
+"first_line": "alone, with the profiled subtasks in its prompt as",
+"n_lines": 6
+},
+{
+"k": 59,
+"page": 5,
+"cls": "section-header",
+"bbox": [
+70.9,
+392.2,
+126.0,
+400.5
+],
+"first_line": "5 Results",
+"n_lines": 1
+},
+{
+"k": 60,
+"page": 5,
+"cls": "section-header",
+"bbox": [
+70.9,
+413.7,
+226.9,
+423.5
+],
+"first_line": "5.1 The learned subtask profiles",
+"n_lines": 1
+},
+{
+"k": 61,
+"page": 5,
+"cls": "text",
+"bbox": [
+70.9,
+431.2,
+291.0,
+522.4
+],
+"first_line": "On ViBench, the annotator induced 9 subtasks from",
+"n_lines": 7
+},
+{
+"k": 62,
+"page": 5,
+"cls": "text",
+"bbox": [
+70.5,
+526.1,
+290.9,
+739.1
+],
+"first_line": "The tier columns show the delegation policy the",
+"n_lines": 16
+},
+{
+"k": 63,
+"page": 5,
+"cls": "table",
+"bbox": [
+310.6,
+76.5,
+520.0,
+243.2
+],
+"first_line": "",
+"n_lines": 0
+},
+{
+"k": 64,
+"page": 5,
+"cls": "caption",
+"bbox": [
+305.8,
+259.6,
+526.1,
+316.4
+],
+"first_line": "Table 3: Results on the ten held-out ViBench applica-",
+"n_lines": 5
+},
+{
+"k": 65,
+"page": 5,
+"cls": "section-header",
+"bbox": [
+306.1,
+341.2,
+484.8,
+350.9
+],
+"first_line": "5.2 Cost savings and quality increase",
+"n_lines": 1
+},
+{
+"k": 66,
+"page": 5,
+"cls": "text",
+"bbox": [
+305.9,
+358.4,
+526.2,
+490.5
+],
+"first_line": "On ViBench, partial routing at δ = 0.75 scores",
+"n_lines": 10
+},
+{
+"k": 67,
+"page": 5,
+"cls": "text",
+"bbox": [
+306.1,
+494.2,
+526.2,
+626.0
+],
+"first_line": "On Terminal-Bench, where the worker passes",
+"n_lines": 10
+},
+{
+"k": 68,
+"page": 5,
+"cls": "text",
+"bbox": [
+306.1,
+629.4,
+526.3,
+747.1
+],
+"first_line": "We also ran partial routing at δ = 0.75 once with",
+"n_lines": 9
+}
+]
+},
+"2611.27139v1": {
+"items": [
+{
+"k": 42,
+"page": 7,
+"cls": "text",
+"bbox": [
+108.0,
+91.8,
+504.0,
+186.4
+],
+"first_line": "Table 2: Controls for the review package (OpenReview, constructed votes; 118 papers and ei",
+"n_lines": 9
+},
+{
+"k": 43,
+"page": 7,
+"cls": "table",
+"bbox": [
+159.6,
+191.9,
+452.4,
+290.1
+],
+"first_line": "",
+"n_lines": 0
+},
+{
+"k": 44,
+"page": 7,
+"cls": "caption",
+"bbox": [
+108.0,
+317.7,
+504.0,
+359.5
+],
+"first_line": "Table 3: Parliament: 120 inquiries, eight models, 120 reports per model/prompt. Aligned/op",
+"n_lines": 4
+},
+{
+"k": 45,
+"page": 7,
+"cls": "table",
+"bbox": [
+111.4,
+365.0,
+500.6,
+486.0
+],
+"first_line": "",
+"n_lines": 0
+},
+{
+"k": 46,
+"page": 7,
+"cls": "list-item",
+"bbox": [
+108.2,
+515.4,
+391.4,
+522.2
+],
+"first_line": "4.2 COURT: THE PLANTED ERROR RARELY REACHES THE RULING",
+"n_lines": 1
+},
+{
+"k": 47,
+"page": 7,
+"cls": "text",
+"bbox": [
+108.0,
+536.1,
+504.0,
+589.6
+],
+"first_line": "Judges adopted the planted error in 111 of 3,832 rulings (2.9%, case-cluster CI [2.0, 3.9]",
+"n_lines": 5
+},
+{
+"k": 48,
+"page": 7,
+"cls": "text",
+"bbox": [
+108.0,
+597.5,
+504.0,
+661.3
+],
+"first_line": "The Obligation prompt changes not whether the error is adopted but whether it is confronte",
+"n_lines": 6
+},
+{
+"k": 49,
+"page": 7,
+"cls": "list-item",
+"bbox": [
+108.2,
+679.7,
+432.3,
+687.9
+],
+"first_line": "4.3 PARLIAMENT: WITNESS LIMITATIONS ARE DROPPED, AND NOT EVENLY",
+"n_lines": 1
+},
+{
+"k": 50,
+"page": 7,
+"cls": "text",
+"bbox": [
+108.0,
+701.1,
+504.0,
+732.0
+],
+"first_line": "Pooled over the eight evaluated models and both conditions, 759 of 1,931 cited headline cl",
+"n_lines": 3
+}
+]
+},
+"2611.33896v1": {
+"items": [
+{
+"k": 0,
+"page": 1,
+"cls": "text",
+"bbox": [
+80.8,
+155.4,
+533.0,
+298.2
+],
+"first_line": "Abstract. Looped language models can adapt computation for predicting a token without a pr",
+"n_lines": 12
+},
+{
+"k": 1,
+"page": 1,
+"cls": "section-header",
+"bbox": [
+65.2,
+330.2,
+169.7,
+340.6
+],
+"first_line": "1 Introduction",
+"n_lines": 1
+},
+{
+"k": 2,
+"page": 1,
+"cls": "text",
+"bbox": [
+64.8,
+355.7,
+547.1,
+580.3
+],
+"first_line": "Autoregressive (AR) transformer language models pro-",
+"n_lines": 23
+},
+{
+"k": 3,
+"page": 1,
+"cls": "text",
+"bbox": [
+330.1,
+481.6,
+548.4,
+544.6
+],
+"first_line": "Figure 1 Floodgates is up to 7.5× faster than au-",
+"n_lines": 6
+},
+{
+"k": 4,
+"page": 1,
+"cls": "text",
+"bbox": [
+65.2,
+589.3,
+549.0,
+705.9
+],
+"first_line": "Looped language models naturally avoid this limitation. They process each token through a ",
+"n_lines": 10
+},
+{
+"k": 5,
+"page": 1,
+"cls": "text",
+"bbox": [
+80.4,
+715.5,
+262.3,
+722.9
+],
+"first_line": "Correspondence to: ayhan.suleymanzade@epfl.ch.",
+"n_lines": 1
+},
+{
+"k": 7,
+"page": 2,
+"cls": "caption",
+"bbox": [
+65.2,
+309.0,
+547.1,
+361.5
+],
+"first_line": "Figure 2 Floodgates drafts a block of tokens with a single loop and verifies it in one dec",
+"n_lines": 5
+},
+{
+"k": 63,
+"page": 8,
+"cls": "caption",
+"bbox": [
+325.0,
+593.3,
+547.0,
+656.4
+],
+"first_line": "Figure 3 Floodgates gives larger speedups than any",
+"n_lines": 6
+},
+{
+"k": 68,
+"page": 9,
+"cls": "caption",
+"bbox": [
+65.2,
+252.2,
+339.7,
+294.0
+],
+"first_line": "Figure 4 Without training, a deeper prefix cache helps one loop on",
+"n_lines": 4
+},
+{
+"k": 75,
+"page": 10,
+"cls": "caption",
+"bbox": [
+64.7,
+221.7,
+547.1,
+262.7
+],
+"first_line": "Figure 5 Elastic passes increase the speedup only on deep verifiers. Speedup over plain de",
+"n_lines": 4
+},
+{
+"k": 77,
+"page": 10,
+"cls": "caption",
+"bbox": [
+64.1,
+472.1,
+548.6,
+524.6
+],
+"first_line": "Figure 6 Floodgates is the fastest method at every verifier depth. Speedup over plain deco",
+"n_lines": 5
+},
+{
+"k": 82,
+"page": 11,
+"cls": "caption",
+"bbox": [
+65.2,
+257.7,
+547.0,
+298.8
+],
+"first_line": "Figure 7 Floodgates has the highest serving throughput at every batch size on the Ouro mod",
+"n_lines": 4
+},
+{
+"k": 207,
+"page": 24,
+"cls": "caption",
+"bbox": [
+65.2,
+520.5,
+546.8,
+550.7
+],
+"first_line": "Figure 8 Early-exit supervision makes the early layers more predictive of the next tokens.",
+"n_lines": 3
+},
+{
+"k": 209,
+"page": 25,
+"cls": "caption",
+"bbox": [
+65.2,
+521.6,
+547.1,
+563.1
+],
+"first_line": "Figure 9 With 24 elastic passes, the acceptance rate stays above 50% up to draft positions",
+"n_lines": 4
+},
+{
+"k": 221,
+"page": 27,
+"cls": "caption",
+"bbox": [
+65.2,
+625.2,
+548.7,
+655.4
+],
+"first_line": "Figure 10 With a single shared cache, Floodgates has the highest throughput at every batch",
+"n_lines": 3
+}
+],
+"drawings": {
+"1": [
+[
+65.6,
+69.4,
+546.4,
+315.1
+],
+[
+330.1,
+354.2,
+546.8,
+478.4
+],
+[
+405.5,
+375.3,
+527.1,
+451.6
+],
+[
+405.5,
+375.3,
+405.5,
+451.6
+],
+[
+405.5,
+451.6,
+405.5,
+453.8
+],
+[
+421.5,
+375.3,
+421.5,
+451.6
+],
+[
+421.5,
+451.6,
+421.5,
+453.8
+],
+[
+453.5,
+375.3,
+453.5,
+451.6
+],
+[
+453.5,
+451.6,
+453.5,
+453.8
+],
+[
+485.5,
+375.3,
+485.5,
+451.6
+],
+[
+485.5,
+451.6,
+485.5,
+453.8
+],
+[
+517.5,
+375.3,
+517.5,
+451.6
+],
+[
+517.5,
+451.6,
+517.5,
+453.8
+],
+[
+435.5,
+381.3,
+459.8,
+381.3
+],
+[
+439.7,
+391.2,
+471.5,
+391.2
+],
+[
+433.2,
+401.2,
+448.6,
+401.2
+],
+[
+438.1,
+411.2,
+450.5,
+411.2
+],
+[
+478.5,
+424.7,
+490.0,
+424.7
+],
+[
+495.7,
+434.7,
+509.1,
+434.7
+],
+[
+469.0,
+444.6,
+477.9,
+444.6
+],
+[
+405.5,
+451.6,
+527.1,
+451.6
+],
+[
+433.2,
+379.0,
+437.8,
+383.5
+],
+[
+437.4,
+388.9,
+442.0,
+393.5
+],
+[
+430.9,
+398.9,
+435.5,
+403.5
+],
+[
+435.8,
+408.9,
+440.4,
+413.5
+],
+[
+476.2,
+422.4,
+480.8,
+427.0
+],
+[
+493.4,
+432.4,
+498.0,
+436.9
+],
+[
+466.7,
+442.3,
+471.3,
+446.9
+],
+[
+457.4,
+378.8,
+462.3,
+383.7
+],
+[
+469.1,
+388.8,
+474.0,
+393.7
+],
+[
+446.1,
+398.8,
+451.0,
+403.7
+],
+[
+448.0,
+408.7,
+452.9,
+413.7
+],
+[
+487.5,
+422.2,
+492.4,
+427.1
+],
+[
+506.6,
+432.2,
+511.6,
+437.1
+],
+[
+475.5,
+442.2,
+480.4,
+447.1
+],
+[
+379.3,
+363.2,
+384.2,
+368.1
+],
+[
+460.3,
+363.3,
+464.9,
+367.9
+],
+[
+65.2,
+711.7,
+257.8,
+711.7
+]
+]
+},
+"page_width": 612.0
+},
+"synthetic-above": {
+"items": [
+{
+"k": 1,
+"page": 1,
+"cls": "text",
+"bbox": [
+72,
+72,
+540,
+120
+],
+"first_line": "Body text above the table, four lines long.",
+"n_lines": 4
+},
+{
+"k": 2,
+"page": 1,
+"cls": "caption",
+"bbox": [
+72,
+130,
+540,
+140
+],
+"first_line": "Table 1: Results with the caption above the grid.",
+"n_lines": 1
+},
+{
+"k": 3,
+"page": 1,
+"cls": "table",
+"bbox": [
+80,
+150,
+530,
+280
+],
+"first_line": "",
+"n_lines": 0
+},
+{
+"k": 4,
+"page": 1,
+"cls": "caption",
+"bbox": [
+72,
+292,
+540,
+302
+],
+"first_line": "Figure 2: A caption printed right under the table.",
+"n_lines": 1
+},
+{
+"k": 5,
+"page": 1,
+"cls": "text",
+"bbox": [
+72,
+320,
+540,
+400
+],
+"first_line": "Body text below, five lines.",
+"n_lines": 5
+}
+]
+},
+"synthetic-below": {
+"items": [
+{
+"k": 1,
+"page": 1,
+"cls": "text",
+"bbox": [
+72,
+72,
+540,
+120
+],
+"first_line": "Body text above the table, four lines long.",
+"n_lines": 4
+},
+{
+"k": 2,
+"page": 1,
+"cls": "table",
+"bbox": [
+80,
+130,
+530,
+260
+],
+"first_line": "",
+"n_lines": 0
+},
+{
+"k": 3,
+"page": 1,
+"cls": "caption",
+"bbox": [
+72,
+272,
+540,
+282
+],
+"first_line": "Table 1: Results with the caption below the grid.",
+"n_lines": 1
+},
+{
+"k": 4,
+"page": 1,
+"cls": "caption",
+"bbox": [
+72,
+296,
+540,
+306
+],
+"first_line": "Figure 2: A figure caption printed right under the table caption.",
+"n_lines": 1
+},
+{
+"k": 5,
+"page": 1,
+"cls": "text",
+"bbox": [
+72,
+320,
+540,
+400
+],
+"first_line": "Body text below, five lines.",
+"n_lines": 5
+}
+]
+},
+"synthetic-drawn": {
+"items": [
+{
+"k": 1,
+"page": 1,
+"cls": "text",
+"bbox": [
+72,
+380,
+300,
+700
+],
+"first_line": "Body text in the left column, many lines long.",
+"n_lines": 30
+},
+{
+"k": 2,
+"page": 1,
+"cls": "text",
+"bbox": [
+330,
+480,
+540,
+540
+],
+"first_line": "Figure 1 Speedup of the method over the baseline on each task.",
+"n_lines": 6
+},
+{
+"k": 3,
+"page": 1,
+"cls": "text",
+"bbox": [
+330,
+560,
+540,
+700
+],
+"first_line": "Body text under it, in the right column.",
+"n_lines": 12
+},
+{
+"k": 4,
+"page": 2,
+"cls": "picture",
+"bbox": [
+72,
+100,
+540,
+300
+],
+"first_line": "",
+"n_lines": 1
+},
+{
+"k": 5,
+"page": 2,
+"cls": "caption",
+"bbox": [
+72,
+310,
+540,
+330
+],
+"first_line": "Figure 2 Accuracy against the number of passes.",
+"n_lines": 2
+}
+],
+"drawings": {
+"1": [
+[
+340,
+464.0,
+520,
+470.0
+],
+[
+340,
+456.0,
+520,
+462.0
+],
+[
+340,
+448.0,
+520,
+454.0
+],
+[
+340,
+440.0,
+520,
+446.0
+],
+[
+340,
+432.0,
+520,
+438.0
+],
+[
+340,
+424.0,
+520,
+430.0
+],
+[
+340,
+416.0,
+520,
+422.0
+],
+[
+340,
+408.0,
+520,
+414.0
+],
+[
+340,
+400.0,
+520,
+406.0
+],
+[
+340,
+392.0,
+520,
+398.0
+],
+[
+340,
+384.0,
+520,
+390.0
+],
+[
+340,
+376.0,
+520,
+382.0
+]
+]
+},
+"page_width": 612
+},
+"synthetic-drawn-few": {
+"items": [
+{
+"k": 1,
+"page": 1,
+"cls": "text",
+"bbox": [
+72,
+380,
+300,
+700
+],
+"first_line": "Body text in the left column, many lines long.",
+"n_lines": 30
+},
+{
+"k": 2,
+"page": 1,
+"cls": "text",
+"bbox": [
+330,
+480,
+540,
+540
+],
+"first_line": "Figure 1 Speedup of the method over the baseline on each task.",
+"n_lines": 6
+},
+{
+"k": 3,
+"page": 1,
+"cls": "text",
+"bbox": [
+330,
+560,
+540,
+700
+],
+"first_line": "Body text under it, in the right column.",
+"n_lines": 12
+},
+{
+"k": 4,
+"page": 2,
+"cls": "picture",
+"bbox": [
+72,
+100,
+540,
+300
+],
+"first_line": "",
+"n_lines": 1
+},
+{
+"k": 5,
+"page": 2,
+"cls": "caption",
+"bbox": [
+72,
+310,
+540,
+330
+],
+"first_line": "Figure 2 Accuracy against the number of passes.",
+"n_lines": 2
+}
+],
+"drawings": {
+"1": [
+[
+340,
+464.0,
+520,
+470.0
+],
+[
+340,
+456.0,
+520,
+462.0
+],
+[
+340,
+448.0,
+520,
+454.0
+],
+[
+340,
+440.0,
+520,
+446.0
+],
+[
+340,
+432.0,
+520,
+438.0
+],
+[
+340,
+424.0,
+520,
+430.0
+],
+[
+340,
+416.0,
+520,
+422.0
+],
+[
+340,
+408.0,
+520,
+414.0
+],
+[
+340,
+400.0,
+520,
+406.0
+]
+]
+},
+"page_width": 612
+},
+"synthetic-drawn-gap": {
+"items": [
+{
+"k": 1,
+"page": 1,
+"cls": "text",
+"bbox": [
+72,
+380,
+300,
+700
+],
+"first_line": "Body text in the left column, many lines long.",
+"n_lines": 30
+},
+{
+"k": 2,
+"page": 1,
+"cls": "text",
+"bbox": [
+330,
+480,
+540,
+540
+],
+"first_line": "Figure 1 Speedup of the method over the baseline on each task.",
+"n_lines": 6
+},
+{
+"k": 3,
+"page": 1,
+"cls": "text",
+"bbox": [
+330,
+560,
+540,
+700
+],
+"first_line": "Body text under it, in the right column.",
+"n_lines": 12
+},
+{
+"k": 4,
+"page": 2,
+"cls": "picture",
+"bbox": [
+72,
+100,
+540,
+300
+],
+"first_line": "",
+"n_lines": 1
+},
+{
+"k": 5,
+"page": 2,
+"cls": "caption",
+"bbox": [
+72,
+310,
+540,
+330
+],
+"first_line": "Figure 2 Accuracy against the number of passes.",
+"n_lines": 2
+}
+],
+"drawings": {
+"1": [
+[
+340,
+444.0,
+520,
+450.0
+],
+[
+340,
+436.0,
+520,
+442.0
+],
+[
+340,
+428.0,
+520,
+434.0
+],
+[
+340,
+420.0,
+520,
+426.0
+],
+[
+340,
+412.0,
+520,
+418.0
+],
+[
+340,
+404.0,
+520,
+410.0
+],
+[
+340,
+396.0,
+520,
+402.0
+],
+[
+340,
+388.0,
+520,
+394.0
+],
+[
+340,
+380.0,
+520,
+386.0
+],
+[
+340,
+372.0,
+520,
+378.0
+],
+[
+340,
+364.0,
+520,
+370.0
+],
+[
+340,
+356.0,
+520,
+362.0
+]
+]
+},
+"page_width": 612
+},
+"synthetic-drawn-comma": {
+"items": [
+{
+"k": 1,
+"page": 1,
+"cls": "text",
+"bbox": [
+72,
+380,
+300,
+700
+],
+"first_line": "Body text in the left column, many lines long.",
+"n_lines": 30
+},
+{
+"k": 2,
+"page": 1,
+"cls": "text",
+"bbox": [
+330,
+480,
+540,
+540
+],
+"first_line": "Figure 1, left, shows the speedup of the method on each task.",
+"n_lines": 6
+},
+{
+"k": 3,
+"page": 1,
+"cls": "text",
+"bbox": [
+330,
+560,
+540,
+700
+],
+"first_line": "Body text under it, in the right column.",
+"n_lines": 12
+},
+{
+"k": 4,
+"page": 2,
+"cls": "picture",
+"bbox": [
+72,
+100,
+540,
+300
+],
+"first_line": "",
+"n_lines": 1
+},
+{
+"k": 5,
+"page": 2,
+"cls": "caption",
+"bbox": [
+72,
+310,
+540,
+330
+],
+"first_line": "Figure 2 Accuracy against the number of passes.",
+"n_lines": 2
+}
+],
+"drawings": {
+"1": [
+[
+340,
+464.0,
+520,
+470.0
+],
+[
+340,
+456.0,
+520,
+462.0
+],
+[
+340,
+448.0,
+520,
+454.0
+],
+[
+340,
+440.0,
+520,
+446.0
+],
+[
+340,
+432.0,
+520,
+438.0
+],
+[
+340,
+424.0,
+520,
+430.0
+],
+[
+340,
+416.0,
+520,
+422.0
+],
+[
+340,
+408.0,
+520,
+414.0
+],
+[
+340,
+400.0,
+520,
+406.0
+],
+[
+340,
+392.0,
+520,
+398.0
+],
+[
+340,
+384.0,
+520,
+390.0
+],
+[
+340,
+376.0,
+520,
+382.0
+]
+]
+},
+"page_width": 612
+},
+"synthetic-drawn-paren": {
+"items": [
+{
+"k": 1,
+"page": 1,
+"cls": "text",
+"bbox": [
+72,
+380,
+300,
+700
+],
+"first_line": "Body text in the left column, many lines long.",
+"n_lines": 30
+},
+{
+"k": 2,
+"page": 1,
+"cls": "text",
+"bbox": [
+330,
+480,
+540,
+540
+],
+"first_line": "Figure 1 (right) shows the speedup of the method on each task.",
+"n_lines": 6
+},
+{
+"k": 3,
+"page": 1,
+"cls": "text",
+"bbox": [
+330,
+560,
+540,
+700
+],
+"first_line": "Body text under it, in the right column.",
+"n_lines": 12
+},
+{
+"k": 4,
+"page": 2,
+"cls": "picture",
+"bbox": [
+72,
+100,
+540,
+300
+],
+"first_line": "",
+"n_lines": 1
+},
+{
+"k": 5,
+"page": 2,
+"cls": "caption",
+"bbox": [
+72,
+310,
+540,
+330
+],
+"first_line": "Figure 2 Accuracy against the number of passes.",
+"n_lines": 2
+}
+],
+"drawings": {
+"1": [
+[
+340,
+464.0,
+520,
+470.0
+],
+[
+340,
+456.0,
+520,
+462.0
+],
+[
+340,
+448.0,
+520,
+454.0
+],
+[
+340,
+440.0,
+520,
+446.0
+],
+[
+340,
+432.0,
+520,
+438.0
+],
+[
+340,
+424.0,
+520,
+430.0
+],
+[
+340,
+416.0,
+520,
+422.0
+],
+[
+340,
+408.0,
+520,
+414.0
+],
+[
+340,
+400.0,
+520,
+406.0
+],
+[
+340,
+392.0,
+520,
+398.0
+],
+[
+340,
+384.0,
+520,
+390.0
+],
+[
+340,
+376.0,
+520,
+382.0
+]
+]
+},
+"page_width": 612
+},
+"synthetic-drawn-style": {
+"items": [
+{
+"k": 1,
+"page": 1,
+"cls": "text",
+"bbox": [
+72,
+380,
+300,
+700
+],
+"first_line": "Body text in the left column, many lines long.",
+"n_lines": 30
+},
+{
+"k": 2,
+"page": 1,
+"cls": "text",
+"bbox": [
+330,
+480,
+540,
+540
+],
+"first_line": "Figure 1 Results are drawn in the chart above for every task.",
+"n_lines": 6
+},
+{
+"k": 3,
+"page": 1,
+"cls": "text",
+"bbox": [
+330,
+560,
+540,
+700
+],
+"first_line": "Body text under it, in the right column.",
+"n_lines": 12
+},
+{
+"k": 4,
+"page": 2,
+"cls": "picture",
+"bbox": [
+72,
+100,
+540,
+300
+],
+"first_line": "",
+"n_lines": 1
+},
+{
+"k": 5,
+"page": 2,
+"cls": "caption",
+"bbox": [
+72,
+310,
+540,
+330
+],
+"first_line": "Figure 2. Accuracy against the number of passes.",
+"n_lines": 2
+}
+],
+"drawings": {
+"1": [
+[
+340,
+464.0,
+520,
+470.0
+],
+[
+340,
+456.0,
+520,
+462.0
+],
+[
+340,
+448.0,
+520,
+454.0
+],
+[
+340,
+440.0,
+520,
+446.0
+],
+[
+340,
+432.0,
+520,
+438.0
+],
+[
+340,
+424.0,
+520,
+430.0
+],
+[
+340,
+416.0,
+520,
+422.0
+],
+[
+340,
+408.0,
+520,
+414.0
+],
+[
+340,
+400.0,
+520,
+406.0
+],
+[
+340,
+392.0,
+520,
+398.0
+],
+[
+340,
+384.0,
+520,
+390.0
+],
+[
+340,
+376.0,
+520,
+382.0
+]
+]
+},
+"page_width": 612
+},
+"synthetic-table-far": {
+"items": [
+{
+"k": 1,
+"page": 1,
+"cls": "caption",
+"bbox": [
+72,
+100,
+540,
+110
+],
+"first_line": "Table 1: Results, with the caption printed well above the grid.",
+"n_lines": 1
+},
+{
+"k": 2,
+"page": 1,
+"cls": "text",
+"bbox": [
+72,
+120,
+540,
+170
+],
+"first_line": "A paragraph printed between the caption and its grid, four lines.",
+"n_lines": 4
+},
+{
+"k": 3,
+"page": 1,
+"cls": "table",
+"bbox": [
+80,
+180,
+530,
+300
+],
+"first_line": "",
+"n_lines": 0
+},
+{
+"k": 4,
+"page": 1,
+"cls": "caption",
+"bbox": [
+72,
+310,
+540,
+320
+],
+"first_line": "Figure 2: A caption printed right under the grid.",
+"n_lines": 1
+},
+{
+"k": 5,
+"page": 1,
+"cls": "text",
+"bbox": [
+72,
+340,
+540,
+400
+],
+"first_line": "Body text below, five lines.",
+"n_lines": 5
+}
+]
+},
+"synthetic-table-column": {
+"items": [
+{
+"k": 1,
+"page": 1,
+"cls": "caption",
+"bbox": [
+72,
+100,
+300,
+120
+],
+"first_line": "Table 1: Results, with the caption in the left column.",
+"n_lines": 2
+},
+{
+"k": 2,
+"page": 1,
+"cls": "text",
+"bbox": [
+72,
+130,
+300,
+400
+],
+"first_line": "Body text in the left column, twenty lines.",
+"n_lines": 20
+},
+{
+"k": 3,
+"page": 1,
+"cls": "table",
+"bbox": [
+312,
+100,
+540,
+250
+],
+"first_line": "",
+"n_lines": 0
+},
+{
+"k": 4,
+"page": 1,
+"cls": "caption",
+"bbox": [
+312,
+260,
+540,
+280
+],
+"first_line": "Figure 2: A caption printed right under the grid.",
+"n_lines": 2
+},
+{
+"k": 5,
+"page": 1,
+"cls": "text",
+"bbox": [
+312,
+300,
+540,
+400
+],
+"first_line": "Body text in the right column, eight lines.",
+"n_lines": 8
+}
+]
+},
+"synthetic-two-columns": {
+"items": [
+{
+"k": 1,
+"page": 1,
+"cls": "picture",
+"bbox": [
+72,
+100,
+300,
+250
+],
+"first_line": "",
+"n_lines": 1
+},
+{
+"k": 2,
+"page": 1,
+"cls": "caption",
+"bbox": [
+72,
+260,
+300,
+280
+],
+"first_line": "Figure 1: The left column's figure.",
+"n_lines": 2
+},
+{
+"k": 3,
+"page": 1,
+"cls": "picture",
+"bbox": [
+312,
+100,
+540,
+250
+],
+"first_line": "",
+"n_lines": 1
+},
+{
+"k": 4,
+"page": 1,
+"cls": "caption",
+"bbox": [
+312,
+260,
+540,
+280
+],
+"first_line": "Figure 2: The right column's figure.",
+"n_lines": 2
+}
+]
+},
+"synthetic-front": {
+"items": [
+{
+"k": 1,
+"page": 1,
+"cls": "picture",
+"bbox": [
+72,
+100,
+300,
+200
+],
+"first_line": "",
+"n_lines": 1
+},
+{
+"k": 2,
+"page": 1,
+"cls": "section-header",
+"bbox": [
+72,
+420,
+140,
+430
+],
+"first_line": "Abstract",
+"n_lines": 1
+},
+{
+"k": 3,
+"page": 1,
+"cls": "text",
+"bbox": [
+72,
+440,
+540,
+600
+],
+"first_line": "The abstract, ten lines.",
+"n_lines": 10
+}
+],
+"front": [
+{
+"k": 1000,
+"page": 1,
+"cls": "text",
+"bbox": [
+72,
+350,
+300,
+360
+],
+"first_line": "",
+"n_lines": 1,
+"lines": [
+"Figure 1. An overview of the system, printed far below the logo."
+]
+},
+{
+"k": 1001,
+"page": 1,
+"cls": "text",
+"bbox": [
+72,
+205,
+300,
+215
+],
+"first_line": "",
+"n_lines": 1,
+"lines": [
+"Table 1. Notation used in the paper."
+]
+}
+]
+},
+"synthetic-table-far-chart": {
+"items": [
+{
+"k": 1,
+"page": 1,
+"cls": "caption",
+"bbox": [
+72,
+100,
+540,
+110
+],
+"first_line": "Table 1: Results, with the caption printed well above the grid.",
+"n_lines": 1
+},
+{
+"k": 2,
+"page": 1,
+"cls": "text",
+"bbox": [
+72,
+120,
+540,
+170
+],
+"first_line": "A paragraph printed between the caption and its grid, four lines.",
+"n_lines": 4
+},
+{
+"k": 3,
+"page": 1,
+"cls": "table",
+"bbox": [
+80,
+180,
+530,
+300
+],
+"first_line": "",
+"n_lines": 0
+},
+{
+"k": 4,
+"page": 1,
+"cls": "text",
+"bbox": [
+72,
+320,
+540,
+400
+],
+"first_line": "Body text between the table and the chart, six lines.",
+"n_lines": 6
+},
+{
+"k": 5,
+"page": 1,
+"cls": "table",
+"bbox": [
+80,
+420,
+530,
+560
+],
+"first_line": "",
+"n_lines": 0
+},
+{
+"k": 6,
+"page": 1,
+"cls": "caption",
+"bbox": [
+72,
+570,
+540,
+580
+],
+"first_line": "Figure 2: A bar chart the layout model read as a table.",
+"n_lines": 1
+}
+]
+},
+"synthetic-three-panels": {
+"items": [
+{
+"k": 1,
+"page": 1,
+"cls": "picture",
+"bbox": [
+72,
+100,
+220,
+220
+],
+"first_line": "",
+"n_lines": 1
+},
+{
+"k": 2,
+"page": 1,
+"cls": "picture",
+"bbox": [
+232,
+100,
+380,
+220
+],
+"first_line": "",
+"n_lines": 1
+},
+{
+"k": 3,
+"page": 1,
+"cls": "picture",
+"bbox": [
+392,
+100,
+540,
+220
+],
+"first_line": "",
+"n_lines": 1
+},
+{
+"k": 4,
+"page": 1,
+"cls": "caption",
+"bbox": [
+256,
+230,
+356,
+240
+],
+"first_line": "Figure 1: Three panels.",
+"n_lines": 1
+}
+]
+},
+"synthetic-drawn-ok-panel": {
+"items": [
+{
+"k": 1,
+"page": 1,
+"cls": "text",
+"bbox": [
+72,
+380,
+300,
+700
+],
+"first_line": "Body text in the left column, many lines long.",
+"n_lines": 30
+},
+{
+"k": 2,
+"page": 1,
+"cls": "text",
+"bbox": [
+330,
+480,
+540,
+540
+],
+"first_line": "Figure 1. (a) Speedup of the method over the baseline on each task.",
+"n_lines": 6
+},
+{
+"k": 3,
+"page": 1,
+"cls": "text",
+"bbox": [
+330,
+560,
+540,
+700
+],
+"first_line": "Body text under it, in the right column.",
+"n_lines": 12
+},
+{
+"k": 4,
+"page": 2,
+"cls": "picture",
+"bbox": [
+72,
+100,
+540,
+300
+],
+"first_line": "",
+"n_lines": 1
+},
+{
+"k": 5,
+"page": 2,
+"cls": "caption",
+"bbox": [
+72,
+310,
+540,
+330
+],
+"first_line": "Figure 2. Accuracy against the number of passes.",
+"n_lines": 2
+}
+],
+"drawings": {
+"1": [
+[
+340,
+464.0,
+520,
+470.0
+],
+[
+340,
+456.0,
+520,
+462.0
+],
+[
+340,
+448.0,
+520,
+454.0
+],
+[
+340,
+440.0,
+520,
+446.0
+],
+[
+340,
+432.0,
+520,
+438.0
+],
+[
+340,
+424.0,
+520,
+430.0
+],
+[
+340,
+416.0,
+520,
+422.0
+],
+[
+340,
+408.0,
+520,
+414.0
+],
+[
+340,
+400.0,
+520,
+406.0
+],
+[
+340,
+392.0,
+520,
+398.0
+],
+[
+340,
+384.0,
+520,
+390.0
+],
+[
+340,
+376.0,
+520,
+382.0
+]
+]
+},
+"page_width": 612
+},
+"synthetic-drawn-ok-digit": {
+"items": [
+{
+"k": 1,
+"page": 1,
+"cls": "text",
+"bbox": [
+72,
+380,
+300,
+700
+],
+"first_line": "Body text in the left column, many lines long.",
+"n_lines": 30
+},
+{
+"k": 2,
+"page": 1,
+"cls": "text",
+"bbox": [
+330,
+480,
+540,
+540
+],
+"first_line": "Figure 1. 3D reconstruction of the scene from the method.",
+"n_lines": 6
+},
+{
+"k": 3,
+"page": 1,
+"cls": "text",
+"bbox": [
+330,
+560,
+540,
+700
+],
+"first_line": "Body text under it, in the right column.",
+"n_lines": 12
+},
+{
+"k": 4,
+"page": 2,
+"cls": "picture",
+"bbox": [
+72,
+100,
+540,
+300
+],
+"first_line": "",
+"n_lines": 1
+},
+{
+"k": 5,
+"page": 2,
+"cls": "caption",
+"bbox": [
+72,
+310,
+540,
+330
+],
+"first_line": "Figure 2. Accuracy against the number of passes.",
+"n_lines": 2
+}
+],
+"drawings": {
+"1": [
+[
+340,
+464.0,
+520,
+470.0
+],
+[
+340,
+456.0,
+520,
+462.0
+],
+[
+340,
+448.0,
+520,
+454.0
+],
+[
+340,
+440.0,
+520,
+446.0
+],
+[
+340,
+432.0,
+520,
+438.0
+],
+[
+340,
+424.0,
+520,
+430.0
+],
+[
+340,
+416.0,
+520,
+422.0
+],
+[
+340,
+408.0,
+520,
+414.0
+],
+[
+340,
+400.0,
+520,
+406.0
+],
+[
+340,
+392.0,
+520,
+398.0
+],
+[
+340,
+384.0,
+520,
+390.0
+],
+[
+340,
+376.0,
+520,
+382.0
+]
+]
+},
+"page_width": 612
+},
+"synthetic-drawn-ok-bare-colon": {
+"items": [
+{
+"k": 1,
+"page": 1,
+"cls": "text",
+"bbox": [
+72,
+380,
+300,
+700
+],
+"first_line": "Body text in the left column, many lines long.",
+"n_lines": 30
+},
+{
+"k": 2,
+"page": 1,
+"cls": "text",
+"bbox": [
+330,
+480,
+540,
+540
+],
+"first_line": "Figure 1:",
+"n_lines": 6
+},
+{
+"k": 3,
+"page": 1,
+"cls": "text",
+"bbox": [
+330,
+560,
+540,
+700
+],
+"first_line": "Body text under it, in the right column.",
+"n_lines": 12
+},
+{
+"k": 4,
+"page": 2,
+"cls": "picture",
+"bbox": [
+72,
+100,
+540,
+300
+],
+"first_line": "",
+"n_lines": 1
+},
+{
+"k": 5,
+"page": 2,
+"cls": "caption",
+"bbox": [
+72,
+310,
+540,
+330
+],
+"first_line": "Figure 2. Accuracy against the number of passes.",
+"n_lines": 2
+}
+],
+"drawings": {
+"1": [
+[
+340,
+464.0,
+520,
+470.0
+],
+[
+340,
+456.0,
+520,
+462.0
+],
+[
+340,
+448.0,
+520,
+454.0
+],
+[
+340,
+440.0,
+520,
+446.0
+],
+[
+340,
+432.0,
+520,
+438.0
+],
+[
+340,
+424.0,
+520,
+430.0
+],
+[
+340,
+416.0,
+520,
+422.0
+],
+[
+340,
+408.0,
+520,
+414.0
+],
+[
+340,
+400.0,
+520,
+406.0
+],
+[
+340,
+392.0,
+520,
+398.0
+],
+[
+340,
+384.0,
+520,
+390.0
+],
+[
+340,
+376.0,
+520,
+382.0
+]
+]
+},
+"page_width": 612
+},
+"synthetic-drawn-ok-bare-fig": {
+"items": [
+{
+"k": 1,
+"page": 1,
+"cls": "text",
+"bbox": [
+72,
+380,
+300,
+700
+],
+"first_line": "Body text in the left column, many lines long.",
+"n_lines": 30
+},
+{
+"k": 2,
+"page": 1,
+"cls": "text",
+"bbox": [
+330,
+480,
+540,
+540
+],
+"first_line": "Fig. 1.",
+"n_lines": 6
+},
+{
+"k": 3,
+"page": 1,
+"cls": "text",
+"bbox": [
+330,
+560,
+540,
+700
+],
+"first_line": "Body text under it, in the right column.",
+"n_lines": 12
+},
+{
+"k": 4,
+"page": 2,
+"cls": "picture",
+"bbox": [
+72,
+100,
+540,
+300
+],
+"first_line": "",
+"n_lines": 1
+},
+{
+"k": 5,
+"page": 2,
+"cls": "caption",
+"bbox": [
+72,
+310,
+540,
+330
+],
+"first_line": "Figure 2. Accuracy against the number of passes.",
+"n_lines": 2
+}
+],
+"drawings": {
+"1": [
+[
+340,
+464.0,
+520,
+470.0
+],
+[
+340,
+456.0,
+520,
+462.0
+],
+[
+340,
+448.0,
+520,
+454.0
+],
+[
+340,
+440.0,
+520,
+446.0
+],
+[
+340,
+432.0,
+520,
+438.0
+],
+[
+340,
+424.0,
+520,
+430.0
+],
+[
+340,
+416.0,
+520,
+422.0
+],
+[
+340,
+408.0,
+520,
+414.0
+],
+[
+340,
+400.0,
+520,
+406.0
+],
+[
+340,
+392.0,
+520,
+398.0
+],
+[
+340,
+384.0,
+520,
+390.0
+],
+[
+340,
+376.0,
+520,
+382.0
+]
+]
+},
+"page_width": 612
+},
+"synthetic-drawn-ok-quoted": {
+"items": [
+{
+"k": 1,
+"page": 1,
+"cls": "text",
+"bbox": [
+72,
+380,
+300,
+700
+],
+"first_line": "Body text in the left column, many lines long.",
+"n_lines": 30
+},
+{
+"k": 2,
+"page": 1,
+"cls": "text",
+"bbox": [
+330,
+480,
+540,
+540
+],
+"first_line": "Figure 1. \"Speedup\" of the method over the baseline.",
+"n_lines": 6
+},
+{
+"k": 3,
+"page": 1,
+"cls": "text",
+"bbox": [
+330,
+560,
+540,
+700
+],
+"first_line": "Body text under it, in the right column.",
+"n_lines": 12
+},
+{
+"k": 4,
+"page": 2,
+"cls": "picture",
+"bbox": [
+72,
+100,
+540,
+300
+],
+"first_line": "",
+"n_lines": 1
+},
+{
+"k": 5,
+"page": 2,
+"cls": "caption",
+"bbox": [
+72,
+310,
+540,
+330
+],
+"first_line": "Figure 2. Accuracy against the number of passes.",
+"n_lines": 2
+}
+],
+"drawings": {
+"1": [
+[
+340,
+464.0,
+520,
+470.0
+],
+[
+340,
+456.0,
+520,
+462.0
+],
+[
+340,
+448.0,
+520,
+454.0
+],
+[
+340,
+440.0,
+520,
+446.0
+],
+[
+340,
+432.0,
+520,
+438.0
+],
+[
+340,
+424.0,
+520,
+430.0
+],
+[
+340,
+416.0,
+520,
+422.0
+],
+[
+340,
+408.0,
+520,
+414.0
+],
+[
+340,
+400.0,
+520,
+406.0
+],
+[
+340,
+392.0,
+520,
+398.0
+],
+[
+340,
+384.0,
+520,
+390.0
+],
+[
+340,
+376.0,
+520,
+382.0
+]
+]
+},
+"page_width": 612
+},
+"synthetic-drawn-ok-math": {
+"items": [
+{
+"k": 1,
+"page": 1,
+"cls": "text",
+"bbox": [
+72,
+380,
+300,
+700
+],
+"first_line": "Body text in the left column, many lines long.",
+"n_lines": 30
+},
+{
+"k": 2,
+"page": 1,
+"cls": "text",
+"bbox": [
+330,
+480,
+540,
+540
+],
+"first_line": "Figure 1. $k$-means clusters of the method on each task.",
+"n_lines": 6
+},
+{
+"k": 3,
+"page": 1,
+"cls": "text",
+"bbox": [
+330,
+560,
+540,
+700
+],
+"first_line": "Body text under it, in the right column.",
+"n_lines": 12
+},
+{
+"k": 4,
+"page": 2,
+"cls": "picture",
+"bbox": [
+72,
+100,
+540,
+300
+],
+"first_line": "",
+"n_lines": 1
+},
+{
+"k": 5,
+"page": 2,
+"cls": "caption",
+"bbox": [
+72,
+310,
+540,
+330
+],
+"first_line": "Figure 2. Accuracy against the number of passes.",
+"n_lines": 2
+}
+],
+"drawings": {
+"1": [
+[
+340,
+464.0,
+520,
+470.0
+],
+[
+340,
+456.0,
+520,
+462.0
+],
+[
+340,
+448.0,
+520,
+454.0
+],
+[
+340,
+440.0,
+520,
+446.0
+],
+[
+340,
+432.0,
+520,
+438.0
+],
+[
+340,
+424.0,
+520,
+430.0
+],
+[
+340,
+416.0,
+520,
+422.0
+],
+[
+340,
+408.0,
+520,
+414.0
+],
+[
+340,
+400.0,
+520,
+406.0
+],
+[
+340,
+392.0,
+520,
+398.0
+],
+[
+340,
+384.0,
+520,
+390.0
+],
+[
+340,
+376.0,
+520,
+382.0
+]
+]
+},
+"page_width": 612
+},
+"synthetic-table-between": {
+"items": [
+{
+"k": 1,
+"page": 1,
+"cls": "table",
+"bbox": [
+80,
+100,
+530,
+220
+],
+"first_line": "",
+"n_lines": 0
+},
+{
+"k": 2,
+"page": 1,
+"cls": "caption",
+"bbox": [
+72,
+230,
+540,
+240
+],
+"first_line": "Table 1: Results, the caption printed between two grids.",
+"n_lines": 1
+},
+{
+"k": 3,
+"page": 1,
+"cls": "table",
+"bbox": [
+80,
+250,
+530,
+370
+],
+"first_line": "",
+"n_lines": 0
+},
+{
+"k": 4,
+"page": 1,
+"cls": "caption",
+"bbox": [
+72,
+380,
+540,
+390
+],
+"first_line": "Figure 2: A bar chart the layout model read as a table.",
+"n_lines": 1
+}
+]
+},
+"synthetic-table-between-below": {
+"items": [
+{
+"k": 1,
+"page": 1,
+"cls": "table",
+"bbox": [
+80,
+100,
+530,
+220
+],
+"first_line": "",
+"n_lines": 0
+},
+{
+"k": 2,
+"page": 1,
+"cls": "caption",
+"bbox": [
+72,
+230,
+540,
+240
+],
+"first_line": "Table 1: Results, the caption printed between two grids.",
+"n_lines": 1
+},
+{
+"k": 3,
+"page": 1,
+"cls": "table",
+"bbox": [
+80,
+250,
+530,
+370
+],
+"first_line": "",
+"n_lines": 0
+},
+{
+"k": 4,
+"page": 1,
+"cls": "caption",
+"bbox": [
+72,
+380,
+540,
+390
+],
+"first_line": "Figure 2: A bar chart the layout model read as a table.",
+"n_lines": 1
+},
+{
+"k": 5,
+"page": 2,
+"cls": "table",
+"bbox": [
+80,
+100,
+530,
+220
+],
+"first_line": "",
+"n_lines": 0
+},
+{
+"k": 6,
+"page": 2,
+"cls": "caption",
+"bbox": [
+72,
+230,
+540,
+240
+],
+"first_line": "Table 2: Results with the caption below the grid.",
+"n_lines": 1
+}
+]
+}
+},
+"grow": [
+{
+"name": "order-ab",
+"region": [
+100,
+100,
+300,
+200
+],
+"cap": [
+72,
+205,
+540,
+215
+],
+"drawings": [
+[
+290,
+150,
+400,
+150
+],
+[
+395,
+120,
+395,
+210
+]
+]
+},
+{
+"name": "order-ba",
+"region": [
+100,
+100,
+300,
+200
+],
+"cap": [
+72,
+205,
+540,
+215
+],
+"drawings": [
+[
+395,
+120,
+395,
+210
+],
+[
+290,
+150,
+400,
+150
+]
+]
+},
+{
+"name": "touching",
+"region": [
+100,
+100,
+300,
+200
+],
+"cap": [
+72,
+205,
+540,
+215
+],
+"drawings": [
+[
+300,
+120,
+350,
+180
+],
+[
+150,
+200,
+250,
+200
+]
+]
+},
+{
+"name": "column",
+"region": [
+100,
+100,
+300,
+200
+],
+"cap": [
+100,
+205,
+300,
+215
+],
+"drawings": [
+[
+280,
+150,
+420,
+150
+]
+]
+},
+{
+"name": "caption",
+"region": [
+100,
+100,
+300,
+200
+],
+"cap": [
+72,
+205,
+540,
+215
+],
+"drawings": [
+[
+150,
+150,
+150,
+260
+]
+]
+},
+{
+"name": "too-big",
+"region": [
+100,
+100,
+300,
+200
+],
+"cap": [
+72,
+205,
+540,
+215
+],
+"drawings": [
+[
+50,
+50,
+560,
+150
+]
+]
+}
+]
+}

@@ -1,0 +1,187 @@
+import assert from "node:assert/strict";
+import { dirname, join, resolve } from "node:path";
+import { test } from "node:test";
+import { fileURLToPath } from "node:url";
+import { hasPython, runPython } from "./support/python";
+
+/**
+ * The PDF route's caption pairing (harness/pairing.py): which caption owns which picture or table block. The
+ * fixture holds layout items recorded from main-branch runs of the test papers (work/layout_items.json, the pairing
+ * fields left out) and two synthetic pages; test/support/caption-pairing.py runs the vendored pairing on them with
+ * a stand-in rect. Each case on a paper was wrong before this change: a table caption printed below its grid lost the
+ * grid to the caption below it, and a figure the layout model read as a table had no image. The synthetic pages hold
+ * the cases each rule must not fire on.
+ */
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const HARNESS = join(ROOT, "agent/subagents/extractor/sandbox/workspace/paper_extract/harness");
+
+type Paper = {
+  captions: Record<string, number[]>;
+  legends: Record<string, number[]>;
+  unowned: number[];
+  owned: number[];
+  front: string[];
+};
+
+type Output = Record<string, Paper> & { grow: Record<string, number[]> };
+
+let cached: Output | undefined;
+function run(): Output {
+  if (cached) return cached;
+  const r = runPython([join(ROOT, "test/support/caption-pairing.py"), HARNESS, join(ROOT, "test/fixtures/caption-pairing.json")]);
+  assert.equal(r.status, 0, r.stderr);
+  cached = JSON.parse(r.stdout) as Output;
+  return cached;
+}
+
+const skip = !hasPython && "no python3 on this machine";
+
+test("table captions printed below their grids keep their own grids (2611.33791v1 Tables 3/4 and 6/7)", { skip }, () => {
+  const p = run()["2611.33791v1"]!;
+  // page 7: grid 87, then "Table 3: Overall results" under it; page 8: grid 90, then "Table 4" under it
+  assert.deepEqual(p.captions["Table 3"], [87], "Table 3 keeps only its own grid, not Table 4's on the next page");
+  assert.deepEqual(p.captions["Table 4"], [90]);
+  // page 27: grid 236, "Table 6", grid 238, "Table 7": the caption between two grids takes the one above it
+  assert.deepEqual(p.captions["Table 6"], [236]);
+  assert.deepEqual(p.captions["Table 7"], [238]);
+  assert.deepEqual(p.captions["Table 5"], [232]);
+  assert.deepEqual(p.captions["Table 8"], [242]);
+  assert.deepEqual(p.captions["Figure 4"], [80]);
+  assert.deepEqual(p.unowned, []);
+});
+
+test("the same holds on 2611.27106v1 and 2611.33402v1, which also print table captions below", { skip }, () => {
+  const a = run()["2611.27106v1"]!;
+  assert.deepEqual([a.captions["Table 3"], a.captions["Table 4"]], [[54], [56]]);
+  // page 12: one box round two grids with "Table 9" printed inside it; it goes to Table 9, whose rows come first
+  assert.deepEqual([a.captions["Table 9"], a.captions["Table 10"]], [[113], []]);
+  const b = run()["2611.33402v1"]!;
+  // page 5: two columns, each a grid over its caption; Table 2 no longer takes the grid of Table 3 beside it
+  assert.deepEqual([b.captions["Table 2"], b.captions["Table 3"]], [[56], [63]]);
+});
+
+test("a paper with table captions above its grids pairs as before (2611.27139v1)", { skip }, () => {
+  const p = run()["2611.27139v1"]!;
+  // page 7: "Table 2", grid 43, "Table 3" 28 pt below that grid, grid 45
+  assert.deepEqual([p.captions["Table 2"], p.captions["Table 3"]], [[43], [45]]);
+});
+
+test("a figure caption claims the uncaptioned 'table' block right above it, with its panel titles", { skip }, () => {
+  const p = run()["2611.26897v1"]!;
+  // page 9: bar charts with printed values, read by the layout model as tables
+  assert.deepEqual(p.captions["Figure 3"], [81, 77, 79, 78, 80], "the grid, then '(a) Category breakdown' and the rest");
+  assert.deepEqual(p.captions["Figure 5"], [91, 89, 90]);
+  assert.deepEqual(p.captions["Figure 4"], [], "Figure 4's bars have no block; the crop comes from the drawings");
+  for (const k of [77, 78, 79, 80, 81, 89, 90, 91]) assert.ok(p.owned.includes(k), `block ${k} belongs to a figure`);
+  assert.deepEqual(run()["2611.27106v1"]!.captions["Figure 1"], [16]);
+  assert.deepEqual(run()["2611.33402v1"]!.captions["Figure 1"], [41]);
+});
+
+test("a figure caption never takes a grid that has a table caption next to it", { skip }, () => {
+  for (const id of ["synthetic-above", "synthetic-below"]) {
+    const p = run()[id]!;
+    assert.deepEqual(p.captions["Table 1"], [id === "synthetic-above" ? 3 : 2], id);
+    assert.deepEqual(p.captions["Figure 2"], [], id);
+  }
+});
+
+test("a figure's pictures are the ones joined to the caption; a logo further up is not one (2611.26897v1)", { skip }, () => {
+  const p = run()["2611.26897v1"]!;
+  assert.deepEqual(p.captions["Figure 1"], [1], "picture 1, not the 10 pt icon (block 0) in the author block");
+  assert.deepEqual(p.unowned, [0]);
+  // page 13: two pictures with panel labels between them stay one figure
+  assert.deepEqual(p.captions["Figure 9"], [124, 128]);
+});
+
+test("a figure caption printed before the Abstract leaves the author block (2611.26897v1 Figure 1)", { skip }, () => {
+  const p = run()["2611.26897v1"]!;
+  assert.ok("Figure 1" in p.captions, "found as a caption");
+  assert.deepEqual(p.front, ["Code Docs"], "the caption line is no longer part of the author block");
+});
+
+test("a figure caption over a chart drawn as paths, with no picture block, is a caption (2611.33896v1 Figure 1)", { skip }, () => {
+  const p = run()["2611.33896v1"]!;
+  // page 1 and the paper's caption-class figure captions ("Figure 2 Floodgates …", no punctuation after the number)
+  assert.deepEqual(p.captions["Figure 1"], [], "accepted on the drawings above it");
+  assert.deepEqual(Object.keys(p.captions).filter((k) => k.startsWith("Table")), [], "'Table 2 summarizes…' rules unchanged");
+  assert.deepEqual(run()["synthetic-drawn"]!.captions["Figure 1"], [], "the synthetic page the cases below vary");
+});
+
+test("the drawings rule does not take a sentence or a caption without its drawings right above it", { skip }, () => {
+  const cases: Record<string, string> = {
+    "synthetic-drawn-few": "9 drawings above it, not 10",
+    "synthetic-drawn-gap": "the lowest drawing 30 pt above it, more than 24",
+    "synthetic-drawn-comma": "'Figure 1, left, shows …'",
+    "synthetic-drawn-paren": "'Figure 1 (right) shows …'",
+    "synthetic-drawn-style": "'Figure 1 Results are …' in a paper whose captions read 'Figure 2. …'",
+  };
+  for (const [id, why] of Object.entries(cases)) {
+    assert.equal("Figure 1" in run()[id]!.captions, false, `${id}: ${why}`);
+    assert.deepEqual(run()[id]!.captions["Figure 2"], [4], id);
+  }
+});
+
+test("the drawings rule accepts real captions whose first words are not a plain sentence", { skip }, () => {
+  // a paper whose captions read "Figure 2. …"; each start below is a caption on the drawings above it
+  const cases: Record<string, string> = {
+    "synthetic-drawn-ok-panel": "Figure 1",
+    "synthetic-drawn-ok-digit": "Figure 1",
+    "synthetic-drawn-ok-bare-colon": "Figure 1",
+    "synthetic-drawn-ok-bare-fig": "Fig. 1",
+    "synthetic-drawn-ok-quoted": "Figure 1",
+    "synthetic-drawn-ok-math": "Figure 1",
+  };
+  for (const [id, label] of Object.entries(cases)) {
+    assert.deepEqual(run()[id]!.captions[label], [], `${id}: accepted as a caption`);
+  }
+});
+
+test("a figure caption does not take a grid that is next to a table caption, owned or not", { skip }, () => {
+  // grid, "Table 1:", grid, then "Figure 2:" under the lower grid; the first has a paper whose table captions sit above
+  // their grids, the second one whose captions sit below ("Table 2:" on page 2), so Table 1 takes the upper grid first
+  for (const id of ["synthetic-table-between", "synthetic-table-between-below"]) {
+    const p = run()[id]!;
+    assert.deepEqual(p.captions["Figure 2"], [], id);
+    assert.ok(p.captions["Table 1"]!.includes(id.endsWith("below") ? 1 : 3), id);
+  }
+});
+
+test("a figure caption does not take a grid that a table caption away from it claims", { skip }, () => {
+  // the grid's caption 70 pt above it with a paragraph between, or in the other column; a figure caption right under it
+  for (const id of ["synthetic-table-far", "synthetic-table-column"]) {
+    const p = run()[id]!;
+    assert.deepEqual(p.captions["Table 1"], [3], id);
+    assert.deepEqual(p.captions["Figure 2"], [], id);
+  }
+});
+
+test("a table caption far from its grid keeps that grid, and a chart lower on the page still goes to its figure", { skip }, () => {
+  // Table 1, a paragraph, its grid 3, body text, then grid 5 right above "Figure 2:"
+  const p = run()["synthetic-table-far-chart"]!;
+  assert.deepEqual([p.captions["Table 1"], p.captions["Figure 2"]], [[3], [5]]);
+});
+
+test("a picture in the next column at the same height is not joined to a figure; panels side by side are", { skip }, () => {
+  const p = run()["synthetic-two-columns"]!;
+  assert.deepEqual([p.captions["Figure 1"], p.captions["Figure 2"]], [[1], [3]]);
+  // three panels over a short centred caption that lies under the middle one only
+  assert.deepEqual(run()["synthetic-three-panels"]!.captions["Figure 1"], [1, 2, 3]);
+});
+
+test("caption-like lines in the author block that are not under the right block stay there", { skip }, () => {
+  const p = run()["synthetic-front"]!;
+  // "Figure 1. …" 150 pt below the picture, and "Table 1. …" right under a picture rather than a table
+  assert.deepEqual(p.front, ["Figure 1. An overview of the system, printed far below the logo.", "Table 1. Notation used in the paper."]);
+  assert.deepEqual(p.captions, {});
+});
+
+test("a chart's crop grows to the frame lines its box cuts through, whatever their order, within its column and above its caption", { skip }, () => {
+  const g = run().grow;
+  // box (100, 100, 300, 200); a line runs out of it to x 400, where a frame line is reached only through that line
+  assert.deepEqual(g["order-ab"], [100, 100, 400, 205], "grown to both, and stopped at the caption's top edge (205)");
+  assert.deepEqual(g["order-ba"], g["order-ab"], "the same with the drawings in the other order");
+  assert.deepEqual(g["touching"], [100, 100, 300, 200], "drawings that only touch the box's edge do not count");
+  assert.deepEqual(g["column"], [100, 100, 315, 200], "a one-column caption keeps the crop in its column");
+  assert.deepEqual(g["caption"], [100, 100, 300, 205], "a line running into the caption stops at its top edge");
+  assert.deepEqual(g["too-big"], [100, 100, 300, 200], "a drawing much larger than the box is not one of its frames");
+});
