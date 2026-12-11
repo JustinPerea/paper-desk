@@ -37,7 +37,10 @@ O = P / "out"
 (O / "validation_report.md").unlink(missing_ok=True)
 man = json.loads((P / "work/manifest.json").read_text())
 md = (O / "paper.md").read_text()
-PDF = P / man.get("text_pdf", "raw/paper.pdf")   # PDF route on a scan: the OCRed copy
+# The verifier grades the paper's own PDF. A text layer the extraction made (an OCRed or glyph-repaired copy) is not
+# graded, and a manifest that names one fails the run (section "Text layer").
+PDF = P / "raw/paper.pdf"
+OWN_PDF = man.get("text_pdf", "raw/paper.pdf") == "raw/paper.pdf"
 EXCLUDE = [("arXiv identifier stamp in the page margin", r"arXiv:\d{4}\.\d{4,5}v\d+\s*\[[^\]\n]+\]\s*\d{1,2}\s+\w{3}\s+\d{4}")]
 # a glyph the PDF maps to no character prints as ⍰ (glyphs.py); the word it touches cannot be checked, so word pieces
 # joined to one are taken out on both sides and counted
@@ -245,6 +248,10 @@ if "∑" in md or "∏" in md:
         SIGN_GRAMS.update(tuple(_w[i:i + 3]) for i in range(len(_w) - 2))
 
 report, failures = ["# Validation report", ""], []
+if not OWN_PDF:
+    report += ["## Text layer", "", "- FAIL: the manifest names a text layer other than the paper's own PDF; the verifier "
+               "grades only `raw/paper.pdf`", ""]
+    failures.append("text layer")
 
 # ---------- 1. text accounting ----------
 # Text written during extraction (overview, figure transcriptions, explanations) is not evidence that a paper
@@ -1068,14 +1075,14 @@ if man.get("route") == "pdf":
         why = f"automatic PDF-route fallback after {_fbd.get('stage', 'TeX build')} failed (see {_fbd.get('log', 'build/l1.log')})"
     else:
         why = "no TeX source" if (P / "raw/no_tex_source").exists() else "PAPER_ROUTE=pdf"
-    head = [f"Route: PDF text layer ({why}). {('Text layer: ' + man['ocr'] + '. ') if man.get('ocr') else ''}"
+    head = [f"Route: PDF text layer ({why}). {('Extraction text layer (not graded): ' + man['ocr'] + '. ') if man.get('ocr') else ''}"
             f"Equation LaTeX engine: {man.get('equation_engine')}."]
     gr = man.get("glyph_repair") or {}
     if gr.get("unmapped"):
-        head.append(f"Text layer: `work/text.pdf`, the PDF with characters added for {gr['unmapped']} glyphs its text layer "
-                    f"maps to none ({gr['labelled_exact']} by exact outline match with a full copy of the font, "
-                    f"{gr['labelled_agent']} from agent/glyphs.json, {gr['unknown']} unknown and shown as ⍰); every count "
-                    f"below is against that text.")
+        head.append(f"Extraction text layer (not graded): `work/text.pdf`, the PDF with characters added for {gr['unmapped']} "
+                    f"glyphs its text layer maps to none ({gr['labelled_exact']} by exact outline match with a full copy of "
+                    f"the font, {gr['labelled_agent']} from agent/glyphs.json, {gr['unknown']} unknown and shown as ⍰); "
+                    f"every count below is against the paper's own PDF, `raw/paper.pdf`.")
         head += [f"- glyph label error: {p}" for p in gr.get("problems", [])]
         head += [f"- glyph label warning (shape suggestion disagrees; not a failure): {w}" for w in gr.get("warnings", [])]
         if gr.get("engine_read"):

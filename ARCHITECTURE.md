@@ -79,6 +79,7 @@ Nothing from the converted paper reaches a model: the extractor sees the id, and
 - Anything read back from a sandbox is bounded by size, because it came from an untrusted PDF.
 - The extractor template's `/etc/texmf/web2c/texmf.cnf` sets every TeX program's defaults: no shell escape, no first-line options, no reads or writes outside the working folder, no font generation. An environment variable of the same name overrides texmf.cnf, so the harness runs TeX with a fixed environment. The template's smoke run checks each limit against a control.
 - Invisible characters, combining marks, look-alike letters and non-ASCII digits have each slipped past a check. Add cases to `test/security-verifier.test.ts` or `test/verifier-edges.test.ts` with any change to `sanitize`, `verify` or the script rules, and to `test/agent-checks.test.ts` for the extraction harness's agent-text rules.
+- `validate.py` and `meaning.py` grade the paper's own PDF, `raw/paper.pdf`. A text layer the extraction made (an OCRed or glyph-repaired copy) is not graded, and a manifest that names one fails the run, so scanned papers and papers whose fonts need glyph labels fail until the verifier makes its own. `test/verifier-own-pdf.test.ts` checks that the verifier's modules name no other PDF.
 - An extraction's `validation_report.md` is published and some agent files it checks are not, so a line that may quote one is written only beside a failure (`report_guard.py`). `test/agent-text-route.test.ts` sends a sentinel through a real bundle.
 
 **Parsing**

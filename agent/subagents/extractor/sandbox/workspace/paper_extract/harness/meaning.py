@@ -1198,7 +1198,7 @@ def check_figure_text(P, O, man):
             marked = re.search(r"read off the (?:[\w-]+ ){0,3}images?\b", body, re.I) is not None
             words = _ocr_words(img, cache)
             if words is not None and vocab is None:
-                pdf = P / man.get("text_pdf", "work/text.pdf" if (P / "work/text.pdf").exists() else "raw/paper.pdf")
+                pdf = P / "raw/paper.pdf"   # the verifier reads the paper's own PDF only
                 vocab = set(re.findall(r"[a-z]{4,}", norm(" ".join(p.get_text() for p in pymupdf.open(pdf)))))
             words = {w: c for w, c in words.items() if w in vocab} if words is not None else None
             have = set(re.findall(r"[a-z]{4,}", norm(body)))
@@ -1253,7 +1253,7 @@ def check_figure_text(P, O, man):
             if ocr is None:
                 break
             if vocab is None:
-                pdf = P / man.get("text_pdf", "work/text.pdf" if (P / "work/text.pdf").exists() else "raw/paper.pdf")
+                pdf = P / "raw/paper.pdf"   # the verifier reads the paper's own PDF only
                 vocab = set(re.findall(r"[a-z]{4,}", norm(" ".join(p.get_text() for p in pymupdf.open(pdf)))))
             have = set(re.findall(r"[a-z]{4,}", tr)) | set(re.findall(r"[a-z]{4,}", tr_j))
             for w, c in _outlined_words(ocr, vocab, printed).items():
