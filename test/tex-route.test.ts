@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { crc32, deflateSync } from "node:zlib";
 import { hasPython, runPython } from "./support/python";
 
 /**
@@ -652,5 +653,111 @@ test("the worklist never asks for agent/header.md: the header is code's, on eith
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
+  }
+});
+
+/** A PNG chunk, with its CRC. */
+const pngChunk = (type: string, data: Buffer) => {
+  const len = Buffer.alloc(4);
+  len.writeUInt32BE(data.length);
+  const body = Buffer.concat([Buffer.from(type, "latin1"), data]);
+  const crc = Buffer.alloc(4);
+  crc.writeUInt32BE(crc32(body));
+  return Buffer.concat([len, body, crc]);
+};
+/** Each chunk type of a PNG, in order. */
+const pngChunks = (b: Buffer) => {
+  const out: string[] = [];
+  for (let i = 8; i + 8 <= b.length; i += 12 + b.readUInt32BE(i)) out.push(b.subarray(i + 4, i + 8).toString("latin1"));
+  return out;
+};
+
+test("a figure PNG keeps only IHDR, PLTE, IDAT and IEND, and an image's size is read before it is decoded", { skip }, () => {
+  const ihdr = Buffer.alloc(13);
+  ihdr.writeUInt32BE(3, 0);
+  ihdr.writeUInt32BE(2, 4);
+  ihdr[8] = 8;
+  ihdr[9] = 3;
+  const png = Buffer.concat([Buffer.from("89504e470d0a1a0a", "hex"), pngChunk("IHDR", ihdr), pngChunk("tEXt", Buffer.from("Comment\0SENTINEL-T")),
+    pngChunk("PLTE", Buffer.from("ff0000", "hex")), pngChunk("zTXt", Buffer.from("k\0\0SENTINEL-Z")), pngChunk("pHYs", Buffer.alloc(9)),
+    pngChunk("IDAT", deflateSync(Buffer.alloc(9))), pngChunk("iTXt", Buffer.from("k\0\0\0\0\0SENTINEL-I")), pngChunk("eXIf", Buffer.from("SENTINEL-E")),
+    pngChunk("tIME", Buffer.alloc(7)), pngChunk("IEND", Buffer.alloc(0))]);
+  // a JPEG's start: a comment and an EXIF segment, then the frame header (8 bits, 7 rows, 5 columns)
+  const seg = (m: number, d: Buffer) => Buffer.concat([Buffer.from([0xff, m, (d.length + 2) >> 8, (d.length + 2) & 255]), d]);
+  const jpeg = Buffer.concat([Buffer.from([0xff, 0xd8]), seg(0xfe, Buffer.from("SENTINEL-C")), seg(0xe1, Buffer.from("Exif\0\0SENTINEL-X")),
+    seg(0xc4, Buffer.alloc(20)), seg(0xc2, Buffer.from([8, 0, 7, 0, 5, 1, 1, 0x11, 0]))]);
+  const scratch = mkdtempSync(join(tmpdir(), "fresh-png-"));
+  const r = runPython(["-c", "import sys, json; sys.path.insert(0, sys.argv[1]); import fresh_png as f; png = bytes.fromhex(sys.argv[2]); out = {}\n" +
+    "out['png'] = f.critical_png(png).hex()\n" +
+    "for name, b in (('truncated', png[:-5]), ('no IHDR first', png[:8] + png[33:]), ('trailing bytes', png + b'x'), ('not a PNG', b'GIF89a')):\n" +
+    "    try:\n        f.critical_png(b); out[name] = 'kept'\n    except ValueError:\n        out[name] = 'refused'\n" +
+    "out['sizes'] = [f.pixel_size(png), f.pixel_size(bytes.fromhex(sys.argv[3])), f.pixel_size(b'GIF89a'), f.pixel_size(b'\\xff\\xd8\\xff\\xd9')]\n" +
+    // refused from the header alone, before pymupdf is imported (this python has none)
+    "import os, struct; d = sys.argv[4]; big = png[:16] + struct.pack('>II', 20000, 20000) + png[24:]\n" +
+    "out['written'] = []\n" +
+    "for name, b in (('big.png', big), ('anim.gif', b'GIF89a' + bytes(20))):\n" +
+    "    open(os.path.join(d, name), 'wb').write(b); out['written'].append([f.write(os.path.join(d, name), os.path.join(d, name + '.out')), os.path.exists(os.path.join(d, name + '.out'))])\n" +
+    "print(json.dumps(out))", HARNESS, png.toString("hex"), jpeg.toString("hex"), scratch]);
+  assert.equal(r.status, 0, r.stderr);
+  const out = JSON.parse(r.stdout) as Record<string, unknown>;
+  const kept = Buffer.from(out.png as string, "hex");
+  assert.deepEqual(pngChunks(png), ["IHDR", "tEXt", "PLTE", "zTXt", "pHYs", "IDAT", "iTXt", "eXIf", "tIME", "IEND"]);
+  assert.deepEqual(pngChunks(kept), ["IHDR", "PLTE", "IDAT", "IEND"]);
+  assert.ok(!kept.includes("SENTINEL"));
+  assert.deepEqual([out.truncated, out["no IHDR first"], out["trailing bytes"], out["not a PNG"]], ["refused", "refused", "refused", "refused"]);
+  assert.deepEqual(out.sizes, [[3, 2], [5, 7], null, null]);
+  assert.deepEqual(out.written, [[false, false], [false, false]]);
+  rmSync(scratch, { recursive: true, force: true });
+});
+
+const IMAGE_PY = process.env.PAPER_EXTRACT_PYTHON;
+// two images with text in their metadata, and the one-page PDF the header reads, made with the harness's own pymupdf
+const MAKE_IMAGES = `import sys, struct, zlib, pymupdf
+raw = sys.argv[1]
+pix = pymupdf.Pixmap(pymupdf.csRGB, pymupdf.IRect(0, 0, 40, 30), 0)
+pix.clear_with(120)
+jpg = pix.tobytes("jpeg")
+seg = lambda m, d: b"\\xff" + m + struct.pack(">H", len(d) + 2) + d
+open(raw + "/src/photo.jpg", "wb").write(jpg[:2] + seg(b"\\xfe", b"SENTINEL-COMMENT") + seg(b"\\xe1", b"Exif\\x00\\x00SENTINEL-EXIF") + jpg[2:])
+png = pymupdf.Pixmap(pymupdf.csRGB, pymupdf.IRect(0, 0, 30, 20), 1).tobytes("png")
+chunk = lambda t, d: struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d) & 0xffffffff)
+open(raw + "/src/plot.png", "wb").write(png[:33] + chunk(b"tEXt", b"Comment\\x00SENTINEL-TEXT") + png[33:])
+d = pymupdf.open()
+d.new_page()
+d.save(raw + "/paper.pdf")
+`;
+
+test("raster figures from the source reach out/ as fresh PNGs with no text from their metadata, and source comments stay in work/", {
+  skip: skip || (!hasPandoc && "no pandoc") || (!IMAGE_PY && "PAPER_EXTRACT_PYTHON is not set"),
+}, () => {
+  const dir = paper({
+    "main.tex": doc("Text.\n% SENTINEL-SOURCE this commented-out passage has well over twelve words, so stage five keeps it as prose\n" +
+      "\\begin{figure}\\includegraphics{photo.jpg}\\includegraphics{plot.png}\\caption{Two images.}\\end{figure}"),
+  });
+  try {
+    const mk = runPython(["-c", MAKE_IMAGES, join(dir, "raw")], { python: IMAGE_PY! });
+    assert.equal(mk.status, 0, mk.stderr);
+    for (const [f, s] of [["photo.jpg", "SENTINEL-EXIF"], ["photo.jpg", "SENTINEL-COMMENT"], ["plot.png", "SENTINEL-TEXT"]]) {
+      assert.ok(readFileSync(join(dir, "raw/src", f!)).includes(s!), `${f} carries ${s}`);
+    }
+    assert.equal(prepare(dir).status, 0);
+    writeFileSync(join(dir, "raw/metadata.json"), JSON.stringify({ id: "2611.00001v1", title: "Real Title", authors: ["A. Writer"], published: "2026-11-01", updated: "2026-11-01" }));
+    const env: Record<string, string> = { PATH: `${dirname(IMAGE_PY!)}:/usr/bin:/bin:${dirname(spawnSync("which", ["pandoc"], { encoding: "utf8" }).stdout.trim())}`,
+      HOME: dir, LANG: "en_US.UTF-8", ...(process.env.TIKTOKEN_CACHE_DIR ? { TIKTOKEN_CACHE_DIR: process.env.TIKTOKEN_CACHE_DIR } : {}) };
+    const r = runPython([join(ROOT, "test/support/run-stage.py"), HARNESS, "assemble.py", dir], { python: IMAGE_PY!, env });
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    const figures = readdirSync(join(dir, "out/figures")).filter((f) => !f.endsWith(".json")).sort();
+    assert.equal(figures.length, 2, String(figures));
+    for (const f of figures) {
+      assert.match(f, /\.png$/);
+      assert.deepEqual(pngChunks(readFileSync(join(dir, "out/figures", f))), ["IHDR", "IDAT", "IEND"], f);
+    }
+    const all = (sub: string): string[] => readdirSync(join(dir, sub), { withFileTypes: true })
+      .flatMap((e) => (e.isDirectory() ? all(join(sub, e.name)) : [join(sub, e.name)]));
+    for (const f of all("out")) assert.ok(!readFileSync(join(dir, f)).includes("SENTINEL"), f);
+    assert.ok(!existsSync(join(dir, "out/source_comments.md")));
+    assert.match(readFileSync(join(dir, "work/source_comments.md"), "utf8"), /SENTINEL-SOURCE/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
   }
 });

@@ -81,6 +81,7 @@ Apart from the removals and settings above, every change is behaviour-neutral on
 - `prepare_tex.py` (changes output, TeX route): `\cref` names appendix sections "Appendix", and cleveref's options and names are read from the shipped class and package files as well as the preamble.
 - `views.py` (changes output, TeX route): a page-1 margin line must be set smaller than the body text.
 - `prepare_tex.py`, `texmath.py` (changes output, TeX route): no macro definition replaces a reference-list command such as `\newblock`; `cell_to_text` drops skips and kerns with their glue.
+- `assemble.py`, new `fresh_png.py`, `README.md` (changes output, TeX route): a raster figure from the source is decoded and written again as a PNG with only critical chunks, never copied; `source_comments.md` goes to `work/`, not `out/`.
 - `cli.py`, `README.md` (changes the worklist, both routes): the worklist and the table of agent files no longer ask for `agent/header.md`.
 - `texmath.py`, `prepare_tex.py` (changes output, TeX route): `\numprint{N}` is written as the paper's numprint style prints it (`numprint_style`, `expand_numprint`), and left as a recorded leak when the style can't be read.
 - `assemble.py` (changes output, TeX route): the header is always `auto_header`'s (`agent/header.md` no longer replaces it), and a figure's panels are labelled by number without their source file's name.

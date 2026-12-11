@@ -497,8 +497,9 @@ then reported as `PAPER` and does not fail, and it fails as `STALE` if it ever m
 - `tables/tableNN.csv|json` (JSON adds bold cells and merged-cell spans), `figures/figN.png|json`,
   `equations.json` (LaTeX + plain text; PDF route: glyphs, engine proposal and its check), `equations/eqN.png`
   (PDF route: a crop of each display),
-  `references.json`, `code/`, `source_comments.md` (unpublished `%` comments, behind a warning),
-  `validation_report.md`
+  `references.json`, `code/`, `validation_report.md`. On the TeX route the source's unpublished `%` comments go to
+  `work/source_comments.md`, behind a warning, and never to `out/`. A raster figure from the source is decoded and
+  written again as a PNG with only its pixels (`fresh_png.py`), so no metadata text from the file reaches `out/`.
 
 ## Reading the validation report
 

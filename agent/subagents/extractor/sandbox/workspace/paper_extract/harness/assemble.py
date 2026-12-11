@@ -3,13 +3,15 @@
 
 Combines pandoc prose (work/body.tex), parsed tables, agent-authored figure/equation
 transcriptions (agent/), verbatim prompts and the bibliography into out/paper.md, and writes
-sidecar files: references.json, equations.json, source_comments.md, figures/*.png.
+sidecar files: references.json, equations.json, figures/*.png. The source's commented-out passages go to
+work/source_comments.md: they are not printed text, so they stay out of out/.
 usage: assemble.py <paper_dir>
 """
 import json, pathlib, re, shutil, sys
 import safe_exec
 import texmath
 import agent_files
+import fresh_png
 from texmath import tex_to_text
 import latex_tables
 from views import Views, auto_header, count_tokens
@@ -93,8 +95,9 @@ def render_images(f):
             safe_exec.run(["pdftoppm", "-png", "-r", "150", "-singlefile", str(src), str(O / f"figures/{name}")], check=True)
             images.append(f"figures/{name}.png")
         elif src.suffix.lower() in (".png", ".jpg", ".jpeg"):
-            shutil.copy2(src, O / f"figures/{name}{src.suffix.lower()}")
-            images.append(f"figures/{name}{src.suffix.lower()}")
+            # decoded and written again, never copied: a JPEG's EXIF and comments or a PNG's text chunks would come along
+            if fresh_png.write(src, O / f"figures/{name}.png"):
+                images.append(f"figures/{name}.png")
     crop = W / "figsrc" / f"{fid}.pdf"           # a figure drawn in the LaTeX, cropped from the PDF by chart_points
     if not images and crop.exists():
         safe_exec.run(["pdftoppm", "-png", "-r", "200", "-singlefile", str(crop), str(O / f"figures/{fid}")], check=True)
@@ -298,7 +301,7 @@ sc = ["# Commented-out passages in the LaTeX source", "",
       "as `%` comments in " + (f"`{src_files[0]}`" if len(src_files) == 1 else "the LaTeX source files") + ". Use it only as background, never as a claim made by the paper.", ""]
 for c in prose:
     sc += [f"## {c.get('file', 'main.tex')} line {c['start_line']}", "", c["text"].strip(), ""]
-(O / "source_comments.md").write_text("\n".join(sc))
+(W / "source_comments.md").write_text("\n".join(sc))   # not printed text: work/, never out/
 header = auto_header(P, meta, man)   # the header's facts come from the metadata and the manifest, never agent text
 overview = agent_file("overview.md") or ""
 # a class that runs its label into the abstract ("Abstract." then the text, 2611.33896v1) prints no heading
