@@ -13,7 +13,8 @@ import types
 
 sys.path.insert(0, sys.argv[1])
 # meaning.py imports pymupdf for renders and overlays; figure_line_finder uses neither
-sys.modules.setdefault("pymupdf", types.ModuleType("pymupdf"))
+_TOOLS = types.SimpleNamespace(unset_quad_corrections=lambda on=None: True)   # pdftext switches it at import
+sys.modules.setdefault("pymupdf", types.SimpleNamespace(TOOLS=_TOOLS))
 import prose_rules  # noqa: E402
 
 # re.compile caches patterns, so a copy in meaning.py with the same text would be the very object prose_rules holds.

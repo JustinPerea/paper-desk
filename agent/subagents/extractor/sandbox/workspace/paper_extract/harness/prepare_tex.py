@@ -264,6 +264,7 @@ for _k, _c in Counter(re.findall(r"\\newlabel\{([^}]*)\}", aux)).items():
 # in the compiled PDF gives the physical page.
 try:
     import pymupdf
+    import pdftext  # noqa: F401  (how glyph boxes are measured, the same in every harness process)
     _dests = pymupdf.open(BUILD / f"{stem}.pdf").resolve_names()
 except Exception:
     _dests = {}
@@ -1115,6 +1116,7 @@ def image_source(im):
     if page == 1 and not trim:
         return rel
     import pymupdf
+    import pdftext  # noqa: F401  (how glyph boxes are measured, the same in every harness process)
     doc = pymupdf.open(SRC / rel)
     if not 1 <= page <= len(doc):
         return rel

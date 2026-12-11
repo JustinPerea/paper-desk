@@ -23,6 +23,8 @@ import safe_exec
 import unicodedata
 from collections import Counter
 import pymupdf
+
+import pdftext  # noqa: F401  (how glyph boxes are measured, the same in every harness process)
 from fontTools.ttLib import TTFont
 from fontTools.pens.basePen import BasePen
 from fontTools.pens.recordingPen import DecomposingRecordingPen

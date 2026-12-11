@@ -22,7 +22,8 @@ class _Page:
         return "words the paper prints elsewhere"
 
 
-sys.modules["pymupdf"] = types.SimpleNamespace(open=lambda p: [_Page()])
+_TOOLS = types.SimpleNamespace(unset_quad_corrections=lambda on=None: True)   # pdftext switches it at import
+sys.modules["pymupdf"] = types.SimpleNamespace(open=lambda p: [_Page()], TOOLS=_TOOLS)
 import meaning  # noqa: E402
 
 meaning._ocr_words = lambda img, cache: {}

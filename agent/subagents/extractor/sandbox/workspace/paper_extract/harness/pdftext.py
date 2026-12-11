@@ -3,6 +3,15 @@ import re
 import unicodedata
 from collections import Counter
 
+import pymupdf
+
+# All PDF readers in the harness measure glyph boxes the same way: without PyMuPDF's quad corrections, so a box runs
+# from the font's ascender to its descender (about 0.89 of the size in the test papers' text fonts). pymupdf4llm
+# switches the corrections off when assemble_pdf imports it, so the writer measured that way, while a process that
+# never imports it (validate.py, chart_points.py) gave every box the full font size. Every harness module that
+# imports pymupdf imports this one; test/pdf-geometry.test.ts checks both.
+pymupdf.TOOLS.unset_quad_corrections(True)
+
 # Math fonts: TeX (Computer/Latin Modern, AMS, txfonts) and Word/OpenType math (Cambria Math, STIX, XITS).
 MATHFONT = re.compile(r"^(CMMI|CMSY|CMEX|MSAM|MSBM|CMBSY|LMMathItalic|LMMathSymbols|rsfs|eufm|stmary|txsy|txmi"
                       r"|CambriaMath|Cambria-Math|STIXMath|STIXTwoMath|XITSMath|LatinModernMath)", re.I)

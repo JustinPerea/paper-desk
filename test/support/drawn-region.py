@@ -52,7 +52,8 @@ class Page:
 
 
 sys.modules["numpy"] = types.ModuleType("numpy")
-sys.modules["pymupdf"] = types.SimpleNamespace(Rect=Rect)
+_TOOLS = types.SimpleNamespace(unset_quad_corrections=lambda on=None: True)   # pdftext switches it at import
+sys.modules["pymupdf"] = types.SimpleNamespace(Rect=Rect, TOOLS=_TOOLS)
 sys.path.insert(0, sys.argv[1])
 import chart_points  # noqa: E402
 

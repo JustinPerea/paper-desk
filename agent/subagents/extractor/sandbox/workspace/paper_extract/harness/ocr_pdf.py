@@ -13,6 +13,8 @@ import argparse, json, pathlib, re, shutil, sys
 import safe_exec
 import pymupdf
 
+import pdftext  # noqa: F401  (how glyph boxes are measured, the same in every harness process)
+
 
 def inspect_pdf(pdf_path):
     """Return scan diagnostics: total pages, words per page, and count of scan-like pages."""

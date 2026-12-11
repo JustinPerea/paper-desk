@@ -15,7 +15,8 @@ from pathlib import Path
 
 sys.path.insert(0, sys.argv[1])
 # meaning.py imports pymupdf for renders and overlays; _ocr_words uses neither
-sys.modules.setdefault("pymupdf", types.ModuleType("pymupdf"))
+_TOOLS = types.SimpleNamespace(unset_quad_corrections=lambda on=None: True)   # pdftext switches it at import
+sys.modules.setdefault("pymupdf", types.SimpleNamespace(TOOLS=_TOOLS))
 import meaning  # noqa: E402
 
 D = Path(sys.argv[2])

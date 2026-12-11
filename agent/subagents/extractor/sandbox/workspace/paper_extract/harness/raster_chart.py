@@ -41,6 +41,8 @@ usage: raster_chart.py <paper_dir> <figure id> [--color '#rrggbb' ...]
 import json, os, pathlib, re, sys, tempfile
 import numpy as np
 import pymupdf
+
+import pdftext  # noqa: F401  (how glyph boxes are measured, the same in every harness process)
 import safe_exec
 
 TESS = safe_exec.which("tesseract") or "tesseract"

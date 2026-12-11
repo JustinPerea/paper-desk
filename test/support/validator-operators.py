@@ -17,7 +17,8 @@ here, so an empty stand-in is enough.
 """
 import ast, itertools, json, pathlib, re, sys, tempfile, time, types, unicodedata
 
-sys.modules.setdefault("pymupdf", types.SimpleNamespace())
+_TOOLS = types.SimpleNamespace(unset_quad_corrections=lambda on=None: True)   # pdftext switches it at import
+sys.modules.setdefault("pymupdf", types.SimpleNamespace(TOOLS=_TOOLS))
 H = pathlib.Path(sys.argv[1])
 sys.path.insert(0, str(H))
 import meaning  # noqa: E402

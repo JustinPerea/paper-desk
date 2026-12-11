@@ -16,6 +16,8 @@ usage: eqlayout.py <pdf> <page (1-based)> <x0> <y0> <x1> <y1>
 import re, sys, unicodedata
 import pymupdf
 
+import pdftext  # noqa: F401  (how glyph boxes are measured, the same in every harness process)
+
 BIG_OPS = set("∑∏∐⋃⋂⨄⨆⨁⨂⨀∫∮⋁⋀ΣΠ")
 PIECES = {**dict.fromkeys("⎧⎨⎩⎪", "{"), **dict.fromkeys("⎫⎬⎭", "}"), **dict.fromkeys("⎛⎜⎝", "("),
           **dict.fromkeys("⎞⎟⎠", ")"), **dict.fromkeys("⎡⎢⎣", "["), **dict.fromkeys("⎤⎥⎦", "]"), **dict.fromkeys("⏐⎮", "|")}

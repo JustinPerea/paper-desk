@@ -118,6 +118,7 @@ class Views:
 def venue_lines(pdf):
     """Venue/copyright/date/reference-format lines a class file prints on page 1 (not in the LaTeX source)."""
     import pymupdf
+    import pdftext  # noqa: F401  (how glyph boxes are measured, the same in every harness process)
     page = pymupdf.open(pdf)[0]
     H = page.rect.height
     out = []

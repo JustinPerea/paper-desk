@@ -12,7 +12,8 @@ from pathlib import Path
 sys.path.insert(0, sys.argv[1])
 import marker_shapes  # noqa: E402
 
-sys.modules["pymupdf"] = types.SimpleNamespace()       # meaning.py's segment check uses none of it
+_TOOLS = types.SimpleNamespace(unset_quad_corrections=lambda on=None: True)   # pdftext switches it at import
+sys.modules["pymupdf"] = types.SimpleNamespace(TOOLS=_TOOLS)       # meaning.py's segment check uses none of it
 import meaning  # noqa: E402
 import prose_rules  # noqa: E402
 

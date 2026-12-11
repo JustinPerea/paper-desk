@@ -11,7 +11,8 @@ from pathlib import Path
 
 sys.path.insert(0, sys.argv[1])
 # meaning.py imports pymupdf for overlays and OCR; the measure checks these cases reach use none of it
-sys.modules.setdefault("pymupdf", types.ModuleType("pymupdf"))
+_TOOLS = types.SimpleNamespace(unset_quad_corrections=lambda on=None: True)   # pdftext switches it at import
+sys.modules.setdefault("pymupdf", types.SimpleNamespace(TOOLS=_TOOLS))
 import claims_check  # noqa: E402
 import meaning  # noqa: E402
 import report_guard  # noqa: E402

@@ -20,6 +20,8 @@ from collections import Counter
 from pathlib import Path
 
 import pymupdf
+
+import pdftext  # noqa: F401  (how glyph boxes are measured, the same in every harness process)
 import agent_data
 import safe_exec
 from texmath import tex_to_text

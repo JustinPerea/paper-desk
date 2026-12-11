@@ -29,6 +29,8 @@ import hashlib, json, pathlib, re, statistics as st, sys
 import numpy as np
 import pymupdf
 
+import pdftext  # noqa: F401  (how glyph boxes are measured, the same in every harness process)
+
 sys.path.insert(0, str(pathlib.Path(__file__).parent))
 import raster_chart  # noqa: E402
 

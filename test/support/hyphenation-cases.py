@@ -21,7 +21,8 @@ None of it needs PyMuPDF.
 """
 import ast, json, re, sys, time, types, unicodedata
 
-sys.modules.setdefault("pymupdf", types.SimpleNamespace())
+_TOOLS = types.SimpleNamespace(unset_quad_corrections=lambda on=None: True)   # pdftext switches it at import
+sys.modules.setdefault("pymupdf", types.SimpleNamespace(TOOLS=_TOOLS))
 sys.path.insert(0, sys.argv[1])
 import hyphenation as hy
 import pdftext

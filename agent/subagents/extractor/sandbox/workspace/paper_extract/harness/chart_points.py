@@ -132,8 +132,26 @@ def segments_and_boxes(page, words, is_marker, plot_areas=()):
                           "nearest_text": near((r.x0 + r.x1) / 2, (r.y0 + r.y1) / 2)[0]})
     return segs, boxes
 
+# Snapped ticks agree to within this (pt), or they are not trusted: see fit_axis.
+SNAP_AGREE_PT = 0.5
+
+
 def fit_axis(labels, line_pos, along):
-    """labels: [(value, center_pos)]; snap each to nearest tick/grid line within 8pt."""
+    """labels: [(value, center_pos)]; snap each to nearest tick/grid line within 8pt.
+
+    The scale (linear or log10) is read from every label. The line is fitted through the ticks that snapped, when two
+    or more did: a drawn tick mark or grid line is where its value is, while a label's centre is only near it, by an
+    amount that depends on the font and on how glyph boxes are measured (2612.07908 Figure 2: the centre of the 75,
+    which has no grid line, is 0.9 pt below the point midway between the grid lines of 50 and 100, 0.3 pt when every
+    glyph box is as tall as the font size).
+
+    A line within 8 pt is not always the label's tick: an edge of a label drawn as glyph outlines is a line too
+    (2001.08361 Figure 7, where the tick marks themselves are under 1 pt long). The snapped ticks are trusted only when
+    they agree: labels on one axis share their font and alignment, so each snapped line lies the same distance from its
+    label's centre, to within SNAP_AGREE_PT, and the lines lie on one line of the axis's scale, each within
+    SNAP_AGREE_PT of it. Otherwise, and when two snap to one line, the fit uses every label, as it did before, and the
+    axis says so in "snapped_disagree_pt" for the run log.
+    """
     pts = []
     for v, c in labels:
         near = [p for p in line_pos if abs(p - c) < 8]
@@ -145,18 +163,31 @@ def fit_axis(labels, line_pos, along):
     m, c = np.polyfit(x, v, 1)
     resid = float(np.abs(m * x + c - v).max())
     span = float(v.max() - v.min())
+    log = False
     if len(pts) >= 3 and np.all(v > 0) and float(v.max() / v.min()) >= 10.0 and span > 0 and resid > 0.02 * span:
         lv = np.log10(v)
         lm, lc = np.polyfit(x, lv, 1)
         lresid = float(np.abs(lm * x + lc - lv).max())
         lspan = float(lv.max() - lv.min())
-        if lspan > 0 and lresid <= 0.02 * lspan:
-            return {"axis": along, "scale": "log10", "slope": float(lm), "intercept": float(lc),
-                    "max_residual": lresid, "snapped_to_lines": sum(p[2] for p in pts), "n_ticks": len(pts),
-                    "ticks": [{"value": p[0], "pos": round(p[1], 2)} for p in pts]}
-    return {"axis": along, "slope": float(m), "intercept": float(c), "max_residual": resid,
-            "snapped_to_lines": sum(p[2] for p in pts), "n_ticks": len(pts),
-            "ticks": [{"value": p[0], "pos": round(p[1], 2)} for p in pts]}
+        log = bool(lspan > 0 and lresid <= 0.02 * lspan)
+    y = np.log10(v) if log else v                         # the axis's own scale: a log axis is fitted in log space
+    m, c = np.polyfit(x, y, 1)
+    out = {}
+    snapped = [k for k, p in enumerate(pts) if p[2]]
+    if 2 <= len(snapped) < len(pts):
+        sx, sy = x[snapped], y[snapped]
+        off = [pts[k][1] - labels[k][1] for k in snapped]       # each snapped line's distance from its label's centre
+        worst = float("inf")
+        if np.ptp(sx) >= 1 and np.ptp(sy) > 0:
+            sm, sc = np.polyfit(sx, sy, 1)
+            worst = max(float(np.abs(sm * sx + sc - sy).max() / abs(sm)), max(off) - min(off))
+        if worst <= SNAP_AGREE_PT:
+            m, c = sm, sc
+        else:
+            out["snapped_disagree_pt"] = round(worst, 2) if worst != float("inf") else None
+    return {"axis": along, **({"scale": "log10"} if log else {}), "slope": float(m), "intercept": float(c),
+            "max_residual": float(np.abs(m * x + c - y).max()), "snapped_to_lines": len(snapped), "n_ticks": len(pts),
+            **out, "ticks": [{"value": p[0], "pos": round(p[1], 2)} for p in pts]}
 
 
 def _clusters(items, key, tol):
@@ -242,6 +273,17 @@ def _subpaths(items):
         else:
             out.append([a, b])
     return out
+
+
+def _ring(d):
+    """A stroked path of Bezier curves that closes on itself, as a drawn circle does (4 or 8 curves in the test papers'
+    figures, 2 to 32 in all). One curve, or curves that do not come back to their start, is an arc: an arrow's shaft
+    or a bent arrow beside a labelled point (2611.34867v1 Figure 7, 2611.34624 Figure 2), not an open marker."""
+    its = d["items"]
+    if len(its) < 2 or any(it[0] != "c" for it in its):
+        return False
+    meet = lambda p, q: abs(p.x - q.x) < 0.05 and abs(p.y - q.y) < 0.05
+    return all(meet(a[4], b[1]) for a, b in zip(its, its[1:])) and meet(its[-1][4], its[0][1])
 
 
 def _words_in(words, x0, y0, x1, y1):
@@ -594,7 +636,7 @@ def panels(page, words, H, V):
                         "fill_opacity": round(d.get("fill_opacity") if d.get("fill_opacity") is not None else 1.0, 3),
                         "points": env,
                     })
-            elif 2 <= r.width < 15 and abs(r.width - r.height) < 1.5 and d["type"] == "s" and set(kinds) == {"c"}:
+            elif 2 <= r.width < 15 and abs(r.width - r.height) < 1.5 and d["type"] == "s" and _ring(d):
                 markers.append({"shape": "open_circle", "size_pt": round(r.width, 2), "x": tx(cx), "y": ty(cy),
                                 "center_pt": [round(cx, 1), round(cy, 1)], "stroke": d.get("color")})
             elif d["type"] == "s" and set(kinds) == {"l"}:
@@ -1215,7 +1257,7 @@ def _outlined_panels(page):
                                         "x": tx(cx), "y": ty(cy), "center_pt": [round(cx, 1), round(cy, 1)],
                                         "fill": rnd(d.get("fill"))})
                     continue
-                if d["type"] == "s" and set(kinds) == {"c"} and abs(r.width - r.height) < 2.0 \
+                if d["type"] == "s" and _ring(d) and abs(r.width - r.height) < 2.0 \
                         and region.contains(pymupdf.Point(cx, cy)):
                     markers.append({"shape": "open_circle", "size_pt": round(r.width, 2), "x": tx(cx), "y": ty(cy),
                                     "center_pt": [round(cx, 1), round(cy, 1)], "stroke": rnd(d.get("color"))})
@@ -1450,6 +1492,29 @@ def crop_drawn(P, f, out_pdf):
     return None
 
 
+def _disagreeing_axes(res):
+    """The axes of an analysis whose snapped ticks fit_axis did not trust, as (where, axis): see fit_axis."""
+    out = []
+    def walk(o, where):
+        if isinstance(o, dict):
+            if "snapped_disagree_pt" in o and "slope" in o:
+                out.append((where, o))
+            for k, v in o.items():
+                walk(v, f"{where}.{k}" if where else k)
+        elif isinstance(o, list):
+            for i, v in enumerate(o):
+                walk(v, f"{where}[{i}]")
+    walk(res, "")
+    return out
+
+
+def _warn_disagreeing(name, res):
+    for where, ax in _disagreeing_axes(res):
+        d = ax["snapped_disagree_pt"]
+        print(f"WARNING chart_points {name}: {where}: the ticks that snapped to drawn lines disagree "
+              f"({'two on one line' if d is None else f'by {d} pt'}); fitted through every tick label instead")
+
+
 def paper_mode(paper):
     from pathlib import Path
     P = Path(paper)
@@ -1467,6 +1532,7 @@ def paper_mode(paper):
             except Exception as e:  # one odd figure must not stop the run
                 print(f"WARNING chart_points {s}: {e}")
                 continue
+            _warn_disagreeing(s, res)
             (out_dir / f"{Path(s).stem}.json").write_text(json.dumps(
                 res, indent=1, ensure_ascii=False, default=lambda o: list(o) if hasattr(o, "__iter__") else str(o)))
     # a figure drawn in the LaTeX itself (TikZ, pgfplots) has no figure file: its printed area is cropped from the PDF
@@ -1484,6 +1550,7 @@ def paper_mode(paper):
         except Exception as e:
             print(f"WARNING chart_points {f['id']}: {e}")
             continue
+        _warn_disagreeing(f["id"], res)
         res["file"] = f"work/figsrc/{f['id']}.pdf"
         res["crop_of"] = where
         (out_dir / f"{f['id']}.json").write_text(json.dumps(

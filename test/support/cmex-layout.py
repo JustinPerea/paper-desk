@@ -36,7 +36,8 @@ class Page:
         return {"blocks": self.blocks}
 
 
-sys.modules["pymupdf"] = types.SimpleNamespace(Rect=Rect, Point=Point)
+_TOOLS = types.SimpleNamespace(unset_quad_corrections=lambda on=None: True)   # pdftext switches it at import
+sys.modules["pymupdf"] = types.SimpleNamespace(Rect=Rect, Point=Point, TOOLS=_TOOLS)
 sys.path.insert(0, sys.argv[1])
 import eqlayout, meaning  # noqa: E402
 

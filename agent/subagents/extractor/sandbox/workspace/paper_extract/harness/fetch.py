@@ -158,6 +158,7 @@ def resolve_input(spec):
 
 def _extract_pdf_metadata(pdf_path, slug, source_type, extra=None):
     import pymupdf
+    import pdftext  # noqa: F401  (how glyph boxes are measured, the same in every harness process)
 
     with pymupdf.open(pdf_path) as doc:
         info = doc.metadata or {}
