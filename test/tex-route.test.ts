@@ -162,6 +162,7 @@ test("validate finds the chart of a trimmed figure from a panel's source file (1
     assert.equal(r.status, 0, r.stderr);
     const out = JSON.parse(r.stdout) as {
       trimmed: [string, boolean]; missing: [string, boolean]; foreign: [string, boolean]; refused: [string, boolean][];
+      lookups: Record<string, boolean>;
     };
     assert.equal(out.trimmed[1], true, out.trimmed[0]);
     assert.match(out.trimmed[0], /1 line segments matched/);
@@ -171,6 +172,20 @@ test("validate finds the chart of a trimmed figure from a panel's source file (1
     assert.match(out.foreign[0], /no chart/);
     // a backslash, a ".." segment or a leading "/" in the name is refused, as agent_data's gate refuses it
     for (const [line, ok] of out.refused) { assert.equal(ok, false, line); assert.match(line, /no chart/); }
+    // the manifest's name for a TeX copy: only when code took it from this figure's manifest entry, matched whole
+    // against the copy pattern, and a regular file in this paper's own work/pages
+    assert.deepEqual(out.lookups, {
+      "manifest copy": true,
+      "agent naming the copy": false,
+      "agent naming the file": true,
+      "agent escape": false,
+      "manifest escape": false,
+      "manifest other paper": false,
+      "manifest symlink out": false,
+      "manifest missing copy": false,
+      "another figure's copy": false,
+      "agent naming another figure's file": false,
+    });
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

@@ -220,6 +220,9 @@ test("a data file's chart is one of its figure's own files, matched by its exact
   assert.deepEqual(at(c, "trimmed single-page figure from the TeX route").fails, []);
   // the manifest's own name for a TeX copy (../../work/pages/...) is the harness's, not the agent's: it finds the chart
   assert.deepEqual(at(c, "trimmed single-page figure, data naming no source").fails, []);
+  // the agent copying that name is refused like any agent-written ".." name: only code's own manifest entry passes
+  assert.deepEqual(at(c, "data naming the manifest's name for a TeX copy").fails, ["figure 1 data"]);
+  assert.match(at(c, "data naming the manifest's name for a TeX copy").report.join("\n"), /has nothing measured by code/);
 });
 
 test("a raster value counts only when pixels confirm it; a dispute excuses nothing", { skip: !hasPython }, () => {

@@ -173,18 +173,49 @@ def _manifest_figure(P, fid):
     return next((f for f in figs if f.get("id", f"fig{f.get('number')}") == fid), None)
 
 
-def _panel_chart(P, f, source_file):
+# The one-page copies prepare_tex.image_source makes for \includegraphics[page=N] or [trim=..., clip], as it writes
+# them into the manifest (relative to raw/src): ../../work/pages/<figure file stem> with _p<n>, _t<l-b-r-t> or both.
+_TEX_COPY = re.compile(r"\.\./\.\./work/pages/([^/\\]+?(?:_p\d+(?:_t[-+.\de]+)?|_t[-+.\de]+)\.pdf)")
+
+
+def _own_name(P, name):
+    """May the chart lookup use a name from a figure's manifest entry? A plain relative name, yes. The only other shape
+    is a one-page TeX copy: the whole name matches _TEX_COPY, and read relative to raw/src as prepare_tex wrote it, it
+    is a regular file, not a symlink, whose real path is in this paper's own work/pages."""
+    if "\\" in name:
+        return False
+    if not (name.startswith("/") or ".." in name.split("/")):
+        return True
+    m = _TEX_COPY.fullmatch(name)
+    if not m:
+        return False
+    pages = P.resolve() / "work" / "pages"
+    try:
+        if (P / "work" / "pages").resolve(strict=True) != pages or (P / "work" / "pages" / m.group(1)).is_symlink():
+            return False
+        real = (P / "raw" / "src" / name).resolve()
+    except (OSError, RuntimeError):
+        return False
+    return real == pages / m.group(1) and real.is_file()
+
+
+def _panel_chart(P, f, source_file, from_manifest=False):
     """The chart JSON for a figure file named in figure f's data (f: its manifest entry). Only the figure's own files
     count (its manifest sources, its source_file and its drawn crop), so a name can't reach another figure's chart.
     A page of a multi-page PDF or a trimmed part of one has its own chart, named after the one-page copy prepare_tex
     makes (<stem>_p2, <stem>_t0-0-0-36). The figure's file of exactly that stem wins; otherwise None when no chart,
-    or more than one, matches. A name the agent wrote with a backslash, a ".." segment or a leading "/" gets None, as
-    agent_data's gate refuses it; the figure's own names from the manifest (a TeX copy is ../../work/pages/...) are
-    the harness's and pass."""
+    or more than one, matches.
+    from_manifest: source_file is the figure's own manifest entry or drawn crop, which the caller took from there.
+    Otherwise the agent wrote it, and a backslash, a ".." segment or a leading "/" gets None, as agent_data's gate
+    refuses it, even when the name equals a manifest entry. A manifest name counts only as _own_name allows."""
     if not isinstance(source_file, str) or not isinstance(f, dict):
         return None
-    names = {s for s in (f.get("sources") or []) + [f.get("source_file"), _drawn_src(P, f)] if isinstance(s, str)}
-    if source_file not in names and ("\\" in source_file or source_file.startswith("/") or ".." in source_file.split("/")):
+    names = {s for s in (f.get("sources") or []) + [f.get("source_file"), _drawn_src(P, f)]
+             if isinstance(s, str) and _own_name(P, s)}
+    if from_manifest:
+        if source_file not in names:
+            return None
+    elif "\\" in source_file or source_file.startswith("/") or ".." in source_file.split("/"):
         return None
     stem = re.sub(r"\.[A-Za-z0-9]{1,5}$", "", source_file.rsplit("/", 1)[-1])
     part = re.compile(re.escape(stem) + r"(?:_p\d+)?(?:_t[-+.\de]+)?")
@@ -299,13 +330,14 @@ def _tol_pt(v, ax):
     return max(0.5, abs(dv / ax["slope"]))
 
 
-def _check_lines(P, n, fid, data, default_src, tr_text, fig=None):
+def _check_lines(P, n, fid, data, default_src, tr_text, fig=None, default_from_manifest=False):
     """Line charts: every published vertex must lie on one drawn polyline of the named panel (after that panel's axis
     fits), and every series name must appear in the transcription."""
     total, far, nolines, names_missing, unpublished, on_cut = 0, [], [], [], 0, []
     for k, panel in enumerate(data["panels"]):
-        src = panel.get("source_file") or data.get("source_file") or default_src
-        cf = _panel_chart(P, fig or _manifest_figure(P, fid), src) if src else None
+        named = panel.get("source_file") or data.get("source_file")     # written by the agent
+        src = named or default_src
+        cf = _panel_chart(P, fig or _manifest_figure(P, fid), src, not named and default_from_manifest) if src else None
         if cf is None:
             nolines.append(f"panel {k}: no chart JSON for {src}")
             continue
@@ -402,9 +434,10 @@ def check_charts(P, O, man, out_dir):
             kind = ("segments" if any("segments" in p for p in panels) else
                     "lines" if any("series" in p for p in panels) else
                     "points" if isinstance(data, dict) and data.get("points") else None)
-            src = (data.get("source_file") if isinstance(data, dict) else None) or f.get("source_file") or _drawn_src(P, f)
+            named = data.get("source_file") if isinstance(data, dict) else None     # written by the agent
+            src = named or f.get("source_file") or _drawn_src(P, f)
             raster_f = P / "work/charts" / f"{fid}_raster.json"
-            chart = _panel_chart(P, f, src) if src else None
+            chart = _panel_chart(P, f, src, not named) if src else None
             if kind == "points" and raster_f.exists() and not chart:
                 line, ok = _check_points_raster(P, n, fid, data, json.loads(raster_f.read_text()))
                 rep.append(line.replace(f"- Figure {n}:", f"- Figure {n} (`{data_f.name}`):", 1) if len(files) > 1 else line)
@@ -436,7 +469,7 @@ def check_charts(P, O, man, out_dir):
             if kind == "segments":
                 line, ok = _check_segments(P, n, fid, data, f)
             elif kind == "lines":
-                line, ok = _check_lines(P, n, fid, data, src, tr_text, f)
+                line, ok = _check_lines(P, n, fid, data, src, tr_text, f, not named)
             else:
                 line, ok = _check_points(P, man, n, fid, data, src, chart, out_dir)
             rep.append(line.replace(f"- Figure {n}:", f"- Figure {n} (`{data_f.name}`):", 1) if len(files) > 1 else line)
@@ -462,7 +495,7 @@ def check_charts(P, O, man, out_dir):
                     pg = {"panels": [{"panel": 0, "series": [
                         {"name": s.get("legend") or "", "points": [[float(x), float(y)] for x, y in s["points"]]}
                         for s in pgf["series"]]}]}
-                    line, ok = _check_lines(P, n, fid, pg, _drawn_src(P, f), tr_text if tr_text else None, f)
+                    line, ok = _check_lines(P, n, fid, pg, _drawn_src(P, f), tr_text if tr_text else None, f, True)
                 except ValueError as e:
                     line, ok = f"- Figure {n}: FAIL; pgfplots coordinates are not numbers ({e})", False
                 rep.append(line.replace(f"- Figure {n}:", f"- Figure {n} (pgfplots source vs `{_drawn_src(P, f)}`):", 1))
