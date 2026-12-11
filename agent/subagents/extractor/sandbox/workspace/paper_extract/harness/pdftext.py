@@ -347,3 +347,37 @@ def script_words(page):
         k = n[w["key"]] = n.get(w["key"], -1) + 1
         out.append((*w["bbox"], t, w["key"][0], w["key"][1], k))
     return out
+
+
+def is_bold(s):
+    """A span set in a bold face: PyMuPDF's bold flag, or a bold font name (TeX's Times bold is NimbusRomNo9L-Medi,
+    Computer Modern's is CMBX)."""
+    return bool(s.get("flags", 0) & 16) or bool(re.search(r"Bold|Black|Heavy|Semibold|Medi$|CMBX|-Bd\b",
+                                                          s.get("font", "")))
+
+
+def runin_title(first, nxt=()):
+    """The bold title a paragraph opens with, run into its text on the same baseline: a run-in "Abstract.", a
+    \\paragraph title ("Residual Representations."). first: the spans of the paragraph's first line; nxt: those of
+    its next line, for a title the layout reads as a line of its own. Returns the title's text, or None when the
+    line is not a bold title followed by regular text: a heading printed alone on its line stays a heading."""
+    k = 0
+    while k < len(first) and (is_bold(first[k]) or not first[k]["text"].strip()):
+        k += 1
+    bold = [s for s in first[:k] if s["text"].strip()]
+    rest = [s for s in first[k:] if s["text"].strip()]
+    if not bold:
+        return None
+    base = lambda s: s.get("origin", (0, s["bbox"][3]))[1]
+    size = bold[-1].get("size", 10)
+    if not rest and nxt and nxt[0]["text"].strip() and abs(base(nxt[0]) - base(bold[-1])) < 0.3 * size \
+            and nxt[0]["bbox"][0] >= bold[-1]["bbox"][2] - 0.5:
+        rest = [s for s in nxt if s["text"].strip()]
+    if not rest or is_bold(rest[0]) or abs(base(rest[0]) - base(bold[-1])) >= 0.3 * size:
+        return None
+    title = re.sub(r"\s+", " ", "".join(s["text"] for s in first[:k])).strip()
+    # a title is a few words that end the way a title ends, or are followed by a new sentence
+    if not 1 <= len(title.split()) <= 12 or not re.search(r"[^\W\d_]", title) \
+            or not (re.search(r"[.:!?]$", title) or re.match(r"[A-Z\d]", rest[0]["text"].lstrip())):
+        return None
+    return unicodedata.normalize("NFC", title)

@@ -19,6 +19,7 @@ type Out = {
   small_caps: Record<string, string>;
   as_printed: Record<string, { spans: string[]; traced: number }>;
   script_words: Record<string, string[]>;
+  runin: Record<string, string | null>;
 };
 
 function run(): Out {
@@ -69,4 +70,16 @@ test("a script is marked by its box, or by its baseline where the box shows noth
   // the box still decides first: a script on cmex's sum (baseline at the glyph's top) and a shallow subscript
   assert.deepEqual(out.script_words["sum^d"], ["P^{d}"]);
   assert.deepEqual(out.script_words["d_model"], ["d_{model}"]);
+});
+
+test("a bold title run into its paragraph is read as a run-in title; one printed alone on its line is not", { skip }, () => {
+  const { runin } = run();
+  assert.equal(runin["abstract"], "Abstract.", "2611.33896v1: the abstract runs in after a bold Abstract.");
+  assert.equal(runin["paragraph"], "Residual Representations.", "1512.03385: text in the next layout line, same baseline");
+  assert.equal(runin["no period"], "Pre-training data");
+  assert.equal(runin["heading alone"], null, "a heading on its own line stays a heading");
+  assert.equal(runin["bold word"], null);
+  assert.equal(runin["all bold"], null);
+  assert.equal(runin["regular start"], null);
+  assert.equal(runin["long"], null);
 });

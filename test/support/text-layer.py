@@ -4,6 +4,7 @@ Usage: python3 -I -B text-layer.py <harness dir>. Prints JSON:
   small_caps    pdftext.small_caps on words given as (letter, glyph id): the word's text after it
   as_printed    pdftext.as_printed on one line of spans: each span's text, plus whether it read the glyph ids
   script_words  pdftext.script_words on one line of spans: the words, with ^{…} and _{…} marks
+  runin         pdftext.runin_title on a paragraph's first line (and next): the bold title run into its text, or null
 The page stand-in serves the rawdict text, the text trace and no drawings, as PyMuPDF does.
 """
 import json, sys
@@ -101,4 +102,40 @@ lines = {
                 span("model", "HelveticaNeue-Light", 7.0, 106.1, 93.5, 101.2, 99.2)],
 }
 out["script_words"] = {name: [w[4] for w in pdftext.script_words(Page(spans))] for name, spans in lines.items()}
+
+
+# runin_title: a paragraph's first line (and the next, when the layout reads the title as a line of its own)
+def bold(s):
+    return dict(s, flags=20)
+
+
+runin = {
+    # 2611.33896v1 p1: "Abstract." in LMSans10-Bold, then the abstract in LMRoman10 on one baseline
+    "abstract": [[bold(span("Abstract.", "LMSans10-Bold", 9.9, 80.8, 155.0, 165.0, 162.4, 5.8)),
+                  span("Looped language models", "LMRoman10-Regular", 9.9, 133.0, 155.0, 165.0, 162.4)], []],
+    # 1512.03385 p2: a \paragraph title, its text in the next layout line on the same baseline; Times bold by name only
+    "paragraph": [[span("Residual", "NimbusRomNo9L-Medi", 9.96, 308.9, 216.0, 226.0, 224.1, 4.6),
+                   span(" ", "NimbusRomNo9L-Medi", 9.96, 346.0, 216.0, 226.0, 224.1),
+                   span("Representations.", "NimbusRomNo9L-Medi", 9.96, 349.4, 216.0, 226.0, 224.1, 4.6)],
+                  [span("In image recognition", "NimbusRomNo9L-Regu", 9.96, 427.0, 216.0, 226.0, 224.1)]],
+    # no period, a new sentence after it (\paragraph in the article class)
+    "no period": [[bold(span("Pre-training data", "CMBX10", 10.0, 72.0, 90.0, 100.0, 98.0)),
+                   span("The pre-training procedure", "CMR10", 10.0, 160.0, 90.0, 100.0, 98.0)], []],
+    # a heading printed alone on its line: the next line is lower, so it stays a heading
+    "heading alone": [[bold(span("1 Introduction", "LMSans10-Bold", 12.0, 72.0, 90.0, 102.0, 100.0))],
+                      [span("Large language models", "LMRoman10-Regular", 10.0, 72.0, 110.0, 120.0, 118.0)]],
+    # a bold name that starts a sentence: no closing stop, lower case after it
+    "bold word": [[bold(span("BERT", "CMBX10", 10.0, 72.0, 90.0, 100.0, 98.0)),
+                   span("is a model that", "CMR10", 10.0, 96.0, 90.0, 100.0, 98.0)], []],
+    "all bold": [[bold(span("Results.", "CMBX10", 10.0, 72.0, 90.0, 100.0, 98.0)),
+                  bold(span("All bold", "CMBX10", 10.0, 120.0, 90.0, 100.0, 98.0))], []],
+    "regular start": [[span("Results.", "CMR10", 10.0, 72.0, 90.0, 100.0, 98.0),
+                       span("We find", "CMR10", 10.0, 120.0, 90.0, 100.0, 98.0)], []],
+    "long": [[bold(span(" ".join(["word"] * 13) + ".", "CMBX10", 10.0, 72.0, 90.0, 100.0, 98.0, 2.0)),
+              span("Text", "CMR10", 10.0, 210.0, 90.0, 100.0, 98.0)], []],
+}
+# the paragraph writer's spans come from text_dict, which gives each span its text
+withtext = lambda ss: [dict(s, text="".join(c["c"] for c in s["chars"])) for s in ss]
+out["runin"] = {k: pdftext.runin_title(withtext(f), withtext(n)) for k, (f, n) in runin.items()} \
+    if hasattr(pdftext, "runin_title") else None
 print(json.dumps(out, ensure_ascii=False))
