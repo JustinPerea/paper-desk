@@ -59,14 +59,12 @@ export function syntheticBundle(stem: string): Record<string, string | Uint8Arra
  * Programs a command sent outside unprivileged() runs, which it must name by absolute path: a bare name is looked up
  * on PATH. Every program the three such commands name today, and the interpreters.
  */
-const PATH_PROGRAMS = [
-  "node", "python", "python3", "bash", "sh", "env", "timeout", "unshare", "setpriv", "setsid", "readlink", "rm",
-  "chown", "chmod", "sleep", "stat", "sha256sum", "mount", "umount", "mknod", "ln", "mkdir", "grep", "cat", "tr", "ls",
-];
+const PATH_PROGRAM =
+  /(?<![\w./-])(node|python3?|bash|sh|env|timeout|unshare|setpriv|setsid|readlink|rm|chown|chmod|sleep|stat|sha256sum|mount|umount|mknod|ln|mkdir|grep|cat|tr|ls)(?=[\s;&|)]|$)/g;
 
-/** The programs in PATH_PROGRAMS that `text` names without a path: as a word, not after `/` or inside another word. */
+/** The programs in PATH_PROGRAM that `text` names without a path (as a word, not after `/` or inside another word), each once, in order. */
 export function barePrograms(text: string): string[] {
-  return PATH_PROGRAMS.filter((name) => new RegExp(`(?<![\\w./-])${name}(?=[\\s;&|)]|$)`).test(text));
+  return [...new Set([...text.matchAll(PATH_PROGRAM)].map((m) => m[1]!))];
 }
 
 /**

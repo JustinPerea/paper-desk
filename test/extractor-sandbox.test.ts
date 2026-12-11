@@ -486,7 +486,7 @@ test("prepare stops when the network probe, sent as the server sends it, doesn't
 
 test("the smoke run checks the probe's node by its path: it and every folder above it root's, no symlink, writable by no one else", { skip: !hasPython && "no python3" }, () => {
   assert.equal(NODE, core.NODE);
-  assert.ok(SMOKE_COMMAND.includes(`/bin/python -I -c '${NODE_PATH_CHECK}' ${NODE}`));
+  assert.ok(SMOKE_COMMAND.includes(`${EXTRACT_HOME}/venv/bin/python -I -c '${NODE_PATH_CHECK}' ${NODE}`));
   assert.ok(!NODE_PATH_CHECK.includes("'"), "the check sits inside one single-quoted word");
   const check = (path: string) => runPython(["-c", NODE_PATH_CHECK, path]);
   // a root-owned program in root-owned folders, on this machine as on the template
