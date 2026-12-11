@@ -439,7 +439,79 @@
 {
 "p": 1,
 "c": "r",
-"t": "extractbench pro the long tail of document extraction boyang zhang justin xu adrian lyjak eli stewart simon suo boyang justin adrian eli simon runllama ai abstract we present extractbench pro a schema-guided document extraction benchmark that tests six challenging modes of extraction underrepresented in existing datasets it is created following a framework for synthetic document generation in which deterministic document generators assemble challenging components into documents that are designed to be difficult at a level calibrated for frontier systems we synthesize 100 realistic documents spanning a diverse range of styles on this data we evaluate ten coding agents and eight extraction api configurations for accuracy grounding and their ability to perfectly extract documents no extraction system extracts more than 61 of documents error-free the strongest general-purpose coding agents claude code opus 5 5 and codex gpt-6 astra outperform specialized extraction apis on both perfect-document rate and value f1 but at a higher cost per page among specialized extraction apis llamaextract spans the lower-cost frontier with agentic plus max effort approaching the strongest coding agent on both perfect-document rate and value f1 at lower cost per page our analysis of coding agent traces identifies intelligent image processing and programmatic reasoning but also failures in applying document-specific definitions and recovering relationships from diagrams we release extractbench pro and these evaluation results as resources for the future development of improved frontier extraction systems technical report november 2026 dataset evaluation code website 1 introduction an initial task in many automated document processing workflows is to convert an unstructured pdf document into a structured json object while following a schema it enables valuable automation in domains such as finance legal and manufacturing on documents such as tax forms case filings and spec sheets however the standard of quality needed for many of these applications is perfection mistakes incur costly additional human review and correction especially if they are not caught until later in a workflow therefore accuracy and price in that order tend to be the most important metrics to measure in the task of schema-guided document extraction accuracy is measured sometimes alongside cost on benchmarks such as extractbench 25 longarray-extract 6 and varex 2 each benchmark typically targets a set of challenges representative of a specific set of real-world extraction workloads however many extractors now rank above 95 on the headline metrics of most existing benchmarks 7 15 driven by advances in vision language models vlms and their harnesses despite this many real-world documents still suffer poor extraction performance even with the most powerful models domains such as engineering and planning feature documents containing non-textual elements like relational equal contribution diagrams charts and maps private documents also tend to have custom terminology and interpretation rules that change the meaning of even textual elements this constitutes a long tail of document extraction and a gap in existing benchmarks that makes it difficult for practitioners to assess which extractor is best suited to real-world applications a benchmark is needed that can controllably target challenges in the long-tail gap at a difficulty level appropriate for evaluating frontier systems in this work we present extractbench pro a benchmark for the long tail of document extraction to meet frontier benchmarking needs it is constructed following a framework for synthetic document generation using coding agents to write deterministic generators that produce documents schemas and ground truth extractions from simple inputs we refer to real-world long-tail documents to design a set of reusable components that can be instantiated into elements which are challenging to extract these elements are composed to form documents with precise control over style and difficulty the resulting dataset consists of 100 documents split into six challenge groups interpretation rules custom terminology conditional aggregation relational diagrams charts and maps and long single pages we evaluate specialized extraction apis and coding agents on extractbench pro extraction apis tend to have lower usually fixed costs per page compared to"
+"t": "extractbench pro the long tail of document extraction boyang zhang justin xu adrian lyjak eli stewart simon suo boyang justin adrian eli simon runllama ai abstract we present extractbench pro a schema-guided document extraction benchmark that tests six challenging modes of extraction underrepresented in existing datasets it is created following a framework for synthetic document generation in which deterministic document generators assemble challenging components into documents that are designed to be difficult at a level calibrated for frontier systems we synthesize 100 realistic documents spanning a diverse range of styles on this data we evaluate ten coding agents and eight extraction api configurations for accuracy grounding and their ability to perfectly extract documents no extraction system extracts more than 61 of documents error-free the strongest general-purpose coding agents claude code opus 5 5 and codex gpt-6 astra outperform specialized extraction apis on both perfect-document rate and value f1 but at a higher cost per page among specialized extraction apis llamaextract spans the lower-cost frontier with agentic plus max effort approaching the strongest coding agent on both perfect-document rate and value f1 at lower cost per page our analysis of coding agent traces identifies intelligent image processing and programmatic reasoning but also failures in applying document-specific definitions and recovering relationships from diagrams we release extractbench pro and these evaluation results as resources for the future development of improved frontier extraction systems technical report november 2026 dataset evaluation code website 1 introduction an initial task in many automated document processing workflows is to convert an unstructured pdf document into a structured json object while following a schema it enables valuable automation in domains such as finance legal and manufacturing on documents such as tax forms case filings and spec sheets however the standard of quality needed for many of these applications is perfection mistakes incur costly additional human review and correction especially if they are not caught until later in a workflow therefore accuracy and price in that order tend to be the most important metrics to measure in the task of schema-guided document extraction accuracy is measured sometimes alongside cost on benchmarks such as extractbench 25 longarray-extract 6 and varex 2 each benchmark typically targets a set of challenges representative of a specific set of real-world extraction workloads however many extractors now rank above 95 on the headline metrics of most existing benchmarks 7 15 driven by advances in vision language models vlms and their harnesses despite this many real-world documents still suffer poor extraction performance even with the most powerful models domains such as engineering and planning feature documents containing non-textual elements like relational equal contribution diagrams charts and maps private documents also tend to have custom terminology and interpretation rules that change the meaning of even textual elements this constitutes a long tail of document extraction and a gap in existing benchmarks that makes it difficult for practitioners to assess which extractor is best suited to real-world applications a benchmark is needed that can controllably target challenges in the long-tail gap at a difficulty level appropriate for evaluating frontier systems in this work we present extractbench pro a benchmark for the long tail of document extraction to meet frontier benchmarking needs it is constructed following a framework for synthetic document generation using coding agents to write deterministic generators that produce documents schemas and ground truth extractions from simple inputs we refer to real-world long-tail documents to design a set of reusable components that can be instantiated into elements which are challenging to extract these elements are composed to form documents with precise control over style and difficulty the resulting dataset consists of 100 documents split into six challenge groups interpretation rules custom terminology conditional aggregation relational diagrams charts and maps and long single pages we evaluate specialized extraction apis and coding agents on extractbench pro extraction apis tend to have lower usually fixed costs per page compared to",
+"h": [
+[
+273,
+"fi",
+"nance"
+],
+[
+306,
+"re",
+"view"
+],
+[
+355,
+"longarray",
+"extract"
+],
+[
+379,
+"ex",
+"tractors"
+],
+[
+405,
+"de",
+"spite"
+],
+[
+413,
+"ex",
+"traction"
+],
+[
+420,
+"mod",
+"els"
+],
+[
+460,
+"con",
+"stitutes"
+],
+[
+478,
+"practition",
+"ers"
+],
+[
+519,
+"bench",
+"mark"
+],
+[
+543,
+"cod",
+"ing"
+],
+[
+576,
+"instanti",
+"ated"
+],
+[
+601,
+"con",
+"sists"
+],
+[
+615,
+"ag",
+"gregation"
+]
+]
 },
 {
 "p": 1,
@@ -455,7 +527,109 @@
 {
 "p": 2,
 "c": "r",
-"t": "figure 1 selected page regions from ten generated extractbench pro documents spanning all six challenge groups illustrating their visual diversity and complexity coding agents which achieve generally higher accuracy through iterative reasoning and code execution nevertheless the benchmark is difficult for all extractors the highest-performing system by perfect-document rate claude code opus 5 5 extracts just 61 of documents perfectly at a cost of 41 2 page among specialized apis llamaextract s tiers trace the lower end of the cost-quality frontier llamaextract s highest-accuracy offering agentic plus max effort extracts 56 documents perfectly at 36 6 per page compared with 59 perfect documents by codex gpt-6 astra at more than 2 5 times the cost per page we analyze the traces of coding agents and discover impressive instances of image processing and programmatic reasoning in the most successful extractors providing intuitions for how frontier systems may further advance performance on extractbench pro our contributions are a configurable framework for generating documents and ground truth together generators deterministically assemble high-fidelity documents modelled after real-life examples they can be calibrated to challenge frontier extraction systems a challenging benchmark for schema-guided document extraction extractbench pro covers seven business domains and six challenge groups requiring document rules calculations and visual interpretation of non-textual elements a systematic evaluation of frontier extraction systems we compare ten coding agents and eight extraction api configurations on value f1 perfect extraction rate grounding f1 cost and completion time we examine their traces and mistakes and develop intuitions for how future extraction systems may improve 2 related work methods for document extraction single-pass extraction involves a general-purpose or specialized vlm reading the document and generating its output without iterative inspection context and output limits are challenges for long tasks 8 17 such as those found in this work excluding these approaches from our evaluation coding agents combine a vlm with a general-purpose harness and tools applying those tools toward document extraction an agent can inspect documents repeatedly compute intermediate results access files and revise its outputs codex and claude code accept the document and schema as files and can use code to navigate pages process records and check a candidate answer 1 18 these operations are relevant when evidence is distributed or requested values require calculations however repeated inspection and computation increase cost and may delay completion meanwhile specialized extractors provide managed workflows for document processing and structured output services such as datalab extend llamaextract and reducto handle document ingestion and schema-guided extraction through an api some also return source locations 3 5 16 20 we evaluate these services alongside coding agents to measure how their different approaches handle the same combinations of reasoning visual interpretation and long-document navigation"
+"t": "figure 1 selected page regions from ten generated extractbench pro documents spanning all six challenge groups illustrating their visual diversity and complexity coding agents which achieve generally higher accuracy through iterative reasoning and code execution nevertheless the benchmark is difficult for all extractors the highest-performing system by perfect-document rate claude code opus 5 5 extracts just 61 of documents perfectly at a cost of 41 2 page among specialized apis llamaextract s tiers trace the lower end of the cost-quality frontier llamaextract s highest-accuracy offering agentic plus max effort extracts 56 documents perfectly at 36 6 per page compared with 59 perfect documents by codex gpt-6 astra at more than 2 5 times the cost per page we analyze the traces of coding agents and discover impressive instances of image processing and programmatic reasoning in the most successful extractors providing intuitions for how frontier systems may further advance performance on extractbench pro our contributions are a configurable framework for generating documents and ground truth together generators deterministically assemble high-fidelity documents modelled after real-life examples they can be calibrated to challenge frontier extraction systems a challenging benchmark for schema-guided document extraction extractbench pro covers seven business domains and six challenge groups requiring document rules calculations and visual interpretation of non-textual elements a systematic evaluation of frontier extraction systems we compare ten coding agents and eight extraction api configurations on value f1 perfect extraction rate grounding f1 cost and completion time we examine their traces and mistakes and develop intuitions for how future extraction systems may improve 2 related work methods for document extraction single-pass extraction involves a general-purpose or specialized vlm reading the document and generating its output without iterative inspection context and output limits are challenges for long tasks 8 17 such as those found in this work excluding these approaches from our evaluation coding agents combine a vlm with a general-purpose harness and tools applying those tools toward document extraction an agent can inspect documents repeatedly compute intermediate results access files and revise its outputs codex and claude code accept the document and schema as files and can use code to navigate pages process records and check a candidate answer 1 18 these operations are relevant when evidence is distributed or requested values require calculations however repeated inspection and computation increase cost and may delay completion meanwhile specialized extractors provide managed workflows for document processing and structured output services such as datalab extend llamaextract and reducto handle document ingestion and schema-guided extraction through an api some also return source locations 3 5 16 20 we evaluate these services alongside coding agents to measure how their different approaches handle the same combinations of reasoning visual interpretation and long-document navigation",
+"h": [
+[
+35,
+"nev",
+"ertheless"
+],
+[
+79,
+"cost",
+"quality"
+],
+[
+84,
+"offer",
+"ing"
+],
+[
+92,
+"per",
+"fectly"
+],
+[
+102,
+"docu",
+"ments"
+],
+[
+160,
+"docu",
+"ments"
+],
+[
+166,
+"de",
+"terministically"
+],
+[
+170,
+"mod",
+"elled"
+],
+[
+188,
+"docu",
+"ment"
+],
+[
+194,
+"busi",
+"ness"
+],
+[
+201,
+"doc",
+"ument"
+],
+[
+216,
+"sys",
+"tems"
+],
+[
+224,
+"extrac",
+"tion"
+],
+[
+240,
+"ex",
+"amine"
+],
+[
+263,
+"ex",
+"traction"
+],
+[
+285,
+"chal",
+"lenges"
+],
+[
+354,
+"pro",
+"cess"
+],
+[
+398,
+"out",
+"put"
+],
+[
+420,
+"loca",
+"tions"
+],
+[
+445,
+"inter",
+"pretation"
+]
+]
 },
 {
 "p": 2,
@@ -471,7 +645,129 @@
 {
 "p": 3,
 "c": "r",
-"t": "table 1 coverage of extraction challenges and evaluation measures checkmarks indicate reported coverage blank cells indicate no reported coverage grounding scores source locations and cost measures extraction spending pro combines these measures with tasks requiring computed values and chart evidence including printed chart content benchmarks for document extraction early document-extraction benchmarks evaluate a single predefined set of fields funsd and sroie study forms and receipts 10 11 kleister extends extraction to long documents 23 while docile and realkie add business layouts line items and enterprise domains 22 24 schema-guided benchmarks test whether systems can adapt to a set of fields provided at extraction time contextual ai s extractbench emphasizes schema breadth and nested outputs 8 exstructiny examines reformulated requests and answer localization 21 and varex and unikie-bench vary schemas layouts and document conditions 2 12 longarray-extract tests recovery of complete record arrays as their length formatting and page organization vary 6 longextractionbench evaluates completeness and execution failures on long reports and filings with large repeated tables 17 the main basis of this work extractbench extends schema-guided evaluation across varied extraction tasks and document conditions 25 it introduces the simultaneous evaluation of systems along value accuracy source grounding and cost table 1 compares their challenge coverage and evaluation measures extractbench pro builds on these evaluation axes to target the long tail of extraction tasks that remain difficult for frontier systems we use controlled synthesis to calibrate task difficulty while preserving realism and diversity synthetic document generation synthetic documents support evaluation by pairing known ground truth with controllable content and presentation they let one construct rare or difficult cases that are hard to collect and vary selected properties while holding others fixed to isolate failure causes as varex does with document representations 2 the challenge is to achieve this control while capturing the diversity and fidelity of real-world documents prior work has progressed from layouts mined from real documents to configurable components and schemas as in doccreator and flexdoc 4 13 19 achieving realism through these approaches depends on increasingly sophisticated construction rules docgenie and docdjinn use reference images to guide vlm-generated content and layout with docdjinn also producing task annotations 9 14 this offers flexibility but generative models within document generation can introduce hallucinations and reduce reproducibility 9 our approach uses coding agents to make sophisticated generation programs practical to implement and refine grounded in real documents the resulting programs jointly produce documents schemas and annotations through deterministic execution with configurable content and presentation that let us compose difficult tasks for frontier extraction systems 3 controllable synthesis of extraction tasks to evaluate targeted extraction challenges we need tasks that reflect real documents and whose content and presentation can be varied to control difficulty we introduce a synthesis framework that turns structures and conventions from real documents into configurable generation programs figure 2 we first formalize the extraction task section 3 1 the framework uses a hierarchy of reusable elements pages and documents to control content and presentation while jointly generating documents extraction schemas and annotations from shared data section 3 2 coding agents implement and refine these programs using real references and validation feedback section 3 3"
+"t": "table 1 coverage of extraction challenges and evaluation measures checkmarks indicate reported coverage blank cells indicate no reported coverage grounding scores source locations and cost measures extraction spending pro combines these measures with tasks requiring computed values and chart evidence including printed chart content benchmarks for document extraction early document-extraction benchmarks evaluate a single predefined set of fields funsd and sroie study forms and receipts 10 11 kleister extends extraction to long documents 23 while docile and realkie add business layouts line items and enterprise domains 22 24 schema-guided benchmarks test whether systems can adapt to a set of fields provided at extraction time contextual ai s extractbench emphasizes schema breadth and nested outputs 8 exstructiny examines reformulated requests and answer localization 21 and varex and unikie-bench vary schemas layouts and document conditions 2 12 longarray-extract tests recovery of complete record arrays as their length formatting and page organization vary 6 longextractionbench evaluates completeness and execution failures on long reports and filings with large repeated tables 17 the main basis of this work extractbench extends schema-guided evaluation across varied extraction tasks and document conditions 25 it introduces the simultaneous evaluation of systems along value accuracy source grounding and cost table 1 compares their challenge coverage and evaluation measures extractbench pro builds on these evaluation axes to target the long tail of extraction tasks that remain difficult for frontier systems we use controlled synthesis to calibrate task difficulty while preserving realism and diversity synthetic document generation synthetic documents support evaluation by pairing known ground truth with controllable content and presentation they let one construct rare or difficult cases that are hard to collect and vary selected properties while holding others fixed to isolate failure causes as varex does with document representations 2 the challenge is to achieve this control while capturing the diversity and fidelity of real-world documents prior work has progressed from layouts mined from real documents to configurable components and schemas as in doccreator and flexdoc 4 13 19 achieving realism through these approaches depends on increasingly sophisticated construction rules docgenie and docdjinn use reference images to guide vlm-generated content and layout with docdjinn also producing task annotations 9 14 this offers flexibility but generative models within document generation can introduce hallucinations and reduce reproducibility 9 our approach uses coding agents to make sophisticated generation programs practical to implement and refine grounded in real documents the resulting programs jointly produce documents schemas and annotations through deterministic execution with configurable content and presentation that let us compose difficult tasks for frontier extraction systems 3 controllable synthesis of extraction tasks to evaluate targeted extraction challenges we need tasks that reflect real documents and whose content and presentation can be varied to control difficulty we introduce a synthesis framework that turns structures and conventions from real documents into configurable generation programs figure 2 we first formalize the extraction task section 3 1 the framework uses a hierarchy of reusable elements pages and documents to control content and presentation while jointly generating documents extraction schemas and annotations from shared data section 3 2 coding agents implement and refine these programs using real references and validation feedback section 3 3",
+"h": [
+[
+54,
+"pre",
+"defined"
+],
+[
+104,
+"contex",
+"tual"
+],
+[
+132,
+"con",
+"ditions"
+],
+[
+139,
+"com",
+"plete"
+],
+[
+188,
+"simulta",
+"neous"
+],
+[
+221,
+"ex",
+"traction"
+],
+[
+246,
+"docu",
+"ments"
+],
+[
+297,
+"con",
+"trol"
+],
+[
+331,
+"re",
+"alism"
+],
+[
+343,
+"docd",
+"jinn"
+],
+[
+350,
+"con",
+"tent"
+],
+[
+358,
+"an",
+"notations"
+],
+[
+372,
+"hallu",
+"cinations"
+],
+[
+386,
+"pro",
+"grams"
+],
+[
+401,
+"doc",
+"uments"
+],
+[
+422,
+"sys",
+"tems"
+],
+[
+427,
+"extrac",
+"tion"
+],
+[
+445,
+"pre",
+"sentation"
+],
+[
+453,
+"intro",
+"duce"
+],
+[
+461,
+"con",
+"ventions"
+],
+[
+467,
+"genera",
+"tion"
+],
+[
+475,
+"extrac",
+"tion"
+],
+[
+499,
+"docu",
+"ments"
+],
+[
+522,
+"feed",
+"back"
+]
+]
 },
 {
 "p": 3,
@@ -487,7 +783,99 @@
 {
 "p": 4,
 "c": "r",
-"t": "figure 2 coding agents build configurable generators from real references and revise them using verifier feedback each generator produces a document extraction schema and ground truth from shared data with controls over content and presentation in the highlighted example the generator draws 11 beats on an ecg strip and computes the expected rate band using the counting rule printed in the document 3 1 task definition given a pdf document and a user-supplied json schema an extractor system must return all requested values and records that are evident from the document in the form of a json object the schema specifies the fields types and descriptions the document supplies the evidence needed to determine their values descriptions may include clarifying information such as instructions for formatting when to extract null or even restrictions on what counts as evidence each scalar value null text number boolean in the extracted object may also be annotated with one or more page indices or bounding boxes indicating where the evidence for that field is located in the document 3 2 from real documents to synthetic tasks grounding in real documents real reference documents guide both the structures we reproduce and the information we ask an extractor to recover we encode their layouts and interpretation conventions in reusable deterministic programs called generators each generator produces a family of tasks with related schemas when executed a generator begins by filling a fictional underlying data model according to a generator-specific schema this data model supplies both the values presented in the document and the ground-truth extractions hierarchical composition and control the document is populated from the data model and assembled following a multi-level hierarchy this separation allows content visual style and evidence placement to vary within reusable structures elements reusable document components such as tables charts diagrams and prose are instantiated with data from the data model and styling from the configuration we render components using svg and html css these components are shared across multiple generators pages and sections layouts arrange elements into pages and sections controlling where related evidence appears additional flavour text and brand-identifiable elements inspired by reference documents are fictionalized and regenerated by the generator to protect the anonymity of the original source pagination can cause tables and prose to be broken across pages which can add extraction difficulty document at the top level the pages are assembled potentially with perception-related transformations and rendered as pdfs"
+"t": "figure 2 coding agents build configurable generators from real references and revise them using verifier feedback each generator produces a document extraction schema and ground truth from shared data with controls over content and presentation in the highlighted example the generator draws 11 beats on an ecg strip and computes the expected rate band using the counting rule printed in the document 3 1 task definition given a pdf document and a user-supplied json schema an extractor system must return all requested values and records that are evident from the document in the form of a json object the schema specifies the fields types and descriptions the document supplies the evidence needed to determine their values descriptions may include clarifying information such as instructions for formatting when to extract null or even restrictions on what counts as evidence each scalar value null text number boolean in the extracted object may also be annotated with one or more page indices or bounding boxes indicating where the evidence for that field is located in the document 3 2 from real documents to synthetic tasks grounding in real documents real reference documents guide both the structures we reproduce and the information we ask an extractor to recover we encode their layouts and interpretation conventions in reusable deterministic programs called generators each generator produces a family of tasks with related schemas when executed a generator begins by filling a fictional underlying data model according to a generator-specific schema this data model supplies both the values presented in the document and the ground-truth extractions hierarchical composition and control the document is populated from the data model and assembled following a multi-level hierarchy this separation allows content visual style and evidence placement to vary within reusable structures elements reusable document components such as tables charts diagrams and prose are instantiated with data from the data model and styling from the configuration we render components using svg and html css these components are shared across multiple generators pages and sections layouts arrange elements into pages and sections controlling where related evidence appears additional flavour text and brand-identifiable elements inspired by reference documents are fictionalized and regenerated by the generator to protect the anonymity of the original source pagination can cause tables and prose to be broken across pages which can add extraction difficulty document at the top level the pages are assembled potentially with perception-related transformations and rendered as pdfs",
+"h": [
+[
+82,
+"val",
+"ues"
+],
+[
+110,
+"evi",
+"dence"
+],
+[
+125,
+"for",
+"matting"
+],
+[
+143,
+"num",
+"ber"
+],
+[
+152,
+"anno",
+"tated"
+],
+[
+188,
+"docu",
+"ments"
+],
+[
+197,
+"in",
+"formation"
+],
+[
+213,
+"deter",
+"ministic"
+],
+[
+219,
+"pro",
+"duces"
+],
+[
+251,
+"pre",
+"sented"
+],
+[
+273,
+"follow",
+"ing"
+],
+[
+280,
+"con",
+"tent"
+],
+[
+297,
+"ta",
+"bles"
+],
+[
+314,
+"con",
+"figuration"
+],
+[
+328,
+"mul",
+"tiple"
+],
+[
+356,
+"fiction",
+"alized"
+],
+[
+394,
+"assem",
+"bled"
+],
+[
+398,
+"transforma",
+"tions"
+]
+]
 },
 {
 "p": 4,
@@ -497,7 +885,74 @@
 {
 "p": 5,
 "c": "r",
-"t": "joint generation from shared data using seeded randomness the generator selects names and categories from predetermined fixed pools and samples dates and numeric values within configured ranges and domain constraints the document extraction schema and annotations are generated jointly from this data model derived values are traced in deterministic code making their derivation reproducible even when extraction requires multiple reasoning steps different seeds and configurations produce instances with varied records and presentation 3 3 generator development with coding agents constructing a generator requires encoding a document s layout content and interpretation rules in reusable code coding agents make this practical across diverse document families by adapting the generation program to the details of each reference they inspect real documents implement reusable components and layouts execute the generator and refine its code by comparing rendered outputs with the references this process combines attention to document-specific detail with explicit controls over content and presentation we explicitly supervise generator development through task requirements and validation feedback coding agents depend on these external signals to determine what to reproduce and which outputs are acceptable first we provide the agent with reference documents and a description of the intended document extraction schema or reasoning required for extraction within the joint-generation structure and hierarchy described in section 3 2 the agent develops the data model rendering components and answer logic needed for that document family second we specify validation criteria for the intended use case and use an ensemble of verifiers to assess generated outputs we combine programmatic checks with agent and human review to assess visual fidelity schema validity and whether the rendered document supports the ground-truth extractions and evidence annotations we return verification failures as feedback which the agent uses to refine the generator s visual fidelity and task behavior the resulting program encodes the rendering and answer-computation logic explicitly we then execute it to generate further instances deterministically while varying their records and presentation section 4 describes the requirements and selection criteria used to construct extractbench pro 4 extractbench pro extractbench pro contains 100 documents spanning seven domains and six challenge groups with a total of 2 622"
+"t": "joint generation from shared data using seeded randomness the generator selects names and categories from predetermined fixed pools and samples dates and numeric values within configured ranges and domain constraints the document extraction schema and annotations are generated jointly from this data model derived values are traced in deterministic code making their derivation reproducible even when extraction requires multiple reasoning steps different seeds and configurations produce instances with varied records and presentation 3 3 generator development with coding agents constructing a generator requires encoding a document s layout content and interpretation rules in reusable code coding agents make this practical across diverse document families by adapting the generation program to the details of each reference they inspect real documents implement reusable components and layouts execute the generator and refine its code by comparing rendered outputs with the references this process combines attention to document-specific detail with explicit controls over content and presentation we explicitly supervise generator development through task requirements and validation feedback coding agents depend on these external signals to determine what to reproduce and which outputs are acceptable first we provide the agent with reference documents and a description of the intended document extraction schema or reasoning required for extraction within the joint-generation structure and hierarchy described in section 3 2 the agent develops the data model rendering components and answer logic needed for that document family second we specify validation criteria for the intended use case and use an ensemble of verifiers to assess generated outputs we combine programmatic checks with agent and human review to assess visual fidelity schema validity and whether the rendered document supports the ground-truth extractions and evidence annotations we return verification failures as feedback which the agent uses to refine the generator s visual fidelity and task behavior the resulting program encodes the rendering and answer-computation logic explicitly we then execute it to generate further instances deterministically while varying their records and presentation section 4 describes the requirements and selection criteria used to construct extractbench pro 4 extractbench pro extractbench pro contains 100 documents spanning seven domains and six challenge groups with a total of 2 622",
+"h": [
+[
+7,
+"ran",
+"domness"
+],
+[
+59,
+"rea",
+"soning"
+],
+[
+102,
+"docu",
+"ment"
+],
+[
+134,
+"out",
+"puts"
+],
+[
+141,
+"atten",
+"tion"
+],
+[
+174,
+"re",
+"produce"
+],
+[
+182,
+"pro",
+"vide"
+],
+[
+198,
+"reason",
+"ing"
+],
+[
+222,
+"an",
+"swer"
+],
+[
+247,
+"gen",
+"erated"
+],
+[
+295,
+"be",
+"havior"
+],
+[
+316,
+"vary",
+"ing"
+],
+[
+332,
+"ex",
+"tractbench"
+]
+]
 },
 {
 "p": 5,
@@ -508,7 +963,39 @@
 {
 "p": 5,
 "c": "r",
-"t": "figure 3 the construction process for the extractbench pro benchmark starting with challenge mining followed by a feedback cycle to construct appropriately-difficult extraction tasks pages and 144 141 expected scalar values 4 1 benchmark construction design goals we construct extractbench pro around three goals realism diversity and difficulty documents should reflect real extraction use cases and schemas should express realistic information needs tasks should vary across domains layouts and reasoning requirements while remaining difficult for frontier systems and answerable from the document and schema suitable difficult documents are scarce access can be restricted by privacy and intellectual-property constraints and manual annotation can introduce errors synthesis allows us to control task difficulty and generate annotations from the underlying data challenge mining we direct coding agents to conduct an automated search through real documents published definitions and schemas for structures and interpretation conventions that pose extraction challenges these include document-specific rules dependencies across sections and visual structures that require precise reading for terminology tasks we also probe frontier models on candidate rule sets and retain the sets that produce the most errors we adapt the selected rules for aggregation tasks task construction using the framework in section 3 we prompt coding agents in parallel to implement generators across domains and document types the generators share a bank of configurable components derived from the mined references and jointly produce documents schemas and annotations we compose challenges so that"
+"t": "figure 3 the construction process for the extractbench pro benchmark starting with challenge mining followed by a feedback cycle to construct appropriately-difficult extraction tasks pages and 144 141 expected scalar values 4 1 benchmark construction design goals we construct extractbench pro around three goals realism diversity and difficulty documents should reflect real extraction use cases and schemas should express realistic information needs tasks should vary across domains layouts and reasoning requirements while remaining difficult for frontier systems and answerable from the document and schema suitable difficult documents are scarce access can be restricted by privacy and intellectual-property constraints and manual annotation can introduce errors synthesis allows us to control task difficulty and generate annotations from the underlying data challenge mining we direct coding agents to conduct an automated search through real documents published definitions and schemas for structures and interpretation conventions that pose extraction challenges these include document-specific rules dependencies across sections and visual structures that require precise reading for terminology tasks we also probe frontier models on candidate rule sets and retain the sets that produce the most errors we adapt the selected rules for aggregation tasks task construction using the framework in section 3 we prompt coding agents in parallel to implement generators across domains and document types the generators share a bank of configurable components derived from the mined references and jointly produce documents schemas and annotations we compose challenges so that",
+"h": [
+[
+70,
+"require",
+"ments"
+],
+[
+85,
+"dif",
+"ficult"
+],
+[
+146,
+"in",
+"clude"
+],
+[
+151,
+"sec",
+"tions"
+],
+[
+204,
+"gen",
+"erators"
+],
+[
+211,
+"gen",
+"erators"
+]
+]
 },
 {
 "p": 5,
@@ -524,18 +1011,105 @@
 {
 "p": 6,
 "c": "r",
-"t": "table 2 dataset composition across challenge groups values are scalar fields in the expected output including nulls extracting a value can require several reasoning or perceptual steps for example computing a total can require tracing relationships in a diagram and applying their allocation percentages to amounts in a distant table we vary challenge density and placement including concentrations beyond those in typical documents to maintain diversity we vary layouts and capture conditions and reject documents that are too similar to others challenge calibration we run an ensemble of pilot extractors including coding agents and specialized apis on each generated document and schema and score their outputs using the metrics in section 4 2 we target tasks that few or none of these systems extract perfectly and on which most systems fail to resolve the intended challenge when tasks are too easy we increase challenge density and repeat the evaluation we also inspect field-level errors shared by many systems since these can indicate ambiguous instructions incorrect annotations or rendering failures these findings guide revisions to the generators and tasks dataset composition the resulting benchmark contains 100 pdf documents produced by 90 generators with 2 622 pages and 144 141 expected scalar values it spans 7 domains finance energy government supply chain healthcare law and real estate each document is paired with a json extraction schema and ground-truth output table 2 summarizes the six challenge groups and their document page and field counts grounding annotations are available for 81 documents with bounding boxes covering 78 of expected values across the benchmark 4 2 evaluation metrics value f1 we reuse the extractbench scorer 25 which aligns repeated records normalizes values and compares scalar fields with the expected output a value is correct if it matches the expected value or an accepted alternate after normalization for a document d let c d be the number of correct scalars m d the number of predicted scalar fields and g d the number of expected scalar fields in the ground truth then value f1 is"
+"t": "table 2 dataset composition across challenge groups values are scalar fields in the expected output including nulls extracting a value can require several reasoning or perceptual steps for example computing a total can require tracing relationships in a diagram and applying their allocation percentages to amounts in a distant table we vary challenge density and placement including concentrations beyond those in typical documents to maintain diversity we vary layouts and capture conditions and reject documents that are too similar to others challenge calibration we run an ensemble of pilot extractors including coding agents and specialized apis on each generated document and schema and score their outputs using the metrics in section 4 2 we target tasks that few or none of these systems extract perfectly and on which most systems fail to resolve the intended challenge when tasks are too easy we increase challenge density and repeat the evaluation we also inspect field-level errors shared by many systems since these can indicate ambiguous instructions incorrect annotations or rendering failures these findings guide revisions to the generators and tasks dataset composition the resulting benchmark contains 100 pdf documents produced by 90 generators with 2 622 pages and 144 141 expected scalar values it spans 7 domains finance energy government supply chain healthcare law and real estate each document is paired with a json extraction schema and ground-truth output table 2 summarizes the six challenge groups and their document page and field counts grounding annotations are available for 81 documents with bounding boxes covering 78 of expected values across the benchmark 4 2 evaluation metrics value f1 we reuse the extractbench scorer 25 which aligns repeated records normalizes values and compares scalar fields with the expected output a value is correct if it matches the expected value or an accepted alternate after normalization for a document d let c d be the number of correct scalars m d the number of predicted scalar fields and g d the number of expected scalar fields in the ground truth then value f1 is",
+"h": [
+[
+25,
+"per",
+"ceptual"
+],
+[
+42,
+"al",
+"location"
+],
+[
+57,
+"concen",
+"trations"
+],
+[
+73,
+"re",
+"ject"
+],
+[
+89,
+"ex",
+"tractors"
+],
+[
+105,
+"out",
+"puts"
+],
+[
+135,
+"chal",
+"lenge"
+],
+[
+152,
+"field",
+"level"
+],
+[
+161,
+"in",
+"dicate"
+],
+[
+183,
+"con",
+"tains"
+],
+[
+242,
+"an",
+"notations"
+],
+[
+258,
+"bench",
+"mark"
+]
+]
 },
 {
 "p": 6,
 "c": "e",
 "t": "f 1 d 2 c d m d g d 1",
-"in": "display 1"
+"in": "display 1",
+"j": [
+4
+]
 },
 {
 "p": 6,
 "c": "r",
-"t": "we report the mean across documents failed or empty runs score zero as do late runs under the main scoring cutoff section 5 1 perfect value f1 perfect value f1 reports the proportion of 100 extractbench pro documents with no scored value errors that is f 1 d 1 intuitively it represents the proportion of documents that the user of an extractor system may expect to need no corrections an error in any part of a document prevents a perfect score even when many other fields are correct grounding f1 grounding f1 is computed similarly to value f1 but a scalar counts as correct only if it satisfies the value f1 rules and is correctly grounded according to the extractbench scorer 25 cost per page cost per page is measured using a document s recorded total cost in usd including spending on failed and late runs divided by its page count across the entire dataset we follow extractbench conventions and macro-average this across all documents with equal weighting per document 5 experiments 5 1 setup we evaluate ten coding-agent configurations from openai anthropic google and meta alongside eight extraction api configurations across five commercial providers four tiers of llamaextract cost effective agentic agentic plus and agentic plus max effort and the flagship extraction tier from each of datalab extend pulse and reducto table 3 coding agents receive the"
+"t": "we report the mean across documents failed or empty runs score zero as do late runs under the main scoring cutoff section 5 1 perfect value f1 perfect value f1 reports the proportion of 100 extractbench pro documents with no scored value errors that is f 1 d 1 intuitively it represents the proportion of documents that the user of an extractor system may expect to need no corrections an error in any part of a document prevents a perfect score even when many other fields are correct grounding f1 grounding f1 is computed similarly to value f1 but a scalar counts as correct only if it satisfies the value f1 rules and is correctly grounded according to the extractbench scorer 25 cost per page cost per page is measured using a document s recorded total cost in usd including spending on failed and late runs divided by its page count across the entire dataset we follow extractbench conventions and macro-average this across all documents with equal weighting per document 5 experiments 5 1 setup we evaluate ten coding-agent configurations from openai anthropic google and meta alongside eight extraction api configurations across five commercial providers four tiers of llamaextract cost effective agentic agentic plus and agentic plus max effort and the flagship extraction tier from each of datalab extend pulse and reducto table 3 coding agents receive the",
+"h": [
+[
+32,
+"propor",
+"tion"
+],
+[
+61,
+"extrac",
+"tor"
+],
+[
+132,
+"docu",
+"ment"
+],
+[
+181,
+"ope",
+"nai"
+]
+]
 },
 {
 "p": 6,
@@ -551,7 +1125,54 @@
 {
 "p": 7,
 "c": "r",
-"t": "figure 4 perfect value f1 and mean document-level cost per page the dashed line joins the observed cost-quality frontier pdf and schema as files and are asked to return evidence each agent runs in an isolated environment and every step is recorded for later analysis meanwhile apis receive the same inputs through their extraction interfaces all systems are evaluated with a three-hour limit per document including retries failed runs empty outputs and runs exceeding this limit remain in the accuracy denominator and score zero 5 2 overall results overall the top extraction systems on extractbench pro extract at most 61 of documents perfectly 61 by claude opus 5 5 59 by codex gpt-6 astra and 56 by llamaextract agentic plus max interestingly it is not the same documents which are extracted perfectly by all systems demonstrating clear advantages and tradeoffs between systems combined 84 documents are extracted perfectly by at least one of the 3 aforementioned systems and 91 by at least one of the 18 systems evaluated in this paper therefore there is room for future advancements combining those strengths to surpass the 61 frontier for comparison applying extractbench s 30-minute scoring cutoff to the same saved outputs reduces opus s perfect value f1 from 61 to 51 and value f1 from 93 1 to 75 4 table 7 all extraction apis except datalab retain their scores under this cutoff consistent with their generally lower latency while non-codex coding agents incur the largest accuracy losses high value f1 can coexist with low perfect value f1 on weaker-performing systems perfect document rate tends to decline faster than average value f1 demonstrating that it is far more difficult to extract a document perfectly thereby solving all challenges present in that document than it is to extract most of the values correctly for example although pulse effort achieves about 75 of the value f1 of the leading extractors it extracts less"
+"t": "figure 4 perfect value f1 and mean document-level cost per page the dashed line joins the observed cost-quality frontier pdf and schema as files and are asked to return evidence each agent runs in an isolated environment and every step is recorded for later analysis meanwhile apis receive the same inputs through their extraction interfaces all systems are evaluated with a three-hour limit per document including retries failed runs empty outputs and runs exceeding this limit remain in the accuracy denominator and score zero 5 2 overall results overall the top extraction systems on extractbench pro extract at most 61 of documents perfectly 61 by claude opus 5 5 59 by codex gpt-6 astra and 56 by llamaextract agentic plus max interestingly it is not the same documents which are extracted perfectly by all systems demonstrating clear advantages and tradeoffs between systems combined 84 documents are extracted perfectly by at least one of the 3 aforementioned systems and 91 by at least one of the 18 systems evaluated in this paper therefore there is room for future advancements combining those strengths to surpass the 61 frontier for comparison applying extractbench s 30-minute scoring cutoff to the same saved outputs reduces opus s perfect value f1 from 61 to 51 and value f1 from 93 1 to 75 4 table 7 all extraction apis except datalab retain their scores under this cutoff consistent with their generally lower latency while non-codex coding agents incur the largest accuracy losses high value f1 can coexist with low perfect value f1 on weaker-performing systems perfect document rate tends to decline faster than average value f1 demonstrating that it is far more difficult to extract a document perfectly thereby solving all challenges present in that document than it is to extract most of the values correctly for example although pulse effort achieves about 75 of the value f1 of the leading extractors it extracts less",
+"h": [
+[
+64,
+"docu",
+"ment"
+],
+[
+80,
+"denomi",
+"nator"
+],
+[
+117,
+"lla",
+"maextract"
+],
+[
+134,
+"sys",
+"tems"
+],
+[
+140,
+"be",
+"tween"
+],
+[
+239,
+"cod",
+"ing"
+],
+[
+270,
+"demonstrat",
+"ing"
+],
+[
+281,
+"per",
+"fectly"
+],
+[
+289,
+"doc",
+"ument"
+]
+]
 },
 {
 "p": 7,
@@ -567,7 +1188,104 @@
 {
 "p": 8,
 "c": "r",
-"t": "table 4 perfect value f1 value f1 by challenge in percent bold and underline mark the highest and second-highest scores in each column le llamaextract cc claude code than one-third as many documents perfectly viewing results against cost clarifies the tradeoff between coding agents and extraction apis figure 4 coding agents reach the highest accuracy by writing custom scripts without a per-page budget whereas specialized extraction apis trade some ceiling for lower predictable per-page pricing llamaextract cost effective llamaextract agentic datalab accurate llamaextract agentic plus max effort and claude code opus 5 5 form the observed cost-quality frontier llamaextract agentic outperforms most competing apis and mid-tier coding agents while agentic plus max achieves 56 perfect value f1 and 92 7 value f1 at less than 40 of astra s per-page cost 5 3 results by challenge separating results by challenge group explains why no single system dominates table 4 by perfect value f1 claude opus 5 5 leads relational diagrams and charts and maps gpt-6 astra leads long single pages and ties datalab accurate on conditional aggregation and llamaextract agentic plus max leads custom terminology agentic plus max claude opus and gemini hydrogen tie on interpretation rules within llamaextract the lower-cost agentic and agentic plus tiers already perform strongly on text- and rule-heavy splits while max effort makes the biggest difference on diagrams charts and long sheets no single system leads every challenge group 5 4 trace analysis we inspected saved tool calls generated scripts and intermediate outputs by coding agents the agents constructed sophisticated task-specific programs that combined extracted observations with document-defined rules for example on a fund-structure document codex astra transcribed ownership relationships from handwritten diagrams extracted funding amounts from tables and propagated contributions through the resulting structure using exact-decimal arithmetic visual extraction also involved explicit measurement and image processing on a scanned time location chart astra corrected image skew traced activity lines and mapped their endpoints to the document s week and distance rulers it then used geometric intersections to calculate progress and crossing counts despite these impressive programs coding agents are still susceptible to multi-hop reasoning as a single mistake made at any stage is enough to render the resulting extractions incorrect a common mistake that triggered this failure was the incorrect interpretation of a rule such as inclusion in an aggregation condition coding agents also still struggled to provide evidence"
+"t": "table 4 perfect value f1 value f1 by challenge in percent bold and underline mark the highest and second-highest scores in each column le llamaextract cc claude code than one-third as many documents perfectly viewing results against cost clarifies the tradeoff between coding agents and extraction apis figure 4 coding agents reach the highest accuracy by writing custom scripts without a per-page budget whereas specialized extraction apis trade some ceiling for lower predictable per-page pricing llamaextract cost effective llamaextract agentic datalab accurate llamaextract agentic plus max effort and claude code opus 5 5 form the observed cost-quality frontier llamaextract agentic outperforms most competing apis and mid-tier coding agents while agentic plus max achieves 56 perfect value f1 and 92 7 value f1 at less than 40 of astra s per-page cost 5 3 results by challenge separating results by challenge group explains why no single system dominates table 4 by perfect value f1 claude opus 5 5 leads relational diagrams and charts and maps gpt-6 astra leads long single pages and ties datalab accurate on conditional aggregation and llamaextract agentic plus max leads custom terminology agentic plus max claude opus and gemini hydrogen tie on interpretation rules within llamaextract the lower-cost agentic and agentic plus tiers already perform strongly on text- and rule-heavy splits while max effort makes the biggest difference on diagrams charts and long sheets no single system leads every challenge group 5 4 trace analysis we inspected saved tool calls generated scripts and intermediate outputs by coding agents the agents constructed sophisticated task-specific programs that combined extracted observations with document-defined rules for example on a fund-structure document codex astra transcribed ownership relationships from handwritten diagrams extracted funding amounts from tables and propagated contributions through the resulting structure using exact-decimal arithmetic visual extraction also involved explicit measurement and image processing on a scanned time location chart astra corrected image skew traced activity lines and mapped their endpoints to the document s week and distance rulers it then used geometric intersections to calculate progress and crossing counts despite these impressive programs coding agents are still susceptible to multi-hop reasoning as a single mistake made at any stage is enough to render the resulting extractions incorrect a common mistake that triggered this failure was the incorrect interpretation of a rule such as inclusion in an aggregation condition coding agents also still struggled to provide evidence",
+"h": [
+[
+41,
+"be",
+"tween"
+],
+[
+49,
+"cod",
+"ing"
+],
+[
+57,
+"cus",
+"tom"
+],
+[
+64,
+"special",
+"ized"
+],
+[
+72,
+"pre",
+"dictable"
+],
+[
+99,
+"agen",
+"tic"
+],
+[
+106,
+"cod",
+"ing"
+],
+[
+172,
+"data",
+"lab"
+],
+[
+178,
+"llamaex",
+"tract"
+],
+[
+185,
+"agen",
+"tic"
+],
+[
+246,
+"inter",
+"mediate"
+],
+[
+259,
+"ex",
+"tracted"
+],
+[
+265,
+"ex",
+"ample"
+],
+[
+272,
+"tran",
+"scribed"
+],
+[
+277,
+"dia",
+"grams"
+],
+[
+284,
+"prop",
+"agated"
+],
+[
+325,
+"dis",
+"tance"
+],
+[
+333,
+"calcu",
+"late"
+],
+[
+353,
+"mis",
+"take"
+]
+]
 },
 {
 "p": 8,
@@ -577,7 +1295,89 @@
 {
 "p": 9,
 "c": "r",
-"t": "for derived answers systems are biased towards citing labels that appear in literal form in the document while omitting calculated fields a correct grounding of those answers would require identifying the many source values and rules used in the calculation 5 5 realism to evaluate the realism of the generated documents a small study was conducted asking six non-expert volunteers to compare extractbench and extractbench pro to real customer-submitted documents sent to a specialized extraction api the study presented the user with a pair of pages consisting of one page sampled from real extraction traffic versus one page sampled from the dataset each participant was asked to identify the real page or abstain detection rates were 23 8 for extractbench and 37 9 for extractbench pro therefore while extractbench pro documents are easier than extractbench to discriminate from real documents it is still well below 50 a random coin toss demonstrating a reasonable degree of realism from qualitative inspection of the pages the main gaps of fidelity were found to be handwriting and the lack of brand intellectual property such as logos synthetic handwriting was easy to distinguish from real handwriting due to the use of fonts meanwhile brand ip is questionable to use in fake documents due to privacy and confidentiality concerns and was deliberately avoided in this benchmark 6 conclusion we introduce extractbench pro a benchmark of 100 documents built using configurable deterministic document generators this approach lets us compose extraction challenges that remain difficult for frontier systems while generating documents schemas and ground truth together the strongest system extracts only 61 of documents perfectly while specialized tiers such as llamaextract narrow the accuracy gap with general-purpose coding agents at lower per-page cost and the three leading systems collectively succeed on 84 suggesting room for improvement by combining their strengths our trace analysis shows that coding agents can perform sophisticated visual measurements and computations yet still fail through incorrect interpretation of document-specific rules these results motivate extraction systems that can reliably identify and carry those rules through every step of a task alongside benchmarks that measure complete document extraction rather than average value accuracy alone limitations pilot performance influenced document selection and some of those same extractors were then evaluated on the same dataset despite being composed of realistic elements challenge-dense documents do not represent ordinary workloads diversity was not measured nor was human extraction performance studied we report one result per system and document so variability was not studied"
+"t": "for derived answers systems are biased towards citing labels that appear in literal form in the document while omitting calculated fields a correct grounding of those answers would require identifying the many source values and rules used in the calculation 5 5 realism to evaluate the realism of the generated documents a small study was conducted asking six non-expert volunteers to compare extractbench and extractbench pro to real customer-submitted documents sent to a specialized extraction api the study presented the user with a pair of pages consisting of one page sampled from real extraction traffic versus one page sampled from the dataset each participant was asked to identify the real page or abstain detection rates were 23 8 for extractbench and 37 9 for extractbench pro therefore while extractbench pro documents are easier than extractbench to discriminate from real documents it is still well below 50 a random coin toss demonstrating a reasonable degree of realism from qualitative inspection of the pages the main gaps of fidelity were found to be handwriting and the lack of brand intellectual property such as logos synthetic handwriting was easy to distinguish from real handwriting due to the use of fonts meanwhile brand ip is questionable to use in fake documents due to privacy and confidentiality concerns and was deliberately avoided in this benchmark 6 conclusion we introduce extractbench pro a benchmark of 100 documents built using configurable deterministic document generators this approach lets us compose extraction challenges that remain difficult for frontier systems while generating documents schemas and ground truth together the strongest system extracts only 61 of documents perfectly while specialized tiers such as llamaextract narrow the accuracy gap with general-purpose coding agents at lower per-page cost and the three leading systems collectively succeed on 84 suggesting room for improvement by combining their strengths our trace analysis shows that coding agents can perform sophisticated visual measurements and computations yet still fail through incorrect interpretation of document-specific rules these results motivate extraction systems that can reliably identify and carry those rules through every step of a task alongside benchmarks that measure complete document extraction rather than average value accuracy alone limitations pilot performance influenced document selection and some of those same extractors were then evaluated on the same dataset despite being composed of realistic elements challenge-dense documents do not represent ordinary workloads diversity was not measured nor was human extraction performance studied we report one result per system and document so variability was not studied",
+"h": [
+[
+59,
+"volun",
+"teers"
+],
+[
+93,
+"ex",
+"traction"
+],
+[
+112,
+"ab",
+"stain"
+],
+[
+128,
+"extract",
+"bench"
+],
+[
+136,
+"dis",
+"criminate"
+],
+[
+183,
+"hand",
+"writing"
+],
+[
+211,
+"confidential",
+"ity"
+],
+[
+219,
+"bench",
+"mark"
+],
+[
+235,
+"docu",
+"ment"
+],
+[
+242,
+"extrac",
+"tion"
+],
+[
+265,
+"docu",
+"ments"
+],
+[
+272,
+"llamaex",
+"tract"
+],
+[
+279,
+"cod",
+"ing"
+],
+[
+311,
+"sophis",
+"ticated"
+],
+[
+386,
+"rep",
+"resent"
+],
+[
+400,
+"re",
+"port"
+]
+]
 },
 {
 "p": 9,
@@ -587,7 +1387,134 @@
 {
 "p": 10,
 "c": "r",
-"t": "references 1 anthropic claude code https claude com product claude-code 2026 accessed 2026-07-01 2 udi barzelay ophir azulai inbar shapira idan friedman foad abo dahood madison lee and abraham daniels varex a benchmark for multi-modal structured extraction from documents in proceedings of the ieee cvf conference on computer vision and pattern recognition cvpr workshops pages 7368 7376 june 2026 url https openaccess thecvf com content cvpr2026w mmfm5 html barzelay varex a benchmark for multi-modal structured extraction from documents cvprw 2026 paper html 3 datalab structured data extraction api overview https documentation datalab to docs recipes structured-extraction api-overview 2026 accessed 2026-07-01 4 karan dua hitesh laxmichand patel puneet mittal ranjeet gupta amit agarwal praneet pabolu srikant panda hansa meghwani graham horwood and fahad shah flexdoc parameterized sampling for diverse multilingual synthetic documents for training document understanding models in proceedings of the 2025 conference on empirical methods in natural language processing industry track pages 1500 1521 association for computational linguistics 2025 doi 10 18653 v1 2025 emnlp-industry 105 url https aclanthology org 2025 emnlp-industry 105 5 extend extend extraction configuration https docs extend ai extraction configuration 2026 product documentation accessed 2026-11-15 6 extend ai longarray-extract open-source array extraction benchmark hugging face dataset https huggingface co datasets extend-ai longarray-extract 2026 accessed 2026-07-01 7 extend ai longarray-extract a benchmark for complete structured extraction at scale https www extend ai resources long-array-extraction-benchmark 2026 accessed october 26 2026 8 nick ferguson josh pennington narek beghian aravind mohan douwe kiela sheshansh agrawal and thien hang nguyen extractbench a benchmark and evaluation methodology for complex structured extraction arxiv preprint arxiv 2602 12247 2026 url https arxiv org abs 2602 12247 9 p m harikrishnan siddartha reddy goutham vignesh rohit agrawal and vishal vaddina docgenie a framework for high-fidelity synthetic document generation via seed-guided multimodal llm and document-aware evaluation in cvpr workshop on synthetic data for computer vision 2025 url https openreview net pdf id ct5v6gjdsh 10 zheng huang kai chen jianhua he xiang bai dimosthenis karatzas shijian lu and c v jawahar icdar2019 competition on scanned receipt ocr and information extraction in proceedings of the international conference on document analysis and recognition icdar pages 1516 1520 2019 doi 10 1109 icdar 2019 00244 11 guillaume jaume hazim kemal ekenel and jean-philippe thiran funsd a dataset for form understanding in noisy scanned documents in proceedings of the international conference on document analysis and recognition workshops icdarw pages 1 6 2019 doi 10 1109 icdarw 2019 10029 12 yifan ji zhipeng xu zhenghao liu zulong chen qian zhang zhibo yang junyang lin yu gu ge yu and maosong sun unikie-bench benchmarking large multimodal models for key information extraction in visual documents in proceedings of the 64th annual meeting of the association for computational linguistics volume 1 long papers pages 6331 6352 san diego california united states july 2026 association for computational linguistics doi 10 18653 v1 2026 acl-long 287 url https aclanthology org 2026 acl-long 287 13 nicholas journet muriel visani boris mansencal van-cuong kieu and antoine billy doccreator a new software for creating synthetic ground-truthed document images journal of imaging 3 4 62 2017 doi 10 3390 jimaging3040062 url https doi org 10 3390 jimaging3040062 14 marcel lamott saifullah saifullah nauman riaz yves-noel weweler tobias alt-veit ahmad sarmad ali muhammad armaghan shakir adrian kalwa momina moetesum andreas dengel sheraz ahmed faisal shafait ulrich schwanecke and adrian ulges docdjinn controllable synthetic document generation with vlms and handwriting diffusion international journal on document analysis and recognition 2026 doi 10 1007 s10032-026-00604-7 url https doi org 10 1007 s10032-026-00604-7 15 llamaindex extractbench leaderboard https github com run-llama extractbench blob main leaderboard csv 2026 accessed october 23 2026 16 llamaindex llamaextract documentation https developers llamaindex ai llamaparse extract 2026 accessed 2026-07-01 17 micro1 longextractionbench https www micro1 ai benchmark long-extraction 2026 accessed october 23 2026"
+"t": "references 1 anthropic claude code https claude com product claude-code 2026 accessed 2026-07-01 2 udi barzelay ophir azulai inbar shapira idan friedman foad abo dahood madison lee and abraham daniels varex a benchmark for multi-modal structured extraction from documents in proceedings of the ieee cvf conference on computer vision and pattern recognition cvpr workshops pages 7368 7376 june 2026 url https openaccess thecvf com content cvpr2026w mmfm5 html barzelay varex a benchmark for multi-modal structured extraction from documents cvprw 2026 paper html 3 datalab structured data extraction api overview https documentation datalab to docs recipes structured-extraction api-overview 2026 accessed 2026-07-01 4 karan dua hitesh laxmichand patel puneet mittal ranjeet gupta amit agarwal praneet pabolu srikant panda hansa meghwani graham horwood and fahad shah flexdoc parameterized sampling for diverse multilingual synthetic documents for training document understanding models in proceedings of the 2025 conference on empirical methods in natural language processing industry track pages 1500 1521 association for computational linguistics 2025 doi 10 18653 v1 2025 emnlp-industry 105 url https aclanthology org 2025 emnlp-industry 105 5 extend extend extraction configuration https docs extend ai extraction configuration 2026 product documentation accessed 2026-11-15 6 extend ai longarray-extract open-source array extraction benchmark hugging face dataset https huggingface co datasets extend-ai longarray-extract 2026 accessed 2026-07-01 7 extend ai longarray-extract a benchmark for complete structured extraction at scale https www extend ai resources long-array-extraction-benchmark 2026 accessed october 26 2026 8 nick ferguson josh pennington narek beghian aravind mohan douwe kiela sheshansh agrawal and thien hang nguyen extractbench a benchmark and evaluation methodology for complex structured extraction arxiv preprint arxiv 2602 12247 2026 url https arxiv org abs 2602 12247 9 p m harikrishnan siddartha reddy goutham vignesh rohit agrawal and vishal vaddina docgenie a framework for high-fidelity synthetic document generation via seed-guided multimodal llm and document-aware evaluation in cvpr workshop on synthetic data for computer vision 2025 url https openreview net pdf id ct5v6gjdsh 10 zheng huang kai chen jianhua he xiang bai dimosthenis karatzas shijian lu and c v jawahar icdar2019 competition on scanned receipt ocr and information extraction in proceedings of the international conference on document analysis and recognition icdar pages 1516 1520 2019 doi 10 1109 icdar 2019 00244 11 guillaume jaume hazim kemal ekenel and jean-philippe thiran funsd a dataset for form understanding in noisy scanned documents in proceedings of the international conference on document analysis and recognition workshops icdarw pages 1 6 2019 doi 10 1109 icdarw 2019 10029 12 yifan ji zhipeng xu zhenghao liu zulong chen qian zhang zhibo yang junyang lin yu gu ge yu and maosong sun unikie-bench benchmarking large multimodal models for key information extraction in visual documents in proceedings of the 64th annual meeting of the association for computational linguistics volume 1 long papers pages 6331 6352 san diego california united states july 2026 association for computational linguistics doi 10 18653 v1 2026 acl-long 287 url https aclanthology org 2026 acl-long 287 13 nicholas journet muriel visani boris mansencal van-cuong kieu and antoine billy doccreator a new software for creating synthetic ground-truthed document images journal of imaging 3 4 62 2017 doi 10 3390 jimaging3040062 url https doi org 10 3390 jimaging3040062 14 marcel lamott saifullah saifullah nauman riaz yves-noel weweler tobias alt-veit ahmad sarmad ali muhammad armaghan shakir adrian kalwa momina moetesum andreas dengel sheraz ahmed faisal shafait ulrich schwanecke and adrian ulges docdjinn controllable synthetic document generation with vlms and handwriting diffusion international journal on document analysis and recognition 2026 doi 10 1007 s10032-026-00604-7 url https doi org 10 1007 s10032-026-00604-7 15 llamaindex extractbench leaderboard https github com run-llama extractbench blob main leaderboard csv 2026 accessed october 23 2026 16 llamaindex llamaextract documentation https developers llamaindex ai llamaparse extract 2026 accessed 2026-07-01 17 micro1 longextractionbench https www micro1 ai benchmark long-extraction 2026 accessed october 23 2026",
+"h": [
+[
+36,
+"extrac",
+"tion"
+],
+[
+108,
+"ran",
+"jeet"
+],
+[
+143,
+"empir",
+"ical"
+],
+[
+194,
+"ar",
+"ray"
+],
+[
+207,
+"ac",
+"cessed"
+],
+[
+214,
+"bench",
+"mark"
+],
+[
+239,
+"ar",
+"avind"
+],
+[
+287,
+"frame",
+"work"
+],
+[
+299,
+"eval",
+"uation"
+],
+[
+307,
+"com",
+"puter"
+],
+[
+326,
+"di",
+"mosthenis"
+],
+[
+334,
+"ic",
+"dar2019"
+],
+[
+341,
+"in",
+"formation"
+],
+[
+354,
+"ic",
+"dar"
+],
+[
+372,
+"jean",
+"philippe"
+],
+[
+379,
+"under",
+"standing"
+],
+[
+439,
+"vi",
+"sual"
+],
+[
+447,
+"meet",
+"ing"
+],
+[
+454,
+"vol",
+"ume"
+],
+[
+463,
+"cal",
+"ifornia"
+],
+[
+470,
+"com",
+"putational"
+],
+[
+493,
+"van",
+"cuong"
+],
+[
+533,
+"yves",
+"noel"
+],
+[
+545,
+"mom",
+"ina"
+],
+[
+571,
+"doc",
+"ument"
+]
+]
 },
 {
 "p": 10,
@@ -597,7 +1524,64 @@
 {
 "p": 11,
 "c": "r",
-"t": "18 openai codex https openai com codex 2026 accessed 2026-07-01 19 natraj raman sameena shah and manuela veloso synthetic document generator for annotation-free layout recognition pattern recognition 128 108660 2022 doi 10 1016 j patcog 2022 108660 url https doi org 10 1016 j patcog 2022 108660 20 reducto deep extract https docs reducto ai configs extract deep-extract 2026 accessed 2026-07-01 21 mathieu sibue andrés muñoz garza samuel mensah pranav shetty zhiqiang ma xiaomo liu and manuela veloso exstructiny a benchmark for schema-variable structured information extraction from document images in proceedings of the 19th conference of the european chapter of the association for computational linguistics volume 1 long papers pages 5669 5688 rabat morocco march 2026 association for computational linguistics doi 10 18653 v1 2026 eacl-long 265 url https aclanthology org 2026 eacl-long 265 22 štˇepán šimsa milan šulc michal uˇriˇcáˇr yash patel ahmed hamdi matˇej kocián matyáš skalický jiˇrí matas antoine doucet mickaël coustaty and dimosthenis karatzas docile benchmark for document information localization and extraction in document analysis and recognition icdar 2023 volume 14188 of lecture notes in computer science pages 147 166 springer 2023 doi 10 1007 978-3-031-41679-8 9 url https doi org 10 1007 978-3-031-41679-8 9 23 tomasz stanisławek filip grali nski anna wróblewska dawid lipi nski agnieszka kaliska paulina rosalska bartosz topolski and przemysław biecek kleister key information extraction datasets involving long documents with complex layouts in document analysis and recognition icdar 2021 volume 12821 of lecture notes in computer science pages 564 579 springer 2021 doi 10 1007 978-3-030-86549-8 36 url https doi org 10 1007 978-3-030-86549-8 36 24 benjamin townsend madison may katherine mackowiak and christopher m wells realkie five novel datasets for enterprise key information extraction arxiv preprint arxiv 2403 20101 2024 url https arxiv org abs 2403 20101 version 2 revised 2025 25 boyang zhang adrian lyjak eli stewart zhaoqi li and simon suo extractbench a benchmark for schema-guided enterprise document extraction arxiv preprint arxiv 2607 29677 2026 url https arxiv org abs 2607 29677"
+"t": "18 openai codex https openai com codex 2026 accessed 2026-07-01 19 natraj raman sameena shah and manuela veloso synthetic document generator for annotation-free layout recognition pattern recognition 128 108660 2022 doi 10 1016 j patcog 2022 108660 url https doi org 10 1016 j patcog 2022 108660 20 reducto deep extract https docs reducto ai configs extract deep-extract 2026 accessed 2026-07-01 21 mathieu sibue andrés muñoz garza samuel mensah pranav shetty zhiqiang ma xiaomo liu and manuela veloso exstructiny a benchmark for schema-variable structured information extraction from document images in proceedings of the 19th conference of the european chapter of the association for computational linguistics volume 1 long papers pages 5669 5688 rabat morocco march 2026 association for computational linguistics doi 10 18653 v1 2026 eacl-long 265 url https aclanthology org 2026 eacl-long 265 22 štěpán šimsa milan šulc michal uřičář yash patel ahmed hamdi matěj kocián matyáš skalický jiří matas antoine doucet mickaël coustaty and dimosthenis karatzas docile benchmark for document information localization and extraction in document analysis and recognition icdar 2023 volume 14188 of lecture notes in computer science pages 147 166 springer 2023 doi 10 1007 978-3-031-41679-8 9 url https doi org 10 1007 978-3-031-41679-8 9 23 tomasz stanisławek filip graliński anna wróblewska dawid lipiński agnieszka kaliska paulina rosalska bartosz topolski and przemysław biecek kleister key information extraction datasets involving long documents with complex layouts in document analysis and recognition icdar 2021 volume 12821 of lecture notes in computer science pages 564 579 springer 2021 doi 10 1007 978-3-030-86549-8 36 url https doi org 10 1007 978-3-030-86549-8 36 24 benjamin townsend madison may katherine mackowiak and christopher m wells realkie five novel datasets for enterprise key information extraction arxiv preprint arxiv 2403 20101 2024 url https arxiv org abs 2403 20101 version 2 revised 2025 25 boyang zhang adrian lyjak eli stewart zhaoqi li and simon suo extractbench a benchmark for schema-guided enterprise document extraction arxiv preprint arxiv 2607 29677 2026 url https arxiv org abs 2607 29677",
+"h": [
+[
+59,
+"ac",
+"cessed"
+],
+[
+97,
+"euro",
+"pean"
+],
+[
+104,
+"lin",
+"guistics"
+],
+[
+118,
+"compu",
+"tational"
+],
+[
+142,
+"pa",
+"tel"
+],
+[
+156,
+"dimosthe",
+"nis"
+],
+[
+162,
+"informa",
+"tion"
+],
+[
+176,
+"lec",
+"ture"
+],
+[
+232,
+"recog",
+"nition"
+],
+[
+267,
+"mack",
+"owiak"
+],
+[
+314,
+"schema",
+"guided"
+]
+]
 },
 {
 "p": 11,
@@ -670,7 +1654,14 @@
 {
 "p": 15,
 "c": "r",
-"t": "figure 7 an example reasoning flow for extracting a value from a document in the custom terminology challenge group the hotel statement s data model records each booking s form company status and number of rooms in this statement hosted has a special meaning supplied by rule c 2 on page 22 a company booking for 11 or more clients is considered hosted no matter what form was used and by the schema a hosted booking is business-bought therefore when the extractor processes booking rb-118 on page 9 where keelson title escrow has used a gift form for 30 client reservations rule c 2 applies and causes those bookings to be reclassified as business-bought if rule c 2 is ignored and the booking form is used to determine the category rb-118 is incorrectly classified under the gift category the same missed rule can lead to errors on 27 of the 168 expected fields in the document resulting in a recall loss of about 16 1 percentage points"
+"t": "figure 7 an example reasoning flow for extracting a value from a document in the custom terminology challenge group the hotel statement s data model records each booking s form company status and number of rooms in this statement hosted has a special meaning supplied by rule c 2 on page 22 a company booking for 11 or more clients is considered hosted no matter what form was used and by the schema a hosted booking is business-bought therefore when the extractor processes booking rb-118 on page 9 where keelson title escrow has used a gift form for 30 client reservations rule c 2 applies and causes those bookings to be reclassified as business-bought if rule c 2 is ignored and the booking form is used to determine the category rb-118 is incorrectly classified under the gift category the same missed rule can lead to errors on 27 of the 168 expected fields in the document resulting in a recall loss of about 16 1 percentage points",
+"h": [
+[
+38,
+"state",
+"ment"
+]
+]
 },
 {
 "p": 15,
@@ -732,7 +1723,14 @@
 {
 "p": 19,
 "c": "r",
-"t": "the water-audit generator s data model contains a pipe network valve states billing zones account counts and billed volumes the generator renders the network as a schematic prints subsequent valve operations separately and computes the expected aggregates after applying those operations an extractor must locate zone z229 a node on the schematic on page 14 and trace its two connecting lines one passes through valve bv-8138 drawn open to dma-300 the other passes through valve bv-5646 drawn normally closed to dma-383 the schematic therefore initially places z229 in dma-300 however the operations record on page 10 says that job-6685 opened bv-5646 and closed bv-8138 before the audit period applying that change moves z229 into dma-383 the extractor must then look up z229 in the billing table on page 3 which gives 51 accounts repeating this for 4 other connected zones we find that they contribute 56 152 208 and 212 additional accounts adding z229 to those 4 zones gives the requested count of 679 accounts for dma-383 if the valve operations record is ignored z229 remains assigned to dma-300 and dma-383 is reported as serving 628 rather than 679 accounts missing this operation alone makes ten expected fields incorrect across the two districts ignoring the entire valve operations record also misses another zone transfer and a change in the pumping stations supplying the network together these mistakes make 21 of the document s 129 expected fields incorrect producing a recall loss of about 16 3 percentage points"
+"t": "the water-audit generator s data model contains a pipe network valve states billing zones account counts and billed volumes the generator renders the network as a schematic prints subsequent valve operations separately and computes the expected aggregates after applying those operations an extractor must locate zone z229 a node on the schematic on page 14 and trace its two connecting lines one passes through valve bv-8138 drawn open to dma-300 the other passes through valve bv-5646 drawn normally closed to dma-383 the schematic therefore initially places z229 in dma-300 however the operations record on page 10 says that job-6685 opened bv-5646 and closed bv-8138 before the audit period applying that change moves z229 into dma-383 the extractor must then look up z229 in the billing table on page 3 which gives 51 accounts repeating this for 4 other connected zones we find that they contribute 56 152 208 and 212 additional accounts adding z229 to those 4 zones gives the requested count of 679 accounts for dma-383 if the valve operations record is ignored z229 remains assigned to dma-300 and dma-383 is reported as serving 628 rather than 679 accounts missing this operation alone makes ten expected fields incorrect across the two districts ignoring the entire valve operations record also misses another zone transfer and a change in the pumping stations supplying the network together these mistakes make 21 of the document s 129 expected fields incorrect producing a recall loss of about 16 3 percentage points",
+"h": [
+[
+69,
+"dma",
+"300"
+]
+]
 },
 {
 "p": 19,
@@ -794,7 +1792,14 @@
 {
 "p": 23,
 "c": "r",
-"t": "b generator details b 1 sources of the challenges with the goal of identifying challenging document elements and patterns we asked coding agents to inspect real documents published definitions and extraction schemas the agents recorded where the information needed for an answer appeared how records were linked across pages and which rules affected their interpretation after running a set of pilot extractors on a selection of those documents and schemas we identified incorrect or missing fields and traced each error back to the relevant pages and schema this let us describe candidate reasoning paths a reader might have to follow such as finding an amendment before deciding which version of a table to use moreover we could predict likely errors an extractor might make if it fails to follow the entire reasoning path for example when a value is amended returning the pre-amendment value would suggest that the extractor missed or misapplied the amendment targeting those candidate reasoning paths we turned those observations into candidate extraction tasks using coding agents to produce document generators following the same method described in section 3 3 pilot extractors extracted each of the candidate documents and the coding agent s goal was to make the pilot extractor fail after enough attempts if a likely failure could not be induced in enough extractors then the candidate reasoning path was rejected as not challenging enough at the same time towards visual fidelity agents gathered examples of layouts tables and styles of the reference documents so we could reproduce similar diversity later in our synthetic documents we ran pilot extractors including coding agents and specialized extraction apis on the generated pdfs and their schemas we compared their outputs with the expected answers and inspected errors on fields that depended on the element where possible we computed the answer under a simpler reading and checked whether it explained the observed errors we also checked for ambiguous instructions wrong annotations and rendering defects the pilot results helped us decide which designs to keep and which to revise and test again b 2 challenging elements the result of the investigation in appendix b 1 identified the following collection of elements and features which were most successful at inducing extraction difficulty the elements and transformations below can be combined in a single document and reused across challenge groups some elements create difficulty by inducing multi-hop reasoning rules a rule tells the reader how to interpret context elsewhere in the document in our reference documents they are found in the form of legends units exclusions and amendments and so on difficulty can be increased by placing them in faraway sections during document assembly jargon document-specific definitions can override familiar meanings of terms or clarify otherwise vague words for example in one grain trade rule prompt shipment means within ten calendar days useful terminology is found by searching domain-specific terms or common patterns of internal organizational jargon to verify the difficulty we wrote short questions about candidate terms and asked models to answer them without the governing definitions then to exploit that difficulty we created rules that would force a model to use an interpretation it is not used to aggregation rather than copying the value from a page aggregation combines multiple values into a single derived value such as by counting or summing them this is frequently found in real requests encountered by extraction services it can be made more difficult by setting conditions on which values contribute to counts and sums e g which ballots count as valid this can be done through rules supplied by the schema or the document other elements require careful visual precision to interpret handwriting we use eight open-license handwriting-like fonts to fill in handwritten fields in synthetic table and note templates charts and maps extracting values from a chart or map requires precisely identifying the position of a mark relative to axis markings we found many examples of such charts and maps in the reference documents and developed component implementations to recreate each of them to stay compatible with the extractbench task format which has a finite set of accepted values per field we discretize these extractions into a choice between predetermined intervals aligned with axis ticks"
+"t": "b generator details b 1 sources of the challenges with the goal of identifying challenging document elements and patterns we asked coding agents to inspect real documents published definitions and extraction schemas the agents recorded where the information needed for an answer appeared how records were linked across pages and which rules affected their interpretation after running a set of pilot extractors on a selection of those documents and schemas we identified incorrect or missing fields and traced each error back to the relevant pages and schema this let us describe candidate reasoning paths a reader might have to follow such as finding an amendment before deciding which version of a table to use moreover we could predict likely errors an extractor might make if it fails to follow the entire reasoning path for example when a value is amended returning the pre-amendment value would suggest that the extractor missed or misapplied the amendment targeting those candidate reasoning paths we turned those observations into candidate extraction tasks using coding agents to produce document generators following the same method described in section 3 3 pilot extractors extracted each of the candidate documents and the coding agent s goal was to make the pilot extractor fail after enough attempts if a likely failure could not be induced in enough extractors then the candidate reasoning path was rejected as not challenging enough at the same time towards visual fidelity agents gathered examples of layouts tables and styles of the reference documents so we could reproduce similar diversity later in our synthetic documents we ran pilot extractors including coding agents and specialized extraction apis on the generated pdfs and their schemas we compared their outputs with the expected answers and inspected errors on fields that depended on the element where possible we computed the answer under a simpler reading and checked whether it explained the observed errors we also checked for ambiguous instructions wrong annotations and rendering defects the pilot results helped us decide which designs to keep and which to revise and test again b 2 challenging elements the result of the investigation in appendix b 1 identified the following collection of elements and features which were most successful at inducing extraction difficulty the elements and transformations below can be combined in a single document and reused across challenge groups some elements create difficulty by inducing multi-hop reasoning rules a rule tells the reader how to interpret context elsewhere in the document in our reference documents they are found in the form of legends units exclusions and amendments and so on difficulty can be increased by placing them in faraway sections during document assembly jargon document-specific definitions can override familiar meanings of terms or clarify otherwise vague words for example in one grain trade rule prompt shipment means within ten calendar days useful terminology is found by searching domain-specific terms or common patterns of internal organizational jargon to verify the difficulty we wrote short questions about candidate terms and asked models to answer them without the governing definitions then to exploit that difficulty we created rules that would force a model to use an interpretation it is not used to aggregation rather than copying the value from a page aggregation combines multiple values into a single derived value such as by counting or summing them this is frequently found in real requests encountered by extraction services it can be made more difficult by setting conditions on which values contribute to counts and sums e g which ballots count as valid this can be done through rules supplied by the schema or the document other elements require careful visual precision to interpret handwriting we use eight open-license handwriting-like fonts to fill in handwritten fields in synthetic table and note templates charts and maps extracting values from a chart or map requires precisely identifying the position of a mark relative to axis markings we found many examples of such charts and maps in the reference documents and developed component implementations to recreate each of them to stay compatible with the extractbench task format which has a finite set of accepted values per field we discretize these extractions into a choice between predetermined intervals aligned with axis ticks",
+"h": [
+[
+168,
+"cod",
+"ing"
+]
+]
 },
 {
 "p": 23,
@@ -804,7 +1809,19 @@
 {
 "p": 24,
 "c": "r",
-"t": "relational diagrams many diagrams in real documents are relational diagrams which use lines edges to show how entities nodes are connected examples of these include family trees electrical circuits and water networks relationships can be directional or labelled with various types and quantities we integrate these into larger multi-hop reasoning chains by introducing inferred relationships or derived values that are conditional on relationships extreme aspect ratios we take inspiration from document formats designed to be printed as continuous sheets including wireline logs and railway track charts the resulting pdfs would be several metres long if printed so a full-page view can make the contents too small to read while a crop can lose long-range context like axis scales finally a set of perception-related transformations can be used to create obstacles and distractions that must be handled before the document can be cleanly processed scan artifacts the way that a document is physically materialized and digitized can make it more difficult to visually interpret a page faded toner for example can make small text hard to distinguish from the background we recorded skew fading and bleed-through while inspecting reference scans our capture recipes simulate scanner photocopy fax aging and phone-photo effects to ensure that text is still legible a readability gate checks evidence-text size and contrast and reduces degradation when needed unreliable scans a scanned pdf can contain an invisible ocr layer added by the scanner that differs from the visible page for example it might record a zero as the letter o or vice versa a system relying on the hidden text can therefore return a wrong value from an otherwise legible page to simulate unreliable scans we randomly substitute letters in simulated text layers with commonly mistaken alternatives that have similar glyphs page arrangement in practice scanned documents are assembled by humans who may introduce duplicated rotated misplaced or unrelated pages by mistake sometimes scanners combine multiple pages together in a single image a reader that blindly trusts such a pdf to represent a page-by-page structure may produce incorrect extractions we noted places in reference documents where separate subdocuments were bundled together and where page numbering restarted then we reproduced these features in synthetic documents by sampling random swaps duplications insertions and compositions b 3 a page at four stages"
+"t": "relational diagrams many diagrams in real documents are relational diagrams which use lines edges to show how entities nodes are connected examples of these include family trees electrical circuits and water networks relationships can be directional or labelled with various types and quantities we integrate these into larger multi-hop reasoning chains by introducing inferred relationships or derived values that are conditional on relationships extreme aspect ratios we take inspiration from document formats designed to be printed as continuous sheets including wireline logs and railway track charts the resulting pdfs would be several metres long if printed so a full-page view can make the contents too small to read while a crop can lose long-range context like axis scales finally a set of perception-related transformations can be used to create obstacles and distractions that must be handled before the document can be cleanly processed scan artifacts the way that a document is physically materialized and digitized can make it more difficult to visually interpret a page faded toner for example can make small text hard to distinguish from the background we recorded skew fading and bleed-through while inspecting reference scans our capture recipes simulate scanner photocopy fax aging and phone-photo effects to ensure that text is still legible a readability gate checks evidence-text size and contrast and reduces degradation when needed unreliable scans a scanned pdf can contain an invisible ocr layer added by the scanner that differs from the visible page for example it might record a zero as the letter o or vice versa a system relying on the hidden text can therefore return a wrong value from an otherwise legible page to simulate unreliable scans we randomly substitute letters in simulated text layers with commonly mistaken alternatives that have similar glyphs page arrangement in practice scanned documents are assembled by humans who may introduce duplicated rotated misplaced or unrelated pages by mistake sometimes scanners combine multiple pages together in a single image a reader that blindly trusts such a pdf to represent a page-by-page structure may produce incorrect extractions we noted places in reference documents where separate subdocuments were bundled together and where page numbering restarted then we reproduced these features in synthetic documents by sampling random swaps duplications insertions and compositions b 3 a page at four stages",
+"h": [
+[
+48,
+"multi",
+"hop"
+],
+[
+193,
+"scan",
+"ner"
+]
+]
 },
 {
 "p": 24,
@@ -841,7 +1858,14 @@
 {
 "p": 26,
 "c": "r",
-"t": "table 5 grounding f1 by challenge under the three-hour execution budget across the 81 documents with bounding-box annotations a value is grounded when it is correct and its box overlaps an accepted box at iou 0 5 the second header row gives the share of expected values with a box bold and underline mark the highest and second-highest scores in each column d 2 latency and execution outcomes table 6 reports runtime and execution outcomes under the three-hour budget"
+"t": "table 5 grounding f1 by challenge under the three-hour execution budget across the 81 documents with bounding-box annotations a value is grounded when it is correct and its box overlaps an accepted box at iou 0 5 the second header row gives the share of expected values with a box bold and underline mark the highest and second-highest scores in each column d 2 latency and execution outcomes table 6 reports runtime and execution outcomes under the three-hour budget",
+"h": [
+[
+16,
+"bounding",
+"box"
+]
+]
 },
 {
 "p": 26,
@@ -931,7 +1955,19 @@
 {
 "p": 31,
 "c": "r",
-"t": "e failure cases e 1 case selection the qualitative case review focuses on documents for which completed outputs disagree for each challenge we originally selected the three documents with the largest value f1 spread among finished runs in the initial twelve-system snapshot for the examples below we inspect the outputs selected for the reported evaluation comparing returned values with the answer key and for coding agents inspecting the final message they distinguish what was returned from what the error pattern suggests e 2 examples interpretation rules the reviewed outputs omit records on the patient record luna returned 91 of 1 277 result rows and stated that it had included only the first weekly report on the investor report reducto returned only one or two revenue rows per company where the document contains up to 52 custom terminology several errors occur on fields whose meanings are defined locally on the import-duty reconciliation one reviewed codex output matched the ordinary reading rather than the packet s definition while sol returned null for every duty and refund field on the spread-betting account luna stated that the settlement schedule and definitions appendix were absent and left the computed fields null sol s race points were wrong by exactly one on 29 of 58 lines consistent with substituting decimal odds for odds to one on the subscription-seat review reducto classified three unpaid order forms as paid these patterns locate the errors without proving which definitions a system read conditional aggregation incorrect totals reflect both rule application and transcription problems in the election packet short ballots belong in the district total but not the valid-ballot count sol assigned between 1 816 and 2 573 additional ballots to the valid category in every district on the library-aid claim luna matched neither the defined count nor the simplified count it also misread a month code in the scan on the engine-utilization return sol overcounted cycles in every month consistent with missing exclusions relational diagrams the reviewed outputs leave diagram-dependent fields unanswered on the hvac balancing report luna left all 72 per-floor values null and stated that it could not resolve the totals from the diagram on the fiber-splice record extend listed every circuit but returned null for splice counts losses and lengths charts and maps the reviewed chart cases contain incorrect readings or selections but their causes are not always identifiable on the tower-coverage credit sol s zone counts disagree with the expected counts from the coverage map these patterns suggest chart or map-reading errors but were not all verified through page inspection long single pages empty outputs can arise from both provider restrictions and unsuccessful extraction datalab rejected two reviewed sheets because their width exceeded 7 200 pixels and returned null for every value on the third while extend completed all seven sheets without a reported execution error but returned only null values these outcomes all receive zero but a provider rejection is distinct from an incorrect reading of an accepted input"
+"t": "e failure cases e 1 case selection the qualitative case review focuses on documents for which completed outputs disagree for each challenge we originally selected the three documents with the largest value f1 spread among finished runs in the initial twelve-system snapshot for the examples below we inspect the outputs selected for the reported evaluation comparing returned values with the answer key and for coding agents inspecting the final message they distinguish what was returned from what the error pattern suggests e 2 examples interpretation rules the reviewed outputs omit records on the patient record luna returned 91 of 1 277 result rows and stated that it had included only the first weekly report on the investor report reducto returned only one or two revenue rows per company where the document contains up to 52 custom terminology several errors occur on fields whose meanings are defined locally on the import-duty reconciliation one reviewed codex output matched the ordinary reading rather than the packet s definition while sol returned null for every duty and refund field on the spread-betting account luna stated that the settlement schedule and definitions appendix were absent and left the computed fields null sol s race points were wrong by exactly one on 29 of 58 lines consistent with substituting decimal odds for odds to one on the subscription-seat review reducto classified three unpaid order forms as paid these patterns locate the errors without proving which definitions a system read conditional aggregation incorrect totals reflect both rule application and transcription problems in the election packet short ballots belong in the district total but not the valid-ballot count sol assigned between 1 816 and 2 573 additional ballots to the valid category in every district on the library-aid claim luna matched neither the defined count nor the simplified count it also misread a month code in the scan on the engine-utilization return sol overcounted cycles in every month consistent with missing exclusions relational diagrams the reviewed outputs leave diagram-dependent fields unanswered on the hvac balancing report luna left all 72 per-floor values null and stated that it could not resolve the totals from the diagram on the fiber-splice record extend listed every circuit but returned null for splice counts losses and lengths charts and maps the reviewed chart cases contain incorrect readings or selections but their causes are not always identifiable on the tower-coverage credit sol s zone counts disagree with the expected counts from the coverage map these patterns suggest chart or map-reading errors but were not all verified through page inspection long single pages empty outputs can arise from both provider restrictions and unsuccessful extraction datalab rejected two reviewed sheets because their width exceeded 7 200 pixels and returned null for every value on the third while extend completed all seven sheets without a reported execution error but returned only null values these outcomes all receive zero but a provider rejection is distinct from an incorrect reading of an accepted input",
+"h": [
+[
+40,
+"twelve",
+"system"
+],
+[
+150,
+"rec",
+"onciliation"
+]
+]
 },
 {
 "p": 31,
@@ -952,7 +1988,14 @@
 {
 "p": 32,
 "c": "r",
-"t": "figure 14 left percentage of documents meeting each value f1 threshold the remaining systems appear in gray right oracle scores as systems are added greedily to maximize additional perfect-document coverage breaking ties by oracle mean value f1 both panels use all 100 documents under the three-hour budget f 2 system complementarity and oracle coverage figure 15 compares per-document value f1 across systems grouped by extractor type we consider an oracle that routes each document to the best-performing system in a selected set adding systems greedily increases perfect-document coverage from 61 with one system to 79 with two and 84 with three figure 14 right across all 18 systems at least one extractor is perfect on 91 of documents f 3 reasoning-effort scaling we compare low medium and extra high effort on all 100 documents using a one-hour execution budget table 10 raising effort from low to extra high improves value f1 for all three models one-sided paired wilcoxon p 0 001 while increasing known spending and median latency even at extra high no configuration exceeds 64 perfect documents"
+"t": "figure 14 left percentage of documents meeting each value f1 threshold the remaining systems appear in gray right oracle scores as systems are added greedily to maximize additional perfect-document coverage breaking ties by oracle mean value f1 both panels use all 100 documents under the three-hour budget f 2 system complementarity and oracle coverage figure 15 compares per-document value f1 across systems grouped by extractor type we consider an oracle that routes each document to the best-performing system in a selected set adding systems greedily increases perfect-document coverage from 61 with one system to 79 with two and 84 with three figure 14 right across all 18 systems at least one extractor is perfect on 91 of documents f 3 reasoning-effort scaling we compare low medium and extra high effort on all 100 documents using a one-hour execution budget table 10 raising effort from low to extra high improves value f1 for all three models one-sided paired wilcoxon p 0 001 while increasing known spending and median latency even at extra high no configuration exceeds 64 perfect documents",
+"h": [
+[
+86,
+"perfect",
+"document"
+]
+]
 },
 {
 "p": 32,

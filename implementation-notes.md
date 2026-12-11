@@ -1731,11 +1731,27 @@ Rules beyond the limits: regular files and directories only (every other typefla
   reader, `figure-text` under a numbered figure to that figure, an equation fence to its display, a pipe table to the
   table families, and any other slot to its type's check. A declared block's own words are markup, apart from what
   its form `prints`.
-- Alignment, strict: runs of four or more equal words seed, across block borders; the words between two seeds are
-  read as the longest common subsequence against the free PDF words between theirs. Glue reads a word paper.md writes
-  whole and the truth splits ("τ-bench" against "τ- bench"). The prototype's rules (seeds only inside a block, gaps
-  of up to three words filled, runs of extra or unread words shorter than four not reported) stay in the file as
-  `PROTOTYPE`, for measuring what they let through.
+- Alignment is strict (the coordinator's ruling A, 2026-12-11). The prototype's three loosenings were measured and
+  dropped: gaps of up to three words filled, extra or unread runs shorter than four words not reported, and short
+  blocks passed. Gap fill alone passed 36 of 2611.33402v1's 37 kept line-end breaks.
+  - Seeds are runs of four or more equal words inside one paper.md block. A seed that ran past a block's end read
+    one word of the next block against the PDF: 2611.33791v1's paragraph before Table 3 ended in "less", and the
+    seed carried on into Table 4's label.
+  - Seeds go in two passes, as patience diff does: first the runs holding a four-word key printed once in each text,
+    longest first; then each repeated run at the copy that keeps order with the seeds around it. Greedy seeding
+    crossed repeated text (2611.27139v1 quotes one prompt on pages 17 and 18; 2611.33896v1's contents lines repeat
+    its headings).
+  - Between two seeds, across blocks: a listed hyphen site in one of the hyphen family's forms, then the longest
+    common subsequence against the free PDF words, then glue. Where the two seeds lie more than 2n+8 PDF words apart
+    for n words between them (a float or a moved line), each pass reads only the n+4 PDF words next to each seed.
+- Glue (ruling C): one paper.md word reads as several PDF words only across the joins the truth marks (`j` in
+  `runs[]`): a split at a font switch alone, same size and baseline, letters touching. A split at a raised or lowered
+  script never glues, so "fθ" for f_θ and "1Nanjing" for a raised affiliation mark fail under the registry.
+- Hyphen sites (ruling B): the truth marks each line-end break the hyphen truth lists in `entries[]` (`h` in
+  `runs[]`). There, paper.md's word written joined, with the hyphen kept, or as the two pieces with the hyphen, the
+  space or both is the hyphen family's to judge, and this family reads it as read. Anything else at the site (other
+  letters, a word more or less) stays this family's. Breaks inside table cells (`excluded[]`) are left to
+  `table-cells` and not marked.
 - The block reader opened a pipe table on any line starting with "|". GFM needs a header row and a delimiter row with
   the same number of cells, and 2611.27106v1's PDF route writes a directory listing as list items like `- |-- docs/`.
   Those words were unread, as if in a table. The reader now opens a table the way GFM does.
@@ -1750,3 +1766,20 @@ Rules beyond the limits: regular files and directories only (every other typefla
     0.15 em or less, so f_θ in 2611.33896v1 (1.2 to 1.5 pt at 10 pt) was split in some places and not in others. A
     step of 0.03 into or out of a smaller size now splits too. It changed 39 words in five papers, all scripts. The
     grid match of 2611.33402v1 Tables 2 and 10 went to 1.0, because the grid truth writes q_L as lowered text.
+- The rulings' reading found three more, also fixed in `build.py`:
+  - Switch-only joins need the letters touching. Measured over every math/text switch in the six: top-p, top-k, 2B and
+    δSav sit 0.04 em apart or less, τ-bench 0.06 to 0.11 em (an italic letter's box leaves out its italic
+    correction), and a math letter before a text word whose space the text layer drops ("𝐴denote", 2611.26897v1)
+    0.18 em or more. The bound is 0.15 em, and a joinable switch between 0.12 and 0.17 em stops the build.
+  - TeX's `\accent` sets a spacing accent glyph over the next letter, and the text layer keeps them apart:
+    2611.27139v1 printed "Stańczak" and "Kamilė Lukošiūtė", and the truth read "sta nczak" and "kamil e lukoši ut e".
+    The PDF route's copy of the text layer passed and the TeX route's correct spelling failed. An accent whose middle
+    lies over the next letter is now composed with it (NFC). The circumflex stays as the text layer has it, because
+    the registry's hat form reads "ˆ{1}" (ruling Q2). It changed 13 words: names in 2611.27139v1 and 2611.33791v1,
+    and ḡ in 2611.33402v1, whose Tables 2 and 10 now match their grids at 1.0 (0.995 before).
+  - The build checks its marks against other sources and stops on a difference: the hyphen sites against the hyphen
+    truth's `entries[]` and `excluded[]`, and the TeX logos it joins against LaTeXML's `ltx_*TeX*_logo` count (one,
+    in 2611.27106v1).
+- The tokenizer drops a combining mark and splits the word there, where NFKC has no precomposed letter: "c̄" and
+  "q̄" read "c" and "q", while "ḡ" (U+1E21) reads whole. Left as it is: the checker's tokenizer equals the hyphen
+  family's `ctoks`, and changing it touches that family too. Asked the coordinator.

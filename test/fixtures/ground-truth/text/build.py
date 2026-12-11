@@ -79,6 +79,13 @@ HYPHENS = set("-\u2010")
 CMEX_OPERATORS = {"P": "∑", "X": "∑", "Q": "∏", "Y": "∏", "R": "∫", "Z": "∫", "S": "⋃", "[": "⋃", "T": "⋂", "\\": "⋂",
                   "V": "⋀", "^": "⋀", "W": "⋁", "_": "⋁", "`": "∐", "a": "∐", "H": "∮", "I": "∮", "L": "⨁",
                   "M": "⨁", "N": "⨂", "O": "⨂"}
+# TeX's \accent sets a spacing accent glyph over the letter after it, and the text layer keeps the two apart
+# ("Sta´nczak", "Kamil˙e Lukoši¯ut˙e" in 2611.27139v1): the paper prints one accented letter, so the two are composed. The
+# circumflex is left as the text layer has it: the registry's hat form reads "ˆ{1}" (the coordinator's ruling Q2).
+COMBINING = {"\u00b4": "\u0301", "\u0060": "\u0300", "\u00a8": "\u0308", "\u00af": "\u0304", "\u00b8": "\u0327",
+             "\u02d8": "\u0306", "\u02d9": "\u0307", "\u02da": "\u030a", "\u02db": "\u0328", "\u02dc": "\u0303",
+             "\u02dd": "\u030b", "\u02c7": "\u030c"}
+LOGOS = {"tex", "latex", "latexe", "bibtex", "xetex", "xelatex", "luatex", "lualatex", "pdftex", "pdflatex"}
 MATH_EXTENSION = re.compile(r"^(?:[A-Z]{6}\+)?(?:CMEX|EUEX|.*MathExtension)", re.I)
 ALGORITHM_LINE = re.compile(r"^\s*(\d+:|Algorithm\s+\d+|Require:|Ensure:|Input:|Output:)")
 PAD = (-0.5, -0.5, 0.5, 0.5)   # a rule or an outline side has no area, and an empty rect intersects nothing
@@ -272,12 +279,13 @@ def words(doc, ws, hits):
     for pno, page in enumerate(doc):
         for b in page.get_text("rawdict", flags=pymupdf.TEXTFLAGS_WORDS, sort=False)["blocks"]:
             for ln, l in enumerate(b.get("lines", [])):
-                lines[(pno + 1, b["number"], ln)] = [(c["c"], s["font"], s["size"], c["origin"][1], l["dir"])
+                lines[(pno + 1, b["number"], ln)] = [(c["c"], s["font"], s["size"], c["origin"][1], l["dir"], c["bbox"][0], c["bbox"][2])
                                                      for s in l["spans"] for c in s["chars"]]
     by_line = collections.defaultdict(list)
     for k, w in enumerate(ws):
         by_line[(w["page"], w["b"], w["l"])].append(k)
-    split, vertical, stuck = {}, set(), []
+    split, vertical, stuck, joins, logos = {}, set(), [], {}, []
+    words.accents = 0
     for key, ks in by_line.items():
         cw, cur = [], []
         for c in lines.get(key, []):
@@ -298,10 +306,15 @@ def words(doc, ws, hits):
             if cw[n][0][4][0] < 0.9:
                 vertical.add(k)
             chars = [c for c in cw[n] if not (c[0].isalnum() and MATH_EXTENSION.match(c[1]))]
+            for q in range(len(chars) - 2, -1, -1):
+                acc, base = chars[q], chars[q + 1]
+                if acc[0] in COMBINING and base[0].isalpha() and base[5] <= (acc[5] + acc[6]) / 2 <= base[6]:
+                    chars[q:q + 2] = [(unicodedata.normalize("NFC", base[0] + COMBINING[acc[0]]),) + base[1:]]
+                    words.accents += 1
             if not chars:
                 split[k] = ""
                 continue
-            parts, cur = [], chars[0][0]
+            parts, cur, kinds = [], chars[0][0], []
             for a, b in zip(chars, chars[1:]):
                 switch = bool(B.MATH_FONT.match(a[1])) != bool(B.MATH_FONT.match(b[1]))
                 # raised or lowered: a baseline 0.15 of the size away, or any visible step (0.03) into or out of a
@@ -311,10 +324,26 @@ def words(doc, ws, hits):
                 shift = a[4][0] > 0.99 and (dy > 0.15 * big or (min(a[2], b[2]) < 0.85 * big and dy > 0.03 * big))
                 if switch or shift:
                     parts.append(cur)
+                    # a split at a font switch alone (same size, same baseline, no shift, the letters touching) is
+                    # inside one printed word: the checker may read the word written whole ("τ-bench", "top-p"); a
+                    # script split never. Touching, measured over every such switch in the six: top-p, top-k, 2B and
+                    # δSav sit 0.04 em apart or less, and τ-bench 0.06 to 0.11 em (the box of an italic letter leaves
+                    # out its italic correction); a math letter before a text word whose space the text layer leaves
+                    # out ("𝐴denote" in 2611.26897v1) is 0.18 em away or more. A switch between the two stops the build.
+                    gap = (b[5] - a[6]) / big
+                    level = abs(a[2] - b[2]) <= 0.01 * big and dy <= 0.03 * big
+                    joinable = (a[0].isalnum() or a[0] in "-\u2010") and b[0].isalnum()
+                    if not shift and level and joinable and 0.12 < gap < 0.17:
+                        stuck.append(f"p{key[0]}: font switch {a[0]!r}|{b[0]!r} {gap:.3f} em apart, neither touching nor a space")
+                    kinds.append(not shift and level and -0.1 <= gap <= 0.15)
                     cur = b[0]
                 else:
                     cur += b[0]
             parts.append(cur)
+            # a TeX logo is one word set with shifts (LaTeX's raised A, TeX's lowered E): every split in it joins
+            if len(parts) > 1 and re.sub(r"[^a-z]", "", unicodedata.normalize("NFKC", "".join(parts)).lower()) in LOGOS:
+                kinds = [True] * len(kinds)
+                logos.append(f"p{key[0]}: {''.join(parts)!r}")
             # a hyphen at the switch joins the parts ("τ-bench"): it stays at the end of the part before, where the
             # checker's tokenizer keeps it ("τ- bench", like "top- p"), not at the start of the next, where it is lost
             for n in range(1, len(parts)):
@@ -323,20 +352,26 @@ def words(doc, ws, hits):
                     parts[n] = parts[n][1:]
             if " ".join(parts) != ws[k]["t"]:
                 split[k] = " ".join(parts)
+                joins[k] = (parts, kinds)
     if stuck:
-        sys.exit("letters set in a math-extension font, in lines the script can't split by character:\n  " + "\n  ".join(stuck))
+        sys.exit("letters the script can't split or join by character:\n  " + "\n  ".join(stuck))
     res = [split.get(k, w["t"]) for k, w in enumerate(ws)]
+    words.logos = logos
+    sites = {}
     for h in hits:
         if not h.get("kind"):
             continue
         i, j = h["_i"], h["_j"]
+        if any(ch in COMBINING for ch in ws[i]["t"] + ws[j]["t"]):
+            sys.exit(f"line-end break {h['printed']!r} p{ws[i]['page']}: a spacing accent in a broken word")
         lead = ws[i]["t"][: len(ws[i]["t"]) - 1 - len(h["a"])]
         rest = ws[j]["t"][len(h["b"]):]
         if h["kind"] == "suspended":
             res[i], res[j] = lead + h["a"] + "-", h["b"] + rest
         else:
             res[i], res[j] = lead + B.form(h["kind"], h["a"], h["b"]) + rest, ""
-    return res, vertical
+            sites[i] = (lead + h["a"], h["b"] + rest, h)
+    return res, vertical, joins, sites
 
 
 def classes(doc, ws, vertical, tables, figures, displays):
@@ -668,7 +703,11 @@ def build(pid, pdf, html):
     hraw = B.html_text(html)
     hits = B.classify(B.enumerate_hits(ws, B.toks(hraw)), ws, B.toks(hraw), hraw, None)
     B.exclude_table_cells(hits, grids)
-    res, vertical = words(doc, ws, hits)
+    res, vertical, joins, sites = words(doc, ws, hits)
+    # LaTeXML's own credit in the page footer (ltx_LaTeXML_logo) is not paper text
+    in_html = len(re.findall(r'class="[^"]*\bltx_(?!LaTeXML_)[A-Za-z]*TeX[A-Za-z]*_logo\b', open(html, encoding="utf-8").read()))
+    if len(words.logos) != in_html:
+        sys.exit(f"{pid}: the PDF prints {len(words.logos)} TeX logos split by shifts ({words.logos}), LaTeXML marks {in_html}")
     eqnums = equation_numbers(doc, tables, figures)
     displays = display_regions(doc, tables, figures, eqnums)
     printed = [d["numbers"] for d in displays]
@@ -724,7 +763,7 @@ def build(pid, pdf, html):
                          f"{t['grid_match'][0]}, recall {t['grid_match'][1]}")
     if stops:
         sys.exit(f"{pid}: the table regions can't be truth:\n  " + "\n  ".join(stops))
-    moved = set()
+    moved, listed, in_cells = set(), [], []
     for h in hits:
         if h.get("kind") and h["_j"] > h["_i"] + 1:
             moved.update(range(h["_i"] + 1, h["_j"]))
@@ -733,13 +772,52 @@ def build(pid, pdf, html):
         tt = ctoks(res[k]) if res[k] else []
         if not tt:
             continue
+        # which tokens continue the one before them as one printed word, across a font switch
+        glue = []
+        if k in joins and " ".join(joins[k][0]) == res[k]:
+            parts, kinds = joins[k]
+            pt = [ctoks(x) for x in parts]
+            assert sum(pt, []) == tt
+            at = 0
+            for q in range(len(parts) - 1):
+                at += len(pt[q])
+                edge = unicodedata.normalize("NFKC", parts[q][-1:] + parts[q + 1][:1])
+                if kinds[q] and pt[q] and pt[q + 1] and len(edge) == 2 and (edge[0].isalnum() or edge[0] in "-\u2010") and edge[1].isalnum():
+                    glue.append(at)
+        # a line-end break the hyphen family judges: the token it resolves to, and its printed pieces
+        site = None
+        if k in sites:
+            L, R = ctoks(sites[k][0]), ctoks(sites[k][1])
+            word = L[-1] + ("" if sites[k][2]["kind"] == "split" else "-") + R[0] if L and R else None
+            if word is None or len(tt) != len(L) + len(R) - 1 or tt[len(L) - 1] != word:
+                sys.exit(f"{pid}: line-end break {sites[k][2]['printed']!r} p{ws[k]['page']} doesn't resolve to one token: {tt}")
+            # one in a table's region is left to table-cells, as the hyphen truth's excluded[] says, and isn't marked
+            if cls[k] == "t":
+                in_cells.append((ws[k]["page"], sites[k][2]["printed"]))
+            else:
+                site = (len(L) - 1, L[-1], R[0])
+                listed.append((ws[k]["page"], sites[k][2]["printed"], sites[k][2]["kind"]))
         key = (ws[k]["page"], cls[k], where.get(k))
         if runs and (runs[-1]["p"], runs[-1]["c"], runs[-1].get("in")) == key:
+            base = len(runs[-1]["t"].split(" "))
             runs[-1]["t"] += " " + " ".join(tt)
         else:
+            base = 0
             runs.append({"p": key[0], "c": key[1], "t": " ".join(tt)})
             if key[2]:
                 runs[-1]["in"] = key[2]
+        if glue:
+            runs[-1].setdefault("j", []).extend(base + g for g in glue)
+        if site:
+            runs[-1].setdefault("h", []).append([base + site[0], site[1], site[2]])
+    # the sites are the hyphen truth's: its list, not this script's reading, says which breaks that family judges
+    hy = json.load(open(os.path.join(HERE, "..", "hyphens", f"{pid}.json"), encoding="utf-8"))
+    for mine, theirs, name in ((listed, [(e["page"], e["printed"], e["kind"]) for e in hy["entries"]], "entries[]"),
+                               (in_cells, [(e["page"], e["printed"]) for e in hy["excluded"]], "excluded[]")):
+        a, b = collections.Counter(mine), collections.Counter(theirs)
+        if a != b:
+            sys.exit(f"{pid}: the line-end breaks differ from the hyphen truth's {name}: here only "
+                     f"{sorted((a - b).elements())}, there only {sorted((b - a).elements())}")
     for d in displays:
         d["letters"] = display_letters([t for k in range(len(ws)) if where.get(k) == d["id"] and res[k] for t in ctoks(res[k])])
     out = {"id": pid, "pages": len(doc), "tables": tables, "figures": figures, "displays": displays,

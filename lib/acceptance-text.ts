@@ -20,8 +20,13 @@ import { unescapeMarkdown, unwrapEmphasis } from "./acceptance-tables.ts";
 export interface TextRun {
   p: number;
   c: "r" | "f" | "t" | "e" | "x";
+  /** The run's check tokens, space-separated. */
   t: string;
   in?: string;
+  /** Tokens that continue the one before as one printed word, split only at a font switch (by index into `t`). */
+  j?: number[];
+  /** Line-end breaks the hyphen family judges: [token index, printed piece before, printed piece after]. */
+  h?: Array<[number, string, string]>;
 }
 
 export interface TextDisplay {
@@ -151,44 +156,77 @@ export function pieces(reg: Registry, md: string): { pieces: Piece[]; reading: R
 
 // ---------------------------------------------------------------- alignment
 
-export interface AlignOptions {
-  /** The shortest run of words that seeds an alignment. */
-  seed: number;
-  /** Seeds may not cross a block's border (the prototype's rule). */
-  seedInBlock: boolean;
-  /** Windows and glue read the words between two seeds even where those seeds lie in other blocks. */
-  crossBlocks: boolean;
-  /** Up to this many md words between two aligned words, against as many PDF words, count as read (0: none). */
-  gapFill: number;
-  /** Between two anchors, the longest common subsequence of the md words and the free PDF words counts as read. */
-  windows: boolean;
-  /** Words written together that the PDF splits at a font or size change ("o0" for "o 0") count as read. */
-  glued: boolean;
+/** What the truth marks on the PDF words read, by index into them. */
+export interface Marks {
+  /**
+   * A word that continues the word before it as one printed word, split only at a font switch with the letters touching
+   * ("top-" "p"; build.py's `j`). A word paper.md writes whole may read across these joins, and only these: a split at a
+   * raised or lowered script never joins (the coordinator's ruling C).
+   */
+  joins: ReadonlySet<number>;
+  /**
+   * A line-end break the hyphen family judges (build.py's `h`, the hyphen truth's entries[]): the printed pieces before
+   * and after the break. Where paper.md writes the word in one of the forms that family judges (joined, hyphen kept, or
+   * the pieces with the hyphen, the space or both), the word is that family's to judge and this one reads it as read.
+   * Anything else there (another word, other letters, a word more or less) stays this family's (ruling B).
+   */
+  sites: ReadonlyMap<number, readonly [string, string]>;
 }
 
-export const STRICT: AlignOptions = { seed: 4, seedInBlock: true, crossBlocks: true, gapFill: 0, windows: true, glued: true };
-export const PROTOTYPE: AlignOptions = { seed: 4, seedInBlock: true, crossBlocks: false, gapFill: 3, windows: false, glued: true };
+export const NO_MARKS: Marks = { joins: new Set(), sites: new Map() };
+
+/** The shortest run of equal words that seeds an alignment. */
+export const SEED = 4;
 
 export interface Alignment {
   /** For each md word, the PDF word it is read as, or null. */
   at: Array<number | null>;
-  /** How each md word was read: "seed", "window", "gap", "glued", or null when it wasn't. */
-  how: Array<"seed" | "window" | "gap" | "glued" | null>;
+  /**
+   * How each md word was read: in a seed, in the window between two seeds, glued across a marked join, as one of the
+   * hyphen family's forms at a listed site, or null when it wasn't read.
+   */
+  how: Array<"seed" | "window" | "glued" | "hyphen" | null>;
   /** PDF words read. */
   used: boolean[];
 }
 
+/** The truth's words for the runs `keep` selects, with their pages and marks. */
+export function truthWords(runs: TextRun[], keep: (r: TextRun) => boolean): { words: string[]; page: number[]; marks: Marks } {
+  const words: string[] = [];
+  const page: number[] = [];
+  const joins = new Set<number>();
+  const sites = new Map<number, readonly [string, string]>();
+  for (const r of runs) {
+    if (!keep(r)) continue;
+    const base = words.length;
+    for (const t of r.t.split(" ")) {
+      words.push(t);
+      page.push(r.p);
+    }
+    for (const j of r.j ?? []) joins.add(base + j);
+    for (const [k, a, b] of r.h ?? []) sites.set(base + k, [a, b]);
+  }
+  return { words, page, marks: { joins, sites } };
+}
+
 /**
- * Reads the md words (each with the block it comes from) against the PDF words. Runs of `seed` or more equal words
- * align first, longest first, each PDF word used once; then the words between two aligned ones are read against the
- * free PDF words between theirs.
+ * Reads the md words (each with the paper.md block it comes from) against the PDF words, strictly (the coordinator's
+ * ruling A):
+ * 1. Seeds: runs of SEED or more equal words inside one block, each PDF word used once. First the runs that hold a
+ *    SEED-word key printed once in each text, longest first; then each run of repeated words (a prompt quoted twice, a
+ *    contents line that repeats a heading) at the copy that keeps order with the seeds around it, the nearest where
+ *    several do, as patience diff does.
+ * 2. Between two seeds, across blocks: a listed hyphen site in one of the hyphen family's forms; then the longest
+ *    common subsequence of the md words and the free PDF words; then a word written whole against PDF words split at
+ *    marked joins. Where the seeds lie far apart (a float or a moved line between them), each reads only the PDF words
+ *    near one seed.
  */
-export function align(md: string[], owner: number[], pdf: string[], o: AlignOptions): Alignment {
+export function align(md: string[], owner: number[], pdf: string[], marks: Marks = NO_MARKS): Alignment {
   const n = md.length;
   const at: Array<number | null> = new Array(n).fill(null);
   const how: Alignment["how"] = new Array(n).fill(null);
   const used: boolean[] = new Array(pdf.length).fill(false);
-  const K = o.seed;
+  const K = SEED;
   const key = (a: string[], i: number): string => a.slice(i, i + K).join("\u0000");
   const pos = new Map<string, number[]>();
   for (let j = 0; j + K <= pdf.length; j++) {
@@ -197,7 +235,7 @@ export function align(md: string[], owner: number[], pdf: string[], o: AlignOpti
     if (l) l.push(j);
     else pos.set(k, [j]);
   }
-  const same = (i: number, d: number): boolean => !o.seedInBlock || owner[i + d] === owner[i];
+  const same = (i: number, d: number): boolean => owner[i + d] === owner[i];
   const cand: Array<[number, number, number]> = [];
   for (let i = 0; i + K <= n; i++) {
     if (!same(i, K - 1)) continue;
@@ -208,9 +246,6 @@ export function align(md: string[], owner: number[], pdf: string[], o: AlignOpti
       cand.push([L, i, j]);
     }
   }
-  // Seeds in two passes, as patience diff does. First the runs that hold a key printed once in each text, longest
-  // first; then each run of repeated words (a prompt quoted twice, a contents line that repeats a heading) at the
-  // copy that keeps order with the seeds around it, the nearest where several do.
   const mdCount = new Map<string, number>();
   for (let i = 0; i + K <= n; i++) if (same(i, K - 1)) mdCount.set(key(md, i), (mdCount.get(key(md, i)) ?? 0) + 1);
   const unique = (i: number, j: number): boolean => {
@@ -251,9 +286,10 @@ export function align(md: string[], owner: number[], pdf: string[], o: AlignOpti
   }
   const groups = new Map<number, Array<[number, number, number]>>();
   for (const c of rest) groups.set(c[1], [...(groups.get(c[1]) ?? []), c]);
-  const order = [...groups.values()].sort((x, y) => (y[0] as [number, number, number])[0] - (x[0] as [number, number, number])[0] || (x[0] as [number, number, number])[1] - (y[0] as [number, number, number])[1]);
+  const first = (g: Array<[number, number, number]>): [number, number, number] => g[0] as [number, number, number];
+  const order = [...groups.values()].sort((x, y) => first(y)[0] - first(x)[0] || first(x)[1] - first(y)[1]);
   for (const g of order) {
-    const i = (g[0] as [number, number, number])[1];
+    const i = first(g)[1];
     let li = i - 1;
     while (li >= 0 && at[li] === null) li--;
     let ri = i;
@@ -273,65 +309,86 @@ export function align(md: string[], owner: number[], pdf: string[], o: AlignOpti
     if (pick) take(i, pick.j, pick.best, pick.start);
   }
 
-  const stretches = (): Array<[number, number]> => {
-    const out: Array<[number, number]> = [];
+  /** The stretches of md words not yet read, each with the PDF words of its seeds on either side. */
+  const stretches = (): Array<{ a: number; b: number; left: number | null; right: number | null }> => {
+    const out: Array<{ a: number; b: number; left: number | null; right: number | null }> = [];
     for (let i = 0; i < n; ) {
       if (how[i] !== null) {
         i++;
         continue;
       }
       const a = i;
-      while (i < n && how[i] === null && (o.crossBlocks || owner[i] === owner[a])) i++;
-      out.push([a, i]);
+      while (i < n && how[i] === null) i++;
+      let l = a - 1;
+      while (l >= 0 && at[l] === null) l--;
+      let r = i;
+      while (r < n && at[r] === null) r++;
+      out.push({ a, b: i, left: l >= 0 ? (at[l] as number) : null, right: r < n ? (at[r] as number) : null });
     }
     return out;
   };
-  const anchor = (i: number, step: -1 | 1, a: number): number | null => {
-    for (let k = i; k >= 0 && k < n; k += step) {
-      if (!o.crossBlocks && owner[k] !== owner[a]) return null;
-      if (at[k] !== null) return at[k] as number;
+  /**
+   * The free PDF words a stretch may read: all of them between its seeds when those lie within `near` words of each
+   * other; otherwise the `reach` words after the left seed and the `reach` before the right one, as two spans. With no
+   * seed on either side, every PDF word.
+   */
+  const spans = (left: number | null, right: number | null, near: number, reach: number): number[][] => {
+    const ordered = left !== null && right !== null && left < right;
+    const out: Array<[number, number]> = [];
+    if (left === null && right === null) out.push([0, pdf.length]);
+    else if (ordered && right - left - 1 <= near) out.push([left + 1, right]);
+    else {
+      if (left !== null) out.push([left + 1, Math.min(pdf.length, left + 1 + reach, ordered ? right : pdf.length)]);
+      if (right !== null) out.push([Math.max(0, right - reach, ordered ? left + 1 : 0), right]);
     }
-    return null;
+    return out.map(([lo, hi]) => {
+      const js: number[] = [];
+      for (let j = lo; j < hi; j++) if (!used[j]) js.push(j);
+      return js;
+    });
+  };
+  const read = (x: number, j: number, h: "window" | "glued" | "hyphen"): void => {
+    at[x] = j;
+    how[x] = h;
+    used[j] = true;
   };
 
-  if (o.gapFill > 0)
-    for (const [a, b] of stretches()) {
-      const left = a > 0 && owner[a - 1] === owner[a] ? at[a - 1] : null;
-      const right = b < n && owner[b] === owner[a] ? at[b] : null;
-      if (left === null || right === null || left === undefined || right === undefined) continue;
-      const pg = right - left - 1;
-      if (b - a <= o.gapFill && pg >= 0 && pg <= o.gapFill) {
-        for (let d = a; d < b; d++) how[d] = "gap";
-        for (let j = left + 1; j < right; j++) used[j] = true;
+  // 2a. listed hyphen sites, in order within each stretch
+  if (marks.sites.size > 0)
+    for (const { a, b, left, right } of stretches())
+      for (const js of spans(left, right, 2 * (b - a) + 8, b - a + 4)) {
+        let y = 0;
+        for (let x = a; x < b && y < js.length; x++) {
+          if (how[x] !== null) continue;
+          for (let k = y; k < js.length; k++) {
+            const j = js[k] as number;
+            const site = marks.sites.get(j);
+            if (!site || used[j]) continue;
+            const [l, r] = site;
+            const one = md[x] !== pdf[j] && (md[x] === l + r || md[x] === `${l}-${r}`);
+            const two = x + 1 < b && how[x + 1] === null && md[x + 1] === r && (md[x] === l || md[x] === `${l}-`);
+            if (!one && !two) continue;
+            read(x, j, "hyphen");
+            if (two) {
+              at[x + 1] = j;
+              how[x + 1] = "hyphen";
+              x++;
+            }
+            y = k + 1;
+            break;
+          }
+        }
       }
-    }
 
-  if (o.windows)
-    for (const [a, b] of stretches()) {
-      const left = anchor(a - 1, -1, a);
-      const right = anchor(b, 1, a);
-      // The PDF words between the two seeds, or, where those are far apart (a float or a moved line between them), the
-      // stretch's length of words after the left seed or before the right one, whichever reads more of it.
-      const len = b - a;
-      const spans: Array<[number, number]> = [];
-      if (left !== null && right !== null && left < right && right - left - 1 <= 2 * len + 8) spans.push([left + 1, right]);
-      else {
-        if (left !== null) spans.push([left + 1, Math.min(pdf.length, left + 1 + len + 4, right !== null && right > left ? right : pdf.length)]);
-        if (right !== null) spans.push([Math.max(0, right - len - 4, left !== null && left < right ? left + 1 : 0), right]);
-      }
-      let best: Array<[number, number]> = [];
-      for (const [lo, hi] of spans) {
-        const js: number[] = [];
-        for (let j = lo; j < hi; j++) if (!used[j]) js.push(j);
-        const pairs = lcs(a, b, js);
-        if (pairs.length > best.length) best = pairs;
-      }
-      for (const [x, j] of best) {
-        at[x] = j;
-        how[x] = "window";
-        used[j] = true;
-      }
+  // 2b. the longest common subsequence between seeds
+  for (const { a, b, left, right } of stretches()) {
+    let best: Array<[number, number]> = [];
+    for (const js of spans(left, right, 2 * (b - a) + 8, b - a + 4)) {
+      const pairs = lcs(a, b, js);
+      if (pairs.length > best.length) best = pairs;
     }
+    for (const [x, j] of best) read(x, j, "window");
+  }
 
   /** The longest common subsequence of md[a..b) and the PDF words at js, as (md index, PDF index) pairs. */
   function lcs(a: number, b: number, js: number[]): Array<[number, number]> {
@@ -355,53 +412,29 @@ export function align(md: string[], owner: number[], pdf: string[], o: AlignOpti
     return out;
   }
 
-  if (o.glued)
-    for (const [a, b] of stretches()) {
-      const left = anchor(a - 1, -1, a);
-      const right = anchor(b, 1, a);
-      // a word written whole is split in the PDF into at most as many words as it has letters
-      const reach = md.slice(a, b).join("").length + 4;
-      const spans: Array<[number, number]> = [];
-      if (left !== null && right !== null && left < right && right - left - 1 <= reach) spans.push([left + 1, right]);
-      else {
-        if (left !== null) spans.push([left + 1, Math.min(pdf.length, left + 1 + reach, right !== null && right > left ? right : pdf.length)]);
-        if (right !== null) spans.push([Math.max(0, right - reach, left !== null && left < right ? left + 1 : 0), right]);
-      }
-      for (const [lo, hi] of spans) {
-        let seg: number[] = [];
-        for (let d = a; d < b; d++) if (how[d] === null) seg.push(d);
-        while (seg.length > 0 && glueOnce(seg, lo, hi)) seg = seg.filter((d) => how[d] === null);
-      }
-    }
-
-  /** The longest stretch of `seg` whose letters, joined, equal a run of free PDF words in [lo, hi); marks it. */
-  function glueOnce(seg: number[], lo: number, hi: number): boolean {
-    const js: number[] = [];
-    for (let j = lo; j < hi; j++) if (!used[j]) js.push(j);
-    if (js.length === 0) return false;
-    for (let size = seg.length; size > 0; size--)
-      for (let x = 0; x + size <= seg.length; x++) {
-        const part = seg.slice(x, x + size);
-        if (part.some((d, k) => k > 0 && d !== (part[k - 1] as number) + 1)) continue;
-        const g = part.map((d) => md[d]).join("");
-        if (g.length < 2) continue;
-        for (let y0 = 0; y0 < js.length; y0++) {
-          let acc = "";
-          let y1 = y0;
-          for (; y1 < js.length; y1++) {
-            if (y1 > y0 && js[y1] !== (js[y1 - 1] as number) + 1) break;
-            acc += pdf[js[y1] as number];
-            if (acc.length >= g.length) break;
-          }
-          if (acc === g && (size > 1 || y1 > y0)) {
-            for (const d of part) how[d] = "glued";
-            for (let y = y0; y <= y1; y++) used[js[y] as number] = true;
-            return true;
+  // 2c. a word written whole against PDF words split at marked joins, in order within each stretch
+  if (marks.joins.size > 0)
+    for (const { a, b, left, right } of stretches()) {
+      const letters = md.slice(a, b).reduce((t, w) => t + w.length, 0);
+      for (const js of spans(left, right, letters + 4, letters + 4)) {
+        let y = 0;
+        for (let x = a; x < b && y < js.length; x++) {
+          if (how[x] !== null) continue;
+          for (let k = y; k < js.length; k++) {
+            let acc = pdf[js[k] as number] as string;
+            let e = k;
+            while (acc.length < (md[x] as string).length && e + 1 < js.length && js[e + 1] === (js[e] as number) + 1 && marks.joins.has(js[e + 1] as number))
+              acc += pdf[js[++e] as number];
+            if (e === k || acc !== md[x]) continue;
+            for (let q = k; q <= e; q++) used[js[q] as number] = true;
+            at[x] = js[k] as number;
+            how[x] = "glued";
+            y = e + 1;
+            break;
           }
         }
       }
-    return false;
-  }
+    }
 
   return { at, how, used };
 }
