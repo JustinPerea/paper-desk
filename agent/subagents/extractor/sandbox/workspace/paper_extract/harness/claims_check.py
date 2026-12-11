@@ -9,15 +9,19 @@ one expression giving a list, and op is one relation or one per value.
 Every number in expr and every stated value passes the numbers rule of section 6, through the same
 prose_rules.Witness: printed in the PDF's text, or a value code measured in a figure that the claim's where cites
 ("Figure 3", "Fig. 3b": prose_rules.cited_figures); a value measured in another figure is not one. A number in expr
-may also be one
-of CONSTANTS or a power of ten, which convert a printed spelling inside expr (61.7/100 for 61.7%, 43.9*1000 for
-43.9K, 1 + 40/100 for +40%). A stated value is printed or measured.
+may also be one of CONSTANTS or a power of ten, which convert a printed spelling inside expr (61.7/100 for 61.7%,
+43.9*1000 for 43.9K, 1 + 40/100 for +40%). A stated value is printed or measured. In a claim with expect "mismatch"
+every number is printed: a measured value is no witness there, since PAPER says the printed values disagree.
 
-How exact a number is comes from how it is printed, never from the claim: a number with a decimal point, in expr or
-stated, stands for every value that rounds to it, half a unit of its last digit either side (trailing zeros count:
-0.50 is 0.495 to 0.505; in e-notation the mantissa's digits set it, so 3.3e9 is 3.25e9 to 3.35e9). An integer, and
-an e-notation number whose mantissa is an integer (1e2, 3e9), is exact. The arithmetic is exact over fractions; sqrt,
-log, exp and a power whose exponent is not an exact integer round outward. A tol key is not read.
+How exact a number is comes from how the paper prints it, never from how the claim writes it: a number printed with
+a decimal point stands for every value that rounds to it, half a unit of its last digit either side (trailing zeros
+count: 0.50 is 0.495 to 0.505; in scientific notation the mantissa's digits set it, so 3.3 × 10^9 is 3.25e9 to
+3.35e9), and one printed as an integer, or with an integer mantissa (10^2, 3 × 10^9), is exact. A value the paper
+prints more than one way takes its coarsest printing (0.75 and 0.750: 0.745 to 0.755; 1 and 1.000: 0.9995 to
+1.0005). A number the claim writes with more digits than the paper prints (0.750 where it prints only 0.75) is not
+printed. A value code measured in a figure is never exact: it stands for every value that rounds to it as the claim
+writes it, an integer too. CONSTANTS and powers of ten are exact. The arithmetic is exact over fractions; sqrt, log,
+exp and a power whose exponent is not an exact integer round outward. A tol key is not read.
 
 == holds when the two sides can be equal within that precision. <, >, <= and >= are decided at the printed values
 themselves, with no precision either side: 7.5 < 7.5 does not hold, and neither does 1.44 < 1.4. A comparison the
@@ -69,33 +73,62 @@ class Val:
         self.iv, self.pt = iv, pt
 
 
-def _number(text):
-    """Val of a number written as text: iv is every value that rounds to it (an integer, or an integer mantissa in
-    e-notation, is exact), pt is the value itself."""
+def _parts(text):
+    """(value, decimal places, exponent) of a number written as text: digits, then a fraction, then an exponent."""
     m = _LIT.fullmatch(text)
     if not m:
         raise Bad("a number written other than as digits, a point and an exponent")
     whole, frac, exp = m.group(1), m.group(2) or "", int(m.group(3) or 0)
     if abs(exp) > MAX_EXP10 or len(text) > 40:
         raise Bad("a number too long or with too large an exponent")
-    unit = Fraction(10) ** (exp - len(frac))
-    v = int(whole + frac) * unit
-    if not frac:
-        return Val((v, v), (v, v))
-    return Val((v - unit / 2, v + unit / 2), (v, v))
+    return int(whole + frac) * Fraction(10) ** (exp - len(frac)), len(frac), exp
+
+
+def _around(v, places, exp):
+    """Every value that rounds to v at this many decimal places of a mantissa times 10**exp."""
+    unit = Fraction(10) ** (exp - places)
+    return v - unit / 2, v + unit / 2
 
 
 def _neg(r):
     return -r[1], -r[0]
 
 
-def _stated(s):
-    """(Val, spelling) of a stated value, a JSON number kept as the file spells it."""
+def _is_constant(t):
+    """One of CONSTANTS, or an exact power of ten (10, 1000, 1e9, 1e-3), as written in expr."""
+    return bool(re.fullmatch(r"10*|1[eE][-+]?[0-9]{1,3}", t) or (re.fullmatch(r"[0-9]+", t) and int(t) in CONSTANTS))
+
+
+def _literal(text, W, measured, constants):
+    """(Val, printed) for one number as the claim writes it (with its sign, for a stated value). printed is False
+    when the number passes no rule; the Val then reads the claim's own digits, only so the expression can still be
+    evaluated for its ERROR."""
+    neg, core = text.startswith("-"), text.lstrip("-")
+    v, places, exp = _parts(core)
+    v = -v if neg else v
+    own = (v, v) if not places else _around(v, places, exp)
+    if constants and not neg and _is_constant(core):
+        return Val((v, v), (v, v)), True
+    nums = prose_rules.numbers(text)
+    w = W.where(nums[0], measured) if len(nums) == 1 else None
+    if w is None:
+        return Val(own, (v, v)), False
+    if w == "chart":
+        # a measured value is never exact: every value that rounds to it as written, an integer too
+        r = _around(v, places, exp)
+        return Val(r, r), True
+    printed = W.places_of(nums[0])
+    if not printed or places > max(printed):
+        return Val(own, (v, v)), False
+    coarse = [k for k in printed if k > 0]
+    return Val(_around(v, min(coarse), exp) if coarse else (v, v), (v, v)), True
+
+
+def _stated_text(s):
+    """The spelling of a stated value, a JSON number kept as the file spells it."""
     if not isinstance(s, agent_data.Spelled):
         raise Bad("a stated value that is not a JSON number")
-    t = s.text
-    v = _number(t.lstrip("-"))
-    return (Val(_neg(v.iv), _neg(v.pt)) if t.startswith("-") else v), t
+    return s.text
 
 
 def _size(r):
@@ -236,28 +269,26 @@ def _side(args, k):
     return [[getattr(x, k) for x in a] if isinstance(a, list) else getattr(a, k) for a in args]
 
 
-def _ev(node, src, lits):
-    """The Val (or list of Vals) node stands for; the text of every number literal goes to lits."""
+def _ev(node, src, num):
+    """The Val (or list of Vals) node stands for, with num(text) the Val of a number literal written as text."""
     if isinstance(node, ast.Expression):
-        return _ev(node.body, src, lits)
+        return _ev(node.body, src, num)
     if isinstance(node, ast.Constant) and type(node.value) in (int, float):
-        text = ast.get_source_segment(src, node) or ""
-        lits.append(text)
-        return _number(text)
+        return num(ast.get_source_segment(src, node) or "")
     if isinstance(node, ast.UnaryOp) and isinstance(node.op, (ast.USub, ast.UAdd)):
-        a = _one(_ev(node.operand, src, lits))
+        a = _one(_ev(node.operand, src, num))
         return Val(_neg(a.iv), _neg(a.pt)) if isinstance(node.op, ast.USub) else a
     if isinstance(node, ast.BinOp):
-        a, b = _one(_ev(node.left, src, lits)), _one(_ev(node.right, src, lits))
+        a, b = _one(_ev(node.left, src, num)), _one(_ev(node.right, src, num))
         return Val(_binop(node.op, a.iv, b.iv), _binop(node.op, a.pt, b.pt))
     if isinstance(node, (ast.List, ast.Tuple)):
-        return [_one(_ev(e, src, lits)) for e in node.elts]
+        return [_one(_ev(e, src, num)) for e in node.elts]
     if (isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id in FUNCS
             and not node.keywords):
-        args = [_ev(a, src, lits) for a in node.args]
+        args = [_ev(a, src, num) for a in node.args]
         return Val(_size(_call(node.func.id, _side(args, "iv"))), _size(_call(node.func.id, _side(args, "pt"))))
     if isinstance(node, ast.Compare) and all(type(o) in _CMP for o in node.ops):
-        vals = [_one(_ev(node.left, src, lits))] + [_one(_ev(c, src, lits)) for c in node.comparators]
+        vals = [_one(_ev(node.left, src, num))] + [_one(_ev(c, src, num)) for c in node.comparators]
         holds = [_rel(_CMP[type(o)], vals[i], vals[i + 1]) for i, o in enumerate(node.ops)]
         if None in holds:
             raise Bad("a comparison the evaluator cannot decide")
@@ -266,8 +297,8 @@ def _ev(node, src, lits):
     raise Bad("an expression other than arithmetic over numbers")
 
 
-def evaluate(expr):
-    """(Val or list of Vals, the text of every number literal) for one expression."""
+def parse(expr):
+    """(source, AST, the text of every number literal in order) of one expression."""
     if not isinstance(expr, str) or not expr.strip():
         raise Bad("an expr that is not a string")
     if len(expr) > MAX_EXPR or not expr.isascii():
@@ -277,24 +308,23 @@ def evaluate(expr):
         tree = ast.parse(src, mode="eval")
     except (SyntaxError, ValueError, RecursionError, MemoryError):
         raise Bad("an expr that is not an expression") from None
-    if sum(1 for _ in ast.walk(tree)) > MAX_NODES:
+    nodes = list(ast.walk(tree))
+    if len(nodes) > MAX_NODES:
         raise Bad("an expr with too many parts")
-    lits = []
-    return _ev(tree, src, lits), lits
+    lits = sorted((n for n in nodes if isinstance(n, ast.Constant) and type(n.value) in (int, float)),
+                  key=lambda n: (n.lineno, n.col_offset))
+    return src, tree, [ast.get_source_segment(src, n) or "" for n in lits]
 
 
-def _unprinted(texts, W, constants, measured):
-    """The numbers among these texts that pass no rule: printed, or one of measured (the values of the figures the
-    claim cites), or (with constants) one of CONSTANTS or an exact power of ten (10, 1000, 1e9, 1e-3)."""
-    bad = []
-    for t in texts:
-        if constants and (re.fullmatch(r"10*|1[eE][-+]?[0-9]{1,3}", t)
-                          or (re.fullmatch(r"[0-9]+", t) and int(t) in CONSTANTS)):
-            continue
-        nums = prose_rules.numbers(t)
-        if len(nums) != 1 or W.where(nums[0], measured) is None:
-            bad.append(t)
-    return bad
+def evaluate(expr, num=None):
+    """Val or list of Vals for one expression, with num(text) the Val of a literal (by default its own digits read
+    as printed numbers: no witness behind them)."""
+    src, tree, _ = parse(expr)
+    if num is None:
+        def num(t):
+            v, places, exp = _parts(t)
+            return Val((v, v) if not places else _around(v, places, exp), (v, v))
+    return _ev(tree, src, num)
 
 
 def _show(r):
@@ -323,28 +353,34 @@ def verdict(c, W):
         exprs = c.get("expr") if isinstance(c.get("expr"), list) else [c.get("expr")]
         if not stated or len(stated) > MAX_VALUES or len(exprs) > MAX_VALUES:
             raise Bad("a claim with no stated value, or more than 50")
-        vals, lits = [], []
-        for e in exprs:
-            v, ls = evaluate(e)
-            lits += ls
+        parsed = [parse(e) for e in exprs]
+        ops = c.get("op", "==")
+        ops = ops if isinstance(ops, list) else [ops] * len(stated)
+        st_texts = [_stated_text(s) for s in stated]
+        wh = c.get("where")
+        # PAPER says the printed values disagree, so a mismatch claim's numbers are all printed
+        measured = [] if c.get("expect", "match") == "mismatch" else W.cited(
+            " ".join(x for x in (wh if isinstance(wh, list) else [wh]) if isinstance(x, str)))
+        table = {t: _literal(t, W, measured, True) for _, _, ls in parsed for t in dict.fromkeys(ls)}
+        st = [_literal(t, W, measured, False) for t in st_texts]
+        vals = []
+        for src, tree, _ in parsed:
+            v = _ev(tree, src, lambda t: table[t][0])
             vals += v if many and not isinstance(c["expr"], list) and isinstance(v, list) else [v]
         if len(vals) != len(stated) or any(isinstance(v, list) for v in vals):
             raise Bad("recomputed and stated values that differ in number")
-        ops = c.get("op", "==")
-        ops = ops if isinstance(ops, list) else [ops] * len(stated)
         if len(ops) != len(stated) or not all(isinstance(o, str) and o in OPS for o in ops):
             raise Bad("an op other than ==, <, >, <= and >=, or not one per stated value")
-        st = [_stated(s) for s in stated]
     except Bad as e:
         return {"verdict": "ERROR", "why": str(e)}
     except (ArithmeticError, ValueError, RecursionError, MemoryError):
         return {"verdict": "ERROR", "why": "arithmetic past the evaluator's range"}
-    wh = c.get("where")
-    measured = W.cited(" ".join(x for x in (wh if isinstance(wh, list) else [wh]) if isinstance(x, str)))
-    unprinted = list(dict.fromkeys(_unprinted(lits, W, True, measured) + _unprinted([t for _, t in st], W, False,
-                                                                                    measured)))
+    lits = [t for _, _, ls in parsed for t in ls]
+    unprinted = list(dict.fromkeys([t for t in lits if not table[t][1]]
+                                   + [t for t, (_, ok) in zip(st_texts, st) if not ok]))
     if unprinted:
         return {"verdict": "UNPRINTED", "numbers": unprinted[:20]}
+    st = [(v, t) for (v, _), t in zip(st, st_texts)]
     holds = [_rel(o, v, s) for o, v, (s, _) in zip(ops, vals, st)]
     if None in holds:
         return {"verdict": "ERROR", "why": "a comparison the evaluator cannot decide"}

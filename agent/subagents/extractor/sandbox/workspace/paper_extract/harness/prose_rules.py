@@ -418,34 +418,53 @@ def numbers(text, spaced=True):
     return [n for _, n in sorted(out, key=lambda x: x[0])]
 
 
-def paper_numbers(pdf_text):
-    """Canonical plain numbers printed in the PDF text, each with its sign, and a printed negative's magnitude too
-    (the text may speak of a drop of 0.42 where the table prints -0.42; it may not write -0.42 where the PDF prints
-    only 0.42). Digits right after a letter or _ (the 100 of A100) are part of a word, not a number the text prints;
-    the word itself is in words()."""
-    out = set()
+def _places(text):
+    """Decimal places of a plain number as printed: 0.750 has 3, 1,000 and 3 000 have 0."""
+    m = re.search(r"\.([0-9]+)$", re.sub(r"\s+", "", text))
+    return len(m.group(1)) if m else 0
+
+
+def printed_places(pdf_text):
+    """{canonical plain number printed in the PDF text: the decimal places it is printed with}, each with its sign,
+    and a printed negative's magnitude too (the text may speak of a drop of 0.42 where the table prints -0.42; it may
+    not write -0.42 where the PDF prints only 0.42). 0.75 printed as 0.75 and as 0.750 gives {"0.75": {2, 3}}.
+    Digits right after a letter or _ (the 100 of A100) are part of a word, not a number the text prints; the word
+    itself is in words()."""
+    out = {}
     for n in numbers(pdf_text, spaced="line") + numbers(pdf_text, spaced=False):
         if n.canon is not None and not n.glued:
-            out |= {n.canon, n.canon.lstrip("-")}
+            k = _places(n.text)
+            for c in (n.canon, n.canon.lstrip("-")):
+                out.setdefault(c, set()).add(k)
     return out
 
 
-def _sci_printed(num, sup_text, text):
-    """Is this scientific-notation number printed: as mantissa × 10 with a raised exponent in sup_text (the PDF text
-    with each superscript span marked by ^, which validate.py builds from the span flags; the plain text layer
-    reads 3.0 × 10^5 as "3.0 × 105", and "Page 107" is no 10^7), or in e-notation in text? A bare power of ten must
-    be printed bare, not as the tail of a mantissa's."""
+def paper_numbers(pdf_text):
+    """Canonical plain numbers printed in the PDF text (printed_places' keys)."""
+    return set(printed_places(pdf_text))
+
+
+def _sci_mantissas(num, sup_text, text):
+    """The mantissas, as printed, of this scientific-notation number's printings: as mantissa × 10 with a raised
+    exponent in sup_text (the PDF text with each superscript span marked by ^, which validate.py builds from the span
+    flags; the plain text layer reads 3.0 × 10^5 as "3.0 × 105", and "Page 107" is no 10^7), or in e-notation in
+    text. A bare power of ten must be printed bare, not as the tail of a mantissa's; its mantissa is ""."""
     mant, exp = num.sci
     sign = mant[0] if mant and mant[0] == "-" else ""
     mant = mant.lstrip("-") if mant else None
     lead = r"(?<![\w.-])" + re.escape(sign) if sign else r"(?<![\w.-])"
-    m = "" if mant is None else (re.escape(mant) + (r"0*" if "." in mant else r"(?:\.0+)?"))
+    m = "" if mant is None else ("(" + re.escape(mant) + (r"0*" if "." in mant else r"(?:\.0+)?") + ")")
     e = ("-" if exp < 0 else r"\+?") + str(abs(exp))
-    pats = [(lead + m + r"\s*[×x·]\s*" if m else lead + r"(?<![×x·]\s)(?<![×x·])") + r"10\s*\^\s*\{?\s*" + e
-            + r"(?!\d)"]
+    pats = [((lead + m + r"\s*[×x·]\s*" if m else lead + r"(?<![×x·]\s)(?<![×x·])") + r"10\s*\^\s*\{?\s*" + e
+             + r"(?!\d)", sup_text)]
     if m:
-        pats.append(lead + m + r"[eE]" + e + r"(?!\d)")
-    return bool(re.search(pats[0], sup_text)) or any(re.search(p, text) for p in pats[1:])
+        pats.append((lead + m + r"[eE]" + e + r"(?!\d)", text))
+    return [x.group(1) if m else "" for p, t in pats for x in re.finditer(p, t)]
+
+
+def _sci_printed(num, sup_text, text):
+    """Is this scientific-notation number printed (_sci_mantissas)?"""
+    return bool(_sci_mantissas(num, sup_text, text))
 
 
 # Where values in data units sit in a work/charts JSON (chart_points.py, raster_chart.py), read through explicit
@@ -1160,7 +1179,7 @@ class Witness:
         while re.search(r"\^([-+]?\d*)\^", sup_n):  # a sign and its digits set as separate superscript spans: 10^-^9
             sup_n = re.sub(r"\^([-+]?\d*)\^", r"^\1", sup_n)
         self.sup_n = sup_n
-        self.paper, self.pdf_words = paper_numbers(self.pdf_n), words(self.pdf_n)
+        self.places, self.pdf_words = printed_places(self.pdf_n), words(self.pdf_n)
         try:
             meta = json.loads((P / "raw/metadata.json").read_text())
         except (OSError, ValueError, RecursionError):
@@ -1168,8 +1187,10 @@ class Witness:
         self.meta = meta if isinstance(meta, dict) else {}
         aid = str(self.meta.get("id") or "")
         if ARXIV_ID.fullmatch(aid):      # the paper's own id (see own_urls), which the PDF prints only in its stamp
-            self.paper |= paper_numbers(re.sub(r"v\d+$", "", aid))
+            for c, k in printed_places(re.sub(r"v\d+$", "", aid)).items():
+                self.places.setdefault(c, set()).update(k)
             self.pdf_words |= words(aid.lower())
+        self.paper = set(self.places)
         figures = man.get("figures") if isinstance(man.get("figures"), list) else []
         self.figs = {(f.get("id") or f"fig{f.get('number')}"): f for f in figures if isinstance(f, dict)}
         self.measured = {fid: chart_witnesses(P, f) for fid, f in self.figs.items()}
@@ -1186,6 +1207,13 @@ class Witness:
     def where(self, num, vals):
         """'pdf', 'chart' or None for a Num (see witnessed), with vals the measured values it may match."""
         return witnessed(num, self.paper, vals, self.pdf_n, self.pdf_words, self.ids, self.sup_n)
+
+    def places_of(self, num):
+        """The decimal places the PDF prints a Num with (the mantissa's in scientific notation); empty when it does
+        not print it that way."""
+        if num.canon is not None:
+            return set(self.places.get(num.canon, ()))
+        return {len(m.partition(".")[2]) for m in _sci_mantissas(num, self.sup_n, self.pdf_n)}
 
 
 def run(P, man, pdf_text, page_text="", sup_text="", witness=None):

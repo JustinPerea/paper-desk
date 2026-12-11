@@ -58,6 +58,19 @@ test("the arithmetic is exact over fractions, round takes a half away from zero,
   assert.deepEqual(verdicts()["stated comparison undecided"], { verdict: "ERROR", why: "a comparison the evaluator cannot decide" });
 });
 
+test("how exact a number is comes from the paper's printing of it; a measured value is never exact, and never a witness for PAPER", { skip: !hasPython }, () => {
+  const p = run().precision as Record<string, Rec>;
+  assert.deepEqual(p["finer than printed"], { verdict: "UNPRINTED", numbers: ["0.330"] });
+  // the same claim reaches the same verdict however it spells the paper's 1.000
+  assert.equal(p["as printed"]!.verdict, "STALE");
+  assert.equal(p["as printed, written 1"]!.verdict, "STALE");
+  assert.deepEqual(p["precision from the paper"], { verdict: "DIFF", expr: ["0.75"], op: ["=="], gives: ["0.7495 to 0.7505"], prints: ["0.7531"] });
+  assert.equal(p["coarsest printing"]!.verdict, "OK");
+  assert.equal(p["measured integer"]!.verdict, "OK");
+  assert.deepEqual(p["measured, inequality"], { verdict: "ERROR", why: "a comparison the evaluator cannot decide" });
+  assert.deepEqual(p["mismatch on a measured value"], { verdict: "UNPRINTED", numbers: ["17"] });
+});
+
 test("== holds within the printed precision; <, >, <= and >= are decided at the printed values; an integer is exact, stated or not", { skip: !hasPython }, () => {
   // each of these is false, and none may come out OK
   for (const name of ["false: 0.4 == 0", "false: 0.5 == 1", "false: 0.4*3 == 1", "false: 99.6 == 100", "false: 1.44 < 1.4", "false: 7.5 < 7.5"])
@@ -134,7 +147,7 @@ test("section 4 gives counts; check/claim_verdicts.json holds each verdict, and 
   assert.match(text(1), /never as an error by the authors\.$/);
   assert.match(text(3), /^Claim 3 does not check: `30 \+ 10` gives 40, the paper prints 41\. /);
   assert.match(text(4), /^Claim 4 has expect mismatch, but the printed values agree: /);
-  assert.match(text(5), /: 86400\. Write each number in expr as the paper prints it /);
+  assert.match(text(5), /: 86400\. Write each number in expr as the paper prints it, with no more digits than it prints, /);
   assert.equal(text(6), "Claim 6 cannot be evaluated: an expression other than arithmetic over numbers.");
   // < is decided at the printed value, so the line shows 2.5 itself
   assert.match(text(7), /`2\.5` gives 2\.5, the paper states < 0\.5\. /);

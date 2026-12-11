@@ -2127,10 +2127,17 @@ the coordinator's rulings.
 - **Claims** (`claims_check.py`). A claim is the agent's own arithmetic over the paper's numbers, so it checks that
   arithmetic and vouches for nothing else: an OK claim backs no number, and no other check reads `claims.json` for a
   number (a test seeds one only `claims.json` holds, and section 6 fails it the same with the file there or not).
-  - How exact a number is comes from its printed digits, never from the claim. A decimal, in `expr` or stated,
-    stands for every value that rounds to it, half a unit of its last digit either side, with trailing zeros counted
-    (in e-notation the mantissa's digits); an integer, and a power of ten with an integer mantissa (`1e2`, `3e9`), is
-    exact. The Opus review of #71 (2026-12-11) found that a stated integer standing for ±0.5, together with OK for
+  - How exact a number is comes from the paper's printing of it, never from how the claim spells it. A number
+    printed as a decimal stands for every value that rounds to it, half a unit of its last digit either side, with
+    trailing zeros counted (in scientific notation the mantissa's digits); one printed as an integer, or with an
+    integer mantissa (10^2, 3 × 10^9), is exact. A value printed more than one way takes the coarsest printing (0.75
+    and 0.750 give 0.745 to 0.755), and a number the claim writes more finely than any printing (0.750 where the paper
+    prints only 0.75) counts as unprinted. `prose_rules.Witness.places_of` gives the printed decimal places (kept
+    by `printed_places`, of which `paper_numbers` is the key set, and `_sci_mantissas` for scientific notation). A
+    value code measured in a figure is never exact: it stands for every value that rounds to it as the claim writes
+    it, an integer too, and its `Val.pt` is that interval as well. The review found the claim's own spelling set the
+    precision before: "0.330*3" against "1.000" gave PAPER where "0.33*3" gave STALE, and 0.750 written as 0.75 got
+    a ten times wider interval. The Opus review of #71 (2026-12-11) found that a stated integer standing for ±0.5, together with OK for
     "can hold", passed false relations: 0.4 == 0, 0.5 == 1, 0.4*3 == 1, 99.6 == 100, 1.44 < 1.4 and 7.5 < 7.5 all came
     out OK, and a stated 1e2 stood for 50 to 150. Exact integers make OK harder to reach; a claim that needs rounding
     writes `round()`, which takes a half away from zero. The arithmetic is exact over fractions, so a sum of integers equals its printed total
@@ -2151,7 +2158,8 @@ the coordinator's rulings.
     12, 24, 60, 365, 3600, 1024 or a power of ten written as an integer or `1eN`, which is how a claim converts a
     printed spelling (`61.7/100`, `43.9*1000`, `1 + 40/100`); a power of ten written as a decimal (`0.01`) has to be
     printed. Physical constants are outside knowledge and fail. A number that passes no rule makes the claim
-    UNPRINTED, which fails, so PAPER always rests on the paper's own numbers.
+    UNPRINTED, which fails. In a claim with `expect: "mismatch"` a measured value is no witness, so PAPER rests on
+    numbers the PDF's text prints, plus CONSTANTS and powers of ten in `expr`.
   - The report gives counts only: `- claims: N checked; OK`, or `- FAIL; claims: N checked, K do not check`. Each
     claim's record goes to `check/claim_verdicts.json`, rewritten on every run (an empty list when there is no
     `claims.json`, so the worklist never shows an earlier run's verdicts), and the worklist's new `claims` key words

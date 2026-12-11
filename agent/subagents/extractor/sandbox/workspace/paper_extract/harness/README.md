@@ -503,10 +503,13 @@ Every number in `expr`, and every stated value, must be printed in the paper, or
 the claim's `where` cites by number ("Figure 3", "Fig. 3b", "Figs. 2 and 4"); a value measured in another figure does
 not count. A number in `expr` may also be 0, 1, 2, 12, 24, 60, 365, 3600, 1024 or a power
 of ten, which convert a printed spelling inside `expr`: `61.7/100` for 61.7%, `43.9*1000` for 43.9K, `1 + 40/100`
-for +40%. Physical constants are not numbers the paper prints. How exact a number is comes from how it is printed:
-a number with a decimal point, in `expr` or stated, stands for every value that rounds to it (`0.50` is 0.495 to
-0.505; `3.3e9` is 3.25e9 to 3.35e9), and an integer, or a power of ten with an integer mantissa (`1e9`, `3e9`), is
-exact. Round explicitly with `round()` (a half rounds away from zero). A `tol` key is not read.
+for +40%. Physical constants are not numbers the paper prints. How exact a number is comes from how the paper prints
+it, not from how the claim writes it: a number printed with a decimal point stands for every value that rounds to it
+(`0.50` is 0.495 to 0.505; 3.3 × 10^9 is 3.25e9 to 3.35e9), and one printed as an integer, or with an integer
+mantissa (`1e9`, 3 × 10^9), is exact. A value printed more than one way takes its coarsest printing, and a number
+written with more digits than the paper prints (`0.750` where it prints `0.75`) does not count as printed. A value
+measured in a figure is never exact, and never counts in a claim with `"expect": "mismatch"`, whose numbers must all
+be printed. Round explicitly with `round()` (a half rounds away from zero). A `tol` key is not read.
 
 `==` holds when the two sides can be equal within that precision; `<`, `>`, `<=` and `>=` are decided at the printed
 values themselves (`7.5 < 7.5` does not hold). A claim is `OK` when its relation holds and `DIFF` when it does not; a

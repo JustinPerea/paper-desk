@@ -131,6 +131,35 @@ out = {"verdicts": {
     "exp past a float": claim(expr="exp(1000)", stated=1),
 }}
 
+# how exact a number is comes from the paper's printing of it, not from the claim's spelling
+W2 = prose_rules.Witness(P0, {}, "Values 0.33 and 1.000 over 3 runs, 0.750 and 0.7531, 2.5 and 2.50 and 2.54, a count of 17.4.")
+W2.figs = {"fig3": {"id": "fig3", "number": "3"}}
+W2.measured = {"fig3": [17.0]}
+W2.every = [17.0]
+
+
+def claim2(text):
+    return claims_check.verdict(agent_data.load_json_spelled(text), W2)
+
+
+out["precision"] = {
+    # the paper prints 0.33: 0.330 is written more finely than it prints, so it is not printed as written
+    "finer than printed": claim2('{"expr": "0.330*3", "stated": 1.000, "expect": "mismatch"}'),
+    # 0.33*3 is 0.975 to 1.005 and the paper's 1.000 is 0.9995 to 1.0005, however the claim spells 1
+    "as printed": claim2('{"expr": "0.33*3", "stated": 1.000, "expect": "mismatch"}'),
+    "as printed, written 1": claim2('{"expr": "0.33*3", "stated": 1, "expect": "mismatch"}'),
+    # the paper prints 0.750, so 0.75 is 0.7495 to 0.7505, not 0.745 to 0.755
+    "precision from the paper": claim2('{"expr": "0.75", "stated": 0.7531}'),
+    # printed as 2.5 and 2.50: the coarser, 2.45 to 2.55
+    "coarsest printing": claim2('{"expr": "2.50", "stated": 2.54}'),
+    # a value measured in a figure is never exact: 17 is 16.5 to 17.5
+    "measured integer": claim2('{"where": "Figure 3", "expr": "17", "stated": 17.4}'),
+    "measured, inequality": claim2('{"where": "Figure 3", "expr": "17", "stated": 17.4, "op": "<"}'),
+    # PAPER says the printed values disagree, so a mismatch claim may not rest on a measured value
+    "mismatch on a measured value": claim2('{"where": "Figure 3", "expr": "17", "stated": 17.4, '
+                                           '"expect": "mismatch"}'),
+}
+
 # hostile expressions: each is refused by a cap, so the whole set is cheap; the test bounds the total loosely
 hostile = ["7 ** 4096", "(((((((((((((((((((((((((((((((0.1)))))))))))))))))))))))))))))))", "1" + "*1" * 199,
            "+".join(["0.123456789"] * 150), "10 ** 300 * 10 ** 300 * 10 ** 300", "(0.1 ** 0.5) ** 0.5 ** 0.5",
