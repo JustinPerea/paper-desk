@@ -474,3 +474,97 @@ test("a style file's \\newblock glue neither expands into the references nor lea
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+// Commands that change only how text looks print their text and nothing of their own, in every place the TeX route
+// converts text with cell_to_text: the abstract, a caption, a reference and a table cell. The forms are the six papers'.
+const STYLE: [string, string, string][] = [
+  ["\\underline", "\\underline{59.0}", "59.0"],
+  ["\\cellcolor", "\\cellcolor{keepc!30}K", "K"],
+  ["\\cellcolor with a colour model", "\\cellcolor[HTML]{ABCDEF}K", "K"],
+  ["\\rowcolor with its overhangs", "\\rowcolor{delc!10}[2pt][2pt] Partial", "Partial"],
+  ["\\rotatebox", "\\rotatebox[origin=c]{90}{Turned}", "Turned"],
+  ["\\smash", "\\smash[b]{Low}", "Low"],
+  ["\\raisebox", "\\raisebox{0pt}[\\height][0pt]{Raised}", "Raised"],
+  ["the font switches", "{\\rmfamily\\sffamily\\ttfamily\\bfseries\\mdseries\\itshape\\slshape\\upshape\\scshape\\normalfont Plain}", "Plain"],
+  ["\\leavevmode and \\color with a model", "{\\leavevmode\\color[rgb]{0.5,0.5,0.5}Grey}", "Grey"],
+  ["\\fbox and \\parbox", "\\fbox{\\parbox[t]{0.25\\textwidth}{\\centering Boxed}}", "Boxed"],
+  ["\\textcent", "5\\textcent{} per page", "5¢ per page"],
+  ["\\enspace", "Xie\\enspace Zhang", "Xie Zhang"],
+];
+
+let styled: { places: Record<string, string[]>; leaks: Record<string, unknown> } | undefined;
+function styledPaper() {
+  if (styled) return styled;
+  const abs = STYLE.map(([, tex], k) => `m${k} ${tex} e${k}.`).join("\n");
+  const figs = STYLE.map(([, tex], k) => `\\begin{figure}\\caption{m${k} ${tex} e${k}.}\\end{figure}`).join("\n");
+  const cites = STYLE.map((_, k) => `r${k}`).join(",");
+  const items = STYLE.map(([, tex], k) => `\\bibitem{r${k}} m${k} ${tex} e${k}.`).join("\n");
+  const dir = paper({
+    "main.tex": doc(`\\begin{abstract}\n${abs}\n\\end{abstract}\n${figs}\nText \\cite{${cites}}.\n` +
+      `\\begin{thebibliography}{99}\n${items}\n\\end{thebibliography}`),
+  });
+  try {
+    const r = prepare(dir);
+    assert.equal(r.status, 0, r.stderr);
+    const m = JSON.parse(readFileSync(join(dir, "work/manifest.json"), "utf8")) as {
+      abstract: string; figures: { caption: string }[]; bibliography: { printed: string[] }[];
+    };
+    const rows = STYLE.map(([, tex], k) => `m${k} & ${tex} & e${k} \\\\`).join("\n");
+    const t = runPython(["-c", "import sys, json; sys.path.insert(0, sys.argv[1]); from latex_tables import parse_tabular; " +
+      "print(json.dumps([' '.join(c['text'] for c in r) for r in parse_tabular(sys.argv[2])[0]]))", HARNESS, rows]);
+    assert.equal(t.status, 0, t.stderr);
+    const leaks = JSON.parse(readFileSync(join(dir, "work/tex_leaks.json"), "utf8"))["2 prepare TeX"] ?? {};
+    styled = {
+      places: {
+        abstract: [m.abstract],
+        caption: m.figures.map((f) => f.caption),
+        reference: m.bibliography.map((b) => b.printed.join(" ")),
+        cell: JSON.parse(t.stdout) as string[],
+      },
+      leaks,
+    };
+    return styled;
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+for (const [name, tex, text] of STYLE) {
+  test(`${name} prints its text alone in an abstract, a caption, a reference and a table cell (${tex})`, { skip }, () => {
+    const k = STYLE.findIndex(([n]) => n === name);
+    const { places, leaks } = styledPaper();
+    for (const [where, texts] of Object.entries(places)) {
+      const flat = texts.map((s) => s.replace(/\s+/g, " "));
+      assert.ok(flat.some((s) => s.includes(`m${k} ${text} e${k}`)), `${where}: ${flat.find((s) => s.includes(`m${k} `)) ?? flat.join(" | ")}`);
+    }
+    assert.deepEqual(leaks, {});
+  });
+}
+
+test("each one-character text command prints the character LaTeX's own Unicode maps give it", { skip }, () => {
+  const r = runPython(["-c", `
+import json, re, shutil, subprocess, sys
+sys.path.insert(0, sys.argv[1])
+from texmath import TEXT_SYMBOLS, cell_to_text
+out = {"cent": cell_to_text(r"5\\textcent{} and \\textdegree C, \\textellipsis{} \\texttimes{} \\textasciicircum"), "dfu": None}
+if shutil.which("kpsewhich"):
+    m = {}
+    for f in ("ts1enc.dfu", "t1enc.dfu", "omsenc.dfu", "ot1enc.dfu"):
+        p = subprocess.run(["kpsewhich", f], capture_output=True, text=True).stdout.strip()
+        for line in open(p, encoding="latin-1"):
+            g = re.match(r"\\\\DeclareUnicodeCharacter\\{([0-9A-F]{4,5})\\}\\{\\\\(text[A-Za-z]+)\\}\\s*(?:%.*)?$", line.strip())
+            if g:
+                m.setdefault(g.group(2), set()).add(chr(int(g.group(1), 16)))
+    out["dfu"] = {"missing": sorted(k for k in m if k not in TEXT_SYMBOLS),
+                  "differs": sorted(k for k, v in m.items() if k in TEXT_SYMBOLS and TEXT_SYMBOLS[k] not in v and k != "textcompwordmark"),
+                  "names": len(m)}
+print(json.dumps(out))
+`, HARNESS]);
+  assert.equal(r.status, 0, r.stderr);
+  const o = JSON.parse(r.stdout) as { cent: string; dfu: { missing: string[]; differs: string[]; names: number } | null };
+  assert.equal(o.cent, "5¢ and °C, … × ^");
+  if (o.dfu) {
+    assert.ok(o.dfu.names >= 70, String(o.dfu.names));
+    assert.deepEqual([o.dfu.missing, o.dfu.differs], [[], []]);
+  }
+});

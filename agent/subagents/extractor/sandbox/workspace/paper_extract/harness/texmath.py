@@ -55,6 +55,32 @@ FUNC_NAMES = {"log", "ln", "exp", "max", "min", "arg", "lim", "sin", "cos", "tan
               "Pr", "hom", "lg", "liminf", "limsup"}
 SYMBOLS.update({f: f for f in FUNC_NAMES})
 SYMBOLS.update({"liminf": "lim inf", "limsup": "lim sup"})
+# Text commands that print one character: LaTeX's own maps from Unicode input to text commands (ts1enc.dfu, t1enc.dfu,
+# omsenc.dfu and ot1enc.dfu in TeX Live's latex/base), read the other way. Where a map gives one command several code
+# points, the command's own character is taken (the en and em dashes, the angle brackets). A test checks the table
+# against those files where TeX is installed. The ASCII ones are not in them, and \textcompwordmark prints nothing.
+TEXT_SYMBOLS = {"textacutedbl": "˝", "textasciiacute": "´", "textasciibreve": "˘", "textasciicaron": "ˇ",
+    "textasciidieresis": "¨", "textasciimacron": "¯", "textasteriskcentered": "⁎", "textbaht": "฿",
+    "textbardbl": "‖", "textbigcircle": "◯", "textblank": "␢", "textbrokenbar": "¦", "textbullet": "•",
+    "textcelsius": "℃", "textcent": "¢", "textcircledP": "℗", "textcolonmonetary": "₡",
+    "textcopyright": "©", "textcurrency": "¤", "textdagger": "†", "textdaggerdbl": "‡", "textdegree": "°",
+    "textdiscount": "⁒", "textdiv": "÷", "textdong": "₫", "textdownarrow": "↓", "textemdash": "—", "textendash": "–",
+    "textestimated": "℮", "texteuro": "€", "textexclamdown": "¡", "textflorin": "ƒ", "textfractionsolidus": "⁄",
+    "textinterrobang": "‽", "textlangle": "⟨", "textleftarrow": "←", "textlira": "₤", "textlnot": "¬",
+    "textmho": "℧", "textmu": "µ", "textmusicalnote": "♪", "textnaira": "₦", "textnumero": "№", "textohm": "Ω",
+    "textonehalf": "½", "textonequarter": "¼", "textonesuperior": "¹", "textopenbullet": "◦", "textordfeminine": "ª",
+    "textordmasculine": "º", "textparagraph": "¶", "textperiodcentered": "·", "textpertenthousand": "‱",
+    "textperthousand": "‰", "textpeso": "₱", "textpm": "±", "textquestiondown": "¿", "textquotedblleft": "“",
+    "textquotedblright": "”", "textquoteleft": "‘", "textquoteright": "’", "textrangle": "⟩", "textrecipe": "℞",
+    "textreferencemark": "※", "textregistered": "®", "textrightarrow": "→", "textsection": "§",
+    "textservicemark": "℠", "textsterling": "£", "textthreequarters": "¾", "textthreesuperior": "³",
+    "texttimes": "×", "texttrademark": "™", "texttwosuperior": "²", "textuparrow": "↑", "textvisiblespace": "␣",
+    "textwon": "₩", "textyen": "¥"}
+TEXT_SYMBOLS.update({"textellipsis": "…", "textasciicircum": "^", "textasciigrave": "`", "textunderscore": "_",
+                     "textbraceleft": "{", "textbraceright": "}", "textdollar": "$", "textquotesingle": "'",
+                     "textquotedbl": '"', "textcompwordmark": ""})
+SYMBOLS.update(TEXT_SYMBOLS)
+SYMBOLS.update({"enspace": " ", "enskip": " ", "thinspace": " "})
 FRAKTUR = {c: chr(0x1D504 + i) for i, c in enumerate("ABCDEFGHIJKLMNOPQRSTUVWXYZ")}
 FRAKTUR.update({"C": "ℭ", "H": "ℌ", "I": "ℑ", "R": "ℜ", "Z": "ℨ"})
 FRAKTUR.update({c: chr(0x1D51E + i) for i, c in enumerate("abcdefghijklmnopqrstuvwxyz")})
@@ -127,9 +153,21 @@ DROP_NOARG = {"small", "tiny", "scriptsize", "footnotesize", "normalsize", "larg
               "xspace", "selectfont", "bf", "it", "rm", "tt", "sc", "sf", "em", "centering", "raggedright",
               "raggedleft", "arraybackslash", "hfill", "vfill", "noindent", "par", "relax", "protect", "null",
               "strut", "cal", "smallskip", "medskip", "bigskip", "newline", "linebreak", "allowbreak", "nobreak", "unboldmath",
-              "limits", "nolimits", "scriptstyle", "textstyle", "scriptscriptstyle"}
-DROP_ARGS = {"tag": 1, "vspace": 1, "hspace": 1, "vskip": 0, "label": 1, "fontsize": 2, "phantom": 1, "hphantom": 1,
-             "vphantom": 1, "rule": 2, "color": 1}
+              "limits", "nolimits", "scriptstyle", "textstyle", "scriptscriptstyle",
+              # font switches and \leavevmode print nothing themselves
+              "rmfamily", "sffamily", "ttfamily", "bfseries", "mdseries", "itshape", "slshape", "upshape", "scshape",
+              "normalfont", "leavevmode"}
+# Commands that print nothing, with the shape of their arguments, all dropped: o is an optional [...], m a required
+# argument. Each shape is the command's own (colortbl's \rowcolor and \columncolor take two optional overhangs after
+# the colour), so what LaTeX reads as an argument is never left as text.
+DROP_ARGS = {"tag": "m", "vspace": "m", "hspace": "m", "vskip": "", "label": "m", "fontsize": "mm", "phantom": "m",
+             "hphantom": "m", "vphantom": "m", "rule": "omm", "color": "om", "pagecolor": "om", "cellcolor": "om",
+             "rowcolor": "omoo", "columncolor": "omoo", "arrayrulecolor": "om"}
+# Commands that change only how their last argument looks (a line under it, a box around it, a rotation, a lift or a
+# colour behind it): that argument prints, and the arguments before it, shaped as in DROP_ARGS, are dropped.
+STYLE_KEEP = {"underline": "", "uline": "", "fbox": "", "smash": "o", "raisebox": "moo", "rotatebox": "om",
+              "scalebox": "mo", "resizebox": "mm", "parbox": "ooom", "makebox": "oo", "framebox": "oo",
+              "colorbox": "om", "fcolorbox": "omm"}
 
 
 def find_group(s, i):
@@ -174,6 +212,37 @@ def brace_ends(s):
 def _skip_ws(s, i):
     while i < len(s) and s[i] in " \t\n":
         i += 1
+    return i
+
+
+def _read_opt(s, i):
+    """Read an optional [...] argument at i, after spaces, as LaTeX does: a ] inside braces does not end it. Returns
+    (raw, next_index), or (None, i) when no [ is there or it never closes."""
+    j = _skip_ws(s, i)
+    if j >= len(s) or s[j] != "[":
+        return None, i
+    depth, k = 0, j + 1
+    while k < len(s):
+        c = s[k]
+        if c == "\\":
+            k += 2
+            continue
+        if c == "{":
+            depth += 1
+        elif c == "}":
+            depth -= 1
+            if depth < 0:
+                return None, i
+        elif c == "]" and depth == 0:
+            return s[j + 1:k], k + 1
+        k += 1
+    return None, i
+
+
+def _skip_args(s, i, shape):
+    """Skip a command's arguments by their shape (o an optional [...], m a required one). Returns the index after."""
+    for k in shape:
+        i = (_read_opt if k == "o" else _read_arg)(s, i)[1]
     return i
 
 
@@ -267,6 +336,9 @@ def tex_to_text(s):
             elif name in STYLE_PASSTHRU:
                 a, i = _read_arg(s, i)
                 out.append(tex_to_text(a))
+            elif name in STYLE_KEEP:
+                a, i = _read_arg(s, _skip_args(s, i + s.startswith("*", i), STYLE_KEEP[name]))
+                out.append(tex_to_text(a))
             elif name == "mathfrak":
                 a, i = _read_arg(s, i)
                 out.append("".join(FRAKTUR.get(ch, ch) for ch in tex_to_text(a)))
@@ -313,9 +385,7 @@ def tex_to_text(s):
             elif name in DROP_NOARG:
                 pass
             elif name in DROP_ARGS:
-                i += s.startswith("*", i)          # \hspace*{...}
-                for _ in range(DROP_ARGS[name]):
-                    _, i = _read_arg(s, i)
+                i = _skip_args(s, i + s.startswith("*", i), DROP_ARGS[name])   # \hspace*{...}
             elif name in ("\\", "tabularnewline"):
                 out.append("; ")
             elif name in SYMBOLS:
@@ -453,9 +523,11 @@ def cell_to_text(s, bold_markdown=True):
         cmd = re.match(r"\\([A-Za-z]+)(?:\*|\b)\s*", s[i:])
         cname = cmd.group(1) if cmd else None
         if cmd and cname in DROP_ARGS:
-            i += len(cmd.group(0))
-            for _ in range(DROP_ARGS[cname]):
-                _, i = _read_arg(s, i)
+            i = _skip_args(s, i + len(cmd.group(0)), DROP_ARGS[cname])
+            continue
+        if cmd and cname in STYLE_KEEP:
+            a, i = _read_arg(s, _skip_args(s, i + len(cmd.group(0)), STYLE_KEEP[cname]))
+            res.append(cell_to_text(a, bold_markdown))
             continue
         if cmd and cname in DROP_NOARG:
             i += len(cmd.group(0))
@@ -482,7 +554,8 @@ def cell_to_text(s, bold_markdown=True):
                 _, i = _read_arg(s, i)
                 a, i = _read_arg(s, i)
                 res.append(cell_to_text(a, bold_markdown))
-            elif name in ("emph", "textit", "textsc", "textrm", "mbox", "shortstack", "makecell"):
+            elif name in ("emph", "textit", "textsc", "textrm", "textsf", "textsl", "textup", "textmd", "textnormal",
+                          "mbox", "shortstack", "makecell"):
                 if name in ("shortstack", "makecell"):
                     while i < len(s) and s[i] in " \t":
                         i += 1
@@ -496,6 +569,8 @@ def cell_to_text(s, bold_markdown=True):
                 res.append(" ")
             elif name in SYMBOLS:
                 res.append(SYMBOLS[name])
+                if name.isalpha():  # TeX skips the spaces after a control word: \textdegree C prints °C
+                    i = re.match(r"[ \t]*(?:\n(?![ \t]*\n)[ \t]*)?", s[i:]).end() + i
             else:
                 _leak(name, s, i)
                 res.append(name)

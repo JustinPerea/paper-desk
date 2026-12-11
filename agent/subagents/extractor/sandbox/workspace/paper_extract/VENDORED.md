@@ -74,6 +74,7 @@ Apart from the removals and settings above, every change is behaviour-neutral on
 - `prepare_tex.py` (changes output, TeX route): `\cref` names appendix sections "Appendix", and cleveref's options and names are read from the shipped class and package files as well as the preamble.
 - `views.py` (changes output, TeX route): a page-1 margin line must be set smaller than the body text.
 - `prepare_tex.py`, `texmath.py` (changes output, TeX route): no macro definition replaces a reference-list command such as `\newblock`; `cell_to_text` drops skips and kerns with their glue.
+- `texmath.py` (changes output, TeX route): commands that only style text print their text alone (`STYLE_KEEP`); the commands `DROP_ARGS` drops are read with their optional arguments (`\color[HTML]{..}`, colortbl's `\cellcolor` and `\rowcolor`); font switches and `\leavevmode` print nothing; one-character text commands print their character (`TEXT_SYMBOLS`, from LaTeX's own `.dfu` maps); and spaces after a symbol's control word are skipped as TeX skips them. `test/tex-route.test.ts` checks each style command in an abstract, a caption, a reference and a table cell.
 - `prepare_tex.py`, `assemble.py` (changes output, TeX route): an abstract label the class runs into the text is printed run in (`**Abstract.**`), not as a heading.
 
 ## Notes
