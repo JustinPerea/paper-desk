@@ -80,7 +80,10 @@ test("npm test installs the offline guard in every test process, before any test
   for (const name of g.secretEnv) assert.equal(process.env[name], undefined, name);
   assert.deepEqual([...g.modelHosts], ["openrouter.ai", "anthropic.com", "ai-gateway.vercel.sh", "openai.com", "chatgpt.com"]);
   const pkg = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8")) as { scripts: Record<string, string> };
-  assert.equal(pkg.scripts.test, "node --import tsx --import ./test/support/offline.ts --test 'test/**/*.test.ts'");
+  assert.equal(
+    pkg.scripts.test,
+    "node test/support/require-node.mjs && node --import tsx --import ./test/support/offline.ts --test 'test/**/*.test.ts'",
+  );
 });
 
 test("fetch to a model host is refused before it connects, for a string, a URL and a Request", async () => {
@@ -212,6 +215,15 @@ def raw_ip():
     finally:
         s.close()
 attempt("raw_ip", raw_ip)
+def udp_sendmsg():
+    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try:
+        s.sendmsg([b"x"], [], 0, ("192.0.2.1", 53))
+    finally:
+        s.close()
+attempt("sendmsg", udp_sendmsg)
+attempt("gethostbyaddr", lambda: socket.gethostbyaddr("192.0.2.1"))
+attempt("getnameinfo", lambda: socket.getnameinfo(("192.0.2.1", 443), 0))
 srv = socket.socket()
 srv.bind(("127.0.0.1", 0))
 srv.listen(1)
@@ -230,6 +242,9 @@ print(json.dumps(out))
   assert.equal(out.create_connection, "offline: getaddrinfo to api.anthropic.com refused (a model host: anthropic.com)");
   assert.equal(out.getaddrinfo, "offline: getaddrinfo to ai-gateway.vercel.sh refused (a model host: ai-gateway.vercel.sh)");
   assert.equal(out.raw_ip, "offline: connect to 192.0.2.1 refused");
+  assert.equal(out.sendmsg, "offline: sendmsg to 192.0.2.1 refused");
+  assert.equal(out.gethostbyaddr, "offline: gethostbyaddr to 192.0.2.1 refused");
+  assert.equal(out.getnameinfo, "offline: getnameinfo to 192.0.2.1 refused");
   assert.equal(out.loopback, "ok");
   assert.equal(out.grandchild, "offline: getaddrinfo to api.openai.com refused (a model host: openai.com)");
   // the keys were removed on the Node side, before the child started
@@ -249,26 +264,47 @@ test("the Python launcher passes arguments the way python does, for -c, -m and a
   assert.match(s.stderr, /IndexError/);
 });
 
-test("no test starts Python except through test/support/python.ts", () => {
+test("no test starts Python except through test/support/python.ts, nor a Python child the guard can't reach", () => {
   const files: string[] = [];
   const walk = (dir: string) => {
     for (const e of readdirSync(dir, { withFileTypes: true })) {
       const p = join(dir, e.name);
       if (e.isDirectory()) walk(p);
-      else if (/\.[cm]?[jt]s$/.test(e.name)) files.push(p);
+      else if (/\.(?:[cm]?[jt]s|py)$/.test(e.name)) files.push(p);
     }
   };
   walk(join(ROOT, "test"));
-  const helper = join(ROOT, "test/support/python.ts");
-  assert.ok(files.includes(helper));
-  // A string that starts with a Python command, bare or by absolute path, alone or followed by arguments.
-  const pythonCommand = /["'`]\s*(?:\/\S*\/)?python(?:3(?:\.\d+)?)?(?:["'`\s])/;
+  // The helper and the guard itself are the only files allowed to name these.
+  const allowed = (p: string) => p === join(ROOT, "test/support/python.ts") || p.startsWith(join(ROOT, "test/support/offline-python") + "/");
+  assert.ok(files.some(allowed));
+  assert.ok(files.includes(join(ROOT, "test/support/cmex-layout.py")), "Python files are scanned too");
+  const rules: [string, RegExp][] = [
+    // A string that starts with a Python command, bare or by absolute path, alone or followed by arguments.
+    ["a Python command", /["'`]\s*(?:\/\S*\/)?python(?:3(?:\.\d+)?)?(?:["'`\s])/],
+    ["a Python command from the environment", /process\.env(?:\.PY|\[\s*["'`]PY)/],
+    // -I, -E and -S make Python ignore PYTHONPATH, which is how the guard reaches a Python child.
+    ["an isolated-mode flag", /["'`]-[IES]["'`]/],
+    ["sys.executable with a flag that skips PYTHONPATH", /sys\.executable\s*,\s*["']-[A-Za-z]*[IES]/],
+  ];
   // The samples are built from parts, so this file's own text doesn't match.
-  const [q, py] = ['"', ["py", "thon"].join("")];
-  for (const s of [`spawnSync(${q}${py}3${q}, [])`, `${q}${py} -c pass${q}`, `\`${py}3.12 x.py\``, `${q}/usr/bin/${py}3${q}`, `'bash -c' ${q} ${py}3 -I x${q}`]) {
-    assert.match(s, pythonCommand, s);
-  }
-  assert.doesNotMatch(`from ${q}./support/${py}${q}`, pythonCommand);
-  const offenders = files.filter((p) => p !== helper && pythonCommand.test(readFileSync(p, "utf8"))).map((p) => relative(ROOT, p));
+  const [q, py, flag] = ['"', ["py", "thon"].join(""), (c: string) => `${q}-${c}${q}`];
+  const samples: [string, number][] = [
+    [`spawnSync(${q}${py}3${q}, [])`, 0],
+    [`${q}${py} -c pass${q}`, 0],
+    [`\`${py}3.12 x.py\``, 0],
+    [`${q}/usr/bin/${py}3${q}`, 0],
+    [`'bash -c' ${q} ${py}3 -I x${q}`, 0],
+    [`spawnSync(process.env.${"PY"}THON!, [])`, 1],
+    [`spawn(process.env[${q}${"PY"}${q}]!)`, 1],
+    [`spawnSync(exe, [${flag("I")}, ${flag("B")}, x])`, 2],
+    [`[exe, ${flag("E")}]`, 2],
+    [`subprocess.run([sys.${"executable"}, ${q}-IB${q}, x])`, 3],
+  ];
+  for (const [sample, rule] of samples) assert.match(sample, rules[rule]![1], sample);
+  assert.doesNotMatch(`from ${q}./support/${py}${q}`, rules[0]![1]);
+  assert.doesNotMatch(`[sys.${"executable"}, ${q}-c${q}, code]`, rules[3]![1]);
+  const offenders = files
+    .filter((p) => !allowed(p))
+    .flatMap((p) => rules.filter(([, re]) => re.test(readFileSync(p, "utf8"))).map(([what]) => `${relative(ROOT, p)}: ${what}`));
   assert.deepEqual(offenders, []);
 });
