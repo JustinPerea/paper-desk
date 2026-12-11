@@ -759,7 +759,7 @@ describe("no silent passes", () => {
 
   it("a family whose truth is null or [] gives no verdicts, and the table count still compares", () => {
     const text = { id: "x", pages: 1, tables: [], figures: [], displays: [], equation_numbers: [], runs: [] };
-    const empty: GroundTruth = { id: "x", pages: 1, tables: { count: 0, items: [] }, headings: [], references: null, line_end_hyphens: [], accented_names: null, breaks: [], equation1: null, text };
+    const empty: GroundTruth = { id: "x", pages: 1, tables: { count: 0, items: [] }, headings: [], references: null, line_end_hyphens: [], accented_names: null, breaks: [], equation1: null, arxiv: null, text };
     const vs = checkBundle(FIXTURE, empty);
     const fixed = new Set(["table-md", "text", "figure-text", "display", "slot", "blocks"]);
     deepEqual(vs.filter((v) => !fixed.has(v.family)).map((v) => [v.family, v.item, v.pass]), [["table", "count", false], ["url-split", "urls", false]]);
@@ -776,6 +776,26 @@ describe("no silent passes", () => {
     deepEqual(checkBundle(FIXTURE, partial).map((v) => [v.family, v.item, v.pass]), [["truth", "breaks", false]]);
     deepEqual(checkBundle(FIXTURE, {}).map((v) => v.item), [...TRUTH_FIELDS, "text"]);
     deepEqual(checkBundle(FIXTURE, { ...TRUTH, references: { count: 25 } as never }).map((v) => [v.family, v.item]), [["truth", "references"]]);
+  });
+
+  it("a truth that leaves out references.numbered, the arXiv record or one of its keys fails, and nothing else runs", () => {
+    // left out, numbered would read as false, an author-year list, and pass every key slot as "it prints no key"
+    const { numbered: _n, ...refs } = TRUTH.references!;
+    const noNumbered = checkBundle(FIXTURE, { ...TRUTH, references: refs as never });
+    deepEqual(noNumbered.map((v) => [v.family, v.item, v.pass]), [["truth", "references", false]]);
+    ok(/numbered \(true or false\)/.test(noNumbered[0]?.reason ?? ""), noNumbered[0]?.reason);
+    // left out, the record would pass every arXiv slot as "not covered"
+    const { arxiv: _a, ...noArxiv } = TRUTH;
+    deepEqual(checkBundle(FIXTURE, noArxiv).map((v) => [v.family, v.item, v.pass]), [["truth", "arxiv", false]]);
+    // a key left out would read as "arXiv gives none"; null is how the record says so
+    const { updated: _u, ...noUpdated } = TRUTH.arxiv!;
+    const vs = checkBundle(FIXTURE, { ...TRUTH, arxiv: noUpdated as never });
+    deepEqual(vs.map((v) => [v.family, v.item, v.pass]), [["truth", "arxiv", false]]);
+    equal(vs[0]?.reason, "needs updated (a string or null); a key left out is not the value null");
+    deepEqual(truthProblems({ ...TRUTH, arxiv: { ...TRUTH.arxiv!, updated: null } }), []);
+    deepEqual(truthProblems({ ...TRUTH, arxiv: { ...TRUTH.arxiv!, authors: "Ada" as never } }).map((v) => v.item), ["arxiv"]);
+    // a paper with no arXiv record says so with null
+    deepEqual(truthProblems({ ...TRUTH, arxiv: null }), []);
   });
 
   it("equation1: scripts the truth marks unordered match in either order; any other swap still fails", () => {

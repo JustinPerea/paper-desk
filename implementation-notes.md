@@ -2176,6 +2176,11 @@ A Sonnet check of 6ae887a..ed606e3 confirmed two defects and found five gaps; ea
   per-step bound allows that. The regex subset now refuses lookbehind: the start test reads an item where it begins
   inside the whole value, where a lookbehind would see the separator before it, and JavaScript reads a lookbehind of
   any width where Python reads only a fixed one. No registry pattern used one.
+- A truth file must hold `references.numbered` (true or false) and the `arxiv` record with every one of its keys, null
+  where arXiv gives no value; the record itself is null for a paper with no arXiv record. Left out, `numbered` read as
+  an author-year list, which passes every reference-key slot as printing none, and a missing record passed every arXiv
+  slot as not covered. Each is now a truth error, and the check stops before any family runs. The six truths hold
+  both.
 
 ## Prompt, output schema and agent files (figure step, piece 2, 2026-12-10, branch `figure/prompt`)
 

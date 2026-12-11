@@ -45,8 +45,11 @@ export interface GroundTruth {
     items?: Array<{ label: string; caption_start: string; distinct_cell: string }> | null;
   } | null;
   headings?: Array<{ text: string; text_directly_under?: boolean }> | null;
-  /** `numbered`: the list prints its keys as numbers, which the reference keys must read 1 to count in order. */
-  references?: { count: number; numbered?: boolean; first_entry_start: string; last_entry_start: string } | null;
+  /**
+   * `numbered`: the list prints its keys as numbers, which the reference keys must read 1 to count in order; false for
+   * an author-year list, which prints none. Required, so a truth that leaves it out fails instead of reading author-year.
+   */
+  references?: { count: number; numbered: boolean; first_entry_start: string; last_entry_start: string } | null;
   /** The hand-read sample of line-end hyphens; `hyphens` must hold each of them as it is. */
   line_end_hyphens?: Array<{ page: number; printed: string; word: string; context: string }> | null;
   accented_names?: Array<{ name: string }> | null;
@@ -63,7 +66,11 @@ export interface GroundTruth {
    * Absent when there is no such file; null only when the file reads null, which the truth check fails.
    */
   hyphens?: HyphenTruth | null;
-  /** The arXiv record's metadata, which the header's slots are read against. */
+  /**
+   * The arXiv record's metadata, which the header's slots are read against; null when the paper has no arXiv record.
+   * Required, every key of it too (null where arXiv gives no value), so a truth that leaves one out fails instead of
+   * passing the header's slots as "not covered" or "arXiv gives none".
+   */
   arxiv?: {
     id: string;
     title: string;
@@ -80,7 +87,7 @@ export interface GroundTruth {
 
 /** The truth fields every truth file must have, each explicitly null or [] when the PDF has none. */
 export const TRUTH_FIELDS = [
-  "id", "pages", "tables", "headings", "references", "line_end_hyphens", "accented_names", "breaks", "equation1",
+  "id", "pages", "tables", "headings", "references", "line_end_hyphens", "accented_names", "breaks", "equation1", "arxiv",
 ] as const;
 
 /** Every family, in the order checkBundle reports them. */
@@ -898,11 +905,15 @@ export function truthProblems(truth: GroundTruth): Verdict[] {
     if (k in t && !isArrayOrNull(t[k])) bad(k, "not a list or null");
   }
   if ("references" in t) {
-    const r = t.references as { count?: unknown; first_entry_start?: unknown; last_entry_start?: unknown } | null;
+    const r = t.references as { count?: unknown; numbered?: unknown; first_entry_start?: unknown; last_entry_start?: unknown } | null;
     if (!isObjectOrNull(r)) bad("references", "not an object or null");
-    else if (r !== null && (typeof r.count !== "number" || typeof r.first_entry_start !== "string" || typeof r.last_entry_start !== "string")) {
-      bad("references", "needs count, first_entry_start and last_entry_start");
+    else if (r !== null && (typeof r.count !== "number" || typeof r.numbered !== "boolean" || typeof r.first_entry_start !== "string" || typeof r.last_entry_start !== "string")) {
+      bad("references", "needs count, numbered (true or false), first_entry_start and last_entry_start");
     }
+  }
+  if ("arxiv" in t) {
+    const why = arxivProblem(t.arxiv);
+    if (why !== null) bad("arxiv", why);
   }
   if ("tables" in t) {
     const items = (t.tables as { items?: unknown } | null)?.items;
@@ -927,6 +938,28 @@ export function truthProblems(truth: GroundTruth): Verdict[] {
     }
   }
   return out;
+}
+
+/** What is wrong with the arXiv record's shape, or null. Every key is required; null stands where arXiv gives no value. */
+export function arxivProblem(a: unknown): string | null {
+  if (a === null) return null;
+  if (typeof a !== "object" || Array.isArray(a)) return "not an object or null";
+  const x = a as Record<string, unknown>;
+  const text = (v: unknown): boolean => typeof v === "string" && v !== "";
+  const texts = (v: unknown): boolean => Array.isArray(v) && v.every(text);
+  const keys: Array<[string, (v: unknown) => boolean, string]> = [
+    ["id", text, "a string"],
+    ["title", text, "a string"],
+    ["authors", texts, "a list of strings"],
+    ["submitted", (v) => v === null || text(v), "a string or null"],
+    ["updated", (v) => v === null || text(v), "a string or null"],
+    ["categories", texts, "a list of strings"],
+    ["comment", (v) => v === null || text(v), "a string or null"],
+    ["licence", (v) => v === null || text(v), "a string or null"],
+  ];
+  const wrong = keys.filter(([k, good]) => !(k in x) || !good(x[k]));
+  if (wrong.length === 0) return null;
+  return `needs ${wrong.map(([k, , what]) => `${k} (${what})`).join(", ")}${wrong.some(([k]) => !(k in x)) ? "; a key left out is not the value null" : ""}`;
 }
 
 /** What is wrong with the text truth's shape, or null. Each run's region must be a figure or display the truth lists. */

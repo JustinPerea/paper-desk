@@ -57,7 +57,7 @@ export interface SlotContext {
     comment: string | null;
     licence: string | null;
   } | null;
-  references: { count: number; numbered?: boolean } | null;
+  references: { count: number; numbered: boolean } | null;
   grids: TableGridTruth[];
   text: TextTruth;
   /** The PDF's running words, for phrases restated under an unnumbered head. */
