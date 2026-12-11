@@ -1359,22 +1359,34 @@ Rules beyond the limits: regular files and directories only (every other typefla
   letters and digits, the space, and `. , ; : ' " ( ) - + = % /` and `×`, with no line break. None of those opens
   Markdown or HTML structure, so the text can't form a heading, list, table, link, emphasis or tag. Non-ASCII
   letters (α, é) wait for the harness's shared allowlist (#47's rule 1). The prompt lists the same characters,
-  and a test holds the two lists equal. Links the alphabet can still spell (`https://…`, `www.`, a dotted host such
-  as `example.com`, the shapes of #47's `LINK`) and input ids are refused by their own rules, unless the input
-  prints that word, read the way #47's `words()` reads one (letters, digits, `_ . - / :`, trimmed, lowered): a model
-  name such as `flan-t5`, a site the caption names. Free text must also hold a letter or digit.
+  and a test holds the two lists equal. The model's text never forms a link: a scheme (`://`) or `www.` is refused
+  even where the input prints the link, since GFM's autolink would run on past the printed word through characters
+  the alphabet allows (`+ = ' ( )`). A word holding `/` or `\` (a path, a protocol-relative `//host`, a DOI, a
+  fraction, a unit) passes only when the input prints that exact word, case included, read between spaces without
+  the quotes, brackets and end punctuation around it: `km/h` printed passes, `work/charts`, `../src` and `/tmp/x`
+  never do. A dotted host (`example.com`, the last shape of #47's `LINK`, which GFM doesn't link) and an input id
+  pass only when the whole match lies inside one word the input prints, read the way #47's `words()` reads one
+  (letters, digits, `_ . - / :`, trimmed, lowered): a model name such as `flan-t5`, a site the caption names. Free
+  text must also hold a letter or digit.
 - The renderer writes each model string on one line after a fixed prefix (`Type: `, `**Reading.** `,
   `- Read: `), between the open and close strings of the `model_text` block. The block is defined once in
   `harness/blocks.json`; `agent/lib/blocks.ts` holds the same strings, since agent code can't read workspace
   files, and a test holds the two equal. Both strings contain characters outside the alphabet. After rendering,
   the file must hold the open and close strings exactly once per block written, alternating; otherwise no file is
   written. That covers a printed line, label or caption that holds a block string. Outside those strings the file
-  may hold no `<!--`, `-->` or `--!>` at all, escaped or not, so no paper text can open or close a comment either.
+  may hold no `<!--`, `-->` or `--!>` at all, escaped or not, so no paper text can open or close a comment either:
+  not as written, and not in the plain view #47's prose rules read before they look for comments (`_plain`:
+  invisible characters removed, HTML references decoded, backslash escapes resolved, combining marks dropped), where
+  a printed `&lt;!--`, `<` + a zero-width space + `!--`, or `≮!--` becomes one. `plainView` follows `_plain` in its
+  order and decodes references as `html.unescape` does, for every reference that can join a marker; a test holds
+  the two equal on a shared set of cases. That #47 reads a decoded `<!--` as a comment at all is #47's to fix (the
+  coordinator sent it to the build lane); this check keeps #55's files out of it either way.
 - Paper text is escaped where code places it: the printed-line list, a box's and an arrow's text, names in table
   cells and bold labels, panel titles, axis titles, legend labels, line names, bar categories and series. `esc`
   backslash-escapes, wherever they are, `\` `` ` `` `*` `_` `[` `<` `~` `&` `|` `@` and the `http:`, `https:` and
   `www.` of a GFM autolink; at the start of the string it also escapes a heading's `#`, a quote's `>`, a list's
-  `-`, `+` or `1.`/`1)`, and a rule's `---`; and it trims both ends. A CommonMark and GFM parser (micromark 4.0.3
+  `-`, `+` or `1.`/`1)`, and a rule's `---`; it reads a line break as a space (code's paper text is cleaned to one
+  line before it gets here, so that is a second guard), and it trims both ends. A CommonMark and GFM parser (micromark 4.0.3
   with micromark-extension-gfm 3.0.0, devDependencies used only by `test/figure-markdown.test.ts`) checks that
   1,500 seeded strings over all of ASCII punctuation, and a list of probes for each construct, render as
   themselves in every place code puts paper text, and that a whole rendered file whose printed lines, names and
@@ -1382,6 +1394,10 @@ Rules beyond the limits: regular files and directories only (every other typefla
   comments. Removing any one escape, start rule or the trim fails that test; `]`, `>` mid-line and `=` at the
   start were tried and are not needed (without `[` nothing opens a link, and one line can't be a setext
   underline).
+- The chart JSON's other strings are checked where piece 1 reads them: a marker's legend group (the label of the
+  legend entry drawn in its style) is cleaned to one line like every other label, and a marker or legend shape must
+  be a harness shape name (lowercase words joined by `_`, at most 40 characters), else the chart file is unreadable
+  and the figure gets no input. The Legend line writes the shape as words (`open square or diamond`), escaped.
 - `checkFigureOutput` refuses, before any harness round:
   - unknown ids, and a box id used twice;
   - `names` unless kind is `chart` and something was measured; boxes or arrows unless kind is `diagram`;
@@ -1394,7 +1410,7 @@ Rules beyond the limits: regular files and directories only (every other typefla
     not boxes;
   - `image_text` on a figure that has printed lines;
   - in free text: a character outside the alphabet, a line break, any number the input does not witness, an input
-    id, a link, text with no letter or digit, digit groups set apart by spaces only (`100 200`, `10 000`) and a
+    id, a link, a word with a slash the input doesn't print, text with no letter or digit, digit groups set apart by spaces only (`100 200`, `10 000`) and a
     decimal that starts with its point (`.5`). #47's numbers rule reads those two forms otherwise (one number;
     0.5), so the model writes "100 and 200" and "0.5".
   A number is witnessed when it is printed in the caption, the mentions or the figure's lines, or when it lies
@@ -1407,6 +1423,9 @@ Rules beyond the limits: regular files and directories only (every other typefla
   costs a retry. A differential test runs both over one set of 107 readings (digit groups, signs, decimals, words
   with digits, ranges, scientific forms, thin spaces, full-width digits, NFKC forms): every reading the TS checks
   accept, #47's `numbers` and `witnessed` accept too. It found `059` on its first run.
+  A second differential does the same for links over 70 readings (schemes, `www.`, hosts, paths, DOIs, IPv4,
+  file names, ids, abbreviations): every one the TS checks accept gives no link, email or @handle hit in #47's
+  `scan_text` with the input's printed tokens. Both stay in the suite.
 - Problems name a field and a position ("name 3", "box 2", "reading: number 2 of the numbers in it") and never
   repeat the model's or the paper's text, including the names of unknown fields; a test plants a sentinel in every
   model string and in a printed line and checks no problem holds it. `retryMessage` sends the list back as one JSON
@@ -1468,6 +1487,14 @@ Rules beyond the limits: regular files and directories only (every other typefla
   hand-checked ones exactly. On 2611.33896's Figure 7 v3 names the purple point at each batch size "1", "4", "16",
   where v2 named the grey iso-batch line ending there; the label sits at both, so both are right. On 2611.26897's
   Figure 6 v3 leaves "9,10" (one printed line for two points) unnamed.
+- Prompt v4 adds one paragraph, from the build lane's corpus data for #47's rule 2 (a token where a digit touches a
+  letter must be printed): copy what the input prints and coin no forms; a word mixing letters and digits exactly as
+  printed or else in words ("panel b of Figure S2"); no number shortened to 12k or 1.2M unless printed so; a word
+  with a slash only as printed; no file path, folder or file name. Rule 2 itself was already a code check here:
+  `unwitnessedNumbers` takes a word holding digits and letters only as the input prints it. All nine v4 answers
+  were accepted on the first round, and every name on the four named charts matches v3's. The two diagrams differ in
+  the model's own judgment, not in anything v4 governs: on 2611.26897's Figure 2 the same 17 boxes with 3 fewer
+  arrows, and on 2611.27139's Figure 1 "Area chair" and "Program chair" as two boxes where v3 had one.
 
 ### Piece 3 requirements from piece 2
 
