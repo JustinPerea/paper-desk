@@ -1263,7 +1263,7 @@ for it in items:
     text = join_lines(lines)
     # in the reference list, a block the layout model calls a footnote but that starts with no footnote mark is an
     # entry (2611.33896v1's first reference, alone at the foot of page 12 under its heading)
-    if (cls == "footnote" and not (in_refs and not FOOTNOTE_START.match(text))) or re.match(r"^\[\^\d+\]:", text):
+    if (cls == "footnote" and (not in_refs or FOOTNOTE_START.match(text))) or re.match(r"^\[\^\d+\]:", text):
         notes.append(text)    # printed at the page foot: the paragraph it interrupts continues on the next page
         continue
     if cls in ("section-header", "title") and re.fullmatch(r"(?:\([a-z]\)\s*)+", text):
@@ -1307,7 +1307,7 @@ _numbered = lambda r: re.match(r"^(?:\[\d+\]|\(?\d+[.)])\s", r)
 _is_numbered = bool(refs) and sum(bool(_numbered(r["text"])) for r in refs) >= 0.6 * len(refs)
 _ref_log = []
 refs = join_split_refs(refs, _is_numbered, _ref_log)
-# each reference block's first-line and later-line edges and what join_split_refs made of it: evidence for agents
+# each reference block's line edges and whether join_split_refs joined it to the entry before: a record to check
 (W / "reference_blocks.json").write_text(json.dumps(_ref_log, indent=0, ensure_ascii=False))
 
 
