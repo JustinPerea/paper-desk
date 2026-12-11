@@ -181,7 +181,7 @@ test("the jail's status check refuses each synthetic bad status", { skip: !hasPy
   assert.equal(r.status, 0, r.stderr || r.stdout);
 });
 
-/** jailcheck.py's helpers, run on synthetic input: the mount flags of the mount that holds a path. */
+/** jailcheck.py's helpers, run on synthetic input: the mount flags of the mount that holds a path, and the OCR cache. */
 function jailcheck(code: string): { status: number | null; stdout: string; stderr: string } {
   const dir = tree({ "t.py": `import json, sys\nsys.path.insert(0, sys.argv[1])\nimport jailcheck\n${code}\n` });
   return runPython([join(dir, "t.py"), JAIL]);
@@ -207,6 +207,23 @@ print(json.dumps({p: sorted(jailcheck.mount_flags(p, info)) for p in ["/w/out/x/
     "/a b/c": ["noexec", "rw"],
     "/": ["relatime", "rw"],
   });
+});
+
+test("the OCR cache check sees each way to plant a result, and each refusal", { skip: !hasPython || uid === 0 }, () => {
+  const base = tree({});
+  const r = jailcheck(String.raw`
+import os
+d = os.path.join(sys.argv[2], "cache", "ocr")
+ok = jailcheck.cache_ops(d, "ok")
+os.chmod(os.path.join(sys.argv[2], "cache"), 0)
+try:
+    closed = jailcheck.cache_ops(d, "EACCES")
+finally:
+    os.chmod(os.path.join(sys.argv[2], "cache"), 0o700)
+print(json.dumps({"ok": ok, "closed": closed, "entries": sorted(n.split("-")[0] for n in os.listdir(d))}))`.replaceAll("sys.argv[2]", JSON.stringify(base)));
+  assert.equal(r.status, 0, r.stderr);
+  // every operation worked where it may, and every one failed with EACCES where it may not
+  assert.deepEqual(JSON.parse(r.stdout), { ok: {}, closed: {}, entries: ["c", "entry.json", "s"] });
 });
 
 /** The paper image's sizes and mount options, where jail-smoke's sed reads them, and the folder jail-enter hides. */

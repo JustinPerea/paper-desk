@@ -12,13 +12,16 @@
 #   - the paper images' folder and the paper's loop device are out of reach (control: the caller sees and opens them);
 #   - the paper mount keeps nosuid, nodev, noexec and nosymfollow inside the jail (control: the root filesystem
 #     lacks noexec);
+#   - the extraction stage can't list, create, replace, truncate or link in validate's OCR cache (control: validate
+#     does each in its own jail);
 #   - the image caps a paper's bytes and files (control: the same uid on the root filesystem reserves the bytes and
 #     makes the files);
 #   - stage refuses a new image when free space is short, and takes it when there is room (one copy of paper-jail
 #     with its reserve set either side of the free space);
 #   - a step mounts an image again after its mount is gone; an image that fails to mount is refused until reset, even
 #     once it would mount again;
-#   - reset fails on a busy mount and keeps the image, then unmounts and deletes every image once it is free.
+#   - reset fails on a busy mount and keeps the image, then unmounts and deletes every image once it is free;
+#   - the harness, its venv and the jail are read-only to every stage, after every smoke run.
 set -euo pipefail
 export PATH=/usr/sbin:/usr/bin:/sbin:/bin
 readonly J=/opt/paper-extract/jail PY=/opt/paper-extract/venv/bin/python S=/workspace/jail-smoke
@@ -66,9 +69,9 @@ dev=$(findmnt -rn -o SOURCE -M "$P")
 if "$PY" -I "$J/jailcheck.py" mounts "/=noexec" 2>/dev/null; then fail "mount flags control: / passed as noexec"; fi
 setpriv $drop -- "$PY" -I "$J/jailcheck.py" fill "$S/open" $(( IMAGE_BYTES + 1073741824 )) $(( IMAGE_INODES + 1 )) ok || fail "fill control"
 
-# the checks, in each stage's jail
-"$J/paper-jail" selftest "$ID" extract || fail "extraction stage jail"
+# the checks, in each stage's jail; validate's first, so its OCR cache holds an entry when the extraction stage tries it
 "$J/paper-jail" selftest "$ID" validate || fail "validate stage jail"
+"$J/paper-jail" selftest "$ID" extract || fail "extraction stage jail"
 
 # no process outlives its stage: one that ignores TERM and starts new sessions, ended by an outer timeout, and by a
 # KILL sent to paper-jail alone
@@ -139,4 +142,7 @@ kill $HOLDER; wait $HOLDER 2>/dev/null || true; HOLDER=
 [ -z "$(find "$IMAGES" -mindepth 1 -maxdepth 1)" ] || fail "reset left $(ls "$IMAGES")"
 ! findmnt -rn -o TARGET | grep -q '^/workspace/extract/' || fail "reset left a mount"
 ! losetup -nO BACK-FILE | grep -q -F "$IMAGES/" || fail "reset left a loop device"
-echo "jail smoke ok in $(( ($(date +%s%N) - T0) / 1000000 )) ms: no capabilities, no_new_privs, no unix socket or TCP listener reached, only stage folders writable, no process outlives its stage, images hidden, mount flags kept, image caps, free-space guard, remount, failed mount refused, busy reset refused"
+# after every smoke run in prepare, the harness, its venv and the jail are read-only to every stage
+w=$(find /opt/paper-extract /workspace/paper_extract /workspace/paper_jail \( ! -user root -o ! -type l -perm /022 \) -print -quit)
+[ -z "$w" ] || fail "read-only harness: $w"
+echo "jail smoke ok in $(( ($(date +%s%N) - T0) / 1000000 )) ms: no capabilities, no_new_privs, no unix socket or TCP listener reached, only stage folders writable, no process outlives its stage, images hidden, mount flags kept, OCR cache closed to extraction, image caps, free-space guard, remount, failed mount refused, busy reset refused, read-only harness"

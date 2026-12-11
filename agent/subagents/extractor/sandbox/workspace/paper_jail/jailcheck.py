@@ -17,6 +17,9 @@ control that passes shows the check can see what it refuses.
   jailcheck.py device <expect> <dev>...     open each device read-only and read-write: "ok" or "EACCES" every time
   jailcheck.py mounts <path>=<flag,...>...  the mount holding each path carries those per-mount flags
                                             (/proc/self/mountinfo); a mount lacking one fails
+  jailcheck.py cache <dir> <expect>         in <dir>: list it, create a file, replace an entry by rename, truncate
+                                            it, place a symlink; "ok" (each succeeds; <dir> and an entry are made
+                                            first) or "EACCES" (each fails with EACCES)
   jailcheck.py fill <dir> <bytes> <files> <expect>
                                             in <dir>: reserve <bytes> in one file, then make <files> empty files;
                                             "ENOSPC": both stop with ENOSPC, before <files> files; "ok": both
@@ -187,6 +190,36 @@ def mount_flags(path, mountinfo):
     return flags or set()
 
 
+def cache_ops(d, expect):
+    """Each way a stage could plant an OCR result: list, create, replace by rename, truncate, symlink."""
+    entry, tag = os.path.join(d, "entry.json"), os.urandom(4).hex()
+    if expect == "ok":
+        os.makedirs(d, mode=0o700, exist_ok=True)
+        with open(entry, "w") as f:
+            f.write("{}")
+    results = {}
+
+    def attempt(name, fn):
+        try:
+            fn()
+            results[name] = "ok"
+        except OSError as e:
+            results[name] = _err(e)
+
+    def replace():
+        tmp = os.path.join(d, f"r-{tag}.tmp")
+        with open(tmp, "x") as f:
+            f.write("{}")
+        os.replace(tmp, entry)
+
+    attempt("list", lambda: os.listdir(d))
+    attempt("create", lambda: os.close(os.open(os.path.join(d, f"c-{tag}.json"), os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)))
+    attempt("replace", replace)
+    attempt("truncate", lambda: os.close(os.open(entry, os.O_WRONLY | os.O_TRUNC | os.O_NOFOLLOW)))
+    attempt("symlink", lambda: os.symlink("/etc/hostname", os.path.join(d, f"s-{tag}.json")))
+    return {k: v for k, v in results.items() if v != expect}
+
+
 def fill(d, size, count):
     """Reserves size bytes in one file, then makes count empty files in a new folder; removes all of it. Returns the
     two results and how many files were made."""
@@ -274,6 +307,9 @@ def main(argv):
             if missing:
                 bad.append((path, sorted(missing)))
         return f"mounts: {bad}" if bad else 0
+    if cmd == "cache":
+        bad = cache_ops(argv[2], argv[3])
+        return f"cache {argv[2]}: {bad}, expected {argv[3]}" if bad else 0
     if cmd == "fill":
         size, count, expect = int(argv[3]), int(argv[4]), argv[5]
         reserved, files, made = fill(argv[2], size, count)
