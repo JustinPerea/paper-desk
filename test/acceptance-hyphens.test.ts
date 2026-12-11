@@ -172,22 +172,25 @@ describe("anchors", () => {
     // the word dropped at the break, printed elsewhere: once where the PDF prints it twice
     fails(e, "each $s_k$ and the next subtask", /^"subtask" is in paper\.md once, where the PDF prints it 2 times$/);
   });
-  describe("reach past math on both sides, as far as the measured slack and no further (ruling C)", () => {
+  describe("reach past math on both sides: the PDF's count, or one more, and never fewer", () => {
     // 2611.33402v1 p3 "For model m ∈{L, W}, sub-/task sk and task i": 3 math tokens before the word and 1 after it in
-    // the PDF, each read with up to 1 more or fewer
+    // the PDF; the TeX route writes "s_k", one more after it
     const e = entry("split", "sub-/task", "model m ∈{L, W}, sub-/task sk and task i,", {
-      anchor: [0, 0], flags: ["anchor: math either side, reached past"], reach: { before: "model", after: "and", between: [[2, 4], [0, 2]] },
+      anchor: [0, 0], flags: ["anchor: math either side, reached past"], reach: { before: "model", after: "and", between: [[3, 4], [1, 2]] },
     });
     it("passes each route's text", () => {
       passes(e, "For model m ∈{L, W}, subtask sk and task i, cost");
       passes(e, "For model m∈{L,W}, subtask s_k and task i, cost");
     });
-    it("passes at the limit and fails one past it", () => {
+    it("passes one more token and fails two more", () => {
       passes(e, "For model m n ∈{L, W}, subtask s_k and task i");
       fails(e, "For model m n o ∈{L, W}, subtask s_k and task i", /^"model … subtask … and" is not in paper\.md; "subtask" is, once, not between these words$/);
-      passes(e, "For model ∈{L, W}, subtask and task i");
-      fails(e, "For model W, subtask and task i", /is not in paper\.md/);
       fails(e, "For model m ∈{L, W}, subtask s_k j and task i", /is not in paper\.md/);
+    });
+    it("fails a dropped math token on either side", () => {
+      fails(e, "For model ∈{L, W}, subtask sk and task i", /^"model … subtask … and" is not in paper\.md/);
+      fails(e, "For model m ∈{L, W}, subtask and task i", /^"model … subtask … and" is not in paper\.md/);
+      fails(e, "For model W, subtask and task i", /is not in paper\.md/);
     });
     it("fails a broken form at the place it reaches", () => {
       fails(e, "For model m ∈{L, W}, sub-task sk and task i", /^the hyphen kept: paper\.md reads "model … sub-task … and"/);

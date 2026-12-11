@@ -34,12 +34,12 @@ from html.parser import HTMLParser
 import pymupdf
 
 HY = "-\u2010\u2011\u00ad"
-# How many tokens more or fewer than the PDF paper.md may write for the math an anchor reaches past (step 4). Measured
-# on 2026-12-11 at the six places in the six papers where math stands between a break and the nearest plain word
-# (2611.26897v1 p3 fail-/ures and p6 near-/est, 2611.27139v1 p20 Parlia-/ment, 2611.33402v1 p3 sub-/task on both sides
-# and p15 dele-/gate): the PDF route writes the PDF's count at all six, and the TeX route one more at two ("𝑘nn" as
-# "k nn", "sk" as "s k"), so the largest difference is 1 (the coordinator's ruling C: the bound is the measurement).
-REACH_SLACK = 1
+# How many tokens more than the PDF paper.md may write for the math an anchor reaches past (step 4), and never fewer.
+# Measured on 2026-12-11 at the six places in the six papers where math stands between a break and the nearest plain
+# word (2611.26897v1 p3 fail-/ures and p6 near-/est, 2611.27139v1 p20 Parlia-/ment, 2611.33402v1 p3 sub-/task on both
+# sides and p15 dele-/gate): the PDF route writes the PDF's count at all six, and the TeX route one more at two ("𝑘nn"
+# as "k nn", "sk" as "s k"). The bound is the measurement: one more, and a dropped token fails.
+REACH_EXTRA = 1
 TOK = re.compile(r"[^\W_]+(?:-[^\W_]+)*", re.U)
 
 
@@ -494,15 +494,15 @@ def build(pid, pdf, html, grids_file, dictionary=None):
             return None, gap
 
         # math on both sides, so no token next to the word anchors it: the anchor reaches past the math to the nearest
-        # plain word each side, and the math between may read with REACH_SLACK tokens more or fewer (ruling C)
+        # plain word each side, and the math between may read with up to REACH_EXTRA tokens more, never fewer
         reach = None
         if emptied == {"before", "after"} and not ctoks(lead) and not ctoks(rest):
             (pb, gb), (pa, ga) = past_math(bk[::-1], -1), past_math(ak, 0)
             if pb is not None and pa is not None:
-                reach = {"before": pb, "after": pa, "between": [[max(0, gb - REACH_SLACK), gb + REACH_SLACK], [max(0, ga - REACH_SLACK), ga + REACH_SLACK]]}
+                reach = {"before": pb, "after": pa, "between": [[gb, gb + REACH_EXTRA], [ga, ga + REACH_EXTRA]]}
                 flags = [f for f in flags if not f.endswith("so the check reads only the other side")]
                 flags.append(f"anchor: the words either side are math, so it reaches past them to \"{pb}\" and \"{pa}\", with {gb} and {ga}"
-                             f" math tokens between in the PDF, each read with up to {REACH_SLACK} more or fewer")
+                             f" math tokens between in the PDF, each read with up to {REACH_EXTRA} more and none fewer")
 
         def anchored(nb_, na_):
             return (btoks[len(btoks) - nb_:] if nb_ else []), atoks[:na_]

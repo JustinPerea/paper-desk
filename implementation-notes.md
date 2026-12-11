@@ -1946,6 +1946,10 @@ Rules beyond the limits: regular files and directories only (every other typefla
     files, and merged cells. The truth's `spans` are header labels, which the header paths carry. A body value
     covering several columns isn't recorded.
   Values that are present but missing an instance list both problems in one reason.
+- The hyphen reach allowed one math token more or fewer than the PDF. The measurement showed only the TeX route
+  writing one more, and no route writing fewer, so `between` is now the PDF's count to one more
+  (`REACH_EXTRA`). A dropped token fails. Rebuilt with the same inputs, the only change is the one reaching entry,
+  2611.33402v1 p3 "sub-/task": 3 to 4 tokens before and 1 to 2 after.
 
 ## Prompt, output schema and agent files (figure step, piece 2, 2026-12-10, branch `figure/prompt`)
 

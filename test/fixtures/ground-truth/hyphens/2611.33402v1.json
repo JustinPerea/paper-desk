@@ -596,11 +596,11 @@
     "after": "and",
     "between": [
      [
-      2,
+      3,
       4
      ],
      [
-      0,
+      1,
       2
      ]
     ]
@@ -611,7 +611,7 @@
     "hyphenated": 0
    },
    "flags": [
-    "anchor: the words either side are math, so it reaches past them to \"model\" and \"and\", with 3 and 1 math tokens between in the PDF, each read with up to 1 more or fewer"
+    "anchor: the words either side are math, so it reaches past them to \"model\" and \"and\", with 3 and 1 math tokens between in the PDF, each read with up to 1 more and none fewer"
    ]
   },
   {

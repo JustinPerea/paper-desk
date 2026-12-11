@@ -48,9 +48,9 @@ export interface HyphenEntry {
   /** Context tokens the check reads before and after the word; [1, 1] when absent. */
   anchor?: [number, number];
   /**
-   * Where math stands on both sides of the word, so the anchor is [0, 0], it reaches past the math (the coordinator's
-   * ruling C): `before` and `after` are the check tokens of the nearest plain words, and `between` the [least, most]
-   * tokens paper.md may write between each and the word (the PDF's math tokens, give or take the builder's measured slack).
+   * Where math stands on both sides of the word, so the anchor is [0, 0], it reaches past the math: `before` and
+   * `after` are the check tokens of the nearest plain words, and `between` the [least, most] tokens paper.md may write
+   * between each and the word (the PDF's math tokens, up to the builder's measured one more, and never fewer).
    */
   reach?: Reach;
   /** How often the anchored form occurs in the PDF's own text (at least once: here). */
