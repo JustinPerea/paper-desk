@@ -23,6 +23,7 @@ type Out = {
   legends: Record<string, Split>;
   legend_synthetic: Record<string, Split>;
   segment_head: { ok: boolean; line: string };
+  chart_witnesses: number[];
 };
 
 function run(): Out {
@@ -61,7 +62,8 @@ test("synthetic shapes: the x, square-box triangles and squares are markers; elo
   assert.equal(sh("axis-aligned square drawn as lines").shape, "square");
   assert.equal(sh("circle").shape, "circle");
   for (const k of ["regular decagon (not a star)", "elongated triangle (a glyph, not a marker)",
-    "elongated rectangle drawn as lines", "flat rhombus past 2:1"]) {
+    "elongated rectangle drawn as lines", "flat rhombus past 2:1", "outlined H", "outlined E", "I-beam error-bar cap",
+    "outlined X glyph"]) {
     assert.equal(sh(k).shape, null, k);
   }
 });
@@ -85,6 +87,9 @@ test("legend swatches leave the data; labelled data points stay", { skip }, () =
   assert.deepEqual(get(syn, "two labelled points of one series at one x").legend, []);
   assert.deepEqual(get(syn, "three labelled points at one x with unequal gaps").legend, []);
   assert.deepEqual(get(syn, "points with their values printed beside them").legend, [], "a number never starts a label");
+  assert.deepEqual(get(syn, "a band's swatch labelled 95% CI").legend, ["95% CI"], "a swatch of a band's fill is legend");
+  assert.deepEqual(get(syn, "a band's swatch labelled 95% CI").data, []);
+  assert.deepEqual(get(syn, "an unlabelled point of a band's colour").legend, []);
   const col = get(syn, "legend column, and a labelled point far along one of its rows");
   assert.deepEqual(col.legend, ["Blue", "Green", "Red"]);
   assert.deepEqual(col.data, [[300, 50]]);
@@ -93,4 +98,9 @@ test("legend swatches leave the data; labelled data points stay", { skip }, () =
 test("meaning.py's segment check finds a head's swatch in marker_legend", { skip }, () => {
   const { segment_head } = run();
   assert.ok(segment_head.ok, segment_head.line);
+});
+
+test("the number rule takes markers' x and y, never their positions, sizes or legend labels", { skip }, () => {
+  // a marker's center_pt and size_pt, its fill, and the digits in a legend label such as "Llama 3.2" are not values
+  assert.deepEqual(run().chart_witnesses, [12, 34, 56, 78]);
 });

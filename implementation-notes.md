@@ -789,9 +789,25 @@ recorded vertices.
   and no two entries alike in shape, size and fill. A marker in the middle of a legend line sample is that entry's
   marker. A number can continue a label ("Recurrent Llama 3.2", 2611.33896v1 Figure 4) but never start one, so a value
   printed beside a point does not make it a legend entry. Points of one series at one x, each named beside it, stay
-  data, and so do named points with uneven spacing; both are must-not-fire panels in the synthetic chart. A small square
-  with a label beside it is a legend swatch only when a bar has its fill or it is in a legend column; otherwise it is a
-  named data point.
+  data, and so do named points with uneven spacing; both are must-not-fire panels in the synthetic chart.
+- **Squares with a label beside them** are never put back as data points when `split_legend` leaves them. A first
+  version read such a square as a named point whenever no bar had its fill; review showed that a band's swatch, a legend
+  for bars in another panel and a legend with wrapped labels would each get an invented value. A named lone square is
+  lost instead: no witness rather than a false one. A labelled marker filled like one of its panel's bands or bars is
+  that area's legend entry; its label may start with a number ("95% CI"). main read a band's square swatch as a
+  `square` data point too. The synthetic chart has a panel for each case.
+- **Plus and x signs** also need four-fold symmetry: a quarter turn about the centre maps the vertices onto themselves.
+  An outlined H, E or I-beam (axis-aligned edges) and a font's X with a thick and a thin stroke (diagonal edges) are 12-
+  sided too, and are tested as cases that must not fire.
+- **Title ties.** A word tied between two panels (one frame found twice: 2611.33402v1 Figure 3, and Figure 1 once
+  1b's caption pairing gives it a crop) went to the panel with the lower `id()`, so the owner depended on memory
+  addresses and changed between runs. It now goes to every tied panel.
+- **Known limits.** Two labelled points of different styles stacked at one x 15 pt apart or less read as a legend
+  column; they are dropped from the data (a lost witness, not a false one). The anchors come from how two tools draw
+  their marks: matplotlib (`markers.py`: triangles in a square box centred on the point, stars and plus or x signs
+  symmetric about it) and pgfplots (TikZ marks: an equilateral triangle on its centroid, a 3:4 diamond on its box
+  centre). The triangle rule picks between them by whether the box is square, and was checked against the values that
+  2611.33791v1 Table 3 prints; another tool's triangle would need its own check.
 - **meaning.py.** `_check_segments` (attention-style figures) took every filled top-level marker as a legend swatch and
   indexed a segment's head number into them. It now reads `marker_legend` as well, so a head swatch moved there is still
   found. None of the six papers' segment figures has a top-level legend, so their checks are unchanged; the test builds
@@ -827,10 +843,15 @@ recorded vertices.
   and index.json; only `work/charts` changes. 2611.33791v1 was run with the spike's agent/ files (PASS, 100%
   accounted, 92.77% exact). That agent/ has no chart data files, so the chart meaning checks did not run there.
   2611.26897v1, 2611.33896v1 and 2611.33402v1 FAIL on main for reasons this change does not touch.
-- **Tests.** `test/marker-shapes.test.ts` (4 tests) runs `marker_shapes.py` on drawings recorded from the fixture
+- **Tests.** `test/marker-shapes.test.ts` (5 tests) runs `marker_shapes.py` on drawings recorded from the fixture
   papers and on synthetic shapes, each rule with a case it must not fire on, and `meaning._check_segments` on a chart
-  whose head swatch is in `marker_legend` (it fails on main's `meaning.py`). `tests/chart_panels/markers.pdf` (from
-  `gen_markers.py`) adds six panels to `check.py`: main's `chart_points.py` fails five of them; the sixth is the
-  must-not-fire panel and passes on both. `synth.pdf` is unchanged and still passes.
-- **Not covered.** A legend with one entry and no line sample stays a data point. Top-level markers on a log axis still
-  hold log10 values, as before. Shared, broken, split and ordinal axes are piece 1a-axes.
+  whose head swatch is in `marker_legend` (it fails on the `meaning.py` before this change). A fifth test runs
+  `prose_rules.chart_witnesses` on a chart file with markers, a marker legend and a panel: only the markers' `x` and
+  `y` are witnesses, never `center_pt`, `size_pt`, a fill or the digits of a legend label ("Llama 3.2"). A harvest
+  that took those fields fails it. `tests/chart_panels/markers.pdf` (from
+  `gen_markers.py`) adds nine panels to `check.py`: main's `chart_points.py` fails six of them. Three must-not-fire
+  panels pass on main: "Named points", "Wrapped legend" (square swatches for bars in another panel, one label wrapped
+  so the rows are unevenly spaced) and "Legend elsewhere" (the same swatches, evenly spaced). "Band legend" fails on
+  main, which reads the band's swatch as a data point. `synth.pdf` is unchanged and still passes.
+- **Not covered.** A legend with one entry, no line sample and no matching band or bar stays a data point. Top-level
+  markers on a log axis still hold log10 values, as before. Shared, broken, split and ordinal axes are piece 1a-axes.

@@ -55,6 +55,16 @@ def _diagonal(verts, tol=0.1):
                for a, b in _edges(verts))
 
 
+def _fourfold(verts, tol=0.06):
+    """A quarter turn about the vertex mean maps every vertex onto another (within tol of the shape's radius): four
+    equal arms, as in matplotlib's 'P' and 'X'. An outlined H, E or I-beam (an error-bar cap drawn as one polygon) has
+    axis-aligned or diagonal edges too, but turns into a different shape."""
+    cx, cy = _mean(verts)
+    r = max(math.hypot(x - cx, y - cy) for x, y in verts)
+    return r > 0 and all(any(math.hypot(cx - (y - cy) - u, cy + (x - cx) - v) <= tol * r for u, v in verts)
+                         for x, y in verts)
+
+
 def _rhombus(verts, rect, tol=0.12):
     """Four corners at the middles of the box's four edges."""
     x0, y0, x1, y1 = rect
@@ -93,7 +103,7 @@ def classify(kinds, verts, rect, tol=1.5):
         return "triangle", box if square else _mean(verts)
     if kinds == "l" * 10 and len(verts) == 10 and _is_star(verts):
         return "star", _mean(verts)
-    if kinds == "l" * 12 and len(verts) == 12:
+    if kinds == "l" * 12 and len(verts) == 12 and _fourfold(verts):
         if _axis_aligned(verts):
             return "plus", _mean(verts)
         if _diagonal(verts):
@@ -112,7 +122,7 @@ def _columns(items, key, tol):
     return out
 
 
-def split_legend(markers, words, swatch_boxes=(), line_swatches=(), numbers=()):
+def split_legend(markers, words, swatch_boxes=(), line_swatches=(), numbers=(), area_fills=()):
     """Split markers into data points and legend swatches.
 
     A legend draws each entry's marker followed by its label, in a column at one x with rows evenly and closely
@@ -125,17 +135,19 @@ def split_legend(markers, words, swatch_boxes=(), line_swatches=(), numbers=()):
 
     markers: dicts with shape, size_pt, center_pt [x, y] and fill or stroke. words: (x0, y0, x1, y1, text, ...) of the
     figure's non-numeric words. numbers: its numeric words, which can continue a label ("Recurrent Llama 3.2",
-    2611.33896v1 Figure 4) but never start one, so a value printed beside a data point does not make it a legend entry. swatch_boxes: rectangles already taken as legend swatches, in marker form; they count
+    2611.33896v1 Figure 4) but never start one, so a value printed beside a data point does not make it a legend entry.
+    area_fills: the fills (rounded to 3 places) of the panel's bands and bars. A labelled marker of one of those fills
+    is that area's legend swatch (a "95% CI" band's square), never a data point; its label may start with a number. swatch_boxes: rectangles already taken as legend swatches, in marker form; they count
     towards a column. line_swatches: (x, y, label) at the middles of legend line samples; a marker drawn there is that
     entry's marker (2611.33791v1 Figure 14b's "Perfect"). Returns (data markers, legend entries as {shape, size_pt,
     fill, stroke, label, center_pt}).
     """
-    def label(m, stops):
+    def label(m, stops, number_start=False):
         cx, cy = m["center_pt"]
         x = cx + m["size_pt"] / 2
         row = sorted((w for w in list(words) + list(numbers) if abs((w[1] + w[3]) / 2 - cy) < 4 and w[0] >= x - 0.5),
                      key=lambda w: w[0])
-        if not row or row[0][0] - x >= 12 or any(row[0] is n for n in numbers):
+        if not row or row[0][0] - x >= 12 or (not number_start and any(row[0] is n for n in numbers)):
             return None
         stop = min((sx for sx, sy in stops if sx > x + 1 and abs(sy - cy) < 4), default=1e9)
         lab, last = [], row[0][0]
@@ -169,6 +181,10 @@ def split_legend(markers, words, swatch_boxes=(), line_swatches=(), numbers=()):
         x, y = m["center_pt"]
         if any(abs(y - ry) < 1 and abs(x - rx) <= 120 for ry, rx in rows):
             legend[id(m)] = (m, text)
+    fills = set(map(tuple, area_fills))
+    for m in markers:                            # the fill is the evidence here, so "95% CI" may start with a number
+        if tuple(round(c, 3) for c in m.get("fill") or []) in fills and (t := label(m, stops, number_start=True)):
+            legend[id(m)] = (m, t[0])
     for m in markers:
         for sx, sy, text in line_swatches:
             if abs(m["center_pt"][0] - sx) <= 1 and abs(m["center_pt"][1] - sy) <= 1:

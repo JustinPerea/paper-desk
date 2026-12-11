@@ -254,16 +254,25 @@
     40
    ],
    [
-    "square",
-    5,
-    47
-   ],
-   [
     "triangle",
     5,
     60
    ]
   ],
+  "legend": []
+ },
+ "Band legend": {
+  "shaped": [],
+  "legend": [
+   "95% CI"
+  ]
+ },
+ "Wrapped legend": {
+  "shaped": [],
+  "legend": []
+ },
+ "Legend elsewhere": {
+  "shaped": [],
   "legend": []
  }
 }

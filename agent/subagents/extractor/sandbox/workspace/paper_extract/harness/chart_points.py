@@ -532,12 +532,15 @@ def panels(page, words, H, V):
                 if xr and 0 <= cy - max(v[3] for _, v in xr) <= 25:
                     opts.append((cy - max(v[3] for _, v in xr), "x_label", id(r)))
         if opts:
-            role[id(w)] = min(opts)[1:]
+            # a tie (one frame found twice: 2611.33402v1 Figures 1 and 3) gives the word to every tied panel; picking
+            # one by id() made the owner depend on memory addresses from run to run
+            d, kind = min(o[:2] for o in opts)
+            role[id(w)] = (kind, {o[2] for o in opts if o[:2] == (d, kind)})
     out = []
     for yc, xr, yx0, region in found:
         others = [r for r in regions if r is not region]
         inside_other = lambda w: any(r.contains(pymupdf.Point((w[0] + w[2]) / 2, (w[1] + w[3]) / 2)) for r in others)
-        mine = lambda kind: [w for w in plain if role.get(id(w)) == (kind, id(region))]
+        mine = lambda kind: [w for w in plain if (rl := role.get(id(w))) and rl[0] == kind and id(region) in rl[1]]
         xl, top, right, bot = region.x0, region.y0 + 2, region.x1 - 2, region.y1 - 2
         # ticks snap only to strokes that touch the axis (tick marks, grid lines): a flat stretch of a data curve near
         # a label would otherwise win
@@ -735,14 +738,11 @@ def panels(page, words, H, V):
             sw.sort(key=lambda s: not region.contains(pymupdf.Point(s[0], s[1])))
             bd["series"] = sw[0][4] if sw else legend.get(tuple(bd["fill"]))
         markers, marker_legend = marker_shapes.split_legend(markers, plain, swatch_boxes, [(s[0], s[1], s[4]) for s in swatches],
-                                                            [w for w in words if parse_num(w[4]) is not None])
-        # a labelled square that is neither a bar legend's swatch (no bar has its fill) nor in a legend column is a data
-        # point with its name printed beside it
-        bar_fills = {tuple(b["fill"]) for b in bars}
-        taken = {tuple(e["center_pt"]) for e in marker_legend}
-        for s in swatch_boxes:
-            if tuple(s["center_pt"]) not in taken and tuple(round(c, 3) for c in s.get("fill") or []) not in bar_fills:
-                markers.append({**s, "x": tx(s["center_pt"][0]), "y": ty(s["center_pt"][1])})
+                                                            [w for w in words if parse_num(w[4]) is not None],
+                                                            [bd["fill"] for bd in bands] + [b["fill"] for b in bars])
+        # a labelled square that split_legend leaves is never put back as a data point: a band's swatch, a legend for
+        # bars in another panel, or one with wrapped labels would get an invented value. A named lone square point is
+        # lost instead (no witness rather than a false one)
         if not (markers or bars or lines_ or cloud or bands or (xfit and under)):
             continue                                  # a colour bar or a tick column with nothing to its right
         p = {"bbox_pt": [round(v, 1) for v in region], "x_axis": xfit, "y_axis": yfit, "x_categorical": xfit is None,

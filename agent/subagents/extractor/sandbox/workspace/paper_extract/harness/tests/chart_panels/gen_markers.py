@@ -5,10 +5,11 @@ from pathlib import Path
 import json, matplotlib
 matplotlib.use("pdf")
 import matplotlib.pyplot as plt
+from matplotlib.patches import Patch
 
 HERE = Path(__file__).resolve().parent
 truth = {}
-fig, ax = plt.subplots(3, 2, figsize=(7, 8))
+fig, ax = plt.subplots(5, 2, figsize=(7, 13))
 
 
 def series(a, title, specs, legend=None):
@@ -52,7 +53,35 @@ for mk, y, name in (("o", 40, "One"), ("s", 47, "Two"), ("^", 60, "Three")):
     a.plot([5], [y], mk, markersize=6)
     a.annotate(name, (5, y), xytext=(6, 0), textcoords="offset points", va="center", fontsize=8)
 a.set_xlim(0, 10); a.set_ylim(0, 100); a.set_title("Uneven names")
-truth["Uneven names"] = {"shaped": [["circle", 5, 40], ["square", 5, 47], ["triangle", 5, 60]], "legend": []}
+# the named square is drawn like a legend swatch (a box with a label beside it) and is not in a legend column; it is
+# left out rather than read, since a swatch read as a point would get an invented value
+truth["Uneven names"] = {"shaped": [["circle", 5, 40], ["triangle", 5, 60]], "legend": []}
+# must not fire: a band's legend swatch, square here, is not a data point
+a = ax[3, 0]
+xs = [0, 2, 4, 6, 8, 10]
+a.plot(xs, [1.0, 1.6, 2.1, 2.4, 2.9, 3.1], "-", color="#0077bb", label="Mean")
+a.fill_between(xs, [0.6, 1.1, 1.5, 1.9, 2.3, 2.6], [1.4, 2.1, 2.7, 2.9, 3.5, 3.6], color="#0077bb", alpha=0.3,
+               label="95% CI")
+a.legend(loc="upper left", handlelength=0.7, handleheight=0.7, fontsize=8)
+a.set_title("Band legend")
+truth["Band legend"] = {"shaped": [], "legend": ["95% CI"]}
+# must not fire: square swatches for bars drawn in another panel, one label wrapped so the rows are unevenly spaced
+a = ax[3, 1]
+a.plot(xs, [3.0, 2.2, 2.6, 1.8, 1.2, 1.5], "-", color="k")
+a.legend(handles=[Patch(color="#cc3311", label="Alpha\nwrapped"), Patch(color="#009988", label="Beta"),
+                  Patch(color="#ee7733", label="Gamma")], loc="upper right", handlelength=0.7, handleheight=0.7,
+         fontsize=8)
+a.set_title("Wrapped legend")
+truth["Wrapped legend"] = {"shaped": [], "legend": []}
+# must not fire: the same swatches, evenly spaced, for bars drawn in another panel
+a = ax[4, 0]
+a.plot(xs, [1.2, 1.9, 1.4, 2.6, 2.2, 3.0], "-", color="k")
+a.legend(handles=[Patch(color="#cc3311", label="Alpha"), Patch(color="#009988", label="Beta"),
+                  Patch(color="#ee7733", label="Gamma")], loc="upper left", handlelength=0.7, handleheight=0.7,
+         fontsize=8)
+a.set_title("Legend elsewhere")
+truth["Legend elsewhere"] = {"shaped": [], "legend": []}
+ax[4, 1].axis("off")
 fig.tight_layout()
 fig.savefig(str(HERE / "markers.pdf"), metadata={"CreationDate": None, "Creator": None, "Producer": None})
 json.dump(truth, open(HERE / "markers_truth.json", "w"), indent=1)
