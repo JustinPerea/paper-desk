@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -368,7 +368,7 @@ test("the engine is 00README.json's compiler when it is exactly pdflatex or xela
   const want: Record<string, string> = {
     magic_lualatex: "pdflatex", magic_xelatex: "pdflatex", latexmkrc_arara: "pdflatex", readme_xelatex: "xelatex",
     readme_lualatex: "pdflatex", readme_list: "pdflatex", readme_flags: "pdflatex", readme_case: "pdflatex",
-    readme_garbage: "pdflatex", readme_array: "pdflatex", fontspec: "xelatex",
+    readme_garbage: "pdflatex", readme_array: "pdflatex", readme_huge: "pdflatex", fontspec: "xelatex",
   };
   for (const [name, engine] of Object.entries(want)) {
     const m = o["engine_" + name] as Built;
@@ -400,22 +400,41 @@ test("a biber.conf or .biber.conf in the source cannot send biber's output out o
   assert.deepEqual(real.biber_conf, { code: 0, bibliography: "biber", bbl_in_build: true, away_files: [] });
 });
 
-test("only build_tex (its page count) and prepare_tex (label pages) open the PDF the TeX route compiles", () => {
-  const files = ["build_tex.py", "prepare_tex.py", "assemble.py", "latex_tables.py", "chart_points.py", "raster_chart.py",
-    "crop_read.py", "validate.py", "views.py", "meaning.py", "cli.py"];
-  const uses: string[] = [];
-  for (const f of files) {
-    for (const line of readFileSync(join(VENDOR, "harness", f), "utf8").split("\n")) {
-      if (/\{stem\}\.pdf/.test(line)) uses.push(`${f}: ${line.trim()}`);
-    }
-  }
-  assert.deepEqual(uses, [
+test("only build_tex (its page count) and prepare_tex (label pages) read the PDF the TeX route compiles", () => {
+  // the build folder is what the paper's TeX wrote; of what is in it, only these two stages read anything
+  const harness = join(VENDOR, "harness");
+  const BUILD_RE = /\bBUILD\b|["'/]build["'/]|\bbuild\//;
+  const lines = (f: string) => readFileSync(join(harness, f), "utf8").split("\n").map((l) => l.trim());
+  const others = readdirSync(harness).filter((f) => f.endsWith(".py") && f !== "build_tex.py" && f !== "prepare_tex.py");
+  assert.ok(others.includes("cli.py") && others.includes("assemble.py") && others.length > 20, others.join(" "));
+  const elsewhere = others.flatMap((f) => lines(f).filter((l) => BUILD_RE.test(l)).map((l) => `${f}: ${l}`));
+  // cli.py clears the folder and names its first log, which validate.py's report points to; neither opens a PDF there
+  assert.deepEqual(elsewhere.map((l) => l.split(":")[0]).filter((f, i, a) => a.indexOf(f) === i).sort(), ["cli.py", "validate.py"]);
+  assert.deepEqual(elsewhere.filter((l) => /\.pdf\b|pymupdf|pdfinfo|pdftoppm|open\(|read_|glob|iterdir|walk|copy|move/.test(l)), []);
+  // in build_tex and prepare_tex, the only PDF read from the build is {stem}.pdf: by pdfinfo for its page count, and by
+  // pymupdf for the pages of named destinations. Nothing lists the folder except for .bbl files, and the contents
+  // lists read only .toc, .lof and .lot.
+  const inStages = ["build_tex.py", "prepare_tex.py"].flatMap((f) => lines(f).filter((l) => BUILD_RE.test(l)).map((l) => `${f}: ${l}`));
+  // the folder named in text (docstrings, messages, the BUILD = ... line) opens nothing; the code goes through BUILD
+  assert.deepEqual(inStages.filter((l) => !/\bBUILD\b/.test(l) && /open\(|read_|glob|iterdir|walk|copy|pymupdf|pdfinfo/.test(l)), []);
+  assert.deepEqual(inStages.filter((l) => /\bBUILD\b/.test(l) && /pdf/i.test(l)), [
     'build_tex.py: pdf = BUILD / f"{stem}.pdf"',
     'prepare_tex.py: _dests = pymupdf.open(BUILD / f"{stem}.pdf").resolve_names()',
   ]);
+  assert.deepEqual(inStages.filter((l) => /glob|iterdir|walk|listdir|scandir/.test(l)),
+    ['build_tex.py: shipped = sorted(BUILD.glob("*.bbl"), key=lambda f: -_bbl_entries(f))']);
+  const pt = lines("prepare_tex.py");
+  assert.deepEqual(pt.filter((l) => /\{stem\}\.\{/.test(l)), ['f = BUILD / f"{stem}.{ext}"']);
+  assert.deepEqual(pt.flatMap((l) => [...l.matchAll(/contents_list\("(\w+)"/g)].map((m) => m[1])), ["toc", "lof", "lot"]);
+  assert.ok(pt.includes("def contents_list(ext, title):"));
+  // of the PDF's named destinations, only the page number is used
+  assert.deepEqual(pt.filter((l) => /_dests/.test(l)), [
+    '_dests = pymupdf.open(BUILD / f"{stem}.pdf").resolve_names()', "_dests = {}", "if m.group(2) in _dests:",
+    'lab["page"] = str(_dests[m.group(2)]["page"] + 1)',
+  ]);
   // build_tex only checks that the built PDF exists and counts its pages
-  const bt = readFileSync(join(VENDOR, "harness/build_tex.py"), "utf8").split("\n");
-  assert.deepEqual(bt.filter((l) => /(?<![.\w])pdf\b/.test(l)).map((l) => l.trim()), [
+  const bt = lines("build_tex.py");
+  assert.deepEqual(bt.filter((l) => /(?<![.\w])pdf\b/.test(l)), [
     'pdf = BUILD / f"{stem}.pdf"', "if not pdf.exists():", 'ours, theirs = pages(pdf), pages(P / "raw/paper.pdf")',
   ]);
 });

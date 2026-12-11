@@ -285,6 +285,8 @@ test("the default TeX budget is the harness time limit less the slowest PDF rout
   const grace = Number(/^GRACE_S = ([\d.]+)/m.exec(readFileSync(join(HARNESS, "safe_exec.py"), "utf8"))?.[1]);
   assert.match(cli, /^STOP_S = 3 \* safe_exec\.GRACE_S$/m);
   assert.match(cli, /^TEX_BUDGET_S = float\(HARNESS_LIMIT_S - PDF_ROUTE_WORST_S - STOP_S - MARGIN_S\)$/m);
+  // the slowest PDF route measured, doubled for the sandbox (implementation-notes.md, "The budget's sum")
+  assert.equal(num("PDF_ROUTE_WORST_S"), 240);
   const budget = num("HARNESS_LIMIT_S") - num("PDF_ROUTE_WORST_S") - 3 * grace - num("MARGIN_S");
   assert.ok(budget > 0 && num("MARGIN_S") >= 30, String(budget));
   if (hasPython) assert.equal(results().tex_budget_s, budget);

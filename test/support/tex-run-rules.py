@@ -23,6 +23,7 @@ HARNESS = os.path.join(sys.argv[1], "harness")
 sys.path.insert(0, HARNESS)
 import build_tex  # noqa: E402
 import safe_exec  # noqa: E402
+import texmath  # noqa: E402
 
 REAL_PATH = os.environ.get("PATH", "")
 REAL = {name: shutil.which(name, path=REAL_PATH) for name in ("pdflatex", "kpsewhich", "biber")}
@@ -393,6 +394,9 @@ ENGINE_CASES = {
     "readme_case": {"main.tex": ARTICLE, "00README.json": README("XeLaTeX")},
     "readme_garbage": {"main.tex": ARTICLE, "00README.json": "{not json"},
     "readme_array": {"main.tex": ARTICLE, "00README.json": "[1, 2]"},
+    # a valid 00README.json that names xelatex, one byte over the size that is read: not read, so the engine is detected
+    "readme_huge": {"main.tex": ARTICLE, "00README.json": (lambda s: s[:-1] + " " * (texmath.README_MAX_BYTES + 1
+                                                                                     - len(s)) + "}")(README("xelatex"))},
     "fontspec": {"main.tex": ARTICLE.replace("\\begin{document}", "\\usepackage{fontspec}\n\\begin{document}")},
 }
 for name, files in ENGINE_CASES.items():
