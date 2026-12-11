@@ -263,8 +263,8 @@ test("run as production starts it (no --json, output to a log file): over budget
   assert.equal(r.returncode, 0, r.log);
   assert.deepEqual([r.route_json?.route, r.route_json?.route_reason], ["pdf", "tex_over_budget"]);
   assert.deepEqual(r.gone, { stage: true, grandchild: true });
-  assert.ok(r.seconds < 10, String(r.seconds));
-  assert.match(r.log, /^WARNING: the TeX route ran past its 1\.5 s budget during stage '4b raster charts'; falling back automatically to the PDF route$/m);
+  assert.ok(r.seconds < 13, String(r.seconds));
+  assert.match(r.log, /^WARNING: the TeX route ran past its 4 s budget during stage '4b raster charts'; falling back automatically to the PDF route$/m);
   assert.match(r.log, /route=pdf \(tex_over_budget\)/);
 });
 

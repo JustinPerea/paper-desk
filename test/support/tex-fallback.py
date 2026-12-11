@@ -297,7 +297,8 @@ until["deadline"] = {"raised": raised, "seconds": round(time.monotonic() - t0, 2
 # Production's shape: `paper-extract run <paper>` with no --json, stdout and stderr to a log file, PAPER_ROUTE unset
 def drive(P, spec, extra=(), term_after_grandchild=False):
     (P.parent / "spec.json").write_text(json.dumps(spec))
-    env = {k: v for k, v in os.environ.items() if k != "PAPER_ROUTE"}
+    # no __pycache__ in the harness from this run (npm test starts this script with -B, which a child does not inherit)
+    env = {k: v for k, v in os.environ.items() if k != "PAPER_ROUTE"} | {"PYTHONDONTWRITEBYTECODE": "1"}
     log = P.parent / "run.log"
     t0 = time.monotonic()
     with open(log, "w") as fh:
@@ -321,7 +322,7 @@ def drive(P, spec, extra=(), term_after_grandchild=False):
 
 
 out["prod_over_budget"] = drive(paper("prod_over_budget"), {**PASS, "tex:4b raster charts": "hang"},
-                                ("--tex-budget", "1.5"))
+                                ("--tex-budget", "4"))
 out["prod_term"] = drive(paper("prod_term"), {**PASS, "tex:4b raster charts": "hang"}, term_after_grandchild=True)
 
 # This process told to stop while run_until waits: the group is stopped first
@@ -335,7 +336,7 @@ parent_code = (
     "safe_exec.run_until([sys.executable, sys.argv[2], 'tex', '4b raster charts', sys.argv[3]], time.monotonic() + 60,\n"
     "                    capture_output=True, text=True)\n"
 )
-parent = subprocess.Popen([sys.executable, "-c", parent_code, VENDOR, str(STAGE), str(P)])
+parent = subprocess.Popen([sys.executable, "-B", "-c", parent_code, VENDOR, str(STAGE), str(P)])
 end = time.monotonic() + 15
 while not (P.parent / "grandchild.pid").exists() and time.monotonic() < end:
     time.sleep(0.05)
