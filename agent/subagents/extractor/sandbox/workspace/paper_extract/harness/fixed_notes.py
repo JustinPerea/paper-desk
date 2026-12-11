@@ -7,6 +7,7 @@ the one part that varies is the display's number in its crop's file name, which 
 the crop it names must be in the bundle.
 """
 import re
+import stat
 
 # How the PDF route made a display's text (assemble_pdf.display_text)
 PLACED = ("the glyphs the PDF prints, placed by where it draws them: scripts (_ ^), limits, fractions ((a)/(b)), "
@@ -29,7 +30,20 @@ _EXCUSED = [re.compile(re.escape(a) + _CROP + re.escape(b))
             for a, b in (equation_note(p, _SLOT).split(_SLOT) for p in (PLACED, TEXT_LAYER))]
 
 
+def _held(out, crop):
+    """Whether out/<crop> is a regular file inside out/, reached through no symbolic link. A path that cannot be read
+    is not held."""
+    try:
+        f = out / crop
+        if (out / "equations").is_symlink() or not stat.S_ISREG(f.lstat().st_mode):
+            return False
+        return f.resolve().is_relative_to(out.resolve())
+    except OSError:
+        return False
+
+
 def excused(line, out):
-    """Whether a paper.md line, stripped, is one of the notes above, whole, naming a crop that is in out/."""
+    """Whether a paper.md line, stripped, is one of the notes above, whole, naming a crop that is a regular file in
+    out/."""
     m = next((m for p in _EXCUSED if (m := p.fullmatch(line))), None)
-    return m is not None and (out / m.group("crop")).is_file()
+    return m is not None and _held(out, m.group("crop"))

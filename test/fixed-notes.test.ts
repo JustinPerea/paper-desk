@@ -20,7 +20,7 @@ const PY = process.env.PAPER_EXTRACT_PYTHON;
 const skip = !PY && "PAPER_EXTRACT_PYTHON is not set";
 
 interface Verdict { failures: string[]; "inserted lines": number[] }
-type Out = Record<string, Verdict> & {
+type Out = Record<string, Verdict & { validate?: number }> & {
   notes: { layout: string; "text-layer order": string };
   assemble_pdf: number;
   validate: number;
@@ -62,4 +62,24 @@ test("any other wording on the note's line counts as inserted text", { skip }, (
     "a crop not in the bundle", "a five-digit display number", "Docling's mismatch note"]) {
     assert.deepEqual(out[form], { failures: ["inserted/ungrounded text"], "inserted lines": [line] }, form);
   }
+});
+
+test("the crop the note names is a regular file in out/, reached through no link, its number in ASCII digits", { skip }, () => {
+  const out = run();
+  const line = out["as written"]["note line"];
+  // a folder or a link under the crop's name holds no crop; eq١٢.png has a file but its digits are Arabic-Indic
+  for (const form of ["a folder named as the crop", "a link to a crop outside out", "a link to a crop in out",
+    "Arabic-Indic digits"]) {
+    assert.deepEqual(out[form], { failures: ["inserted/ungrounded text"], "inserted lines": [line] }, form);
+  }
+  // out/equations a link to a folder in out/ holding eq1.png: the note as written is not excused
+  assert.deepEqual(out["a linked equations folder"],
+    { validate: 1, failures: ["inserted/ungrounded text"], "inserted lines": [line] });
+});
+
+test("a crop folder validation cannot read leaves the note counted, and the report is still written", { skip }, (t) => {
+  const out = run();
+  if (!out["an unreadable equations folder"]) return t.skip("running as root, who reads any folder");
+  assert.deepEqual(out["an unreadable equations folder"],
+    { validate: 1, failures: ["inserted/ungrounded text"], "inserted lines": [out["as written"]["note line"]] });
 });

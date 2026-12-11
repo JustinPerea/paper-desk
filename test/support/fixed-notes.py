@@ -4,12 +4,14 @@ Usage: python3 -I -B fixed-notes.py <harness dir>. Draws a one-page paper with a
 numbered display (x = a + b), runs assemble_pdf.py and validate.py on it as the harness runs them, then writes each
 form of the note below into out/paper.md and paper.slim.md in place of the one assemble_pdf wrote and runs validate.py
 again (out/equations holds eq1.png, which assemble_pdf wrote, and copies of it under each other name a form uses, except
-eq7.png). Prints
+eq7.png; eq2.png is a folder, eq3.png a link to a copy outside out/ and eq4.png a link to eq1.png). Then, with the note as written, it runs
+validate.py with out/equations a link to a folder in out/ holding the same files, and with out/equations
+unreadable (skipped as root, who can read it anyway). Prints
 JSON: the notes assemble_pdf wrote, fixed_notes' notes for eq1, and per form the verdict's failures and the paper.md
 lines the report counts as inserted text. The scripts are started without -I, so that they import their siblings and
 stay offline (test/support/offline-python).
 """
-import json, pathlib, re, subprocess, sys, tempfile
+import json, os, pathlib, re, subprocess, sys, tempfile
 
 H = pathlib.Path(sys.argv[1]).resolve()
 sys.path.insert(0, str(H))
@@ -61,6 +63,10 @@ FORMS = {
     "a sentence after it": fixed_notes.equation_note(fixed_notes.PLACED, EQ1) + " Checked by hand against the source.",
     "a sentence before it": "Checked by hand against the source. " + fixed_notes.equation_note(fixed_notes.PLACED, EQ1),
     "words in the crop": fixed_notes.equation_note(fixed_notes.PLACED, "equations/eq1-checked-by-the-authors.png"),
+    "a folder named as the crop": fixed_notes.equation_note(fixed_notes.PLACED, "equations/eq2.png"),
+    "a link to a crop outside out": fixed_notes.equation_note(fixed_notes.PLACED, "equations/eq3.png"),
+    "a link to a crop in out": fixed_notes.equation_note(fixed_notes.PLACED, "equations/eq4.png"),
+    "Arabic-Indic digits": fixed_notes.equation_note(fixed_notes.PLACED, "equations/eq\u0661\u0662.png"),
     "Docling's mismatch note": (f"*Automatic rendering: {fixed_notes.PLACED}. Not engine LaTeX: the LaTeX proposed by "
                                 f"{DOCLING} did not match the PDF glyphs (missing {{}}, extra {{\"y\": 1}}). "
                                 f"Crop: `{EQ1}`.*"),
@@ -73,8 +79,13 @@ with tempfile.TemporaryDirectory() as tmp:
     paper(p)
     out["assemble_pdf"], log = harness("assemble_pdf.py", p)
     md = (p / "out/paper.md").read_text(encoding="utf-8")
-    for n in ("12", "10001", "1-checked-by-the-authors"):    # the crop exists: only the note's line is tested
-        (p / f"out/equations/eq{n}.png").write_bytes((p / "out/equations/eq1.png").read_bytes())
+    png = (p / "out/equations/eq1.png").read_bytes()
+    for n in ("12", "10001", "1-checked-by-the-authors", "\u0661\u0662"):  # the crop exists: only the line is tested
+        (p / f"out/equations/eq{n}.png").write_bytes(png)
+    (p / "out/equations/eq2.png").mkdir()
+    (p / "outside.png").write_bytes(png)
+    (p / "out/equations/eq3.png").symlink_to(p / "outside.png")
+    (p / "out/equations/eq4.png").symlink_to("eq1.png")
     slim = (p / "out/paper.slim.md").read_text(encoding="utf-8")
     written = [l for l in md.splitlines() if "Automatic rendering" in l]
     out["written"] = written
@@ -85,4 +96,18 @@ with tempfile.TemporaryDirectory() as tmp:
         (p / "out/paper.slim.md").write_text(slim.replace(written[0], line, 1), encoding="utf-8")
         harness("validate.py", p)
         out[name] = verdict(p)
+    (p / "out/paper.md").write_text(md, encoding="utf-8")
+    (p / "out/paper.slim.md").write_text(slim, encoding="utf-8")
+    (p / "out/equations").rename(p / "out/eqs")       # the crop's real path is in out/; the link alone must fail it
+    (p / "out/equations").symlink_to(p / "out/eqs", target_is_directory=True)
+    out["a linked equations folder"] = {"validate": harness("validate.py", p)[0], **verdict(p)}
+    (p / "out/equations").unlink()
+    (p / "out/eqs").rename(p / "out/equations")
+    if os.geteuid() != 0:
+        (p / "out/validation_report.md").unlink()
+        (p / "out/equations").chmod(0)
+        try:
+            out["an unreadable equations folder"] = {"validate": harness("validate.py", p)[0], **verdict(p)}
+        finally:
+            (p / "out/equations").chmod(0o755)
 print(json.dumps(out, ensure_ascii=False, indent=1))
