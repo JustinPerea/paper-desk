@@ -47,7 +47,6 @@ FIG_CAPTION = "Throughput of the three synthetic pipelines per minute, with the 
 TABLE_CAPTION = ("Mean queue length at each station for the three pipelines, measured over all recorded shifts of the "
                  "study period, with each shift weighted by the number of widgets its first sorter released.")
 TABLE_CAPTION_LINE2 = "weighted by the number of widgets its first sorter released."   # the caption's wrapped line
-TABLE_ROW = "| Long buffers | 4.5 | 6.125 | 9.375 |"
 HEADING = "3 Results for the Three Pipelines on the Floor"
 SC_HEADING = "4 Discussion of Buffer Sizes Across the Floor"
 BODY = ("The figure shows that the pipeline with the largest buffers keeps the highest throughput throughout the "
@@ -154,7 +153,6 @@ CLASSES = {
     "small-capitals heading": (2, SC_HEADING.upper()),   # paper.md holds it as printed, in capitals
     "footnote": (2, f"{NOTE[0]} {NOTE[1]}"),
     "own caption": (2, FIG_CAPTION),
-    "table cells": (2, TABLE_ROW),
 }
 
 

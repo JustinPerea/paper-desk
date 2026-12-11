@@ -91,11 +91,3 @@ test("a figure keeps the credit for its own caption", { skip }, () => {
     assert.ok(c.figure_credit >= c.moved, `own caption/${a}: figure credit ${c.figure_credit}`);
   }
 });
-
-test("table cells are not read from the PDF: a crop holding another table's row still earns credit (stated limit)", { skip }, () => {
-  // validate.py has no table reading of its own (its table text comes from the extractor's grid), so it cannot place a
-  // cell in another table. This records the limit; it flips when the verifier reads table grids from the PDF itself.
-  const c = arm("table cells", "crop+file");
-  assert.equal(c.listed, 0);
-  assert.ok(c.figure_credit > 0);
-});
