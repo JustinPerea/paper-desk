@@ -250,7 +250,8 @@ case "$step" in
     chmod 755 "$p"
     install -d -m 755 -o root -g root "$p/raw" "$p/agent" "$p/log"
     install -m 644 -o root -g root "$src" "$p/raw/paper.pdf"
-    install -m 644 -o "$EXTRACT_USER" -g "$EXTRACT_USER" /dev/null "$p/raw/metadata.json"
+    # raw/ is the server's: the PDF, the TeX source and the metadata, read-only to every stage
+    install -m 644 -o root -g root /dev/null "$p/raw/metadata.json"
     install -d -m 755 -o "$EXTRACT_USER" -g "$EXTRACT_USER" "$p/work" "$p/out" "$p/build"
     install -d -m 700 -o "$CHECK_USER" -g "$CHECK_USER" "$p/check" "$p/cache"
     ;;
@@ -271,16 +272,16 @@ case "$step" in
     DIE_CODE=2
     need_staged "$id"
     idle
-    # fetch.py writes this marker for a local PDF; written here, before any stage runs, since raw/ is read-only to them
+    # the marker fetch.py writes for a paper without a TeX source; written here, since raw/ is read-only to every stage
     if [ ! -e "$p/raw/no_tex_source" ] && [ ! -d "$p/raw/src" ]; then
       printf 'local PDF input (%s.pdf): using the PDF route\n' "$id" > "$p/raw/no_tex_source"
     fi
     # an earlier round's marker never stands for this one
     rm -f -- "$p/work/stopped_before_validate.json"
     rc=0 DIE_CODE=4
-    logged "$id" extract "$EXTRACT_USER" "$p/work" "$p/out" "$p/build" "$p/raw/metadata.json" -- \
-      "$VENV/bin/paper-extract" run "$EXTRACT/$id.pdf" --route "$route" --out "$EXTRACT/out" --stop-before-validate \
-      "${fallback[@]}" || rc=$?
+    # the staged paper folder is the input, so cli.py starts from raw/ as staged and runs no fetch of its own
+    logged "$id" extract "$EXTRACT_USER" "$p/work" "$p/out" "$p/build" -- \
+      "$VENV/bin/paper-extract" run "$p" --route "$route" --stop-before-validate "${fallback[@]}" || rc=$?
     idle
     # the extraction stages end by stopping before validate: exit 3 and the marker, written last
     [ $rc = 3 ] && [ -f "$p/work/stopped_before_validate.json" ] && [ ! -L "$p/work/stopped_before_validate.json" ] ||
@@ -378,7 +379,7 @@ for f in json.load(open(sys.argv[1]))["figures"]:
     rc=0
     case $3 in
       extract)
-        jail "$EXTRACT_USER" selftest "$p/work" "$p/out" "$p/build" "$p/raw/metadata.json" -- \
+        jail "$EXTRACT_USER" selftest "$p/work" "$p/out" "$p/build" -- \
           /bin/bash -c "$checks" checks "$PY" "$JAIL" "$SMOKE" "$p" work "$MOUNT_OPTS" "$IMAGES" "$dev" EACCES \
           "$p/work" "$p/out" "$p/build" || rc=$?
         # the image's caps: more bytes than it holds can't be reserved, and file creation stops at its inode count
