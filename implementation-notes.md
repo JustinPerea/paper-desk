@@ -1950,6 +1950,14 @@ Rules beyond the limits: regular files and directories only (every other typefla
   writing one more, and no route writing fewer, so `between` is now the PDF's count to one more
   (`REACH_EXTRA`). A dropped token fails. Rebuilt with the same inputs, the only change is the one reaching entry,
   2611.33402v1 p3 "sub-/task": 3 to 4 tokens before and 1 to 2 after.
+- The display fold table was audited against the strict reading: a fold is allowed only for one printed glyph with
+  two code points, with its source cited. Four folds stay, each traced from the LaTeX symbol declaration
+  (fontmath.ltx) to the cmsy10 glyph name (cmsy10.afm) to its code point (the Adobe Glyph List), with unicode-math's
+  code point where it writes the other one: - and −, ⋅ and ·, * and ∗, | and ∣. The citations are beside `FOLD` in
+  both readers. ⩽ and ⩾ are gone: \leqslant is msam slot "36, glyph lessorequalslant, while \leq is cmsy slot "14,
+  glyph lessequal, so they are different glyphs. Both now count as relations of their own on both sides. None of the
+  six papers prints either, and the six text truths rebuild byte for byte. ∆ (U+2206) read as Δ, the one letter fold,
+  now has its own test.
 
 ## Prompt, output schema and agent files (figure step, piece 2, 2026-12-10, branch `figure/prompt`)
 

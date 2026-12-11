@@ -66,15 +66,26 @@ CAP = re.compile(r"^(Supplementary\s+)?(Figure|Fig\.|FIGURE)\s*(S?\d+[a-z]?)\s*(
 TABLE_CAP = re.compile(r"^(Table|TABLE)\s*S?\d+\s*[.:|]?")
 EQ_TAG = re.compile(r"^\(([A-Z]?\.?\d+[a-z]?)\)$")
 OPERATORS = set("=<>≤≥≈≠∈∉∑∏∫√∞±×·∗∀∃∂∇→←↦⊂⊆∪∩∧∨¬^_+−∝⊤")   # brackets and punctuation don't count as math
-# 7. the operators a display's fence is compared on (the coordinator's set, 2026-12-11): relations, binary, large and
-# prefix operators. Delimiters, colons, primes, ⊤, ellipses and punctuation stay out.
-RELATIONS = set("=≠<>≤≥≪≫≈≡∼≃≅∝∈∉∋⊂⊃⊆⊇⊊⊋→←↔⇒⇐⇔↦⟶⟹∣∤∥⊥⊢⊨⊮≔≺≻⪯⪰")
+# 7. the operators a display's fence is compared on: relations, binary, large and prefix operators. Delimiters, colons,
+# primes, ⊤, ellipses and punctuation stay out.
+RELATIONS = set("=≠<>≤≥⩽⩾≪≫≈≡∼≃≅∝∈∉∋⊂⊃⊆⊇⊊⊋→←↔⇒⇐⇔↦⟶⟹∣∤∥⊥⊢⊨⊮≔≺≻⪯⪰")
 BINARY = set("+−×·∗∘±∓∧∨∪∩∖⊕⊗⊙÷/⋆")
 LARGE = set("∑∏∫∬∮⋃⋂⋀⋁∐⨁⨂")
 PREFIX = set("∀∃¬∂∇")
 COMPARED = RELATIONS | BINARY | LARGE | PREFIX
-# one symbol at two code points, and nothing else (the coordinator's closed table)
-FOLD = {"-": "−", "\u22c5": "·", "*": "∗", "\u2a7d": "≤", "\u2a7e": "≥", "|": "∣"}
+# One printed glyph at two code points, each with the source that makes it one glyph (paths in TeX Live 2024). A
+# different glyph never folds: ⩽ (\leqslant, msam slot "36, lessorequalslant) and ≤ (\leq, cmsy slot "14, lessequal)
+# are compared apart, and so are ⩾ and ≥. lib/acceptance-display.ts holds the same table.
+# - "-" -> "−": math "-" is cmsy slot 0 (fontmath.ltx:153), glyph minus (cmsy10.afm:16), U+2212 (glyphlist.txt:2656).
+#   A text hyphen is another glyph (hyphen, U+002D); display_contents counts it as a hyphen, not an operator.
+# - "⋅" -> "·": \cdot is cmsy slot 1 (fontmath.ltx:296), glyph periodcentered (cmsy10.afm:17), U+00B7
+#   (glyphlist.txt:3059). unicode-math writes the same \cdot as U+22C5 (unicode-math-table.tex:525), and Latin Modern
+#   Math and TeX Gyre Pagella Math draw U+22C5 and U+00B7 with one outline.
+# - "*" -> "∗": math "*" and \ast are cmsy slot 3 (fontmath.ltx:150, :297), glyph asteriskmath (cmsy10.afm:19), U+2217
+#   (glyphlist.txt:1190).
+# - "|" -> "∣": math "|", \vert and \mid are cmsy slot "6A (fontmath.ltx:172, :469, :304), glyph bar (cmsy10.afm:122),
+#   U+007C (glyphlist.txt:1226). unicode-math writes \mid as U+2223 (unicode-math-table.tex:361).
+FOLD = {"-": "−", "\u22c5": "·", "*": "∗", "|": "∣"}
 HYPHENS = set("-\u2010")
 # cmex10's large operators, text and display size
 CMEX_OPERATORS = {"P": "∑", "X": "∑", "Q": "∏", "Y": "∏", "R": "∫", "Z": "∫", "S": "⋃", "[": "⋃", "T": "⋂", "\\": "⋂",

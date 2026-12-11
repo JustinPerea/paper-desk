@@ -28,16 +28,29 @@ interface Verdict {
 }
 
 /**
- * The operators a display is compared on, as ground-truth/text/build.py lists them (the coordinator's set,
- * 2026-12-11): relations, binary, large and prefix operators. Delimiters, colons, primes and punctuation stay out.
+ * The operators a display is compared on, as ground-truth/text/build.py lists them: relations, binary, large and
+ * prefix operators. Delimiters, colons, primes and punctuation stay out.
  */
-export const RELATIONS = "=≠<>≤≥≪≫≈≡∼≃≅∝∈∉∋⊂⊃⊆⊇⊊⊋→←↔⇒⇐⇔↦⟶⟹∣∤∥⊥⊢⊨⊮≔≺≻⪯⪰";
+export const RELATIONS = "=≠<>≤≥⩽⩾≪≫≈≡∼≃≅∝∈∉∋⊂⊃⊆⊇⊊⊋→←↔⇒⇐⇔↦⟶⟹∣∤∥⊥⊢⊨⊮≔≺≻⪯⪰";
 export const BINARY = "+−×·∗∘±∓∧∨∪∩∖⊕⊗⊙÷/⋆";
 export const LARGE = "∑∏∫∬∮⋃⋂⋀⋁∐⨁⨂";
 export const PREFIX = "∀∃¬∂∇";
 export const COMPARED: ReadonlySet<string> = new Set([...RELATIONS, ...BINARY, ...LARGE, ...PREFIX]);
-/** One symbol at two code points, and nothing else (the coordinator's closed table). */
-export const FOLD: Readonly<Record<string, string>> = { "-": "−", "⋅": "·", "*": "∗", "⩽": "≤", "⩾": "≥", "|": "∣" };
+/**
+ * One printed glyph at two code points, each with the source that makes it one glyph (paths in TeX Live 2024). A
+ * different glyph never folds: ⩽ (\leqslant, msam slot "36, `lessorequalslant`) and ≤ (\leq, cmsy slot "14,
+ * `lessequal`) are compared apart, and so are ⩾ and ≥. The same table is in ground-truth/text/build.py.
+ * - "-" → "−": math "-" is cmsy slot 0 (fontmath.ltx:153), glyph `minus` (cmsy10.afm:16), U+2212 (glyphlist.txt:2656).
+ *   A text hyphen is another glyph (`hyphen`, U+002D), and the truth builder counts it as a hyphen, not an operator.
+ * - "⋅" → "·": \cdot is cmsy slot 1 (fontmath.ltx:296), glyph `periodcentered` (cmsy10.afm:17), U+00B7
+ *   (glyphlist.txt:3059). unicode-math writes the same \cdot as U+22C5 (unicode-math-table.tex:525), and Latin Modern
+ *   Math and TeX Gyre Pagella Math draw U+22C5 and U+00B7 with one outline.
+ * - "*" → "∗": math "*" and \ast are cmsy slot 3 (fontmath.ltx:150, :297), glyph `asteriskmath` (cmsy10.afm:19), U+2217
+ *   (glyphlist.txt:1190).
+ * - "|" → "∣": math "|", \vert and \mid are cmsy slot "6A (fontmath.ltx:172, :469, :304), glyph `bar` (cmsy10.afm:122),
+ *   U+007C (glyphlist.txt:1226). unicode-math writes \mid as U+2223 (unicode-math-table.tex:361).
+ */
+export const FOLD: Readonly<Record<string, string>> = { "-": "−", "⋅": "·", "*": "∗", "|": "∣" };
 
 const LETTER = /[\p{Ll}\p{Lu}\p{Lt}\p{Lo}\p{Nd}\p{Nl}\p{No}]/u;
 const MARK = /\p{M}/u;

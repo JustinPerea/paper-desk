@@ -3,7 +3,8 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
-import { checkDisplays, COMPARED, FOLD } from "../lib/acceptance-display.ts";
+import { checkDisplays, COMPARED, FOLD, letterUnits } from "../lib/acceptance-display.ts";
+import { foldLetters } from "../lib/acceptance-hyphens.ts";
 import { loadRegistry, readPaper, REGISTRY_FILE, SLOT_TYPES } from "../lib/acceptance-registry.ts";
 import { BUNDLE_TYPES, checkSlots, citedInText, headerPaths, PATTERN_ONLY, READ_BY_FAMILY, SLOT_CHECKS, type SlotContext, slotFamilyItems } from "../lib/acceptance-slots.ts";
 import { checkPipeTables, type MdPipeTable, type TableGridTruth } from "../lib/acceptance-tables.ts";
@@ -185,6 +186,27 @@ describe("the display check's operator sets", () => {
     const fold = /^FOLD = (\{.*\})$/m.exec(py);
     ok(fold);
     deepEqual(FOLD, JSON.parse(fold[1] as string));
+  });
+  it("fold only one printed glyph at two code points: ⩽ and ⩾ are other glyphs, compared apart", () => {
+    deepEqual(Object.keys(FOLD).sort(), ["*", "-", "|", "⋅"]);
+    for (const c of "⩽⩾≤≥") ok(COMPARED.has(c) && !(c in FOLD), c);
+    // 2611.26897v1 display 2, TeX route: "C(η)≤ B_{test}" written with \leqslant's ⩽ where the PDF prints \leq's ≤
+    const id = "2611.26897v1";
+    const truth = textTruth(id);
+    const md = paperMd("tex", id);
+    const n = md.split("\n").findIndex((l) => l.includes("C(η)≤")) + 1;
+    ok(n > 0);
+    const d2 = (m: string) => checkDisplays(reg, truth, readPaperText(reg, m, truth)).find((v) => v.item === "display 2");
+    equal(d2(md)?.pass, true, d2(md)?.reason);
+    equal(d2(editLine(md, n, (l) => l.replace("≤", "⩽")))?.reason, `the fence at L${n - 1} adds "⩽" and leaves out "≤"`);
+  });
+  it("read ∆ (U+2206, the glyph a PDF's /Delta maps to) as Δ, on both sides", () => {
+    deepEqual(letterUnits("∆t = Δt"), ["δ", "t", "δ", "t"]);
+    const hy = readFileSync(join(fixtures, "ground-truth", "hyphens", "build.py"), "utf8");
+    const table = /^LETTER_FOLD = str\.maketrans\((\{.*\})\)$/m.exec(hy);
+    ok(table);
+    deepEqual(Object.entries(JSON.parse(table[1] as string) as Record<string, string>), [["\u2206", "\u0394"]]);
+    equal(foldLetters("\u2206"), "\u0394");
   });
 });
 
