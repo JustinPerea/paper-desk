@@ -14,6 +14,7 @@ import csv, io, json, os, pathlib, re, shutil, sys, unicodedata
 from collections import Counter
 import pymupdf
 import safe_exec
+import furniture as page_furniture
 import pairing
 import table_grid
 from pymupdf4llm.helpers.document_layout import parse_document
@@ -38,7 +39,7 @@ for sub, dest in (("data", O / "figures"), ("code", O / "code")):
         dest.mkdir(parents=True, exist_ok=True)
         shutil.copy2(f, dest / f.name)
 meta = json.loads((R / "metadata.json").read_text())
-STAMP = re.compile(r"arXiv:\d{4}\.\d{4,5}v\d+\s*\[[^\]\n]+\]\s*\d{1,2}\s+\w{3}\s+\d{4}")
+STAMP = page_furniture.STAMP
 CAPTION = re.compile(r"^\s*(?P<label>(?P<sup>(?:Supplementary|SUPPLEMENTARY)\s+)?"
                      r"(?:(?:Fig\.|Figure|FIG\.|FIGURE)\s*(?P<fn>S?\d+[a-z]?(?![A-Za-z]))|(?:Table|TABLE)\s*(?P<tn>S?\d+[a-z]?(?![A-Za-z])|[IVX]+)))"
                      r"(?P<sep>\s*[.:|]?\s*)")
@@ -352,8 +353,76 @@ def inside(small, big, frac=0.6):
     return not s.is_empty and s.get_area() >= frac * max(small.get_area(), 1e-6)
 
 
+_drawn, _words = {}, {}
+
+
+def page_drawings(page):
+    """The boxes of a page's drawings and the page's width, read once per page (page numbered from 1)."""
+    if page not in _drawn:
+        _drawn[page] = ([d["rect"] for d in doc[page - 1].get_drawings()], doc[page - 1].rect.width)
+    return _drawn[page]
+
+
+# ---------- page furniture ----------
+# The layout model's page-header and page-footer labels alone don't drop a box. It is furniture when every text line
+# in it is a page number, a running head (or a piece of a letter-spaced one) or the arXiv stamp, by furniture.py's
+# rule, which validate.py applies to its own reading of the page. Any other box goes back to the body as what its text
+# is: 2611.27106v1 prints its Eq. (3) at the top of page 9 and 2611.33791v1 its heading A.2.1 at the top of page 13,
+# and the layout model labels both page-header.
+_page_lines = [[("".join(s["text"] for s in l["spans"]), tuple(l["bbox"]))
+                for blk in doc[p].get_text("dict")["blocks"] for l in blk.get("lines", [])] for p in range(len(doc))]
+_line_why = page_furniture.read([
+    {"page": p + 1, "width": doc[p].rect.width, "height": doc[p].rect.height, "lines": _page_lines[p],
+     "obstacles": [tuple(q) for q in page_drawings(p + 1)[0]] + [tuple(i["bbox"]) for i in doc[p].get_image_info()]}
+    for p in range(len(doc))])
+
+
+def furniture_why(r, pno):
+    """Why the box at r on page pno (from 0) is page furniture, or None when it goes back to the body: every page line
+    mostly inside it has a reason in furniture.py, or none of them prints anything."""
+    whys = [w for (t, bb), w in zip(_page_lines[pno], _line_why[pno]) if t.strip() and inside(pymupdf.Rect(bb), r, 0.5)]
+    return (None if None in whys else ", ".join(sorted(set(whys)))) if whys else "no text"
+
+
+EQ_TAG = re.compile(r"\(\d+[a-z]?\)\s*$")
+NUMBERED_HEADING = re.compile(r"^(?:[A-Z](?:\.\d+)+|\d+(?:\.\d+)*)\.?\s+[A-Z]")
+
+
+def returned_class(text, label):
+    """The class a page-header or page-footer box takes when it isn't furniture: a footnote by its mark, a display by
+    its equation number, a numbered heading, and otherwise text in place at the top of a page or a footnote at its foot
+    (2611.34722 page 8 prints footnote 5, a URL, with a mark the text layer doesn't raise)."""
+    if re.match(r"^\[\^\d+\]:", text):
+        return "footnote"
+    if EQ_TAG.search(text) and re.search(r"[=<>≤≥]", text):
+        return "formula"
+    if NUMBERED_HEADING.match(text) and len(text.split()) <= 12 and not re.search(r"[.,;:]$", text):
+        return "section-header"
+    return "footnote" if label == "page-footer" else "text"
+
+
+def join_footnote_pieces(items, half):
+    """A footnote the layout model labelled page-footer can run on at the foot of the next column, and the layout model
+    can list the pieces in either order (2611.31334 page 3: "1 We use this term … mass-" in the left column, "weighted
+    averages in fluid dynamics." in the right, listed right first). Taken in column order (half(page) is the page's
+    middle), a returned piece with no footnote mark goes on the footnote before it when that one doesn't end a sentence.
+    Returns the items without those pieces, and the pieces."""
+    gone = []
+    for p in sorted({it["page"] for it in items if it.get("returned") == "page-footer"}):
+        note = None
+        for it in sorted((it for it in items if it["page"] == p and it.get("returned") == "page-footer"),
+                         key=lambda it: (it["rect"].x0 >= half(p), it["rect"].y0)):
+            if note is not None and it["cls"] == "footnote" and not re.match(r"^\[\^\d+\]:", it["lines"][0]) \
+                    and not re.search(r"[.!?)]$", note["lines"][-1]):
+                note["lines"] = note["lines"] + it["lines"]
+                gone.append(it)
+            else:
+                note = it if it["cls"] == "footnote" else None
+    return [it for it in items if not any(it is g for g in gone)], gone
+
+
 # ---------- collect blocks in reading order ----------
-items, furniture, front, title_lines = [], [], [], []
+items, furniture, front, title_lines, furniture_returned = [], [], [], [], []
 seen_heading = False
 # the layout model often classes the title as a section heading; a page-1 block before the abstract whose words are
 # the arXiv title's words is the title (some papers print it twice, in capitals and in sentence case)
@@ -369,18 +438,34 @@ for pg in layout.pages:
     page = doc[pno]
     pics = [rect(b) for b in pg.boxes if b.boxclass == "picture"]
     for b in pg.boxes:
-        r, cls = rect(b), b.boxclass
+        r, cls, returned = rect(b), b.boxclass, None
         if cls in ("page-header", "page-footer"):
             t = " ".join(" ".join(box_lines(b, pno)).split())
-            if t:
-                furniture.append({"page": pno + 1, "kind": cls, "text": t})
-            continue
+            why = furniture_why(r, pno)
+            if why is not None:
+                if t:
+                    furniture.append({"page": pno + 1, "kind": cls, "text": t, "why": why,
+                                      "bbox": [round(v, 1) for v in r]})
+                continue
+            returned, cls = cls, returned_class(t, cls)
+            if pno == 0 and not seen_heading and is_title(box_lines(b, pno)):
+                cls = "title"       # the title printed in the page head (2611.31334)
+            elif pno == 0 and cls in ("text", "footnote") and not re.match(r"^\[\^\d+\]:", t):
+                # printed once on page 1 (a journal banner, a conference line, a date, a contact): the author block
+                cls = "front"
+            furniture_returned.append({"page": pno + 1, "kind": returned, "as": cls, "text": t,
+                                       "bbox": [round(v, 1) for v in r]})
         if cls in ("text", "list-item", "caption", "footnote", "section-header", "title") and any(inside(r, q) for q in pics) \
                 and not CAPTION.match(" ".join(box_lines(b, pno))):
+            if returned:
+                furniture_returned[-1]["as"] = "label inside a figure"
             continue      # label inside a figure: reported with the figure
         lines = [STAMP.sub("", l).strip() for l in box_lines(b, pno)]
         lines = [l for l in lines if l]
         if cls not in ("picture", "table", "formula") and not lines:
+            continue
+        if cls == "front":
+            front += lines
             continue
         if not seen_heading and pno == 0 and (cls == "title" or cls == "section-header" and is_title(lines)):
             title_lines += lines
@@ -394,7 +479,13 @@ for pg in layout.pages:
         if not seen_heading and pno == 0 and cls in ("text", "list-item", "caption", "footnote"):
             front += lines
             continue
-        items.append({"cls": cls, "page": pno + 1, "rect": r, "lines": lines, "box": b})
+        items.append({"cls": cls, "page": pno + 1, "rect": r, "lines": lines, "box": b,
+                      **({"returned": returned, "returned_k": len(furniture_returned) - 1} if returned else {})})
+
+# A footnote the layout model labelled page-footer can run on at the foot of the next column (join_footnote_pieces)
+items, _pieces = join_footnote_pieces(items, lambda p: doc[p - 1].rect.width / 2)
+for it in _pieces:
+    furniture_returned[it["returned_k"]]["as"] = "footnote, continuing the one before"
 
 
 class _PartBox:
@@ -410,14 +501,7 @@ def _centre(bb):
     return pymupdf.Point((bb[0] + bb[2]) / 2, (bb[1] + bb[3]) / 2)
 
 
-_drawn, _words = {}, {}
-
-
-def page_drawings(page):
-    """The boxes of a page's drawings and the page's width, read once per page (page numbered from 1)."""
-    if page not in _drawn:
-        _drawn[page] = ([d["rect"] for d in doc[page - 1].get_drawings()], doc[page - 1].rect.width)
-    return _drawn[page]
+_words = {}
 
 
 def page_words(page):
@@ -563,7 +647,7 @@ _ids = {id(it): k for k, it in enumerate(items)}
 # ---------- render ----------
 man = {"route": "pdf", "text_pdf": text_pdf, "ocr": ocr, "glyph_repair": glyph_fix, "broken_math_glyphs": len(broken_math), "src_root": "work/figsrc", "labels": {}, "bibliography": [],
        "prompts": [], "source_comments": [], "abstract": None, "figures": [], "tables": [], "equations": [],
-       "furniture": furniture, "equation_engine": engine,
+       "furniture": furniture, "furniture_returned": furniture_returned, "equation_engine": engine,
        "title_block": {"author": front, "source_text": "\n".join(title_lines + front)}}
 V = Views(O, meta, man)
 missing = []
