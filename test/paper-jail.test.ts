@@ -181,6 +181,34 @@ test("the jail's status check refuses each synthetic bad status", { skip: !hasPy
   assert.equal(r.status, 0, r.stderr || r.stdout);
 });
 
+/** jailcheck.py's helpers, run on synthetic input: the mount flags of the mount that holds a path. */
+function jailcheck(code: string): { status: number | null; stdout: string; stderr: string } {
+  const dir = tree({ "t.py": `import json, sys\nsys.path.insert(0, sys.argv[1])\nimport jailcheck\n${code}\n` });
+  return runPython([join(dir, "t.py"), JAIL]);
+}
+
+test("the mount check reads the visible mount that holds each path", { skip: !hasPython }, () => {
+  const r = jailcheck(String.raw`
+info = "\n".join([
+    "22 1 8:1 / / rw,relatime - xfs /dev/root rw",
+    "30 22 7:0 / /w/out/x rw,nosuid,nodev,noexec,nosymfollow - ext4 /dev/loop0 rw",
+    "31 30 7:0 /work /w/out/x/work rw,nosuid,nodev,noexec,nosymfollow - ext4 /dev/loop0 rw",
+    "32 30 7:0 /work /w/out/x/work ro,nosuid,nodev,noexec - ext4 /dev/loop0 rw",
+    "33 22 0:5 / /a\\040b rw,noexec - tmpfs tmpfs rw",
+])
+print(json.dumps({p: sorted(jailcheck.mount_flags(p, info)) for p in ["/w/out/x/raw", "/w/out/x/work/f", "/w/out/xy", "/a b/c", "/"]}))`);
+  assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual(JSON.parse(r.stdout), {
+    "/w/out/x/raw": ["nodev", "noexec", "nosuid", "nosymfollow", "rw"],
+    // stacked mounts: the last listed is the visible one
+    "/w/out/x/work/f": ["nodev", "noexec", "nosuid", "ro"],
+    // a mount point holds a path only at a path boundary
+    "/w/out/xy": ["relatime", "rw"],
+    "/a b/c": ["noexec", "rw"],
+    "/": ["relatime", "rw"],
+  });
+});
+
 /** The paper image's sizes and mount options, where jail-smoke's sed reads them, and the folder jail-enter hides. */
 test("paper-jail's image constants, and the folder every jail hides", () => {
   const src = readFileSync(join(JAIL, "paper-jail"), "utf8");

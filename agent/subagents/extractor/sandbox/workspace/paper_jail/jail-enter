@@ -11,9 +11,17 @@ shift 2
 rw=()
 while [ "$1" != -- ]; do rw+=("$1"); shift; done
 shift
+# remount <target> ro|rw, passing the mount's nosuid, nodev, noexec, nosymfollow and atime flags again, since a bind
+# remount may set only the flags it is given
+remount() {
+  local keep
+  keep=$(findmnt -rn -o VFS-OPTIONS -M "$1" | tail -n 1 | tr , '\n' |
+    grep -x -E 'nosuid|nodev|noexec|nosymfollow|noatime|nodiratime|relatime|strictatime' | paste -sd, -) || true
+  mount -o "remount,bind,$2${keep:+,$keep}" -- "$1"
+}
 for p in "${rw[@]}"; do mount --bind -- "$p" "$p"; done
-findmnt -rn -o TARGET | grep -v -E '^/(proc|sys|dev)(/|$)' | while IFS= read -r m; do mount -o remount,bind,ro -- "$m"; done
-for p in "${rw[@]}"; do mount -o remount,bind,rw -- "$p"; done
+findmnt -rn -o TARGET | grep -v -E '^/(proc|sys|dev)(/|$)' | while IFS= read -r m; do remount "$m" ro; done
+for p in "${rw[@]}"; do remount "$p" rw; done
 # the paper images' folder: an empty one no stage can enter
 mount -t tmpfs -o ro,nosuid,nodev,noexec,mode=000,size=4k,nr_inodes=16 tmpfs /var/lib/paper-jail
 # temp folders of a fixed size and inode count, in memory, with nothing run from them

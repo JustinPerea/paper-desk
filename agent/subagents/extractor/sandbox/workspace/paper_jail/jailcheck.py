@@ -15,12 +15,14 @@ control that passes shows the check can see what it refuses.
   jailcheck.py writable <allowed>...        every folder this uid can write is an allowed one or a temp folder
   jailcheck.py stat <path> <expect>         look the path up: "ok", or "hidden" (ENOENT or EACCES)
   jailcheck.py device <expect> <dev>...     open each device read-only and read-write: "ok" or "EACCES" every time
+  jailcheck.py mounts <path>=<flag,...>...  the mount holding each path carries those per-mount flags
+                                            (/proc/self/mountinfo); a mount lacking one fails
   jailcheck.py fill <dir> <bytes> <files> <expect>
                                             in <dir>: reserve <bytes> in one file, then make <files> empty files;
                                             "ENOSPC": both stop with ENOSPC, before <files> files; "ok": both
                                             complete. What it made is removed either way.
 """
-import errno, os, socket, sys
+import errno, os, re, socket, sys
 
 CAP_FIELDS = ("CapInh", "CapPrm", "CapEff", "CapAmb")
 TEMP = ("/tmp", "/var/tmp", "/dev/shm", "/run/lock")
@@ -168,6 +170,23 @@ def open_result(path, flags):
         return _err(e)
 
 
+def _unescape(field):
+    return re.sub(r"\\([0-7]{3})", lambda m: chr(int(m.group(1), 8)), field)
+
+
+def mount_flags(path, mountinfo):
+    """The per-mount flags of the mount holding path: the longest mount point that contains it, the last listed when
+    mounts are stacked (the visible one)."""
+    best, flags = None, None
+    for line in mountinfo.splitlines():
+        f = line.split()
+        point = _unescape(f[4])
+        if path == point or path.startswith(point.rstrip("/") + "/"):
+            if best is None or len(point) >= len(best):
+                best, flags = point, set(f[5].split(","))
+    return flags or set()
+
+
 def fill(d, size, count):
     """Reserves size bytes in one file, then makes count empty files in a new folder; removes all of it. Returns the
     two results and how many files were made."""
@@ -246,6 +265,15 @@ def main(argv):
         got = [(d, m, open_result(d, flags)) for d in argv[3:] for m, flags in (("r", os.O_RDONLY), ("rw", os.O_RDWR))]
         bad = [g for g in got if g[2] != expect]
         return f"device: {bad}" if bad or not got else 0
+    if cmd == "mounts":
+        info = open("/proc/self/mountinfo").read()
+        bad = []
+        for spec in argv[2:]:
+            path, want = spec.split("=", 1)
+            missing = set(want.split(",")) - mount_flags(os.path.realpath(path), info)
+            if missing:
+                bad.append((path, sorted(missing)))
+        return f"mounts: {bad}" if bad else 0
     if cmd == "fill":
         size, count, expect = int(argv[3]), int(argv[4]), argv[5]
         reserved, files, made = fill(argv[2], size, count)

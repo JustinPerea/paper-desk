@@ -330,25 +330,26 @@ for f in json.load(open(sys.argv[1]))["figures"]:
     idle
     dev=$(findmnt -rn -o SOURCE -M "$p")
     # jailcheck.py's checks, in the stage's jail with the stage's writable folders; the smoke run's canaries in $SMOKE
-    checks='py=$1 j=$2 s=$3 images=$4 dev=$5; shift 5
+    checks='py=$1 j=$2 s=$3 p=$4 own=$5 opts=$6 images=$7 dev=$8; shift 8
       c() { "$py" -I "$j/jailcheck.py" "$@"; }
       c status && c limits && c read "$s/canary" EACCES &&
       c unix "$s/unix.list" refused "$s/canary.sock" &&
       c tcp "$s/tcp.list" refused "$(cat "$s/tcp.port")" &&
       c stat "$images" hidden && c device EACCES "$dev" /dev/loop-control &&
+      c mounts "$p/$own=rw,$opts" "$p/raw=ro,$opts" "$p/log=ro,$opts" &&
       c writable "$@"'
     rc=0
     case $3 in
       extract)
         jail "$EXTRACT_USER" selftest "$p/work" "$p/out" "$p/build" "$p/raw/metadata.json" -- \
-          /bin/bash -c "$checks" checks "$PY" "$JAIL" "$SMOKE" "$IMAGES" "$dev" \
+          /bin/bash -c "$checks" checks "$PY" "$JAIL" "$SMOKE" "$p" work "$MOUNT_OPTS" "$IMAGES" "$dev" \
           "$p/work" "$p/out" "$p/build" || rc=$?
         # the image's caps: more bytes than it holds can't be reserved, and file creation stops at its inode count
         [ $rc != 0 ] || { idle; jail "$EXTRACT_USER" selftest-fill "$p/work" -- \
           "$PY" -I "$JAIL/jailcheck.py" fill "$p/work" $(( IMAGE_BYTES + 1073741824 )) $(( IMAGE_INODES + 1 )) ENOSPC || rc=$?; } ;;
       validate)
         jail "$CHECK_USER" selftest "$p/check" "$p/cache" -- \
-          /bin/bash -c "$checks" checks "$PY" "$JAIL" "$SMOKE" "$IMAGES" "$dev" \
+          /bin/bash -c "$checks" checks "$PY" "$JAIL" "$SMOKE" "$p" check "$MOUNT_OPTS" "$IMAGES" "$dev" \
           "$p/check" "$p/cache" || rc=$? ;;
       hold)
         # a stage that ignores TERM and leaves processes in new sessions; the smoke checks none outlives it
