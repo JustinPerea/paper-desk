@@ -1623,9 +1623,14 @@ Rules beyond the limits: regular files and directories only (every other typefla
   validation hashes the language file (4 MB here) once.
 - A miss now returns the words sorted, as a hit always did. The verdicts sort their lists, so the report never
   depended on the order; the test can now compare a hit and a miss directly.
-- Only the harness writes `cache/`. The extraction model has no shell and writes only the agent files the harness
-  names, so it can't plant an entry; if a later step gives a model a shell in the sandbox, a planted entry would decide
-  the OCR check, and the run that decides publishing would have to start with an empty cache. A test in
+- The cache reads only entries the validator itself wrote, since every part of the key can be worked out from the
+  paper folder. The folder is made with mode 0700 and opened with `O_NOFOLLOW`; it must be a directory owned by the
+  process's effective user with no group or other write, or the cache is off for the run: no reads and no writes. Each
+  entry is opened through the folder's descriptor with `O_NOFOLLOW` and `O_NONBLOCK` (so a FIFO can't stall the
+  open) and must be a regular file with the same owner and mode rule, or it is a miss. A new entry is written to a new
+  `.tmp` file (`O_EXCL`) and renamed over the entry's name, which replaces a symlink rather than writing through it.
+  The check holds whoever else can write `cache/`. Today only the harness does: the extraction model has no shell and
+  writes only the agent files the harness names. A test in
   `test/extractor-sandbox.test.ts` holds that assumption: the extractor's folder has only `agent.ts`,
   `instructions.md`, `sandbox/` and `tools/`, its one tool is `extract_pdf`, which takes only an arXiv id, and its
   config has `defaultTools: false` and no other keys.
@@ -1633,7 +1638,13 @@ Rules beyond the limits: regular files and directories only (every other typefla
   calls) through every key part, bad entries and unknown parts; mutants that leave the language data or the settings
   out of the key fail it. With the harness's Python it runs the real harness on its synthetic chart PDF with a
   transcription, behind a script that counts real Tesseract calls: an empty cache, a hit and an empty cache again give
-  the same `out/`, byte for byte, and the hit runs no OCR.
+  the same `out/`, byte for byte, and the hit runs no OCR. Planted entries and folders, each of which would pass every
+  other entry check, are misses and are never written through: a symlinked entry, a group-writable entry, a FIFO, a
+  symlinked folder, a group-writable folder; a new folder gets mode 0700. Five mutants fail it: no `O_NOFOLLOW` on
+  the entry or on the folder, no owner and mode check on either, and a folder made with the default mode. The case of
+  another user's entry needs root and is left to the sandbox's smoke run. `test/ocr-words.test.ts` pins the misread
+  echo: whatever `agent/ocr_misreads.json` holds, the report names only words OCR read in the figure (a mutant that
+  echoes the file's entries fails).
 
 ## Prompt, output schema and agent files (figure step, piece 2, 2026-12-10, branch `figure/prompt`)
 
