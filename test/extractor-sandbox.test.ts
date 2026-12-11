@@ -292,6 +292,8 @@ test("after the lock-down, prepare sends every command through unprivileged() bu
   const lockdown = sent.indexOf(LOCKDOWN_COMMANDS.at(-1)!);
   assert.ok(lockdown > 0 && sent.slice(lockdown - LOCKDOWN_COMMANDS.length + 1, lockdown + 1).join("\n") === LOCKDOWN_COMMANDS.join("\n"));
   const after = sent.slice(lockdown + 1);
+  // the network probe runs its tools by name with full capabilities, so it has to come before any wrapped command
+  assert.ok(after.indexOf(NETWORK_PROBE) >= 0 && after.indexOf(NETWORK_PROBE) < after.findIndex((c) => core.unprivilegedParts(c) !== null));
   // the inbox check's write goes through eve's writeFiles and the seal, as the server's does; the filter's control,
   // the namespace list and the sweep's case run outside the wrapper on purpose
   assert.deepEqual(after.filter((c) => core.unprivilegedParts(c) === null), [
