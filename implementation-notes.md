@@ -2309,6 +2309,37 @@ A review of ed606e3..7db4bd5 found the seven fixes met, one in part, and asked f
 - The twelve bundles graded with the third review's fixes together (the wording check, the list readings and these
   cell readers) against 7db4bd5: no verdict moved and no reason changed.
 
+### Fourth review of #63 (2026-12-11)
+
+- Characters that print nothing in a table cell. `readCell` drops U+200B to U+200D, U+2060, the BOM and the soft
+  hyphen, so the `table`, `table-shape`, `table-numbers` and `table-cells` families read "0.8", U+00AD, "1" as 0.81,
+  as a reader sees it. That lets no hidden character through, because the verifier fails an agent file that holds any
+  Unicode format character ("agent text: invisible character", `prose_rules.invisible`). A test pins both sides on
+  five cells, one for each character: the grid families pass them, `normCell` and `cellKey` read each as its plain
+  form, and `prose_rules.invisible`, run through `test/support/acceptance_invisible.py`, reports each cell's character
+  and nothing for a plain cell. A file can also write the character as an HTML reference (`&#x200B;`), which the cell
+  reader decodes; the verifier fails that form once references are decoded before the checks (branch
+  `verify/decode-entities`), and a test of that form belongs with that change.
+- The public-wording check also refuses the names of four models and products that papers print. The tests and truth
+  builders quote those as printed text (a table row naming a model with its version, a reference to a coding
+  product), so the check reads them only where a file speaks for itself: the comments, docstrings, identifiers and
+  test titles of the TypeScript and Python files, with every other string and regular expression read as blank, and
+  this branch's notes whole. The TypeScript is read through the compiler's parser; the Python through a short scanner
+  of its string forms (prefixes, the four quotes, escapes) that keeps a docstring, a triple-quoted string that starts
+  its line. One comment in `lib/acceptance-tables.ts` used a model with its version as its example of a sign rule; it
+  now uses a network's name. A control test gives the check a TypeScript file that quotes the names in strings, a
+  template and a regular expression and names them in a line comment, a test title, an identifier and a block
+  comment; a Python file that quotes them in plain, raw, byte and formatted strings and names them in a docstring and
+  a comment; and a notes part that names one. It expects exactly the seven lines that speak.
+- The 400-line floor on this branch's part of the notes has its own control: a part of 301 or 399 lines gives the
+  hit that names its length.
+- The import walk now also lists, for every production module it reaches, each string, template piece, identifier
+  and regular expression outside comments that holds "micromark" or "acceptance", read from the module's syntax tree,
+  and the test expects none. That covers loaders the walk doesn't follow: a dynamic import of a template literal,
+  `createRequire`, `import.meta.resolve`, and a path handed to a command. A probe for each of those, one for an import
+  with attributes and one for an identifier fails the test, and a comment naming either passes it. A name assembled
+  from pieces at run time is beyond a check of the text, so this guards against a mistake, not against intent.
+
 ## Prompt, output schema and agent files (figure step, piece 2, 2026-12-10, branch `figure/prompt`)
 
 - The model answers in `figureOutputSchema` (`agent/lib/figure-output.ts`): a kind, a one-sentence type, names, a

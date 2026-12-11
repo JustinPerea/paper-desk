@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
+import ts from "typescript";
 import { CELL_FOLDS, KEPT } from "../lib/acceptance-alphabets.ts";
 import { hyphenItems } from "../lib/acceptance-hyphens.ts";
 import { cellKey, renderedCell } from "../lib/acceptance-tables.ts";
@@ -987,6 +988,60 @@ describe("public wording in the acceptance files", () => {
   // nor by the working session or the model that wrote or reviewed it, in the code, the tests and this branch's notes
   // (the fixtures README is read in its own change)
   const session = new RegExp(["\\bla" + "nes?\\b", "\\b(?:Son" + "net|Op" + "us|Fab" + "le|Hai" + "ku)\\b"].join("|"), "i");
+  // The names of models and products that papers print, and that tests and truth builders quote as printed text (a
+  // model with its version as a table row, a reference to a product), are read where a file speaks for itself: its
+  // comments, docstrings, identifiers and test titles, with the text of every other string and regular expression
+  // blanked (spokenTs, spokenPy); and this branch's notes whole.
+  const printed = new RegExp("\\b(?:Cla" + "ude|Cod" + "ex|G" + "PT|Gem" + "ini)\\b", "i");
+  const TITLED = new Set(["describe", "it", "test"]);
+  const blank = (out: string[], from: number, to: number): void => {
+    for (let i = from; i < to; i++) if (out[i] !== "\n") out[i] = " ";
+  };
+  /** A TypeScript file with the text of each string, template piece and regular expression blanked, but a test's title. */
+  const spokenTs = (f: string, text: string): string => {
+    const sf = ts.createSourceFile(f, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
+    const out = text.split("");
+    const titled = (n: ts.Node): boolean => {
+      const call = n.parent;
+      if (!call || !ts.isCallExpression(call) || call.arguments[0] !== n) return false;
+      const callee = ts.isPropertyAccessExpression(call.expression) ? call.expression.expression : call.expression;
+      return ts.isIdentifier(callee) && TITLED.has(callee.text);
+    };
+    const visit = (n: ts.Node): void => {
+      const literal = ts.isStringLiteral(n) || ts.isNoSubstitutionTemplateLiteral(n) || ts.isTemplateLiteralToken(n) || ts.isRegularExpressionLiteral(n);
+      if (literal && !titled(n)) blank(out, n.getStart(sf) + 1, n.end - 1);
+      ts.forEachChild(n, visit);
+    };
+    visit(sf);
+    return out.join("");
+  };
+  /**
+   * A Python file with the text of each string literal blanked, but a docstring (a triple-quoted string that starts its
+   * line); comments are kept. String prefixes, the four quote forms and backslash escapes are read as Python reads them.
+   */
+  const spokenPy = (text: string): string => {
+    const out = text.split("");
+    let i = 0;
+    while (i < text.length) {
+      if (text[i] === "#") {
+        while (i < text.length && text[i] !== "\n") i++;
+        continue;
+      }
+      const m = /^([rRbBuUfF]{0,2})('{3}|"{3}|'|")/.exec(text.slice(i, i + 5));
+      if (m && !/\w/.test(text[i - 1] ?? "")) {
+        const q = m[2] as string;
+        const start = i + m[0].length;
+        let j = start;
+        while (j < text.length && !text.startsWith(q, j) && !(q.length === 1 && text[j] === "\n")) j += text[j] === "\\" ? 2 : 1;
+        const docstring = q.length === 3 && text.slice(text.lastIndexOf("\n", i - 1) + 1, i).trim() === "";
+        if (!docstring) blank(out, start, Math.min(j, text.length));
+        i = j + q.length;
+        continue;
+      }
+      i++;
+    }
+    return out.join("");
+  };
   // implementation-notes.md from this branch's heading to the next level-2 heading; the sections before it are read
   // when the whole file is
   const NOTES_HEAD = "## Text truth: every printed word with its class (2026-12-11, branch `extract/acceptance-text`)";
@@ -1003,7 +1058,12 @@ describe("public wording in the acceptance files", () => {
   /** Lines of `files` (read through `read`) and of this branch's part of `notesText` that cite a rule by a label or a decider. */
   const wordingHits = (read: (f: string) => string, notesText: string): string[] => {
     const hit = (f: string, l: string): boolean => label.test(l) || (f.endsWith("README.md") ? false : session.test(l));
-    const hits = files.flatMap((f) => read(f).split("\n").flatMap((l, i) => (hit(f, l) ? [`${f}:${i + 1}: ${l.trim().slice(0, 100)}`] : [])));
+    const hits = files.flatMap((f) => {
+      const text = read(f);
+      const spoken = (f.endsWith(".ts") ? spokenTs(f, text) : f.endsWith(".py") ? spokenPy(text) : text).split("\n");
+      return text.split("\n").flatMap((l, i) =>
+        hit(f, l) || (!f.endsWith("README.md") && printed.test(spoken[i] as string)) ? [`${f}:${i + 1}: ${l.trim().slice(0, 100)}`] : []);
+    });
     const notes = notesText.split("\n");
     const from = notes.indexOf(NOTES_HEAD);
     if (from < 0) return [...hits, `implementation-notes.md has no line ${NOTES_HEAD}`];
@@ -1012,7 +1072,7 @@ describe("public wording in the acceptance files", () => {
     if (to - from <= 400) return [...hits, `this branch's notes run ${to - from} lines, from L${from + 1}`];
     for (let i = from; i < to; i++) {
       const l = notes[i] as string;
-      if (hit("implementation-notes.md", l)) hits.push(`implementation-notes.md:${i + 1}: ${l.trim().slice(0, 100)}`);
+      if (hit("implementation-notes.md", l) || printed.test(l)) hits.push(`implementation-notes.md:${i + 1}: ${l.trim().slice(0, 100)}`);
     }
     return hits;
   };
@@ -1031,5 +1091,43 @@ describe("public wording in the acceptance files", () => {
       `implementation-notes.md:304: A ${model} check of the change found two defects.`,
     ]);
     deepEqual(wordingHits(() => "", notes.replace(NOTES_HEAD, "## Some other part")), [`implementation-notes.md has no line ${NOTES_HEAD}`]);
+    // a part that runs 400 lines or fewer is the heading found in the wrong place, or the part cut short
+    const short = ["# Notes", "x", NOTES_HEAD, ...part.slice(0, 300), "## The next part"].join("\n");
+    deepEqual(wordingHits(() => "", short), ["this branch's notes run 301 lines, from L3"]);
+    deepEqual(wordingHits(() => "", ["# Notes", "x", NOTES_HEAD, ...part.slice(0, 398), "## The next part"].join("\n")), ["this branch's notes run 399 lines, from L3"]);
+  });
+  it("state each rule: a model papers print is flagged where a file speaks for itself, not in the printed text it quotes", () => {
+    const [g, c, cl, ge] = ["G" + "PT", "Cod" + "ex", "Cla" + "ude", "Gem" + "ini"];
+    const tsFile = files.find((f) => f.endsWith(".test.ts")) as string;
+    const pyFile = files.find((f) => f.endsWith(".py")) as string;
+    const tsText = [
+      `const rows = [["${g}-5.6", "0.81"], ["${c} ${g}-6 Luna", "0.7"]];`,
+      `const ref = \`Anthropic. ${cl} code. \${rows}\`;`,
+      `// A ${ge} review found two defects.`,
+      `it("reads the row as a ${c} check would", () => ok(true));`,
+      `const ${g} = rows;`,
+      `/* rows ${cl} wrote */`,
+      `ok(/printed "${g}-5\\.6"/.test(ref));`,
+    ].join("\n");
+    const q3 = '"'.repeat(3);
+    const pyText = [
+      `ROWS = {(5, 3, "${g.toLowerCase()}-5 6 luna"): 'a label', (1, 4, r"\\"${cl} code\\""): ${q3}a ${c} row${q3}}`,
+      `def rows():`,
+      `    ${q3}Read as the ${ge} pass said.${q3}`,
+      `    return ROWS  # rows ${cl} wrote`,
+      `SKIP = b'${g}' + f"${c}{ROWS}"`,
+    ].join("\n");
+    const part = Array.from({ length: 450 }, (_v, i) => `A plain line ${i}.`);
+    part[10] = `The ${ge} model's table is read as printed.`;
+    const notes = ["# Notes", NOTES_HEAD, ...part, "## The next part"].join("\n");
+    deepEqual(wordingHits((f) => (f === tsFile ? tsText : f === pyFile ? pyText : ""), notes), [
+      `${tsFile}:3: // A ${ge} review found two defects.`,
+      `${tsFile}:4: it("reads the row as a ${c} check would", () => ok(true));`,
+      `${tsFile}:5: const ${g} = rows;`,
+      `${tsFile}:6: /* rows ${cl} wrote */`,
+      `${pyFile}:3: ${q3}Read as the ${ge} pass said.${q3}`,
+      `${pyFile}:4: return ROWS  # rows ${cl} wrote`,
+      `implementation-notes.md:13: The ${ge} model's table is read as printed.`,
+    ]);
   });
 });

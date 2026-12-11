@@ -7,11 +7,13 @@ import { fileURLToPath } from "node:url";
 import { micromark, parse, postprocess, preprocess } from "micromark";
 import { gfm, gfmHtml } from "micromark-extension-gfm";
 import { cellKey, checkTableGrids, gridRows, gridTruthProblem, numberTokens, renderedCell, renderedRow, splitRowRaw, unescapeMarkdown, type TableGridTruth, type TableGridsFile } from "../lib/acceptance-tables.ts";
-import { checkBundle, coverageVerdicts, expectedCounts, loadTruth } from "../lib/acceptance.ts";
+import { checkBundle, coverageVerdicts, expectedCounts, loadTruth, normCell } from "../lib/acceptance.ts";
 import { clip, head } from "../lib/acceptance-clip.ts";
+import { hasPython, runPython } from "./support/python.ts";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const TRUTH_DIR = join(root, "test", "fixtures", "ground-truth");
+const HARNESS = join(root, "agent", "subagents", "extractor", "sandbox", "workspace", "paper_extract", "harness");
 const gridsFor = (id: string): TableGridsFile => JSON.parse(readFileSync(join(TRUTH_DIR, "tables", `${id}.json`), "utf8")) as TableGridsFile;
 
 describe("number tokens", () => {
@@ -142,6 +144,18 @@ describe("table-shape, table-numbers and table-cells on single grids", () => {
   it("passes a Unicode superscript or <sup> for the raised mark, and a hyphen-minus", () => {
     ok(run([good[0]!, ["GPT-5.6", "0.81¹", "-0.12"], good[2]!]).every((v) => v.pass));
     ok(run([good[0]!, ["GPT-5.6", "0.81<sup>1</sup>", "-0.12"], good[2]!]).every((v) => v.pass));
+  });
+  it("reads a character that prints nothing inside a number as the reader does, and the verifier fails the file that holds it", { skip: !hasPython && "no python3" }, () => {
+    // U+00AD (soft hyphen), U+200B (zero-width space), U+200D, U+2060 and the BOM inside printed numbers
+    const hidden = ["0.8­1^{1}", "−0.​12", "0.9‍0", "+0.⁠05", "﻿Ours"];
+    const plain = ["0.81^{1}", "−0.12", "0.90", "+0.05", "Ours"];
+    ok(run([good[0]!, ["GPT-5.6", hidden[0]!, hidden[1]!], [hidden[4]!, hidden[2]!, hidden[3]!]]).every((v) => v.pass));
+    // the table family's reader (normCell) and the table-cells key read each as its plain form
+    deepEqual(hidden.map(normCell), plain.map(normCell));
+    deepEqual(hidden.map(cellKey), plain.map(cellKey));
+    const r = runPython([join(root, "test", "support", "acceptance_invisible.py"), HARNESS], { input: JSON.stringify([...hidden, "0.81^{1}"]) });
+    equal(r.status, 0, r.stderr);
+    deepEqual(JSON.parse(r.stdout), [["U+00AD"], ["U+200B"], ["U+200D"], ["U+2060"], ["U+FEFF"], []]);
   });
   it("fails a footnote mark glued to its number", () => {
     const v = run([good[0]!, ["GPT-5.6", "0.811", "−0.12"], good[2]!]).find((x) => x.family === "table-numbers")!;

@@ -74,7 +74,7 @@ const SIGNS = new Set(["-", "−", "–", "+"]);
 
 /**
  * Numbers in a cell or a line, in order. A sign belongs to a number only when nothing alphanumeric or closing comes
- * before it ("GPT-5.6" gives 5.6, "(−0.5)" gives -0.5); U+2212 and an en dash count as minus. Thin and no-break spaces
+ * before it ("ResNet-50" gives 50, "(−0.5)" gives -0.5); U+2212 and an en dash count as minus. Thin and no-break spaces
  * are spaces; NFKC folds mathematical and fullwidth digits after the scripts have been split off.
  */
 export function numberTokens(s: string): string[] {
@@ -113,8 +113,12 @@ const MATH_ALPHABETS = /[\u2100-\u214F\u{1D400}-\u{1D7FF}\u{1EE00}-\u{1EEFF}]/gu
  * in lib/acceptance.ts (the `table` family, scripts unwrapped). Raised and lowered runs become `^{…}` and `_{…}` whatever
  * the markup (`<sup>`, a Unicode superscript or subscript, the truth's own braces), adjacent runs of one kind merge, and
  * a run sits against the text before it. Then NFC with the folds in `COMPAT_FOLDS` (not NFKC, which makes ℒ an L, 𝐳 a
- * z and ① a 1), zero-width characters dropped, spaces of every width as one space, a hyphen (U+2010, U+2011) as "-",
- * and a sign before a number (the same rule as `numberTokens`) as U+2212. Case is kept. Dashes that stand for no value,
+ * z and ① a 1), the characters that print nothing in a cell dropped (`ZERO_WIDTH`: U+200B to U+200D, U+2060, the
+ * BOM and the soft hyphen, so "1", U+00AD, "2" reads 12, as a reader sees it), spaces of every width as one space, a
+ * hyphen (U+2010, U+2011) as "-", and a sign before a number (the same rule as `numberTokens`) as U+2212. Dropping them
+ * here can't pass a hidden character, because the verifier fails an agent file that holds one written as itself
+ * (`prose_rules.invisible`, pinned in `test/acceptance-tables.test.ts`) or, once HTML references are decoded before
+ * the checks, written as a reference such as `&#x200B;`. Case is kept. Dashes that stand for no value,
  * or join a range, stay as printed. With `scripts` "unwrap", a run reads as its text (`^{‡}` is ‡, `_{L}` is L) before
  * the sign rule, so "x^{-1}" reads as "x-1" there. A bundle cell is read as it renders first (`renderedRow`); the
  * truth's cell is read as written.
