@@ -62,20 +62,22 @@ def caption_of(it, items, CAPTION, drawn=None):
 ADJ = 40      # pt, a heuristic: the widest caption-to-grid gap in the six test papers is about 28
 
 
-def table_cuts(table, captions, rows, tol=2.0, min_band=4.0):
+def table_cuts(table, captions, rows, min_band=4.0):
     """Where one table block is cut into several because table captions lie inside it (2611.27106v1 page 12: one
     layout box round Tables 9 and 10, with "Table 9: …" printed inside it, between the two grids).
 
     table: the block's (x0, y0, x1, y1); captions: the (x0, y0, x1, y1) of the table captions on its page; rows: each
-    row's (y0, y1) from the layout model's cell geometry, or None for a row it gave no full geometry. A caption is
-    inside when it lies more than tol within the block's top and bottom and at least half its width overlaps the
-    block. Returns [] when nothing is cut (no caption inside, or a row without geometry, since then the rows cannot
-    be placed), else one (y0, y1, [(row index, y0, y1)]) per part from top to bottom. A row a caption overlaps is
-    clipped to the part it reaches into, and kept there only if at least min_band of it lies in the part: the row
-    that holds Table 9's caption also holds Table 10's header below it. The caller drops a clipped row that holds no
-    words."""
+    row's (y0, y1) from the layout model's cell geometry, or None for a row it gave no full geometry. A caption that
+    overlaps the block (at least half the caption's width across) splits its rows at the caption's band, so a caption
+    reaching into the block's top or bottom edge takes its band out of the rows there. Returns [] when nothing is cut
+    (fewer than two parts keep rows, or a row has no geometry, since then the rows cannot be placed), else one
+    (y0, y1, [(row index, y0, y1)]) per part from top to bottom. A row a caption overlaps is clipped to the part it
+    reaches into, and kept there only if at least min_band of it lies in the part, since a thinner band holds no
+    printed line: the row that holds Table 9's caption also holds Table 10's header below it. The caller drops a
+    clipped row that holds no words. min_band is a heuristic; the acceptance checks on the six test papers are the
+    regression gate."""
     x0, y0, x1, y1 = table
-    inner = sorted((c for c in captions if c[1] >= y0 + tol and c[3] <= y1 - tol
+    inner = sorted((c for c in captions if c[1] < y1 and c[3] > y0
                     and min(x1, c[2]) - max(x0, c[0]) >= 0.5 * (c[2] - c[0])), key=lambda c: c[1])
     if not inner or any(r is None for r in rows):
         return []
@@ -96,9 +98,11 @@ def wrap_table(block, label, words, rules):
     horizontal rules. The label must be inset from the block's left edge by at least a quarter of its width; at least
     two rules at least 60% as wide as the column right of the label must lie below the label, in that column and
     within the block; no word may cross the gutter just left of the label between the label's top and the lowest of
-    those rules; and words must lie between the first and last rule. Returns the caption's box (the label's top down
-    to the first rule) and the grid's (first rule to last), both from the gutter to the block's right edge, else
-    None."""
+    those rules; and words must lie between the first and last rule (one rule alone has nothing between, so the
+    two-rule test only says so first). Returns the caption's box (the label's top down to the first rule) and the
+    grid's (first rule to last), both from the gutter to the block's right edge, else None. The thresholds are
+    heuristics measured on 2611.33896's page 8; the acceptance checks on the six test papers are the regression
+    gate."""
     x0, y0, x1, y1 = block
     if label[0] - x0 < 0.25 * (x1 - x0):
         return None      # a line that starts with "Table 3" at the column's edge is a sentence, not a wrap table
@@ -119,8 +123,9 @@ def grid_cells(region, words, gap=0.3):
     """Cell boxes for a ruled grid the layout model did not find, from the words inside region (x0, y0, x1, y1): one
     row per printed line (word centres within 3 pt of each other), split halfway between the lines, and one column per
     run of x the words cover, split halfway across each gap no word of any row crosses that is at least gap times the
-    median word height wide (a header usually spans the space inside a cell such as "2.55 (2.9)"). Returns rows of
-    [x0, y0, x1, y1], or [] for fewer than two rows or columns."""
+    median word height wide (a header usually spans the space inside a cell such as "2.55 (2.9)", but the rows below
+    it must not split there either). Returns rows of [x0, y0, x1, y1], or [] for fewer than two rows or columns. The
+    3 pt and 0.3 are heuristics measured on 2611.33896's Table 3."""
     rx0, ry0, rx1, ry1 = region
     ws = sorted((w for w in words if rx0 <= (w[0] + w[2]) / 2 <= rx1 and ry0 <= (w[1] + w[3]) / 2 <= ry1),
                 key=lambda w: ((w[1] + w[3]) / 2, w[0]))

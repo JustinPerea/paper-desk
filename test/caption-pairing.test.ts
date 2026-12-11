@@ -213,19 +213,27 @@ test("a table block with a table caption printed inside it is cut there, one tab
 test("a table block is not cut by text that is not a table caption inside it, or by a caption at its edge or beside it", { skip }, () => {
   const r = run()["synthetic-table-inside-ref"]!;
   assert.deepEqual([r.cut, r.captions["Table 3"]], [{}, [1]], "'Table 3 shows that …' inside the box is a sentence");
+  const f = run()["synthetic-table-inside-figure"]!;
+  assert.deepEqual([f.cut, f.captions["Table 3"]], [{}, [1]], "a figure caption inside the box cuts nothing");
   const c = run().cuts;
   assert.deepEqual(c["inside"], [
     [100, 150, [[0, 100, 120], [1, 120, 140], [2, 140, 150]]],
     [170, 230, [[2, 170, 190], [3, 190, 210], [4, 210, 230]]],
   ], "the synthetic box the cases below vary");
   for (const [name, why] of Object.entries({
-    edge: "a caption touching the box's top edge, as one printed just above its grid",
+    edge: "a caption reaching into the box's top edge, as one printed just above its grid: no rows above it",
+    top: "a caption inside the box 2 pt under its top, the grid below it: the band above is thinner than a line",
     beside: "a caption in the next column, overlapping the box by less than half its width",
     "no-geometry": "a row the layout model gave no full geometry, which cannot be placed",
     below: "a caption below the box",
   })) {
     assert.deepEqual(c[name], [], `${name}: ${why}`);
   }
+  // with a caption inside the box as well, one reaching into its top edge takes its band out of the first part
+  assert.deepEqual(c["edge-and-inside"], [
+    [120, 150, [[1, 120, 140], [2, 140, 150]]],
+    [170, 230, [[2, 170, 190], [3, 190, 210], [4, 210, 230]]],
+  ]);
 });
 
 test("a ruled table in the right-hand column of a text block, body text wrapped round it, is cut out of the block", { skip }, () => {
@@ -235,9 +243,10 @@ test("a ruled table in the right-hand column of a text block, body text wrapped 
   assert.deepEqual(w["2611.33896v1-p8"], [[304.7, 195.2, 549.0, 259.1], [304.7, 259.1, 549.0, 316.8]]);
   for (const [name, why] of Object.entries({
     reference: "the body's '(Table 3)', a reference inside a sentence",
-    edge: "a label at the block's left edge, as a line starting 'Table 3 shows …' would be",
-    "no-rules": "no rule at least 60% of the column's width below the label (only the grid's 15 pt underlines)",
+    edge: "a label at the block's left edge, as a line starting 'Table 3 shows …' would be, even over rules across the block",
+    "no-rules": "no rule at least 60% of the column's width below the label (only the grid's 15 pt underlines, words between them)",
     crossing: "a word that crosses the label's x between the label and the last rule",
+    "double-rule": "two rules with no words between them",
   })) {
     assert.equal(w[name], null, `${name}: ${why}`);
   }
@@ -250,6 +259,10 @@ test("a grid the layout model missed gets one row per printed line and one colum
   assert.deepEqual([g.length, g[0]!.length], [5, 5]);
   assert.deepEqual(g[0]!.map((c) => c[0]).concat(g[0]!.at(-1)![2]), [304.7, 385.0, 420.1, 448.0, 488.8, 549.0]);
   assert.deepEqual(g.map((r) => r[0]![1]).concat(g.at(-1)![0]![3]), [259.1, 272.8, 284.8, 294.3, 303.9, 316.8]);
+  // without the header the rows alone must not split at the space inside "2.55 (2.9)" (7 columns), nor merge
+  const d = run().grids["no-header"]!;
+  assert.deepEqual([d.length, d[0]!.length], [4, 5]);
+  assert.deepEqual(d[0]!.map((c) => c[0]).concat(d[0]!.at(-1)![2]), [304.7, 389.8, 422.0, 446.1, 490.1, 549.0]);
 });
 
 test("a table on the next page continues the table before it, with nothing between; one two pages on does not", { skip }, () => {

@@ -319,9 +319,9 @@ caption, table, picture, formula, page header/footer), and engines only *propose
   the number, and not a lowercase letter, comma or opening parenthesis straight after it, so "Figure 3, left,
   shows …" is prose). A figure caption printed above the
   Abstract on page 1, under a picture, is a caption, not part of the author block. A table block with a table
-  caption printed inside it (more than 2 pt inside its top and bottom, over at least half the caption's width) is
-  cut there before pairing, one table per part, each with only its own rows of the layout model's grid; a row the
-  caption overlaps is clipped to the part it reaches into and kept only if words lie in that clipped part. A ruled
+  caption printed inside it (over at least half the caption's width) is cut there before pairing, one table per
+  part, each with only its own rows of the layout model's grid; a row the caption overlaps is clipped to the part it
+  reaches into and kept only if at least 4 pt of it and some words lie in that clipped part. A ruled
   table printed in the right-hand part of a text block, with body text wrapped round it on the left, is cut out of
   the block before pairing: a span inset by at least a quarter of the block's width starts a table caption's label,
   at least two rules at least 60% as wide as the column right of it lie below it in the block, and no word crosses

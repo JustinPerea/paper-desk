@@ -989,25 +989,29 @@ After an independent review of #46:
     starts "Figure 5 Results are …" with at least 10 drawings ending within 24 pt above it still counts as a caption;
     the first line alone cannot tell it from one.
 
-## Table regions on the PDF route (2026-12-10, branch `extract/table-regions`, stacked on `extract/caption-pairing`)
+## Table regions on the PDF route (2026-12-10, branch `extract/table-regions`)
 
 - Region and pairing only. The tables lane owns `regrid`, `split_columns`, `merged_geometry`, `rows_from_words`,
   `merge_wrapped`, `apply_overrides` and how `table_block` writes cells; nothing here changes them.
 - 2611.27106 page 12: the layout model has one table box (y 76.8 to 330.4) round Tables 9 and 10, with Table 9's
   caption (y 166.7 to 190.6) inside it. `pairing.cut_tables` runs before `pairing.pair` and cuts a table block
-  wherever a table caption (by `caption_of`, so "Table 3 shows that …" is not one) lies more than 2 pt inside its top
-  and bottom and overlaps it over at least half the caption's width. Each part keeps its rows of the layout model's
+  wherever a table caption (by `caption_of`, so "Table 3 shows that …" or a figure caption is not one) overlaps it
+  over at least half the caption's width. A caption reaching into the box's top or bottom edge takes its band out
+  of the rows there, and the box is cut only when parts on both sides of a caption keep rows. (An earlier version
+  required the caption to lie 2 pt inside the box: with one caption the 4 pt band rule already covers that, and with
+  two it left an edge caption's band in the first part's rows.) Each part keeps its rows of the layout model's
   grid (`box.table["cells"]`). A row the caption overlaps is clipped to each part it reaches into, kept only when at
   least 4 pt and some words lie in the clipped band, and its `extract` text is left empty so `regrid` reads it again
   from the words. On page 12, row 6 (y 158.8 to 228.4) holds Table 9's caption and, below it, Table 10's header row;
   its 8 pt above the caption hold no words and are dropped. A block whose rows lack full cell geometry is not cut.
-- Each part is a new item with a stand-in layout box (`_TableBox`) whose `table` dict is a copy of the block's with
+- Each part is a new item with a stand-in layout box (`_PartBox`) whose `table` dict is a copy of the block's with
   only that part's rows, so `table_block` reads it as it reads a layout box. Both parts keep the block's 7 column
   edges, which were fitted to both grids; Table 10's empty fifth column comes from that. It is sent to the tables lane.
 - The rule's decisions are pure functions in `pairing.py` (`table_cuts` on boxes, `cut_tables` on items), tested in
   `test/caption-pairing.test.ts` on page 12's recorded row bands and word heights and on synthetic boxes where it must
-  not cut: a caption touching the box's edge, one beside it in the next column, one below it, a row without geometry,
-  and a sentence starting "Table 3 shows that" inside the box.
+  not cut: a caption reaching into the box's edge, one inside it 2 pt under its top with the grid below, one beside
+  it in the next column, one below it, a row without geometry, a sentence starting "Table 3 shows that" and a figure
+  caption inside the box. A box with an edge caption and an inside one is cut at both bands.
 - 27106 with the cut: PASS at 100% accounted (exact 8-gram 99.30 to 99.32). Table 10's CSV now holds its six data
   rows under the printed header (Condition, Extract, SQL, Summary, Compliance, Workflow); before, they were appended
   to Table 9's CSV under a row mixing Table 9's caption and Table 10's header. Table 9 keeps its five data rows.
@@ -1038,6 +1042,31 @@ After an independent review of #46:
   The paragraph "First, on Ouro 1.4B (Table 3), …" appears once in paper.md, outside every caption and grid, and the
   caption reads as printed.
 - Tests: page 8's block, recorded as word and rule boxes (no text), and cases where `wrap_table` must not fire: the
-  body's "(Table 3)" reference, a label at the block's left edge, no wide rule below the label (only the grid's two
-  15 pt underlines), and a word crossing the gutter.
+  body's "(Table 3)" reference, a label at the block's left edge (with rules across the block), no wide rule below
+  the label (only the grid's 15 pt underlines, with words between them), a word crossing the gutter, and two rules
+  with no words between them. `grid_cells` is also tested on the grid's rows without its header, where the space
+  inside "2.55 (2.9)" must still not split a column.
+- Each table-region rule was removed in turn in a copy of `pairing.py` (`table_cuts`' half-width overlap, 4 pt band,
+  two-part and row-geometry rules; `cut_tables`' table-caption and word rules; `wrap_table`'s inset, rule width,
+  gutter and words-between rules; `grid_cells`' 0.3 gap and 3 pt line merge), and each removal failed its own case.
+  Two removals change no output, so no test can fail on them: `table_cuts`' test that a caption overlaps the box
+  vertically (a caption wholly above or below it leaves an empty band), and `wrap_table`'s two-rule test (one rule
+  has no words between it and itself). Both stay because they say what the function looks for.
+- Follow-ups from #45's review, in this branch:
+  - Four pairing rules had no test that failed without them. Each now has a synthetic page that does: a table
+    continued on the next page (and one two pages on that is not), rows read as text blocks side by side between two
+    parts of a table, a figure's legend table (and one with a paragraph between it and the picture, which is not), and
+    a table caption dropping a grid it took by default from the side its paper does not print grids on. Each rule
+    was removed in turn in a copy of `pairing.py`, and only its own cases failed (the continuation rule also breaks
+    the absorbed-rows page, whose second part is joined as a continuation).
+  - `grow_to_frames` dropped each round's drawings with a scan per drawing; it keeps their ids in a set. On 10,000
+    random drawings inside a box it went from 0.59 s to 0.006 s, and on 50,000 from 14.46 s to 0.03 s, with the same
+    result.
+  - `drawn_above`, `figure_caption_start` and `ADJ` say their thresholds are heuristics measured on the six test
+    papers, with the acceptance checks as the regression gate.
+  - `recover_front_captions` reports a page-1 caption that sits under its picture but whose lines are not found in
+    the author block, and `assemble_pdf.py` prints it to the run log ("pairing: a caption on page …"). Before, it was
+    skipped without a trace.
+  - `_index` raises `ValueError` for a block that is not in the items, not `StopIteration`, and the test support
+    calls `pair`, `recover_front_captions` and the cut functions directly, in the order `assemble_pdf.py` does.
 
