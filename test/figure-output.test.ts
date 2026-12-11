@@ -269,6 +269,10 @@ test("the model's free text uses only the closed alphabet, on one line", () => {
   // an id- or host-shaped word the input prints is the paper's word, not an input id or an outside link
   const flan: FigureInput = { ...input("fig4"), mentions: ["We compare flan-t5 and models listed at example.org."] };
   assert.deepEqual(checkFigureOutput(flan, { ...fig4Answer(), reading: "Flan-t5 scores lowest, as example.org lists." }).filter((x) => /input id|link/.test(x)), []);
+  // the exemption covers a match only when it lies inside the printed word: one that runs past it is refused
+  for (const r of ["Flan-t5+https://x.y lists it.", "Flan-t5+evil://x lists it.", "Flan-t5+www.x.y lists it.", "Flan-t5+t12 lists it."]) {
+    assert.ok(checkFigureOutput(flan, { ...fig4Answer(), reading: r }).some((x) => /input id|link/.test(x)), r);
+  }
   // abbreviations are not hosts
   assert.deepEqual(problemsAfter((o) => (o.reading = "Coding agents, e.g. Claude Code, i.e. agents, cost more.")).filter((x) => /link/.test(x)), []);
   // number forms #47 reads otherwise, and text with nothing in it

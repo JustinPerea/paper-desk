@@ -261,13 +261,14 @@ function freeTextProblems(field: string, value: string, input: FigureInput): str
   const unwitnessed = new Set(unwitnessedNumbers(value, input));
   const at = words.flatMap((w, k) => (unwitnessed.has(w) ? [k + 1] : []));
   if (at.length) out.push(`${field}: number${at.length > 1 ? "s" : ""} ${at.join(", ")} of the numbers in it ${at.length > 1 ? "are" : "is"} not in the input`);
-  // an id- or host-shaped word passes only when the input prints it as a word (a model name such as flan-t5, a site
-  // the caption names), read as #47's words(): letters, digits, _ . - / and :, trimmed of . - / and :, lowered
+  // an id- or host-shaped word passes only when the whole match lies inside one word the input prints (a model name
+  // such as flan-t5, a site the caption names), words read as #47's words(): letters, digits, _ . - / and :, trimmed
+  // of . - / and :, lowered. A match that runs past its word (a scheme with a +) is refused.
   const printed = new Set(printedText(input).flatMap((t) => [...t.matchAll(WORD)].map((m) => wordKey(m[0]))));
   const valueWords = [...value.matchAll(WORD)];
   const unprinted = (rx: RegExp) => [...value.matchAll(rx)].some((m) => {
-    const at = m.index ?? 0;
-    const w = valueWords.find((x) => (x.index ?? 0) <= at && at < (x.index ?? 0) + x[0].length);
+    const at = m.index ?? 0, end = at + m[0].length;
+    const w = valueWords.find((x) => (x.index ?? 0) <= at && end <= (x.index ?? 0) + x[0].length);
     return !w || !printed.has(wordKey(w[0]));
   });
   if (unprinted(INTERNAL_ID)) out.push(`${field}: refers to an input id; describe the thing instead`);
