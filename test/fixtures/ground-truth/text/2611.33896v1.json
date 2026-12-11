@@ -433,7 +433,7 @@
 "why": "The page prints \\coloneqq as a colon and an equals sign: mathtools.sty (v1.30) line 487 defines \\MATHT@coloneq as {\\vcentcolon\\mathrel{\\mkern-1.2mu}=}, and lines 506 and 531 make \\coloneqq that. The e-print loads mathtools at main.tex line 5 and writes \\coloneqq at line 133; LaTeXML writes ≔."
 }
 ],
-"letters": "112ceegllooprrrrtttxxzθλ"
+"letters": "112ceglooprrrrtttxxzθλℒ𝔼"
 },
 {
 "page": 3,
@@ -506,7 +506,7 @@
 },
 "fractions": 0,
 "alternates": [],
-"letters": "15ceegjjjjklmtttwxxzφ"
+"letters": "15cegjjjjkmtttwxxzφℒ𝔼"
 },
 {
 "page": 5,
@@ -551,7 +551,7 @@
 },
 "fractions": 1,
 "alternates": [],
-"letters": "27aabbbbbbgjjkmmmmmrstxπ"
+"letters": "27aabbbbbbgjjkmmmmmrtxπ𝒮"
 },
 {
 "page": 28,

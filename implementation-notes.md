@@ -1958,6 +1958,17 @@ Rules beyond the limits: regular files and directories only (every other typefla
   glyph lessequal, so they are different glyphs. Both now count as relations of their own on both sides. None of the
   six papers prints either, and the six text truths rebuild byte for byte. ∆ (U+2206) read as Δ, the one letter fold,
   now has its own test.
+- Calligraphic and blackboard capitals: a display written "L_R(r_ϕ, D)" passed where the PDF prints "ℒ_R(r_ϕ, 𝒟)".
+  There were two reasons. Both the display check and Eq. (1)'s symbols folded letters with NFKC, which turns 𝒟 into
+  D. And the truth read cmsy, lmsy and msbm capitals as plain letters, because those fonts' text layers give A to Z.
+  Now NFKC keeps the script, double-struck and fraktur letters, in TS (lib/acceptance-alphabets.ts) and in Python
+  (math_alphabets.py's `fold`), from one stored table that a test regenerates from Unicode's data
+  (`math-alphabets.json`, 306 characters, Unicode 17.0). Bold script and bold fraktur read as script and fraktur:
+  bold vs plain letters isn't ruled yet, so bold still folds. The truth builder maps a capital set in cmsy or lmsy
+  (\mathcal), msbm (\mathbb) or eufm (\mathfrak) to that alphabet's letter (`ALPHABET_FONTS`, cited). It keeps a
+  styled copy of each word for the display letters only, since running text folds as before. Rebuilt, the six text
+  truths change only in display `letters`, at the glyphs the fonts print: 26897v1 displays 2, 4, 8, 10, 13, 14;
+  33402v1 display 1; 33896v1 displays 2, 5, 7.
 
 ## Prompt, output schema and agent files (figure step, piece 2, 2026-12-10, branch `figure/prompt`)
 

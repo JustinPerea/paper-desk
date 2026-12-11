@@ -11,11 +11,13 @@
  * Fences and displays that share a reading are read together, so three heads for the three numbers of one display read
  * their fences against it as one. A fence that belongs to no display, or to one it can't single out, fails `strays`.
  *
- * What is compared: the letters and digits (NFKC, lower case, a combining mark kept with its letter), and the operators
+ * What is compared: the letters and digits (NFKC keeping script, double-struck and fraktur letters, lower case, a
+ * combining mark kept with its letter), and the operators
  * of COMPARED with FOLD applied, both as multisets. A display may be written with up to `fractions` more "/" (one for
  * each printed bar, the registry's fraction form) and with each of its `alternates` (a symbol the page prints and the
  * source means another way: up to n of `source` read as `printed`). Nothing else is forgiven.
  */
+import { nfkcKeeping } from "./acceptance-alphabets.ts";
 import { foldLetters } from "./acceptance-hyphens.ts";
 import { foldInline, type Registry } from "./acceptance-registry.ts";
 import type { PaperText, TextDisplay, TextTruth } from "./acceptance-text.ts";
@@ -56,13 +58,14 @@ const LETTER = /[\p{Ll}\p{Lu}\p{Lt}\p{Lo}\p{Nd}\p{Nl}\p{No}]/u;
 const MARK = /\p{M}/u;
 
 /**
- * Letters and digits as the truth's `letters` reads them: NFKC, ∆ read as Δ (foldLetters), lower case, each with the combining marks right after
+ * Letters and digits as the truth's `letters` reads them: NFKC keeping script, double-struck and fraktur letters (𝒟 is
+ * not D; lib/acceptance-alphabets.ts), ∆ read as Δ (foldLetters), lower case, each with the combining marks right after
  * it; modifier letters (ˆ) and a combining circumflex left out.
  */
 export function letterUnits(s: string): string[] {
   const out: string[] = [];
   let after = false;
-  for (const ch of foldLetters(s.normalize("NFKC")).toLowerCase()) {
+  for (const ch of foldLetters(nfkcKeeping(s)).toLowerCase()) {
     if (LETTER.test(ch)) {
       out.push(ch);
       after = true;

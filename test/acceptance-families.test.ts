@@ -3,12 +3,15 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
+import { KEPT, MATH_ALPHABETS_FILE, nfkcKeeping } from "../lib/acceptance-alphabets.ts";
 import { checkDisplays, COMPARED, FOLD, letterUnits } from "../lib/acceptance-display.ts";
+import { foldSymbols } from "../lib/acceptance.ts";
 import { foldLetters } from "../lib/acceptance-hyphens.ts";
 import { loadRegistry, readPaper, REGISTRY_FILE, SLOT_TYPES } from "../lib/acceptance-registry.ts";
 import { BUNDLE_TYPES, checkSlots, citedInText, headerPaths, PATTERN_ONLY, READ_BY_FAMILY, SLOT_CHECKS, type SlotContext, slotFamilyItems } from "../lib/acceptance-slots.ts";
 import { checkPipeTables, type MdPipeTable, type TableGridTruth } from "../lib/acceptance-tables.ts";
 import { checkFigureText, checkRunningText, pieces, readPaperText, type TextTruth, truthWords } from "../lib/acceptance-text.ts";
+import { hasPython, runPython } from "./support/python.ts";
 
 const reg = loadRegistry();
 const here = dirname(fileURLToPath(import.meta.url));
@@ -207,6 +210,54 @@ describe("the display check's operator sets", () => {
     ok(table);
     deepEqual(Object.entries(JSON.parse(table[1] as string) as Record<string, string>), [["\u2206", "\u0394"]]);
     equal(foldLetters("\u2206"), "\u0394");
+  });
+});
+
+describe("math alphabets: a script, double-struck or fraktur letter is not its plain letter", () => {
+  const gen = join(fixtures, "ground-truth", "text", "math_alphabets.py");
+  it("keep the letters Unicode's data gives, as stored, in both readers", { skip: !hasPython }, () => {
+    const run = runPython([gen]);
+    equal(run.status, 0, run.stderr);
+    const made = JSON.parse(run.stdout) as { unicode: string; kept: Record<string, string> };
+    const stored = JSON.parse(readFileSync(MATH_ALPHABETS_FILE, "utf8")) as { unicode: string; kept: Record<string, string> };
+    equal(made.unicode, stored.unicode);
+    deepEqual(made.kept, stored.kept);
+    // every kept letter, each alone and after an italic letter and before a combining mark, read alike by both folds
+    const cases = [...KEPT.keys()].flatMap((c) => [c, `𝑥${c}\u0302`]).concat(["𝐵𝑅 ﬁ ² ϕ", "ℒ_R(r_ϕ,𝒟)", "𝓓 𝕱 ⅆ"]);
+    const py = runPython([gen, "--fold"], { input: JSON.stringify(cases) });
+    equal(py.status, 0, py.stderr);
+    deepEqual(JSON.parse(py.stdout), cases.map(nfkcKeeping));
+  });
+  it("fold math italic to the letter and keep the other alphabets (2305.18290 Eq. (2): ℒ_R(r_ϕ,𝒟))", () => {
+    equal(KEPT.size, 306);
+    equal(nfkcKeeping("𝐵𝑅𝜂"), "BRη");
+    equal(nfkcKeeping("𝓓"), "𝒟"); // bold script reads as script: bold isn't told apart yet
+    const printed = letterUnits("ℒ_R(r_ϕ,𝒟)").sort();
+    deepEqual(printed, ["r", "r", "φ", "ℒ", "𝒟"].sort());
+    ok(printed.join() !== letterUnits("L_R(r_ϕ,D)").sort().join());
+    // 𝔼 and ℝ: 2305.18290 prints 𝔼, and ℝ is printed in 1706.03762, 1810.04805 and 2611.33896v1
+    deepEqual(letterUnits("𝔼[x] ∈ ℝ"), ["𝔼", "x", "ℝ"]);
+    deepEqual(letterUnits("E[x] ∈ R"), ["e", "x", "r"]);
+    equal(foldSymbols("ℒ_R(r_ϕ,𝒟)"), "ℒ_R(r_φ,𝒟)");
+    ok(foldSymbols("ℒ_R(r_ϕ,𝒟)") !== foldSymbols("L_R(r_ϕ,D)"));
+    equal(foldSymbols("𝑅 ∈ ℝ"), "R∈ℝ");
+  });
+  it("fail a display written with plain capitals where the PDF prints \\mathcal and \\mathbb letters", () => {
+    // 2611.33402v1 display 1 prints ℒ and 𝒲 (CMSY8); the TeX route writes them, the PDF route writes L and W
+    const t1 = textTruth("2611.33402v1");
+    const d = (m: string, item: string) => checkDisplays(reg, t1, readPaperText(reg, m, t1)).find((v) => v.item === item);
+    const tex = paperMd("tex", "2611.33402v1");
+    equal(d(tex, "display 1")?.pass, true, d(tex, "display 1")?.reason);
+    const n = tex.split("\n").findIndex((l) => l.includes("c̄_{ℒ,k}")) + 1;
+    ok(n > 0);
+    equal(d(editLine(tex, n, (l) => l.replace("ℒ", "L")), "display 1")?.reason, `the fence at L${n - 1} adds "l" and leaves out "ℒ"`);
+    match(d(paperMd("pdf", "2611.33402v1"), "display 1")?.reason ?? "", /adds "c" ×2, "l", "w" and leaves out "c̄" ×2, "ℒ", "𝒲"$/);
+    // 2611.33896v1 display 7 prints 𝒮 (LMMathSymbols7), display 2 ℒ and 𝔼 (LMMathSymbols10, MSBM10)
+    const t2 = textTruth("2611.33896v1");
+    const pdf = paperMd("pdf", "2611.33896v1");
+    const v = checkDisplays(reg, t2, readPaperText(reg, pdf, t2));
+    match(v.find((x) => x.item === "display 2")?.reason ?? "", /leaves out "ℒ", "∑" ×2, "𝔼"$/);
+    match(v.find((x) => x.item === "display 7")?.reason ?? "", /adds "s", "σ" and leaves out "∑", "𝒮"$/);
   });
 });
 

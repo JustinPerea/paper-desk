@@ -24,6 +24,7 @@ import { checkHyphenTruth, hyphenTruthProblem, type HyphenTruth } from "./accept
 import { checkPipeTables, checkTableGrids, gridTruthProblem, type MdPipeTable, type TableGridTruth } from "./acceptance-tables.ts";
 import { loadRegistry, type Registry } from "./acceptance-registry.ts";
 import { checkFigureText, checkRunningText, paperTextOnly, readPaperText, type TextTruth } from "./acceptance-text.ts";
+import { nfkcKeeping } from "./acceptance-alphabets.ts";
 import { checkDisplays } from "./acceptance-display.ts";
 import { checkSlots, slotFamilyItems } from "./acceptance-slots.ts";
 
@@ -390,12 +391,13 @@ export function latexToSymbols(src: string): string {
 }
 
 /**
- * Whitespace removed and compatibility forms folded (NFKC), so a PDF's mathematical italic or double-struck letters
- * (U+1D702 for the printed eta) and "..." for an ellipsis match the plain letters the truth records, and U+2223 (the
- * bar a math font prints for "|") matches "|". Letters from another script (a Greek capital sigma for a summation
- * sign) and the order of the glyphs are not folded.
+ * The glyphs of Eq. (1) compared symbol for symbol: whitespace removed and compatibility forms folded (NFKC), so a
+ * PDF's mathematical italic letters (U+1D702 for the printed eta) and "..." for an ellipsis match the plain letters
+ * the truth records, and U+2223 (the bar a math font prints for "|") matches "|". Script, double-struck and fraktur
+ * letters are kept (𝒲 is not W, 𝔼 is not E; lib/acceptance-alphabets.ts), as are letters from another script (a
+ * Greek capital sigma for a summation sign) and the order of the glyphs.
  */
-export const foldSymbols = (s: string): string => s.normalize("NFKC").replace(/\s+/g, "").replace(/\u2223/g, "|");
+export const foldSymbols = (s: string): string => nfkcKeeping(s).replace(/\s+/g, "").replace(/\u2223/g, "|");
 
 // ---------------------------------------------------------------- the checks
 
