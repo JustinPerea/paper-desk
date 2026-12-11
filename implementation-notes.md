@@ -1063,8 +1063,8 @@ After an independent review of #46:
     spread over several rows (wrapped p-column cells, two-line header cells, "Ouro" / "1.4B" multirow labels). A
     section label ("Baselines") written after the whole row above it stays a row of its own. Two-line headers written
     line by line ("Saving" / "(%)") stay two header rows; the acceptance truth accepts either.
-  - Multirow cells go to the first row of their span, where TeX writes them (the convention on both routes, and the
-    truth follows it): "Ouro 1.4B" beside seven method rows, "Recurrent" /
+  - Multirow cells go to the first row of their span, where TeX writes them (the convention on both routes; the
+    coordinator confirmed it, and the truth follows it): "Ouro 1.4B" beside seven method rows, "Recurrent" /
     "TinyLlama", the note "prompts exceed max context length" under two columns of 2611.33896v1 Table 12 (the truth
     had only "prompts exceed"; the acceptance lane fixed it after the PDF showed the next row's shading painted over
     the rest). The layout model puts each line in the row it is level with. `_anchor_multirow` cuts the table's PDF
@@ -1142,7 +1142,7 @@ None of them changes a table box of the six papers.
   sides of is no gutter. The rule restores the hyphen joins in that text (two words of one paper's validation); the
   table beside it is still read wrong, as on main (its layout box also holds part of its caption).
 
-Two-line headers (checked against the six's truth files before coding): where the layout
+Two-line headers (the coordinator's ruling, checked against the six's truth files before coding): where the layout
 model keeps a header's two lines in one row and the PDF writes them line by line, `printed_rows` splits them.
 `_header_lines` joins them back by their shape. With no label on the upper line spanning two or more columns (a
 `\cmidrule` under it, centred over a run of columns, its words across a boundary or over two names below), each
