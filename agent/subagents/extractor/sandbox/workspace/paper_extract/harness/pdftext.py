@@ -144,6 +144,22 @@ def compose_accents(chars):
 # texmath.py writes for \mathcal on the TeX route.
 CALLIGRAPHIC = dict(zip("ABCDEFGHIJKLMNOPQRSTUVWXYZ", "𝒜ℬ𝒞𝒟ℰℱ𝒢ℋℐ𝒥𝒦ℒℳ𝒩𝒪𝒫𝒬ℛ𝒮𝒯𝒰𝒱𝒲𝒳𝒴𝒵"))
 _OMS = re.compile(r"(?:[A-Z]{6}\+)?(?:CMSY|CMBSY|LMMathSymbols)\d", re.I)
+# The AMS font msbm holds the double-struck capitals in the same slots, read as plain letters too: \mathbb{E} prints 𝔼
+# and reads "E" (2305.18290's expectations, and ℝ in 1706.03762, 1810.04805 and 2611.33896v1). texmath.py writes 𝔼 for
+# \mathbb{E}.
+DOUBLE_STRUCK = dict(zip("ABCDEFGHIJKLMNOPQRSTUVWXYZ", "𝔸𝔹ℂ𝔻𝔼𝔽𝔾ℍ𝕀𝕁𝕂𝕃𝕄ℕ𝕆ℙℚℝ𝕊𝕋𝕌𝕍𝕎𝕏𝕐ℤ"))
+_MSBM = re.compile(r"(?:[A-Z]{6}\+)?MSBM\d", re.I)
+# A font whose capitals are another alphabet, and that alphabet: the letter it prints is not the letter it reads as.
+ALPHABETS = ((_OMS, CALLIGRAPHIC), (_MSBM, DOUBLE_STRUCK))
+
+
+def alphabet_char(c, font):
+    """The character a glyph prints: a capital of a font in ALPHABETS as that alphabet's capital (cmsy's "D" is 𝒟,
+    msbm's "E" is 𝔼); any other character as it is."""
+    for pat, letters in ALPHABETS:
+        if c in letters and pat.match(font or ""):
+            return letters[c]
+    return c
 
 # Small caps. A font's small-cap glyphs sit in one block in alphabetical order, so a glyph's id minus its capital's
 # code is the same for every letter of the block. The text layer gives each the code the font's map names, and some
@@ -276,12 +292,13 @@ def place_marks(chars, ink):
     return [c for k, c in enumerate(chars) if k not in gone]
 
 
-def as_printed(page, lines):
+def as_printed(page, lines, compose=True):
     """rawdict lines (changed in place) with what the text layer misreads put right: combining marks moved onto the
     glyphs they print over (place_marks), TeX's spacing accents attached to their glyphs (compose_accents, over the
     whole line, as an accent and its glyph may sit in different spans; a span left with no characters is dropped),
-    small caps given as capitals (small_caps) and the calligraphic capitals of TeX's math symbol fonts as ℒ, 𝒲
-    (CALLIGRAPHIC)."""
+    small caps given as capitals (small_caps) and the capitals of fonts that print another alphabet as that alphabet:
+    TeX's calligraphic ℒ, 𝒲 and the double-struck 𝔼, ℝ (alphabet_char). compose=False leaves spacing accents as their
+    own glyphs, for eqlayout.py, which places them by geometry."""
     gids = ink = None
     for l in lines:
         spans = l["spans"]
@@ -289,7 +306,7 @@ def as_printed(page, lines):
         if any(len(c["c"]) == 1 and unicodedata.category(c["c"]) == "Mn" for c in flat):
             ink = mark_ink(page) if ink is None else ink
             flat = place_marks(flat, ink)
-        kept = compose_accents(flat)
+        kept = compose_accents(flat) if compose else flat
         if _SC_CANDIDATE.search("".join(c["c"] for c in kept)):
             gids = _glyph_ids(page) if gids is None else gids
             for c in kept:
@@ -299,8 +316,7 @@ def as_printed(page, lines):
             s["chars"] = []
         for c in kept:
             s = spans[c.pop("span")]
-            if _OMS.match(s.get("font", "")) and c["c"] in CALLIGRAPHIC:
-                c["c"] = CALLIGRAPHIC[c["c"]]
+            c["c"] = alphabet_char(c["c"], s.get("font", ""))
             s["chars"].append(c)
         l["spans"] = [s for s in spans if s["chars"]]
 

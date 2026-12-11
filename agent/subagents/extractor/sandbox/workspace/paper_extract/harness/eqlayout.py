@@ -15,25 +15,38 @@ usage: eqlayout.py <pdf> <page (1-based)> <x0> <y0> <x1> <y1>
 """
 import re, sys, unicodedata
 import pymupdf
+from pdftext import as_printed
 
 BIG_OPS = set("∑∏∐⋃⋂⨄⨆⨁⨂⨀∫∮⋁⋀ΣΠ")
 PIECES = {**dict.fromkeys("⎧⎨⎩⎪", "{"), **dict.fromkeys("⎫⎬⎭", "}"), **dict.fromkeys("⎛⎜⎝", "("),
           **dict.fromkeys("⎞⎟⎠", ")"), **dict.fromkeys("⎡⎢⎣", "["), **dict.fromkeys("⎤⎥⎦", "]"), **dict.fromkeys("⏐⎮", "|")}
 DELIMS = set("()[]{}⟨⟩|‖∥⌊⌋⌈⌉√") | set(PIECES)
+CLIP_PAD = 3     # points added on each side of a display's box for placing marks (atoms_of)
 
 
 def atoms_of(page, rect, clean=lambda t, f: t):
-    """Glyphs inside rect: text, box, baseline and font size. Combining marks join the glyph before them."""
+    """Glyphs inside rect: text, box, baseline and font size. The characters are the ones the page prints, as the PDF
+    route's text reads them (pdftext.as_printed): a calligraphic or double-struck capital as itself (𝒟, 𝔼, not D and
+    E), and a combining mark on the glyph its ink lies over (TeX draws the bar of \\bar{\\phi} before the φ). Spacing
+    accents stay glyphs of their own; attach_accents places them. A combining mark left after that joins the glyph
+    before it. The glyphs are the ones PyMuPDF's clip to rect keeps. A mark is placed before that cut, on text read
+    from a slightly larger box: the clip drops a zero-width mark whose box crosses the edge (the bar in the top row of
+    2611.26897v1's display (6), where the row's glyphs start half a point above the display's box), though the glyph
+    it prints over is inside."""
+    at = lambda ch: tuple(round(v, 2) for v in (*ch["origin"], *ch["bbox"]))
+    clipped = {at(ch) for b in page.get_text("rawdict", clip=rect)["blocks"] for l in b.get("lines", [])
+               for s in l["spans"] for ch in s["chars"]}
     out = []
-    for b in page.get_text("rawdict", clip=rect)["blocks"]:
+    d = page.get_text("rawdict", clip=pymupdf.Rect(rect) + (-CLIP_PAD, -CLIP_PAD, CLIP_PAD, CLIP_PAD))
+    as_printed(page, [l for b in d["blocks"] for l in b.get("lines", [])], compose=False)
+    for b in d["blocks"]:
         for l in b.get("lines", []):
             space = True
             for s in l["spans"]:
                 for ch in s["chars"]:
                     x0, y0, x1, y1 = ch["bbox"]
-                    cb = pymupdf.Rect(ch["bbox"])
-                    if (cb.intersect(rect).get_area() < 0.5 * cb.get_area()) if cb.get_area() > 0 \
-                            else not rect.contains(pymupdf.Point((x0 + x1) / 2, (y0 + y1) / 2)):
+                    if at(ch) not in clipped or (x0 == x1 or y0 == y1) \
+                            and not rect.contains(pymupdf.Point((x0 + x1) / 2, (y0 + y1) / 2)):
                         continue
                     t = clean(ch["c"], s["font"])
                     if not t.strip():

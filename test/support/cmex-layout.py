@@ -10,13 +10,11 @@ import json, sys, types
 
 class Rect:
     def __init__(self, *a):
-        self.x0, self.y0, self.x1, self.y1 = a[0] if len(a) == 1 else a
+        a = a[0] if len(a) == 1 else a
+        self.x0, self.y0, self.x1, self.y1 = (a.x0, a.y0, a.x1, a.y1) if isinstance(a, Rect) else a
 
-    def intersect(self, o):
-        return Rect(max(self.x0, o.x0), max(self.y0, o.y0), min(self.x1, o.x1), min(self.y1, o.y1))
-
-    def get_area(self):
-        return max(0.0, self.x1 - self.x0) * max(0.0, self.y1 - self.y0)
+    def __add__(self, d):
+        return Rect(self.x0 + d[0], self.y0 + d[1], self.x1 + d[2], self.y1 + d[3])
 
     def contains(self, p):
         return self.x0 <= p.x <= self.x1 and self.y0 <= p.y <= self.y1
@@ -28,12 +26,14 @@ class Point:
 
 
 class Page:
+    """The recorded glyphs are already the ones PyMuPDF's clip to the display's box keeps, so any clip gives them all.
+    Each call returns a fresh copy, as PyMuPDF does (atoms_of changes what it reads)."""
     def __init__(self, blocks):
         self.blocks = blocks
 
     def get_text(self, kind, clip=None):
         assert kind == "rawdict"
-        return {"blocks": self.blocks}
+        return json.loads(json.dumps({"blocks": self.blocks}))
 
 
 sys.modules["pymupdf"] = types.SimpleNamespace(Rect=Rect, Point=Point)

@@ -24,6 +24,7 @@ import agent_data
 import safe_exec
 from texmath import tex_to_text
 from prose_rules import _ESCAPE
+from pdftext import CALLIGRAPHIC, DOUBLE_STRUCK
 
 FUNCS = {"log", "exp", "max", "min", "Eval", "softmax", "argmax", "argmin", "sin", "cos", "lim", "ln", "tan", "det",
          "sup", "inf"}
@@ -81,11 +82,24 @@ _GLYPH = re.compile(r"[^\W_]|[=+\-<>≤≥≠≈≡∼~∈∉⊂⊆⊃⊇∪∩�
 _SPACING_ACCENTS = re.compile("[\u02c6\u02dc\u02c7\u02d8\u02d9\u00a8\u00af\u00b4\u02ca\u02cb\u203e]")
 
 
+# A letter of another alphabet is another symbol: a script 𝒟 (\mathcal) is not D, nor a double-struck 𝔼 (\mathbb) E.
+# Unicode normalisation folds both to plain letters, as it must fold math italic (𝑠 is s), so these two alphabets are
+# kept out of it (_nf). Bold script counts as script, as bold counts as plain everywhere else here.
+_OTHER_ALPHABET = {c: c for c in (*CALLIGRAPHIC.values(), *DOUBLE_STRUCK.values())}
+_OTHER_ALPHABET |= {chr(0x1D4D0 + k): c for k, c in enumerate(CALLIGRAPHIC.values())}
+_ALPHABET_SPLIT = re.compile("([" + "".join(_OTHER_ALPHABET) + "])")
+
+
+def _nf(form, s):
+    """unicodedata.normalize(form, s), with the letters of _OTHER_ALPHABET left as they are (bold script as script)."""
+    return "".join(_OTHER_ALPHABET.get(p) or unicodedata.normalize(form, p) for p in _ALPHABET_SPLIT.split(s))
+
+
 def glyph_chars(s, tags=()):
-    s = unicodedata.normalize("NFKC", _SPACING_ACCENTS.sub("", s))
+    s = _nf("NFKC", _SPACING_ACCENTS.sub("", s))
     # accents print as separate glyphs (ĥ is h plus a hat), but negation overlays are meaning (≠, ∉)
-    s = "".join(c for c in unicodedata.normalize("NFKD", s) if not unicodedata.combining(c) or c == "\u0338")
-    s = unicodedata.normalize("NFKC", s)
+    s = "".join(c for c in _nf("NFKD", s) if not unicodedata.combining(c) or c == "\u0338")
+    s = _nf("NFKC", s)
     s = _canon(s).replace("∏", "Π").replace("−", "-").replace("∗", "*").replace("⋅", "·").replace("★", "⋆").replace("∆", "Δ")
     for t in tags:   # the printed equation number is not part of the formula
         s = re.sub(r"\(\s*" + re.escape(str(t)) + r"\s*\)(?!.*\(\s*" + re.escape(str(t)) + r"\s*\))", " ", s, flags=re.S)

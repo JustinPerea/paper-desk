@@ -19,7 +19,7 @@ import table_grid
 from pymupdf4llm.helpers.document_layout import parse_document
 from texmath import tex_to_text
 from views import Views, auto_header, count_tokens
-from pdftext import ACCENTS, CALLIGRAPHIC, footnote_marks, mark_boxes, runin_title, script_words, text_dict
+from pdftext import ACCENTS, CALLIGRAPHIC, DOUBLE_STRUCK, footnote_marks, mark_boxes, runin_title, script_words, text_dict
 import hyphenation
 from meaning import glyph_check, _letters as meaning_letters
 from glyphs import repair, UNKNOWN, engine_readings, glyph_at, same_letter, _fold as glyph_fold
@@ -205,13 +205,13 @@ _runin = {}           # id(box) -> (box, the bold title its paragraph opens with
                       # below): the entry holds the box, so its id is not reused while cached, as in _line_cache
 
 
-_PLAIN_CAPS = {v: k for k, v in CALLIGRAPHIC.items()}     # 𝒟 → D
+_PLAIN_CAPS = {v: k for k, v in (*CALLIGRAPHIC.items(), *DOUBLE_STRUCK.items())}     # 𝒟 → D, 𝔼 → E
 
 
 def fold_accents(t):
-    """Text without its accents and with calligraphic capitals as plain ones, for comparing a raw span (accents merged
-    into their letters, ě; TeX's mathcal D as 𝒟) with the layout model's text of the same line (the accent as its own
-    glyph, ˇe; a plain D)."""
+    """Text without its accents and with calligraphic and double-struck capitals as plain ones, for comparing a raw span
+    (accents merged into their letters, ě; TeX's mathcal D as 𝒟, mathbb E as 𝔼) with the layout model's text of the
+    same line (the accent as its own glyph, ˇe; a plain D, E)."""
     t = "".join(_PLAIN_CAPS.get(c, c) for c in unicodedata.normalize("NFD", t)
                 if not unicodedata.combining(c) and c not in ACCENTS)
     return t.replace("ı", "i").replace("ȷ", "j")

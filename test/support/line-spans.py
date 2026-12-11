@@ -31,7 +31,8 @@ WANT = {"line_spans", "fold_accents", "_PLAIN_CAPS"}
 req = json.load(sys.stdin)
 RAW = [{"text": t, "bbox": tuple(b), "used": False} for t, b in req["raw"]]
 A = {"unicodedata": unicodedata, "Counter": Counter, "pymupdf": pymupdf, "ACCENTS": pdftext.ACCENTS,
-     "CALLIGRAPHIC": pdftext.CALLIGRAPHIC, "_line_cache": {}, "raw_spans": lambda pno: RAW}
+     "CALLIGRAPHIC": pdftext.CALLIGRAPHIC, "DOUBLE_STRUCK": pdftext.DOUBLE_STRUCK, "_line_cache": {},
+     "raw_spans": lambda pno: RAW}
 exec(compile(ast.Module(body=[n for n in ast.parse(src).body if isinstance(n, ast.FunctionDef) and n.name in WANT
                               or isinstance(n, ast.Assign) and any(getattr(x, "id", None) in WANT for x in n.targets)],
                         type_ignores=[]), "assemble_pdf.py", "exec"), A)
