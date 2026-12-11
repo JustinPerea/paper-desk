@@ -15,7 +15,7 @@ reads itself. A line is in the top or bottom band when its whole box lies in the
    ("041207-3" and "page 3 of 15" repeat; "12 MARCH 2021" on page 12 still matches the other pages' date).
 3. arXiv stamp: the arXiv identifier and version, a category from arXiv's list (ARXIV_CATEGORIES) and a date (day,
    month as Jan to Dec, year), alone on a line in the left or right SIDE margin.
-4. repeated table header: the topmost rows of a page, at least REPEAT_MIN lines with nothing above them but other
+4. repeated table header: the topmost rows of a page (REPEAT_ROWS at most), at least REPEAT_MIN lines with nothing above them but other
    furniture and at least one row of two or more lines (cells side by side), that the page before prints with the
    same text (runs of whitespace as one space) at the same x positions and the same spacing, every line matched,
    where the copy on the page before opens a table: the nearest table caption above it (TABLE_CAPTION: "Table 3.",
@@ -32,8 +32,10 @@ layout model calls it. Known limits: a line that opens enough pages at the same 
 furniture by rule 2 even when it is paper text printed again; lines that open a page as the page before prints them,
 at the same x and spacing, are furniture by rule 4 even when they are not a table header.
 """
+import heapq
 import math
 import re
+from bisect import bisect_left, bisect_right
 from collections import defaultdict
 
 from pdftext import page_size, text_dict
@@ -45,8 +47,9 @@ RUN_SHARE = 4        # a running line repeats on at least 2 pages and 1/RUN_SHAR
 SEGMENT_MIN = 3      # numbered pages a page-number segment needs (fewer in a paper of fewer pages, never under 2)
 MAX_SEGMENTS = 3
 REPEAT_MIN = 2       # lines in a repeated header block
-X_TOL = 0.5          # points: the same x position (rule 5)
-ROW_TOL = 1.0        # points: one row; and the one vertical shift between a header and its copy (rule 5)
+REPEAT_ROWS = 10     # rows in a repeated header block at most: the rows past them stay paper text
+X_TOL = 0.5          # points: the same x position (rule 4)
+ROW_TOL = 1.0        # points: one row; and the one vertical shift between a header and its copy (rule 4)
 CENTRE_TOL = 0.25    # nothing beyond: a centre nearer the edge by more than this share of the line's height
 # a table caption's label: "Table 3", "TABLE II", "Supplementary Table 5", then ".", ":" or "|", the end of the line, or
 # a word that starts with a capital ("Table S1 Japan, ..."); "Table 1 lists ..." and "Table 1, left," are sentences
@@ -96,6 +99,19 @@ def _same(e, f):
     return abs(e[0] - f[0]) <= Y_TOL and abs(e[1] - f[1]) <= Y_TOL
 
 
+# grid cells for finding what lies within Y_TOL: a little wider than Y_TOL, so two edges within Y_TOL fall in the same
+# cell or neighbouring ones whatever the rounding
+_CELL = Y_TOL * 1.001
+
+
+def _cell(e):
+    return math.floor(e[0] / _CELL), math.floor(e[1] / _CELL)
+
+
+def _around(c):
+    return [(c[0] + i, c[1] + j) for i in (-1, 0, 1) for j in (-1, 0, 1)]
+
+
 def _norm(text):
     return " ".join(text.split()).lower()
 
@@ -106,13 +122,34 @@ _RUN = re.compile(r"(?<!\d)(?<!\d[.,])[1-9]\d{0,3}(?!\d)(?![.,]\d)")
 
 def _places(hits):
     """hits [(edges, page index, line index)] split into places: each the largest set of hits within Y_TOL (both
-    edges) of one hit, taken in turn. Returns [(that hit's edges, members)]."""
-    left, out = list(hits), []
-    while left:
-        centre, members = max(((c[0], [h for h in left if _same(c[0], h[0])]) for c in left),
-                              key=lambda cm: len(cm[1]))
-        out.append((centre, members))
-        left = [h for h in left if h not in members]
+    edges) of one hit (the first such hit in hits' order on a tie), taken in turn. Returns [(that hit's edges,
+    members in hits' order)]. Hits with the same edges are counted together, and a grid finds the edges within Y_TOL
+    of each, so many lines at one place cost no more than a few."""
+    at = {}                             # edges -> indices of its hits, in order
+    for i, h in enumerate(hits):
+        at.setdefault(h[0], []).append(i)
+    grid = defaultdict(list)
+    for e in at:
+        grid[_cell(e)].append(e)
+    near = {e: [f for c in _around(_cell(e)) for f in grid.get(c, ()) if _same(e, f)] for e in at}
+    left = dict.fromkeys(at, True)      # edges whose hits are not yet in a place
+    count = {e: sum(len(at[f]) for f in near[e]) for e in at}
+    heap = [(-count[e], at[e][0], e) for e in at]
+    heapq.heapify(heap)
+    out = []
+    while heap:
+        n, _, e = heapq.heappop(heap)
+        if not left[e] or -n != count[e]:
+            continue                    # placed already, or counted again since
+        taken = [f for f in near[e] if left[f]]
+        for f in taken:
+            left[f] = False
+        for f in taken:
+            for g in near[f]:
+                if left[g]:
+                    count[g] -= len(at[f])
+                    heapq.heappush(heap, (-count[g], at[g][0], g))
+        out.append((e, [hits[i] for i in sorted(i for f in taken for i in at[f])]))
     return out
 
 
@@ -133,17 +170,34 @@ def page_numbers(pages):
             t, e = _norm(text), _edges(box, pg["height"], band)
             for m in _RUN.finditer(t):
                 hits[(band, int(m.group(0)) - pg["page"], t[:m.start()] + "#" + t[m.end():])].append((e, pi, li))
-    by_line = defaultdict(list)         # (band, masked line) -> [(edges, page index, offset)]
+    by_line = defaultdict(lambda: defaultdict(list))    # (band, masked line) -> grid cell -> [(page, edges, offset)]
     for (band, d, key), hs in hits.items():
-        by_line[(band, key)] += [(e, pi, d) for e, pi, _ in hs]
+        for e, pi, _ in hs:
+            by_line[(band, key)][_cell(e)].append((pi, e, d))
+    for cells in by_line.values():
+        for c in cells:
+            cells[c].sort(key=lambda x: x[0])
+            cells[c] = ([x[0] for x in cells[c]], cells[c])
     need = max(2, min(SEGMENT_MIN, len(pages)))
     segs = []
     for (band, d, key), hs in hits.items():
+        if len({pi for _, pi, _ in hs}) < need:
+            continue                    # no place in it can number enough pages
         for centre, members in _places(hs):
             numbered = sorted({pi for _, pi, _ in members})
+            if len(numbered) < need:
+                continue
+            near = [by_line[(band, key)][c] for c in _around(_cell(centre)) if c in by_line[(band, key)]]
+
+            def breaks(a, b):           # a page between a and b prints this line here with a number that does not fit
+                for qs, xs in near:
+                    for k in range(bisect_right(qs, a), bisect_left(qs, b)):
+                        if xs[k][2] != d and _same(xs[k][1], centre):
+                            return True
+                return False
             runs, run = [], [numbered[0]]
             for a, b in zip(numbered, numbered[1:]):
-                if any(a < q < b and dd != d and _same(ee, centre) for ee, q, dd in by_line[(band, key)]):
+                if breaks(a, b):
                     runs.append(run)
                     run = []
                 run.append(b)
@@ -241,14 +295,16 @@ def read(pages):
             for k in keys[(pi, li)][2]:
                 groups[(band, k)].append((e, pi, li))
     for (band, key), hs in groups.items():
-        places = []
+        # each line joins the first place whose first line is within Y_TOL of it, or opens a new place. Two places'
+        # first lines are never within Y_TOL, so only a few lie in the cells around a line.
+        places, grid = [], defaultdict(list)
         for e, pi, li in sorted(hs):
-            for pe, members in places:
-                if _same(pe, e):
-                    members.append((pi, li))
-                    break
-            else:
+            k = min((k for c in _around(_cell(e)) for k in grid.get(c, ()) if _same(places[k][0], e)), default=None)
+            if k is None:
+                grid[_cell(e)].append(len(places))
                 places.append((e, [(pi, li)]))
+            else:
+                places[k][1].append((pi, li))
         for e, members in places:
             if len({pi for pi, _ in members}) >= run_min:
                 for pi, li in members:
@@ -311,44 +367,62 @@ def _rows(lines):
     return rows
 
 
-def _table_top(prev, prev_out, cy):
-    """Whether a line at height cy on prev opens a table: a table caption line on prev lies above it, and between the
-    nearest such caption and cy no row holds two lines or more (a caption's further lines, a one-line subtitle or a
-    lone header line may lie between; a table row may not)."""
-    caps = [box[1] for k, (text, box) in enumerate(prev["lines"])
-            if prev_out[k] is None and TABLE_CAPTION.match(text) and box[1] < cy - ROW_TOL]
-    if not caps:
-        return False
-    c = max(caps)
-    between = sorted((box[1], box[0]) for k, (text, box) in enumerate(prev["lines"])
-                     if prev_out[k] is None and text.strip() and c + ROW_TOL < box[1] < cy - ROW_TOL)
-    return all(len(row) == 1 for row in _rows(between))
+def _table_tops(prev, prev_out):
+    """A test of whether a line at height cy on prev opens a table: a table caption line on prev lies above it, and
+    between the nearest such caption and cy no row holds two lines or more (a caption's further lines, a one-line
+    subtitle or a lone header line may lie between; a table row may not). The lines between are one a row exactly
+    when no two of them, in order, start within ROW_TOL of each other; a running count of such pairs answers each
+    cy in one look."""
+    caps = sorted(box[1] for k, (text, box) in enumerate(prev["lines"])
+                  if prev_out[k] is None and TABLE_CAPTION.match(text))
+    ys = [y for y, _ in sorted((box[1], box[0]) for k, (text, box) in enumerate(prev["lines"])
+                               if prev_out[k] is None and text.strip())]
+    close = [0]                         # close[i]: pairs (j, j + 1) with j < i that start within ROW_TOL
+    for a, b in zip(ys, ys[1:]):
+        close.append(close[-1] + (b - a <= ROW_TOL))
+
+    def opens(cy):
+        k = bisect_left(caps, cy - ROW_TOL)
+        if not k:
+            return False
+        lo, hi = bisect_right(ys, caps[k - 1] + ROW_TOL), bisect_left(ys, cy - ROW_TOL)
+        return hi - lo < 2 or close[hi - 1] == close[lo]
+    return opens
 
 
 def _repeated_rows(prev, prev_out, cur, cur_out):
     """Rule 4: the lines of cur's topmost rows (not furniture) that prev prints with the same text (runs of whitespace
     taken as one space), the same x and the same spacing: one block of at least REPEAT_MIN lines, every line of it
     matched, holding a row of two or more lines. The copies on prev must be paper text or a repeated header themselves, and the block's first copy must
-    open a table on prev (_table_top) or be a repeated header."""
+    open a table on prev (_table_tops) or be a repeated header. Only the first REPEAT_ROWS rows are compared."""
     body = sorted((box[1], box[0], li, " ".join(text.split()))
                   for li, (text, box) in enumerate(cur["lines"]) if cur_out[li] is None and text.strip())
     if len(body) < REPEAT_MIN:
         return []
     copies = defaultdict(list)          # text -> [(x0, y0)] of prev's lines that are paper text or a repeated header
+    at = defaultdict(list)              # (text, x cell, y cell) -> the same, by position
+    xc, yc = X_TOL * 1.001, ROW_TOL * 1.001
     for k, (text, box) in enumerate(prev["lines"]):
         if prev_out[k] in (None, REPEAT) and text.strip():
-            copies[" ".join(text.split())].append((box[0], box[1]))
+            t = " ".join(text.split())
+            copies[t].append((box[0], box[1]))
+            at[(t, math.floor(box[0] / xc), math.floor(box[1] / yc))].append((box[0], box[1]))
+
+    def copied(t, x, y):                # prev prints t within X_TOL of x and ROW_TOL of y
+        i, j = math.floor(x / xc), math.floor(y / yc)
+        return any(abs(cx2 - x) <= X_TOL and abs(y - cy2) <= ROW_TOL
+                   for a in (i - 1, i, i + 1) for b in (j - 1, j, j + 1) for cx2, cy2 in at.get((t, a, b), ()))
     repeated = {(round(box[0], 1), round(box[1], 1)) for k, (_, box) in enumerate(prev["lines"]) if prev_out[k] == REPEAT}
-    rows = _rows(body)
+    opens = _table_tops(prev, prev_out)
+    rows = _rows(body)[:REPEAT_ROWS]
     y0, x0, _, t = rows[0][0]
     best = []
     for cx, cy in copies.get(t, ()):
-        if abs(cx - x0) > X_TOL or not ((round(cx, 1), round(cy, 1)) in repeated or _table_top(prev, prev_out, cy)):
+        if abs(cx - x0) > X_TOL or not ((round(cx, 1), round(cy, 1)) in repeated or opens(cy)):
             continue
         dy, block, cells = y0 - cy, [], False
         for row in rows:
-            if not all(any(abs(cx2 - x) <= X_TOL and abs(y - dy - cy2) <= ROW_TOL for cx2, cy2 in copies.get(t2, ()))
-                       for y, x, _, t2 in row):
+            if not all(copied(t2, x, y - dy) for y, x, _, t2 in row):
                 break
             block += [li for _, _, li, _ in row]
             cells = cells or len(row) >= 2

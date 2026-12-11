@@ -214,6 +214,17 @@ def broken(p):
 C["a header whose middle row differs on the next page"] = reasons(pages(8, lambda p: [foot(p)] + broken(p)),
                                                                   lambda t: t in ("Method", "Accuracy", "(top-1)", "(top-5)"), page=6)
 
+# a header of twelve rows of two cells printed again on the next page: only its first REPEAT_ROWS rows are furniture
+def tall(p):
+    rows = lambda y: [cell for k in range(12) for cell in (ln(f"Group {k + 1}", 100, y + 7 * k, h=6), ln(f"n{k + 1}", 250, y + 7 * k, h=6))]
+    if p == 4:
+        return [ln("Table 2: Widget groups.", 100, 300)] + rows(320) + [ln("Ours 0.91", 100, 420)]
+    if p == 5:
+        return rows(115) + [ln("Base 0.81", 100, 300)]
+    return []
+C["a header of twelve rows printed again"] = reasons(pages(8, lambda p: [foot(p)] + tall(p)),
+                                                     lambda t: t.startswith(("Group", "n")), page=5)
+
 # known limit: a short paper whose passage opens two pages at the same height, nothing above it
 C["known limit: a passage opening 2 of 6 pages"] = reasons(pages(6, lambda p: [foot(p)] + ([ln("We restate the main result here.", 72, 60)] if p in (3, 4) else [])),
                                                            lambda t: t.startswith("We restate"))

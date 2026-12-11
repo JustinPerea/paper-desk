@@ -116,6 +116,9 @@ test("a table header printed again: the copies on the following pages of rows th
   assert.deepEqual(rows("a header whose middle row differs on the next page").map(([, t, r]) => [t, r]), [
     ["Method", "repeated table header"], ["Accuracy", "repeated table header"], ["(top-1)", null], ["(top-5)", null],
   ]);
+  // a block holds ten rows at most: the rows past them stay paper text
+  const tall = rows("a header of twelve rows printed again").map(([, , r]) => r);
+  assert.deepEqual(tall, [...Array(20).fill("repeated table header"), null, null, null, null]);
 });
 
 test("known limit: a passage that opens 2 of 6 pages at one height, with nothing above it, is read as a running head", { skip: !hasPython }, () => {
