@@ -85,16 +85,62 @@ def usable(t):
 
 
 # ---------- fonts and the codes they draw ----------
+def safe_font_name(name):
+    """A font's name, subset prefix removed, for the run log and the validation report: the PDF chooses it, so only
+    letters, digits and + . _ - are kept (others become _), and at most 48 characters."""
+    return re.sub(r"[^A-Za-z0-9+._-]", "_", re.sub(r"^[A-Z]{6}\+", "", str(name)))[:48]
+
+
+_ONE_REF = re.compile(r"\s*\[\s*(\d+) 0 R\s*\]\s*")
+
+
 def _ref(doc, xref, key):
+    """The object a key refers to: a reference, or an array that is exactly one reference, written in place or as an
+    object of its own ([83 0 R]). Any other array gives None. The first "N 0 R" in an array's text can belong to a
+    dictionary written inside it: 2612.07781's font 104 writes its CIDFont inline, and the first reference in its
+    DescendantFonts is the Ordering string of that CIDFont's CIDSystemInfo."""
     k = doc.xref_get_key(xref, key)
     if k[0] == "xref":
         x = int(k[1].split()[0])
-        m = re.fullmatch(r"\s*\[\s*(\d+) 0 R.*\]\s*", doc.xref_object(x), re.S)   # an indirect array: [83 0 R]
-        return int(m.group(1)) if m else x
+        obj = doc.xref_object(x, compressed=True)
+        if obj.lstrip().startswith("["):                 # an array of its own
+            m = _ONE_REF.fullmatch(obj)
+            return int(m.group(1)) if m else None
+        return x
     if k[0] == "array":
-        m = re.search(r"(\d+) 0 R", k[1])
+        m = _ONE_REF.fullmatch(k[1])
         return int(m.group(1)) if m else None
     return None
+
+
+def _lift_inline_descendants(doc):
+    """Make each inline CIDFont an object of its own, so that it is read and renamed like a referenced one. A Type0
+    font may write its CIDFont inside the DescendantFonts array (2612.07781's font 104). PyMuPDF's key paths reach
+    dictionary keys, not array entries: "DescendantFonts/0/BaseFont" reads as null, and xref_set_key on that path
+    replaces the whole array. The lifted object is the same dictionary, so nothing drawn or extracted changes; only
+    fonts_with_gaps' scratch copy is changed. {Type0 xref: lifted xref}."""
+    out = {}
+    for page in doc:
+        for xref, _, typ, *_ in page.get_fonts(full=True):
+            if typ != "Type0" or xref in out:
+                continue
+            k = doc.xref_get_key(xref, "DescendantFonts")
+            text = doc.xref_object(int(k[1].split()[0]), compressed=True) if k[0] == "xref" else k[1]
+            m = re.fullmatch(r"\s*\[\s*(<<.*>>)\s*\]\s*", text, re.S) if k[0] in ("xref", "array") else None
+            if not m:
+                continue
+            n = doc.get_new_xref()
+            try:                                  # one CIDFont dictionary, read back whole: "<<…>> <<…>>" is not
+                doc.update_object(n, m.group(1))
+                whole = doc.xref_object(n, compressed=True) == m.group(1)
+            except Exception:
+                whole = False
+            if not whole or doc.xref_get_key(n, "Subtype")[1] not in ("/CIDFontType0", "/CIDFontType2"):
+                doc.update_object(n, "null")
+                continue
+            doc.xref_set_key(xref, "DescendantFonts", f"[{n} 0 R]")
+            out[xref] = n
+    return out
 
 
 
@@ -270,7 +316,7 @@ def _misleading_cff(doc, xref, base):
             "codes_of_gid": codes_of_gid,
             "suspect": {c for c, s in own.items() if s < 0.2}, "contradicted": contradicted}
 
-def _candidates(doc):
+def _candidates(doc, unchecked=None):
     """Embedded TrueType fonts whose codes can reach extraction unmapped: simple fonts without an /Encoding
     (symbolic subsets such as Word's Cambria Math) and Identity-encoded CID fonts; and Type1C fonts whose character
     map the glyph shapes contradict (_misleading_cff). {xref: info}."""
@@ -292,10 +338,19 @@ def _candidates(doc):
                 continue      # text fonts with an encoding extract through it
             cid = None
             if typ == "Type0":
+                if "Identity" not in doc.xref_get_key(xref, "Encoding")[1]:
+                    continue
                 cid = _ref(doc, xref, "DescendantFonts")
-                c2g = doc.xref_get_key(cid, "CIDToGIDMap") if cid else ("null", "null")
-                if cid is None or (c2g[0] != "null" and "Identity" not in c2g[1]) \
-                        or "Identity" not in doc.xref_get_key(xref, "Encoding")[1]:
+                if cid is None:
+                    # neither one reference nor one CIDFont written inline (_lift_inline_descendants): which glyph a
+                    # code draws cannot be read, so the font's unmapped glyphs cannot be found. (A descendant that is
+                    # not a CIDFont never gets here: MuPDF does not load the font, so it is not "ttf" above.)
+                    if unchecked is not None:
+                        unchecked.append({"xref": xref, "font": safe_font_name(base),
+                                          "reason": "its DescendantFonts is not one CIDFont"})
+                    continue
+                c2g = doc.xref_get_key(cid, "CIDToGIDMap")
+                if c2g[0] != "null" and "Identity" not in c2g[1]:
                     continue
             buf = doc.extract_font(xref)[3]
             try:
@@ -332,17 +387,19 @@ def _candidates(doc):
     return out
 
 
-def fonts_with_gaps(doc, path, limit=3):
+def fonts_with_gaps(path, limit=3, unchecked=None):
     """Fonts that draw glyphs extraction maps to no character, measured rather than inferred: in a copy whose
     candidate fonts are renamed to their xref, the text trace gives every drawn glyph's font, code and extracted
     character. A drawn code with no ToUnicode entry is unmapped when extraction falls back to the code itself or
     gives a control / private-use character (MuPDF may also recover it from the font's own cmap: then it is kept).
     Returns [{xref, name, base, nbytes, tounicode {code: text} for every drawn mapped code, tu_xref, font,
-    glyph_of {code: glyph name}, unmapped [codes], mapped {code: text}, contexts {code: [...]}}]."""
-    cands = _candidates(doc)
+    glyph_of {code: glyph name}, unmapped [codes], mapped {code: text}, contexts {code: [...]}}]. Fonts that could
+    not be checked are appended to unchecked."""
+    scan = pymupdf.open(path)
+    _lift_inline_descendants(scan)
+    cands = _candidates(scan, unchecked)      # the fonts of path, each inline CIDFont an object of its own
     if not cands:
         return []
-    scan = pymupdf.open(path)
     for x, f in cands.items():
         scan.xref_set_key(x, "BaseFont", f"/PXF{x}")
         if f["cid"]:
@@ -629,13 +686,16 @@ def repair(pdf_path, paper_dir):
     W, A = P / "work", P / "agent"
     out_dir = W / "glyphs"
     doc = pymupdf.open(pdf_path)
-    gaps = fonts_with_gaps(doc, pdf_path)
+    unchecked = []
+    gaps = fonts_with_gaps(pdf_path, unchecked=unchecked)
+    for f in unchecked:
+        print(f"WARNING glyphs: font {f['xref']} ({f['font']}) not checked for glyphs without a character: {f['reason']}")
     if not gaps:
         if out_dir.exists():
             for f in out_dir.glob("*"):
                 f.unlink()
         (W / "text.pdf").unlink(missing_ok=True)
-        return None, {"unmapped": 0}
+        return None, {"unmapped": 0, **({"fonts_unchecked": unchecked} if unchecked else {})}
     out_dir.mkdir(parents=True, exist_ok=True)
     agent = json.loads((A / "glyphs.json").read_text()) if (A / "glyphs.json").exists() else {}
     agent = {k.lower(): v for k, v in agent.items() if not k.startswith("_")}
@@ -711,7 +771,7 @@ def repair(pdf_path, paper_dir):
                "problems": problems, "warnings": warnings,
                "ocr_shape_read": sum(1 for g in glyphs if g.get("ocr_shape")),
                "ocr_shape_read_unknown": sum(1 for g in glyphs if g.get("ocr_shape") and not g["label"]),
-               "ocr_warnings": ocr_warnings}
+               "ocr_warnings": ocr_warnings, **({"fonts_unchecked": unchecked} if unchecked else {})}
     (out_dir / "unmapped.json").write_text(json.dumps({"summary": summary, "glyphs": glyphs}, indent=1, ensure_ascii=False))
     return W / "text.pdf", summary
 
