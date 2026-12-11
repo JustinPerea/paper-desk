@@ -931,8 +931,9 @@ def given_names(man, data_names):
 
 def run(P, man, pdf_text, page_text="", sup_text=""):
     """(report lines, failures) for validate.py. pdf_text: the PDF's text as validate.py's text accounting reads it;
-    page_text: the same pages as printed, with running heads, footers and the arXiv stamp; sup_text: the printed
-    pages with each superscript span marked by ^ (for powers of ten)."""
+    page_text: the same pages line by line as printed, without the page furniture the accounting leaves out
+    (furniture.py: page numbers, running heads and feet, the arXiv stamp, table header rows printed again);
+    sup_text: those lines with each superscript span marked by ^ (for powers of ten)."""
     P = Path(P)
     A = P / "agent"
     rep = ["", "## 6. Agent text (written during extraction)", ""]

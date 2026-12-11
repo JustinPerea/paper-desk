@@ -191,6 +191,13 @@ test("printed text left out of paper.md fails as unaccounted text: an arXiv-styl
   }
 });
 
+test("agent text: a number the paper prints only as a page number is not in the paper", GATE, () => {
+  assert.equal(at("an overview with a number printed in the text").verdict, "PASS");
+  const g = at("an overview with a number printed only as a page number");
+  assert.equal(g.verdict, "FAIL");
+  assert.deepEqual(g.failures, ["agent text: numbers not in the paper"]);
+});
+
 test("a note number set as a line of its own beside its note, in smaller type than the body, in the bottom band or under a footnote rule, is a footnote mark", GATE, () => {
   // page 1: the note in the bottom band, not the small "1" inside a paragraph line; page 2: the note under its rule;
   // page 3: the same note with no rule, above the band; page 4: a small number beside text in the body size

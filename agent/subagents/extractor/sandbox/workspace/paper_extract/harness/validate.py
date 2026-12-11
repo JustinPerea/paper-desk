@@ -344,10 +344,12 @@ for pno, td in enumerate(_tds):
     page_blocks.append(blks)
 split_joins = join_split_words(page_blocks)
 _page_raw = {pno: "".join("\n".join(lines) + "\n" for lines in blocks) for pno, blocks in enumerate(page_blocks, 1)}
-# the printed pages again with each superscript span (PyMuPDF span flag 1) marked by ^, for section 6: the plain text
-# layer reads 3.0 × 10^5 as "3.0 × 105", and a page number 107 is no 10^7
+# the printed pages again, without their furniture, with each superscript span (PyMuPDF span flag 1) marked by ^, for
+# section 6: the plain text layer reads 3.0 × 10^5 as "3.0 × 105", and a page number 107 is no 10^7
 _page_sup = "\n".join("".join(("^" if s["flags"] & 1 and s["text"].strip() else "") + s["text"] for s in l["spans"])
-                      for page in _doc for b in text_dict(page)["blocks"] if b["type"] == 0 for l in b["lines"])
+                      for pno, td in enumerate(_tds)
+                      for l, why in zip((l for b in td["blocks"] if b["type"] == 0 for l in b["lines"]), _furn[pno])
+                      if not why)
 
 
 def _url_join(m):
@@ -1281,8 +1283,8 @@ if man.get("route") == "pdf" and (P / "work/tex_fallback.json").exists():
                        f"(see {_fbd.get('log', 'build/l1.log')})")
 # ---------- 6. agent text ----------
 try:
-    _prep_rep, _prep_fail = prose_rules.run(P, man, pdf, "\n".join(_page_raw[k] + "".join(
-        t + "\n" for p, _, t in furniture_lines if p == k) for k in sorted(_page_raw)), _page_sup)
+    # the printed pages without the furniture the accounting leaves out: a page number vouches for no number
+    _prep_rep, _prep_fail = prose_rules.run(P, man, pdf, "\n".join(_page_raw[k] for k in sorted(_page_raw)), _page_sup)
 except Exception as e:          # as above
     _prep_rep = ["", "## 6. Agent text (written during extraction)", "",
                  f"- FAIL; the agent-text checks stopped on {type(e).__name__}: {str(e)[:120]}"]

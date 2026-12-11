@@ -9,7 +9,7 @@ a note in page 2's bottom band, a passage printed on pages 4 and 5, an arXiv-sty
 printed in page 4's right margin, and "3" in page 3's last sentence. The base paper.md holds every printed line but
 the page numbers, the running head and the stamp, and the manifest's furniture list names those as the layout model
 would. Each other case leaves one printed line, or part of one, out of paper.md; some also add a furniture entry that
-names it.
+names it. Two cases add an agent overview that cites a number.
 """
 import json
 import random
@@ -121,7 +121,7 @@ def validate(d):
             "stderr": r.stderr[-400:] if r.returncode not in (0, 1) else ""}
 
 
-def case(name, edit_paras=None, edit_man=None):
+def case(name, edit_paras=None, edit_man=None, agent=None):
     paras, man = paper_md(), manifest()
     if edit_paras:
         paras = edit_paras(paras)
@@ -129,6 +129,9 @@ def case(name, edit_paras=None, edit_man=None):
         edit_man(man)
     d = ROOT / re.sub(r"\W+", "-", name)
     bundle(d, paras, man)
+    for rel, text in (agent or {}).items():     # files the extraction's agent wrote, as agent/<rel>
+        (d / "agent").mkdir(exist_ok=True)
+        (d / "agent" / rel).write_text(text)
     return validate(d)
 
 
@@ -158,6 +161,13 @@ OUT["a number in the page margin left out"] = case("margin", drop(MARGIN4))
 # the page's own number in a body sentence, left out (the page-footer entry for that page stays as it was)
 OUT["the page's number in a body sentence left out"] = case(
     "number", lambda ps: [p.replace("after 3 rounds", "after rounds") for p in ps])
+
+# an overview whose number the paper prints in a body sentence ("after 3 rounds"), and one whose number the paper
+# prints only as a page number
+OUT["an overview with a number printed in the text"] = case(
+    "overview-3", agent={"overview.md": "The widget scores settled after 3 rounds of review.\n"})
+OUT["an overview with a number printed only as a page number"] = case(
+    "overview-5", agent={"overview.md": "The widget scores settled after 5 rounds of review.\n"})
 
 
 def lone_note_mark():
