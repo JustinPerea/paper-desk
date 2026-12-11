@@ -1821,6 +1821,16 @@ Rules beyond the limits: regular files and directories only (every other typefla
   can't separate v5 with and without it. The seven charts under v5 were accepted on the first round with every name the same as v4's. Measured arrows (above) take the
   sighting out of the model's hands.
 
+- Mutation pass (2026-12-11): 217 single edits of `figure-output.ts`, `figure-input.ts` and `strict-json.ts`, each
+  run against the four figure test files; 212 fail a test. The five that pass can't change what the checks accept
+  or refuse: the check that block strings alternate (the count check implies it, since the renderer writes each pair
+  in order and model text holds no `<`); two edits to how the exemption finds a match's word (`HOST` and
+  `INTERNAL_ID` match only characters `WORD` reads as a word, so a match always lies inside one word, and the `!w`
+  branch and the end bound are guards); the comment check on the raw text (`plainView` removes characters or decodes
+  references and never composes, so every raw marker is still in the plain view); and an edit to the numbers lookup
+  that leaves it case-insensitive (the two edits that make it case-sensitive fail tests). The 17 edits the first run
+  left uncaught that could change behaviour have tests since 5fb31cb.
+
 ### Piece 3 requirements from piece 2
 
 - The sequence (coordinator's rulings, 2026-12-11, with the sandbox stage-isolation work, "4b"): read the
