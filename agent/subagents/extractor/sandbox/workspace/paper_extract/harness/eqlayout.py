@@ -41,7 +41,7 @@ def atoms_of(page, rect, clean=lambda t, f: t):
     as_printed(page, [l for b in d["blocks"] for l in b.get("lines", [])], compose=False)
     for b in d["blocks"]:
         for l in b.get("lines", []):
-            space = True
+            space, blank = True, False
             for s in l["spans"]:
                 for ch in s["chars"]:
                     x0, y0, x1, y1 = ch["bbox"]
@@ -50,14 +50,14 @@ def atoms_of(page, rect, clean=lambda t, f: t):
                         continue
                     t = clean(ch["c"], s["font"])
                     if not t.strip():
-                        space = True
+                        space = blank = True
                         continue
                     if out and all(unicodedata.combining(c) for c in t):
                         out[-1]["t"] += t
                         continue
                     out.append({"t": t, "x0": x0, "x1": x1, "y0": y0, "y1": y1, "base": ch["origin"][1],
-                                "size": s["size"], "sp": space, "ox": ch["origin"][0]})
-                    space = False
+                                "size": s["size"], "sp": space, "blank": blank, "ox": ch["origin"][0]})
+                    space = blank = False
     return attach_accents(out)
 
 
@@ -262,7 +262,7 @@ def linear(atoms):
     for a in sorted(base, key=lambda a: (a["x0"], a["y0"])):
         prev = items[-1] if items else None
         if prev and not a.get("comp") and not prev["comp"] and _upright_letter(a["t"]) \
-                and _upright_letter(prev["t"][-1:]) and a["x0"] - prev["x1"] < 0.2 * bs:
+                and _upright_letter(prev["t"][-1:]) and a["x0"] - prev["x1"] < 0.2 * bs and not a.get("blank"):
             prev["t"] += a["t"]
             prev["x1"], prev["y0"], prev["y1"] = a["x1"], min(prev["y0"], a["y0"]), max(prev["y1"], a["y1"])
             continue

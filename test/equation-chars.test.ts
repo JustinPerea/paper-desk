@@ -31,6 +31,7 @@ type Out = {
   tex_alphabets: string;
   tex_vs_pdf: [boolean, Record<string, number>, Record<string, number>];
   glyph_alphabets: [string, string, boolean, Record<string, number>][];
+  spacing: Record<string, string>;
 };
 
 function run(): Out {
@@ -79,4 +80,14 @@ test("a capital in msbm or cmsy is the letter it prints, on both routes, and the
   assert.deepEqual(check["𝔼_x[ℒ] | 𝔼x[ℒ]"], [true, {}]);
   assert.deepEqual(check["s + t | 𝑠 + 𝑡"], [true, {}], "math italic is still the plain letter");
   assert.deepEqual(check["𝓓 | 𝒟"], [true, {}], "bold script counts as script");
+});
+
+test("upright letters join into one word only where the text layer prints no space between them", { skip }, () => {
+  const { spacing } = run();
+  // a math-italic Z reads as an ASCII letter; the space before it ended "log" in the text layer but not in the layout
+  assert.equal(spacing.log_z, "log Z(x)", "2305.18290: log Z(x), not logZ(x)");
+  assert.equal(spacing.split_word, "exp(x)", "a word split over two text-layer lines still joins");
+  assert.equal(spacing.no_space, "softmax", "two spans with no space between them still join");
+  assert.equal(spacing.lim, "lim_{ε→1}u(C)", "the limit stays on lim, not on a word limu");
+  assert.equal(spacing.frac, "1/(d log P)", "a denominator holding spaces is written in parentheses");
 });

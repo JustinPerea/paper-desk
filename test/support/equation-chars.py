@@ -11,6 +11,9 @@ Usage: python3 -I -B equation-chars.py <harness dir>. Prints JSON:
   tex_alphabets  texmath.tex_to_text of the same formula in LaTeX (\\mathbb, \\mathcal), and tex_vs_pdf, the glyph
                  check of that rendering against the PDF's layout: [ok, missing, extra]
   glyph_alphabets  meaning.glyph_check of renderings against printed glyphs: [rendering, printed, ok, missing]
+  spacing        eqlayout's layout of displays whose upright letters the text layer prints with or without a space
+                 between them: "log Z(x)" (2305.18290's), a word split over two text-layer lines, two spans with no
+                 space, a limit under "lim" before a printed space, and a denominator holding spaces
 The stand-ins below are the few PyMuPDF types eqlayout.atoms_of uses.
 """
 import json, sys, types
@@ -97,6 +100,38 @@ log_sum = page(
     span("CMMI7", 7, [("y", 27.6, 31.2)], 25),
     span("CMMI10", 10, [("x", 35.0, 40.7)], 20),
 )
+# log Z(x), as 2305.18290 prints it: "log" in CMR10, then a span in CMMI10 that opens with the space before Z
+log_z = page(
+    span("CMR10", 10, [("l", 10, 12.7), ("o", 12.7, 17.7), ("g", 17.7, 22.7)], 20),
+    span("CMMI10", 10, [(" ", 22.7, 24.5), ("Z", 24.5, 31.3)], 20),
+    span("CMR10", 10, [("(", 31.9, 35.8)], 20),
+    span("CMMI10", 10, [("x", 35.8, 41.5)], 20),
+    span("CMR10", 10, [(")", 41.5, 45.4)], 20),
+)
+# exp(x) with "ex" and "p" on two text-layer lines: a line start is not a printed space
+split_word = Page([{"lines": [
+    {"spans": [span("CMR10", 10, [("e", 10, 14.4), ("x", 14.4, 19.7)], 20)], "bbox": (10, 12, 19.7, 22)},
+    {"spans": [span("CMR10", 10, [("p", 19.7, 25.2)], 20), span("CMR10", 10, [("(", 25.6, 29.5)], 20),
+               span("CMMI10", 10, [("x", 29.5, 35.2)], 20), span("CMR10", 10, [(")", 35.2, 39.1)], 20)],
+     "bbox": (19.7, 12, 39.1, 22)}]}])
+# softmax in two spans with no space between them
+no_space = page(span("CMR10", 10, [("s", 10, 13.9), ("o", 13.9, 18.9), ("f", 18.9, 21.9), ("t", 21.9, 25.8)], 20),
+                span("CMR10", 10, [("m", 25.8, 34.1), ("a", 34.1, 39.1), ("x", 39.1, 44.4)], 20))
+# lim_{ε→1} u(C), as 2611.34234 prints it: the limit under "lim", then a space and u
+lim = page(
+    span("CMR10", 10, [("l", 10, 12.8), ("i", 12.8, 15.6), ("m", 15.6, 23.9)], 20),
+    span("CMMI7", 7, [("ε", 11, 14.5)], 29), span("CMSY7", 7, [("→", 14.5, 21)], 29), span("CMR7", 7, [("1", 21, 23.5)], 29),
+    span("CMMI10", 10, [(" ", 23.9, 25.6), ("u", 25.6, 31.3)], 20),
+    span("CMR10", 10, [("(", 31.3, 35.2)], 20),
+    span("CMMI10", 10, [("C", 35.2, 42.3)], 20),
+    span("CMR10", 10, [(")", 42.3, 46.2)], 20),
+)
+# 1 over "d log P": spaces in a denominator make it a group, written in parentheses
+frac = page(
+    span("CMR10", 10, [("1", 22, 27)], 16),
+    span("CMR10", 10, [("d", 10, 15.5), (" ", 15.5, 17.2), ("l", 17.2, 20), ("o", 20, 25), ("g", 25, 30), (" ", 30, 31.7)], 29),
+    span("CMMI10", 10, [("P", 31.7, 39.5)], 29),
+)
 area = Rect(0, 0, 600, 600)
 atoms = eqlayout.atoms_of(sum_sigma, area, eqlayout.cmex_clean)
 out = {
@@ -116,5 +151,8 @@ out = {
     "glyph_alphabets": [[r, g, *meaning.glyph_check(r, g)[:2]] for r, g in (
         ("D = {x}", "𝒟 = {x}"), ("E_x[L]", "𝔼x[ℒ]"), ("R^d", "ℝ𝑑"),     # the plain letter where the PDF prints another
         ("𝔼_x[ℒ]", "𝔼x[ℒ]"), ("s + t", "𝑠 + 𝑡"), ("𝓓", "𝒟"))],          # the same letter; math italic; bold script
+    "spacing": {k: eqlayout.group(eqlayout.atoms_of(pg, area, eqlayout.cmex_clean), bars) for k, pg, bars in (
+        ("log_z", log_z, []), ("split_word", split_word, []), ("no_space", no_space, []), ("lim", lim, []),
+        ("frac", frac, [(10, 39.5, 20)]))},
 }
 print(json.dumps(out, ensure_ascii=False))
