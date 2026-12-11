@@ -280,6 +280,12 @@ test("the listing and the report read take only plain files with one link that t
     // the listing refused it before any bundle file was read; only the report was
     assert.deepEqual(box.streamed, [report], name);
   }
+  // stdout that arrives without its final newline still gives the page count, the listing and the report check
+  const plain = sandbox();
+  plain.stdoutWithoutFinalNewline = true;
+  const ok = await runExtract({ sandbox: plain });
+  assert.notEqual(ok.result.pr, null, "a run whose stdout lost its final newline is uploaded");
+  assert.deepEqual(plain.streamed.slice(0, 1), [report]);
   // A report that is a second link to another file, or that another user owns, is not read: the run has no verdict.
   const reports: [string, (box: FakeExtractSandbox) => void][] = [
     ["a report that is a second link", (box) => {

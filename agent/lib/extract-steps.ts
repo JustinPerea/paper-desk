@@ -171,7 +171,7 @@ export async function runExtraction(ctx: WorkflowStepToolContext, id: string): P
   // the report is read only when it is a plain file with one link that the sandbox user owns, as every bundle file is
   const reportPath = `${core.bundleDir(id)}/validation_report.md`;
   const check = timedOut ? null : await runUnprivileged(sandbox, core.reportCheckCommand(id));
-  const report = check?.exitCode === 0 && check.stdout === `${reportPath}\n` ? await readBounded(sandbox, reportPath, core.MAX_REPORT_BYTES) : null;
+  const report = check?.exitCode === 0 && check.stdout.replace(/\n$/, "") === reportPath ? await readBounded(sandbox, reportPath, core.MAX_REPORT_BYTES) : null;
   if (!(report instanceof Uint8Array)) {
     const tail = await runUnprivileged(sandbox, `tail -c 1000 ${core.RUN_LOG}`);
     console.warn(`extract_pdf: ${timedOut ? "the harness hit its time limit" : "no readable validation report"} (exit ${r.exitCode}): ${tail.stdout}`);

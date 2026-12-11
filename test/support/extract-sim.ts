@@ -75,6 +75,8 @@ export class FakeExtractSandbox {
   pages: number | null = 30;
   /** Replaces the harness command's exit status (124 is what timeout returns when it stopped the run). */
   harnessExit?: number;
+  /** Drops one final newline from every command's stdout, for a transport that doesn't keep it. */
+  stdoutWithoutFinalNewline = false;
   /**
    * Changes the bundle the extract command writes. A value of { symlink: target } writes a symlink; { hardlink: path }
    * a second link to that file (a path in the sandbox, from its working folder).
@@ -128,7 +130,7 @@ export class FakeExtractSandbox {
   }
 
   async run({ command: sent, env }: { command: string; env?: Record<string, string> }): Promise<{ exitCode: number; stdout: string; stderr: string }> {
-    const done = (exitCode: number, stdout = "", stderr = "") => ({ exitCode, stdout, stderr });
+    const done = (exitCode: number, stdout = "", stderr = "") => ({ exitCode, stdout: this.stdoutWithoutFinalNewline ? stdout.replace(/\n$/, "") : stdout, stderr });
     this.sent.push(sent);
     const command = unprivilegedText(sent);
     if (command === null) return done(127, "", `not sent through unprivileged(): ${sent}`);
