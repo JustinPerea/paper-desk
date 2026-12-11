@@ -20,7 +20,7 @@
  */
 import { existsSync, readFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
-import { checkHyphenTruth, hyphenTruthProblem, type HyphenTruth } from "./acceptance-hyphens.ts";
+import { checkHyphenTruth, hats, hyphenTruthProblem, type HyphenTruth } from "./acceptance-hyphens.ts";
 import { checkPipeTables, checkTableGrids, gridTruthProblem, type MdPipeTable, type TableGridTruth } from "./acceptance-tables.ts";
 import { loadRegistry, type Registry } from "./acceptance-registry.ts";
 import { checkFigureText, checkRunningText, paperTextOnly, readPaperText, type TextTruth } from "./acceptance-text.ts";
@@ -421,9 +421,10 @@ export function latexToSymbols(src: string): string {
  * PDF's mathematical italic letters (U+1D702 for the printed eta) and "..." for an ellipsis match the plain letters
  * the truth records, and U+2223 (the bar a math font prints for "|") matches "|". Script, double-struck and fraktur
  * letters are kept (𝒲 is not W, 𝔼 is not E; lib/acceptance-alphabets.ts), as are letters from another script (a
- * Greek capital sigma for a summation sign) and the order of the glyphs.
+ * Greek capital sigma for a summation sign) and the order of the glyphs. A hat is read as its letter's (hats): "ˆz",
+ * z with U+0302 and ẑ are each ẑ, never z.
  */
-export const foldSymbols = (s: string): string => nfkcKeeping(s).replace(/\s+/g, "").replace(/\u2223/g, "|");
+export const foldSymbols = (s: string): string => hats(nfkcKeeping(s).replace(/\s+/g, "")).replace(/\u2223/g, "|");
 
 // ---------------------------------------------------------------- the checks
 

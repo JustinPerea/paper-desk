@@ -130,7 +130,7 @@ CMEX_OPERATORS = {"P": "∑", "X": "∑", "Q": "∏", "Y": "∏", "R": "∫", "Z
                   "M": "⨁", "N": "⨂", "O": "⨂"}
 # TeX's \accent sets a spacing accent glyph over the letter after it, and the text layer keeps the two apart
 # ("Sta´nczak", "Kamil˙e Lukoši¯ut˙e" in 2611.27139v1): the paper prints one accented letter, so the two are composed. The
-# circumflex is left as the text layer has it: the registry's hat form reads "ˆ{1}".
+# circumflex is left as the text layer has it, "ˆ" before its letter, which MA.hats reads as the letter with its hat.
 COMBINING = {"\u00b4": "\u0301", "\u0060": "\u0300", "\u00a8": "\u0308", "\u00af": "\u0304", "\u00b8": "\u0327",
              "\u02d8": "\u0306", "\u02d9": "\u0307", "\u02da": "\u030a", "\u02db": "\u0328", "\u02dc": "\u0303",
              "\u02dd": "\u030b", "\u02c7": "\u030c"}
@@ -146,7 +146,7 @@ def ctoks(s):
 
 def ctoks_keeping(s):
     """ctoks, with NFKC keeping the script, double-struck and fraktur letters (MA.fold) and the rest of B.norm after it."""
-    t = MA.fold(s).translate(B.LETTER_FOLD).replace("\u2010", "-").replace("\u2011", "-").replace("\u00ad", "")
+    t = MA.hats(MA.fold(s)).translate(B.LETTER_FOLD).replace("\u2010", "-").replace("\u2011", "-").replace("\u00ad", "")
     return B.CHECK_TOK.findall(t.lower())
 
 
@@ -367,7 +367,8 @@ def words(doc, ws, hits):
             # a combining mark the text layer gives no width at the end of a word overprints the glyph after the space,
             # not the letter before it: "mean̄ 𝜙" (2611.26897v1) prints φ̄, "dj̸ =" (2611.33896v1) prints ≠. It moves
             # onto the next word's first glyph; a circumflex goes before the word instead, as the registry's hat form
-            # reads it ("ˆ{1}")
+            # reads it ("ˆ{1}"), and MA.hats sets it on the word's first letter (2611.26897v1 display 12 prints
+            # \widehat{\Pr}, a wide hat the layer gives as a zero-width U+0302 after the ratio colon before it)
             if carry is not None and chars:
                 if carry == "\u0302":
                     chars[0] = ("\u02c6" + chars[0][0],) + chars[0][1:]
@@ -738,21 +739,18 @@ def display_contents(doc, d):
 
 def display_letters(tokens):
     """The display's letters and digits, each with the combining marks right after it in its token ("c̄" is one letter,
-    as "ḡ" is), sorted. Modifier letters such as ˆ, and a combining circumflex, are left out: the registry reads a hat
-    as "ˆ" before its token. The circumflex is read after decomposition, so a letter composed with it (ẑ U+1E91) is its
-    letter too."""
+    as "ḡ" is), sorted. A hat is read as MA.hats reads it: "ˆz", z with U+0302 and ẑ are each ẑ, never z. Other modifier
+    letters are left out."""
     out = []
     for t in tokens:
         after_letter = False
-        bare = unicodedata.normalize("NFC", unicodedata.normalize("NFD", MA.fold(t)).replace("\u0302", ""))
-        for ch in bare.translate(B.LETTER_FOLD).lower():
+        for ch in MA.hats(MA.fold(t)).translate(B.LETTER_FOLD).lower():
             cat = unicodedata.category(ch)
             if cat in ("Ll", "Lu", "Lt", "Lo", "Nd", "Nl", "No"):
                 out.append(ch)
                 after_letter = True
             elif cat[0] == "M" and after_letter:
-                if ch != "\u0302":
-                    out[-1] += ch
+                out[-1] = unicodedata.normalize("NFC", out[-1] + ch)
             else:
                 after_letter = False
     return "".join(sorted(out))

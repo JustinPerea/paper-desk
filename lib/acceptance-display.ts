@@ -18,7 +18,7 @@
  * source means another way: up to n of `source` read as `printed`). Nothing else is forgiven.
  */
 import { nfkcKeeping } from "./acceptance-alphabets.ts";
-import { foldLetters } from "./acceptance-hyphens.ts";
+import { foldLetters, hats } from "./acceptance-hyphens.ts";
 import { foldInline, type Registry } from "./acceptance-registry.ts";
 import type { PaperText, TextDisplay, TextTruth } from "./acceptance-text.ts";
 
@@ -59,20 +59,19 @@ const MARK = /\p{M}/u;
 
 /**
  * Letters and digits as the truth's `letters` reads them: NFKC keeping script, double-struck and fraktur letters (𝒟 is
- * not D; lib/acceptance-alphabets.ts), ∆ read as Δ (foldLetters), lower case, each with the combining marks right after
- * it; modifier letters (ˆ) and a combining circumflex left out.
+ * not D; lib/acceptance-alphabets.ts), a hat read as its letter's (hats: "ˆz", z with U+0302 and ẑ are each ẑ, never
+ * z), ∆ read as Δ (foldLetters), lower case, each with the combining marks right after it (NFC); other modifier letters
+ * left out.
  */
 export function letterUnits(s: string): string[] {
   const out: string[] = [];
   let after = false;
-  // a circumflex is read after decomposition, so a letter composed with it (ẑ U+1E91) is its letter too
-  const bare = nfkcKeeping(s).normalize("NFD").replace(/\u0302/gu, "").normalize("NFC");
-  for (const ch of foldLetters(bare).toLowerCase()) {
+  for (const ch of foldLetters(hats(nfkcKeeping(s))).toLowerCase()) {
     if (LETTER.test(ch)) {
       out.push(ch);
       after = true;
     } else if (MARK.test(ch) && after) {
-      if (ch !== "̂") out[out.length - 1] += ch;
+      out[out.length - 1] = `${out[out.length - 1]}${ch}`.normalize("NFC");
     } else after = false;
   }
   return out;

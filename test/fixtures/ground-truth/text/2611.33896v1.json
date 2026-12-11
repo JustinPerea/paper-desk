@@ -485,7 +485,7 @@
 },
 "fractions": 0,
 "alternates": [],
-"letters": "0114cfgjjjkkmmqrttttttzzzzzθ"
+"letters": "0114cfgjjjkkmmqrttttttzθẑẑẑẑ"
 },
 {
 "page": 4,
@@ -506,7 +506,7 @@
 },
 "fractions": 0,
 "alternates": [],
-"letters": "15cegjjjjkmtttwxxzφℒ𝔼"
+"letters": "15cegjjjjkmtttwxxφẑℒ𝔼"
 },
 {
 "page": 5,
@@ -528,7 +528,7 @@
 },
 "fractions": 0,
 "alternates": [],
-"letters": "06aacddefggjjjjjmrrtttttwwxzzzzθ"
+"letters": "06aacddefggjjjjjmrrtttttwwxθẑẑẑẑ"
 },
 {
 "page": 5,
@@ -573,7 +573,7 @@
 },
 "fractions": 0,
 "alternates": [],
-"letters": "018aaabdddeggjjjjjmpqqrttvvvxxxz"
+"letters": "018aaabdddeggjjjjjmpqqrttvvvxxxẑ"
 }
 ],
 "equation_numbers": [
@@ -762,29 +762,29 @@
 {
 "p": 4,
 "c": "r",
-"t": "algorithm 1 training input looped block f θ head g draft length k weights w 1 k learning rate η initial adapters φ and mask m 1 repeat 2 x d self-generated 3 t unif 1 x 4 run 1 on x t to obtain c t r prefix cache 5 slots z t 0 m m 6 ˆz t ˆz t k f θ slots c t r with φ draft 7 q j g ˆz t j for j k 8 l k j 1 w j ce q j x t j 5 9 φ m φ m η φ m l θ frozen 10 until converged 11 return φ m algorithm 2 decoding step input prefix x t deep prefix cache c t r model f θ g drafter φ m draft length k elastic draft budget e window w 1 slots z t 0 m m 2 ˆz t ˆz t k f θ slots c t r with φ draft 3 q j g ˆz t j d j argmax q j for j k 4 d j d k and ˆz t j z t j 0 for k j w extend 5 for e 1 e do 6 ˆz t ˆz t w f θ ˆz t j e d j w j 0 c t r 6 7 d j argmax g ˆz t j for j w 8 end for 9 p j p x t d j for j w 1 verify 10 y j argmax p j for j w 1 11 a max j d 1 y 1 d j y j accept 12 return x t d 1 d a y a 1 drafting let x t be the latest generated token and m r d be a learnable vector to draft k tokens in a single loop iteration we append k mask tokens after x t by repeating m forming k 1 positions that we call slots and run the shared block f θ once over all slots in parallel while attending to the deep prefix cache c t r we then read out the resulting slot states with the head g to obtain the draft distributions q j"
+"t": "algorithm 1 training input looped block f θ head g draft length k weights w 1 k learning rate η initial adapters φ and mask m 1 repeat 2 x d self-generated 3 t unif 1 x 4 run 1 on x t to obtain c t r prefix cache 5 slots z t 0 m m 6 ẑ t ẑ t k f θ slots c t r with φ draft 7 q j g ẑ t j for j k 8 l k j 1 w j ce q j x t j 5 9 φ m φ m η φ m l θ frozen 10 until converged 11 return φ m algorithm 2 decoding step input prefix x t deep prefix cache c t r model f θ g drafter φ m draft length k elastic draft budget e window w 1 slots z t 0 m m 2 ẑ t ẑ t k f θ slots c t r with φ draft 3 q j g ẑ t j d j argmax q j for j k 4 d j d k and ẑ t j z t j 0 for k j w extend 5 for e 1 e do 6 ẑ t ẑ t w f θ ẑ t j e d j w j 0 c t r 6 7 d j argmax g ẑ t j for j w 8 end for 9 p j p x t d j for j w 1 verify 10 y j argmax p j for j w 1 11 a max j d 1 y 1 d j y j accept 12 return x t d 1 d a y a 1 drafting let x t be the latest generated token and m r d be a learnable vector to draft k tokens in a single loop iteration we append k mask tokens after x t by repeating m forming k 1 positions that we call slots and run the shared block f θ once over all slots in parallel while attending to the deep prefix cache c t r we then read out the resulting slot states with the head g to obtain the draft distributions q j"
 },
 {
 "p": 4,
 "c": "e",
-"t": "ˆz t ˆz t 1 ˆz t k f θ z t 0 m m c t r q j g ˆz t j j 1 k 4",
+"t": "ẑ t ẑ t 1 ẑ t k f θ z t 0 m m c t r q j g ẑ t j j 1 k 4",
 "in": "display 4"
 },
 {
 "p": 4,
 "c": "r",
-"t": "where ˆz t j r d is the hidden state of slot j and d j argmax q j under greedy decoding for instance while mask tokens have been used for parallel drafting with dense non-looped models monea et al 2023 bhendawade et al 2024 samragh et al 2025 sahoo et al 2026 a dense model must pass the mask tokens through all of its layers in our approach the slots pass through the shared block only once using all parameters of the model at the cost of a single loop and they attend to the deep prefix cache c t r instead of the first-loop cache c t 1 here c t r provides the model s full-depth representation of all earlier tokens x t which is already in the cache from verifying tokens from previous steps to teach a single loop to predict these tokens without changing the verifier we use lightweight adapters that are active only while drafting training our insight is that all-depth training 2 already encourages the shared block f θ to build features that are predictive of several future tokens in its early loops see section 4 2 during pretraining however the first loop is trained to output only the immediate next token and attends only to the first-loop cache c t 1 therefore our approach further learns to read the deep prefix cache c t r and decode those future tokens into the mask slots to this end we train the slots with a cross-entropy objective applied j tokens ahead"
+"t": "where ẑ t j r d is the hidden state of slot j and d j argmax q j under greedy decoding for instance while mask tokens have been used for parallel drafting with dense non-looped models monea et al 2023 bhendawade et al 2024 samragh et al 2025 sahoo et al 2026 a dense model must pass the mask tokens through all of its layers in our approach the slots pass through the shared block only once using all parameters of the model at the cost of a single loop and they attend to the deep prefix cache c t r instead of the first-loop cache c t 1 here c t r provides the model s full-depth representation of all earlier tokens x t which is already in the cache from verifying tokens from previous steps to teach a single loop to predict these tokens without changing the verifier we use lightweight adapters that are active only while drafting training our insight is that all-depth training 2 already encourages the shared block f θ to build features that are predictive of several future tokens in its early loops see section 4 2 during pretraining however the first loop is trained to output only the immediate next token and attends only to the first-loop cache c t 1 therefore our approach further learns to read the deep prefix cache c t r and decode those future tokens into the mask slots to this end we train the slots with a cross-entropy objective applied j tokens ahead"
 },
 {
 "p": 4,
 "c": "e",
-"t": "l φ m e x t k j 1 w j ce g ˆz t j x t j 5",
+"t": "l φ m e x t k j 1 w j ce g ẑ t j x t j 5",
 "in": "display 5"
 },
 {
 "p": 4,
 "c": "r",
-"t": "where x d is a sequence generated by the target model itself and t is a sampled position in its continuation after which the slots are placed we train on the model s own generations cai et al 2024 because verification 3 checks drafts against the model predictions because a draft at slot j can be accepted only if all earlier drafts j are also accepted we set exponentially decaying weights w j e j 1 4 normalized to sum to one to incentivize the drafter to prioritize accuracy on earlier positions we parameterize the drafter with low-rank adapters φ hu et al 2022 that are active only at the slots samragh et al 2025 keeping the base model weights θ and output head g frozen elastic drafting when a looped model runs many loops either by design or through test-time scaling a single loop may be too shallow to draft a long continuation that the full model will accept we find that the pretrained loop f θ can be applied out of the box to iteratively refine the initial draft over a window of w k positions specifically each position j 0 w in the window maintains a hidden feature ˆz t j r d and a"
+"t": "where x d is a sequence generated by the target model itself and t is a sampled position in its continuation after which the slots are placed we train on the model s own generations cai et al 2024 because verification 3 checks drafts against the model predictions because a draft at slot j can be accepted only if all earlier drafts j are also accepted we set exponentially decaying weights w j e j 1 4 normalized to sum to one to incentivize the drafter to prioritize accuracy on earlier positions we parameterize the drafter with low-rank adapters φ hu et al 2022 that are active only at the slots samragh et al 2025 keeping the base model weights θ and output head g frozen elastic drafting when a looped model runs many loops either by design or through test-time scaling a single loop may be too shallow to draft a long continuation that the full model will accept we find that the pretrained loop f θ can be applied out of the box to iteratively refine the initial draft over a window of w k positions specifically each position j 0 w in the window maintains a hidden feature ẑ t j r d and a"
 },
 {
 "p": 4,
@@ -794,18 +794,18 @@
 {
 "p": 5,
 "c": "r",
-"t": "draft token d j with d 0 x t before the first pass the first k positions 1 j k take their features ˆz t j and drafted tokens d j directly from the single-loop draft of 4 while the remaining w k extended positions k j w repeat the last drafted token d j d k and initialize ˆz t j to its initial state z t j 0 we then run e 0 elastic passes that jointly update the features and draft tokens across the window"
+"t": "draft token d j with d 0 x t before the first pass the first k positions 1 j k take their features ẑ t j and drafted tokens d j directly from the single-loop draft of 4 while the remaining w k extended positions k j w repeat the last drafted token d j d k and initialize ẑ t j to its initial state z t j 0 we then run e 0 elastic passes that jointly update the features and draft tokens across the window"
 },
 {
 "p": 5,
 "c": "e",
-"t": "ˆz t ˆz t w f θ ˆz t j e d j w j 0 c t r d j argmax g ˆz t j 6",
+"t": "ẑ t ẑ t w f θ ẑ t j e d j w j 0 c t r d j argmax g ẑ t j 6",
 "in": "display 6"
 },
 {
 "p": 5,
 "c": "r",
-"t": "where e d j r d is the token embedding of d j combined with the feature ˆz t j through the model s input projection so that each pass revises both the features and the draft tokens using the latest tokens in the window these passes do not use the adapters φ and therefore require no extra training while this update resembles jacobi decoding santilli et al 2023 fu et al 2024 and das-wave li et al 2026 which refine uninitialized or repeated tokens from scratch elastic drafting starts from the trained multi-token draft of 4 and therefore requires far fewer passes iterating 6 creates a direct tradeoff between drafting cost and acceptance since running more passes e improves the draft at the cost of one additional loop per pass because each pass updates all w draft tokens in parallel running e passes costs only e w effective loops per position which is much cheaper than the r loops of tokenwise generation and yields higher speedup when e and w are chosen adaptively to the verifier depth r on shallow models with e g r 4 where a single loop already costs a quarter of a decoding step single-pass drafting with e 0 is fastest whereas on deep models with e g r 32 where each loop is a small fraction of a step additional passes e 0 pay off we treat e as a hyperparameter and select the value that maximizes speedup on held-out problems for each model appendix b 1 following standard practice for choosing the draft block size in speculative decoding leviathan et al 2023 chen et al 2024 concurrent serving because an untrained shallow loop only predicts the immediate next token prior self-speculative methods for looped models cho et al 2026 ha and kim 2026 rely on depth pipelining starting the next token at the first loop before earlier tokens have finished their r loops while pipelining parallelizes drafting and verification it batches together tokens at different loop depths say b r e g one every four loops and therefore must store and read the prefix cache c t r of all such loops r b when serving many concurrent requests maintaining and reading b separate caches per request saturates runtime memory bandwidth causing diminishing return in throughput by drafting a block of future tokens in parallel from a single loop floodgates avoids pipelining altogether all drafted slots of a sequence attend only to the deep prefix cache c t r reading the keys and values of past tokens once per step for the entire draft block at batch size one decoding is memory-bound so verifying all k draft tokens in parallel takes nearly the same time as verifying a single token as the batch size b grows verification becomes compute-bound and its runtime increases with the total number of verified drafts so checking all kb candidates across the batch wastes compute on low-confidence tokens at later positions sahoo et al 2026 to keep throughput high across batch sizes we use single-pass drafting e 0 and verify only the most promising drafts in the batch specifically let α b j be the probability q j d j assigned by the drafter to slot j of sequence b because slot j is accepted only if all earlier slots i j in sequence b are also accepted we estimate its acceptance probability as π b j j i 1 α b i given a total budget of m drafts across the batch we select the subset s m of m slots with the largest π b j verifying s m takes time t m and yields b b j s m π b j tokens in expectation b guaranteed tokens from verification plus the expected accepted drafts at each step we therefore choose the budget m that maximizes expected throughput"
+"t": "where e d j r d is the token embedding of d j combined with the feature ẑ t j through the model s input projection so that each pass revises both the features and the draft tokens using the latest tokens in the window these passes do not use the adapters φ and therefore require no extra training while this update resembles jacobi decoding santilli et al 2023 fu et al 2024 and das-wave li et al 2026 which refine uninitialized or repeated tokens from scratch elastic drafting starts from the trained multi-token draft of 4 and therefore requires far fewer passes iterating 6 creates a direct tradeoff between drafting cost and acceptance since running more passes e improves the draft at the cost of one additional loop per pass because each pass updates all w draft tokens in parallel running e passes costs only e w effective loops per position which is much cheaper than the r loops of tokenwise generation and yields higher speedup when e and w are chosen adaptively to the verifier depth r on shallow models with e g r 4 where a single loop already costs a quarter of a decoding step single-pass drafting with e 0 is fastest whereas on deep models with e g r 32 where each loop is a small fraction of a step additional passes e 0 pay off we treat e as a hyperparameter and select the value that maximizes speedup on held-out problems for each model appendix b 1 following standard practice for choosing the draft block size in speculative decoding leviathan et al 2023 chen et al 2024 concurrent serving because an untrained shallow loop only predicts the immediate next token prior self-speculative methods for looped models cho et al 2026 ha and kim 2026 rely on depth pipelining starting the next token at the first loop before earlier tokens have finished their r loops while pipelining parallelizes drafting and verification it batches together tokens at different loop depths say b r e g one every four loops and therefore must store and read the prefix cache c t r of all such loops r b when serving many concurrent requests maintaining and reading b separate caches per request saturates runtime memory bandwidth causing diminishing return in throughput by drafting a block of future tokens in parallel from a single loop floodgates avoids pipelining altogether all drafted slots of a sequence attend only to the deep prefix cache c t r reading the keys and values of past tokens once per step for the entire draft block at batch size one decoding is memory-bound so verifying all k draft tokens in parallel takes nearly the same time as verifying a single token as the batch size b grows verification becomes compute-bound and its runtime increases with the total number of verified drafts so checking all kb candidates across the batch wastes compute on low-confidence tokens at later positions sahoo et al 2026 to keep throughput high across batch sizes we use single-pass drafting e 0 and verify only the most promising drafts in the batch specifically let α b j be the probability q j d j assigned by the drafter to slot j of sequence b because slot j is accepted only if all earlier slots i j in sequence b are also accepted we estimate its acceptance probability as π b j j i 1 α b i given a total budget of m drafts across the batch we select the subset s m of m slots with the largest π b j verifying s m takes time t m and yields b b j s m π b j tokens in expectation b guaranteed tokens from verification plus the expected accepted drafts at each step we therefore choose the budget m that maximizes expected throughput"
 },
 {
 "p": 5,
@@ -1328,12 +1328,12 @@
 {
 "p": 28,
 "c": "r",
-"t": "c design choices we ablate the design choices of floodgates on ouro 1 4b in table 15 our default configuration samples 64 training positions per sequence and uses k 12 mask tokens with rank-64 lora adapters each row of table 15 modifies a single choice from this default with all drafters trained for 8k steps on the four-domain dataset of appendix a 2 markov head in 4 each slot state ˆz t j is read out independently by the head g so the draft token d j does not depend directly on the preceding draft token d j 1 following dspark cheng et al 2026 we also evaluate a markov head that adds a logit bias conditioned on the previous draft token"
+"t": "c design choices we ablate the design choices of floodgates on ouro 1 4b in table 15 our default configuration samples 64 training positions per sequence and uses k 12 mask tokens with rank-64 lora adapters each row of table 15 modifies a single choice from this default with all drafters trained for 8k steps on the four-domain dataset of appendix a 2 markov head in 4 each slot state ẑ t j is read out independently by the head g so the draft token d j does not depend directly on the preceding draft token d j 1 following dspark cheng et al 2026 we also evaluate a markov head that adds a logit bias conditioned on the previous draft token"
 },
 {
 "p": 28,
 "c": "e",
-"t": "q j v g ˆz t j v exp a d j 1 b v d j argmax q j d 0 x t 8",
+"t": "q j v g ẑ t j v exp a d j 1 b v d j argmax q j d 0 x t 8",
 "in": "display 8"
 },
 {

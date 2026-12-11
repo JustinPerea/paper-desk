@@ -115,12 +115,21 @@ const HYPHEN_TOKEN = /(?:[\p{L}\p{N}]\p{M}*)+(?:-(?:[\p{L}\p{N}]\p{M}*)+)*(?:-(?
 export const foldLetters = (s: string): string => s.replace(/\u2206/g, "\u0394");
 
 /**
- * NFKC, ∆ read as Δ (foldLetters), the Unicode hyphens U+2010 and U+2011 as "-", soft hyphens dropped, lower-cased, split on letter and digit runs
+ * A hat is one mark however the text writes it: "ˆz" (U+02C6 before its letter, as the registry's hat form reads and
+ * as a text layer gives TeX's \hat), z with a combining circumflex U+0302, and ẑ U+1E91 all read as ẑ (NFC), and never
+ * as z. A hat over a group ("ˆPr", the registry's widehat form) sits on its first letter. A letter is category L other
+ * than a modifier letter (Lm, as ˆ itself is). The truth's builders read the same (`hats` in
+ * ground-truth/text/math_alphabets.py), and a test holds the two equal.
+ */
+export const hats = (s: string): string => s.replace(/\u02C6((?!\p{Lm})\p{L}\p{M}*)/gu, "$1\u0302").normalize("NFC");
+
+/**
+ * NFKC, a hat read as its letter's (hats), ∆ read as Δ (foldLetters), the Unicode hyphens U+2010 and U+2011 as "-", soft hyphens dropped, lower-cased, split on letter and digit runs
  * (each letter with its combining marks) joined by single hyphens. A hyphen before a space or the end stays on its token, so "re- view" reads ["re-", "view"]
  * and "re-view" ["re-view"].
  */
 export function hyphenTokens(s: string): string[] {
-  return foldLetters(s.normalize("NFKC")).replace(/[\u2010\u2011]/g, "-").replace(/\u00AD/g, "").toLowerCase().match(HYPHEN_TOKEN) ?? [];
+  return foldLetters(hats(s.normalize("NFKC"))).replace(/[\u2010\u2011]/g, "-").replace(/\u00AD/g, "").toLowerCase().match(HYPHEN_TOKEN) ?? [];
 }
 
 /**

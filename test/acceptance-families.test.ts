@@ -6,8 +6,8 @@ import { fileURLToPath } from "node:url";
 import { KEPT, MATH_ALPHABETS_FILE, nfkcKeeping } from "../lib/acceptance-alphabets.ts";
 import { checkDisplays, COMPARED, FOLD, letterUnits } from "../lib/acceptance-display.ts";
 import { foldSymbols } from "../lib/acceptance.ts";
-import { foldLetters } from "../lib/acceptance-hyphens.ts";
-import { loadRegistry, readPaper, REGISTRY_FILE, SLOT_TYPES } from "../lib/acceptance-registry.ts";
+import { foldLetters, hats } from "../lib/acceptance-hyphens.ts";
+import { foldInline, loadRegistry, readPaper, REGISTRY_FILE, SLOT_TYPES } from "../lib/acceptance-registry.ts";
 import { BUNDLE_TYPES, checkSlots, headerPaths, PATTERN_ONLY, READ_BY_FAMILY, SLOT_CHECKS, type SlotContext, slotFamilyItems } from "../lib/acceptance-slots.ts";
 import { checkPipeTables, type MdPipeTable, type TableGridTruth } from "../lib/acceptance-tables.ts";
 import { checkFigureText, checkRunningText, pieces, readPaperText, type TextTruth, truthWords } from "../lib/acceptance-text.ts";
@@ -92,6 +92,16 @@ describe("mutants on items that pass (2611.33896v1, PDF route)", () => {
     const n = L.findIndex((l) => l.startsWith("z_r^t = f_θ(z_{r−1}^t; c_r^{<t})")) + 1;
     ok(n > 0);
     deepEqual(flips(base, grade(editLine(md, n, (l) => `${l} where the loop runs`), truth)), ["display display 1"]);
+  });
+  it("display 8 passes with its hat written any of the three ways, and fails on a bare z, and nothing else moves", () => {
+    // this paper.md writes display 8's hat after its letter ("zˆ"), which reads as no hat; the page prints ẑ
+    const d8 = line("q^j(v) ∝ g(zˆ^{t+j})");
+    for (const hat of ["ẑ^{t+j}", "z\u0302^{t+j}", "ˆz^{t+j}", "hat(z)^{t+j}"])
+      deepEqual(flips(base, grade(editLine(md, d8, (l) => l.replace("zˆ^{t+j}", hat)), truth)), ["+display display 8"], hat);
+    const bare = editLine(md, d8, (l) => l.replace("zˆ^{t+j}", "z^{t+j}"));
+    deepEqual(flips(base, grade(bare, truth)), []);
+    const v = checkDisplays(reg, truth, readPaperText(reg, bare, truth)).find((x) => x.item === "display 8");
+    equal(v?.reason, 'the fence at L1335 adds "z" and leaves out "ẑ"');
   });
   it("figure words with no figure-text list fail that figure, and nothing else", () => {
     const head = line("**Figure 3.**");
@@ -229,12 +239,38 @@ describe("math alphabets: a script, double-struck or fraktur letter is not its p
     ok(foldSymbols("ℒ_R(r_ϕ,𝒟)") !== foldSymbols("L_R(r_ϕ,D)"));
     equal(foldSymbols("𝑅 ∈ ℝ"), "R∈ℝ");
   });
-  it("read a hat the same however it is written: composed (ẑ), combining, or the registry's ˆ before its letter", () => {
-    // 2611.33896v1 Eq. (4) prints a hat over a bold z; main's PDF route (e046e02) writes "ẑ^t", U+1E91 after NFC
-    deepEqual(letterUnits("\u1e91^t"), ["z", "t"]);
-    deepEqual(letterUnits("z\u0302^t"), ["z", "t"]);
-    deepEqual(letterUnits("ˆz^t"), ["z", "t"]);
+  it("read a hat the same however it is written, composed (ẑ), combining, or the registry's ˆ before its letter, and never as its bare letter", () => {
+    // 2611.33896v1 Eq. (4) prints a hat over a bold z (an estimate, beside z the value); main's PDF route (e046e02)
+    // writes "ẑ^t", U+1E91 after NFC, the TeX route "hat( z)^t", which the registry reads "ˆz^t"
+    deepEqual(letterUnits("\u1e91^t"), ["\u1e91", "t"]);
+    deepEqual(letterUnits("z\u0302^t"), ["\u1e91", "t"]);
+    deepEqual(letterUnits("ˆz^t"), ["\u1e91", "t"]);
+    deepEqual(letterUnits(foldInline(reg, "hat( z)^t")), ["\u1e91", "t"]);
+    deepEqual(letterUnits("z^t"), ["z", "t"]);
+    // a hat over a group sits on its first letter: 2611.26897v1 display 12 prints \widehat{\Pr}
+    deepEqual(letterUnits(foldInline(reg, "widehat(Pr)")), ["p\u0302", "r"]);
     deepEqual(letterUnits("ḡ c̄"), ["ḡ", "c̄"]); // other marks stay with their letter
+    deepEqual(letterUnits("x ˆ 1"), ["x", "1"]); // a hat before no letter is no letter's
+    // Eq. (1)'s symbols alike
+    equal(foldSymbols("ˆz^t"), foldSymbols("\u1e91^t"));
+    equal(foldSymbols("z\u0302 ^t"), "\u1e91^t");
+    ok(foldSymbols("z^t") !== foldSymbols("ẑ^t"));
+  });
+  it("read a hat in running text as its letter's, so a bare letter where the page prints a hat fails", () => {
+    // one page printing "the estimate ẑ of z", as 2611.33896v1 page 5 prints ẑ beside z
+    const t: TextTruth = { id: "test", pages: 1, tables: [], figures: [], displays: [], equation_numbers: [], runs: [{ p: 1, c: "r", t: "the estimate \u1e91 of z" }] };
+    const page = (m: string) => checkRunningText(t, readPaperText(reg, m, t))[0];
+    for (const m of ["The estimate ẑ of z.", "The estimate z\u0302 of z.", "The estimate ˆz of z.", "The estimate hat(z) of z."]) equal(page(m)?.pass, true, `${m}: ${page(m)?.reason}`);
+    const bare = page("The estimate z of z.");
+    equal(bare?.pass, false);
+    ok(bare?.reason.includes('"z"') && bare.reason.includes(`"\u1e91"`), bare?.reason);
+  });
+  it("read hats alike in both readers", { skip: !hasPython }, () => {
+    const cases = ["ˆz", "ẑ", "z\u0302", "Ẑ", "ˆPr", "ˆ", "ˆ1", "x^y", "ˆc̄", "ˆ ˆz", "ˆˆz", "aˆb", "ˆ𝒟", "ˆα"];
+    const run = runPython([join(fixtures, "ground-truth", "text", "math_alphabets.py"), "--hats"], { input: JSON.stringify(cases) });
+    equal(run.status, 0, run.stderr);
+    deepEqual(JSON.parse(run.stdout), cases.map(hats));
+    deepEqual(cases.map(hats).slice(0, 4), ["\u1e91", "\u1e91", "\u1e91", "\u1e90"]);
   });
   it("fail a display written with plain capitals where the PDF prints \\mathcal and \\mathbb letters", () => {
     // 2611.33402v1 display 1 prints ℒ and 𝒲 (CMSY8); the TeX route writes them, the PDF route writes L and W

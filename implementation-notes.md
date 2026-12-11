@@ -2022,6 +2022,16 @@ Rules beyond the limits: regular files and directories only (every other typefla
     1, 10 and 6 such items in the e046e02 bundles of 2611.26897v1, 2611.27106v1 and 2611.33791v1.
   - The TeX route's panel paths are LaTeX source paths (2611.26897v1: `figures/probeagent_overview.pdf`), not files
     of the bundle, so the slot family fails them as bundle paths.
+- A hat is meaning, so it is read and kept. fc8699b had read ẑ, z with U+0302 and "ˆz" as z, which let a writer drop
+  a hat: 2611.33896v1 prints ẑ, an estimate, beside z, the value. Now the three forms are equal to each other and to ẑ,
+  and none of them equals a bare z, in the display letters, Eq. (1)'s symbols and the text family's words alike. `hats`
+  (lib/acceptance-hyphens.ts; `math_alphabets.py` for the builders, a module PyMuPDF isn't needed to load, so a test
+  can run it) turns "ˆ" before a letter into the letter with U+0302 and composes (NFC). A hat over a group sits on its
+  first letter, as the registry's widehat form reads "ˆ{1}": 2611.26897v1 display 12 prints \widehat{\Pr}, which the
+  text layer gives as a zero-width U+0302 after the ratio colon; the builder already moved that mark onto the next
+  word as "ˆPr", and it now reads p̂r. The rebuilt truths change only there: 2611.33896v1's 27 "ˆz" are ẑ in `runs[]`
+  and displays 4, 5, 6 and 8 hold ẑ, and 2611.26897v1's display 12 holds p̂. The hyphen truths and the other four
+  papers rebuild byte for byte.
 
 ## Prompt, output schema and agent files (figure step, piece 2, 2026-12-10, branch `figure/prompt`)
 

@@ -27,7 +27,7 @@ the HTML is test/fixtures/<id>.html, arXiv's LaTeXML rendering of the same sourc
    READ records what the page image shows for each such occurrence, keyed by page, block and its words, and the
    script stops on an occurrence READ doesn't name, a READ entry that matches none, or one that matches two.
 """
-import json, re, sys, unicodedata
+import importlib.util, json, os, re, sys, unicodedata
 from collections import Counter
 from html.parser import HTMLParser
 
@@ -105,8 +105,16 @@ assert all(isinstance(k, tuple) and len(k) == 3 and isinstance(k[0], int) and is
 LETTER_FOLD = str.maketrans({"\u2206": "\u0394"})
 
 
+# A hat is one mark however the text writes it ("ˆz", z with U+0302, ẑ: each ẑ, never z): `hats` in
+# ../text/math_alphabets.py, which lib/acceptance-hyphens.ts reads alike.
+_ma_spec = importlib.util.spec_from_file_location("math_alphabets", os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "text", "math_alphabets.py"))
+MA = importlib.util.module_from_spec(_ma_spec)
+_ma_spec.loader.exec_module(MA)
+hats = MA.hats
+
+
 def norm(s):
-    return unicodedata.normalize("NFKC", s).translate(LETTER_FOLD).replace("\u2010", "-").replace("\u2011", "-").replace("\u00ad", "")
+    return hats(unicodedata.normalize("NFKC", s)).translate(LETTER_FOLD).replace("\u2010", "-").replace("\u2011", "-").replace("\u00ad", "")
 
 
 def toks(s):
