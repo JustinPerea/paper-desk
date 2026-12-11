@@ -662,7 +662,7 @@ The figure step (its own lane) will have a model write figure prose and chart da
 - **Scope.** Every rule runs on every file under `agent/`, JSON keys and string values included. The number rule leaves `claims.json`, `ocr_misreads.json` and `measure_disputes.json` to the checks that read them. (Until the second round below, the number rule read only the header, overview, figure and equation notes.)
 - **What may vouch for a number.**
   - A number the PDF prints. `validate.py` passes two texts, and both count:
-    - its `pdf`, the text its accounting reads (footnote marks, verified running heads and footers, margin page numbers and the arXiv stamp removed);
+    - its `pdf`, the text its accounting reads (footnote marks and the page furniture `furniture.py` finds removed: page numbers, running heads and feet, the arXiv stamp, repeated table header rows);
     - the pages as printed, which keep the running heads and the stamp.
     The paper's own arXiv id counts too. The PDF prints it only in the stamp, and code takes it from the staged file's name.
   - A value code measured in the figure, within half a unit of the prose's last printed digit.
@@ -1923,3 +1923,23 @@ Rules beyond the limits: regular files and directories only (every other typefla
   a segment or path ending within 1.9 pt of it (8 of 8 drawn arrows on 2611.26897's Figure 2, 16 of 16 on
   2611.27139's Figure 1, shafts 3.9 to 9.5 pt). The text nearest a shaft's tail is not its box: for Seed tasks →
   Build a probe it is "Build".
+
+## Page furniture read from the PDF (2026-12-11, branch `verify/furniture`)
+
+`validate.py`'s text accounting leaves out page furniture, and `harness/furniture.py` finds it in the PDF's own lines. The manifest's furniture list (the layout model's entries) excludes nothing: the report compares it with what the rules find. The writer can call the same module on its own reading of the pages (`furniture.page_input`, `furniture.read`), so both sides apply one set of rules.
+
+- **Rules.** A line is furniture when it is one of these.
+  1. A page number. The line lies in the top or bottom band (14% of the page height) and prints the page's number, number = page + offset, at one place and height on a run of at least 3 consecutive pages, and on half the pages of its run or more. Every digit run at a place votes on its offset, and a tie elects none. A paper may have up to three runs, so a supplement numbered from 1 again is a second run. The number may sit inside a line ("061102-7", "page 7 of 22"). A digit run that is part of a decimal ("90.4") is never a page number, and no page number is below 1. A page outside every run has no page number excluded.
+  2. A running head or foot. The same text (case and spacing aside, the page number masked or kept) at the same height (both edges within 0.6% of the page height) in a band, on at least max(2, ceil(pages / 4)) pages.
+  3. A piece of a running head, 6 characters or more, at the head's height. The text layer cuts a letter-spaced head differently on some pages.
+  4. arXiv's identifier stamp, alone in the side margin (the outer 14% of the width).
+  5. A table's header rows printed again: the top rows of a page, at least 2 lines with nothing above them but furniture, that the page before prints with the same text, the same x (within 0.5 pt) and the same spacing, below a table caption ("Table 3", "Supplementary Table 5") or as a repeated header itself. The first printing stays paper text.
+- **Nothing beyond.** A page number, head or foot counts only when nothing but other furniture lies between it and the page's edge: no text, drawn path or image. A table header under its top rule, page 1's head under a banner, and a table row above its bottom rule stay paper text.
+- **Lines that stay in the accounting.** A section's own head printed on fewer pages than the repeat count (8 of 40) is paper text and must be in paper.md; none of the 26 PDF-route papers prints one. So is a label at one place on 2 of 30 pages, and a column of line numbers in the margin (no paper in the corpus prints them).
+- **Known limit.** In a short paper, a passage that opens two pages at the same height with nothing above it meets rule 2 (2 pages are a quarter of 6). `test/verifier-references.test.ts` pins it.
+- **Report.** "Page furniture excluded" lists each kind with its text and pages (page numbers by page only). The manifest's entries are counted, and those the rules do not call furniture are listed by page and kind, without their text. Their lines stay in the accounting.
+- **Section 6.** `prose_rules.run` gets the pages as printed with their furniture lines, as it did.
+- **Footnote marks.** `pdftext.footnote_marks` also takes a note number set as a line of its own at the left of its note block: small type (0.5 to 0.75 of the body size), the note's first line beside it within 1.5 body sizes and in type at least 1.2 times larger, in the page's lower half or on a page with affiliation notes. In the 26 PDF-route and 18 TeX-route papers this adds only 2611.34722's four notes (p2 "1" and "2", p3 "3", p8 "5"). The writer (`assemble_pdf.py`) reads the same marks.
+- **Corpus.** On the 26 PDF-route papers the rules find 570 page numbers, 284 head and foot lines, 18 stamps and 55 repeated header lines (2611.32084 p22 and p24; 2611.34798 p29 and p31 to p33). Page-number runs: 2611.32084's supplement (its pages 18 to 24 numbered from 1), 2611.34722 (offset -1), "page # of 22" (2611.34867) and "061102-#" (1602.03837).
+- **Time.** On the PDF route the 26 papers take 95.6 s against 93.9 s, at most 0.9 s more for one paper (2611.34798). The TeX route is 0.1 to 0.6 s faster per paper: one text pass over the pages now serves both the accounting and the furniture.
+- **Tests.** `test/verifier-references.test.ts`: the rules on synthetic pages (`test/support/furniture_cases.py`, system Python), and, when `PAPER_EXTRACT_PYTHON` names the harness's Python, the real `validate.py` on a synthetic six-page paper (`test/support/verifier_references.py`). The honest bundle passes; each case that leaves a printed line out of paper.md, with or without a furniture entry naming it, fails as unaccounted text.

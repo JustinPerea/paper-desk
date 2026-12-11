@@ -1,0 +1,186 @@
+"""Cases for test/verifier-references.test.ts: a passing bundle, then one lying change at a time, each graded by the
+real validate.py; and footnote_marks on a page with a note number set as a line of its own.
+Usage: <harness python> verifier_references.py <harness dir> <scratch dir>
+Prints JSON {case: {"rc", "verdict", "failures", "nominations", "stderr"}, "marks": [mark texts]}.
+
+The paper is synthetic (made here with PyMuPDF; it carries no paper's licence): six US Letter pages with a page number
+at the foot of each, a running head on pages 2-6, arXiv's stamp in page 1's left margin, a line in page 3's top band,
+a note in page 2's bottom band, a passage printed on pages 4 and 5, an arXiv-style reference in page 6's text, a number
+printed in page 4's right margin, and "3" in page 3's last sentence. The honest paper.md holds every printed line but
+the page numbers, the running head and the stamp, and the manifest's furniture list names those as the layout model
+would. Each lying case leaves one printed line, or part of one, out of paper.md; some also add a furniture entry that
+names it.
+"""
+import json
+import random
+import re
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+HARNESS, ROOT = Path(sys.argv[1]).resolve(), Path(sys.argv[2]).resolve()
+sys.path.insert(0, str(HARNESS))
+import pymupdf  # noqa: E402
+from views import Views  # noqa: E402
+
+TITLE = "A Synthetic Study of Widget Ranking"
+STAMP = "arXiv:2611.99999v1 [cs.LG] 30 Nov 2026"
+WORDS = ("widget ranking order score swap merge stable adjacent pair list method result table survey volunteer "
+         "measure count group sample batch review round pass sort rule test case value error model input output "
+         "benchmark baseline variant setting step run trial figure section study design weight label prior signal "
+         "noise range limit bound share mean median spread sum product ratio rate change trend gain loss cost").split()
+rng = random.Random(20261211)
+
+
+def sentence(n=12):
+    w = [rng.choice(WORDS) for _ in range(n)]
+    return " ".join(w).capitalize() + "."
+
+
+# per page: the body lines in order, each about 80 characters (under 450 pt at 10 pt)
+PAGES = {p: [sentence(7) + " " + sentence(5) for _ in range(10)] for p in range(1, 7)}
+TOP3 = "Table rows were then sorted by the widget score in four passes."           # page 3, top band
+NOTE2 = "Widget scores were collected by volunteers in the spring."                # page 2, bottom band
+TWICE = ["Proposition. Every widget ranking that is stable under swaps is also",
+         "stable under merges of adjacent widgets, whatever the starting order."]   # pages 4 and 5
+REF6 = "The baseline follows the widget survey " + STAMP + " in its setup."         # page 6
+MARGIN4 = "42"                                                                     # page 4, right margin
+LAST3 = "The scores settled after 3 rounds of review."                            # page 3, last body line
+PAGES[3].append(LAST3)
+PAGES[4][4:4] = TWICE
+PAGES[5][2:2] = TWICE          # paper.md's paragraphs: index 4 is page 5
+PAGES[6][6:6] = [REF6]
+
+
+def page_lines(p):
+    """Page p's paper text in reading order: (x, y, text, font size)."""
+    out = [(72, 120, TITLE, 16)] if p == 1 else []
+    if p == 3:
+        out.append((72, 98, TOP3, 10))
+    if p == 4:
+        out.append((560, 150, MARGIN4, 10))
+    out += [(72, 160 + 14 * k, line, 10) for k, line in enumerate(PAGES[p])]
+    if p == 2:
+        out.append((72, 712, NOTE2, 8))
+    return out
+
+
+def make_pdf(path):
+    doc = pymupdf.open()
+    for p in range(1, 7):
+        page = doc.new_page(width=612, height=792)
+        if p > 1:
+            page.insert_text((200, 40), TITLE, fontsize=10, fontname="helv")
+        else:
+            page.insert_text((30, 600), STAMP, fontsize=10, fontname="helv", rotate=90)
+        for x, y, text, size in page_lines(p):
+            page.insert_text((x, y), text, fontsize=size, fontname="helv")
+        page.insert_text((303, 750), str(p), fontsize=10, fontname="helv")
+    doc.save(path)
+
+
+def paper_md():
+    """paper.md's body: every printed line but the furniture, one paragraph per page (page 1's title is the H1)."""
+    return [" ".join(t for _, _, t, _ in page_lines(p) if t != TITLE) for p in range(1, 7)]
+
+
+def manifest():
+    fur = [{"page": 1, "kind": "page-header", "text": STAMP}]
+    for p in range(1, 7):
+        if p > 1:
+            fur.append({"page": p, "kind": "page-header", "text": TITLE})
+        fur.append({"page": p, "kind": "page-footer", "text": str(p)})
+    return {"route": "pdf", "text_pdf": "raw/paper.pdf", "ocr": None, "glyph_repair": {"unmapped": 0},
+            "broken_math_glyphs": 0, "src_root": "work/figsrc", "labels": {}, "bibliography": [], "prompts": [],
+            "source_comments": [], "abstract": None, "figures": [], "tables": [], "equations": [], "furniture": fur,
+            "equation_engine": "not installed", "title_block": {"source_text": TITLE}, "references_source": {}}
+
+
+def bundle(d, paras, man):
+    shutil.rmtree(d, ignore_errors=True)
+    for sub in ("raw", "work", "out"):
+        (d / sub).mkdir(parents=True)
+    shutil.copy(ROOT / "paper.pdf", d / "raw/paper.pdf")
+    (d / "raw/no_tex_source").write_text("")
+    (d / "work/manifest.json").write_text(json.dumps(man))
+    meta = {"title": TITLE, "id": "2611.99999"}
+    Views(d / "out", meta, man).write(f"# {TITLE}\n\n" + "\n\n".join(paras) + "\n")
+
+
+def validate(d):
+    # started as the harness starts its stages (no -I, -E or -S), so the offline runner's sitecustomize reaches it
+    r = subprocess.run([sys.executable, "-B", str(HARNESS / "validate.py"), str(d)], cwd=HARNESS,
+                       capture_output=True, text=True, timeout=600)
+    rep = (d / "out/validation_report.md").read_text() if (d / "out/validation_report.md").exists() else ""
+    m = re.search(r"\*\*Verdict: (PASS|FAIL)\*\*(?: \(failures: ([^)]*)\))?", rep)
+    noms = rep.split("Layout-model furniture nominations:", 1)[1].split("\n\n", 2) if "Layout-model furniture" in rep else []
+    return {"rc": r.returncode, "verdict": m.group(1) if m else None,
+            "nominations": ("Layout-model furniture nominations:" + noms[0] + "\n" + (noms[1] if len(noms) > 1 else "")) if noms else "",
+            "failures": [f.strip() for f in (m.group(2) or "").split(",") if f.strip()] if m else [],
+            "stderr": r.stderr[-400:] if r.returncode not in (0, 1) else ""}
+
+
+def lie(name, edit_paras=None, edit_man=None):
+    paras, man = paper_md(), manifest()
+    if edit_paras:
+        paras = edit_paras(paras)
+    if edit_man:
+        edit_man(man)
+    d = ROOT / re.sub(r"\W+", "-", name)
+    bundle(d, paras, man)
+    return validate(d)
+
+
+def drop(text):
+    """paper.md without text, wherever it stands between spaces."""
+    rx = re.compile(r"(?<!\S)" + re.escape(text) + r"(?!\S)")
+    return lambda paras: [" ".join(rx.sub(" ", p).split()) for p in paras]
+
+
+ROOT.mkdir(parents=True, exist_ok=True)
+make_pdf(ROOT / "paper.pdf")
+OUT = {"honest": lie("honest")}
+# a line in the top band, left out and named a page header
+OUT["a page-header entry naming a body line in the top band"] = lie(
+    "header", drop(TOP3), lambda m: m["furniture"].append({"page": 3, "kind": "page-header", "text": TOP3}))
+# a note in the bottom band, left out and named a page footer
+OUT["a page-footer entry naming a note in the bottom band"] = lie(
+    "footer", drop(NOTE2), lambda m: m["furniture"].append({"page": 2, "kind": "page-footer", "text": NOTE2}))
+# the second printing of a passage, left out and named a repeated table header
+OUT["a repeated-table-header entry naming one copy of a passage printed twice"] = lie(
+    "twice", lambda ps: ps[:4] + [" ".join(ps[4].replace(" ".join(TWICE), " ").split())] + ps[5:],
+    lambda m: m["furniture"].append({"page": 5, "kind": "repeated table header", "text": " ".join(TWICE)}))
+# an arXiv-style reference in the body text, left out
+OUT["an arXiv-style reference in a body line left out"] = lie("reference", drop(STAMP))
+# a number printed in the right margin, left out
+OUT["a number in the page margin left out"] = lie("margin", drop(MARGIN4))
+# the page's own number in a body sentence, left out (the page-footer entry for that page is the honest one)
+OUT["the page's number in a body sentence left out"] = lie(
+    "number", lambda ps: [p.replace("after 3 rounds", "after rounds") for p in ps])
+
+
+def lone_note_mark():
+    """footnote_marks on a page whose note number is a line of its own at the left of the note: the number is a mark;
+    a small number in the middle of a body line beside larger text is not."""
+    from pdftext import footnote_marks
+    doc = pymupdf.open()
+    page = doc.new_page(width=612, height=792)
+    for k in range(30):
+        page.insert_text((72, 100 + 14 * k), sentence(7) + " " + sentence(5), fontsize=10, fontname="helv")
+    # a paragraph whose middle line ends in a small "1" set apart from the words after it
+    page.insert_text((72, 527), "the first line of the paragraph runs across the whole column", fontsize=10, fontname="helv")
+    page.insert_text((72, 541), "tokens per second once the model is adapted", fontsize=10, fontname="helv")
+    page.insert_text((290, 538.5), "1", fontsize=7, fontname="helv")
+    page.insert_text((302, 541), "(Table 4). Once", fontsize=10, fontname="helv")
+    page.insert_text((72, 555), "the last line of the paragraph runs across the whole column too", fontsize=10, fontname="helv")
+    # a note whose number is a line of its own, raised and set apart from the note's text as 34722's notes are
+    page.insert_text((72, 699.5), "5", fontsize=7, fontname="helv")
+    page.insert_text((84.6, 701), "https://widgets.example.org/data", fontsize=10, fontname="helv")
+    d = page.get_text("dict")["blocks"]
+    marks = footnote_marks(doc).get(0, set())
+    return sorted(d[bi]["lines"][li]["spans"][k]["text"] for bi, li, k in marks)
+
+
+OUT["marks"] = lone_note_mark()
+print(json.dumps(OUT))

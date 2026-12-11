@@ -62,7 +62,18 @@ def footnote_marks(doc):
                                 and bool(nxt["text"].lstrip()[:1].isupper()))
                     note_start = (k == 0 and 0.5 * body <= s["size"] <= 0.75 * body and k + 1 < len(sp)
                                   and (s["bbox"][1] > 0.5 * page.rect.height or pno in affil))
-                    if raised or note_start or affil_p1:
+                    # the note number set as a line of its own at the left of its note block, the note's first
+                    # line beside it in larger type
+                    nl = b["lines"][li + 1] if li + 1 < len(b["lines"]) else None
+                    note_alone = (k == 0 and len(sp) == 1 and nl is not None and nl["spans"]
+                                  and 0.5 * body <= s["size"] <= 0.75 * body
+                                  and re.fullmatch(r"[1-9]\d{0,2}", s["text"].strip())
+                                  and l["bbox"][0] <= b["bbox"][0] + 1
+                                  and (s["bbox"][1] > 0.5 * page.rect.height or pno in affil)
+                                  and nl["spans"][0]["size"] >= 1.2 * s["size"]
+                                  and l["bbox"][2] <= nl["bbox"][0] <= l["bbox"][2] + 1.5 * body
+                                  and nl["bbox"][1] < l["bbox"][3] and l["bbox"][1] < nl["bbox"][3])
+                    if raised or note_start or note_alone or affil_p1:
                         marks.setdefault(pno, set()).add((bi, li, k))
     footnote_marks.affiliation_pages = affil
     return marks

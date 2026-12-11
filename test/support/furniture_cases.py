@@ -1,0 +1,153 @@
+"""Cases for test/verifier-references.test.ts: what furniture.read() calls page furniture on synthetic pages. Prints
+JSON {case: [[page, line text, reason or null], ...]} for the lines each case asks about, and the page numbers for
+the cases that check rule 1's segments. Usage: python3 furniture_cases.py <harness dir>
+
+Pages are US Letter (612 x 792 pt). Text lines are (text, (x0, y0, x1, y1)); x1 is estimated from the text.
+"""
+import json
+import sys
+
+sys.path.insert(0, sys.argv[1])
+import furniture  # noqa: E402
+
+W, H = 612.0, 792.0
+
+
+def ln(text, x0, y0, h=10.0, x1=None):
+    return (text, (x0, y0, x1 if x1 is not None else x0 + 5.0 * max(len(text), 1), y0 + h))
+
+
+def body(n):
+    """A few body lines in the middle of page n, different on every page."""
+    return [ln(f"Body text of page {n}, line {k}, about widgets and their ranking.", 72, 200 + 14 * k) for k in range(6)]
+
+
+def pages(n, extra, obstacles=None):
+    """n pages of body text plus extra(page number) lines; obstacles(page number) drawn rectangles."""
+    return [{"page": p, "width": W, "height": H, "lines": body(p) + extra(p),
+             "obstacles": obstacles(p) if obstacles else []} for p in range(1, n + 1)]
+
+
+def foot(p, text=None, y=745.0):
+    t = str(p) if text is None else text
+    return ln(t, 306 - 2.5 * len(t), y)
+
+
+def reasons(pgs, want=lambda t: True, page=None):
+    """[page, text, reason] for the lines of pgs (of one page, if given) that are not body text and that want."""
+    out = furniture.read(pgs)
+    return [[pg["page"], t, r] for pg, rs in zip(pgs, out) for (t, _), r in zip(pg["lines"], rs)
+            if not t.startswith("Body text") and want(t) and page in (None, pg["page"])]
+
+
+C = {}
+
+# 1. page numbers: every page prints its number at the foot
+C["page numbers at the foot"] = reasons(pages(12, lambda p: [foot(p)]))
+
+# a supplement numbers its pages from 1 again: two segments, both excluded
+sup = pages(12, lambda p: [foot(p if p <= 8 else p - 8)])
+C["a supplement numbered from 1 again"] = reasons(sup)
+nums, segs = furniture.page_numbers(sup)
+C["a supplement numbered from 1 again: numbers"] = nums
+C["a supplement numbered from 1 again: offsets"] = [s[0] for s in segs]
+
+# figure ticks 1, 2, 3 on three consecutive pages, each at its own height: not a segment, not page numbers
+C["figure ticks 1, 2, 3 at different heights"] = reasons(pages(9, lambda p: [ln(str(p - 3), 200, {4: 700, 5: 716, 6: 732}[p])] if p in (4, 5, 6) else []))
+C["figure ticks 1, 2, 3 at different heights: numbers"] = furniture.page_numbers(
+    pages(9, lambda p: [ln(str(p - 3), 200, {4: 700, 5: 716, 6: 732}[p])] if p in (4, 5, 6) else []))[0]
+
+# an offset of -1 (the title page unnumbered): no page is number 0
+C["offset -1: numbers"] = furniture.page_numbers(pages(10, lambda p: [foot(p - 1)] if p > 1 else []))[0]
+
+# a number inside a decimal is no printed page number
+C["table values 90.4, 91.2, 92.7 at one height: numbers"] = furniture.page_numbers(
+    pages(9, lambda p: [ln(f"{84 + p}.{p % 7}", 300, 100)] if p in (6, 7, 8) else []))[0]
+
+# 2. running feet with the page number inside them
+C["061102-N feet"] = reasons(pages(12, lambda p: [ln(f"061102-{p}", 280, 745)]))
+C["page N of 15"] = reasons(pages(15, lambda p: [ln(f"Article number, page {p} of 15", 400, 745)]))
+# the page's number also printed as part of the date: page 12 still matches the other pages' date
+C["a date that holds page 12's number"] = reasons(pages(14, lambda p: [ln("12 FEBRUARY 2016", 440, 40), foot(p)]),
+                                                     lambda t: "FEBRUARY" in t)
+
+# a numeric table row in the bottom band, on 2 of 12 pages: fewer than a quarter of the pages
+C["a table row repeated on 2 of 12 pages"] = reasons(pages(12, lambda p: [foot(p)] + ([ln("0.91 0.88 0.93", 200, 700)] if p in (3, 7) else [])),
+                                                     lambda t: t.startswith("0.91"))
+# the same row on 6 pages, with its table's bottom rule drawn under it
+C["a table row repeated on 6 pages above its table's rule"] = reasons(
+    pages(12, lambda p: [foot(p)] + ([ln("0.91 0.88 0.93", 200, 700)] if p % 2 else []),
+          lambda p: [(190, 713, 420, 714)] if p % 2 else []), lambda t: t.startswith("0.91"))
+
+# 3. a letter-spaced head the text layer cuts differently on two pages
+HEAD = "P H Y S I C A L R E V I E W L E T T E R S"
+def prl(p):
+    if p == 10:
+        return [ln("P H Y S I C A L R E V I E W", 200, 40, x1=330), ln("L E T T E R S", 335, 40, x1=400)]
+    if p == 11:
+        return [ln("P H Y S I C A L", 200, 40, x1=270), ln("R E V I E W", 275, 40, x1=330),
+                ln("L E T T E R S", 335, 40, x1=400)]
+    return [ln(HEAD, 200, 40, x1=400)]
+C["letter-spaced head cut into pieces"] = reasons(pages(12, prl))
+
+# body lines at the top of one page: an equation, a heading
+C["an equation line at the top of a page"] = reasons(pages(28, lambda p: [foot(p)] + ([ln("R = 6 conditions x 3 replicates x 100 tasks (3)", 150, 98)] if p == 9 else [])),
+                                                    lambda t: t.startswith("R ="))
+C["a heading at the top of a page"] = reasons(pages(33, lambda p: [foot(p)] + ([ln("A.2.1 Interpretation rules", 72, 74)] if p == 13 else [])),
+                                              lambda t: t.startswith("A.2.1"))
+
+# the title on page 1 starts at the head's height but is set taller: not a piece of the head
+TITLE_HEAD = "ProbeAgent: Principled Diagnosis of Agent Failures"
+C["the title at the running head's height"] = reasons(pages(28, lambda p: [foot(p)] + (
+    [ln("ProbeAgent: Principled Diagnosis of Agent", 62, 56.0, h=34.0, x1=496)] if p == 1 else [ln(TITLE_HEAD, 172, 53.3, h=11.0, x1=423)])),
+    lambda t: t.startswith("ProbeAgent"))
+
+# a figure label at the same place on 2 of 30 pages; the running head on every page
+C["a figure label on 2 of 30 pages"] = reasons(pages(30, lambda p: [ln("Scaling Laws for Widgets", 250, 40), foot(p)] + ([ln("N", 300, 100)] if p in (8, 11) else [])),
+                                               lambda t: t in ("N", "Scaling Laws for Widgets"))
+
+# a section's own head on 8 of 40 pages: fewer than a quarter, so it stays paper text
+C["a section head on 8 of 40 pages"] = reasons(pages(40, lambda p: [ln("Widget Ranking", 72, 40), foot(p)] + ([ln("Appendix B: Proofs", 400, 40)] if 31 <= p <= 38 else [])),
+                                               lambda t: t.startswith("Appendix"))
+
+# nothing beyond: a table header under a drawn rule at the top of 6 pages; a banner above page 1's head
+C["a table header under its top rule"] = reasons(pages(12, lambda p: [foot(p)] + ([ln("Method Score Rank", 150, 60)] if p % 2 else []),
+                                                       lambda p: [(140, 55, 450, 56)] if p % 2 else []),
+                                                 lambda t: t.startswith("Method"))
+C["a head under a banner on page 1"] = reasons(pages(12, lambda p: [ln("Widget Letters", 250, 40), foot(p)] + ([ln("Selected for a Viewpoint", 230, 20)] if p == 1 else [])),
+                                               lambda t: t in ("Widget Letters", "Selected for a Viewpoint"))
+
+# 4. the arXiv stamp: alone in the left margin, and the same text set in a body line
+STAMP = "arXiv:2611.27106v1 [cs.SE] 26 Nov 2026"
+C["the arXiv stamp"] = reasons(pages(4, lambda p: [foot(p)] + ([(STAMP, (12, 250, 32, 600)), ln(STAMP, 100, 400),
+                                                                 ("arXiv:2611.27106v1", (12, 620, 32, 700))] if p == 1 else [])),
+                               lambda t: t.startswith("arXiv"))
+
+# line numbers in the left margin are not furniture (no paper in the corpus prints them)
+C["a column of numbers in the left margin"] = reasons(pages(12, lambda p: [foot(p)] + ([ln(str(k), 40, 200 + 14 * k, x1=50) for k in range(1, 21)] if p == 5 else [])),
+                                                      lambda t: t.isdigit(), page=5)
+
+# alternating heads, each on half the pages
+C["alternating heads"] = reasons(pages(6, lambda p: [ln("PROC. N. A. S." if p % 2 else "VOL. 15, 1929", 250, 60), ln(str(167 + p), 100 if p % 2 else 500, 60)]),
+                                 lambda t: not t.isdigit())
+
+# 5. a table header row printed again at the top of the next page(s)
+def table(p, caption=True, shift_cell=False):
+    row = lambda y, dx=0: [ln("Method", 100, y), ln("Accuracy", 250 + dx, y), ln("F1", 350, y)]
+    if p == 5:
+        return ([ln("Table 2: Results on the widget benchmark.", 100, 480)] if caption else []) + row(500) + [ln("Ours 0.91 0.88", 100, 515)]
+    if p in (6, 7):
+        return row(90, 7 if (shift_cell and p == 6) else 0) + [ln(f"Base{p} 0.8{p} 0.7{p}", 100, 105)]
+    return []
+C["a table header repeated on the next two pages"] = reasons(pages(9, lambda p: [foot(p)] + table(p)),
+                                                             lambda t: t in ("Method", "Accuracy", "F1"))
+C["the same rows without a table caption"] = reasons(pages(9, lambda p: [foot(p)] + table(p, caption=False)),
+                                                     lambda t: t in ("Method", "Accuracy", "F1"))
+C["the same rows with one cell moved"] = reasons(pages(9, lambda p: [foot(p)] + table(p, shift_cell=True)),
+                                                 lambda t: t in ("Method", "Accuracy", "F1"))
+
+# known limit: a short paper whose passage opens two pages at the same height, nothing above it
+C["known limit: a passage opening 2 of 6 pages"] = reasons(pages(6, lambda p: [foot(p)] + ([ln("We restate the main result here.", 72, 60)] if p in (3, 4) else [])),
+                                                           lambda t: t.startswith("We restate"))
+
+print(json.dumps(C))

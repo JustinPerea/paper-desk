@@ -1,0 +1,294 @@
+"""Page furniture: the closed set of printed lines that are not paper content.
+
+validate.py leaves these lines out of the text accounting, and the PDF route's writer can leave them out of paper.md
+by the same rules. Each reads the page's own text lines (page_input) and calls read(), so each decides from what it
+reads itself. A line is in the top or bottom band when its whole box lies in the top or bottom BAND of the page height.
+
+1. page number: a band line that is only the page's printed number, where its segment prints it. A segment is one
+   band line (whitespace collapsed, case ignored, one printed number masked: "#", "061102-#", "page # of 22")
+   printed at one height (both edges within Y_TOL) with number = page + offset, on at least SEGMENT_MIN pages and
+   on half the pages of its run or more. At most MAX_SEGMENTS per paper, so a supplement that numbers its pages
+   from 1 again is a second segment. A page outside every segment has no printed number.
+2. running head or foot: a band line printed again at the same height (both edges within Y_TOL) in the same band, on
+   at least 2 pages and a quarter of the paper's pages. Lines are compared case-insensitively with whitespace
+   collapsed, and with the page's printed number masked or kept at each place it appears as a whole digit run
+   ("061102-3" and "page 3 of 15" repeat; "12 FEBRUARY 2016" on page 12 still matches the other pages' date).
+3. running-head piece: a band line, at least PIECE_MIN characters with whitespace removed, that is a contiguous part
+   of a running line at the same height (a letter-spaced head the text layer cuts differently on each page).
+4. arXiv stamp: the arXiv identifier, version, category and date, alone on a line in the left or right SIDE margin.
+5. repeated table header: the topmost rows of a page, at least REPEAT_MIN lines with nothing above them but other
+   furniture, that the page before prints with the same text at the same x positions and the same spacing, below a
+   table caption ("Table 3", "Supplementary Table 5") or as a repeated header itself: a table that continues on the
+   next page and prints its header row again. The copy on the page before stays paper text.
+
+A page number, running line or piece also has nothing wholly between it and the page edge but other furniture: no
+text line, drawn path or image (a table's top rule, a figure's frame). That keeps out a table header, or a figure
+label printed at the same height at the top of several pages. Nothing else is furniture, whatever the
+layout model calls it. Known limits: a line that opens enough pages at the same height with nothing above it is
+furniture by rule 2 even when it is paper text printed again; lines that open a page as the page before prints them,
+at the same x and spacing, are furniture by rule 5 even when they are not a table header.
+"""
+import math
+import re
+from collections import defaultdict
+
+from pdftext import text_dict
+
+BAND = 0.14          # top and bottom bands, as a fraction of the page height
+SIDE = 0.14          # left and right margins (the arXiv stamp), as a fraction of the page width
+Y_TOL = 0.006        # same height: both edges within this fraction of the page height
+PIECE_MIN = 6
+RUN_SHARE = 4        # a running line repeats on at least 2 pages and 1/RUN_SHARE of the paper's pages
+SEGMENT_MIN = 3      # numbered pages a page-number segment needs (fewer in a paper of fewer pages, never under 2)
+MAX_SEGMENTS = 3
+REPEAT_MIN = 2       # lines in a repeated header block
+X_TOL = 0.5          # points: the same x position (rule 5)
+ROW_TOL = 1.0        # points: one row; and the one vertical shift between a header and its copy (rule 5)
+TABLE_CAPTION = re.compile(r"\s*(?:supplementary\s+)?table\s+(?:[a-z]?\d+|[ivxlc]+)\b", re.I)
+STAMP = re.compile(r"arXiv:(?:\d{4}\.\d{4,5}|[a-z][a-z.-]*/\d{7})v\d+\s*\[[^\]\n]+\]\s*\d{1,2}\s+\w{3}\s+\d{4}")
+PAGE_NUMBER, RUNNING, PIECE, ARXIV, REPEAT = ("page number", "running head", "running-head piece", "arXiv stamp",
+                                             "repeated table header")
+
+
+def _band(box, h):
+    if box[3] <= BAND * h:
+        return "top"
+    if box[1] >= (1 - BAND) * h:
+        return "bottom"
+    return None
+
+
+def _edges(box, h, band):
+    """A line's outer and inner edge, as fractions of the page height (top band: top, bottom; bottom band: bottom,
+    top)."""
+    return (box[1] / h, box[3] / h) if band == "top" else (box[3] / h, box[1] / h)
+
+
+def _same(e, f):
+    return abs(e[0] - f[0]) <= Y_TOL and abs(e[1] - f[1]) <= Y_TOL
+
+
+def _norm(text):
+    return " ".join(text.split()).lower()
+
+
+# a printed number: 1-4 digits, no leading zero, not part of a longer number or a decimal ("90.4", "6,094")
+_RUN = re.compile(r"(?<!\d)(?<!\d[.,])[1-9]\d{0,3}(?!\d)(?![.,]\d)")
+
+
+def _places(hits):
+    """hits [(edges, page index, line index)] split into places: each the largest set of hits within Y_TOL (both
+    edges) of one hit, taken in turn. Returns [(that hit's edges, members)]."""
+    left, out = list(hits), []
+    while left:
+        centre, members = max(((c[0], [h for h in left if _same(c[0], h[0])]) for c in left),
+                              key=lambda cm: len(cm[1]))
+        out.append((centre, members))
+        left = [h for h in left if h not in members]
+    return out
+
+
+def page_numbers(pages):
+    """Rule 1's segments. Returns (numbers, segments): per page its printed number or None, and per segment
+    (offset, first page index, last page index, numbered pages, [(band, masked line, edges)] where it prints them).
+
+    A segment is one line (whitespace collapsed, lower case, one printed number masked: a bare "#", "061102-#",
+    "page # of 22") printed at one place (band and both edges within Y_TOL) with number = page + offset, on at least
+    SEGMENT_MIN pages and on at least half the pages of its run, no page in between printing that line there with a
+    number that does not fit. Two offsets for the same pages, equally supported, give neither."""
+    hits = defaultdict(list)            # (band, offset, masked line) -> [(edges, page index, line index)]
+    for pi, pg in enumerate(pages):
+        for li, (text, box) in enumerate(pg["lines"]):
+            band = _band(box, pg["height"])
+            if not band:
+                continue
+            t, e = _norm(text), _edges(box, pg["height"], band)
+            for m in _RUN.finditer(t):
+                hits[(band, int(m.group(0)) - pg["page"], t[:m.start()] + "#" + t[m.end():])].append((e, pi, li))
+    by_line = defaultdict(list)         # (band, masked line) -> [(edges, page index, offset)]
+    for (band, d, key), hs in hits.items():
+        by_line[(band, key)] += [(e, pi, d) for e, pi, _ in hs]
+    need = max(2, min(SEGMENT_MIN, len(pages)))
+    segs = []
+    for (band, d, key), hs in hits.items():
+        for centre, members in _places(hs):
+            numbered = sorted({pi for _, pi, _ in members})
+            runs, run = [], [numbered[0]]
+            for a, b in zip(numbered, numbered[1:]):
+                if any(a < q < b and dd != d and _same(ee, centre) for ee, q, dd in by_line[(band, key)]):
+                    runs.append(run)
+                    run = []
+                run.append(b)
+            runs.append(run)
+            for r in runs:
+                if len(r) >= need and 2 * len(r) >= r[-1] - r[0] + 1:
+                    segs.append((d, r[0], r[-1], len(r), [(band, key, centre)]))
+    segs.sort(key=lambda s: (-s[3], s[1]))
+    over = lambda s, k: s[1] <= k[2] and k[1] <= s[2]
+    kept = []
+    for s in segs:
+        if any(k is not s and k[0] != s[0] and k[3] == s[3] and over(s, k) for k in segs):
+            continue                    # a tie: neither offset
+        if any(k[0] != s[0] and over(s, k) for k in kept):
+            continue
+        same = next((i for i, k in enumerate(kept) if k[0] == s[0] and over(s, k)), None)
+        if same is None:
+            kept.append(s)
+        else:                           # the same numbering printed at a second place (alternating corners)
+            k = kept[same]
+            kept[same] = (k[0], min(k[1], s[1]), max(k[2], s[2]), k[3], k[4] + s[4])
+    kept = kept[:MAX_SEGMENTS]
+    numbers = [None] * len(pages)
+    for d, a, b, n, _ in kept:
+        for pi in range(a, b + 1):
+            if pages[pi]["page"] + d >= 1:
+                numbers[pi] = pages[pi]["page"] + d
+    return numbers, kept
+
+
+def _variants(text, number):
+    """The line's comparison keys: whitespace collapsed, lower case, and the page's printed number masked or kept at
+    each place it appears as a printed number (all places or none past three)."""
+    t = _norm(text)
+    at = [m for m in _RUN.finditer(t)] if number is not None else []
+    at = [m for m in at if int(m.group(0)) == number]
+    if not at:
+        return {t}
+    choices = [0, (1 << len(at)) - 1] if len(at) > 3 else range(1 << len(at))
+    out = set()
+    for bits in choices:
+        parts, pos = [], 0
+        for i, m in enumerate(at):
+            if bits >> i & 1:
+                parts += [t[pos:m.start()], "#"]
+                pos = m.end()
+        out.add("".join(parts) + t[pos:])
+    return out
+
+
+def page_input(page, number, td=None):
+    """read()'s entry for a PyMuPDF page (1-based number): every text line as pdftext.text_dict gives it (td, if the
+    caller has it already), spans joined, in block and line order, and the rectangles PyMuPDF's bbox log gives for
+    the page's drawn paths, shadings and images."""
+    lines = [("".join(s["text"] for s in l["spans"]), tuple(l["bbox"]))
+             for b in (td or text_dict(page))["blocks"] if b["type"] == 0 for l in b["lines"]]
+    obstacles = [tuple(r) for kind, r in page.get_bboxlog()
+                 if not kind.endswith("-text") and not kind.startswith(("clip", "ignore"))]
+    return {"page": number, "width": page.rect.width, "height": page.rect.height, "lines": lines,
+            "obstacles": obstacles}
+
+
+def read(pages):
+    """pages: [{"page": 1-based number, "width": w, "height": h, "lines": [(text, (x0, y0, x1, y1)), ...],
+    "obstacles": [(x0, y0, x1, y1), ...] (optional: drawings and images)}], every text line of each page.
+    Returns, per page in the same order, one entry per line: None (body text) or the reason it is furniture."""
+    numbers, segs = page_numbers(pages)
+    place = defaultdict(list)            # page index -> [(band, masked line, edges)] where its segment prints numbers
+    for d, a, b, n, where in segs:
+        for pi in range(a, b + 1):
+            place[pi] += where
+    run_min = max(2, math.ceil(len(pages) / RUN_SHARE))
+    out = [[None] * len(pg["lines"]) for pg in pages]
+    cand = {}                            # (page index, line index) -> reason, before the outer-edge test
+    groups = defaultdict(list)           # (band, key) -> [(edges, page index, line index)]
+    keys = {}                            # (page index, line index) -> (band, edges, its keys)
+    for pi, pg in enumerate(pages):
+        h, w, number = pg["height"], pg["width"], numbers[pi]
+        for li, (text, box) in enumerate(pg["lines"]):
+            t = " ".join(text.split())
+            if (box[2] <= SIDE * w or box[0] >= (1 - SIDE) * w) and STAMP.fullmatch(t):
+                out[pi][li] = ARXIV
+                continue
+            band = _band(box, h)
+            if not band or not t:
+                continue
+            e = _edges(box, h, band)
+            if number is not None and t == str(number) and any(pb == band and k == "#" and _same(c, e)
+                                                               for pb, k, c in place[pi]):
+                cand[(pi, li)] = PAGE_NUMBER
+                continue
+            keys[(pi, li)] = (band, e, _variants(t, number))
+            for k in keys[(pi, li)][2]:
+                groups[(band, k)].append((e, pi, li))
+    running = []                         # (band, key with whitespace removed, edges) of each repeating cluster
+    for (band, key), hs in groups.items():
+        places = []
+        for e, pi, li in sorted(hs):
+            for pe, members in places:
+                if _same(pe, e):
+                    members.append((pi, li))
+                    break
+            else:
+                places.append((e, [(pi, li)]))
+        for e, members in places:
+            if len({pi for pi, _ in members}) >= run_min:
+                for pi, li in members:
+                    cand[(pi, li)] = RUNNING
+                running.append((band, re.sub(r"\s", "", key), e))
+    for (pi, li), (band, e, ks) in keys.items():
+        if (pi, li) in cand:
+            continue
+        for k in ks:
+            bare = re.sub(r"\s", "", k)
+            if len(bare) >= PIECE_MIN and any(b == band and bare in r and _same(e, re_) for b, r, re_ in running):
+                cand[(pi, li)] = PIECE
+                break
+    # nothing but furniture wholly between a candidate and the page edge, outermost candidates first
+    for pi, pg in enumerate(pages):
+        h, lines, obstacles = pg["height"], pg["lines"], pg.get("obstacles") or ()
+        mine = sorted((li for (p, li) in cand if p == pi),
+                      key=lambda li: lines[li][1][1] if _band(lines[li][1], h) == "top" else -lines[li][1][3])
+        accepted = set()
+        for li in mine:
+            box = lines[li][1]
+            if _band(box, h) == "top":
+                beyond = lambda b: b[3] <= box[1] + 0.5
+            else:
+                beyond = lambda b: b[1] >= box[3] - 0.5
+            if any(beyond(b) for b in obstacles):
+                continue
+            if all(k in accepted or out[pi][k] == ARXIV for k, (t, b) in enumerate(lines)
+                   if k != li and t.strip() and beyond(b)):
+                accepted.add(li)
+                out[pi][li] = cand[(pi, li)]
+    for pi in range(1, len(pages)):
+        for li in _repeated_rows(pages[pi - 1], out[pi - 1], pages[pi], out[pi]):
+            out[pi][li] = REPEAT
+    return out
+
+
+def _repeated_rows(prev, prev_out, cur, cur_out):
+    """Rule 5: the lines of cur's topmost rows (not furniture) that prev prints with the same text, x and spacing,
+    one block of at least REPEAT_MIN lines. The copies on prev must be paper text or a repeated header themselves,
+    and the block's first copy must sit below a table caption on prev or be a repeated header."""
+    body = sorted((box[1], box[0], li, " ".join(text.split()))
+                  for li, (text, box) in enumerate(cur["lines"]) if cur_out[li] is None and text.strip())
+    if len(body) < REPEAT_MIN:
+        return []
+    copies = defaultdict(list)          # text -> [(x0, y0)] of prev's lines that are paper text or a repeated header
+    for k, (text, box) in enumerate(prev["lines"]):
+        if prev_out[k] in (None, REPEAT) and text.strip():
+            copies[" ".join(text.split())].append((box[0], box[1]))
+    caption = min((box[1] for k, (text, box) in enumerate(prev["lines"])
+                   if prev_out[k] is None and TABLE_CAPTION.match(text)), default=None)
+    repeated = {(round(box[0], 1), round(box[1], 1)) for k, (_, box) in enumerate(prev["lines"]) if prev_out[k] == REPEAT}
+    rows = []
+    for y0, x0, li, t in body:
+        if rows and y0 - rows[-1][0][0] <= ROW_TOL:
+            rows[-1].append((y0, x0, li, t))
+        else:
+            rows.append([(y0, x0, li, t)])
+    y0, x0, _, t = rows[0][0]
+    best = []
+    for cx, cy in copies.get(t, ()):
+        if abs(cx - x0) > X_TOL or not ((caption is not None and cy > caption) or (round(cx, 1), round(cy, 1)) in repeated):
+            continue
+        dy, block = y0 - cy, []
+        for row in rows:
+            if not all(any(abs(cx2 - x) <= X_TOL and abs(y - dy - cy2) <= ROW_TOL for cx2, cy2 in copies.get(t2, ()))
+                       for y, x, _, t2 in row):
+                break
+            block += [li for _, _, li, _ in row]
+        if len(block) > len(best):
+            best = block
+    return best if len(best) >= REPEAT_MIN else []
