@@ -1,4 +1,4 @@
-import { deepEqual, equal, ok } from "node:assert/strict";
+import { deepEqual, equal, notEqual, ok } from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { cpSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -6,7 +6,7 @@ import { dirname, join } from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import { hyphenItems } from "../lib/acceptance-hyphens.ts";
-import { checkBundle, expectedCounts, familyCounts, gridHasCell, latexToSymbols, foldSymbols, normCell, symbolsMatch, tokens, TRUTH_FIELDS, truthProblems, type GroundTruth, type Verdict, loadTruth } from "../lib/acceptance.ts";
+import { checkBundle, expectedCounts, familyCounts, gridHasCell, latexToSymbols, foldSymbols, normCell, normHeading, symbolsMatch, tokens, TRUTH_FIELDS, truthProblems, type GroundTruth, type Verdict, loadTruth } from "../lib/acceptance.ts";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const FIXTURE = join(root, "test", "fixtures", "bundles", "2611.33791v1-pr38");
@@ -563,6 +563,17 @@ describe("failing mutants: one change turns a PASS into a FAIL", () => {
     equal(pick(vs, "heading", "extra headings").pass, false);
   });
 
+  it("heading: math spacing around a relation is typography, the symbols and numbers are not", () => {
+    // 2611.33402v1 p11 prints "δ = 0.75" (TeX's math spacing); the TeX route copies the source's "δ=0.75"
+    equal(normHeading("Prose guidance, δ=0.75 (excerpt)."), normHeading("Prose guidance, δ = 0.75 (excerpt)."));
+    equal(normHeading("for k ≤ 3"), normHeading("for k≤3"));
+    notEqual(normHeading("δ = 0.75"), normHeading("δ = 0.7 5"));
+    notEqual(normHeading("δ = 0.75"), normHeading("δ ≤ 0.75"));
+    notEqual(normHeading("a - b"), normHeading("a-b"));
+    // the section number is read before the spacing goes
+    equal(normHeading("1. < foo"), normHeading("1 < foo"));
+  });
+
   it("heading: a heading inside a code fence is not a heading", () => {
     const vs = mutant((d) => edit(d, "paper.md", (t) => t + "\n```text\n# Not a heading\n```\n"));
     equal(pick(vs, "heading", "extra headings").pass, pick(BASE, "heading", "extra headings").pass);
@@ -655,7 +666,7 @@ describe("no silent passes", () => {
   });
 
   it("a family whose truth is null or [] gives no verdicts, and the table count still compares", () => {
-    const empty: GroundTruth = { id: "x", tables: { count: 0, items: [] }, headings: [], references: null, line_end_hyphens: [], accented_names: null, breaks: [], equation1: null };
+    const empty: GroundTruth = { id: "x", pages: 1, tables: { count: 0, items: [] }, headings: [], references: null, line_end_hyphens: [], accented_names: null, breaks: [], equation1: null };
     const vs = checkBundle(FIXTURE, empty);
     deepEqual(vs.map((v) => [v.family, v.item, v.pass]), [["table", "count", false], ["url-split", "urls", false]]);
     equal(checkBundle(FIXTURE, { ...empty, tables: null })[0]?.reason, "10 table objects in index.json, printed 0");

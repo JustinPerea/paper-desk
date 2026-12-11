@@ -302,7 +302,20 @@ echo "tex smoke ok in $(( ($(date +%s%N) - T0) / 1000000 )) ms: pdflatex, xelate
  * It also runs, on the image's own tools, the other commands the extractor's code sends: the page count, the harness
  * under its time limit, and the bundle listing. Those are written here as literals equal to extract-core.ts's
  * (test/extractor-sandbox.test.ts holds them equal), since a change to them must rebuild the template.
+ *
+ * Then a second run on the same paper, with SMOKE_SENTINEL in the agent files that are never published (claims.json,
+ * measure_disputes.json, ocr_misreads.json, the excuse files under the paper's one figure id): it must pass, its
+ * report must show that section 4 read the claim and section 5 counted each excuse file's entry, and it must leave the
+ * sentinel in no file under out/, and once the scratch folder is gone, in no file written since the second run began,
+ * so no session starts with one.
+ * test/agent-text-route.test.ts checks the same on this machine.
  */
+export const SMOKE_SENTINEL = "smokesentinel4e1b";
+const SENTINEL_FILES = [
+  ["claims.json", [{ claim: `${SMOKE_SENTINEL} claim`, where: `${SMOKE_SENTINEL} where`, expr: "7.31337", stated: 7.31337 }]],
+  ["measure_disputes.json", { unnumbered1: [`${SMOKE_SENTINEL} bar`] }],
+  ["ocr_misreads.json", { unnumbered1: [SMOKE_SENTINEL] }],
+] as const;
 export const SMOKE_COMMAND = [
   "set -euo pipefail",
   // runExtraction reads exit 124 (or 137 after KILL) as the time limit stopping the harness.
@@ -348,8 +361,42 @@ if not (refused(["pdfinfo", "-v"], executable="/bin/sh") and refused(["pdfinfo",
 r = safe_exec.run(["tesseract", "--version"], capture_output=True, text=True)
 sys.exit(0 if r.returncode == 0 else "tesseract did not run through safe_exec")
 '`,
-  'echo "page count, time limit, bundle listing, worklist, read --status and safe_exec ok"',
+  // OCR as the figure checks run it: meaning.OCR_SETTINGS (--oem 1, one thread) reads words with this image's Tesseract
+  // and language data, and a second call gets the same words from the OCR cache.
+  `${VENV}/bin/python -I -c '
+import sys, tempfile
+from pathlib import Path
+import harness, pymupdf
+sys.path.insert(0, str(Path(harness.__file__).parent))
+import meaning
+d = Path(tempfile.mkdtemp())
+img = d / "page.png"
+pymupdf.open(sys.argv[1])[0].get_pixmap(dpi=300).save(img)
+words = meaning._ocr_words(img, d / "cache")
+if not words or meaning.WARNINGS:
+    sys.exit("OCR with meaning.OCR_SETTINGS read no word: " + "; ".join(meaning.WARNINGS))
+again = meaning._ocr_words(img, d / "cache")
+sys.exit(0 if again == words and len(list((d / "cache").glob("*.json"))) == 1 else "the OCR cache did not give the words back")
+' "$S/smoke.pdf"`,
+  // the sentinel run: its own scratch paper folder under $S, never a folder the snapshot keeps
+  'M=$(mktemp) && L=$(mktemp) && W="$S/out/smoke" && mkdir -p "$W/agent"',
+  ...SENTINEL_FILES.map(([name, body]) => `printf '%s\\n' '${JSON.stringify(body)}' >"$W/agent/${name}"`),
+  `timeout -k 30 600 ${PAPER_EXTRACT_BIN} run "$W" --route pdf --out "$S/out" >"$S/log2" 2>&1 || { tail -c 3000 "$S/log2"; exit 1; }`,
+  'grep -q "^\\*\\*Verdict: PASS\\*\\*" "$B/validation_report.md" || { echo "sentinel run: the report is not PASS"; exit 1; }',
+  // the run read every sentinel file: section 4's claim line, and section 5's count of each excuse file
+  'grep -qx -e "- OK claim 1" "$B/validation_report.md" || { echo "sentinel run: section 4 did not check the claim"; exit 1; }',
+  ...["measure_disputes.json", "ocr_misreads.json"].map(
+    (name) => `grep -Fqx -e '- \`agent/${name}\`: 1 entry, 1 under a figure of this paper' "$B/validation_report.md" || { echo "sentinel run: section 5 did not count agent/${name}"; exit 1; }`,
+  ),
+  // the file names only, never the line that held the sentinel
+  `H=$(cd "$B" && grep -rlF -e ${SMOKE_SENTINEL} -e 7.31337 .) || test $? = 1`,
+  'if test -n "$H"; then echo "sentinel under out/ in:" $H; exit 1; fi',
+  'echo "page count, time limit, bundle listing, worklist, read --status, safe_exec, OCR and the sentinel run ok"',
   'rm -rf "$S"',
+  `find / \\( -path /proc -o -path /sys -o -path /dev -o -path /run \\) -prune -o -type f -newer "$M" -print >"$L" 2>/dev/null || true`,
+  `H=$(while IFS= read -r f; do if grep -qF -e ${SMOKE_SENTINEL} -e 7.31337 -- "$f" 2>/dev/null; then echo "$f"; fi; done <"$L")`,
+  'rm -f "$M" "$L"',
+  'if test -n "$H"; then echo "sentinel left after the smoke run in:" $H; exit 1; fi',
 ].join("\n");
 
 async function must(sandbox: VercelSandboxSession, command: string, env?: Record<string, string>) {
