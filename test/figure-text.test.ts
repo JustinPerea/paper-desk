@@ -20,7 +20,7 @@ type Block = { cls: string; rect: Box; spans: Span[]; lines?: string[]; caption?
 type Claim = { region: Box; caption: Box; prose?: Box[]; objs?: Box[]; clips?: Box[]; words?: [string, Box][]; blocks: Block[] };
 type TextBlock = { bbox: Box; lines: { bbox: Box; spans: [string, number][] }[] };
 type Prose = { width: number; size: number; blocks: TextBlock[]; points: [number, number][] };
-type Request = { mono?: [string, number][][]; fence?: string[][]; claims?: Claim[]; prose?: Prose[] };
+type Request = { mono?: [string, number][][]; mono_below?: [string, number][]; fence?: string[][]; claims?: Claim[]; prose?: Prose[] };
 type Result = { mono: (boolean | null)[]; fence: string[]; claims: { claimed: [string, string][]; cut: string[] }[]; prose: boolean[][] };
 
 function run(req: Request): Result {
@@ -41,8 +41,10 @@ test("a block set in a fixed-width font is code; one in a proportional font, or 
   // paper's LMRoman10 paragraphs 0.33 to 0.63. A table of numbers in a proportional font has digits of one width,
   // which says nothing, and few letters, so it is left unclassified. Mutants caught: deciding at 0.75 fences the
   // paragraph with code in it (0.8); no minimum count classifies the short line; reading digits as letters of two
-  // widths (1 narrow, 0 wide) fences the table.
+  // widths (1 narrow, 0 wide) fences the table; reading the page's characters off the block's lines takes in the
+  // paragraph line printed under each block, and the listing is no longer code.
   const out = run({
+    mono_below: chars("The runner writes each completed row before the next call, mostly with new ids.", PROPORTIONAL),
     mono: [
       chars("# Resume uses the same id and validates compatible metadata:", FIXED),
       chars("The runner writes each completed row before the next call.", PROPORTIONAL),
@@ -52,6 +54,20 @@ test("a block set in a fixed-width font is code; one in a proportional font, or 
     ],
   });
   assert.deepEqual(out.mono, [true, false, null, null, null]);
+});
+
+/**
+ * The same rule on a PDF PyMuPDF writes, read as the PDF route reads the text layer (test/support/listing-chars.py).
+ * It needs the harness's Python environment: PAPER_EXTRACT_PYTHON names its interpreter (CI sets it).
+ */
+const EXTRACT_PY = process.env.PAPER_EXTRACT_PYTHON;
+test("a listing in Courier is code and a paragraph in Helvetica is not, read from a real PDF's characters", { skip: !EXTRACT_PY && "PAPER_EXTRACT_PYTHON is not set" }, () => {
+  // pdftext.text_dict keeps no characters on its spans, so letter_widths reads them from the page's rawdict
+  // (page_chars). Mutant caught: reading the characters off the spans line_spans gives (the listing reads as
+  // unclassified, null).
+  const r = runPython([join(ROOT, "test/support/listing-chars.py"), HARNESS], { python: EXTRACT_PY });
+  assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual(JSON.parse(r.stdout).mono, [true, false]);
 });
 
 test("a code block keeps its lines, and its fence is longer than any backticks inside", { skip }, () => {

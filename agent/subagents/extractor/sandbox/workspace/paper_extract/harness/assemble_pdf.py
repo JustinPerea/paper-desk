@@ -1205,15 +1205,29 @@ def numbered_headings(items):
 NARROW_LETTERS, WIDE_LETTERS = frozenset("iljtfrI"), frozenset("mwMW")
 
 
+_chars = {}
+
+
+def page_chars(pno):
+    """A page's characters as printed, (character, bbox, font size), from the PDF's rawdict. The spans raw_spans and
+    line_spans give carry no characters: text_dict (pdftext.py) keeps only each span's text."""
+    if pno not in _chars:
+        _chars[pno] = [(c["c"], c["bbox"], s["size"]) for b in doc[pno].get_text("rawdict")["blocks"]
+                       for l in b.get("lines", []) for s in l["spans"] for c in s["chars"]]
+    return _chars[pno]
+
+
 def letter_widths(it):
     """The advance widths, as a share of the font size, of the narrow letters (i l j t f r I) and of the wide ones
-    (m w M W) a block prints, read from the PDF's own characters (none when its lines fell back to the layout
-    model's spans)."""
+    (m w M W) a block prints, read from the PDF's own characters (page_chars): those whose centre is on one of the
+    block's lines, each line's box padded as line_spans pads it."""
+    boxes = [pymupdf.Rect(l["bbox"]) + (-0.5, -1.5, 0.5, 1.5) for l in it["box"].textlines or []]
     narrow, wide = [], []
-    for s in _spans(it):
-        for c in s.get("chars", []):
-            if c["c"] in NARROW_LETTERS or c["c"] in WIDE_LETTERS:
-                (narrow if c["c"] in NARROW_LETTERS else wide).append((c["bbox"][2] - c["bbox"][0]) / max(s["size"], 1e-6))
+    for ch, bb, size in page_chars(it["page"] - 1):
+        if ch in NARROW_LETTERS or ch in WIDE_LETTERS:
+            p = pymupdf.Point((bb[0] + bb[2]) / 2, (bb[1] + bb[3]) / 2)
+            if any(r.contains(p) for r in boxes):
+                (narrow if ch in NARROW_LETTERS else wide).append((bb[2] - bb[0]) / max(size, 1e-6))
     return narrow, wide
 
 

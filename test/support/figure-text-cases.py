@@ -2,7 +2,8 @@
 code_block, and claim_figure_text, on made-up blocks, without PyMuPDF.
 
 Usage: python3 -I -B figure-text-cases.py <harness dir>, with a JSON object on stdin:
-  mono:   [[[char, advance as a share of the font size], ...]]   one block's characters, at 10 pt
+  mono:   [[[char, advance as a share of the font size], ...]]   one block's characters, at 10 pt, on one line
+  mono_below: [[char, advance], ...]                             a line the page prints under each of those blocks
   fence:  [[line, ...]]                                          code_block on these lines
   claims: [{region, caption, prose?, objs?, clips?, words?, blocks: [{cls, rect, spans: [[text, font, size, bbox?], ...],
           lines?, caption?}]}]   one captioned figure on page 1: figure_region gives region, prose_rects gives prose
@@ -97,9 +98,22 @@ def text_part(it, keep, cls):
 
 A["_text_part"] = text_part
 out = {}
-out["mono"] = [A["monospaced"](*A["letter_widths"]({"page": 1, "box": types.SimpleNamespace(textlines=[{"spans": [
-    {"text": "".join(c for c, _ in chars), "font": "F", "size": 10.0,
-     "chars": [{"c": c, "bbox": (0, 0, w * 10.0, 10)} for c, w in chars]}]}])})) for chars in req.get("mono", [])]
+def printed(chars, y):
+    """Characters set at 10 pt on one line, at y to y + 10, each after the one before."""
+    out, x = [], 0.0
+    for c, w in chars:
+        out.append((c, (x, y, x + w * 10.0, y + 10), 10.0))
+        x += w * 10.0
+    return out
+
+
+out["mono"] = []
+for chars in req.get("mono", []):
+    # the block's line at y 0 to 10; the page also prints mono_below's line under it, at y 20 to 30
+    A["page_chars"] = lambda pno, c=printed(chars, 0) + printed(req.get("mono_below", []), 20): c
+    width = sum(w for _, w in chars) * 10.0
+    out["mono"].append(A["monospaced"](*A["letter_widths"](
+        {"page": 1, "box": types.SimpleNamespace(textlines=[{"bbox": (0, 0, width, 10), "spans": []}])})))
 out["fence"] = [A["code_block"](lines) for lines in req.get("fence", [])]
 claims = []
 for case in req.get("claims", []):
