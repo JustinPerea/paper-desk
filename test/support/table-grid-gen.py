@@ -461,6 +461,367 @@ def cell_joins(doc):
          lines=[["Model-card-", "based"], ["descrip-", "tions only"], ["Terminal-", "Bench"], ["coer-", "cion checks"]])
 
 
+def bands_of(ys):
+    """Layout rows, one per printed line, meeting halfway between lines."""
+    cuts = [(a + b) / 2 for a, b in zip(ys, ys[1:])]
+    return [[lo, hi] for lo, hi in zip([ys[0] - ASC - 1] + cuts, cuts + [ys[-1] + DESC + 1])]
+
+
+def margin_anchor(doc):
+    """A first block whose names are centred across three columns ("method" over them, as \\multicolumn sets it),
+    then a line naming only the two middle columns, over rows that fill all four. That line heads the table: the
+    margins before its first name and after its last are gaps over the first and last gutters."""
+    page = doc.new_page(width=612, height=792)
+    caption(page, "Table 17: Error on the held-out split.")
+    rule(page, 96, 300, 88, 0.8)
+    centre(page, 170, 100, "method")
+    put(page, 262, 100, "error (%)")
+    rule(page, 96, 300, 104)
+    ys = [100]
+    for i, (m, e) in enumerate([("Prior A [3]", "9.38"), ("Prior B [7]", "8.81"), ("Prior C [9]", "8.22")]):
+        centre(page, 170, 116 + 12 * i, m)
+        put(page, 262, 116 + 12 * i, e)
+        ys.append(116 + 12 * i)
+    rule(page, 96, 300, 148)
+    centre(page, 191, 160, "# blocks")
+    centre(page, 234, 160, "# weights")
+    ys.append(160)
+    rule(page, 96, 300, 164)
+    rows = [("Wide [11]", "19", "2.5M", "8.39"), ("Gated [12]", "19", "2.3M", "7.54"), ("Gated [12]", "32", "1.25M", "8.80"),
+            ("Ours", "20", "0.27M", "8.75"), ("Ours", "32", "0.46M", "7.51"), ("Ours", "44", "0.66M", "7.17")]
+    for i, (m, b, w, e) in enumerate(rows):
+        y = 176 + 12 * i
+        centre(page, 133, y, m)
+        centre(page, 191, y, b)
+        centre(page, 234, y, w)
+        put(page, 262, y, e)
+        ys.append(y)
+    rule(page, 96, 300, ys[-1] + 6, 0.8)
+    case("margin-anchor", "columns: a line naming only the middle columns heads the table through its margins", page,
+         "hand", hand([96, 172, 211.5, 256, 300], bands_of(ys)))
+
+
+def gap_two_gutters(doc):
+    """A three-line header in which one column ("testing") is named only on the middle line: the top line's gap
+    over it spans two gutters, and the layout model has a boundary in each."""
+    page = doc.new_page(width=612, height=792)
+    caption(page, "Table 18: Location error by test setting.")
+    rule(page, 96, 380, 88, 0.8)
+    x = [100, 146, 192, 222, 266, 312]
+    for c, s in zip(x, ["Loc", "Loc", "", "Loc error", "search", "top-5 loc error"]):
+        if s:
+            put(page, c, 100, s)
+    put(page, x[2], 105, "testing")
+    for c, s in zip(x, ["method", "network", "", "on true class", "network", "on guessed class"]):
+        if s:
+            put(page, c, 110, s)
+    rule(page, 96, 380, 114)
+    rows = [("Prior [4]", "Net-16", "1-crop", "33.1 [4]", "", ""), ("Ours", "Net-101", "1-crop", "13.3", "", ""),
+            ("Ours", "Net-101", "dense", "11.7", "", ""), ("Ours", "Net-101", "dense", "", "Net-101", "14.4"),
+            ("Ours+R", "Net-101", "dense", "", "Net-101", "10.6"), ("Ours+R", "ensemble", "dense", "", "ensemble", "8.9")]
+    ys = []
+    for i, vals in enumerate(rows):
+        y = 126 + 12 * i
+        for c, v in zip(x, vals):
+            if v:
+                put(page, c, y, v)
+        ys.append(y)
+    rule(page, 96, 380, ys[-1] + 6, 0.8)
+    case("gap-two-gutters", "columns: a header gap over two gutters keeps the boundary in each that the layout has",
+         page, "hand", hand([96, 142, 188, 218, 262, 308, 380], [band(100, 110)] + bands_of(ys)))
+
+
+def narrow_columns(doc):
+    """Four narrow columns of numbers, each named in the header, with gutters no wider than a word space; a
+    layout boundary through a header word sets the columns to be fitted again."""
+    page = doc.new_page(width=612, height=792)
+    caption(page, "Table 19: Parameters of each run.")
+    x = [100, 140, 159, 178, 197, 230, 262, 290]
+    w = width("0.00")
+    rule(page, 96, 320, 88, 0.8)
+    for c, s in zip(x[1:], ["a", "b", "c", "d", "Total", "Low", "k"]):
+        centre(page, c + w / 2, 100, s)
+    rule(page, 96, 320, 104)
+    rows = [("R-1", "0.00", "0.30", "0.00", "0.05", "1.37", "0.00", "3.55"), ("R-2", "0.30", "0.00", "0.10", "0.00", "1.39", "0.12", "2.69"),
+            ("R-3", "0.80", "0.00", "0.00", "0.20", "1.37", "0.13", "2.21"), ("R-4", "0.90", "0.60", "0.00", "0.00", "1.34", "0.16", "1.83")]
+    ys = [100]
+    for i, vals in enumerate(rows):
+        y = 116 + 12 * i
+        for c, v in zip(x, vals):
+            put(page, c, y, v)
+        ys.append(y)
+    rule(page, 96, 320, ys[-1] + 6, 0.8)
+    # the layout has every boundary but the one between "Low" and "k"
+    case("narrow-columns", "columns: a refit keeps the layout's boundaries between narrow named columns", page, "hand",
+         hand([96, 138.5, 157.5, 176.5, 195.5, 220, 254, 320], bands_of(ys)))
+
+
+def stretched_label(doc):
+    """A first column of long labels, one set with stretched spaces and wrapped ("Integration setup cost (vendor"
+    / "quote)"): its spaces open a gutter of their own, and a layout boundary through a label sets the columns to be
+    fitted again."""
+    page = doc.new_page(width=612, height=792)
+    caption(page, "Table 20: Inputs to the cost model.")
+    rule(page, 96, 470, 88, 0.8)
+    for x, s in [(100, "Variable"), (300, "Value"), (348, "Min"), (390, "Max"), (430, "Source")]:
+        put(page, x, 100, s)
+    rule(page, 96, 470, 104)
+    rows = [("Missed calls in one year", "23 228", "18 582", "32 519", "Survey"),
+            ("Share of repeat demand removed (%)", "30 %", "21 %", "39 %", "Estimate"),
+            ("Cost of sending one reminder", "1 $", "0.7 $", "1.3 $", "Estimate"),
+            (None, "11 550 $", "8 085 $", "15 015 $", "Vendor"),
+            ("Operator licence", "420 $", "294 $", "546 $", "Vendor"),
+            ("Unattended runner", "1 380 $", "966 $", "1 794 $", "Vendor"),
+            ("Support team", "1 930 $", "1 351 $", "2 509 $", "Vendor")]
+    ys, y = [100], 116
+    for vals in rows:
+        if vals[0] is None:
+            words_at(page, 100, y, ["Integration", "setup", "cost", "(vendor"], [9.0, 9.0, 9.0])
+            put(page, 100, y + 10, "quote)")
+        else:
+            put(page, 100, y, vals[0])
+        for xc, v in zip([312, 356, 400], vals[1:4]):
+            centre(page, xc, y, v)
+        put(page, 430, y, vals[4])
+        ys.append(y)
+        y += 22 if vals[0] is None else 12
+    rule(page, 96, 470, y - 6, 0.8)
+    bands = [band(100)] + [band(v, v + 10) if v == ys[4] else band(v) for v in ys[1:]]
+    case("stretched-label", "columns: a gutter opened by a label's stretched spaces holds only its wrapped end", page,
+         "hand", hand([96, 190, 288, 334, 378, 426, 470], bands))
+
+
+def accent_space(doc):
+    """A group header whose label ends in a symbol the PDF splits into pieces under a tenth of the text height
+    apart ("(" and the hatted letter); a layout boundary between its first two words."""
+    page = doc.new_page(width=612, height=792)
+    caption(page, "Table 21: Change in revenue by scenario.")
+    rule(page, 96, 420, 88, 0.8)
+    put(page, 196, 100, "Elastic")
+    words_at(page, 300, 100, ["Fixed", "share"], [3.0])
+    x = 300 + width("Fixed") + 3.0 + width("share") + 2.4
+    for piece in ["(", "c", "s)"]:
+        put(page, x, 100, piece)
+        x += width(piece)
+        page.insert_text((x, 100), " ", fontname="tiro", fontsize=1)    # a hair space: a word break 0.25 pt wide
+        x += 0.25
+    rule(page, 186, 286, 104)
+    rule(page, 296, 416, 104)
+    x = [100, 190, 240, 300, 350]
+    for c, s in zip(x, ["Scenario", "Spend", "Base", "Spend", "Base"]):
+        put(page, c, 112, s)
+    rule(page, 96, 420, 116)
+    rows = [("Low", "0.02", "0.14", "-0.42", "0.16"), ("Middle", "0.02", "0.16", "-0.49", "0.18"),
+            ("High", "0.01", "0.17", "-0.56", "0.20")]
+    ys = [100, 112]
+    for i, vals in enumerate(rows):
+        y = 128 + 12 * i
+        for c, v in zip(x, vals):
+            put(page, c, y, v)
+        ys.append(y)
+    rule(page, 96, 420, ys[-1] + 6, 0.8)
+    case("accent-space", "cells: pieces of one symbol split by the PDF are no word space for a run-on header", page,
+         "hand", hand([96, 186, 236, 296, 323.5, 420], bands_of(ys)))
+
+
+def centred_label(doc):
+    """Section labels centred on the table and running across its gutters, under a two-level header. The second,
+    below the first data row, has a word space over a word space of the names above it, and the layout boundary
+    after the names cuts one of its words."""
+    page = doc.new_page(width=612, height=792)
+    caption(page, "Table 22: Results on the reading benchmark.")
+    rule(page, 96, 300, 88, 0.8)
+    put(page, 150, 100, "System")
+    centre(page, 218, 100, "Dev")
+    centre(page, 260, 100, "Test")
+    rule(page, 196, 240, 104)
+    rule(page, 242, 284, 104)
+    for xc, s in [(207, "EM"), (229, "F1"), (251, "EM"), (273, "F1")]:
+        centre(page, xc, 112, s)
+    rule(page, 96, 300, 116)
+    ys = [100, 112]
+    y = 128
+    for label, rows in [("Top systems on the board (May 2020)", [("Human", "86.3", "89.0", "86.9", "89.5"),
+                                                                 ("#1 Single big model - Rx-2", "-", "-", "74.8", "78.0"),
+                                                                 ("#2 Single big model - Pn-1", "-", "-", "74.2", "77.1")]),
+                        ("Published | systems on this public board", [("Base reader", "78.7", "81.9", "-", "-"),
+                                               ("Large reader", "80.8", "84.1", "80.5", "83.1")])]:
+        if label.startswith("Top"):
+            centre(page, 190, y, label)
+        else:       # below the first data row; a word space over the names' space at 169.1 to 171.1
+            left, right = label.split(" | ")
+            ws = left.split()
+            words_at(page, 169.1 - sum(width(w) for w in ws) - 2 * (len(ws) - 1), y, ws, [2] * (len(ws) - 1))
+            put(page, 171.1, y, right)
+            assert abs((169.1 - sum(width(w) for w in ws) - 2 * (len(ws) - 1) + 171.1 + width(right)) - (96 + 300)) < 2 * H
+        ys.append(y)
+        y += 12
+        for vals in rows:
+            head, _, tail = vals[0].partition(" - ")
+            if tail:        # the name's word space after "-" lies under a word space of the label above
+                ws = (head + " -").split()
+                gap = (169.1 - 100 - sum(width(w) for w in ws)) / (len(ws) - 1)
+                assert 1.5 < gap < 3, gap
+                words_at(page, 100, y, ws, [gap] * (len(ws) - 1))
+                put(page, 171.1, y, tail)
+                assert 171.1 + width(tail) < 194
+            else:
+                put(page, 100, y, vals[0])
+            for xc, v in zip([207, 229, 251, 273], vals[1:]):
+                centre(page, xc, y, v)
+            ys.append(y)
+            y += 12
+    rule(page, 96, 300, y - 6, 0.8)
+    case("centred-label", "columns: a label centred across the table is left out of the gutters, as one at its left",
+         page, "hand", hand([96, 196.5, 218, 240.5, 262, 300], bands_of(ys)))
+
+
+def math_order(doc):
+    """A column of formulas whose exponents are raised onto PDF lines of their own, written after their base: in a
+    table written row by row, each cell reads in the order the PDF writes it."""
+    page = doc.new_page(width=612, height=792)
+    caption(page, "Table 23: Fitted forms.")
+    rule(page, 96, 360, 88, 0.8)
+    for x, s in [(100, "Size"), (150, "Data"), (200, "Steps"), (250, "Form")]:
+        put(page, x, 100, s)
+    rule(page, 96, 360, 104)
+    ys = [100]
+    for i, (n, d, s, base, exp, tail) in enumerate([("N", "inf", "inf", "L(N) = (a/N)", "k", ""),
+                                                   ("inf", "D", "stop", "L(D) = (b/D)", "m", " (fit)"),
+                                                   ("N", "D", "stop", "L(N, D) = (a/N)", "k/m", " + b/D")]):
+        y = 118 + 16 * i
+        for x, v in zip([100, 150, 200], [n, d, s]):
+            put(page, x, y, v)
+        put(page, 250, y, base)
+        xe = 250 + width(base)
+        put(page, xe + 0.5, y - 9, exp)
+        if tail:
+            put(page, xe + 1 + width(exp), y, tail.strip())
+        ys.append(y)
+    rule(page, 96, 360, ys[-1] + 6, 0.8)
+    case("math-order", "cells: raised pieces of a formula read in content order in a table written row by row", page,
+         "hand", hand([96, 146, 196, 246, 360], [band(100)] + [band(y - 9, y) for y in ys[1:]]))
+
+
+def label_row_wrap(doc):
+    """Model label rows run across the table, the last wrapped onto a second line at the left edge ("... ratio" /
+    "number"), each over rows of estimates."""
+    page = doc.new_page(width=612, height=792)
+    caption(page, "Table 24: Estimates per model.")
+    x = [100, 250, 300, 350, 400]
+    rule(page, 96, 460, 88, 0.8)
+    for c, s in zip(x, ["Predictor", "Estimate", "SE", "Z", "P value"]):
+        put(page, c, 100, s)
+    rule(page, 96, 460, 104)
+    ys, y = [100], 116
+    for label, rows in [("Model 1: Share of loops % + pool size + slot number", [("Intercept", "-1.244", "2.246", "-0.554", "0.5798"),
+                                                                                  ("Pool size", "-1.504", "0.864", "-1.741", "0.0817")]),
+                        ("Model 2: Share of branches and leaves % + mean pool size + slot", [("Intercept", "-1.557", "2.899", "-0.537", "0.5911"),
+                                                                                               ("Slot number", "0.027", "0.853", "0.031", "0.9750")])]:
+        put(page, x[0], y, label)
+        ys.append(y)
+        if label.endswith("slot"):
+            y += 10
+            put(page, x[0], y, "number")
+            ys.append(y)
+        y += 12
+        for vals in rows:
+            for c, v in zip(x, vals):
+                put(page, c, y, v)
+            ys.append(y)
+            y += 12
+    rule(page, 96, 460, y - 6, 0.8)
+    k = ys.index(next(v for v, w in zip(ys, ys[1:]) if w - v == 10))
+    bands = bands_of(ys)
+    bands[k:k + 2] = [[bands[k][0], bands[k + 1][1]]]
+    case("label-row-wrap", "rows: a label row's wrapped end at the left edge joins the label", page, "hand",
+         hand([96, 246, 296, 346, 396, 460], bands))
+
+
+def header_lines(doc):
+    """Column names wrapped onto a second header line ("train" / "steps"), none spanning two columns: one header
+    row. Then a grouped header: labels over pairs of columns with a rule under each, a lone column name wrapped
+    ("Score" / "(0-100)") and the first column named on the upper line: two rows, the wrapped name joined below."""
+    page = doc.new_page(width=612, height=792)
+    caption(page, "Table 25: Variants of the base model.")
+    x = [100, 140, 180, 220, 260, 300]
+    rule(page, 96, 340, 88, 0.8)
+    for c, s in zip(x, ["", "N", "d", "train", "PPL", "BLEU"]):
+        if s:
+            put(page, c, 100, s)
+    for c, s in zip(x, ["", "", "", "steps", "(dev)", "(dev)"]):
+        if s:
+            put(page, c, 110, s)
+    rule(page, 96, 340, 114)
+    rows = [("base", "6", "512", "100K", "4.92", "25.8"), ("small", "2", "256", "100K", "6.11", "23.7"),
+            ("big", "6", "1024", "300K", "4.33", "26.4")]
+    ys = []
+    for i, vals in enumerate(rows):
+        y = 126 + 12 * i
+        for c, v in zip(x, vals):
+            put(page, c, y, v)
+        ys.append(y)
+    rule(page, 96, 340, ys[-1] + 6, 0.8)
+    case("header-wrapped", "rows: column names wrapped onto a second header line are one header row", page, "hand",
+         hand([96, 136, 176, 216, 256, 296, 340], [band(100, 110)] + bands_of(ys)))
+    caption(page, "Table 26: Cost by method.", 250)
+    x = [100, 170, 220, 280, 330, 390]
+    rule(page, 96, 440, 258, 0.8)
+    put(page, 100, 270, "Model")
+    centre(page, 197, 270, "Plain")
+    centre(page, 307, 270, "Tuned")
+    put(page, 390, 270, "Score")
+    rule(page, 166, 250, 274)
+    rule(page, 276, 360, 274)
+    for c, s in zip(x[1:], ["Tokens", "Share", "Tokens", "Share", "(0-100)"]):
+        put(page, c, 282, s)
+    rule(page, 96, 440, 286)
+    rows = [("alpha-small", "162.6M", "49.1%", "88.8M", "47.9%", "61"), ("alpha-large", "168.7M", "50.9%", "96.4M", "52.1%", "74")]
+    ys = []
+    for i, vals in enumerate(rows):
+        y = 298 + 12 * i
+        for c, v in zip(x, vals):
+            put(page, c, y, v)
+        ys.append(y)
+    rule(page, 96, 440, ys[-1] + 6, 0.8)
+    case("header-grouped", "guard: a grouped header stays two rows; a lone wrapped name joins in the lower row", page,
+         "hand", hand([96, 166, 214, 276, 324, 384, 440], [band(270, 282)] + bands_of(ys)))
+
+
+def text_beside(doc):
+    """A small table set beside running text (a wrapped figure), the layout model's box taking in the text: its
+    lines are justified, one wraps a word at a hyphen, and one has a sentence space as wide as a gutter."""
+    page = doc.new_page(width=612, height=792)
+    caption(page, "Table 27: Win rate of the two policies against the reference.", 340)
+    text = ["To check the two methods under a change of input, we run the pol-",
+            "icies from our summary task on a news set, using the best sampling",
+            "settings from that task. The results are in Table 27. We score each",
+            "summary against the reference summaries in the news set, using the",
+            "same judge as before, and count the cases where the model wins."]
+    lx0, lx1 = 100, 330
+    ys = []
+    for i, line in enumerate(text):
+        ws, y = line.split(), 104 + 11 * i
+        natural = sum(width(w) for w in ws)
+        assert natural + 2 * (len(ws) - 1) < lx1 - lx0, line
+        gaps = [(lx1 - lx0 - natural) / (len(ws) - 1) if i < len(text) - 1 else 2.0] * (len(ws) - 1)
+        if "27." in ws:     # a sentence space, wider than a gutter, taken from the line's other spaces
+            k = ws.index("27.")
+            extra = 6.5 - gaps[k]
+            gaps = [g - extra / (len(gaps) - 1) for g in gaps]
+            gaps[k] = 6.5
+        words_at(page, lx0, y, ws, gaps)
+        ys.append(y)
+    centre(page, 430, 98.5, "Win rate")     # the table's lines fall between the text's
+    for xc, s in [(355, "Alg."), (405, "Temp 0"), (455, "Temp 1")]:
+        centre(page, xc, 109.5, s)
+    for i, (a, b, c) in enumerate([("Ours", "0.36", "0.31"), ("Base", "0.26", "0.23")]):
+        for xc, v in zip([355, 405, 455], [a, b, c]):
+            centre(page, xc, 120.5 + 11 * i, v)
+    case("text-beside", "columns: a sentence space in running text inside the box is no gutter", page, "hand",
+         hand([96, 337, 380, 430, 480], bands_of(sorted(ys + [98.5, 109.5, 120.5, 131.5]))))
+
+
 def build():
     doc = pymupdf.open()
     blank_column(doc)
@@ -479,6 +840,16 @@ def build():
     cell_joins(doc)
     multirow_label(doc, shuffled=True)
     misplaced_order(doc)
+    margin_anchor(doc)
+    gap_two_gutters(doc)
+    narrow_columns(doc)
+    stretched_label(doc)
+    accent_space(doc)
+    centred_label(doc)
+    math_order(doc)
+    label_row_wrap(doc)
+    header_lines(doc)
+    text_beside(doc)
     doc.set_metadata({"producer": "test/support/table-grid-gen.py", "creator": "test/support/table-grid-gen.py"})
     doc.save(PDF, garbage=4, deflate=True, no_new_id=True)
 

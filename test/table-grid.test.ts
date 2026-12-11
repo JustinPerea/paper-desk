@@ -11,7 +11,9 @@ import { hasPython, runPython } from "./support/python";
  *
  * - pages of test/fixtures/table-grid-synthetic.pdf, one per cause, set with PyMuPDF the way TeX sets the table
  *   that showed it. Each cause case gives main's grid (63f151d) a wrong cell; the guard cases ("guard:" in the
- *   fixture) are tables a rule must leave alone, and main gets them right too.
+ *   fixture) are tables a rule must leave alone, and main gets them right too. The pages from "margin-anchor" on
+ *   are the other way round: tables main gets right that this grid got wrong before the rule they test (5b7c9ec),
+ *   each modelled on a table of another paper that showed it.
  * - tables of the six test papers (CC BY, see test/fixtures/README.md), recorded from their PDFs.
  *
  * test/support/table-grid.py runs the vendored grid on them, joining each cell's lines with the harness's own
@@ -295,4 +297,114 @@ test("cells: a cell's lines join as the paper's paragraphs do", { skip }, () => 
   assert.deepEqual([c.rows[1]![0], c.rows[1]![2], c.rows[2]![0]], ["Model-card-based", "descriptions only", "Terminal-Bench"]);
   assert.deepEqual([c.rows[1]![1], c.rows[2]![1]], ["Static", "Dynamic"]);
   cells("2611.33791v1 Table 1", [10, 8], [[1, 3, "Cross-references"]]);
+});
+
+test("columns: a refit keeps the columns the layout model read right", { skip }, () => {
+  assert.deepEqual(rows("margin-anchor"), [
+    ["method", "", "", "error (%)"],
+    ["Prior A [3]", "", "", "9.38"],
+    ["Prior B [7]", "", "", "8.81"],
+    ["Prior C [9]", "", "", "8.22"],
+    ["", "# blocks", "# weights", ""],
+    ["Wide [11]", "19", "2.5M", "8.39"],
+    ["Gated [12]", "19", "2.3M", "7.54"],
+    ["Gated [12]", "32", "1.25M", "8.80"],
+    ["Ours", "20", "0.27M", "8.75"],
+    ["Ours", "32", "0.46M", "7.51"],
+    ["Ours", "44", "0.66M", "7.17"],
+  ], "a line naming only the middle columns heads the table through its margins");
+  assert.deepEqual(rows("gap-two-gutters"), [
+    ["Loc method", "Loc network", "testing", "Loc error on true class", "search network", "top-5 loc error on guessed class"],
+    ["Prior [4]", "Net-16", "1-crop", "33.1 [4]", "", ""],
+    ["Ours", "Net-101", "1-crop", "13.3", "", ""],
+    ["Ours", "Net-101", "dense", "11.7", "", ""],
+    ["Ours", "Net-101", "dense", "", "Net-101", "14.4"],
+    ["Ours+R", "Net-101", "dense", "", "Net-101", "10.6"],
+    ["Ours+R", "ensemble", "dense", "", "ensemble", "8.9"],
+  ], "a header gap over two gutters keeps the layout's boundary in each");
+  // main keeps the layout's columns, so it also leaves "Low" and "k" in one column, where the layout has no boundary
+  assert.deepEqual(rows("narrow-columns"), [
+    ["", "a", "b", "c", "d", "Total", "Low", "k"],
+    ["R-1", "0.00", "0.30", "0.00", "0.05", "1.37", "0.00", "3.55"],
+    ["R-2", "0.30", "0.00", "0.10", "0.00", "1.39", "0.12", "2.69"],
+    ["R-3", "0.80", "0.00", "0.00", "0.20", "1.37", "0.13", "2.21"],
+    ["R-4", "0.90", "0.60", "0.00", "0.00", "1.34", "0.16", "1.83"],
+  ], "narrow named columns of numbers keep their boundaries");
+  assert.deepEqual(rows("stretched-label"), [
+    ["Variable", "Value", "Min", "Max", "Source"],
+    ["Missed calls in one year", "23 228", "18 582", "32 519", "Survey"],
+    ["Share of repeat demand removed (%)", "30 %", "21 %", "39 %", "Estimate"],
+    ["Cost of sending one reminder", "1 $", "0.7 $", "1.3 $", "Estimate"],
+    ["Integration setup cost (vendor quote)", "11 550 $", "8 085 $", "15 015 $", "Vendor"],
+    ["Operator licence", "420 $", "294 $", "546 $", "Vendor"],
+    ["Unattended runner", "1 380 $", "966 $", "1 794 $", "Vendor"],
+    ["Support team", "1 930 $", "1 351 $", "2 509 $", "Vendor"],
+  ], "a gutter opened by a label's stretched spaces, holding only its wrapped end, joins the labels again");
+  assert.deepEqual(rows("centred-label"), [
+    ["System", "Dev", "", "Test", ""],
+    ["", "EM", "F1", "EM", "F1"],
+    ["Top systems on the board (May 2020)", "", "", "", ""],
+    ["Human", "86.3", "89.0", "86.9", "89.5"],
+    ["#1 Single big model - Rx-2", "-", "-", "74.8", "78.0"],
+    ["#2 Single big model - Pn-1", "-", "-", "74.2", "77.1"],
+    ["Published systems on this public board", "", "", "", ""],
+    ["Base reader", "78.7", "81.9", "-", "-"],
+    ["Large reader", "80.8", "84.1", "80.5", "83.1"],
+  ], "a section label centred on the table is left out of its gutters, as one at the left edge is");
+  // running text set beside the table, inside its box: a sentence space in it is no gutter
+  const beside = rows("text-beside");
+  assert.equal(beside[0]?.length, 4, "text-beside: columns");
+  assert.deepEqual(beside.map((r) => r[0]).filter(Boolean), [
+    "To check the two methods under a change of input, we run the pol-",
+    "icies from our summary task on a news set, using the best sampling",
+    "settings from that task. The results are in Table 27. We score each",
+    "summary against the reference summaries in the news set, using the",
+    "same judge as before, and count the cases where the model wins.",
+  ], "each line of the text stays whole in the first column");
+  assert.deepEqual(beside[1], ["", "Alg.", "Temp 0", "Temp 1"]);
+});
+
+test("cells: a symbol the PDF splits is no word space; a formula reads in content order", { skip }, () => {
+  assert.deepEqual(rows("accent-space"), [
+    ["", "Elastic", "", "Fixed share ( c s)", ""],
+    ["Scenario", "Spend", "Base", "Spend", "Base"],
+    ["Low", "0.02", "0.14", "-0.42", "0.16"],
+    ["Middle", "0.02", "0.16", "-0.49", "0.18"],
+    ["High", "0.01", "0.17", "-0.56", "0.20"],
+  ], "the header runs on across the boundary between its first two words");
+  assert.deepEqual(rows("math-order"), [
+    ["Size", "Data", "Steps", "Form"],
+    ["N", "inf", "inf", "L(N) = (a/N) k"],
+    ["inf", "D", "stop", "L(D) = (b/D) m (fit)"],
+    ["N", "D", "stop", "L(N, D) = (a/N) k/m + b/D"],
+  ], "each exponent, raised onto a PDF line of its own, follows its base");
+});
+
+test("rows: a label row's wrapped end at the left edge joins it", { skip }, () => {
+  assert.deepEqual(rows("label-row-wrap"), [
+    ["Predictor", "Estimate", "SE", "Z", "P value"],
+    ["Model 1: Share of loops % + pool size + slot number", "", "", "", ""],
+    ["Intercept", "-1.244", "2.246", "-0.554", "0.5798"],
+    ["Pool size", "-1.504", "0.864", "-1.741", "0.0817"],
+    ["Model 2: Share of branches and leaves % + mean pool size + slot number", "", "", "", ""],
+    ["Intercept", "-1.557", "2.899", "-0.537", "0.5911"],
+    ["Slot number", "0.027", "0.853", "0.031", "0.9750"],
+  ]);
+});
+
+test("rows: a header on two lines is one row of wrapped names, or two rows under a group header", { skip }, () => {
+  assert.deepEqual(rows("header-wrapped"), [
+    ["", "N", "d", "train steps", "PPL (dev)", "BLEU (dev)"],
+    ["base", "6", "512", "100K", "4.92", "25.8"],
+    ["small", "2", "256", "100K", "6.11", "23.7"],
+    ["big", "6", "1024", "300K", "4.33", "26.4"],
+  ], "no name spans two columns: each column's two lines join");
+  // main joins every column's lines, the group labels into the names under them; the group header stays a row of
+  // its own, and a lone name wrapped beside it joins in the lower row so that no column's name is split
+  assert.deepEqual(rows("header-grouped"), [
+    ["Model", "Plain", "", "Tuned", "", ""],
+    ["", "Tokens", "Share", "Tokens", "Share", "Score (0-100)"],
+    ["alpha-small", "162.6M", "49.1%", "88.8M", "47.9%", "61"],
+    ["alpha-large", "168.7M", "50.9%", "96.4M", "52.1%", "74"],
+  ], "guard: a group header over pairs of columns stays two rows");
 });

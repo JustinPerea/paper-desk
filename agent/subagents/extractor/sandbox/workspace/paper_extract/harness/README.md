@@ -321,10 +321,14 @@ caption, table, picture, formula, page header/footer), and engines only *propose
   Abstract on page 1, under a picture, is a caption, not part of the author block.
 - **Tables:** cells are rebuilt from the PDF's words (`table_grid.py`), so a word spanning two cells merges
   them. The layout model's columns are kept when they agree with the gutters the body words leave; otherwise the
-  columns are fitted from those gutters, anchored on the header line. A header set with word spaces runs on across
-  columns; a row of numbers splits at anything wider than its word space. A label row (its own font, or one run
-  from the left edge) is a row of its own. Group headers go to the leftmost column of their span (the `\cmidrule`
-  under them, or a clear centre), and a cell set across several rows to the first row of its span. Where the PDF
+  columns are fitted from those gutters, anchored on the header line (its margins count as gaps). Lines of one
+  run at the left edge or centred on the table (labels, running text beside the table) are left out of the gutters,
+  and a layout boundary between narrow named columns comes back after a refit. A header set with word spaces runs
+  on across columns; a row of numbers splits at anything wider than its word space. A label row (its own font, or
+  one run from the left edge) is a row of its own, and takes its wrapped end at the left edge. Group headers go to
+  the leftmost column of their span (the `\cmidrule` under them, or a clear centre), and a cell set across several
+  rows to the first row of its span. A header the PDF writes line by line is one row when its names only wrap, and
+  two rows under a group header, a lone wrapped name joined in the lower one. Where the PDF
   writes the table row by row (TeX does), the content order splits a layout row holding two printed rows and joins
   a printed row spread over several; a table written in any other order keeps the layout model's rows. A cell's
   lines are joined as paragraphs are (`join_lines`). The words carry their scripts (`pdftext.script_words`): `36^{+5}_{−4}M_{⊙}`, `Ca^{2+}`. A table continued on the next pages is one table (manifest `pages`), and the repeated

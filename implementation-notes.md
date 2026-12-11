@@ -1063,6 +1063,53 @@ After an independent review of #46:
 - Region problems are the Figure lane's: 2611.27106v1 Tables 9 and 10 share one layout box, and 2611.33896v1 Table 3
   has no grid.
 
+### Regressions on the lab corpus, and the rules that close them (2026-12-11)
+
+The gate compares every table box of the six papers and the lab corpus (216 boxes, from page dumps) with main's grid.
+Before these rules the branch differed from main on 97 boxes; nine causes made a table worse than main somewhere. Each
+rule below has a synthetic page (from `margin-anchor` on) that main gets right and the grid before the rule (5b7c9ec)
+got wrong. None of them changes a table box of the six papers.
+
+- `margin-anchor`: rows whose name is centred across three columns, then a line naming only the two middle columns.
+  The anchor (the header line the refit trusts) is chosen by the gaps that meet a wide river; the empty margin
+  before a line's first word and after its last now count as gaps, so that line heads the first and last gutters.
+- `gap-two-gutters`: a column named only on the middle line of a three-line header leaves one gap of the top line
+  over two gutters. Each anchor gap took one boundary; another river under it now takes one too when the layout
+  model has a boundary in it and most body lines align to it.
+- `narrow-columns`: columns of numbers whose gutters are no wider than a word space have no gap in the anchor, so a
+  refit merged them. A layout boundary the fit left out comes back when no body word crosses it, one line has a
+  label on each side of it and most body lines have words on both sides.
+- `stretched-label`: a first-column label set with stretched spaces opens a gutter of its own. After a refit,
+  `split_columns` (main's rule for a column that holds only the wrapped ends of the one to its left) runs again, and
+  the refit columns are joined there.
+- `accent-space`: the PDF splits one symbol into words under a tenth of the text height apart ("(" and a hatted
+  letter), which pulled a header line's word space down and stopped the header running on. Such a gap is no word
+  space.
+- `centred-label`: section labels centred on the table run across its gutters. Labels at the left edge were already
+  left out of the rivers; one centred on the table (within a word height) is now left out too.
+- `math-order`: in a table written row by row, a formula's raised pieces sit on PDF lines of their own; a cell's text
+  now reads its PDF lines in content order, and a later line on the same baseline that starts to the right joins
+  with a space.
+- `label-row-wrap`: a label row wrapped onto a second line at the left edge. The label absorbs the lines after it in
+  content order that are one run, start at the left edge and stay in the first column.
+- `text-beside`: running text inside a table's layout box (a table set beside the text). The text's lines are one run
+  each, so they were left out as labels, and a sentence space in the one line that was counted became a wide river.
+  A river that more of the left-out lines cross (a word over its middle) than counted lines have words on both
+  sides of is no gutter. The rule restores the hyphen joins in that text (two words of one paper's validation); the
+  table beside it is still read wrong, as on main (its layout box also holds part of its caption).
+
+Two-line headers (the coordinator's ruling, checked against the six's truth files before coding): where the layout
+model keeps a header's two lines in one row and the PDF writes them line by line, `printed_rows` splits them.
+`_header_lines` joins them back by their shape. With no label on the upper line spanning two or more columns (a
+`\cmidrule` under it, centred over a run of columns, its words across a boundary or over two names below), each
+column's name wraps: the two lines are one row, joined per column (`header-wrapped`). With a spanning label they are
+a group header and the names under it: two rows, and a single-column label on the upper line with a name under it is
+that column's name wrapped, joined in the lower row, except in the first column, whose upper line names the group row
+("Model" over the names) unless the lower line reads on from it (`header-grouped`). It reads only lines from one
+layout row, within the table's first three, above any number (a range in parentheses names a scale) and any rule
+across the table, whose columns' words stay apart. Main joined every two-line header per column, group labels into
+the names under them; the truth files keep group headers on a row of their own.
+
 ## Complete table checks (2026-12-10, branch `extract/acceptance-complete`)
 
 The `table` family samples: a caption start and one distinct cell per table. `table-shape` and `table-numbers` (`lib/acceptance-tables.ts`) check every row, column and number, against a grid truth with every printed row of all 76 tables (`test/fixtures/ground-truth/tables/`, method in `test/fixtures/README.md`). Decisions:
