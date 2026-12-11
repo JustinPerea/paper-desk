@@ -1,0 +1,195 @@
+import assert from "node:assert/strict";
+import { dirname, join, resolve } from "node:path";
+import { test } from "node:test";
+import { fileURLToPath } from "node:url";
+import { hasPython, runPython } from "./support/python";
+
+/**
+ * Stage 4b (raster_chart.py --paper) measures a paper's images in worker processes, a fresh one per image, started
+ * through safe_exec, and copies each image's files into work/charts in the original order. Nine tenths of the stage's
+ * time was spent waiting on tesseract, one image after another; on 2611.33791v1's TeX route that took most of the
+ * extract step's 600 s limit. These cases run the stage's scheduling with a scripted stand-in worker
+ * (test/support/raster-pool.py): the files, printed output and failures are those of the loop it replaces, images
+ * start only within the memory budget, workers run tesseract on one thread, and the stage measures the images one after
+ * another when it has one CPU, can't start a worker, or loses one.
+ */
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const HARNESS = join(ROOT, "agent/subagents/extractor/sandbox/workspace/paper_extract/harness");
+
+type Row = [string, [string, number, number, number][], string | null];
+type Ran = { image: string; start: number; end: number; pid: number; omp: string | null };
+type Case = {
+  rows: Row[];
+  placed: string[];
+  files: Record<string, string>;
+  by_hand: string[];
+  ran: Ran[];
+  stdout: string;
+  stderr: string;
+  folders_left: string[];
+};
+type Out = {
+  order: Case;
+  memory: Case & { estimates: Record<string, number>; budget: number };
+  dies: Case;
+  killed_alone: Case;
+  killed_beside: Case;
+  decode: Case & { listed_at: Record<string, number> };
+  one_cpu: Case;
+  cant_start: Case;
+  parent_omp: string | null;
+  pixels: Record<string, number | null>;
+  budget_mb: number;
+  cpus: number;
+};
+
+let cached: Out | undefined;
+function run(): Out {
+  if (!cached) {
+    const r = runPython([join(ROOT, "test/support/raster-pool.py"), HARNESS], { timeout: 120_000 });
+    assert.equal(r.status, 0, r.stderr);
+    cached = JSON.parse(r.stdout) as Out;
+  }
+  return cached;
+}
+
+/** The images running when each one started (itself included). */
+function together(ran: Ran[]): Ran[][] {
+  return ran.map((a) => ran.filter((b) => b.start <= a.start && a.start < b.end));
+}
+
+const skip = !hasPython && "no python3 on this machine";
+
+test("figures come back in order, with the loop's files, output and failures, though their images finish out of order", { skip }, () => {
+  const o = run().order;
+  assert.deepEqual(o.rows, [
+    ["f1", [["f1-1", 1, 0, 0], ["f1-2", 1, 0, 0]], null],
+    ["f2", [["f2", 1, 0, 0]], null],
+    // a measurement that raises keeps the images written before it and stops the figure there
+    ["f3", [], "no axes in y"],
+    // an image that would not decode stops the figure before anything is written, as decoding came first
+    ["f4", [], "cannot decode q"],
+    // an image with no panel writes nothing and removes its files from an earlier run
+    ["f5", [], null],
+  ]);
+  assert.deepEqual(o.placed, ["f1-1", "f1-2", "f2", "f3-1", "f5"]);
+  assert.deepEqual(o.files, {
+    "f1-1_raster.json": '{"figure": "f1", "image": "a"}',
+    "f1-1_raster.png": "a",
+    "f1-2_raster.json": '{"figure": "f1", "image": "b"}',
+    "f1-2_raster.png": "b",
+    "f2_raster.json": '{"figure": "f2", "image": "c"}',
+    "f2_raster.png": "c",
+    "f3-1_raster.json": '{"figure": "f3", "image": "x"}',
+    "f3-1_raster.png": "x",
+  });
+  // a worker's stderr is printed for the images the loop measured: not z (after y failed) nor p (q did not decode)
+  assert.equal(o.stderr, "tesseract complained about c\n");
+  assert.deepEqual(o.by_hand, []);
+  assert.equal(o.stdout, "");
+  assert.deepEqual(o.folders_left, []);
+  const most = Math.max(...together(o.ran).map((s) => s.length));
+  assert.ok(most >= 2 && most <= 3, `at most 3 workers, and they ran together: ${most}`);
+});
+
+test("each image gets a fresh worker that runs tesseract on one thread; the stage's own setting is left alone", { skip }, () => {
+  const out = run();
+  const ran = [...out.order.ran, ...out.memory.ran, ...out.dies.ran];
+  assert.ok(ran.length >= 15);
+  assert.deepEqual([...new Set(ran.map((r) => r.omp))], ["1"]);
+  assert.equal(new Set(ran.map((r) => r.pid)).size, ran.length);
+  assert.equal(out.parent_omp, null);
+});
+
+test("an image starts only while the estimates of the images running fit the memory budget", { skip }, () => {
+  const m = run().memory;
+  assert.deepEqual(m.placed, ["g1-1", "g1-2", "g1-3", "g1-4", "g2-1", "g2-2", "g2-3"]);
+  assert.equal(m.ran.length, 7);
+  for (const set of together(m.ran)) {
+    assert.ok(set.length <= 4, "at most 4 workers");
+    if (set.length > 1) {
+      const sum = set.reduce((t, r) => t + (m.estimates[r.image] ?? Infinity), 0);
+      assert.ok(sum <= m.budget, `${set.map((r) => r.image).join(", ")} ran together: ${sum} MB > ${m.budget} MB`);
+    }
+  }
+  // an image over the budget by itself still runs, alone
+  const huge = m.ran.find((r) => r.image === "huge");
+  assert.ok(huge && (m.estimates.huge ?? 0) > m.budget);
+  assert.deepEqual(m.ran.filter((r) => r !== huge && r.start < huge.end && huge.start < r.end), []);
+});
+
+test("when a worker dies, the figures not yet written are measured one after another in the stage's process", { skip }, () => {
+  const d = run().dies;
+  assert.deepEqual(d.rows, [
+    ["h1", [["h1", 1, 0, 0]], null],
+    ["h2", [["h2 in this process", 1, 0, 0]], null],
+    ["h3", [["h3 in this process", 1, 0, 0]], null],
+  ]);
+  assert.deepEqual(d.placed, ["h1"]);
+  assert.deepEqual(d.folders_left, []);
+  assert.deepEqual(d.by_hand, ["h2", "h3"]);
+  assert.equal(
+    d.stdout,
+    "WARNING raster_chart: a worker process ended without a result (exit 3); measuring the other figures one after another\n",
+  );
+});
+
+test("the stage lists a figure, which on the PDF route decodes its image here, only once that decode fits the budget", { skip }, () => {
+  const d = run().decode;
+  assert.deepEqual(d.placed, ["r1", "r2"]);
+  const r1 = d.ran.find((r) => r.image === "r1a");
+  const at = d.listed_at.r2;
+  assert.ok(r1 && at !== undefined);
+  assert.ok(at >= r1.end, `r2 was listed ${(r1.end - at).toFixed(2)} s before r1's worker ended`);
+});
+
+test("a worker stopped by a signal fails its figure when it ran alone, and stops the workers when it did not", { skip }, () => {
+  const out = run();
+  const a = out.killed_alone;
+  assert.deepEqual(a.rows, [
+    ["n1", [["n1", 1, 0, 0]], null],
+    // measuring it again in the stage's process would stop the stage, as it stopped the worker
+    ["n2", [], "a worker process ended without a result (stopped by signal 9)"],
+    ["n3", [["n3", 1, 0, 0]], null],
+  ]);
+  assert.deepEqual(a.by_hand, []);
+  assert.deepEqual(a.placed, ["n1", "n3"]);
+  // with another worker beside it, it may have been short of memory because of the other
+  const b = out.killed_beside;
+  assert.deepEqual(b.by_hand, ["o1", "o2"]);
+  assert.deepEqual(b.placed, []);
+  assert.equal(
+    b.stdout,
+    "WARNING raster_chart: a worker process ended without a result (stopped by signal 9); measuring the other figures one after another\n",
+  );
+});
+
+test("with one CPU, or where no worker process can start, the images are measured one after another", { skip }, () => {
+  const out = run();
+  assert.deepEqual(out.one_cpu.by_hand, ["k1", "k2"]);
+  assert.deepEqual(out.one_cpu.ran, []);
+  assert.equal(out.one_cpu.stdout, "");
+  assert.deepEqual(out.cant_start.by_hand, ["m1", "m2"]);
+  assert.deepEqual(out.cant_start.ran, []);
+  assert.equal(
+    out.cant_start.stdout,
+    "WARNING raster_chart: could not start a worker process (no processes); measuring the other figures one after another\n",
+  );
+});
+
+test("an image's size is read from its PNG or JPEG header without decoding it", { skip }, () => {
+  const out = run();
+  assert.deepEqual(out.pixels, {
+    png: 300 * 200,
+    jpeg: 640 * 480,
+    jpeg_dht_first: 64 * 48,
+    truncated_jpeg: null,
+    // a size of 0 is not known (the JPEG gives its height after the image data), so the image runs alone
+    jpeg_height_later: null,
+    png_no_width: null,
+    text: null,
+    missing: null,
+  });
+  assert.ok(out.budget_mb > 0);
+  assert.ok(out.cpus >= 1);
+});
