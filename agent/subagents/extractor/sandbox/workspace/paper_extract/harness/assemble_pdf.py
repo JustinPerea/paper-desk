@@ -319,12 +319,9 @@ def merge_scripts(t):
 
 # how the document writes words inside its lines, for telling a line-end word split from a compound's own hyphen
 EVIDENCE = hyphenation.Evidence()
-all_words = Counter()      # every word of the layout model's lines, line-end fragments included (table cells use it)
 for pg in layout.pages:
     for b in pg.boxes:
         EVIDENCE.add_block([" ".join(s["text"] for s in l["spans"]) for l in b.textlines or []])
-        for l in b.textlines or []:
-            all_words.update(w.lower() for w in re.findall(r"[A-Za-z0-9]+", " ".join(s["text"] for s in l["spans"])))
 
 
 def join_lines(lines):

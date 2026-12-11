@@ -7,8 +7,8 @@ Usage, with the harness's Python (PyMuPDF and pymupdf4llm, as pinned in its pypr
 Each synthetic case records the layout model's table box for its page (layout "model") or, where the model reads
 the synthetic table correctly, cells written here in the shape of the model's mistake on a real paper (layout
 "hand"); the page's words (pdftext.script_words), each PDF text line's font and direction (table_grid.line_info),
-its horizontal rules (table_grid.hrules) and the words the paper prints elsewhere that a line-end hyphen could
-join into (the harness's all_words). With the papers' folder, the cases on the six CC BY papers are recorded too:
+its horizontal rules (table_grid.hrules) and the counts of the paper's words and hyphenated pairs that a line break
+in the table could look up (hyphenation.Evidence, as assemble_pdf builds it). With the papers' folder, the cases on the six CC BY papers are recorded too:
 their layout boxes, cut to the words and rules near each table. The PDF itself is kept for reference; the tests
 read only the JSON, so they run without PyMuPDF.
 """
@@ -16,7 +16,6 @@ import json
 import random
 import re
 import sys
-from collections import Counter
 from pathlib import Path
 
 import pymupdf
@@ -439,7 +438,8 @@ def rotated(doc):
 
 def cell_joins(doc):
     """Cells wrapped at a hyphen: a compound ("Model-card-" / "based"), a word the paper prints whole elsewhere
-    ("descrip-" / "tions"), one it doesn't ("coer-" / "cion"), and a capitalised compound ("Terminal-" / "Bench")."""
+    ("descrip-" / "tions"), one it doesn't, which the word list joins ("coer-" / "cion"), and a capitalised compound
+    ("Terminal-" / "Bench")."""
     page = doc.new_page(width=612, height=792)
     page.insert_text((72, 70), "The descriptions below come from the routing study.", fontname="tiro", fontsize=9)
     caption(page, "Table 14: Routing approaches.", 84)
@@ -868,9 +868,24 @@ PAPERS = [
 ]
 
 
-def record(doc, page_no, t, all_words):
-    """The words, line info and rules a table grid reads near the table's box, and the words a line-end hyphen in
-    it could join into that the paper prints elsewhere."""
+def lookups(toks):
+    """The keys hyphenation.join_lines can read from a document's Evidence when a line of a table ends in one of
+    these tokens and the next starts with another: for "a-" then b, the words a, b, ab and a plus b's leading letters,
+    and the pairs a-b and a-(those letters); for a token ending in a digit (a URL), its last word joined to b.
+    Lower case, as Evidence counts them."""
+    import hyphenation as hy
+    ends = {e[1] for tk in toks if (e := hy.hyphen_end(tk))}
+    starts = {m.group(0) for tk in toks if (m := re.match(hy.WORD, tk))}
+    heads = {m.group(0) for b in starts if (m := re.match(r"[^\W\d_]+", b))}
+    tails = {m.group(0) for tk in toks if tk[-1:].isdigit() and (m := re.search(r"[^\W_]+$", tk))}
+    words = ends | starts | {a + b for a in ends | tails for b in starts | heads}
+    pairs = {f"{a}-{b}" for a in ends for b in starts | heads}
+    return {w.lower() for w in words}, {p.lower() for p in pairs}
+
+
+def record(doc, page_no, t, ev):
+    """The words, line info and rules a table grid reads near the table's box, and the counts of the paper's words
+    and hyphenated pairs (ev, its hyphenation.Evidence) that a line break in the table could look up."""
     import table_grid
     from pdftext import script_words
     page = doc[page_no - 1]
@@ -882,23 +897,23 @@ def record(doc, page_no, t, all_words):
     keys = {(w[5], w[6]) for w in ws}
     info = {f"{b},{l}": v for (b, l), v in table_grid.line_info(page.get_text("rawdict")).items() if (b, l) in keys}
     rules = [r for r in table_grid.hrules(page.get_drawings()) if y0 - m <= r[2] <= y1 + m and r[1] >= x0 - m and r[0] <= x1 + m]
-    ends = {g.group(1) for w in ws if (g := re.search(r"([A-Za-z0-9]+)-$", w[4]))}
-    starts = {g.group(1) for w in ws if (g := re.match(r"([a-z0-9]+|[A-Z][A-Za-z0-9]*)", w[4]))}
-    known = sorted({(a + b).lower() for a in ends for b in starts if all_words[(a + b).lower()] > 0})
+    words, pairs = lookups([w[4] for w in ws])
+    evidence = {"words": {k: ev.words[k] for k in sorted(words) if ev.words[k]},
+                "pairs": {k: ev.pairs[k] for k in sorted(pairs) if ev.pairs[k]}}
     return {"words": [[round(v, 3) for v in w[:4]] + [w[4], w[5], w[6], w[7]] for w in ws],
-            "line_info": info, "rules": [[round(v, 3) for v in r] for r in rules], "known": known}
+            "line_info": info, "rules": [[round(v, 3) for v in r] for r in rules], "evidence": evidence}
 
 
 def layout_of(path):
-    """The layout model's pages, and the word counts the harness builds from them (assemble_pdf's all_words)."""
+    """The layout model's pages, and the Evidence the harness builds from them (assemble_pdf's EVIDENCE)."""
+    import hyphenation
     from pymupdf4llm.helpers.document_layout import parse_document
     lay = parse_document(str(path), use_ocr=False, force_text=True)
-    all_words = Counter()
+    ev = hyphenation.Evidence()
     for pg in lay.pages:
         for b in pg.boxes:
-            for ln in b.textlines or []:
-                all_words.update(w.lower() for w in re.findall(r"[A-Za-z0-9]+", " ".join(s["text"] for s in ln["spans"])))
-    return lay, all_words
+            ev.add_block([" ".join(s["text"] for s in ln["spans"]) for ln in b.textlines or []])
+    return lay, ev
 
 
 def table_dict(t):
@@ -911,24 +926,24 @@ def main():
     build()
     out = []
     doc = pymupdf.open(PDF)
-    lay, all_words = layout_of(PDF)
+    lay, ev = layout_of(PDF)
     for c in CASES:
         if c["layout"] == "model":
             boxes = [b for b in lay.pages[c["page"] - 1].boxes if b.boxclass == "table"]
             assert len(boxes) == 1, (c["name"], len(boxes))
             c["t"] = table_dict(boxes[0].table)
-        out.append({"source": "synthetic", **c, **record(doc, c["page"], c["t"], all_words)})
+        out.append({"source": "synthetic", **c, **record(doc, c["page"], c["t"], ev)})
     if len(sys.argv) > 2:
         cur = None
         for pid, page_no, k, label in PAPERS:
             if not cur or cur[0] != pid:
                 path = Path(sys.argv[2]) / f"{pid}.pdf"
                 cur = (pid, pymupdf.open(path), *layout_of(path))
-            _, pdoc, play, pwords = cur
+            _, pdoc, play, pev = cur
             boxes = [b for b in play.pages[page_no - 1].boxes if b.boxclass == "table"]
             t = table_dict(boxes[k - 1].table)
             out.append({"source": pid, "name": f"{pid} {label}", "page": page_no, "layout": "model", "t": t,
-                        **record(pdoc, page_no, t, pwords)})
+                        **record(pdoc, page_no, t, pev)})
     OUT.write_text(json.dumps({"cases": out}, ensure_ascii=False, separators=(",", ":")) + "\n")
     print(len(out), "cases ->", OUT)
 
