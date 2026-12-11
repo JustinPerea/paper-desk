@@ -1005,3 +1005,38 @@ The `table` family samples: a caption start and one distinct cell per table. `ta
 - **One header convention for both routes** (the coordinator's ruling). A grouped header is two rows, with the spanning label in the leftmost column of its span. The PDF route centres a spanning label over its span ("Vanilla" in column 3 of 2611.27139v1 Table 1, printed over columns 2 to 4), so `table-cells` fails those tables. The TeX route's "Group / Column" flattening is a converter defect, assigned to the TeX lane; `table-shape` is not loosened for it. Row-wise, the same rule: a label spanning several rows goes in the first row of its span, with the cells below it empty (also the coordinator's ruling; `latex_tables` does this on the TeX route).
 - **Text drawn over is still printed.** 2611.33896v1 Table 12's note "prompts exceed max context length" has its second line covered by the next row's shading, which the PDF draws after the text. The truth first recorded only the visible "prompts exceed". It now records the whole cell, since the text layer's content order makes it one cell and a converter reading the text layer can't be asked to detect fills.
 - **Bundles for a before/after run come from a clean environment.** The harness looks for `docling` on PATH (`safe_exec.which`), and a shell on a developer machine may have one (a conda install, say), while the sandbox doesn't. With it, Eq. (1) gets a Docling LaTeX proposal and paper.md, equations.json and index.json change. The runs behind the PR tables use `env -i` with PATH set to the venv, Homebrew and system bins, and `sandbox-exec` denying the network, as the PDF Fixes lane does. Offline, `views.py` needs tiktoken's o200k_base already cached, so `TIKTOKEN_CACHE_DIR` points at a prewarmed copy, as the sandbox does (`EXTRACT_ENV` in `agent/subagents/extractor/sandbox/sandbox.ts`).
+
+## TeX source fetch and validation (2026-12-11, branch `tex/infra-source`)
+
+`agent/lib/extract-source.ts` fetches a paper's arXiv source and unpacks it, all-or-nothing, for the TeX route. **Not wired yet**: `stagePaper`, `extract-core.ts`'s commands and `agent/subagents/` are untouched. A later piece writes the files to `raw/src/`, records the source's SHA-256 next to the PDF's, and chooses the route. Until then nothing calls `fetchArxivSource`.
+
+**Where untrusted bytes go.** Only `https://arxiv.org/src/<id>` is fetched, with the id checked against `ARXIV_VERSIONED_ID` first (it throws, and nothing is fetched, on anything else). Redirects are followed by hand, at most 3, only to that same URL (`isSourceRedirect`: https, host exactly arxiv.org, no credentials, query or fragment). The body is capped while it streams. `unpackSource` types the bytes by magic only (never Content-Type or file name), inflates a gzip once into memory, reads the tar header by header and returns `{ path, bytes }` entries. Nothing touches disk, nothing is executed, and no member is inflated or unpacked: a `.gz`, `.tar` or `.zip` inside the archive stays opaque bytes. The failure result carries `code` and a fixed `reason` token from that file, never a path or any archive text.
+
+**Limits and why.**
+
+| Limit | Value | Why |
+|---|---|---|
+| Download | 50 MiB (`MAX_SOURCE_BYTES`) | Same as the PDF. Checked on Content-Length and while streaming. |
+| Inflated gzip | 200 MiB (`MAX_SOURCE_UNPACKED_BYTES`) | `maxOutputLength` stops a gzip bomb at the cap instead of inflating it. The same number caps the files' total. |
+| One file | 50 MiB (`MAX_SOURCE_MEMBER_BYTES`) | Checked from the header, before any data is looked at. |
+| Entries | 2000 (`MAX_SOURCE_MEMBERS`) | Every header counts, directories and path headers included. Checked before the header's checksum, so a long run of tiny headers stops at the count. |
+| Path | 255 UTF-8 bytes, 16 segments | After removing one leading `./`. |
+| Path headers | 8 KiB | A PAX or GNU long-name record carries one path. |
+
+Rules beyond the limits: regular files and directories only (every other typeflag, including `g` and `K`, is rejected); PAX `x` may set `path` and nothing else; GNU `L` sets the path; no path header may be followed by another or by the end of the archive. Paths must be valid UTF-8 with no absolute path, empty, `.` or `..` segment, backslash, C0/DEL/C1 control character or segment starting with `-`. Duplicates are compared after NFC normalization; a path may not be both a file and a directory, and a file may not be a prefix of another path. The returned path keeps the archive's own spelling. A tar needs both end blocks; a cut anywhere is `source_rejected`. A tar's own `./` root entry creates nothing.
+
+**Decisions.**
+
+- A gzip or plain stream is a tar when `ustar` sits at offset 257, and then every header's checksum, the first included, is verified. The brief typed a tar by magic plus a valid checksum, but then a gzipped tar whose first header is corrupt would be handed on as a single `main.tex` of binary junk. This way it is `source_rejected`.
+- An empty single-file e-print is `no_tex_source`. A single file over the member cap is `source_rejected`.
+- Files are views into the one inflated buffer, not copies.
+- Trailing bytes after the two end blocks are ignored, as GNU tar does.
+
+**What holds, and the test that shows it** (`test/extract-source.test.ts`, 97 tests, built from synthetic ustar bytes and a fake fetch). Each guard was removed in turn and the file run; at least one test failed every time. A first pass found six guards no test noticed (the `onlyReadStatus` read skip, the request timeout, the octal size parse, three PAX record checks, the NFC form of path prefixes); each got a test, and one check that another check fully covered was dropped (the explicit past-the-end test on a member's data, since the next header read reports it).
+
+- Download cap: "a download over the cap is source_fetch_too_large". Id check: the `id ... throws and nothing is fetched` cases. Redirects: one test per rule and "three redirects are followed and a fourth is not". Non-200: the status cases and "a response that is not 200 is never read". Timeout: "each request gets the source timeout".
+- Typing: "a PDF, PostScript, HTML and arbitrary bytes are no_tex_source", "a tar is typed by its bytes even when it is served as text/html".
+- Gzip: "a gzip over the unpacked cap stops at the cap", "a truncated gzip and a corrupt gzip are rejected".
+- Tar: the truncation, checksum, entry-type, path, duplicate, conflict, PAX and cap tests, and "the reader stops at the first limit" (2001 empty headers followed by a bad checksum fail for the count, while the same archive cut to 2000 headers reaches the checksum). "A .gz member inside the archive stays its compressed bytes" shows nothing is unpacked twice.
+
+**Not covered.** PAX headers that real tools add beyond `path` (GNU tar's `--format=posix` writes `atime` and `ctime`) are rejected, as the brief says; if arXiv archives turn out to carry them the TeX route will fail closed on those papers and the rule would have to be widened to an allowlist of harmless keys. A tar without the `ustar` magic (v7) in a gzip is read as a single file. Unicode format characters (bidi overrides, zero-width) in a path are not refused; only control characters are. Case-only duplicates (`A.tex`, `a.tex`) are distinct paths. Nothing has been fetched from arXiv in this piece: every test is offline.
