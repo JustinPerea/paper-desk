@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import type { ChartJson } from "../agent/lib/chart-math";
 import { type FigureInput, figureInputs } from "../agent/lib/figure-input";
 import { BLOCKS } from "../agent/lib/blocks";
-import { answerFigure, checkFigureOutput, claimable, esc, type FigureOutput, figureOutputSchema, issueMessage, measuredValues, MODEL_ALPHABET, parseFigureOutput, plainView, printedText, renderFigureStructure, unwitnessedNumbers } from "../agent/lib/figure-output";
+import { answerFigure, CELL_SPACE, checkFigureOutput, claimable, esc, type FigureOutput, figureOutputSchema, issueMessage, measuredValues, MODEL_ALPHABET, parseFigureOutput, plainView, pointsCell, pointsRow, printedText, renderFigureStructure, unwitnessedNumbers } from "../agent/lib/figure-output";
 import { FIGURE_SYSTEM, figureMessage, retryMessage } from "../agent/lib/figure-prompt";
 import { hasPython, runPython } from "./support/python";
 
@@ -712,27 +712,78 @@ test("both readers undo every backslash escape of ASCII punctuation that esc wri
   assert.deepEqual(py.found[3], ["verbatim", "verbatim"]);
 });
 
-test("a marker whose printed name holds an escaped character keeps its point, at the row meaning.py reads", { skip: !hasPython && "no python3" }, () => {
+/** How meaning.py's points check reads a figure file: points_row for each name, points_cell for each row given. */
+function pointsPy(md: string, names: string[], cells: string[] = []): { rows: (string | null)[]; cells: string[]; space: number[] } {
+  const p = runPython([join(ROOT, "test/support/figure_points.py"), join(ROOT, "agent/subagents/extractor/sandbox/workspace/paper_extract/harness")],
+    { input: JSON.stringify({ md, names, cells }) });
+  assert.equal(p.status, 0, p.stderr);
+  return JSON.parse(p.stdout);
+}
+
+/** fig4 with some printed names replaced, rendered from its tuned answer: the figure file and the points kept. */
+function renamedFig4(renamed: Record<string, string>): { md: string; points: { id: string }[] } {
   const f = input("fig4");
-  const renamed: Record<string, string> = { "Extend Operator": "Top-1 >90%", "Pulse Effort": "[CLS]", "Reducto Deep": "a]b", "Datalab Accurate": "a|b", "Muse Code Ember 1.0": "x*" };
   const g: FigureInput = { ...f, charts: [{ ...f.charts[0]!, text: f.charts[0]!.text.map((t) => ({ ...t, text: renamed[t.text] ?? t.text })) }] };
   const files = render(g, fig4Answer());
   const md = files.find((x) => x.path === "figures/fig4.md")!.content;
   const points = (JSON.parse(files.find((x) => x.path === "data/fig4_points.json")!.content) as { points: { id: string }[] }).points;
+  return { md, points };
+}
+
+const FIG4_RENAMED = ["Extend Operator", "Pulse Effort", "Reducto Deep", "Datalab Accurate", "Muse Code Ember 1.0"];
+
+test("a marker whose printed name holds an escaped character keeps its point, at the row meaning.py reads", { skip: !hasPython && "no python3" }, () => {
+  const names = ["Top-1 >90%", "[CLS]", "a]b", "a|b", "x*"];
+  const { md, points } = renamedFig4(Object.fromEntries(FIG4_RENAMED.map((n, k) => [n, names[k]!])));
   // every point is kept, under the name as printed
   assert.equal(points.length, 18);
-  for (const name of Object.values(renamed)) assert.ok(points.some((p) => p.id === name), name);
+  for (const name of names) assert.ok(points.some((p) => p.id === name), name);
   // meaning.py finds each point's row, and it is the row the renderer wrote for that marker
-  const p = runPython([join(ROOT, "test/support/figure_points.py"), join(ROOT, "agent/subagents/extractor/sandbox/workspace/paper_extract/harness")],
-    { input: JSON.stringify({ md, names: points.map((x) => x.id) }) });
-  assert.equal(p.status, 0, p.stderr);
-  const rows = JSON.parse(p.stdout) as (string | null)[];
-  points.forEach((x, k) => assert.ok(rows[k]?.startsWith(`| ${esc(x.id)} | `), `${x.id}: ${rows[k]}`));
+  const { rows } = pointsPy(md, points.map((x) => x.id));
+  points.forEach((x, k) => {
+    assert.ok(rows[k]?.startsWith(`| ${esc(x.id)} | `), `${x.id}: ${rows[k]}`);
+    assert.equal(rows[k], pointsRow(md, x.id) ?? null, x.id);
+  });
   // a first cell that starts with the name and a space is its row too, escapes and emphasis read as a reader sees them
-  const other = runPython([join(ROOT, "test/support/figure_points.py"), join(ROOT, "agent/subagents/extractor/sandbox/workspace/paper_extract/harness")],
-    { input: JSON.stringify({ md: "| x | 0 |\n| **a\\]b (ours)** | 1 |\n| a\\|b\\* | 2 |\n| a | 3 |", names: ["a]b", "a|b*", "a|b", "b"] }) });
-  assert.equal(other.status, 0, other.stderr);
-  assert.deepEqual(JSON.parse(other.stdout), ["| **a\\]b (ours)** | 1 |", "| a\\|b\\* | 2 |", null, null]);
+  const other = "| x | 0 |\n| **a\\]b (ours)** | 1 |\n| a\\|b\\* | 2 |\n| a | 3 |";
+  const otherNames = ["a]b", "a|b*", "a|b", "b"];
+  assert.deepEqual(pointsPy(other, otherNames).rows, ["| **a\\]b (ours)** | 1 |", "| a\\|b\\* | 2 |", null, null]);
+  assert.deepEqual(otherNames.map((n) => pointsRow(other, n) ?? null), ["| **a\\]b (ours)** | 1 |", "| a\\|b\\* | 2 |", null, null]);
+});
+
+test("a marker whose printed name holds a character Python's splitlines breaks at keeps its point, at the row meaning.py reads", { skip: !hasPython && "no python3" }, () => {
+  // U+0085, U+2028, U+001C, U+000B and U+2029: each ends a line for splitlines, none for a Markdown reader
+  const names = ["a\u0085b", "c d", "e\u001cf", "g\u000bh", "k l"];
+  const { md, points } = renamedFig4(Object.fromEntries(FIG4_RENAMED.map((n, k) => [n, names[k]!])));
+  assert.equal(points.length, 18);
+  for (const name of names) assert.ok(points.some((p) => p.id === name), JSON.stringify(name));
+  const { rows } = pointsPy(md, points.map((x) => x.id));
+  points.forEach((x, k) => {
+    assert.ok(rows[k]?.startsWith(`| ${esc(x.id)} | `), `${JSON.stringify(x.id)}: ${JSON.stringify(rows[k])}`);
+    assert.equal(rows[k], pointsRow(md, x.id) ?? null, JSON.stringify(x.id));
+  });
+});
+
+test("the renderer and meaning.py split a figure file into the same rows and trim a cell's ends of the same characters", { skip: !hasPython && "no python3" }, () => {
+  // every character JS's \s or Python's isspace() takes, and two that look like space to neither
+  const js = [...Array(0x110000).keys()].filter((c) => (c < 0xd800 || c > 0xdfff) && /^\s$/u.test(String.fromCodePoint(c)));
+  const { space } = pointsPy("", []);
+  assert.ok(space.includes(0x85) && space.includes(0x1c) && !space.includes(0xfeff), "Python's own set differs from JS's");
+  const chars = [...new Set([...js, ...space, 0x200b, 0x180e])].filter((c) => c !== 0x0a && c !== 0x0d).map((c) => String.fromCodePoint(c));
+  const cells = chars.flatMap((c) => [`| ${c}x${c} | 1 |`, `|${c}**x**${c}|`, `| ${c}\\>x${c} |`]);
+  const py = pointsPy("", [], cells).cells;
+  cells.forEach((row, k) => assert.equal(py[k], pointsCell(row), JSON.stringify(row)));
+  // only the space and the tab are trimmed
+  assert.equal(CELL_SPACE, " \t");
+  chars.forEach((c, k) => assert.equal(pointsCell(cells[3 * k]!), CELL_SPACE.includes(c) ? "x" : `${c}x${c}`, JSON.stringify(c)));
+  // rows: a name holding any character splitlines breaks at, in a file whose lines end in \n, \r\n or \r
+  const names = ["a\u000bb", "a\u000cb", "a\u001cb", "a\u001db", "a\u001eb", "a\u0085b", "a b", "a b", "a b"];
+  for (const end of ["\n", "\r\n", "\r"]) {
+    const md = ["**Reading.** A chart.", "", "| Name | Value |", "|---|---|", ...names.map((n, k) => `| ${n} | ${k} |`)].join(end);
+    const { rows } = pointsPy(md, [...names, "b"]);
+    assert.deepEqual(rows, [...names.map((n, k) => `| ${n} | ${k} |`), null], JSON.stringify(end));
+    assert.deepEqual([...names, "b"].map((n) => pointsRow(md, n) ?? null), rows, JSON.stringify(end));
+  }
 });
 
 test("meaning.py's whole figure-text check finds escaped lines of punctuation, and fails a figure that leaves one out", { skip: !hasPython && "no python3" }, () => {

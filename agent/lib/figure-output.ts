@@ -500,6 +500,33 @@ function numericRef(n: number): string {
   if ((n >= 0x1 && n <= 0x8) || n === 0xb || (n >= 0xe && n <= 0x1f) || n === 0x7f || (n >= 0xfdd0 && n <= 0xfdef) || (n & 0xfffe) === 0xfffe) return "";
   return String.fromCodePoint(n);
 }
+/**
+ * The characters trimmed from a table cell's two ends: the space the renderer writes beside a cell, and the tab.
+ * meaning.py's points_cell trims the same two. JS trim() and Python's strip() each trim more, and not the same more
+ * (Python's also takes U+001C to U+001F and U+0085, JS's U+FEFF), so neither is used for a cell.
+ */
+export const CELL_SPACE = " \t";
+const CELL_TRIM = new RegExp(`^[${CELL_SPACE}]+|[${CELL_SPACE}]+$`, "g");
+/**
+ * A table row's first cell as a reader sees it, as meaning.py's points_cell reads it: the row split at its unescaped
+ * pipes, CELL_SPACE trimmed, emphasis asterisks at its ends dropped (an escaped one kept), every backslash escape of
+ * ASCII punctuation resolved.
+ */
+export const pointsCell = (row: string) =>
+  unescapeMd(row.split(/(?<!\\)\|/)[1]!.replace(CELL_TRIM, "").replace(/(?<!\\)\*+$/, "").replace(/^\*+/, ""));
+/**
+ * The row of a figure file that meaning.py's points_row checks a points file entry against: the first line starting
+ * with a pipe whose first cell is the name or starts with the name and a space. The lines are the file's as
+ * meaning.py reads them: read_text turns \r\n and \r into \n, then it splits at \n only (not at the other
+ * characters Python's splitlines breaks on, such as U+0085 and U+2028, which a printed name can hold).
+ */
+export function pointsRow(content: string, name: string): string | undefined {
+  return content.split(/\r\n?|\n/).find((r) => {
+    if (!r.startsWith("|")) return false;
+    const c = pointsCell(r);
+    return c === name || c.startsWith(`${name} `);
+  });
+}
 const unmarked = (t: string) => t.normalize("NFD").replace(/\p{M}/gu, "");
 /**
  * A diagram's boxes, nested as drawn, and its arrows, as Markdown lines, each box and arrow given by its printed
@@ -744,10 +771,6 @@ function renderFigure(input: FigureInput, out: FigureOutput, raw: Record<string,
   files.push({ path: `figures/${input.id}.md`, content });
 
   // the points meaning.py can check without failing: claimable by style and position, and each found at its own row
-  const rows = content.split("\n").filter((l) => l.startsWith("|"));
-  // a row's first cell as a reader sees it, as meaning.py's points_cell reads it: split at unescaped pipes, emphasis
-  // asterisks at its ends dropped (an escaped one kept), escapes resolved; compared with the name as printed
-  const first = (r: string) => unescapeMd(r.split(/(?<!\\)\|/)[1]!.trim().replace(/(?<!\\)\*+$/, "").replace(/^\*+/, ""));
   const index = (id: string) => Number(id.match(/m(\d+)$/)![1]) - 1;
   const pointsFiles: { panel: number; points: Record<string, unknown>[] }[] = [];
   for (const c of pointCandidates) {
@@ -757,7 +780,7 @@ function renderFigure(input: FigureInput, out: FigureOutput, raw: Record<string,
       const pts = c.markers.filter((m) => ok.has(index(m.id)));
       const lost = pts.filter((m) => {
         const id = nameOf.get(m.id)!;
-        return rows.find((r) => first(r) === id || first(r).startsWith(`${id} `)) !== rowOf.get(m.id);
+        return pointsRow(content, id) !== rowOf.get(m.id);
       });
       if (lost.length) {
         lost.forEach((m) => named.delete(index(m.id)));

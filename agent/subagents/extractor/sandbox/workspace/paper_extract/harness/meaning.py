@@ -590,19 +590,27 @@ RASTER_BAR_TOL = 0.03   # share of the axis span: measured bars agree with print
 RASTER_PT_TOL = 0.02
 
 
+# The characters trimmed from a table cell's two ends: the space and the tab. The figure step's CELL_SPACE
+# (agent/lib/figure-output.ts) is the same two. str.strip() would also take U+001C to U+001F and U+0085, which JS's
+# trim() keeps, so the two readers would disagree on a name holding one at an end.
+_CELL_SPACE = " \t"
+
+
 def points_cell(row):
-    """A table row's first cell as a reader sees it: the row split at its unescaped pipes, emphasis asterisks at the
-    cell's ends dropped (an escaped one kept), and every backslash escape of ASCII punctuation resolved. So a point
-    named "Top-1 >90%" finds the row the figure step writes as "| Top-1 \\>90% |"."""
-    cell = re.split(r"(?<!\\)\|", row)[1].strip()
+    """A table row's first cell as a reader sees it: the row split at its unescaped pipes, _CELL_SPACE trimmed,
+    emphasis asterisks at the cell's ends dropped (an escaped one kept), and every backslash escape of ASCII
+    punctuation resolved. So a point named "Top-1 >90%" finds the row the figure step writes as "| Top-1 \\>90% |"."""
+    cell = re.split(r"(?<!\\)\|", row)[1].strip(_CELL_SPACE)
     cell = re.sub(r"^\*+", "", re.sub(r"(?<!\\)\*+$", "", cell))
     return _ESCAPE.sub(r"\1", cell)
 
 
 def points_row(tr, name):
     """The transcription table row a points file entry is checked against: the first row whose first cell, as a
-    reader sees it, is the entry's name or starts with the name and a space."""
-    for r in tr.splitlines():
+    reader sees it, is the entry's name or starts with the name and a space. Rows are split at "\\n" only: splitlines
+    would also break a row at U+000B, U+000C, U+001C to U+001E, U+0085, U+2028 or U+2029 inside a printed name,
+    where the figure step's pointsRow, and a Markdown reader, see one row."""
+    for r in tr.split("\n"):
         if r.startswith("|"):
             c = points_cell(r)
             if c == name or c.startswith(name + " "):

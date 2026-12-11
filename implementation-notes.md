@@ -1887,6 +1887,16 @@ Rules beyond the limits: regular files and directories only (every other typefla
   point named `Top-1 >90%`, `[CLS]`, `a]b`, `a|b` or `x*` keeps its place in the data file. Before, both compared the
   name with the cell as written, escapes and all, so the renderer dropped such points (the table kept them). A test
   renders those five names and checks that `points_row` finds, for each, the row the renderer wrote.
+- The renderer and `meaning.py` read rows and cells with one rule each, written the same in both (`pointsRow` and
+  `pointsCell` in `figure-output.ts`, `points_row` and `points_cell` in `meaning.py`). Rows split at `\n` only, after
+  `\r\n` and `\r` become `\n` as `read_text` does: `splitlines` also ends a line at U+000B, U+000C, U+001C to
+  U+001E, U+0085, U+2028 and U+2029, which a printed name can hold and Markdown doesn't break at, so a point named with
+  one found no row in Python and failed. A cell's ends lose the space and the tab only (`CELL_SPACE`, `_CELL_SPACE`):
+  `strip()` also takes U+001C to U+001F and U+0085, and `trim()` takes U+FEFF, so the two readers disagreed on a name
+  with one at an end. Both differences failed closed (a point left out or failed, never one passed). A test renders
+  names holding U+0085, U+2028, U+001C, U+000B and U+2029; another compares the two readers on every character either
+  language counts as space (the list includes Python's own `isspace` set, read at run time) and on files whose lines
+  end in `\n`, `\r\n` or `\r`.
 - The figure-text check reads escapes too: `figure_line_finder` makes one pass from the left that resolves each
   escape of ASCII punctuation (prose_rules' `_ESCAPE`, imported, so there is one definition) and drops only an
   unescaped `**` or backtick. A line of punctuation only (`->`, `**`, `]`) is found only as a whole line or a
