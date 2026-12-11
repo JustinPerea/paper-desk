@@ -132,7 +132,7 @@ test("a definition with unbalanced braces in a .sty is skipped, and the others a
   }
 });
 
-test("\\text{... $v$ ...} inside a display environment and in prose does not stop stage 2 (lab 2611.34624)", { skip }, () => {
+test("\\text{... $v$ ...} inside a display environment and in prose does not stop stage 2 (2611.34624)", { skip }, () => {
   const dir = paper({
     "main.tex": doc(
       "\\begin{equation}\n  e(v) = \\begin{cases} 0 & \\text{if $v$ has no recorded error} \\\\ 1 & \\text{otherwise} \\end{cases}\n" +
@@ -155,7 +155,7 @@ test("\\text{... $v$ ...} inside a display environment and in prose does not sto
   }
 });
 
-test("validate finds the chart of a trimmed figure from a panel's source file (lab 1706.03762, meaning.py)", { skip }, () => {
+test("validate finds the chart of a trimmed figure from a panel's source file (1706.03762, meaning.py)", { skip }, () => {
   const dir = mkdtempSync(join(tmpdir(), "tex-route-"));
   try {
     const r = runPython([join(ROOT, "test/support/meaning-segments.py"), HARNESS, dir]);
