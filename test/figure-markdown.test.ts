@@ -49,6 +49,7 @@ const PROBES = [
   "[^1]", "[^1]: note", "https://example.com", "HTTP://X.Y", "http://a.b/c?d=e", "www.example.com", "WWW.x.y",
   "awww.x.y", "a@b.co", "mailto:a@b.co", "xmpp:a@b.co/r", "<http://x.y>", "<a@b.co>", "![x](y)", "[x](y)", "[x][y]",
   "    four spaces", "→ arrow", "Δ δ × ½ １００ ①", "$x$", "a  b", "!", "!!", "\"q\"", "'q'", "(x)", "{x}", "?",
+  "a http://x.y http://e.v", "a https://x.y/z b https://e.v", "www.a.b www.c.d", "HTTP://a.b and http://c.d",
 ];
 
 /** A seeded generator, so a failure names a string that reruns the same way. */
@@ -81,6 +82,9 @@ test("esc trims, and leaves text with nothing to escape as it is", () => {
   assert.equal(esc("  Claude Code Opus 5.5  "), "Claude Code Opus 5.5");
   assert.equal(esc("GPT-6.1 at -59, 1.5B, 2020. Done"), "GPT-6.1 at -59, 1.5B, 2020. Done");
   assert.equal(esc(""), "");
+  // a line break would end a table row or start a block: esc reads it as a space (code's paper text has none)
+  assert.equal(esc("Grp\n# Owned"), "Grp # Owned");
+  assert.equal(esc("a\r\n\r\nb"), "a b");
 });
 
 // 2611.33791v1 (CC BY 4.0), the piece-1 fixture
@@ -124,7 +128,14 @@ test("a whole rendered figure file whose printed lines are the probes parses to 
   void text;
 });
 
-test("chart labels code places (panel titles, axis titles, legend, line names, bars) are escaped the same way", () => {
+// one of fig4's names, as the figure-output tests give it: the marker at 41.2 cents and 61 is Claude Code Opus 5.5
+const NAMES = (() => {
+  const f = inputs.find((x) => x.id === "fig4")!;
+  const m = f.charts[0]!.panels[0]!.markers.find((k) => Math.round(k.x! * 10) === 412 && Math.round(k.y) === 61)!;
+  return [{ ref: m.id, text_ids: [f.charts[0]!.text.find((t) => t.text === "Claude Code Opus 5.5")!.id] }];
+})();
+
+test("chart labels code places (panel titles, axis titles, legend groups, marker table, line names, bars) are escaped the same way", () => {
   const f = inputs.find((x) => x.id === "fig4")!;
   const p0 = f.charts[0]!.panels[0]!;
   const probes = PROBES.filter((s) => !/<!--|--!?>/.test(s));
@@ -132,8 +143,10 @@ test("chart labels code places (panel titles, axis titles, legend, line names, b
   for (let k = 0; k < probes.length; k++) {
     const [a, b, c] = [probes[k]!, probes[(k + 1) % probes.length]!, probes[(k + 2) % probes.length]!];
     const panel = (n: number): PanelInput => ({
-      ...p0, panel: n, title: a, x: { ...p0.x!, label: b }, y: { ...p0.y!, label: c }, markers: [],
-      legend: [{ label: a, shape: "circle", colour: null }, { label: b, shape: "square", colour: null }],
+      ...p0, panel: n, title: a, x: { ...p0.x!, label: b }, y: { ...p0.y!, label: c },
+      // panel 0's markers keep fig4's names, with the probe as every marker's legend group
+      markers: n === 0 ? p0.markers.map((m) => ({ ...m, legend: b })) : [],
+      legend: [{ label: a, shape: "circle", colour: null }, { label: b, shape: "open_square_or_diamond", colour: null }],
       lines: [
         { id: `p${n}l1`, name: b, colour: null, dashed: false, vertex_count: 2, vertices: [[1, 2], [3, 4]], on_edge: [] },
         { id: `p${n}l2`, name: c, colour: null, dashed: false, vertex_count: 40, at_ticks: [{ x: 1, at: "flat", y: 2, vertices: [0, 1] }], on_edge: [] },
@@ -141,17 +154,34 @@ test("chart labels code places (panel titles, axis titles, legend, line names, b
       bars: [{ id: `p${n}b1`, x: null, category: a, series: c, colour: null, value: 1, baseline: 0 }],
     });
     const g: FigureInput = { ...f, charts: [{ ...f.charts[0]!, panels: [panel(0), panel(1)] }] };
-    const answer = { id: "fig4", kind: "chart", type: "Chart", names: [], boxes: [], arrows: [], image_text: [], reading: "A chart." };
-    const r = answerFigure(g, JSON.stringify(answer), {});
+    const answer = { id: "fig4", kind: "chart", type: "Chart", names: NAMES, boxes: [], arrows: [], image_text: [], reading: "A chart." };
+    const r = answerFigure(g, JSON.stringify(answer), { [f.charts[0]!.source]: raw(f.charts[0]!.source) });
     assert.ok(r.ok, JSON.stringify(r).slice(0, 300));
     const out = html(r.files[0]!.content);
     const tags = new Set([...out.matchAll(/<\/?([a-z][a-z0-9]*)\b/gi)].map((m) => m[1]!.toLowerCase()));
     assert.deepEqual([...tags].filter((t) => !allowed.has(t)), [], JSON.stringify([a, b, c]));
     for (const want of [`<strong>${h(a.trim())}.</strong>`, `<strong>${h(b.trim())}</strong>, vertices as drawn`, `&quot;${h(a.trim())}&quot; (circle)`,
-      `x: &quot;${h(b.trim())}&quot;`, `y: &quot;${h(c.trim())}&quot;`, `<th align="right">${h(c.trim())}</th>`, `<td>${h(a.trim())}</td>\n<td>${h(c.trim())}</td>`]) {
+      `x: &quot;${h(b.trim())}&quot;`, `y: &quot;${h(c.trim())}&quot;`, `<th align="right">${h(c.trim())}</th>`, `<td>${h(a.trim())}</td>\n<td>${h(c.trim())}</td>`,
+      `&quot;${h(b.trim())}&quot; (open square or diamond)`, `<th>Group</th>\n<th align="right">${h(b.trim())}</th>\n<th align="right">${h(c.trim())}</th>`,
+      `<td>Claude Code Opus 5.5</td>\n<td>${h(b.trim())}</td>\n<td align="right">`]) {
       assert.ok(out.includes(want), `${JSON.stringify([a, b, c])}: ${want}`);
     }
   }
+});
+
+test("a line break in a label code places can't end a table row or start a block, even where the input skipped cleaning", () => {
+  const f = inputs.find((x) => x.id === "fig4")!;
+  const p0 = f.charts[0]!.panels[0]!;
+  const broken = "Grp\n# Owned\r\n<img src=x onerror=alert(1)>\n| a | b |\n- item";
+  const g: FigureInput = { ...f, charts: [{ ...f.charts[0]!, panels: [{ ...p0, title: broken, x: { ...p0.x!, label: broken },
+    markers: p0.markers.map((m) => ({ ...m, legend: broken })), legend: [{ label: broken, shape: "circle", colour: null }] }] }] };
+  const answer = { id: "fig4", kind: "chart", type: "Chart", names: NAMES, boxes: [], arrows: [], image_text: [], reading: "A chart." };
+  const r = answerFigure(g, JSON.stringify(answer), { [f.charts[0]!.source]: raw(f.charts[0]!.source) });
+  assert.ok(r.ok, JSON.stringify(r).slice(0, 300));
+  const out = html(r.files[0]!.content);
+  const tags = new Set([...out.matchAll(/<\/?([a-z][a-z0-9]*)\b/gi)].map((m) => m[1]!.toLowerCase()));
+  assert.deepEqual([...tags].filter((t) => !["p", "ul", "li", "strong", "table", "thead", "tbody", "tr", "th", "td"].includes(t)), []);
+  assert.ok(out.includes(`<td>Claude Code Opus 5.5</td>\n<td>Grp # Owned &lt;img src=x onerror=alert(1)&gt; | a | b | - item</td>`), out.slice(0, 2000));
 });
 
 test("nothing outside test/ imports the Markdown parser: it is a devDependency for these tests", () => {

@@ -25,7 +25,9 @@ test("refuses what JSON.parse lets through or reads loosely", () => {
   assert.match(error('{"a":{"b":1,"b":1}}'), /a key repeated/);
   assert.match(error("1e999"), /too large to be finite/);
   assert.match(error("-1e999"), /too large to be finite/);
-  for (const t of ["NaN", "Infinity", "-Infinity", "[1,]", '{"a":1,}', "01", "1.", ".5", "+1", "'a'", '"\\x41"', '"\\u12G4"', '"\\u12"', '"a\tb"', '{"a" 1}', "[1 2]", "", "  ", "nul", "[1]x", "{a:1}"]) {
+  for (const t of ["NaN", "Infinity", "-Infinity", "[1,]", '{"a":1,}', "01", "1.", ".5", "+1", "'a'", '"\\x41"', '"\\u12G4"', '"\\u12"', '"a\tb"', '{"a" 1}', "[1 2]", "", "  ", "nul", "[1]x", "{a:1}",
+    // only JSON's four whitespace characters, and the literals in lower case
+    "[1,\u00a02]", "\u00a0[1]", "[1]\u2028", "{\"a\":\ufeff1}", "\v[1]", "\f[1]", "TRUE", "True", "Null", "FALSE", "[tRue]"]) {
     assert.ok(!read(t).ok, t);
   }
   assert.match(error("x".repeat(11), 10), /^the answer is 11 characters, over the cap of 10$/);

@@ -224,10 +224,21 @@ export function unwitnessedNumbers(text: string, input: FigureInput): string[] {
 
 const INTERNAL_ID = /\b(?:c\d+)?(?:p\d+[mlb]\d+|t\d+)\b/g;
 /**
- * A link or web address. The alphabet keeps out markup links, autolink brackets and handles, but not these: a scheme
- * (https://), www., or a dotted name ending in two or more letters (example.com/data), the shapes of #47's LINK.
+ * The model's text never forms a link. The alphabet keeps out markup links, autolink brackets, emails and handles;
+ * what is left is a scheme (https://, s3://) or www., which GFM turns into a link and which is refused whatever the
+ * input prints. A protocol-relative //host, a DOI or a path holds a slash (see SLASH).
  */
-const LINK = /[A-Za-z][A-Za-z0-9+.-]*:\/\/|\bwww\.|\b[a-z0-9_][a-z0-9_-]*(?:\.[a-z0-9_-]+)*\.[a-z]{2,}(?![a-z0-9_-])/gi;
+const SCHEME_LINK = /:\/\/|\bwww\./i;
+/** A dotted name ending in two or more letters (example.com), the last shape of #47's LINK. It passes when printed. */
+const HOST = /\b[a-z0-9_][a-z0-9_-]*(?:\.[a-z0-9_-]+)*\.[a-z]{2,}(?![a-z0-9_-])/gi;
+/**
+ * A word holding / or \\: a path (work/charts, ../src, /tmp/x), a fraction or a unit (km/h). It passes only when the
+ * input prints that exact word, case included, read between spaces without the quotes, brackets and end punctuation
+ * around it.
+ */
+const SLASH = /[/\\]/;
+const bareWords = (t: string) =>
+  t.split(/\s+/).map((w) => w.replace(/^["'(]+/, "").replace(/["'),.;:]+$/, "")).filter(Boolean);
 /**
  * Number forms that #47's numbers rule reads differently from unwitnessedNumbers: digit groups set apart by spaces
  * only ("100 200", "10 000", one number there) and a decimal that starts with its point (".5", 0.5 there).
@@ -272,7 +283,11 @@ function freeTextProblems(field: string, value: string, input: FigureInput): str
     return !w || !printed.has(wordKey(w[0]));
   });
   if (unprinted(INTERNAL_ID)) out.push(`${field}: refers to an input id; describe the thing instead`);
-  if (unprinted(LINK)) out.push(`${field}: holds a link or web address`);
+  if (SCHEME_LINK.test(value) || unprinted(HOST)) out.push(`${field}: holds a link or web address`);
+  const exact = new Set(printedText(input).flatMap(bareWords));
+  if (bareWords(value).some((w) => SLASH.test(w) && !exact.has(w))) {
+    out.push(`${field}: holds a word with a slash that the input does not print; write a path, fraction or unit in words`);
+  }
   return out;
 }
 
@@ -449,12 +464,52 @@ const letter = (i: number) => String.fromCharCode(97 + (i % 26));
  * (test/figure-markdown.test.ts) checks that the text renders as itself in each place, and that each escape is needed.
  */
 export function esc(text: string): string {
-  let s = text.trim().replace(/[\\`*_[<~&|@]/g, "\\$&").replace(/(https?)(?=:)/gi, "$1\\").replace(/(www)(?=\.)/gi, "$1\\");
+  // a line break would end a table row or start a block; code's paper text is cleaned to one line before it gets here
+  let s = text.replace(/[\r\n]+/g, " ").trim().replace(/[\\`*_[<~&|@]/g, "\\$&").replace(/(https?)(?=:)/gi, "$1\\").replace(/(www)(?=\.)/gi, "$1\\");
   s = s.replace(/^(\d{1,9})([.)])(?=[ \t]|$)/, "$1\\$2");
   if (/^(?:#{1,6}(?:[ \t]|$)|>|[-+](?:[ \t]|$)|-[- \t]*$)/.test(s)) s = `\\${s}`;
   return s;
 }
 const quote = (s: string) => `"${esc(s)}"`;
+const COMMENT_MARK = /<!--|--!?>/;
+/** What #47's prose_rules drops as invisible: format characters, a few blank letters and the variation selectors. */
+const INVISIBLE = /[\p{Cf}\u034f\u115f\u1160\u3164\uffa0\u2800\ufe00-\ufe0f\u{e0100}-\u{e01ef}]/gu;
+/**
+ * HTML references as Python's html.unescape reads them, for what can form a comment marker: numeric ones; the names
+ * whose value is < > ! or a combining mark, or holds < or > once combining marks are dropped; and the longer names
+ * starting lt or gt, which it reads whole (&ltimes; is one character) where lt and gt also stand with no semicolon and
+ * as the start of an unknown name (&ltx is <x). Every other name decodes to a character that can't join a marker, and
+ * is left as written, which reads the same.
+ */
+const LT_GT_LONGER = "gtcc|gtcir|gtdot|gtlPar|gtquest|gtrapprox|gtrarr|gtrdot|gtreqless|gtreqqless|gtrless|gtrsim|ltcc|ltcir|ltdot|lthree|ltimes|ltlarr|ltquest|ltrPar|ltri|ltrie|ltrif";
+const NAMED: Record<string, string> = {
+  lt: "<", LT: "<", gt: ">", GT: ">", excl: "!", NotGreater: "\u226f", NotLess: "\u226e", ngt: "\u226f", ngtr: "\u226f",
+  nless: "\u226e", nlt: "\u226e", nvgt: ">\u20d2", nvlt: "<\u20d2", DotDot: "\u20dc", DownBreve: "\u0311", TripleDot: "\u20db",
+  tdot: "\u20db",
+};
+const REF = new RegExp(`&(?:#([0-9]+);?|#[xX]([0-9a-fA-F]+);?|(${LT_GT_LONGER}|${Object.keys(NAMED).filter((k) => !/^(?:lt|gt)$/i.test(k)).join("|")});|(lt|LT|gt|GT);?)`, "g");
+/** A numeric reference as html.unescape decodes it (its _invalid_charrefs and _invalid_codepoints). */
+function numericRef(n: number): string {
+  if (n === 0) return "\ufffd";
+  if (n === 0x0d) return "\r";
+  if (n >= 0x80 && n <= 0x9f) return "\ufffd"; // Windows-1252 there: none is < > ! - or a combining mark
+  if ((n >= 0xd800 && n <= 0xdfff) || n > 0x10ffff) return "\ufffd";
+  if ((n >= 0x1 && n <= 0x8) || n === 0xb || (n >= 0xe && n <= 0x1f) || n === 0x7f || (n >= 0xfdd0 && n <= 0xfdef) || (n & 0xfffe) === 0xfffe) return "";
+  return String.fromCodePoint(n);
+}
+const unmarked = (t: string) => t.normalize("NFD").replace(/\p{M}/gu, "");
+/**
+ * Text as #47's prose rules read it before they look for comments (prose_rules._plain), in its order: invisible
+ * characters removed, HTML references decoded, Markdown backslash escapes resolved, combining marks dropped.
+ */
+export function plainView(t: string): string {
+  const decoded = t.replace(INVISIBLE, "").replace(REF, (_m, dec?: string, hex?: string, name?: string, bare?: string) => {
+    if (bare) return NAMED[bare]!;
+    if (name) return NAMED[name] ?? "\ufffd";
+    return numericRef(parseInt((dec ?? hex)!, dec ? 10 : 16));
+  });
+  return unmarked(decoded.replace(/\\([!-\/:-@[-`{-~])/g, "$1"));
+}
 /** Text the model wrote, between the declared block's open and close strings (harness/blocks.json). */
 const modelText = (s: string) => `${BLOCKS.model_text.open}${s.trim()}${BLOCKS.model_text.close}`;
 
@@ -537,7 +592,7 @@ function renderFigure(input: FigureInput, out: FigureOutput, raw: Record<string,
       if (p.note) md.push("No values were measured in this panel.", "");
       const axes = axisLine(p);
       if (axes) md.push(axes, "");
-      if (p.legend.length) md.push(`**Legend.** ${p.legend.map((e) => `${quote(e.label)} (${e.shape})`).join(", ")}.`, "");
+      if (p.legend.length) md.push(`**Legend.** ${p.legend.map((e) => `${quote(e.label)} (${esc(e.shape.replace(/_/g, " "))})`).join(", ")}.`, "");
 
       const namedMarkers = p.markers.filter((m) => nameOf.has(m.id));
       if (p.markers.length && !namedMarkers.length) md.push("The panel's markers carry no printed label of their own.", "");
@@ -660,8 +715,10 @@ function renderFigure(input: FigureInput, out: FigureOutput, raw: Record<string,
   if (marks.length !== 2 * blocks || marks.some((m, k) => m !== (k % 2 === 0 ? open : close))) {
     return { ok: false, problems: ["the figure's printed text holds a block's open or close string, so no file is written"] };
   }
-  // outside the declared strings the file holds no HTML comment marker, so no printed line can open or close a comment
-  if (/<!--|--!?>/.test(content.split(open).join("").split(close).join(""))) {
+  // outside the declared strings the file holds no HTML comment marker, so no printed line can open or close a comment:
+  // not as written, and not in the plain view #47's prose rules read
+  const outside = content.split(open).join("\n").split(close).join("\n");
+  if (COMMENT_MARK.test(outside) || COMMENT_MARK.test(plainView(outside))) {
     return { ok: false, problems: ["the figure's text holds an HTML comment marker, so no file is written"] };
   }
   files.push({ path: `figures/${input.id}.md`, content });

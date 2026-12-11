@@ -18,6 +18,7 @@
 import {
   type Axis,
   type ChartJson,
+  type ChartMarker,
   type ChartPanel,
   type TextBlock,
   type TickSample,
@@ -186,6 +187,12 @@ export function chartStems(f: ManifestFigure): string[] {
 }
 
 const clean = (s: string) => s.replace(/\s+/g, " ").trim();
+/** A marker shape as the harness names one (circle, open_square_or_diamond); anything else is not a harness chart file. */
+const SHAPE = /^(?=.{1,40}$)[a-z]+(?:_[a-z]+)*$/;
+const shapeOf = (s: unknown): string => {
+  if (typeof s !== "string" || !SHAPE.test(s)) throw new Error("a marker shape is not one the harness names");
+  return s;
+};
 
 function axisInput(ax: Axis | null, label: string | null | undefined): AxisInput | null {
   if (!ax) return null;
@@ -223,7 +230,7 @@ export function panelInput(p: ChartPanel, index: number, blocks: TextBlock[], pr
   const bad = (ax: Axis | null) => (ax ? unprintedTicks(ax, printed) : []);
   const badX = bad(p.x_axis), badY = bad(p.y_axis);
   const xa = badX.length ? null : p.x_axis, ya = badY.length ? null : p.y_axis;
-  const legend = (p.marker_legend ?? []).map((e) => ({ label: clean(e.label), shape: e.shape, colour: hex(e.fill) }));
+  const legend = (p.marker_legend ?? []).map((e) => ({ label: clean(e.label), shape: shapeOf(e.shape), colour: hex(e.fill) }));
   // a line of the panel's title, an axis title or a legend label names no marker
   const own = [p.title, p.x_label, p.y_label, ...legend.map((e) => e.label)].filter((s): s is string => !!s).map(clean);
   const lines = textLines(blocks);
@@ -258,7 +265,14 @@ export function panelInput(p: ChartPanel, index: number, blocks: TextBlock[], pr
     ["bars", p.bars?.length ?? 0, CAPS.panelBars],
   ] as const).find(([, have, cap]) => have > cap);
   if (over) throw new OverCap(index, `has ${n(over[1])} ${over[0]} (cap ${n(over[2])})`);
+  // after the caps, which bound this walk too
+  for (const m of p.markers ?? []) shapeOf(m.shape);
   const categorical = !!p.x_categorical || !xa;
+  // the legend label is paper text like any other, cleaned to one line
+  const group = (m: ChartMarker) => {
+    const g = legendGroup(m, p.marker_legend ?? []);
+    return g === null ? null : clean(g);
+  };
   (p.markers ?? []).forEach((m, k) => {
     const y = m.y === null ? null : displayValue(m.y, ya);
     const x = categorical || m.x === null ? null : displayValue(m.x, xa!);
@@ -267,7 +281,7 @@ export function panelInput(p: ChartPanel, index: number, blocks: TextBlock[], pr
       id: `${prefix}p${index}m${k + 1}`,
       shape: m.shape,
       colour: hex(m.fill),
-      legend: legendGroup(m, p.marker_legend ?? []),
+      legend: group(m),
       x: x ? x.value : null,
       y: y.value,
       labels_near: m.center_pt ? nearestLines(m.center_pt, lines, isOwn).map((n) => ({ text_id: `${prefix}t${n.line + 1}`, pt: n.pt })) : [],

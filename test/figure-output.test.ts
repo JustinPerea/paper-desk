@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import type { ChartJson } from "../agent/lib/chart-math";
 import { type FigureInput, figureInputs } from "../agent/lib/figure-input";
 import { BLOCKS } from "../agent/lib/blocks";
-import { answerFigure, checkFigureOutput, claimable, type FigureOutput, figureOutputSchema, issueMessage, measuredValues, MODEL_ALPHABET, parseFigureOutput, printedText, unwitnessedNumbers } from "../agent/lib/figure-output";
+import { answerFigure, checkFigureOutput, claimable, esc, type FigureOutput, figureOutputSchema, issueMessage, measuredValues, MODEL_ALPHABET, parseFigureOutput, plainView, printedText, unwitnessedNumbers } from "../agent/lib/figure-output";
 import { FIGURE_SYSTEM, figureMessage, retryMessage } from "../agent/lib/figure-prompt";
 import { hasPython, runPython } from "./support/python";
 
@@ -273,6 +273,28 @@ test("the model's free text uses only the closed alphabet, on one line", () => {
   for (const r of ["Flan-t5+https://x.y lists it.", "Flan-t5+evil://x lists it.", "Flan-t5+www.x.y lists it.", "Flan-t5+t12 lists it."]) {
     assert.ok(checkFigureOutput(flan, { ...fig4Answer(), reading: r }).some((x) => /input id|link/.test(x)), r);
   }
+  // the model's text never forms a link: a scheme or www. is refused even where the input prints the link
+  const site: FigureInput = { ...input("fig4"), caption: "Data at https://example.com/data and www.site.org, in km/h and/or s." };
+  const siteProblems = (reading: string) => checkFigureOutput(site, { ...fig4Answer(), reading });
+  for (const r of ["See https://example.com/data for it.", "See www.site.org for it.", "See HTTPS://EXAMPLE.COM/DATA for it.", "See s3://b for it."]) {
+    has(siteProblems(r), "reading: holds a link or web address");
+  }
+  // a word with a slash passes only as the input prints it, case included: a path never does
+  for (const r of ["Files sit in /tmp/x here.", "Code is in ../src here.", "Charts sit in work/charts here.", "Speed in KM/H here.", "Score 5/10 here."]) {
+    has(siteProblems(r), "reading: holds a word with a slash that the input does not print; write a path, fraction or unit in words");
+  }
+  assert.deepEqual(siteProblems("Speed (km/h) rises, and/or falls.").filter((x) => /slash|link/.test(x)), []);
+  has(problemsAfter((o) => (o.reading = "Speed in km/h rises.")), "reading: holds a word with a slash that the input does not print; write a path, fraction or unit in words");
+  // two-letter top-level domains are hosts, and an id is an id with its chart prefix
+  has(problemsAfter((o) => (o.reading = "See evil.io for more.")), "reading: holds a link or web address");
+  has(problemsAfter((o) => (o.reading = "The best marker is c2p0m4.")), "reading: refers to an input id; describe the thing instead");
+  for (const r of ["The best is xt1.", "The best is t1x."]) assert.ok(!problemsAfter((o) => (o.reading = r)).some((x) => /input id/.test(x)), r);
+  // a printed word is read as #47's words() reads one: / and : join a word, + splits one
+  const joined = (printed: string, reading: string) =>
+    checkFigureOutput({ ...input("fig4"), mentions: [printed] }, { ...fig4Answer(), reading }).filter((x) => /link/.test(x));
+  assert.equal(joined("Listed at x/example.com today.", "Listed at example.com today.").length, 1);
+  assert.equal(joined("Listed at x:example.com today.", "Listed at example.com today.").length, 1);
+  assert.deepEqual(joined("Listed at a+example.com today.", "Listed at example.com today."), []);
   // abbreviations are not hosts
   assert.deepEqual(problemsAfter((o) => (o.reading = "Coding agents, e.g. Claude Code, i.e. agents, cost more.")).filter((x) => /link/.test(x)), []);
   // number forms #47 reads otherwise, and text with nothing in it
@@ -295,6 +317,16 @@ test("the model's free text uses only the closed alphabet, on one line", () => {
   assert.ok(files.ok);
   assert.match(files.files[0]!.content, new RegExp(`^- Read: ${OPEN}Cost per page${CLOSE}$`, "m"));
 });
+
+// printed lines #47's prose rules read as holding an HTML comment marker once escaped, and ones they don't
+const COMMENT_MARKED = [
+  "&lt;!-- a", "&LT!-- a", "&#60;!-- a", "&#x3C;&#33;&#45;- a", "<\u200b!-- a", "\u226e!-- a", "&nlt;!-- a", "a --&gt;",
+  "a -&#45;&GT b", "&#x226E;!-- a", "a -\u2060-> b", "<&#1;!-- a", "\\&lt;!--", "&lt\u200b;!-- a", "&nvlt;!-- a", "<&excl;-- a", "a --&gtrless b",
+];
+const COMMENT_PLAIN = [
+  "&ltimes; a", "&ltimes;!-- a", "<&DownBreve;!-- a", "<&#x34F;!-- a", "a - - > b", "&amp;lt;!-- a", "x <= y", "a - b",
+  "&excl -- a", "&ltx!-- a", "&gtrless;-- a", "&#0;!-- a", "&#x110000;!-- a", "a &mdash;> b", "a --&gtrless; b",
+];
 
 test("each run of model text is one block on one line after a fixed prefix, and the file holds no other block string", () => {
   const f = input("fig4");
@@ -319,6 +351,19 @@ test("each run of model text is one block on one line after a fixed prefix, and 
     const r = answerFigure(bad, JSON.stringify(fig4Answer()), rawOf(f));
     assert.ok(!r.ok, marker);
     assert.deepEqual(r.problems, ["the figure's text holds an HTML comment marker, so no file is written"], marker);
+  }
+  // nor one that #47's prose rules read as a marker: they decode references, resolve escapes and drop invisible
+  // characters and combining marks before they look for comments
+  for (const marker of COMMENT_MARKED) {
+    const bad: FigureInput = { ...f, charts: [{ ...f.charts[0]!, text: [...f.charts[0]!.text, { id: `t${f.charts[0]!.text.length + 1}`, text: marker }] }] };
+    const r = answerFigure(bad, JSON.stringify(fig4Answer()), rawOf(f));
+    assert.ok(!r.ok, marker);
+    assert.deepEqual(r.problems, ["the figure's text holds an HTML comment marker, so no file is written"], marker);
+  }
+  // text that only looks close is written
+  for (const fine of COMMENT_PLAIN) {
+    const ok: FigureInput = { ...f, charts: [{ ...f.charts[0]!, text: [...f.charts[0]!.text, { id: `t${f.charts[0]!.text.length + 1}`, text: fine }] }] };
+    assert.ok(answerFigure(ok, JSON.stringify(fig4Answer()), rawOf(f)).ok, fine);
   }
   // both strings hold a character outside the model's alphabet, so model text can't contain either
   assert.ok(/[<>!]/.test(OPEN) && /[<>!]/.test(CLOSE));
@@ -390,6 +435,9 @@ test("a figure with no printed lines and no crop takes no answer: nothing the mo
   assert.deepEqual(r.problems, ["this figure has no printed lines and no image, so no answer is taken for it"]);
   // with a crop, or with printed lines, an answer is taken
   assert.ok(answerFigure({ ...blind, image: f.image }, JSON.stringify(answer), rawOf(f)).ok);
+  // one chart with printed lines is enough, beside one with none
+  const two: FigureInput = { ...blind, charts: [{ ...f.charts[0]!, source: "empty", text: [], panels: [] }, f.charts[0]!] };
+  assert.ok(answerFigure(two, JSON.stringify({ ...answer, names: [] }), rawOf(f)).ok);
 });
 
 test("the raw answer is read strictly and checked by the schema before anything renders", () => {
@@ -531,6 +579,46 @@ test("every reading the TS checks accept, #47's numbers rule accepts too (one sh
   // places, which costs a retry, never a failed check), and the refused ones include the forms #47 reads otherwise
   assert.ok(accepted.length >= 40, `${accepted.length} of ${NUMBER_CASES.length}`);
   for (const c of ["100 200", "60 000", ".5", "１００"]) assert.ok(!accepted.includes(`The figure reads ${c} here.`), c);
+});
+
+test("the comment check reads escaped text as #47's prose rules read it (one shared set of cases)", { skip: !hasPython && "no python3" }, () => {
+  const cases = [...COMMENT_MARKED, ...COMMENT_PLAIN].map((t) => esc(t));
+  const p = runPython([join(ROOT, "test/support/figure_plain.py"), join(ROOT, "agent/subagents/extractor/sandbox/workspace/paper_extract/harness")],
+    { input: JSON.stringify(cases) });
+  assert.equal(p.status, 0, p.stderr);
+  const python = JSON.parse(p.stdout) as boolean[];
+  const ts = cases.map((e) => /<!--|--!?>/.test(plainView(e)));
+  assert.deepEqual(ts, python);
+  assert.deepEqual(python, [...COMMENT_MARKED.map(() => true), ...COMMENT_PLAIN.map(() => false)]);
+});
+
+const LINK_CASES = [
+  "https://example.com/data", "https://example.com/data+/../../other", "example.com/data", "example.com", "Example.COM",
+  "example.org", "evil.io", "evil.com", "a.b.c", "//evil.x/a", "../src", "/tmp/x", "work/charts", "out/figures/fig4.png",
+  "fig4.md", "km/h", "KM/H", "and/or", "10.1103/abc", "10.1103/xyz", "cs.AI", "np.mean", "1.2.3.4", "8.8.8.8",
+  "www.site.org", "www.x.y", "WWW.x", "s3://bucket", "a+b://x", "x/example.com", "data'x", "data=x", "(example.com)",
+  "e.g.", "i.e.", "U.S.", "v2.0.1", "flan-t5", "flan-t5.org", "t12", "p0m4", "c2p0m4", "xn--abc.com", "data.json",
+  "README.md", "model.pt", "localhost:8080", "a:b", "x.yz/q", "site.org.", "example.com:443", "mailto:x", "javascript:x",
+  "news:x", "file:x", "Fig.4", "No.1", "ex.am.ple", "foo.b", "foo.bar.baz", "ex-ample.com", "ex_ample.com", "1.5B",
+  "site.org/x", "site.org/", "example", "com", ".com", "a.", ".a",
+];
+
+test("every reading the TS checks accept, #47's link rules accept too (one shared set of cases)", { skip: !hasPython && "no python3" }, () => {
+  const f = input("fig4");
+  const g: FigureInput = { ...f, caption: "Data at https://example.com/data and example.org, www.site.org, km/h and/or s, flan-t5, cs.AI, np.mean, 10.1103/abc, 1.2.3.4 and x/example.com." };
+  const pdf = printedText(g).join("\n");
+  const accepted = LINK_CASES.map((c) => `The figure reads ${c} here.`)
+    .filter((reading) => !checkFigureOutput(g, { ...fig4Answer(), reading }).some((x) => x.startsWith("reading:")));
+  const p = runPython([join(ROOT, "test/support/figure_links.py"), join(ROOT, "agent/subagents/extractor/sandbox/workspace/paper_extract/harness")],
+    { input: JSON.stringify(accepted.map((md) => ({ md, pdf }))) });
+  assert.equal(p.status, 0, p.stderr);
+  const hits = JSON.parse(p.stdout) as [string, string][][];
+  assert.deepEqual(accepted.flatMap((md, k) => (hits[k]!.length ? [`${md} -> ${JSON.stringify(hits[k])}`] : [])), []);
+  // the set reaches both sides, and the shapes that link or point at files are refused
+  assert.ok(accepted.length >= 20, `${accepted.length} of ${LINK_CASES.length}`);
+  for (const c of ["https://example.com/data", "//evil.x/a", "../src", "/tmp/x", "work/charts", "evil.io", "10.1103/xyz", "www.site.org"]) {
+    assert.ok(!accepted.includes(`The figure reads ${c} here.`), c);
+  }
 });
 
 test("a number in prose is witnessed by a measured value within half a unit of its last digit, or by printed text", () => {
