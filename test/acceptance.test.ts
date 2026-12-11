@@ -5,7 +5,9 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
+import { CELL_FOLDS, KEPT } from "../lib/acceptance-alphabets.ts";
 import { hyphenItems } from "../lib/acceptance-hyphens.ts";
+import { cellKey } from "../lib/acceptance-tables.ts";
 import { slotFamilyItems } from "../lib/acceptance-slots.ts";
 import { checkBundle, expectedCounts, familyCounts, gridHasCell, latexToSymbols, foldSymbols, normCell, normHeading, symbolsMatch, tokens, TRUTH_FIELDS, truthProblems, type GroundTruth, type Verdict, loadTruth } from "../lib/acceptance.ts";
 
@@ -904,7 +906,7 @@ describe("checks on the other truth files stay well-formed", () => {
 });
 
 describe("text normalization and whole cells", () => {
-it("compares cells and words under NFKC, cells keeping script, double-struck and fraktur letters, with the PDF route's script markup unwrapped", () => {
+it("compares cells and words under NFKC, cells keeping every math-alphabet letter but plain italic, with the PDF route's script markup unwrapped", () => {
   // 2611.26897v1's PDF sets |R| in mathematical italic (U+1D445) and the bundle copies it
   equal(normCell("|\u{1D445}|"), "|R|");
   deepEqual(tokens("|\u{1D445}| is the number"), ["r", "is", "the", "number"]);
@@ -916,8 +918,22 @@ it("compares cells and words under NFKC, cells keeping script, double-struck and
   ok(normCell("q_{ℒ}") !== normCell("q_{L}"));
   equal(gridHasCell([["q_{𝒲}"]], "q_{𝒲}"), true);
   equal(gridHasCell([["q_{W}"]], "q_{𝒲}"), false);
-  // bold in a cell is emphasis: math bold digits read as the digits
+  // a digit of any face is the digit
   equal(normCell("𝟎.𝟖𝟓"), "0.85");
+});
+
+it("reads the math alphabets in a cell as table-cells does: 𝐳 is not z, and **z** is z", () => {
+  // \mathbf{z} prints another glyph from z, as \mathcal{L} does from L; bold emphasis around a plain letter is the letter
+  equal(gridHasCell([["Ours", "𝐳"]], "𝐳"), true);
+  equal(gridHasCell([["Ours", "z"]], "𝐳"), false);
+  equal(gridHasCell([["Ours", "𝐳"]], "z"), false);
+  equal(gridHasCell([["Ours", "**z**"]], "z"), true);
+  equal(gridHasCell([["Ours", "*z*"]], "z"), true);
+  // every math-alphabet character, kept or folded, reads the same in both readers of a cell
+  for (const c of [...KEPT.cells.keys(), ...CELL_FOLDS]) {
+    equal(normCell(c), cellKey(c), `U+${(c.codePointAt(0) as number).toString(16).toUpperCase()}`);
+    equal(normCell(`x${c}y`), cellKey(`x${c}y`), `U+${(c.codePointAt(0) as number).toString(16).toUpperCase()} between letters`);
+  }
 });
 
 it("holds a cell only whole; one side of a slashed cell counts only in the table's own header row", () => {

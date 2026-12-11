@@ -2140,11 +2140,10 @@ Rules beyond the limits: regular files and directories only (every other typefla
   and displays 4, 5, 6 and 8 hold ẑ, and 2611.26897v1's display 12 holds p̂. The hyphen truths and the other four
   papers rebuild byte for byte.
 - Bold and sans-serif letters are kept as printed in a display's letters and Eq. (1)'s symbols (2026-12-11), as
-  script, double-struck and fraktur letters were. `math-alphabets.json` now holds two sets:
-  `letterforms` (the old 306: script, double-struck and fraktur, bold read as the plain weight), for table cells,
-  where a whole cell is set bold for emphasis; and `styles` (882), which adds the bold and sans-serif letters and
-  digits, keeps weight (a bold script letter is itself) and reads italic as upright (𝒛 as 𝐳, as math italic reads as
-  the letter). Monospace is folded in both. The builder reads the face from the font only inside display boxes
+  script, double-struck and fraktur letters were. `math-alphabets.json`'s `styles` set (882)
+  adds the bold and sans-serif letters and digits to them, keeps weight (a bold script letter is itself) and reads
+  italic as upright (𝒛 as 𝐳, as math italic reads as the letter). Monospace is folded. Table cells read another set,
+  `cells` (see the second review below). The builder reads the face from the font only inside display boxes
   (`DISPLAY_FACES`): headings and cells are set in the same LMRoman-Bold and LMSans fonts, and a bold heading isn't a
   vector. It stops on a display letter in a font the list doesn't name or in a monospace font, and on a display
   word whose bold letters it can't read character by character. The LaTeX reader sets `\bf`, `\mathbf`, `\sf` and
@@ -2156,8 +2155,8 @@ Rules beyond the limits: regular files and directories only (every other typefla
   The TeX route's Eq. (1) for 2611.33896v1 comes from its LaTeX, `{\bf z}`, which the reader now reads bold, so it
   keeps its PASS, where reading `\bf` as plain would have failed it; its display fences drop the `\bf` and fail.
 - `normCell` (the main checker's whole-cell match for the tables truth's cells) now keeps script, double-struck and
-  fraktur letters, with nfkcKeeping's `letterforms` set, as the tables family already did: 2611.33402v1's tables print
-  q_ℒ and q_𝒲, and a cell written q_L is another cell. Bold is not kept in cells, where it marks emphasis.
+  fraktur letters, as the tables family already did: 2611.33402v1's tables print q_ℒ and q_𝒲, and a cell written q_L
+  is another cell.
 
 ### Second review of #63: seven fixes (2026-12-11)
 
@@ -2176,6 +2175,19 @@ A Sonnet check of 6ae887a..ed606e3 confirmed two defects and found five gaps; ea
   per-step bound allows that. The regex subset now refuses lookbehind: the start test reads an item where it begins
   inside the whole value, where a lookbehind would see the separator before it, and JavaScript reads a lookbehind of
   any width where Python reads only a fixed one. No registry pattern used one.
+- Both readers of a table cell now read the math alphabets from one set, `cells` in `math-alphabets.json` (#63's
+  second review). `normCell` had read a bold letter as plain while `cellKey` (`table-cells`) kept it, so 𝐳
+  matched z in one family and not the other. In both, every letter of the math alphabets is itself (ℒ is not L, 𝐳 is
+  not z, 𝒛 is not 𝐳), except plain math italic, which is the letter (𝑞 is q, ℎ is h). A digit of any face is the
+  digit (𝟎.𝟖𝟓 is 0.85), and Markdown emphasis around a plain letter is unwrapped before either reads it (**z** is
+  z). The math alphabets are the `<font>` characters named MATHEMATICAL or in Letterlike Symbols: the same 1,174
+  under Python 3.12 and 3.15, where all `<font>` characters would differ by Unicode 16's outlined letters.
+  `cell_folds` lists the 162 a cell folds, which `cellKey` now reads from the file in place of its own ranges; the
+  ranges left out only the italic dotless ı and ȷ. Outside the math alphabets the two readers still differ:
+  `normCell` applies NFKC (① is 1, µ is μ), and `cellKey` folds only fullwidth ASCII and Latin ligatures. No verdict
+  or reason moves on the twelve bundles: no table in the truths or the bundles holds a math bold or sans-serif letter
+  (2611.33402v1's tables print ℒ and 𝒲, kept as before, and the PDF route's 2611.26897v1 rows write math italic,
+  which folds as before).
 - A truth file must hold `references.numbered` (true or false) and the `arxiv` record with every one of its keys, null
   where arXiv gives no value; the record itself is null for a paper with no arXiv record. Left out, `numbered` read as
   an author-year list, which passes every reference-key slot as printing none, and a missing record passed every arXiv

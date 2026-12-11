@@ -22,6 +22,7 @@
  */
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { CELL_FOLDS } from "./acceptance-alphabets.ts";
 import { clip as clipText } from "./acceptance-clip.ts";
 
 export interface GridRow {
@@ -97,16 +98,18 @@ export function numberTokens(s: string): string[] {
 const SCRIPT_TAG = /<(sup|sub)>(.*?)<\/\1>/gi;
 const HYPHENS = /[\u2010\u2011]/g;
 /**
- * The compatibility characters `cellKey` folds, and no others: fullwidth ASCII, Latin ligatures, mathematical italic
- * letters (the face a variable is set in, so 𝑞 is q; ℎ is the italic h) and mathematical digits of every face. Script,
- * fraktur, double-struck and bold letters stay themselves (ℒ is not L), and so do ℓ, ①, µ and the rest.
+ * The compatibility characters `cellKey` folds, and no others: fullwidth ASCII, Latin ligatures, and the math-alphabet
+ * characters in `CELL_FOLDS` (plain math italic, the face a variable is set in, so 𝑞 is q and ℎ the italic h; digits
+ * of every face). Every other letter of the math alphabets stays itself, as in `normCell`: ℒ is not L, 𝐳 is not z.
+ * ℓ, ①, µ and the rest stay themselves too.
  */
-const COMPAT_FOLDS = /[\uFF01-\uFF5E\uFB00-\uFB06\u210E\u{1D434}-\u{1D467}\u{1D6E2}-\u{1D71B}\u{1D7CE}-\u{1D7FF}]/gu;
+const COMPAT_FOLDS = /[\uFF01-\uFF5E\uFB00-\uFB06]/gu;
+const MATH_ALPHABETS = /[\u2100-\u214F\u{1D400}-\u{1D7FF}\u{1EE00}-\u{1EEFF}]/gu;
 
 /**
  * A cell as compared by `table-cells`. Raised and lowered runs become `^{…}` and `_{…}` whatever the markup (`<sup>`,
  * a Unicode superscript or subscript, the truth's own braces), adjacent runs of one kind merge, and a run sits against
- * the text before it. Then NFC with the folds in `COMPAT_FOLDS` (not NFKC, which makes ℒ an L), spaces of every
+ * the text before it. Then NFC with the folds in `COMPAT_FOLDS` (not NFKC, which makes ℒ an L and 𝐳 a z), spaces of every
  * width as one space, a hyphen (U+2010, U+2011) as "-", and a sign before a number (the same rule as `numberTokens`)
  * as U+2212. Case is kept. Dashes that stand for no value, or join a range, stay as printed.
  */
@@ -115,7 +118,8 @@ export function cellKey(s: string): string {
   t = t.replace(SCRIPT_TAG, (_m, tag: string, x: string) => `${tag.toLowerCase() === "sup" ? "^" : "_"}{${x}}`);
   t = t.replace(/[⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻]+/g, (r) => `^{${Array.from(r, (c) => SUP[c]).join("")}}`);
   t = t.replace(/[₀₁₂₃₄₅₆₇₈₉₊₋]+/g, (r) => `_{${Array.from(r, (c) => SUB[c]).join("")}}`);
-  t = t.normalize("NFC").replace(COMPAT_FOLDS, (c) => c.normalize("NFKC")).replace(SPACES, " ").replace(HYPHENS, "-");
+  t = t.normalize("NFC").replace(COMPAT_FOLDS, (c) => c.normalize("NFKC")).replace(MATH_ALPHABETS, (c) => (CELL_FOLDS.has(c) ? c.normalize("NFKC") : c));
+  t = t.replace(SPACES, " ").replace(HYPHENS, "-");
   t = t.replace(/([\^_])\{\s*([^{}]*?)\s*\}/g, "$1{$2}");
   let prev = "";
   while (prev !== t) {

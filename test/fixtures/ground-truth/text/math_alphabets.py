@@ -2,7 +2,7 @@
 
 usage: python3 math_alphabets.py > math-alphabets.json
        python3 math_alphabets.py --fold <set> < strings.json   (each string folded as `fold` below with the set named,
-                                                                letterforms or styles; a JSON list out)
+                                                                cells or styles; a JSON list out)
        python3 math_alphabets.py --hats < strings.json         (each string read as `hats` below; a JSON list out)
 
 NFKC turns every mathematical alphanumeric into its plain letter: 𝒟 (MATHEMATICAL SCRIPT CAPITAL D) into D, 𝐳
@@ -10,15 +10,21 @@ NFKC turns every mathematical alphanumeric into its plain letter: 𝒟 (MATHEMAT
 the same letter. It is wrong for the script (calligraphic), double-struck and fraktur alphabets, and for bold and
 sans-serif letters: \\mathcal{D}, \\mathbb{E}, \\mathfrak{g}, \\mathbf{z} and \\mathsf{CE} print other glyphs from D,
 E, g, z and CE, and a paper means another thing by each (2611.33896v1 sets a vector 𝐳 beside the scalars around it).
-Two sets are kept. `letterforms`: the script, double-struck and fraktur letters, a bold one read as its plain-weight
-letter; table cells keep these, since a table sets a whole cell in bold for emphasis. `styles`: those and the bold and
-sans-serif letters and digits, each as printed, with italic read as upright (𝒛, bold italic, reads as 𝐳, as math
-italic reads as the letter); a display's letters and Eq. (1)'s symbols keep these. Monospace letters are folded in
-both, and the truth builder stops on one in a display.
+Two sets are kept. `styles`: the script, double-struck, fraktur, bold and sans-serif letters and digits, each as
+printed, with italic read as upright (𝒛, bold italic, reads as 𝐳, as math italic reads as the letter); a display's
+letters and Eq. (1)'s symbols keep these. Monospace letters are folded, and the truth builder stops on one in a
+display. `cells`: every letter of the math alphabets as itself except plain math italic, for both readers of a table
+cell (`normCell` in lib/acceptance.ts and `cellKey` in lib/acceptance-tables.ts): 𝐳 is not z, as ℒ is not L, while
+Markdown emphasis around a plain letter is unwrapped before either reads it. Plain math italic is the letter (𝑞 is q,
+ℎ is h), and a digit of any face is the digit (𝟎.𝟖𝟓 is 0.85). `cell_folds` lists the characters of the math alphabets
+the cells fold, which `cellKey` folds and no others of theirs.
 
-A character is in a set when Unicode decomposes it as <font> and its name says SCRIPT, DOUBLE-STRUCK, FRAKTUR or
-BLACK-LETTER (the name Letterlike Symbols gives fraktur capitals, as in BLACK-LETTER CAPITAL C, U+212D), and for
-`styles` also BOLD or SANS-SERIF. Each maps to the character it reads as.
+A character is in `styles` when Unicode decomposes it as <font> and its name says SCRIPT, DOUBLE-STRUCK, FRAKTUR,
+BLACK-LETTER (the name Letterlike Symbols gives fraktur capitals, as in BLACK-LETTER CAPITAL C, U+212D), BOLD or
+SANS-SERIF. The math alphabets are the <font> characters named MATHEMATICAL (with the Arabic ones) or in Letterlike
+Symbols (U+2100-U+214F); other <font> characters (wide Hebrew letters, segmented and outlined digits) are no math
+alphabet, and the outlined ones are newer than Python 3.12's Unicode. Each kept character maps to the character it
+reads as.
 """
 import json
 import os
@@ -27,9 +33,8 @@ import unicodedata
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
-LETTERFORMS = ("SCRIPT", "DOUBLE-STRUCK", "FRAKTUR", "BLACK-LETTER")
-STYLES = LETTERFORMS + ("BOLD", "SANS-SERIF")
-SETS = ("letterforms", "styles")
+STYLES = ("SCRIPT", "DOUBLE-STRUCK", "FRAKTUR", "BLACK-LETTER", "BOLD", "SANS-SERIF")
+SETS = ("cells", "styles")
 
 
 def look(name, what):
@@ -41,33 +46,45 @@ def look(name, what):
     sys.exit(f"no {what} for {name}")
 
 
-def unbold(name):
-    """The character named `name` without BOLD, in the Mathematical Alphanumeric block or, for the letters it leaves
-    out, in Letterlike Symbols (MATHEMATICAL SCRIPT CAPITAL B is SCRIPT CAPITAL B, U+212C)."""
-    return look(name.replace("BOLD ", ""), "plain-weight letter")
-
-
 def upright(name):
     """The character named `name` without ITALIC (MATHEMATICAL BOLD ITALIC SMALL Z is MATHEMATICAL BOLD SMALL Z)."""
     return look(name.replace(" ITALIC", ""), "upright letter")
 
 
+def math_alphabet(cp):
+    """Whether the code point is a character of the math alphabets (see above)."""
+    ch = chr(cp)
+    return unicodedata.decomposition(ch).startswith("<font>") and (
+        "MATHEMATICAL" in unicodedata.name(ch, "").split() or 0x2100 <= cp <= 0x214F)
+
+
+def cell_folded(cp):
+    """Whether a table cell reads the math-alphabet character as its plain form: plain math italic (MATHEMATICAL ITALIC,
+    and PLANCK CONSTANT, the italic h the block leaves out) or a digit of any face."""
+    name = unicodedata.name(chr(cp), "")
+    return cp == 0x210E or name.startswith("MATHEMATICAL ITALIC ") or "DIGIT" in name.split()
+
+
 def kept(which):
-    words = LETTERFORMS if which == "letterforms" else STYLES
     out = {}
     for cp in range(0x110000):
         ch = chr(cp)
+        if which == "cells":
+            if math_alphabet(cp) and not cell_folded(cp):
+                out[ch] = ch
+            continue
         if not unicodedata.decomposition(ch).startswith("<font>"):
             continue
         name = unicodedata.name(ch, "")
         w = name.split()
-        if not any(a in w for a in words):
+        if not any(a in w for a in STYLES):
             continue
-        if which == "letterforms":
-            out[ch] = unbold(name) if "BOLD" in w else ch
-        else:
-            out[ch] = upright(name) if "ITALIC" in w and ("BOLD" in w or "SANS-SERIF" in w) else ch
+        out[ch] = upright(name) if "ITALIC" in w and ("BOLD" in w or "SANS-SERIF" in w) else ch
     return out
+
+
+def cell_folds():
+    return "".join(chr(cp) for cp in range(0x110000) if math_alphabet(cp) and cell_folded(cp))
 
 
 _STORED = None
@@ -120,7 +137,7 @@ elif __name__ == "__main__" and sys.argv[1:] == ["--hats"]:
     json.dump([hats(x) for x in json.load(sys.stdin)], sys.stdout, ensure_ascii=False)
 elif __name__ == "__main__" and sys.argv[1:] == []:
     json.dump({"unicode": unicodedata.unidata_version, "about": __doc__.split("\n\n")[2].replace("\n", " "),
-               "kept": {w: kept(w) for w in SETS}}, sys.stdout, ensure_ascii=False, indent=1)
+               "kept": {w: kept(w) for w in SETS}, "cell_folds": cell_folds()}, sys.stdout, ensure_ascii=False, indent=1)
     sys.stdout.write("\n")
 elif __name__ == "__main__":
     sys.exit(__doc__)

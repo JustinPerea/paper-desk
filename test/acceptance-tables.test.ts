@@ -467,6 +467,34 @@ describe("bundle cells are read as they render", () => {
     ok(cells([["`Agent` with a Pydantic `output_type`", "**Score**"], ["**Ours**", "419*"]]).pass);
     ok(!cells([["Agent with a Pydantic output_type", "Score"], ["Ours", "419"]]).pass);
   });
+  it("table-cells reads a math bold letter as itself and bold emphasis around a plain letter as the letter", () => {
+    const truth = (cell: string): TableGridTruth => ({
+      label: "Table 1",
+      pages: [1],
+      header_rows: 1,
+      header_lines: 1,
+      body_rows: 1,
+      columns: 2,
+      rows: [
+        { part: "header", cells: ["Model", "State"] },
+        { part: "body", cells: ["Ours", cell] },
+      ],
+    });
+    const cells = (printed: string, grid: string) => {
+      const b = oneTable([["Model", "State"], ["Ours", grid]]);
+      try {
+        return checkTableGrids(b.dir, ["Table 1"], [truth(printed)]).find((v) => v.family === "table-cells")!.pass;
+      } finally {
+        b.done();
+      }
+    };
+    // \mathbf{z} prints another glyph from z, as \mathcal{L} does from L (normCell reads cells the same way)
+    ok(cells("𝐳", "𝐳"));
+    ok(!cells("𝐳", "z"));
+    ok(!cells("z", "𝐳"));
+    ok(cells("z", "**z**"));
+    ok(cells("𝑞_{𝐳}", "q_{𝐳}"));
+  });
 });
 
 describe("cell keys", () => {

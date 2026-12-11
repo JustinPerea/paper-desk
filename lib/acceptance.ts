@@ -113,13 +113,13 @@ export function tokens(s: string): string[] {
 
 
 /**
- * NFKC keeping the script, double-struck and fraktur letters (nfkcKeeping's `letterforms`: ℒ is not L, while a bold
- * digit is the digit, since a table sets a whole cell bold for emphasis), whitespace collapsed, `**`, `*` and
- * backticks removed, the PDF route's script markup unwrapped (`^{‡}` is a raised ‡, `_{L}` a lowered L), trimmed. The
- * tables family reads cells the same way (lib/acceptance-tables.ts keeps ℒ too).
+ * NFKC keeping every letter of the math alphabets but plain math italic (nfkcKeeping's `cells`: ℒ is not L and 𝐳 is not
+ * z, while 𝑞 is q and a digit of any face is the digit), whitespace collapsed, `**`, `*` and backticks removed (bold
+ * emphasis around a plain letter is the letter), the PDF route's script markup unwrapped (`^{‡}` is a raised ‡, `_{L}`
+ * a lowered L), trimmed. `cellKey` in lib/acceptance-tables.ts reads the math alphabets from the same set.
  */
 export function normCell(s: string): string {
-  return nfkcKeeping(s, "letterforms")
+  return nfkcKeeping(s, "cells")
     .replace(/[\^_]\{([^{}]*)\}/g, "$1")
     .replace(/\s+/g, " ")
     .replace(/\*\*/g, "")

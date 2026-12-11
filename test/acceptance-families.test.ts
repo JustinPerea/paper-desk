@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
-import { KEPT, MATH_ALPHABETS_FILE, nfkcKeeping } from "../lib/acceptance-alphabets.ts";
+import { CELL_FOLDS, KEPT, MATH_ALPHABETS_FILE, nfkcKeeping } from "../lib/acceptance-alphabets.ts";
 import { checkDisplays, COMPARED, FOLD, letterUnits } from "../lib/acceptance-display.ts";
 import { foldSymbols } from "../lib/acceptance.ts";
 import { foldLetters, hats } from "../lib/acceptance-hyphens.ts";
@@ -229,24 +229,27 @@ describe("math alphabets: a script, double-struck, fraktur, bold or sans letter 
   it("keep the letters Unicode's data gives, as stored, in both readers", { skip: !hasPython }, () => {
     const run = runPython([gen]);
     equal(run.status, 0, run.stderr);
-    const made = JSON.parse(run.stdout) as { unicode: string; kept: Record<string, Record<string, string>> };
-    const stored = JSON.parse(readFileSync(MATH_ALPHABETS_FILE, "utf8")) as { unicode: string; kept: Record<string, Record<string, string>> };
+    type Stored = { unicode: string; kept: Record<string, Record<string, string>>; cell_folds: string };
+    const made = JSON.parse(run.stdout) as Stored;
+    const stored = JSON.parse(readFileSync(MATH_ALPHABETS_FILE, "utf8")) as Stored;
     // the stored file names the Unicode version it was written from; Python 3.12 (Unicode 15.0) gives the same sets
-    deepEqual(made.kept, stored.kept, `Python's Unicode ${made.unicode}, stored ${stored.unicode}`);
-    for (const which of ["letterforms", "styles"] as const) {
-      // every kept letter, each alone and after an italic letter and before a combining mark, read alike by both folds
-      const cases = [...KEPT.styles.keys()].flatMap((c) => [c, `𝑥${c}\u0302`]).concat(["𝐵𝑅 ﬁ ² ϕ", "ℒ_R(r_ϕ,𝒟)", "𝓓 𝕱 ⅆ 𝒛 𝙯 𝚝"]);
+    deepEqual([made.kept, made.cell_folds], [stored.kept, stored.cell_folds], `Python's Unicode ${made.unicode}, stored ${stored.unicode}`);
+    const every = [...new Set([...KEPT.styles.keys(), ...KEPT.cells.keys(), ...CELL_FOLDS])];
+    for (const which of ["cells", "styles"] as const) {
+      // every math-alphabet character, alone and after an italic letter and before a combining mark, read alike by both folds
+      const cases = every.flatMap((c) => [c, `𝑥${c}\u0302`]).concat(["𝐵𝑅 ﬁ ² ϕ", "ℒ_R(r_ϕ,𝒟)", "𝓓 𝕱 ⅆ 𝒛 𝙯 𝚝"]);
       const py = runPython([gen, "--fold", which], { input: JSON.stringify(cases) });
       equal(py.status, 0, py.stderr);
       deepEqual(JSON.parse(py.stdout), cases.map((c) => nfkcKeeping(c, which)), which);
     }
   });
   it("fold math italic to the letter and keep the other alphabets (2305.18290 Eq. (2): ℒ_R(r_ϕ,𝒟))", () => {
-    deepEqual([KEPT.letterforms.size, KEPT.styles.size], [306, 882]);
+    deepEqual([KEPT.cells.size, CELL_FOLDS.size, KEPT.styles.size], [1012, 162, 882]);
     equal(nfkcKeeping("𝐵𝑅𝜂"), "BRη");
-    // styles keeps weight and the sans face and reads italic as upright; letterforms reads bold as the plain weight
+    // styles keeps weight and the sans face and reads italic as upright; cells keeps every letter as itself but plain
+    // italic, and reads a digit of any face as the digit
     equal(nfkcKeeping("𝓓 𝒛 𝐳 𝙯 𝗓 𝟏 𝚝"), "𝓓 𝐳 𝐳 𝘇 𝗓 𝟏 t");
-    equal(nfkcKeeping("𝓓 𝒛 𝐳 𝙯 𝗓 𝟏 𝚝", "letterforms"), "𝒟 z z z z 1 t");
+    equal(nfkcKeeping("𝓓 𝒛 𝐳 𝙯 𝗓 𝟏 𝚝 𝑞 ℎ", "cells"), "𝓓 𝒛 𝐳 𝙯 𝗓 1 𝚝 q h");
     const printed = letterUnits("ℒ_R(r_ϕ,𝒟)").sort();
     deepEqual(printed, ["r", "r", "φ", "ℒ", "𝒟"].sort());
     ok(printed.join() !== letterUnits("L_R(r_ϕ,D)").sort().join());
