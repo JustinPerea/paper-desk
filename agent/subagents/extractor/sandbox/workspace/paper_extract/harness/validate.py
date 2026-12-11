@@ -1247,6 +1247,11 @@ if (P / "agent/data").is_dir():
 if _sidecar_bad:
     report += [f"- sidecar consistency: FAIL ({len(_sidecar_bad)})"] + [f"  - {b}" for b in _sidecar_bad]
     failures.append("sidecar consistency")
+# Stage 4b's job folders (work/raster-chart-*) are removed as each figure is written, and by the next run when a stage
+# was stopped first: one still here means a stage ended without either
+if any((P / "work").glob("raster-chart-*")):
+    report.append("- stage 4b job folders left in work/: FAIL")
+    failures.append("job folders left")
 report += ["", "## 3. Structure", ""]
 eq_code = "\n".join(re.findall(r"```text\n(.*?)```", md, re.S))
 eq_numbers = {n for e in man["equations"] for n in (e.get("numbers") or ([e["number"]] if e["number"] else []))}
