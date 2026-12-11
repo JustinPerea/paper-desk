@@ -5,8 +5,8 @@ import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import { checkDisplays, COMPARED, FOLD } from "../lib/acceptance-display.ts";
 import { loadRegistry, readPaper, REGISTRY_FILE, SLOT_TYPES } from "../lib/acceptance-registry.ts";
-import { BUNDLE_TYPES, checkSlots, citedInText, PATTERN_ONLY, READ_BY_FAMILY, SLOT_CHECKS, slotFamilyItems } from "../lib/acceptance-slots.ts";
-import { checkPipeTables, type MdPipeTable } from "../lib/acceptance-tables.ts";
+import { BUNDLE_TYPES, checkSlots, citedInText, headerPaths, PATTERN_ONLY, READ_BY_FAMILY, SLOT_CHECKS, slotFamilyItems } from "../lib/acceptance-slots.ts";
+import { checkPipeTables, type MdPipeTable, type TableGridTruth } from "../lib/acceptance-tables.ts";
 import { checkFigureText, checkRunningText, pieces, readPaperText, type TextTruth, truthWords } from "../lib/acceptance-text.ts";
 
 const reg = loadRegistry();
@@ -153,6 +153,26 @@ describe("every piece and every truth word has one family", () => {
   }
 });
 
+describe("a binomial in a fence (2611.26897v1 display 13, TeX route)", () => {
+  const id = "2611.26897v1";
+  const truth = textTruth(id);
+  const md = paperMd("tex", id);
+  const n = md.split("\n").findIndex((l) => l.includes("binom |K|2")) + 1;
+  const d13 = (m: string) => {
+    const r = readPaperText(reg, m, truth);
+    return checkDisplays(reg, truth, r).find((v) => v.item === "display 13");
+  };
+  it("reads binom(n, k) as its two parts, and any other binom as letters", () => {
+    ok(n > 0);
+    const sum = editLine(md, n, (l) => l.replace("Σ", "∑"));
+    equal(d13(editLine(sum, n, (l) => l.replace("binom |K|2", "binom(|K|, 2)")))?.pass, true);
+    // a verdict names the fence's opening line, the line above its content
+    equal(d13(sum)?.reason, `the fence at L${n - 1} adds "b", "i", "m", "n", "o"`);
+    // the PDF prints ∑, which Σ (a letter) doesn't stand for
+    equal(d13(editLine(md, n, (l) => l.replace("binom |K|2", "binom(|K|, 2)")))?.reason, `the fence at L${n - 1} adds "σ" and leaves out "∑"`);
+  });
+});
+
 describe("the display check's operator sets", () => {
   const py = readFileSync(join(fixtures, "ground-truth", "text", "build.py"), "utf8");
   const pySet = (name: string): string[] => {
@@ -196,6 +216,29 @@ describe("slot checks", () => {
     ok(citedInText(["li", "et", "al", "2025"], "features li et al 2024a b 2025 chen et al 2026a".split(" ")));
     ok(!citedInText(["openai", "2025"], "failures openai 2024 2026 anthropic 2026 because".split(" ")));
     ok(!citedInText(["openai", "2027"], "openai 2024 2026 because 2027".split(" ")));
+  });
+  it("name a column by its header path, a spanning head over each column it spans, and only by a path one column has", () => {
+    const grids = (JSON.parse(readFileSync(join(fixtures, "ground-truth", "tables", "2611.33896v1.json"), "utf8")) as { tables: TableGridTruth[] }).tables;
+    const t = textTruth("2611.33896v1");
+    const synthetic: TableGridTruth = {
+      label: "Table 99", pages: [1], header_rows: 2, header_lines: 2, body_rows: 1, columns: 4,
+      rows: [{ part: "header", cells: ["", "Run", "", "Run"] }, { part: "header", cells: ["Model", "Greedy", "Sampling", "Greedy"] }, { part: "body", cells: ["a", "1", "2", "3"] }],
+      spans: [{ row: 1, column: 2, columns: 2 }],
+    } as TableGridTruth;
+    const ctx = { id: t.id, pages: t.pages, arxiv: null, references: null, grids: [...grids, synthetic], text: { ...t, tables: [...t.tables, { label: "Table 99", page: 1, box: [] }] }, running: [], dir: null };
+    const column = (n: string, value: string) => SLOT_CHECKS.column({ name: "fromcolumn", type: "column", value }, { kind: "table", number: n }, ctx);
+    // 33896 Table 1: "Greedy" heads five columns under five spanning heads; each path names one
+    deepEqual(headerPaths(grids[0] as TableGridTruth).slice(9), ["MBPP+ / Sampling", "BBH / Greedy", "BBH / Sampling"]);
+    equal(column("1", "BBH / Greedy"), null);
+    equal(column("1", "BBH / Sampling"), null);
+    equal(column("1", "GSM8K / Greedy"), null);
+    equal(column("1", "Model"), null);
+    equal(column("1", "Greedy"), '"Greedy" is not the header path of a column of Table 1');
+    equal(column("1", "BBH"), '"BBH" is not the header path of a column of Table 1');
+    // two columns with one path: neither is named by it
+    deepEqual(headerPaths(synthetic), ["Model", "Run / Greedy", "Run / Sampling", "Run / Greedy"]);
+    equal(column("99", "Run / Greedy"), '"Run / Greedy" is the header path of columns 2, 4 of Table 99, so only "column N" names one');
+    equal(column("99", "Run / Sampling"), null);
   });
   it("read numbered keys 1 to N in order", () => {
     const t = textTruth("2611.33896v1");

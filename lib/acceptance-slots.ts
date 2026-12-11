@@ -4,7 +4,7 @@
  */
 import { lstatSync } from "node:fs";
 import { join } from "node:path";
-import { cellKey, columnText, renderedCell, type TableGridTruth } from "./acceptance-tables.ts";
+import { cellKey, renderedCell, type TableGridTruth } from "./acceptance-tables.ts";
 import { SLOT_TYPES, type Reading, type Scope, type SlotType, type SlotValue } from "./acceptance-registry.ts";
 import { hyphenTokens } from "./acceptance-hyphens.ts";
 import type { TextTruth } from "./acceptance-text.ts";
@@ -141,12 +141,31 @@ export const SLOT_CHECKS: Readonly<Record<Exclude<SlotType, "text" | "figure-tex
     const g = scopeGrid(c, s);
     if (!g) return `"${v.value}" is not under the head of a table the PDF prints`;
     const k = cellKey(renderedCell(v.value));
-    const head = g.rows.filter((r) => r.part === "header");
-    const cols = Array.from({ length: g.columns }, (_, j) => columnText(head.map((r) => r.cells[j] ?? "")));
-    return head.some((r) => r.cells.some((x) => x !== "" && cellKey(x) === k)) || cols.some((x) => x !== "" && cellKey(x) === k) ? null : `"${v.value}" is not a header cell of ${g.label}`;
+    const at = headerPaths(g).flatMap((p, j) => (p !== "" && cellKey(p) === k ? [j + 1] : []));
+    if (at.length === 1) return null;
+    if (at.length > 1) return `"${v.value}" is the header path of columns ${at.join(", ")} of ${g.label}, so only "column N" names one`;
+    return `"${v.value}" is not the header path of a column of ${g.label}`;
   },
   "equation-number": (v, _s, c) => (c.text.equation_numbers.some((e) => e.number === v.value) ? null : `(${v.value}): the PDF prints no such equation number`),
 };
+
+/**
+ * Each column's header path, as a column slot names it: the column's header cells top to bottom, a spanning head
+ * (the grid's `spans[]`) counted over every column it spans, joined by " / " ("BBH / Sampling"). "" for a column with
+ * no header text.
+ */
+export function headerPaths(g: TableGridTruth): string[] {
+  const paths: string[][] = Array.from({ length: g.columns }, () => []);
+  g.rows.forEach((r, i) => {
+    if (r.part !== "header") return;
+    for (let j = 0; j < g.columns; j++) {
+      const span = (g.spans ?? []).find((x) => x.row === i + 1 && x.column - 1 <= j && j < x.column - 1 + x.columns);
+      const cell = (span ? r.cells[span.column - 1] : r.cells[j])?.trim() ?? "";
+      if (cell !== "") (paths[j] as string[]).push(cell);
+    }
+  });
+  return paths.map((p) => p.join(" / "));
+}
 
 /**
  * Whether the key's words are printed in a row in `words`, or inside a compressed group after the names: years, each

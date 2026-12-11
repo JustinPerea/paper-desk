@@ -29,6 +29,12 @@
         "means": "a circumflex printed over the token (TeX \\hat)"
       },
       {
+        "id": "binomial",
+        "form": "(?<![A-Za-z0-9_])binom\\(([^(),]+), ([^(),]+)\\)",
+        "reads": " {1} {2} ",
+        "means": "a binomial coefficient, printed as {1} over {2} between parentheses with no bar (TeX \\binom); not a fraction, so a display's fence carries no \"/\" for it"
+      },
+      {
         "id": "raised",
         "form": "\\^\\{([^{}]*)\\}",
         "reads": " {1} ",
@@ -175,7 +181,7 @@
     },
     "column": {
       "pattern": "[^\"\\n]+?",
-      "check": "a header cell of the scope table's grid"
+      "check": "the header path of one column of the scope table's grid: the column's header cells top to bottom, a spanning head counted over every column it spans, joined by \" / \"; a path two columns share names neither"
     },
     "equation-number": {
       "pattern": "[A-Z]?[0-9]+[a-z]?",
@@ -736,7 +742,8 @@
         "latex_tables.py:153-160",
         "latex_tables.py:171-172"
       ],
-      "note": "the writer names a column by its header cell, or \"column N\" (1-based) when that cell is empty; the index form is read first"
+      "writer_change": "write \"column N\" for a column whose header path another column of the table has too (today the path, which names neither)",
+      "note": "the writer names a column by its header path (its header cells top to bottom, a spanning head repeated over each column it spans, joined by \" / \"), or \"column N\" (1-based) when that path is empty or another column has it too; the index form is read first"
     },
     {
       "id": "equation-head",

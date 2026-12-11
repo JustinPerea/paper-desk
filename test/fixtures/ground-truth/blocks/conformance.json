@@ -839,6 +839,10 @@
   {
    "text": "a/b",
    "expect": "a/b"
+  },
+  {
+   "text": "1/(binom(|K|, 2)) and abinom(n, k) and binom(n,k)",
+   "expect": "1/( |K| 2 ) and abinom(n, k) and binom(n,k)"
   }
  ],
  "rejects": [
