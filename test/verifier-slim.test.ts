@@ -54,6 +54,9 @@ test("every pointer line the writers write is accepted, for each kind of part", 
   const { lines } = run();
   assert.equal(lines["base: every pointer line the writers wrote"], true);
   assert.deepEqual(lines["base: pointer kinds"], ["fig1", "fig2", "fig3", "fig4", "fig4_pgfplots", "prompt1", "references", "table01", "table02", "table03"]);
+  // rows are the table's rows of cells: the header and the rule are not counted
+  assert.deepEqual(lines["base: table01 description"], ["> **Slim view:** table (2 rows)"]);
+  assert.deepEqual(lines["base: pgfplots data named"], [" · data: `figures/fig3.json`", ""]);
 });
 
 test("a pointer line is accepted only as the writers write it for its part, from the bundle's own files", GATE, () => {

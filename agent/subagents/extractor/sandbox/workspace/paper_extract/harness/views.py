@@ -31,7 +31,7 @@ def pointer(key, text, what, extra=""):
 
 def table_what(md):
     """A Markdown table: its rows, the lines that start with "|" less the header and the rule."""
-    return f"table ({sum(1 for l in md.splitlines() if l.startswith('|')) - 1} rows)"
+    return f"table ({sum(1 for l in md.splitlines() if l.startswith('|')) - 2} rows)"
 
 
 def table_extra(key, csv_text=None):
@@ -54,8 +54,8 @@ def prompt_what(text):
 
 
 def figure_data_files(A, key):
-    """The data files an agent wrote for figure <key> (agent/data/<key>.json, then <key>_*.json), which the writers copy
-    into figures/ and its transcription's pointer names."""
+    """The data files an agent wrote for figure <key> (data/<key>.json, then data/<key>_*.json, in the agent folder A),
+    which the writers copy into figures/ and its transcription's pointer names."""
     files = ([A / "data" / f"{key}.json"] if (A / "data" / f"{key}.json").exists() else []) + sorted(
         (A / "data").glob(f"{key}_*.json"))
     return "".join(f" · data: `figures/{p.name}`" for p in files)

@@ -108,6 +108,10 @@ def line_case(name, key, change=None, files=None):
 ptr = write_kinds(KINDS)
 LINES["base: every pointer line the writers wrote"] = all(accepted(KINDS, l) for l in ptr.values())
 LINES["base: pointer kinds"] = sorted(ptr)
+# what a table pointer says it omits: the table has a header row, a rule and two rows of cells
+LINES["base: table01 description"] = [ptr["table01"].split(" omitted ")[0]]
+# the data file a pgfplots part names: its own, and none beside a transcription whose agent wrote the figure's data
+LINES["base: pgfplots data named"] = [ptr[k].split(".md`", 1)[1] for k in ("fig3", "fig4_pgfplots")]
 # a line the writers do not write
 line_case("text appended after the part's path", "fig2", lambda l: l + " (read with the appendix)")
 line_case("text appended after a table's columns", "table03", lambda l: l + ", total")
