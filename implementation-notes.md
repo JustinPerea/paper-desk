@@ -1032,6 +1032,128 @@ After an independent review of #46:
     starts "Figure 5 Results are …" with at least 10 drawings ending within 24 pt above it still counts as a caption;
     the first line alone cannot tell it from one.
 
+## Table grids on the PDF route (2026-12-10, branch `extract/table-cells`)
+
+- The grid builder moved from `assemble_pdf.py` into `harness/table_grid.py`: pure functions over the page's words
+  (`pdftext.script_words`), each PDF text line's font and direction (`line_info`, from `rawdict` with the same block
+  and line numbering as the words), the page's horizontal rules (`hrules`) and the layout model's table dict. It runs
+  without PyMuPDF, so `test/table-grid.test.ts` runs it on recorded cases. `assemble_pdf.py` keeps `rows_from_words`,
+  `apply_overrides` and `table_block`; `box.table` keeps its shape (the Figure lane splits a box by copying it).
+- A sweep of all 76 tables in the six papers against the page found 35 wrong on main, read from word boxes and the
+  PDF's content order rather than from `pdftotext -layout` alone. The causes, and what each fix reads:
+  - Column boundaries that contradict the words (a boundary through words, two in one gutter, a gutter with none):
+    the columns are fitted again from the gutters the body words leave ("rivers"), anchored on the header line whose
+    gaps meet the most of them. A gap counts once however many rivers it meets: counting rivers let a line with one
+    wide gap ("Benchmark … Grounding Cost", 2611.33791v1 Table 1) beat the line of column names, which collapsed the
+    table to three columns. A column empty in every data row keeps its own header and gutter; a group header over
+    sub-columns spans their gutters and is never the anchor.
+  - A header set wider than a word space ("Tier at δ =", "Ours, δ =") runs on across column boundaries. On a line
+    that fills fewer than all but one of the columns, a gap up to 1.5 times the line's own word space (and under 0.6
+    of the gutter) joins two cells; a full row joins only below 0.3 of a word height. A line whose cells are mostly
+    numbers is strict whatever it fills (the TinyLlama rows leave two columns empty): only a gap under 0.3 of a word
+    height and narrower than its own word space joins, since numbers can be set as tight as a word space
+    ("Floodgates" 3.3 pt before "6.73 (22.2)", word space 2.5 pt). The word-space bound matters because a box's
+    height is the font's ascender plus descender: 0.9 em in Latin Modern, 1.3 em in Times, so 0.3 of it is under a
+    word space in one and over it in the other. A full line that is not mostly numbers keeps the height rule alone: a
+    group header's labels can fill as many columns ("Minutes per document" in 2611.33791v1 Table 6). Both tests read
+    the printed line, not the PDF text line: a PDF may write one printed row as several text lines. A PDF text line
+    over two baselines (MuPDF joined a multirow label to the next cell: "Rec. TinyLlama" / "LoopSpec") never runs on.
+  - Rows: TeX writes a table row by row and a cell's lines together, so the content order splits a layout row that
+    holds two printed rows (2611.33402v1 Table 8's 300 | 300 and 35 | 120) and joins a printed row the layout model
+    spread over several rows (wrapped p-column cells, two-line header cells, "Ouro" / "1.4B" multirow labels). A
+    section label ("Baselines") written after the whole row above it stays a row of its own. Two-line headers written
+    line by line ("Saving" / "(%)") stay two header rows; the acceptance truth accepts either.
+  - Multirow cells go to the first row of their span, where TeX writes them (the convention on both routes; the
+    coordinator confirmed it, and the truth follows it): "Ouro 1.4B" beside seven method rows, "Recurrent" /
+    "TinyLlama", the note "prompts exceed max context length" under two columns of 2611.33896v1 Table 12 (the truth
+    had only "prompts exceed"; the acceptance lane fixed it after the PDF showed the next row's shading painted over
+    the rest). The layout model puts each line in the row it is level with. `_anchor_multirow` cuts the table's PDF
+    text lines into content rows (a new one where a line starts left of the one before, or at the same column when
+    either is a full row), and moves a part of a printed row that belongs to another content row to the printed row
+    it is written next to, only when the columns stay in order there and exactly one row qualifies. It moves a piece
+    only up, over rows that leave its columns empty, only when each of its lines is one run of words (one cell's
+    lines), and never into a filled cell when either is a number (numbers do not wrap; a number written right after
+    the one above it is still its own row's cell). The synthetic guard `misplaced-order` holds these. An earlier rule merged a column's cell into the row above when it came next in content order; the anchor
+    covers every table it fixed, and it joined two rows' values in an OCR layer, so it is gone.
+  - All of the content-order rules run only when the table is written row by row (`_row_major`): at least a third of
+    the steps from one cell to the next change column, and at most a quarter of the pairs of cells in one row come
+    right to left. Content order is TeX's habit, not a PDF rule. A table written column by column, or by a producer
+    that writes in another order, keeps the layout model's rows (synthetic guards `column-major` and
+    `shuffled-order`, the multirow page written in a shuffled order). The shuffled page also showed that a cell's
+    text was joined in write order; it now reads printed lines top to bottom and the PDF text lines on one baseline
+    left to right.
+  - Checked on the corpus's eight PDFs not made by TeX (Producer/Creator: Acrobat Distiller with Arbortext; Word via
+    macOS Quartz; Word 2021; Word for Microsoft 365; Word LTSC; Quartz alone; pypdf; Apex PDFWriter over a 1929
+    scan's OCR layer), 46 table boxes, by running the grid with the content-order rules on and off. Word and pypdf
+    write tables row by row too: five boxes differ, each a correct join (wrapped header and label cells) or a
+    multirow label moved to the first row of its merged cell (checked against the page). The OCR layer writes row by
+    row but puts the last row's label and two column names right after the title, which moved them until the anchor
+    gained its up-only, empty-span, one-run and number conditions; it now reads the same either way.
+  - Label rows: a top line in a font no other word of its layout row uses ("Subtask routing" in italic), or one that
+    runs on across columns with word spaces, is a row of its own with its text in the first column.
+  - Rotated column names are one cell per rotated line, and never span by their box width.
+  - Group headers go to the leftmost column of their span, as `\multicolumn` and colspan place them (the convention
+    for both routes and the truth). The span comes from the `\cmidrule` drawn under the label; with none, the label
+    moves only when one run of columns centres on it within 1 pt and no other run within 3 pt. Geometry alone was
+    ambiguous: in 2611.27139v1 Table 13 a run from the stub column to the next group centres on "Vanilla" as well as
+    its four sub-columns do. Segments that come in pairs with the same x-range (bar outlines in a chart read as a
+    table) are not rules.
+  - A cell's lines are joined by the paragraph join (`assemble_pdf.join_lines`, passed in), called on each pair of
+    lines: where it gives a plain space the lines stay two lines of the cell, which `table_block`'s repeated-header
+    check still splits on. The PDF Fixes lane's `hyphenation.join_lines` takes the same place when it lands (agreed
+    with that lane); its rule keeps the space after a spaced slash ("chair / written") since this change found the
+    case in 2611.27139v1 Table 6.
+- Region problems are the Figure lane's: 2611.27106v1 Tables 9 and 10 share one layout box, and 2611.33896v1 Table 3
+  has no grid.
+
+### Regressions on the lab corpus, and the rules that close them (2026-12-11)
+
+The gate compares every table box of the six papers and the lab corpus (216 boxes, from page dumps) with main's grid.
+Before these rules the branch differed from main on 97 boxes; nine causes made a table worse than main somewhere. Each
+rule below has a synthetic page (from `margin-anchor` on) that main gets right and the grid before the rule (5b7c9ec)
+got wrong; on `narrow-columns` main also keeps "Low" and "k" in one column, where the layout model has no boundary.
+None of them changes a table box of the six papers.
+
+- `margin-anchor`: rows whose name is centred across three columns, then a line naming only the two middle columns.
+  The anchor (the header line the refit trusts) is chosen by the gaps that meet a wide river; the empty margin
+  before a line's first word and after its last now count as gaps, so that line heads the first and last gutters.
+- `gap-two-gutters`: a column named only on the middle line of a three-line header leaves one gap of the top line
+  over two gutters. Each anchor gap took one boundary; another river under it now takes one too when the layout
+  model has a boundary in it and most body lines align to it.
+- `narrow-columns`: columns of numbers whose gutters are no wider than a word space have no gap in the anchor, so a
+  refit merged them. A layout boundary the fit left out comes back when no body word crosses it, one line has a
+  label on each side of it and most body lines have words on both sides.
+- `stretched-label`: a first-column label set with stretched spaces opens a gutter of its own. After a refit,
+  `split_columns` (main's rule for a column that holds only the wrapped ends of the one to its left) runs again, and
+  the refit columns are joined there.
+- `accent-space`: the PDF splits one symbol into words under a tenth of the text height apart ("(" and a hatted
+  letter), which pulled a header line's word space down and stopped the header running on. Such a gap is no word
+  space.
+- `centred-label`: section labels centred on the table run across its gutters. Labels at the left edge were already
+  left out of the rivers; one centred on the table (within a word height) is now left out too.
+- `math-order`: in a table written row by row, a formula's raised pieces sit on PDF lines of their own; a cell's text
+  now reads its PDF lines in content order, and a later line on the same baseline that starts to the right joins
+  with a space.
+- `label-row-wrap`: a label row wrapped onto a second line at the left edge. The label absorbs the lines after it in
+  content order that are one run, start at the left edge and stay in the first column.
+- `text-beside`: running text inside a table's layout box (a table set beside the text). The text's lines are one run
+  each, so they were left out as labels, and a sentence space in the one line that was counted became a wide river.
+  A river that more of the left-out lines cross (a word over its middle) than counted lines have words on both
+  sides of is no gutter. The rule restores the hyphen joins in that text (two words of one paper's validation); the
+  table beside it is still read wrong, as on main (its layout box also holds part of its caption).
+
+Two-line headers (the coordinator's ruling, checked against the six's truth files before coding): where the layout
+model keeps a header's two lines in one row and the PDF writes them line by line, `printed_rows` splits them.
+`_header_lines` joins them back by their shape. With no label on the upper line spanning two or more columns (a
+`\cmidrule` under it, centred over a run of columns, its words across a boundary or over two names below), each
+column's name wraps: the two lines are one row, joined per column (`header-wrapped`). With a spanning label they are
+a group header and the names under it: two rows, and a single-column label on the upper line with a name under it is
+that column's name wrapped, joined in the lower row, except in the first column, whose upper line names the group row
+("Model" over the names) unless the lower line reads on from it (`header-grouped`). It reads only lines from one
+layout row, within the table's first three, above any number (a range in parentheses names a scale) and any rule
+across the table, whose columns' words stay apart. Main joined every two-line header per column, group labels into
+the names under them; the truth files keep group headers on a row of their own.
+
 ## TeX route, piece 1: the four crash sites (2026-12-10, branch `extract/tex-route`)
 
 Justin's decision on 2026-12-10: when arXiv serves TeX source, run the TeX route first and keep its bundle only if it passes every check, otherwise use the PDF route's bundle. The route stopped with an error on four real papers, and this piece fixes those four places.
@@ -1501,9 +1623,14 @@ Rules beyond the limits: regular files and directories only (every other typefla
   validation hashes the language file (4 MB here) once.
 - A miss now returns the words sorted, as a hit always did. The verdicts sort their lists, so the report never
   depended on the order; the test can now compare a hit and a miss directly.
-- Only the harness writes `cache/`. The extraction model has no shell and writes only the agent files the harness
-  names, so it can't plant an entry; if a later step gives a model a shell in the sandbox, a planted entry would decide
-  the OCR check, and the run that decides publishing would have to start with an empty cache. A test in
+- The cache reads only entries the validator itself wrote, since every part of the key can be worked out from the
+  paper folder. The folder is made with mode 0700 and opened with `O_NOFOLLOW`; it must be a directory owned by the
+  process's effective user with no group or other write, or the cache is off for the run: no reads and no writes. Each
+  entry is opened through the folder's descriptor with `O_NOFOLLOW` and `O_NONBLOCK` (so a FIFO can't stall the
+  open) and must be a regular file with the same owner and mode rule, or it is a miss. A new entry is written to a new
+  `.tmp` file (`O_EXCL`) and renamed over the entry's name, which replaces a symlink rather than writing through it.
+  The check holds whoever else can write `cache/`. Today only the harness does: the extraction model has no shell and
+  writes only the agent files the harness names. A test in
   `test/extractor-sandbox.test.ts` holds that assumption: the extractor's folder has only `agent.ts`,
   `instructions.md`, `sandbox/` and `tools/`, its one tool is `extract_pdf`, which takes only an arXiv id, and its
   config has `defaultTools: false` and no other keys.
@@ -1511,7 +1638,13 @@ Rules beyond the limits: regular files and directories only (every other typefla
   calls) through every key part, bad entries and unknown parts; mutants that leave the language data or the settings
   out of the key fail it. With the harness's Python it runs the real harness on its synthetic chart PDF with a
   transcription, behind a script that counts real Tesseract calls: an empty cache, a hit and an empty cache again give
-  the same `out/`, byte for byte, and the hit runs no OCR.
+  the same `out/`, byte for byte, and the hit runs no OCR. Planted entries and folders, each of which would pass every
+  other entry check, are misses and are never written through: a symlinked entry, a group-writable entry, a FIFO, a
+  symlinked folder, a group-writable folder; a new folder gets mode 0700. Five mutants fail it: no `O_NOFOLLOW` on
+  the entry or on the folder, no owner and mode check on either, and a folder made with the default mode. The case of
+  another user's entry needs root and is left to the sandbox's smoke run. `test/ocr-words.test.ts` pins the misread
+  echo: whatever `agent/ocr_misreads.json` holds, the report names only words OCR read in the figure (a mutant that
+  echoes the file's entries fails).
 
 ## Line-end hyphens, accents and wrapped URLs (PDF fixes, piece 1, 2026-12-10, branch `extract/pdf-fixes`)
 
@@ -1568,6 +1701,10 @@ The PDF route's paragraph text had three defects, all listed in the PR #38 revie
     - The budget test's line does change when searched: its display reading gives "x i 1", a trigram the test's PDF has. The test now asserts the counts exactly (two of 400 lines searched under a 300,000 budget, all four under the whole one) and the cap's edge (50 signs searched, 51 not).
     - A line that kept the text-size reading with no search was silent. The budget now counts those lines, by reason, and `sign_budget_warning` adds one line to the report's warnings when any did. No corpus paper reaches either limit.
   - Known limitation, queued next: step 5 joins a prefix compound the document prints nowhere else when the word list has it closed up ("multi-|task" → multitask, "on-|line", "e-|mail", "data-|set", "co-|author"). The planned order of evidence is the document's own prints, then whether TeX's en-US hyphenation patterns allow a break at that point (if not, the hyphen was typed), then the word list.
+- **Table cells after #58.** #58 builds the PDF route's table cells in `harness/table_grid.py` and joins each cell's lines with `assemble_pdf.join_lines`, which this piece makes `hyphenation.join_lines` with the document's evidence. The table-grid test support ran that function from source with only `re` and `all_words`, main's old join, so every table-grid test failed after the merge.
+  - The fixture generator now records, for each case, the counts of the paper's words and hyphenated pairs (`hyphenation.Evidence`, built as `assemble_pdf` builds it) for every key `join_lines` can look up there, in place of "known". The support runs `join_lines` with them.
+  - Main's generator reproduced the committed `table-grid.json` and `table-grid-synthetic.pdf` byte for byte; the new JSON differs only in that field, on all 50 cases. One cell changes: the synthetic "coer-" + "cion checks", which the page prints nowhere else, now joins from the word list (27106 Table 4 has the same case). The test pins the four joined cells.
+  - `all_words` in `assemble_pdf.py` went: after #58 nothing read it.
 - **A new harness module.** `harness/hyphenation.py` is new, so `prose_rules.HARNESS_MODULES`, the fixed list of module names the agent-text link rule accepts (#47), gains it. `test/agent-checks.test.ts` checks that list against the folder and failed after the merge of main until then.
 - **Docling is opt-in.** The acceptance lane's main bundles proposed equation LaTeX with Docling 2.55.1 because its shell's PATH reached a docling binary, while my `env -i` runs and the sandbox have none. The harness found docling with `safe_exec.which` on whatever PATH it got, so a local run could differ from production in its equations without saying so. It now asks Docling only when `PAPER_EXTRACT_DOCLING` is on, and the manifest records `equation_source`. With no LaTeX engine, which is every sandbox run, the route note in paper.md describes the equations for the reader: "Equations: as printed in the PDF, placed from its layout; no LaTeX." The manifest keeps how they were made.
 - **Line ends found by walking back, not by a regex.** A security review flagged `(\S*?)([^\W_]+)-$`, which found the word before a line-end hyphen. join_lines runs it on the paragraph so far, once per line, and on a long run of letters with no space it backtracks in cubic time: 0.3 s at 600 letters, and an untrusted PDF can print far longer runs. `hyphen_end` and `_token_start` walk back from the end instead. A fuzz of 200,000 strings gave the same results as the regex, and a test joins a 20,000-letter line in well under a second.

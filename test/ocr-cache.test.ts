@@ -17,7 +17,9 @@ afterEach(() => {
  * The harness keeps what Tesseract reads in <paper>/cache/ocr, beside out/, under a SHA-256 of the image, Tesseract's
  * --version text, its language data (eng.traineddata and configs/tsv) and meaning.OCR_SETTINGS, which holds the
  * thread limit Tesseract runs with. Any change to one of them misses; a key part it can't read means no cache; a bad
- * entry is a miss and is written again; a write that fails leaves no file and the words still count.
+ * entry is a miss and is written again; a write that fails leaves no file and the words still count. Every part of the
+ * key can be worked out from the paper folder, so an entry or a folder the validator did not write itself (a symlink,
+ * a FIFO, one that a group or other users can write) is a miss, and nothing is written through it.
  */
 test("an OCR cache entry is read only under the same image, Tesseract, language data and settings", { skip: !hasPython }, () => {
   const dir = mkdtempSync(join(tmpdir(), "paper-desk-ocr-cache-"));
@@ -56,6 +58,15 @@ test("an OCR cache entry is read only under the same image, Tesseract, language 
     "a write that fails": ran(8, 0),
     "a cache folder that can't be written": ran(8, 0),
     "the same image, writable again": ran(9),
+    "a symlinked entry": ran(9, 0),
+    "the symlink's target after it": { planted: 99 },
+    "the entry after it": { symlink: false, mode: "0o600", words },
+    "a group-writable entry": ran(9, 0),
+    "the group-writable entry after it": { symlink: false, mode: "0o600", words },
+    "a FIFO entry": ran(9, 0),
+    "a symlinked cache folder": { words, ran: true, "folder as planted": true },
+    "a group-writable cache folder": { words, ran: true, "folder as planted": true },
+    "a new cache folder": { words, ran: true, mode: "0o700", entries: 1 },
   });
 });
 

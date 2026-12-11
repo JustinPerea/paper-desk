@@ -15,7 +15,7 @@ the same thing as the source:
   transcription. OCR can split a printed word in two, so a word that is a whole part of a word in the text layer
   (split at a camelCase boundary, a hyphen or a digit/letter edge, 4+ letters) counts as in the text layer.
 """
-import hashlib, json, math, os, re, statistics as st, tempfile, unicodedata
+import hashlib, json, math, os, re, secrets, stat, statistics as st, tempfile, unicodedata
 from collections import Counter
 from pathlib import Path
 
@@ -941,29 +941,86 @@ def _ocr_identity(exe):
         return None
 
 
+def _own(s, kind):
+    """True when s (an os.stat_result) is of kind (stat.S_ISDIR or stat.S_ISREG), owned by this process's user, and
+    writable by no group or other user."""
+    return kind(s.st_mode) and s.st_uid == os.geteuid() and not s.st_mode & 0o022
+
+
+def _cache_folder(cache):
+    """A descriptor for the OCR cache folder, made with mode 0700 when it is missing, or None when it is a symlink, not
+    a directory, or not this user's own (_own): the cache is then off, with no reads and no writes. Each entry is
+    opened through it, so the folder checked is the folder read."""
+    try:
+        Path(cache).parent.mkdir(parents=True, exist_ok=True)
+        try:
+            os.mkdir(cache, 0o700)
+        except FileExistsError:
+            pass
+        fd = os.open(cache, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    except OSError:
+        return None
+    if _own(os.fstat(fd), stat.S_ISDIR):
+        return fd
+    os.close(fd)
+    return None
+
+
+def _cached_words(folder, name):
+    """The {word: confidence} entry name holds in the cache folder (a descriptor), or None: a missing entry, a symlink,
+    anything that isn't a regular file of this user's own (_own), or anything that isn't such an object is a miss."""
+    try:
+        # O_NONBLOCK: opening a FIFO returns at once, and fstat then turns it away
+        fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=folder)
+    except OSError:
+        return None
+    try:
+        if not _own(os.fstat(fd), stat.S_ISREG):
+            return None
+        with os.fdopen(os.dup(fd), "rb") as f:
+            words = json.loads(f.read())
+    except (OSError, ValueError):
+        return None
+    finally:
+        os.close(fd)
+    if isinstance(words, dict) and all(isinstance(w, str) and type(c) in (int, float) and math.isfinite(c)
+                                       for w, c in words.items()):
+        return dict(sorted(words.items()))
+    return None
+
+
 def _ocr_words(img, cache=None):
     """{word: best confidence}, sorted by word, for the words of OCR_SETTINGS["words"] that Tesseract reads at
     confidence OCR_SETTINGS["min_conf"] or more. With a cache folder (<paper>/cache/ocr) a result is kept there under
     a SHA-256 of the image, _ocr_identity and OCR_SETTINGS, so a rerun on the same image with the same Tesseract
     costs nothing. Nothing is cached when any part of that key can't be read, and an entry that isn't a
-    {word: confidence} object is a miss and is written again. Only the harness writes the folder, and it is not
-    published."""
+    {word: confidence} object is a miss and is written again. Every part of the key can be worked out from the paper
+    folder, so the cache reads only entries the validator itself wrote: the folder and each entry must be this user's
+    own and writable by no one else (_cache_folder, _cached_words). The folder is not published."""
     exe = _tesseract()
     if not exe or not img:
         return None
-    entry = None
+    folder = None
     if cache:
         ident = _ocr_identity(exe)
         if ident is not None:
-            key = {"image": hashlib.sha256(Path(img).read_bytes()).hexdigest(), **ident, "settings": OCR_SETTINGS}
-            entry = Path(cache) / (hashlib.sha256(json.dumps(key, sort_keys=True).encode()).hexdigest() + ".json")
-            try:
-                words = json.loads(entry.read_text())
-                if isinstance(words, dict) and all(isinstance(w, str) and type(c) in (int, float) and math.isfinite(c)
-                                                   for w, c in words.items()):
-                    return dict(sorted(words.items()))
-            except (OSError, ValueError):
-                pass
+            folder = _cache_folder(cache)
+    try:
+        return _ocr_run(exe, img, ident if folder is not None else None, folder)
+    finally:
+        if folder is not None:
+            os.close(folder)
+
+
+def _ocr_run(exe, img, ident, folder):
+    """_ocr_words with the cache folder open (folder, a descriptor, or None for no cache)."""
+    name = None
+    if folder is not None:
+        key = {"image": hashlib.sha256(Path(img).read_bytes()).hexdigest(), **ident, "settings": OCR_SETTINGS}
+        name = hashlib.sha256(json.dumps(key, sort_keys=True).encode()).hexdigest() + ".json"
+        words = _cached_words(folder, name)
+        if words is not None:
+            return words
     # a resolved path: Leptonica cannot open some symlinked paths (/tmp on macOS) when Tesseract runs from Python
     r = safe_exec.run([exe, str(Path(img).resolve()), *OCR_SETTINGS["args"]], capture_output=True,
                        stdin=safe_exec.DEVNULL, env={**os.environ, **OCR_SETTINGS["env"]})
@@ -981,19 +1038,24 @@ def _ocr_words(img, cache=None):
             for w in re.findall(OCR_SETTINGS["words"], text):
                 words[w] = max(words.get(w, 0), round(float(cols[10]), 1))
     words = dict(sorted(words.items()))
-    if entry:
+    if name:
         # Written whole or not at all: a run stopped mid-write leaves a .tmp file, never a short entry. A write that
-        # fails removes its .tmp file and leaves the result uncached; the words read this run still count.
+        # fails removes its .tmp file and leaves the result uncached; the words read this run still count. The .tmp
+        # file is new (O_EXCL), and the rename replaces whatever stood at the entry's name, a symlink included,
+        # without writing through it.
         tmp = None
         try:
-            entry.parent.mkdir(parents=True, exist_ok=True)
-            with tempfile.NamedTemporaryFile("w", dir=entry.parent, suffix=".tmp", delete=False) as t:
-                tmp = t.name
+            tmp = f"tmp{secrets.token_hex(8)}.tmp"
+            fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600, dir_fd=folder)
+            with os.fdopen(fd, "w") as t:
                 t.write(json.dumps(words, sort_keys=True))
-            os.replace(tmp, entry)
+            os.replace(tmp, name, src_dir_fd=folder, dst_dir_fd=folder)
         except OSError:
             if tmp:
-                Path(tmp).unlink(missing_ok=True)
+                try:
+                    os.unlink(tmp, dir_fd=folder)
+                except OSError:
+                    pass
     return words
 
 

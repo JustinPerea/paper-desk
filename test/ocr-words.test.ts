@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -29,4 +31,20 @@ test("an OCR word is in a figure's text layer when it is a whole part of a print
     "a word the paper prints nowhere": {},
     "the whole word, as before": {},
   });
+});
+
+/**
+ * The figure checks echo the words agent/ocr_misreads.json excuses. Only words OCR read in the figure and the
+ * transcription lacks are echoed, so an entry holding markup, a line end, a link or a word OCR didn't read never
+ * reaches the report.
+ */
+test("the excused words echoed are OCR's own words, whatever agent/ocr_misreads.json holds", { skip: !hasPython }, () => {
+  const dir = mkdtempSync(join(tmpdir(), "paper-desk-ocr-verdict-"));
+  try {
+    const r = runPython([join(ROOT, "test/support/ocr_verdict_cases.py"), HARNESS, dir]);
+    assert.equal(r.status, 0, r.stderr);
+    assert.deepEqual(JSON.parse(r.stdout), { strong: [], weak: [], excused: ["accuracy", "noise"] });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
