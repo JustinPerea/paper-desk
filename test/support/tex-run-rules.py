@@ -38,7 +38,8 @@ for d in (BIN, RECORDS, OUTSIDE):
 # Each stand-in records itself, then acts as its program would for build_tex: an engine pass writes main.aux (asking
 # for bibtex), main.log and main.pdf; pdfinfo prints a page count. TEXRR_PLANT in a file "plant" in the working folder
 # makes the first pass leave a link or a format file behind; "hang:<tag>" makes it start a child that ignores SIGTERM
-# and wait, each writing its pid to <tag>-pass.pid and <tag>-child.pid in OUTSIDE.
+# and wait, each writing its pid to <tag>-pass.pid and <tag>-child.pid in OUTSIDE; "pdflink" replaces main.pdf with a
+# link out of the build, "loglink" leaves l1.log as one. "<what>@<n>" does it on the n-th engine pass.
 STANDIN = f"""#!{sys.executable} -I
 import json, os, pathlib, resource, sys
 name = os.path.basename(sys.argv[0])
@@ -52,10 +53,16 @@ if name in ("pdflatex", "xelatex"):
     pathlib.Path("main.log").write_text("")
     pathlib.Path("main.pdf").write_bytes(b"%PDF-1.7\\n")
     plant = pathlib.Path("plant")
-    if plant.exists():
-        what = plant.read_text()
+    what, _, at = plant.read_text().partition("@") if plant.exists() else ("", "", "")
+    passes = sum(1 for f in rec.iterdir() if f.name.endswith(("-pdflatex.json", "-xelatex.json")))
+    if what and passes == int(at or 1):
         plant.unlink()
-        if what.startswith("hang:"):
+        if what == "pdflink":
+            os.unlink("main.pdf")
+            os.symlink({str(OUTSIDE / "elsewhere.pdf")!r}, "main.pdf")
+        elif what == "loglink":
+            os.symlink({str(OUTSIDE / "victim.txt")!r}, "l1.log")
+        elif what.startswith("hang:"):
             import subprocess, time
             tag = pathlib.Path({str(OUTSIDE)!r}) / what[5:]
             subprocess.Popen([sys.executable, "-I", "-c", "import os, pathlib, signal, sys, time; "
@@ -293,6 +300,15 @@ for name, kw in TREE_CASES.items():
 for what in ("link", "fmt"):
     r = build(paper("planted_" + what, {**BASE, "plant": what}))
     out["planted_" + what] = {"code": r["code"], "error": r["error"], "programs": r["programs"]}
+# a link the last pass leaves in place of the PDF: pdfinfo never reads it; a link where the pass's log goes: nothing is
+# written through it
+(OUTSIDE / "elsewhere.pdf").write_bytes(b"%PDF-1.7\n")
+r = build(paper("planted_pdf_link", {**BASE, "plant": "pdflink@3"}))
+out["planted_pdf_link"] = {"code": r["code"], "error": r["error"], "programs": r["programs"]}
+(OUTSIDE / "victim.txt").write_text("victim\n")
+r = build(paper("planted_log_link", {**BASE, "plant": "loglink"}))
+out["planted_log_link"] = {"code": r["code"], "error": r["error"], "programs": r["programs"],
+                           "victim": (OUTSIDE / "victim.txt").read_text()}
 
 
 def stopped(tag):

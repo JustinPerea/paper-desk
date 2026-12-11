@@ -195,7 +195,9 @@ def main(paper_dir, force=False):
     env = _tex_env(BUILD)
 
     def run(cmd, log, timeout=TEX_TIMEOUT):
-        # before every program: the build holds only what tree_problem allows, whatever the last pass wrote
+        # before and after every program, the build holds only what tree_problem allows: nothing reads or writes
+        # through a link or a special file a program left (the next pass, the .aux and logs read between passes, the
+        # log written here, pdfinfo after the last pass)
         why = tree_problem(BUILD)
         if why:
             sys.exit(f"TeX not run: build/ is not plain files and folders ({why})")
@@ -205,14 +207,17 @@ def main(paper_dir, force=False):
             # before the stage's SIGKILL reaches this process
             r = safe_exec.run_until(cmd, time.monotonic() + timeout, grace=safe_exec.GRACE_S / 2, cwd=BUILD, env=env,
                                     capture_output=True, text=True, errors="replace", stdin=safe_exec.DEVNULL)
-            (BUILD / log).write_text(r.stdout + r.stderr)
-            return r.returncode
+            text, code = r.stdout + r.stderr, r.returncode
         except safe_exec.TimeoutExpired as ex:
             out = (ex.stdout or "") + (ex.stderr or "")
             if isinstance(out, bytes):
                 out = out.decode("utf-8", "replace")
-            (BUILD / log).write_text(out + f"\n[TIMEOUT after {timeout}s]\n")
-            return 124
+            text, code = out + f"\n[TIMEOUT after {timeout}s]\n", 124
+        why = tree_problem(BUILD)
+        if why:
+            sys.exit(f"TeX output not read: build/ is not plain files and folders ({why})")
+        (BUILD / log).write_text(text)
+        return code
 
     main_src = (BUILD / main_rel).read_text(errors="ignore")
     process = arxiv_readme(SRC).get("process")

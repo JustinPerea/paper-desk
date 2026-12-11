@@ -334,11 +334,15 @@ test("a source or build with a link, a special file or a format file stops the T
     assert.match(String(m.error), /^TeX not run: raw\/ is not plain files and folders/, name);
     assert.deepEqual(m.programs, [], name);
   }
-  for (const name of ["planted_link", "planted_fmt"]) {
+  for (const name of ["planted_link", "planted_fmt", "planted_log_link"]) {
     const m = o[name] as Built;
-    assert.match(String(m.error), /^TeX not run: build\/ is not plain files and folders/, name);
+    assert.match(String(m.error), /^TeX output not read: build\/ is not plain files and folders/, name);
     assert.deepEqual(m.programs, ["pdflatex"], name);  // the pass that left it, and nothing after
   }
+  assert.equal(o.planted_log_link.victim, "victim\n");  // the pass's log is not written through the link
+  // a link the last pass leaves where the PDF was: pdfinfo does not run on it
+  assert.match(String(o.planted_pdf_link.error), /^TeX output not read: build\/ is not plain files and folders/);
+  assert.deepEqual(o.planted_pdf_link.programs, ["pdflatex", "bibtex", "pdflatex", "pdflatex"]);
   assert.match(String(o.prepare_link), /^prepare_tex: build\/ is not plain files and folders \(it holds 1 symbolic link/);
   assert.equal(o.prepare_link_work, false);
 });
