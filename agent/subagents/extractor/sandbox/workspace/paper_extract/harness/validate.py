@@ -948,7 +948,7 @@ def _text_spans(l):
 def _caption_tag(l):
     spans = _text_spans(l)
     m = FLOAT_LABEL.match(join_spans(l["spans"])) if spans else None
-    # punctuation after the number, a label set bold (Fig. 1 Linear ...), or the label alone on its line
+    # punctuation after the number, a label set bold (Fig. 1 followed by the caption's words), or the label alone on its line
     if m and (m["punct"] or spans[0]["flags"] & 16 or not join_spans(l["spans"])[m.end():].strip()):
         # Supplementary Figure 1 is not Figure 1 (a supplementary number already written S1 stays S1)
         num = ("S" if m["pre"] and m["num"][0].isdigit() else "") + m["num"]

@@ -106,7 +106,7 @@ def build_pdf(out):
     marked(p2, y + 8, "Operators preferred the long buffers once they had seen a full week of counts", "2")
     p2.insert_text((L, y + 20), "from the floor, and kept them for the rest of the measurement period described here.",
                    fontsize=10, fontname="tiro")
-    # the label set bold with no punctuation after its number (as Springer's "Fig. 1 Linear ..."), then two lines
+    # the label set bold with no punctuation after its number (as a Springer journal sets it), then two lines
     p2.insert_text((L, y + 40), "Table 1", fontsize=9, fontname="tibo")
     cut = TABLE_CAPTION.index("each shift weighted")
     p2.insert_text((L + pymupdf.get_text_length("Table 1 ", "tibo", 9), y + 40), TABLE_CAPTION[:cut].strip(), fontsize=9, fontname="tiro")
