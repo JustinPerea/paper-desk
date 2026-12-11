@@ -128,6 +128,8 @@ def segment_head_from_legend():
         P = Path(d)
         (P / "work/charts").mkdir(parents=True)
         (P / "agent/figures").mkdir(parents=True)
+        # the chart lookup takes only the figure's own files, as listed in the manifest
+        (P / "work/manifest.json").write_text(json.dumps({"figures": [{"id": "fig1", "number": "1", "sources": ["figsrc/fig1.pdf"]}]}))
         (P / "work/charts/fig1.json").write_text(json.dumps({
             "segments": [{"start_text": "cat", "start_pos": 1, "end_text": "sat", "end_pos": 2, "stroke": [1, 0, 0],
                           "opacity": 0.5}],
