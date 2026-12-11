@@ -1,6 +1,6 @@
 /**
  * The display family: every display the PDF prints (ground-truth/text/<id>.json `displays`) is read against the fences
- * paper.md writes for it, order- and spacing-free (the coordinator's ruling Q3).
+ * paper.md writes for it, order- and spacing-free.
  *
  * Which fence is read against which display:
  * - A fence after an equation head ("**Eq. (2) to (4).**") belongs to the displays that print those numbers, from the

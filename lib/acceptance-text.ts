@@ -4,7 +4,7 @@
  * paper.md is cut into its blocks by the extractor's block registry (lib/acceptance-registry.ts), and every block, or
  * every slot of a declared block, goes to exactly one reader:
  * - `running`: paper text, and the `text` slots of declared blocks. Read in order against the PDF's running words.
- *   Figure text under a figure with no number reads here too (the coordinator's ruling Q4).
+ *   Figure text under a figure with no number reads here too: the PDF prints it with no figure to read it against.
  * - `figure`: the `figure-text` slots under a numbered figure, read against the words inside that figure.
  * - `display`: the fence after an equation head, read against its display (lib/acceptance-display.ts).
  * - `table`: a pipe table of paper text (read by the table families).
@@ -123,7 +123,7 @@ export const textTokens = (reg: Registry, s: string): string[] => hyphenTokens(f
 
 /**
  * A citation key the paper prints: a key of digits only is the "[n]" a numbered list prints before its entry, so it
- * also reads as running text (the coordinator's ruling A). An author-year key isn't printed and stays unread. Nor are
+ * also reads as running text. An author-year key isn't printed and stays unread. Nor are
  * alpha-style keys ("[Smi20]") read yet, though the PDF prints them: a list of them fails the text family on its keys.
  */
 const printedKey = (v: SlotValue): boolean => v.type === "cite-label" && /^[0-9]+$/.test(v.value);
@@ -172,14 +172,14 @@ export interface Marks {
   /**
    * A word that continues the word before it as one printed word, split only at a font switch with the letters touching
    * ("top-" "p"; build.py's `j`). A word paper.md writes whole may read across these joins, and only these: a split at a
-   * raised or lowered script never joins (the coordinator's ruling C).
+   * raised or lowered script never joins.
    */
   joins: ReadonlySet<number>;
   /**
    * A line-end break the hyphen family judges (build.py's `h`, the hyphen truth's entries[]): the printed pieces before
    * and after the break. Where paper.md writes the word in one of the forms that family judges (joined, hyphen kept, or
    * the pieces with the hyphen, the space or both), the word is that family's to judge and this one reads it as read.
-   * Anything else there (another word, other letters, a word more or less) stays this family's (ruling B).
+   * Anything else there (another word, other letters, a word more or less) stays this family's.
    */
   sites: ReadonlyMap<number, readonly [string, string]>;
 }
@@ -221,8 +221,8 @@ export function truthWords(runs: TextRun[], keep: (r: TextRun) => boolean): { wo
 }
 
 /**
- * Reads the md words (each with the paper.md block it comes from) against the PDF words, strictly (the coordinator's
- * ruling A):
+ * Reads the md words (each with the paper.md block it comes from) against the PDF words, strictly: no gap is filled,
+ * and no short run of extra or unread words, and no short block, passes unreported.
  * 1. Seeds: runs of SEED or more equal words inside one block, each PDF word used once. First the runs that hold a
  *    SEED-word key printed once in each text, longest first; then each run of repeated words (a prompt quoted twice, a
  *    contents line that repeats a heading) at the copy that keeps order with the seeds around it, the nearest where

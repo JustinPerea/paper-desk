@@ -42,7 +42,7 @@ describe("hyphen tokens", () => {
     deepEqual(hyphenTokens("multi\u2010hop multi\u2011hop"), ["multi-hop", "multi-hop"]);
     deepEqual(hyphenTokens("re\u00ADview"), ["review"]);
     deepEqual(hyphenTokens("ﬁnal Review"), ["final", "review"]);
-    // a combining mark stays with its letter (ruling E): "q̄" is one printed letter; a mark after a space has no letter
+    // a combining mark stays with its letter: "q̄" is one printed letter; a mark after a space has no letter
     deepEqual(hyphenTokens("q\u0304 c\u0304m g\u0304"), ["q\u0304", "c\u0304m", "\u1e21"]);
     deepEqual(hyphenTokens("\u00afq \u00afc"), ["q", "c"]);
     deepEqual(hyphenTokens("x \u0304y re-q\u0304 pre- and"), ["x", "y", "re-q\u0304", "pre-", "and"]);

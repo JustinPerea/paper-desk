@@ -101,13 +101,12 @@ const BROKEN: Record<HyphenKind, Partial<Record<FormName, string>>> = {
   suspended: { split: "the hyphen and the space after it dropped", compound: "joined to the next word", spaced: "the hyphen dropped" },
 };
 
-// A letter or digit with the combining marks after it, which print over it as one letter ("q̄"; the coordinator's ruling
-// E): NFKC composes most of them, and where Unicode has no precomposed letter the mark stays and must not split the word.
+// A letter or digit with the combining marks after it, which print over it as one letter ("q̄" is one letter, as "ḡ"
+// is): NFKC composes most of them, and where Unicode has no precomposed letter the mark stays and must not split the word.
 const HYPHEN_TOKEN = /(?:[\p{L}\p{N}]\p{M}*)+(?:-(?:[\p{L}\p{N}]\p{M}*)+)*(?:-(?=\s|$))?/gu;
 
 /**
- * One glyph the text layer gives at a second code point, read as the letter it prints (the coordinator's ruling B,
- * 2026-12-11), and nothing else: ∆ U+2206 as Δ U+0394. A font's glyph named "Delta" is the Greek capital, and the Adobe
+ * One glyph the text layer gives at a second code point, read as the letter it prints, and nothing else: ∆ U+2206 as Δ U+0394. A font's glyph named "Delta" is the Greek capital, and the Adobe
  * Glyph List maps that name to U+2206 (glyphlist.txt line 151; the letter is "Deltagreek", line 152). The truth's
  * builder folds the same (LETTER_FOLD in ground-truth/hyphens/build.py, which gives the evidence); NFKC already folds
  * the list's other two such names, Omega U+2126 and mu U+00B5.

@@ -1063,8 +1063,8 @@ After an independent review of #46:
     spread over several rows (wrapped p-column cells, two-line header cells, "Ouro" / "1.4B" multirow labels). A
     section label ("Baselines") written after the whole row above it stays a row of its own. Two-line headers written
     line by line ("Saving" / "(%)") stay two header rows; the acceptance truth accepts either.
-  - Multirow cells go to the first row of their span, where TeX writes them (the convention on both routes; the
-    coordinator confirmed it, and the truth follows it): "Ouro 1.4B" beside seven method rows, "Recurrent" /
+  - Multirow cells go to the first row of their span, where TeX writes them (the convention on both routes, and the
+    truth follows it): "Ouro 1.4B" beside seven method rows, "Recurrent" /
     "TinyLlama", the note "prompts exceed max context length" under two columns of 2611.33896v1 Table 12 (the truth
     had only "prompts exceed"; the acceptance lane fixed it after the PDF showed the next row's shading painted over
     the rest). The layout model puts each line in the row it is level with. `_anchor_multirow` cuts the table's PDF
@@ -1142,7 +1142,7 @@ None of them changes a table box of the six papers.
   sides of is no gutter. The rule restores the hyphen joins in that text (two words of one paper's validation); the
   table beside it is still read wrong, as on main (its layout box also holds part of its caption).
 
-Two-line headers (the coordinator's ruling, checked against the six's truth files before coding): where the layout
+Two-line headers (checked against the six's truth files before coding): where the layout
 model keeps a header's two lines in one row and the PDF writes them line by line, `printed_rows` splits them.
 `_header_lines` joins them back by their shape. With no label on the upper line spanning two or more columns (a
 `\cmidrule` under it, centred over a run of columns, its words across a boundary or over two names below), each
@@ -1450,12 +1450,12 @@ The `table` family samples: a caption start and one distinct cell per table. `ta
 - **Numbers come from one tokenizer** (`numberTokens`), used on the truth and the bundle alike. A raised or lowered run (`^{1}`, `_{2}`, `<sup>`, a Unicode superscript) is a token of its own, so 0.81 with a raised 1 never passes as 0.811. A sign belongs to a number only after a space or an opening bracket: "GPT-5.6" gives 5.6, "(−0.5)" gives -0.5, and U+2212 and an en dash are minus. Thin and no-break spaces are spaces; NFKC folds mathematical digits, after the scripts are split off. A comma joins digits only before exactly three digits, so "[0.14, 0.28]" is two numbers and "1,931" one.
 - **The whole grid's numbers**, header included. Headers print numbers: 2611.33791v1 Table 5's third header row is "Boxed values (%) 78 77 100 …", and model names carry versions.
 - **Header rows are a range.** A label that wraps inside its cell can come out as one row or as a row per printed line, and both keep the text. `table-shape` accepts a header of between `header_rows` and `header_lines` rows. The body rows and the column count must be exact. The header/body boundary is tied to content: the top rows must hold exactly the printed header's letters and digits (NFKC, lower-cased, as a multiset), so one extra header line can't hide a dropped body row. A row with no text is not a row.
-- **Every cell, at its place** (`table-cells`, the coordinator's ruling of 2026-12-10). A grid with the printed rows and columns is compared cell by cell. Body and group rows are compared at their row and column. The header is compared column by column, each column's text read top to bottom: a label that wraps inside a two-line header ("Saving" over "(%)" in 2611.33402v1 Table 2) can come out on one row or split over both, and the truth records the label, not which line each word sits on. Fragments join with a space, except after a trailing hyphen, so "Hand-" over "offs" reads "Hand-offs" while "inte-" over "grations" still fails. A first version compared the header row by row when the grid had its logical row count, and failed 2611.33402v1 Tables 2, 7 and 10 on that line placement alone. A grid of another shape gets a FAIL "not compared", never a pass; a row one cell short is never padded to fit. A value moved inside a grid of the right shape now fails, and text-only tables (five in 2611.27106v1) are checked in full. `table-numbers` stays, because its message says which numbers are missing.
+- **Every cell, at its place** (`table-cells`). A grid with the printed rows and columns is compared cell by cell. Body and group rows are compared at their row and column. The header is compared column by column, each column's text read top to bottom: a label that wraps inside a two-line header ("Saving" over "(%)" in 2611.33402v1 Table 2) can come out on one row or split over both, and the truth records the label, not which line each word sits on. Fragments join with a space, except after a trailing hyphen, so "Hand-" over "offs" reads "Hand-offs" while "inte-" over "grations" still fails. A first version compared the header row by row when the grid had its logical row count, and failed 2611.33402v1 Tables 2, 7 and 10 on that line placement alone. A grid of another shape gets a FAIL "not compared", never a pass; a row one cell short is never padded to fit. A value moved inside a grid of the right shape now fails, and text-only tables (five in 2611.27106v1) are checked in full. `table-numbers` stays, because its message says which numbers are missing.
 - **A spanning label must sit above what it heads** (from the review of #48). Column-wise reading can't see row order: a header with "Group" over "B" and "C" reads the same per column with its two rows swapped. The truth records each label that spans columns (`spans`: its row, column and width), and `table-cells` fails a grid where anything printed under the span sits on the label's row or above it. The spans come from the LaTeXML colspans; four labels have empty cells to their right that their span doesn't cover (2611.27139v1 Tables 1 and 4, 2611.33791v1 Table 9, 2611.33402v1 Table 10), and the rule drawn under each on the page settles them. Wrapped labels stay free to fall on either line, so 2611.33402v1 Tables 2, 7 and 10 still pass where they did.
 - **`table-shape` compares the header's letters with accents removed**, so a detached macron ("¯g" for "ḡ", 2611.33402v1 Table 6) fails `table-cells` and not the shape.
 - **What `cellKey` folds, and why each is safe.** Script markup: `^{…}`, `<sup>…</sup>` and Unicode superscripts are one form, likewise subscripts; adjacent runs of one kind merge; a run sits against the text before it. A raised run never merges with the text before it, so 0.811 still differs from 0.81 with a raised 1. NFC, plus a short list of compatibility folds: fullwidth ASCII, Latin ligatures, mathematical italic letters (the PDF route writes "𝑞" where the page sets an italic q) and mathematical digits. The first version used NFKC, which the #48 review caught folding too much: ℒ compared equal to L, so the PDF route's "q_{L}" passed for a printed "q_{ℒ}" (2611.33402v1 Tables 2, 5 and 10), and ℓ, ① and µ would have passed for l, 1 and μ. Case is kept. Spaces of every width count as one space. U+2010 and U+2011 count as "-". A sign before a number counts as U+2212, by the `numberTokens` rule ("GPT-5.6" is untouched). Kept as printed: dashes that stand for no value or join a range ("–" differs from "-", "0–100" from "0-100"), plus signs, and a space left inside a wrapped word ("inte- grations"). Each bundle cell is read as it renders first: paired emphasis (`**…**`, `*…*`, `__…__` and `_…_` outside a word) and code spans unwrapped, then backslash escapes undone (a backslash before ASCII punctuation, as CommonMark reads it), so "provider\_calls" reads "provider_calls". A lone asterisk ("419*") and an underscore inside a word stay, and any other backslash is text. The TeX route writes printed bold and monospace as markdown and the PDF route writes plain cells; the truth records words, not weight, so both pass (the TeX lane asked, 2026-12-10). A bare one-letter script ("q_ℒ") is not read as "q_{ℒ}": both routes write braces (the TeX lane asked, 2026-12-10).
 - **Tables the truth doesn't list are not graded here.** The three grid families give one verdict per table in the truth and ignore any other table object in the bundle. An extra table is caught by the `table` family's count verdict.
-- **One header convention for both routes** (the coordinator's ruling). A grouped header is two rows, with the spanning label in the leftmost column of its span. The PDF route centres a spanning label over its span ("Vanilla" in column 3 of 2611.27139v1 Table 1, printed over columns 2 to 4), so `table-cells` fails those tables. The TeX route's "Group / Column" flattening is a converter defect, assigned to the TeX lane; `table-shape` is not loosened for it. Row-wise, the same rule: a label spanning several rows goes in the first row of its span, with the cells below it empty (also the coordinator's ruling; `latex_tables` does this on the TeX route).
+- **One header convention for both routes**. A grouped header is two rows, with the spanning label in the leftmost column of its span. The PDF route centres a spanning label over its span ("Vanilla" in column 3 of 2611.27139v1 Table 1, printed over columns 2 to 4), so `table-cells` fails those tables. The TeX route's "Group / Column" flattening is a converter defect, assigned to the TeX lane; `table-shape` is not loosened for it. Row-wise, the same rule: a label spanning several rows goes in the first row of its span, with the cells below it empty (`latex_tables` does this on the TeX route).
 - **Text drawn over is still printed.** 2611.33896v1 Table 12's note "prompts exceed max context length" has its second line covered by the next row's shading, which the PDF draws after the text. The truth first recorded only the visible "prompts exceed". It now records the whole cell, since the text layer's content order makes it one cell and a converter reading the text layer can't be asked to detect fills.
 - **Bundles for a before/after run come from a clean environment.** The harness looks for `docling` on PATH (`safe_exec.which`), and a shell on a developer machine may have one (a conda install, say), while the sandbox doesn't. With it, Eq. (1) gets a Docling LaTeX proposal and paper.md, equations.json and index.json change. The runs behind the PR tables use `env -i` with PATH set to the venv, Homebrew and system bins, and `sandbox-exec` denying the network, as the PDF Fixes lane does. Offline, `views.py` needs tiktoken's o200k_base already cached, so `TIKTOKEN_CACHE_DIR` points at a prewarmed copy, as the sandbox does (`EXTRACT_ENV` in `agent/subagents/extractor/sandbox/sandbox.ts`).
 
@@ -1468,7 +1468,7 @@ The `hyphen` family graded eight hand-read line-end hyphens per paper. It now gr
 - **Anchors are one token, and the truth proves them.** Two tokens either side gave more false FAILs than they prevented on the TeX route (math, reference punctuation, a heading number next to a break). A one-sided fallback gave a false PASS on 2611.33896v1, where "Flood-" and "gates" are split by a caption. So the anchor is strict on both sides, a side whose nearest word is math or part of a URL is dropped (and flagged), and the builder checks every anchor against the PDF's own text with every break joined: no broken form occurs at it. None had to be widened.
 - **Context comes from the text block.** Taking the four words either side in content order pulled heading numbers, the next reference or a running head into the anchor. The builder takes them from the hyphen's own block and its continuation's, after joining every other break, so an anchor word is never itself half a broken word.
 - **Entries that share an anchor need one occurrence each** (from the advisor's review). Three references on 2611.33402v1 page 8 end "Ac-/cessed 2026-10-06" with a URL before, so their anchors are identical, and a bundle missing one of them passed all three. Of k breaks at a form the PDF prints n times, the i-th now needs it n - k + i times.
-- **The check asks for the anchored form as often as the PDF prints it** (the coordinator's #51 review). Asking for it once let a bundle drop the word at its break and pass on the same words printed elsewhere. Asking for `repeats` flipped one correct TeX-route PASS: 2611.33791v1 prints "conditional aggregation, relational" again as Table 4's column heads, which the TeX bundle writes "Conditional aggregation / Perfect". So the builder lists in `uncounted` the occurrences a bundle may rightly not print as adjacent words (across a table's cells, by the grid truth; in a figure's picture, by a reader's look at the page image), and the check asks for the rest. Finding figure text by geometry alone failed both ways: the 2611.33791v1 abstract sits in a drawn box, and the "subtask set" label in 2611.33402v1 Figure 1 sits outside the drawing clusters. So any occurrence the HTML doesn't hold with two words either side, or that sits in a drawing or image, goes to a reader (`READ`, 16 blocks). Moved no verdict on the twelve bundles; a TeX copy with "extraction" dropped at 2611.33791v1 p2 "extrac-/tion" passed before and fails now. Both routes print figure text, so for the three entries with `uncounted` occurrences a loss at the break can still hide (README).
+- **The check asks for the anchored form as often as the PDF prints it** (a review of #51). Asking for it once let a bundle drop the word at its break and pass on the same words printed elsewhere. Asking for `repeats` flipped one correct TeX-route PASS: 2611.33791v1 prints "conditional aggregation, relational" again as Table 4's column heads, which the TeX bundle writes "Conditional aggregation / Perfect". So the builder lists in `uncounted` the occurrences a bundle may rightly not print as adjacent words (across a table's cells, by the grid truth; in a figure's picture, by a reader's look at the page image), and the check asks for the rest. Finding figure text by geometry alone failed both ways: the 2611.33791v1 abstract sits in a drawn box, and the "subtask set" label in 2611.33402v1 Figure 1 sits outside the drawing clusters. So any occurrence the HTML doesn't hold with two words either side, or that sits in a drawing or image, goes to a reader (`READ`, 16 blocks). Moved no verdict on the twelve bundles; a TeX copy with "extraction" dropped at 2611.33791v1 p2 "extrac-/tion" passed before and fails now. Both routes print figure text, so for the three entries with `uncounted` occurrences a loss at the break can still hide (README).
 - **No anchor means a document-wide count.** 2611.33402v1 p3 "sub-/task" has math on both sides. Widening the anchor past the math would need a matcher that skips tokens, which the routes write differently; the entry stays unanchored and the count makes it need "subtask" 57 times.
 - **Emphasis is unwrapped before tokenizing**, with the CommonMark pairing `renderedCell` uses, per paragraph, heading, list item and table cell, and not inside fenced code ("x**2 + y**2" stays). "**eval**uation" and "MATH-*500*" were false FAILs (a space where the word has none). Moved no verdict on the twelve bundles.
 - **The count is a floor.** A bundle that prints the anchored form more often than the PDF can lose that many copies at the breaks and still pass. On the twelve bundles, six entries pass with copies to spare: the three with `uncounted` occurrences, on both routes, and three on the TeX route only, where the bundle prints text the PDF prints once or not at all (2611.26897v1 "cor-/pus": an appendix paragraph absent from the PDF; 2611.33402v1 "applica-/tions": Figure 2's caption again as a list item; 2611.33896v1 "au-/toregressive": Figure 1's caption twice). No family checks for text the PDF doesn't print.
@@ -1559,9 +1559,9 @@ Rules beyond the limits: regular files and directories only (every other typefla
 
 - **One block scanner for paper.md** (`lib/acceptance-blocks.ts`). The hyphen family unwrapped emphasis per paragraph and skipped fenced code, but saw neither an indented code block nor a fence indented inside a list item, so an emphasised copy in either could count (the coordinator's check of #51, items a and b). The scanner follows CommonMark's containers (quotes and list items, with each item's content column), lazy continuation, fenced and indented code at any depth, headings, pipe tables and thematic breaks. It leaves out HTML blocks, setext headings and link reference definitions, which no check reads. On the twelve bundles the hyphen tokens are identical to the old reading; the new tests fail on the old one.
 - **`READ` is keyed by occurrence** (item c). A key is page, PyMuPDF block and the occurrence with two words either side, as the builder names it when it stops. A key that matches two occurrences stops the builder. Keyed by block alone, one reading covered five occurrences in 2611.33402v1's p3 annotation paragraph and three in Figure 1's caption. The 16 block readings became 23 occurrence readings, all from the same page-image views, and the six truth files rebuild byte for byte.
-- **`pages` is a required truth field**, and the hyphen file's entry, exclusion and `uncounted` pages are checked against it. The coordinator's plan put the count in the hyphen file; the main truth already held it for all six papers, so the hyphen file uses that one rather than a second copy.
-- **An entry with no anchor fails as "unchecked"** unless its count falls short, which fails as before (the coordinator's ruling: unchecked is never a pass). Only 2611.33402v1 p3 "sub-/task" has none; on the twelve bundles it is the one verdict that moved, PASS to FAIL on both routes.
-- **Three headings added to 2611.33402v1's truth** (the TeX lane's question; the coordinator's rule: a title printed alone on its own line is a heading). "Prose guidance, δ = 0.75 (excerpt).", "ViBench request." and "Terminal-Bench request." are set like 2611.27139v1's "Area chair.": bold, body size, alone above an indented quote. Both routes print all three as headings. The TeX route writes "δ=0.75" where the PDF sets TeX's math spacing, "δ = 0.75", so heading text is now compared with no space around a relation symbol (= < > ≤ ≥ ≈ ≠ ∈). The six hyphen truths still rebuild byte for byte; they don't read the main truth.
+- **`pages` is a required truth field**, and the hyphen file's entry, exclusion and `uncounted` pages are checked against it. The first plan put the count in the hyphen file; the main truth already held it for all six papers, so the hyphen file uses that one rather than a second copy.
+- **An entry with no anchor fails as "unchecked"** unless its count falls short, which fails as before: unchecked is never a pass. Only 2611.33402v1 p3 "sub-/task" has none; on the twelve bundles it is the one verdict that moved, PASS to FAIL on both routes.
+- **Three headings added to 2611.33402v1's truth** (a title printed alone on its own line is a heading). "Prose guidance, δ = 0.75 (excerpt).", "ViBench request." and "Terminal-Bench request." are set like 2611.27139v1's "Area chair.": bold, body size, alone above an indented quote. Both routes print all three as headings. The TeX route writes "δ=0.75" where the PDF sets TeX's math spacing, "δ = 0.75", so heading text is now compared with no space around a relation symbol (= < > ≤ ≥ ≈ ≠ ∈). The six hyphen truths still rebuild byte for byte; they don't read the main truth.
 - **#57's review: four scanner and heading fixes.** A tab now counts to the next multiple of four columns wherever it falls, so "-\tx" and "1.\tx" are list items and a tab after ">" fills the columns it does in CommonMark; `lines` keeps the line as written. A list item interrupts an open paragraph only when it has text and, if ordered, starts at 1 ("foo\n2019. bar" stays one paragraph). An item that opens with a blank line ends at the next blank line. normHeading reads the section number before it drops the spaces around a relation, so "1. < foo" equals "1 < foo". No verdict moves on the twelve bundles.
 
 ## OCR words split in two (extraction build, 2026-12-11, branch `extract/ocr-split`)
@@ -1656,7 +1656,7 @@ Rules beyond the limits: regular files and directories only (every other typefla
   cells, at 0.9 precision and recall. The prototype gated the raw line band, where a break's two halves don't match a
   joined cell; three 27106 tables scored 0.84 to 0.88 that way and 1.0 on classed words. A table printed over two
   pages stops the build, because the grid truth doesn't say which rows sit on which page; none of the six has one.
-- Displays (the coordinator's Q3 ruling, 2026-12-11): a printed line is a display line when it holds an equation
+- Displays: a printed line is a display line when it holds an equation
   number, or when it is not body text or an algorithm line, at least 35% of its letters are math (a math font or an
   operator) and it is centred or indented; display lines of one column under 6pt apart make one display. Printed
   lines are rebuilt from PyMuPDF's pieces first, because PyMuPDF breaks a line wherever inline math changes font or
@@ -1675,11 +1675,11 @@ Rules beyond the limits: regular files and directories only (every other typefla
   at the top of the next page) follow at the end of the stream with their own page. The text check aligns runs
   longest first, so their position in the stream doesn't change what aligns; verdicts per page read the run's page.
 - Flags added to the main truth: the 26897 Figure 1 override, the 33791 subcaptions and plot titles as figure text
-  (Q1 ruling), the math-extension letters in 27106 and 33896, and the arXiv comment's source.
+  (the PDF prints them inside the figure), the math-extension letters in 27106 and 33896, and the arXiv comment's source.
 - `arxiv` in the main truth: from the abstract page, except `comment`, which comes from the API (the abstract page
   turns the URL in 27106's comment into a link reading "this http URL"). A script asserted that the two sources agree
   on title, authors, categories and submission day, and that every licence is CC BY 4.0, before writing.
-- Display contents and the operator gate (the coordinator's rulings, 2026-12-11). Each display records `letters`,
+- Display contents and the operator gate. Each display records `letters`,
   `operators`, `fractions` and `alternates`, and the build stops unless its operators equal LaTeXML's for the same
   equation. The PDF side reads the characters in the box: a math-extension slot letter is the large operator cmex10
   puts there, and a hyphen in a text font is text. LaTeXML's side reads `<mo>`, plus `<mi>` for ∀ ∃ ¬ ∂ ∇, and its
@@ -1693,8 +1693,8 @@ Rules beyond the limits: regular files and directories only (every other typefla
 ### The block registry and its loader (2026-12-11, branch `extract/acceptance-text`)
 
 - `blocks.json` in the harness folder lists every block the extractor writes that the paper doesn't print, with a
-  template, typed slots and the blocks that follow it (`then`). It is seeded from the rulings (a) to (h) of
-  2026-12-11. Two forms ask the writers for a change they haven't made yet: figure-text lists take "+" bullets, and a
+  template, typed slots and the blocks that follow it (`then`). It is seeded from eight decisions of
+  2026-12-11 on how each block is written. Two forms ask the writers for a change they haven't made yet: figure-text lists take "+" bullets, and a
   vector figure's panel line is "Panel {k}:" with no file name. The registry is not relaxed for today's bundles; the
   test pins the failures by count instead.
 - `lib/acceptance-registry.ts` loads it strictly: an unknown key or slot type, a capturing group in a slot type, a
@@ -1731,7 +1731,7 @@ Rules beyond the limits: regular files and directories only (every other typefla
   reader, `figure-text` under a numbered figure to that figure, an equation fence to its display, a pipe table to the
   table families, and any other slot to its type's check. A declared block's own words are markup, apart from what
   its form `prints`.
-- Alignment is strict (the coordinator's ruling A, 2026-12-11). The prototype's three loosenings were measured and
+- Alignment is strict. The prototype's three loosenings were measured and
   dropped: gaps of up to three words filled, extra or unread runs shorter than four words not reported, and short
   blocks passed. Gap fill alone passed 36 of 2611.33402v1's 37 kept line-end breaks.
   - Seeds are runs of four or more equal words inside one paper.md block. A seed that ran past a block's end read
@@ -1744,10 +1744,10 @@ Rules beyond the limits: regular files and directories only (every other typefla
   - Between two seeds, across blocks: a listed hyphen site in one of the hyphen family's forms, then the longest
     common subsequence against the free PDF words, then glue. Where the two seeds lie more than 2n+8 PDF words apart
     for n words between them (a float or a moved line), each pass reads only the n+4 PDF words next to each seed.
-- Glue (ruling C): one paper.md word reads as several PDF words only across the joins the truth marks (`j` in
+- Glue: one paper.md word reads as several PDF words only across the joins the truth marks (`j` in
   `runs[]`): a split at a font switch alone, same size and baseline, letters touching. A split at a raised or lowered
   script never glues, so "fθ" for f_θ and "1Nanjing" for a raised affiliation mark fail under the registry.
-- Hyphen sites (ruling B): the truth marks each line-end break the hyphen truth lists in `entries[]` (`h` in
+- Hyphen sites: the truth marks each line-end break the hyphen truth lists in `entries[]` (`h` in
   `runs[]`). There, paper.md's word written joined, with the hyphen kept, or as the two pieces with the hyphen, the
   space or both is the hyphen family's to judge, and this family reads it as read. Anything else at the site (other
   letters, a word more or less) stays this family's. Breaks inside table cells (`excluded[]`) are left to
@@ -1766,7 +1766,7 @@ Rules beyond the limits: regular files and directories only (every other typefla
     0.15 em or less, so f_θ in 2611.33896v1 (1.2 to 1.5 pt at 10 pt) was split in some places and not in others. A
     step of 0.03 into or out of a smaller size now splits too. It changed 39 words in five papers, all scripts. The
     grid match of 2611.33402v1 Tables 2 and 10 went to 1.0, because the grid truth writes q_L as lowered text.
-- The rulings' reading found three more, also fixed in `build.py`:
+- Reading against the truth found three more, also fixed in `build.py`:
   - Switch-only joins need the letters touching. Measured over every math/text switch in the six: top-p, top-k, 2B and
     δSav sit 0.04 em apart or less, τ-bench 0.06 to 0.11 em (an italic letter's box leaves out its italic
     correction), and a math letter before a text word whose space the text layer drops ("𝐴denote", 2611.26897v1)
@@ -1775,13 +1775,13 @@ Rules beyond the limits: regular files and directories only (every other typefla
     2611.27139v1 printed "Stańczak" and "Kamilė Lukošiūtė", and the truth read "sta nczak" and "kamil e lukoši ut e".
     The PDF route's copy of the text layer passed and the TeX route's correct spelling failed. An accent whose middle
     lies over the next letter is now composed with it (NFC). The circumflex stays as the text layer has it, because
-    the registry's hat form reads "ˆ{1}" (ruling Q2). It changed 13 words: names in 2611.27139v1 and 2611.33791v1,
+    the registry's hat form reads "ˆ{1}". It changed 13 words: names in 2611.27139v1 and 2611.33791v1,
     and ḡ in 2611.33402v1, whose Tables 2 and 10 now match their grids at 1.0 (0.995 before).
   - The build checks its marks against other sources and stops on a difference: the hyphen sites against the hyphen
     truth's `entries[]` and `excluded[]`, and the TeX logos it joins against LaTeXML's `ltx_*TeX*_logo` count (one,
     in 2611.27106v1).
 - The tokenizer dropped a combining mark and split the word there wherever NFKC has no precomposed letter: "c̄" and
-  "q̄" read "c" and "q", while "ḡ" (U+1E21) read whole. The coordinator's ruling E (2026-12-11): a combining mark stays
+  "q̄" read "c" and "q", while "ḡ" (U+1E21) read whole. Now a combining mark stays
   with its letter, in `ctoks` (hyphens/build.py) and `hyphenTokens` alike. A mark after a space has no letter and is
   dropped, so the PDF route's text-layer "¯q" reads "q" and fails against the printed q̄. The classifier's own `TOK`
   is unchanged, and the hyphen truth rebuilds byte-identical.
@@ -1789,7 +1789,7 @@ Rules beyond the limits: regular files and directories only (every other typefla
     the end of the word before the glyph it overprints: "mean̄ 𝜙" (2611.26897v1) prints φ̄, and "dj̸ =" (2611.33896v1)
     prints ≠. The build moves a zero-width mark that ends a word onto the next word's first glyph. A circumflex goes
     before that word instead, as the registry's hat form reads it ("ˆ{1}").
-  - Ruling E changed 20 truth tokens, all at marks: q̄ ×6 (2611.27106v1), c̄ ×5 (2611.33402v1), φ̄ ×5 and "ˆpr" ×2
+  - Keeping marks changed 20 truth tokens, all at marks: q̄ ×6 (2611.27106v1), c̄ ×5 (2611.33402v1), φ̄ ×5 and "ˆpr" ×2
     (2611.26897v1), İsmail and İlkan (2611.33896v1, lower-cased "i̇"). The text family's leftovers on the twelve
     bundles changed only at those sites.
   - A display's `letters` read the same way: a letter keeps the combining marks after it, so 2611.33402v1's display 1
@@ -1814,7 +1814,7 @@ Rules beyond the limits: regular files and directories only (every other typefla
     paper text (`text`, `figure-text`) or whose pattern is the check (`int`, `number`, ...) give none. Numbered
     citation keys read 1 to N in order; an author-year key must be printed in the PDF's running text, in a row or
     inside a compressed group.
-  - `table-md` (ruling D): one per printed table, plus `strays`.
+  - `table-md`: one per printed table, plus `strays`.
   - `blocks`: one, "declared forms", failing on any block that starts a form and doesn't read whole.
 - The hyphen family now reads paper text only (`paperTextOnly`): a declared block is replaced by the words it prints
   and its text slots, so a hyphen in a writer's note isn't graded as the paper's. Its verdicts on the twelve
@@ -1826,7 +1826,7 @@ Rules beyond the limits: regular files and directories only (every other typefla
   figures; `test/acceptance-families.test.ts` uses that copy as the baseline for its mutants.
 - Found while grading: `citedInText` scanned a compressed group only for a key whose year carried a letter, so
   "OpenAI, 2026" in "(OpenAI, 2024, 2026)" failed. Three TeX-route keys went from FAIL to PASS.
-- The coordinator's rulings on the first grade:
+- Decided on the first grade:
   - Σ (U+03A3) is a letter and does not fold to ∑ (U+2211); both writers have it as a defect.
   - A column slot names a column by its header path (the header cells top to bottom, a spanning head counted over
     every column it spans, joined by " / ") or "column N"; a path two columns share names neither. The old check, "a
@@ -1836,14 +1836,14 @@ Rules beyond the limits: regular files and directories only (every other typefla
 - TeX-route 2611.26897v1 display 12 failed on the letters of "widehat": the registry's forms read "widehat( X)" and
   "hat( x)", with a space after the bracket, and that fence writes "widehat(Pr)". The space was only how the first
   examples were written: texmath.py writes `name(arg)`, and the space in 33896's "hat( z)" is the leading space its
-  argument text keeps. The coordinator's rule: space or tab inside a form's brackets is not content. The accent forms
+  argument text keeps. Space or tab inside a form's brackets is not content. The accent forms
   and `binom` now read with or without it (conformance cases for each spelling, in both readers), and display 12
   passes.
 - Two kinds of line belong to no block, and the conservation test allows only them: an empty quote line (">") and a
   list item holding only a marker ("- +", where the PDF route writes a figure's printed "+" as an item and
   CommonMark reads it as an empty nested item). Neither holds a word.
 - Sorting every leftover word of the twelve bundles into a cause, for the PR's proof table, found three false FAILs
-  in the checker and the truth. The coordinator ruled on each (2026-12-11):
+  in the checker and the truth, each fixed:
   - A. TeX-route 2611.26897v1 and 2611.33791v1 write numbered references as `- **[1]** …`. The key is a cite-label
     slot, and the form prints no words, so every "[n]" the PDF prints before an entry was left unread (58 and 25
     words). A key of digits only now also reads as running text, in `pieces` and in `paperTextOnly`. An author-year
@@ -1871,7 +1871,7 @@ Rules beyond the limits: regular files and directories only (every other typefla
 - The full npm test through cpu-turn passed but for one wall-clock test (`parser-coverage.test.ts`, a 100 ms limit,
   170 ms at load 21 on 18 cores; 14 ms alone). This branch doesn't touch it, and the build lane's CPU-clock change
   covers it.
-- The proof table left two questions on how blocks.json reads a form. The coordinator's rulings (2026-12-11):
+- The proof table left two questions on how blocks.json reads a form, settled as follows:
   - A pgfplots data block (TeX-route 2611.33402v1 Figures 2 to 5) restates labels the figure prints: the axis line
     and the table's header row. Both read as figure text, so each label counted twice beside the figure's vector-text
     list, and the header's "series 1", "series 4" and so on named plots the figure doesn't name. The axis labels are now
@@ -1964,7 +1964,7 @@ Rules beyond the limits: regular files and directories only (every other typefla
   Now NFKC keeps the script, double-struck and fraktur letters, in TS (lib/acceptance-alphabets.ts) and in Python
   (math_alphabets.py's `fold`), from one stored table that a test regenerates from Unicode's data
   (`math-alphabets.json`, 306 characters, Unicode 17.0). Bold script and bold fraktur read as script and fraktur:
-  bold vs plain letters isn't ruled yet, so bold still folds. The truth builder maps a capital set in cmsy or lmsy
+  bold vs plain letters isn't decided yet, so bold still folds. The truth builder maps a capital set in cmsy or lmsy
   (\mathcal), msbm (\mathbb) or eufm (\mathfrak) to that alphabet's letter (`ALPHABET_FONTS`, cited). It keeps a
   styled copy of each word for the display letters only, since running text folds as before. Rebuilt, the six text
   truths change only in display `letters`, at the glyphs the fonts print: 26897v1 displays 2, 4, 8, 10, 13, 14;

@@ -56,8 +56,8 @@ def _mark_class():
     return "".join(f"\\U{a:08x}-\\U{b:08x}" for a, b in spans)
 
 
-# a letter or digit with the combining marks after it, which print over it as one letter ("q̄"; the coordinator's ruling
-# E): NFKC composes most of them, and where Unicode has no precomposed letter the mark stays and must not split the word
+# a letter or digit with the combining marks after it, which print over it as one letter ("q̄" is one letter, as "ḡ"
+# is): NFKC composes most of them, and where Unicode has no precomposed letter the mark stays and must not split the word
 UNIT = rf"[^\W_][{_mark_class()}]*"
 # the checker's tokenizer: a trailing hyphen stays on its token when a space follows ("pre- and")
 CHECK_TOK = re.compile(rf"(?:{UNIT})+(?:-(?:{UNIT})+)*(?:-(?=\s|$))?", re.U)
@@ -96,8 +96,7 @@ assert all(isinstance(k, tuple) and len(k) == 3 and isinstance(k[0], int) and is
            and v.startswith(("figure: ", "text: ")) for r in READ.values() for k, v in r.items()), "READ keys are (page, block, words)"
 
 
-# One glyph the text layer gives at a second code point, folded to the letter it prints (the coordinator's ruling B,
-# 2026-12-11), and nothing else. A font's glyph named "Delta" is the Greek capital, but the Adobe Glyph List maps that
+# One glyph the text layer gives at a second code point, folded to the letter it prints, and nothing else. A font's glyph named "Delta" is the Greek capital, but the Adobe Glyph List maps that
 # name to U+2206 INCREMENT: glyphlist.txt (table version 2.0) line 151 is "Delta;2206" and the letter is line 152,
 # "Deltagreek;0394"; aglfn.txt's revision history records 1.5 moving Delta to U+0394 and 1.7 reverting it
 # (github.com/adobe-type-tools/agl-aglfn). 2611.33896v1 sets \Delta in LMRoman10-Regular, whose /Encoding names code 1

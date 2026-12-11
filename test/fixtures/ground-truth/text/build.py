@@ -130,7 +130,7 @@ CMEX_OPERATORS = {"P": "∑", "X": "∑", "Q": "∏", "Y": "∏", "R": "∫", "Z
                   "M": "⨁", "N": "⨂", "O": "⨂"}
 # TeX's \accent sets a spacing accent glyph over the letter after it, and the text layer keeps the two apart
 # ("Sta´nczak", "Kamil˙e Lukoši¯ut˙e" in 2611.27139v1): the paper prints one accented letter, so the two are composed. The
-# circumflex is left as the text layer has it: the registry's hat form reads "ˆ{1}" (the coordinator's ruling Q2).
+# circumflex is left as the text layer has it: the registry's hat form reads "ˆ{1}".
 COMBINING = {"\u00b4": "\u0301", "\u0060": "\u0300", "\u00a8": "\u0308", "\u00af": "\u0304", "\u00b8": "\u0327",
              "\u02d8": "\u0306", "\u02d9": "\u0307", "\u02da": "\u030a", "\u02db": "\u0328", "\u02dc": "\u0303",
              "\u02dd": "\u030b", "\u02c7": "\u030c"}
@@ -737,9 +737,9 @@ def display_contents(doc, d):
 
 
 def display_letters(tokens):
-    """The display's letters and digits, each with the combining marks right after it in its token (ruling E: "c̄" is
-    one letter, as "ḡ" is), sorted. Modifier letters such as ˆ, and a combining circumflex, are left out: the
-    registry reads a hat as "ˆ" before its token (Q2)."""
+    """The display's letters and digits, each with the combining marks right after it in its token ("c̄" is one letter,
+    as "ḡ" is), sorted. Modifier letters such as ˆ, and a combining circumflex, are left out: the registry reads a hat
+    as "ˆ" before its token."""
     out = []
     for t in tokens:
         after_letter = False

@@ -331,8 +331,8 @@ describe("the registry's forms", () => {
   });
 
   /**
-   * What the fixture bundles fail today, by form and then part. The rulings of 2026-12-11 changed two things the
-   * writers write, and the writers haven't changed yet: figure-text lists take "+" bullets (so a list of figure text
+   * What the fixture bundles fail today, by form and then part. Two forms in blocks.json ask the writers for a
+   * change they haven't made yet: figure-text lists take "+" bullets (so a list of figure text
    * and a body list after it are two lists), and a vector figure's panel line is "Panel {k}:" with no file name.
    */
   const EXPECTED_FAILURES: Record<string, Record<string, number>> = {

@@ -7,7 +7,7 @@
  *   (wrapped labels joined) and `header_lines` (one row per printed line) rows whose letters and digits are exactly
  *   the printed header's.
  * - `table-md`: each pipe table of paper text in paper.md equals its table's part file cell for cell, both read the way
- *   the families above read a part file (the coordinator's ruling D). The cells the families above grade are then the
+ *   the families above read a part file. The cells the families above grade are then the
  *   cells paper.md shows.
  * - `table-numbers`: the multiset of numbers in the bundle grid equals the multiset printed in the table's grid.
  * - `table-cells`: every cell reads as printed (`cellKey` on both sides, each bundle cell read as it renders first).

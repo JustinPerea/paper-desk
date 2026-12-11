@@ -345,7 +345,7 @@ describe("slot checks", () => {
   });
 });
 
-describe("pipe tables in paper.md (ruling D)", () => {
+describe("pipe tables in paper.md, each equal to its table's part file", () => {
   const dir = join(fixtures, "bundles", "2611.33791v1-pr38");
   const md = readFileSync(join(dir, "paper.md"), "utf8");
   const r = readPaperText(reg, md, textTruth("2611.33791v1"));
@@ -446,7 +446,7 @@ describe("slot items the truth expects: an item with no slot passes only when th
   });
 });
 
-describe("reference keys in running text (ruling A)", () => {
+describe("reference keys in running text: a numbered key is printed, an author-year key is not", () => {
   // one page that prints its reference list; paper.md writes it with the reference-key form
   const truth = (words: string): TextTruth => ({ id: "test", pages: 1, tables: [], figures: [], displays: [], equation_numbers: [], runs: [{ p: 1, c: "r", t: words }] });
   const md = (keys: string[]): string => `## References\n\n${keys.map((k, i) => `- **[${k}]** ${["Ada Byron. Notes, 1843.", "Alan Turing. Machines, 1950."][i]}`).join("\n")}\n`;
@@ -487,7 +487,7 @@ describe("reference keys in running text (ruling A)", () => {
   });
 });
 
-describe("pgfplots data blocks (2611.33402v1 Figures 2 to 5, TeX route; the coordinator's ruling on restated labels)", () => {
+describe("pgfplots data blocks (2611.33402v1 Figures 2 to 5, TeX route): labels the figure prints, restated and checked", () => {
   const id = "2611.33402v1";
   const truth = textTruth(id);
   const md = plusFigureLists(paperMd("tex", id));

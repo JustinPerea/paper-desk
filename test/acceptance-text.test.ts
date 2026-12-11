@@ -69,7 +69,7 @@ describe("text readers", () => {
   const by = (r: string): string[] => ps.filter((p) => p.reader === r).map((p) => p.tokens.join(" "));
 
   it("give every block one reader", () => {
-    // a numbered list's key reads as the "[4]" the PDF prints before the entry, as well as a slot (ruling A)
+    // a numbered list's key reads as the "[4]" the PDF prints before the entry, as well as a slot
     deepEqual(by("running"), ["some paper text with x in it", "figure 2", "a caption", "4", "a author a title 2026"]);
     deepEqual(by("figure"), ["axis label", "legend"]);
     deepEqual(ps.filter((p) => p.reader === "figure").map((p) => p.figure), ["Figure 2", "Figure 2"]);
@@ -141,7 +141,7 @@ describe("alignment", () => {
     const none = read(["one two three four", "the", "seven eight nine ten"], `one two three four ${"x ".repeat(20)}the ${"x ".repeat(20)}seven eight nine ten`);
     equal(none.how[4], null);
   });
-  it("read a word written whole across the font switches the truth marks, and only there (ruling C)", () => {
+  it("read a word written whole across the font switches the truth marks, and only there; never across a raised or lowered script", () => {
     const pdf = "we report scores on the τ- bench suite for all six models";
     const md = ["we report scores on the τ-bench suite for all six models"];
     const a = read(md, pdf, joinsAt(pdf, "bench"));
@@ -158,7 +158,7 @@ describe("alignment", () => {
     const one = "we report scores on the qL value for all six models";
     deepEqual(read(["we report scores on the q L value for all six models"], one).how.slice(5, 7), [null, null]);
   });
-  it("leave a listed line-end break to the hyphen family in each form it judges, and keep anything else (ruling B)", () => {
+  it("leave a listed line-end break to the hyphen family in each form it judges, and keep anything else", () => {
     const pdf = "the order is reversed in every second trial of the run";
     const sites: Marks = { joins: new Set(), sites: new Map([[3, ["re", "versed"] as const]]) };
     for (const form of ["reversed", "re-versed", "re- versed", "re versed"]) {
