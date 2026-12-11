@@ -365,12 +365,28 @@ test("a figure over a size cap is refused with the cap and its size, and the oth
     // 199 markers, each with labels, push the whole input past its cap
     "work/charts/f6.json": chartWith({ markers: Array.from({ length: CAPS.panelMarkers - 1 }, (_, k) => marker(k)) },
       Array.from({ length: CAPS.printedLines }, (_, k) => `${"label ".repeat(30)}${k}`).join("\n")),
-    // a measured panel with no y-axis fit is not measured, so its markers do not count
-    "work/charts/f7.json": JSON.stringify({ panels: [{ x_axis: null, y_axis: null, markers: Array.from({ length: 999 }, (_, k) => marker(k)) }], text_blocks: [] }),
+    // a panel with no y-axis fit, or one whose ticks are not printed, is not measured: its markers, lines and bars
+    // neither count against the caps nor reach the input
+    "work/charts/f7.json": JSON.stringify({
+      panels: [{ x_axis: null, y_axis: null }, { x_axis: lin([0, 100]), y_axis: lin([0, 100]) }].map((axes) => ({
+        ...axes,
+        markers: Array.from({ length: 999 }, (_, k) => marker(k)),
+        lines: Array.from({ length: 999 }, (_, k) => ({ points: [[0, k], [100, k]] })),
+        bars: Array.from({ length: 999 }, (_, k) => ({ x_center_pt: k, value: k, top_pt: k, bottom_pt: 0 })),
+      })),
+      text_blocks: [],
+    }),
     "work/charts/f8.json": chartWith({ markers: [marker(1)] }),
   };
   const { figures, refused } = await figureInputs(reader(files));
   assert.deepEqual(figures.map((f) => f.id), ["fig7", "fig8"]);
+  const unmeasured = figures[0]!.charts[0]!.panels;
+  assert.deepEqual(unmeasured.map((p) => [p.markers.length, p.lines.length, p.bars.length]), [[0, 0, 0], [0, 0, 0]]);
+  assert.deepEqual(unmeasured.map((p) => p.note), [
+    "no y-axis fit, so no value in this panel was measured",
+    "the y-axis fit's ticks 0, 100 are not printed as tick labels, so no value in this panel was measured",
+  ]);
+  assert.ok(JSON.stringify(figures[0]).length < 2_000, `${JSON.stringify(figures[0]).length} characters`);
   assert.deepEqual(refused.map((r) => [r.id, r.reason.replace(/[\d,]+ characters of JSON/, "N characters of JSON")]), [
     ["fig1", "the caption is 2,001 characters (cap 2,000)"],
     ["fig2", "panel 0 of work/charts/f2.json has 201 markers (cap 200)"],
