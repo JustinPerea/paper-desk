@@ -353,34 +353,21 @@ def inside(small, big, frac=0.6):
     return not s.is_empty and s.get_area() >= frac * max(small.get_area(), 1e-6)
 
 
-_drawn, _words = {}, {}
-
-
-def page_drawings(page):
-    """The boxes of a page's drawings and the page's width, read once per page (page numbered from 1)."""
-    if page not in _drawn:
-        _drawn[page] = ([d["rect"] for d in doc[page - 1].get_drawings()], doc[page - 1].rect.width)
-    return _drawn[page]
-
-
 # ---------- page furniture ----------
 # The layout model's page-header and page-footer labels alone don't drop a box. It is furniture when every text line
 # in it is a page number, a running head (or a piece of a letter-spaced one) or the arXiv stamp, by furniture.py's
 # rule, which validate.py applies to its own reading of the page. Any other box goes back to the body as what its text
 # is: 2611.27106v1 prints its Eq. (3) at the top of page 9 and 2611.33791v1 its heading A.2.1 at the top of page 13,
 # and the layout model labels both page-header.
-_page_lines = [[("".join(s["text"] for s in l["spans"]), tuple(l["bbox"]))
-                for blk in doc[p].get_text("dict")["blocks"] for l in blk.get("lines", [])] for p in range(len(doc))]
-_line_why = page_furniture.read([
-    {"page": p + 1, "width": doc[p].rect.width, "height": doc[p].rect.height, "lines": _page_lines[p],
-     "obstacles": [tuple(q) for q in page_drawings(p + 1)[0]] + [tuple(i["bbox"]) for i in doc[p].get_image_info()]}
-    for p in range(len(doc))])
+_furn_pages = [page_furniture.page_input(doc[p], p + 1) for p in range(len(doc))]
+_line_why = page_furniture.read(_furn_pages)
 
 
 def furniture_why(r, pno):
     """Why the box at r on page pno (from 0) is page furniture, or None when it goes back to the body: every page line
     mostly inside it has a reason in furniture.py, or none of them prints anything."""
-    whys = [w for (t, bb), w in zip(_page_lines[pno], _line_why[pno]) if t.strip() and inside(pymupdf.Rect(bb), r, 0.5)]
+    whys = [w for (t, bb), w in zip(_furn_pages[pno]["lines"], _line_why[pno])
+            if t.strip() and inside(pymupdf.Rect(bb), r, 0.5)]
     return (None if None in whys else ", ".join(sorted(set(whys)))) if whys else "no text"
 
 
@@ -501,7 +488,14 @@ def _centre(bb):
     return pymupdf.Point((bb[0] + bb[2]) / 2, (bb[1] + bb[3]) / 2)
 
 
-_words = {}
+_drawn, _words = {}, {}
+
+
+def page_drawings(page):
+    """The boxes of a page's drawings and the page's width, read once per page (page numbered from 1)."""
+    if page not in _drawn:
+        _drawn[page] = ([d["rect"] for d in doc[page - 1].get_drawings()], doc[page - 1].rect.width)
+    return _drawn[page]
 
 
 def page_words(page):
