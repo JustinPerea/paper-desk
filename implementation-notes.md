@@ -1822,7 +1822,7 @@ Rules beyond the limits: regular files and directories only (every other typefla
   counts test too. A second figure head fails the overlap and counts tests, and a naive list split in the Python
   reader fails conformance.
 - Fixtures: `test/fixtures/bundles/paper-md/{pdf,tex}-route/` hold paper.md from main 8f048b9 on both routes. The TeX
-  route's six came from the TeX infra lane, made in a sandbox from 8f048b9's production template. Both routes fail
+  route's six were made in a sandbox from 8f048b9's production template. Both routes fail
   only on the two writer changes still to come: the PDF route on figure-text lists (9, 1, 2, 5, 15, 10 for the six),
   and the TeX route on vector figure-text lists (9, 0, 2, 5, 11, 12). The same 11 forms match nothing in the twelve:
   title-in-metadata, title-block-field, scanned-pdf, repaired-text-layer, unknown-glyphs, unreadable-font,
@@ -1976,8 +1976,8 @@ Rules beyond the limits: regular files and directories only (every other typefla
     count of "subtask" and are gone (23 occurrences in 16 blocks are now 15 in 10). The verdict moved to PASS on
     both routes.
 - The full npm test through cpu-turn passed but for one wall-clock test (`parser-coverage.test.ts`, a 100 ms limit,
-  170 ms at load 21 on 18 cores; 14 ms alone). This branch doesn't touch it, and the build lane's CPU-clock change
-  covers it.
+  170 ms at load 21 on 18 cores; 14 ms alone). This branch doesn't touch it; a separate change that times it on the
+  CPU clock covers it.
 - The proof table left two questions on how blocks.json reads a form, settled as follows:
   - A pgfplots data block (TeX-route 2611.33402v1 Figures 2 to 5) restates labels the figure prints: the axis line
     and the table's header row. Both read as figure text, so each label counted twice beside the figure's vector-text
@@ -2120,7 +2120,7 @@ Rules beyond the limits: regular files and directories only (every other typefla
   figure's list into one list. The reader now ends a then list at a blank line between two items instead: the
   writers write a figure's list tight, and the blank line before a body list ends it (the contributions list after
   Figure 1 in 2611.33896v1's TeX bundle is the case). The PDF route writes no panel lines.
-  - Two writer defects surfaced, both outside this lane. assemble.py writes the next panel's line straight after
+  - Two writer defects surfaced, both in the bundle writers. assemble.py writes the next panel's line straight after
     the last item of the panel before, so CommonMark reads it as part of that item; a registry test runs the
     writer's own `vector_text_block` on a two-panel figure (taken out of the script with `ast`, since the script
     runs on import), checks every line against the forms, and pins the whole-block reading as a todo until the
@@ -2139,8 +2139,8 @@ Rules beyond the limits: regular files and directories only (every other typefla
   word as "ˆPr", and it now reads p̂r. The rebuilt truths change only there: 2611.33896v1's 27 "ˆz" are ẑ in `runs[]`
   and displays 4, 5, 6 and 8 hold ẑ, and 2611.26897v1's display 12 holds p̂. The hyphen truths and the other four
   papers rebuild byte for byte.
-- Bold and sans-serif letters are kept as printed in a display's letters and Eq. (1)'s symbols (the coordinator's
-  ruling, 2026-12-11), as script, double-struck and fraktur letters were. `math-alphabets.json` now holds two sets:
+- Bold and sans-serif letters are kept as printed in a display's letters and Eq. (1)'s symbols (2026-12-11), as
+  script, double-struck and fraktur letters were. `math-alphabets.json` now holds two sets:
   `letterforms` (the old 306: script, double-struck and fraktur, bold read as the plain weight), for table cells,
   where a whole cell is set bold for emphasis; and `styles` (882), which adds the bold and sans-serif letters and
   digits, keeps weight (a bold script letter is itself) and reads italic as upright (𝒛 as 𝐳, as math italic reads as
@@ -2154,7 +2154,7 @@ Rules beyond the limits: regular files and directories only (every other typefla
   in sans-serif) and its Eq. (1) (𝐳 and 𝐜), and in 2611.26897v1's display 3, whose indicator \mathbf{1} is 𝟏. The
   other four papers have no bold or sans-serif letter in a display box.
   The TeX route's Eq. (1) for 2611.33896v1 comes from its LaTeX, `{\bf z}`, which the reader now reads bold, so it
-  can keep its PASS where the coordinator's list expected a flip; its display fences drop the `\bf` and fail.
+  keeps its PASS, where reading `\bf` as plain would have failed it; its display fences drop the `\bf` and fail.
 - `normCell` (the main checker's whole-cell match for the tables truth's cells) now keeps script, double-struck and
   fraktur letters, with nfkcKeeping's `letterforms` set, as the tables family already did: 2611.33402v1's tables print
   q_ℒ and q_𝒲, and a cell written q_L is another cell. Bold is not kept in cells, where it marks emphasis.
@@ -2200,6 +2200,11 @@ A Sonnet check of 6ae887a..ed606e3 confirmed two defects and found five gaps; ea
   rule covers every inline form, starts_word or not. The subset now refuses a backreference, since one to a group that
   took no part matches empty in JavaScript and fails in Python. Both readers do the same, and the conformance fixture
   has three new refusals for lookaheads and one for a backreference. No registry pattern used either.
+- The public-wording check also refuses, in the acceptance code, tests and builders, the word for a working session,
+  and it now reads `test/support/blocks_conformance.py`. The fixtures README and these notes are left to a separate
+  docs change, which extends the check to them. Five lines this branch wrote here named a working session or who
+  decided a rule; they now state the fact. The scaling test's header named a helper on a branch that isn't merged; it
+  now describes how it times.
 
 ## Prompt, output schema and agent files (figure step, piece 2, 2026-12-10, branch `figure/prompt`)
 

@@ -6,8 +6,7 @@
  * wall time, so a busy machine doesn't fail the check. Each check runs at small sizes first, so a reader that
  * regressed fails in milliseconds instead of hanging on the large input.
  *
- * The helper follows assertScales on the timing-gates branch (test/support/scaling.ts there): the fastest of several
- * rounds, each long enough to time above the noise. Replace it with that helper once it is on main.
+ * Each size is timed as the fastest of several rounds, each long enough to time above the noise.
  */
 import { describe, it } from "node:test";
 import { ok } from "node:assert/strict";

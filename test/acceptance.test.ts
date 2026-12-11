@@ -936,19 +936,23 @@ describe("public wording in the acceptance files", () => {
   // The repo is public: a check, its tests and the truth's notes state each rule, and never cite it by who decided it
   // or by a label from a private thread. The pattern is spelled in pieces so that this file doesn't match itself.
   const label = new RegExp(["coordin" + "ator", "\\brul" + "ing\\b", "\\brul" + "ed\\b", "\\bQ[1-9] rul" + "ing"].join("|"), "i");
+  // nor by the working session that wrote it, in the code and tests (the fixtures README is read in its own change)
+  const session = new RegExp("\\bla" + "nes?\\b", "i");
   const root = join(dirname(fileURLToPath(import.meta.url)), "..");
   const files = [
     ...readdirSync(join(root, "lib")).filter((f) => /^acceptance.*\.ts$/.test(f)).map((f) => join("lib", f)),
     ...readdirSync(join(root, "test")).filter((f) => /^acceptance.*\.test\.ts$/.test(f)).map((f) => join("test", f)),
     join("scripts", "acceptance.ts"),
+    join("test", "support", "blocks_conformance.py"),
     join("test", "fixtures", "README.md"),
     ...["hyphens", "text"].flatMap((d) =>
       readdirSync(join(root, "test", "fixtures", "ground-truth", d)).filter((f) => f.endsWith(".py")).map((f) => join("test", "fixtures", "ground-truth", d, f))),
   ];
   it("state each rule, with no label or decider", () => {
     ok(files.length >= 15, files.join(", "));
+    const hit = (f: string, l: string): boolean => label.test(l) || (f.endsWith("README.md") ? false : session.test(l));
     const hits = files.flatMap((f) =>
-      readFileSync(join(root, f), "utf8").split("\n").flatMap((l, i) => (label.test(l) ? [`${f}:${i + 1}: ${l.trim().slice(0, 100)}`] : [])));
+      readFileSync(join(root, f), "utf8").split("\n").flatMap((l, i) => (hit(f, l) ? [`${f}:${i + 1}: ${l.trim().slice(0, 100)}`] : [])));
     deepEqual(hits, []);
   });
 });
