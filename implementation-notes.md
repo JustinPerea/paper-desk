@@ -2048,6 +2048,9 @@ Rules beyond the limits: regular files and directories only (every other typefla
   other four papers have no bold or sans-serif letter in a display box.
   The TeX route's Eq. (1) for 2611.33896v1 comes from its LaTeX, `{\bf z}`, which the reader now reads bold, so it
   can keep its PASS where the coordinator's list expected a flip; its display fences drop the `\bf` and fail.
+- `normCell` (the main checker's whole-cell match for the tables truth's cells) now keeps script, double-struck and
+  fraktur letters, with nfkcKeeping's `letterforms` set, as the tables family already did: 2611.33402v1's tables print
+  q_ℒ and q_𝒲, and a cell written q_L is another cell. Bold is not kept in cells, where it marks emphasis.
 
 ## Prompt, output schema and agent files (figure step, piece 2, 2026-12-10, branch `figure/prompt`)
 

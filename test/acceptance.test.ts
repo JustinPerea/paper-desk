@@ -884,13 +884,20 @@ describe("checks on the other truth files stay well-formed", () => {
 });
 
 describe("text normalization and whole cells", () => {
-it("compares cells and words under NFKC, with the PDF route's script markup unwrapped", () => {
+it("compares cells and words under NFKC, cells keeping script, double-struck and fraktur letters, with the PDF route's script markup unwrapped", () => {
   // 2611.26897v1's PDF sets |R| in mathematical italic (U+1D445) and the bundle copies it
   equal(normCell("|\u{1D445}|"), "|R|");
   deepEqual(tokens("|\u{1D445}| is the number"), ["r", "is", "the", "number"]);
   // 2611.33402v1's Table 2 prints a raised double dagger after "Planning"
   equal(normCell("Planning^{\u2021}"), "Planning\u2021");
   equal(normCell("q_{L} **bold**"), "qL bold");
+  // 2611.33402v1's Tables 2, 5, 6 and 10 print q_ℒ and q_𝒲 (\mathcal): a cell written q_L is another cell
+  equal(normCell("q_{ℒ}"), "qℒ");
+  ok(normCell("q_{ℒ}") !== normCell("q_{L}"));
+  equal(gridHasCell([["q_{𝒲}"]], "q_{𝒲}"), true);
+  equal(gridHasCell([["q_{W}"]], "q_{𝒲}"), false);
+  // bold in a cell is emphasis: math bold digits read as the digits
+  equal(normCell("𝟎.𝟖𝟓"), "0.85");
 });
 
 it("holds a cell only whole; one side of a slashed cell counts only in the table's own header row", () => {

@@ -106,11 +106,13 @@ export function tokens(s: string): string[] {
 
 
 /**
- * NFKC, whitespace collapsed, `**`, `*` and backticks removed, the PDF route's script markup unwrapped (`^{‡}` is a
- * raised ‡, `_{L}` a lowered L), trimmed.
+ * NFKC keeping the script, double-struck and fraktur letters (nfkcKeeping's `letterforms`: ℒ is not L, while a bold
+ * digit is the digit, since a table sets a whole cell bold for emphasis), whitespace collapsed, `**`, `*` and
+ * backticks removed, the PDF route's script markup unwrapped (`^{‡}` is a raised ‡, `_{L}` a lowered L), trimmed. The
+ * tables family reads cells the same way (lib/acceptance-tables.ts keeps ℒ too).
  */
 export function normCell(s: string): string {
-  return nfkc(s)
+  return nfkcKeeping(s, "letterforms")
     .replace(/[\^_]\{([^{}]*)\}/g, "$1")
     .replace(/\s+/g, " ")
     .replace(/\*\*/g, "")
