@@ -77,10 +77,12 @@ def strip_md(t, stack_sep=" ", stack_lead=""):
     # raised marks; after a one-letter base (n^{2}) it is math and stays
     t = re.sub(r"(?<=[A-Za-z]{3})\^\{[\d,–\-*†‡ ]+\}", "", t)
     t = re.sub(r"\b10\.\d{4,9}/\S+|https?://\S+", lambda m: m.group(0).replace("_", " "), t)  # DOIs/URLs: _ is not a subscript
-    t = re.sub(r"[Σ∑](?=(?:_(?:\{[^{}]*\}|\w+))?\^)", "P", t)  # an upper limit prints glued to the sum: Σ_{i=1}^{d_k} → "Pdk i 1"
-    t = re.sub(r"[Σ∑]", " P ", t)                               # cmex summation glyph extracts as "P"
-    t = re.sub(r"[Π∏](?=(?:_(?:\{[^{}]*\}|\w+))?\^)", "Q", t)  # and the product as "Q": ∏_{i=1}^j α → "Qj i=1 α"
-    t = re.sub(r"[Π∏]", " Q ", t)
+    # cmex prints the sum as "P" and the product as "Q", an upper limit glued on: ∑_{i=1}^{d_k} → "Pdk i 1",
+    # ∏_{i=1}^j α → "Qj i=1 α". The letters Σ and Π print as themselves ("density Σ", "rents Π") and stay, and so
+    # does a sign that signs_as_printed found printed as itself (KEPT_SIGN).
+    for op, code in (("∑", "P"), ("∏", "Q")):
+        t = re.sub(rf"{op}(?=(?:_(?:\{{[^{{}}]*\}}|\w+))?\^)", code, t)
+        t = t.replace(op, f" {code} ")
     # a script inside a braced script prints with it: σ_i^{C_{sw}} → σ_i^{Csw}, so the stacked rule below sees it
     while (t2 := re.sub(r"(\{[^{}]*?)[_^]\{([^{}]*)\}", r"\1\2", t)) != t:
         t = t2
@@ -126,6 +128,44 @@ def norm(t, vocab=None):
     return re.findall(r"[a-z0-9]+", t.lower())
 
 
+# A sum or product sign that the PDF's text layer prints as itself (an OpenType math font, or a sign in a text font)
+# rather than as cmex's P or Q. The bundle writes ∑ and ∏ either way, so each sign in paper.md is read both ways and
+# the reading with more of its word trigrams in the PDF wins: per sign, so a page may print both kinds. KEPT_SIGN takes
+# the place of a sign printed as itself; strip_md leaves it, norm drops it as it drops the printed sign, and it is not
+# whitespace, so the line's words stay as they were.
+KEPT_SIGN = "\u2063"
+
+
+def signs_as_printed(line, grams):
+    """line with each ∑ or ∏ that the PDF prints as itself replaced by KEPT_SIGN. grams: the PDF's word trigrams,
+    empty when its text layer prints neither sign (then every sign is cmex's)."""
+    pos = [m.start() for m in re.finditer("[∑∏]", line)] if grams else []
+    if not pos:
+        return line
+
+    def variant(kept):
+        s = list(line)
+        for k, p in enumerate(pos):
+            if kept >> k & 1:
+                s[p] = KEPT_SIGN
+        return "".join(s)
+
+    def found(kept):
+        w = norm(strip_md(variant(kept)))
+        return sum(tuple(w[i:i + 3]) in grams for i in range(len(w) - 2))
+
+    # every combination up to six signs in a line, else all mapped or all kept; a tie maps, as cmex prints it
+    choices = range(1 << len(pos)) if len(pos) <= 6 else (0, (1 << len(pos)) - 1)
+    return variant(max(choices, key=lambda kept: (found(kept), -bin(kept).count("1"))))
+
+
+_page_texts = [page.get_text() for page in _doc]
+SIGN_GRAMS = set()
+if any(c in t for t in _page_texts for c in "∑∏"):
+    for _pt in _page_texts:
+        _w = norm(_pt)
+        SIGN_GRAMS.update(tuple(_w[i:i + 3]) for i in range(len(_w) - 2))
+
 report, failures = ["# Validation report", ""], []
 
 # ---------- 1. text accounting ----------
@@ -146,8 +186,9 @@ evidence = re.sub(r"\*Explanation added during extraction \(not paper text\):\*\
 # quotes a footnote must not stand in for the footnote
 evidence = re.sub(r"(?m)^> \*\*Extraction note:\*\*.*\n(?:>.*\n)*", lambda m: "\n" * m.group(0).count("\n"), evidence)
 md_lines = evidence.split("\n")
+md_tok_lines = [signs_as_printed(_l, SIGN_GRAMS) for _l in md_lines]   # what is tokenized: same words, signs settled
 mw, ml = [], []          # paper.md tokens and the line each comes from
-for _k, _line in enumerate(md_lines):
+for _k, _line in enumerate(md_tok_lines):
     _t = norm(strip_md(_line))
     mw += _t; ml += [_k] * len(_t)
 vocab = set(mw)
@@ -396,7 +437,7 @@ for _k, _l in enumerate(ml):
 @functools.lru_cache(maxsize=None)
 def _word_tokens(li):
     """The paper.md token index at which each whitespace word of evidence line li starts (and one past the last)."""
-    words, t0 = md_lines[li].split(), _line_tok0.get(li, 0)
+    words, t0 = md_tok_lines[li].split(), _line_tok0.get(li, 0)
     return [t0 + len(norm(strip_md(" ".join(words[:w])))) for w in range(len(words) + 1)]
 
 
