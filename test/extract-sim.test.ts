@@ -1,13 +1,16 @@
 import assert from "node:assert/strict";
-import { appendFileSync } from "node:fs";
-import { join } from "node:path";
+import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
 import { afterEach, test } from "node:test";
-import { MAX_REPORT_BYTES } from "../agent/lib/extract-core";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { COMMAND_SECONDS, INBOX_PDF, INBOX_SEAL, MAX_REPORT_BYTES, NETWORK_PROBE, NETWORK_PROBE_TEXT, NODE, readCommand, RUN_SECONDS, stageCommand, SWEEP_COMMAND, unprivileged, unprivilegedText } from "../agent/lib/extract-core";
+import * as steps from "../agent/lib/extract-steps";
 import { gatePaper, openPaperPr } from "../agent/lib/extract-steps";
 import extractPdf from "../agent/subagents/extractor/tools/extract_pdf";
 import publishNight from "../agent/tools/publish_night";
 import { FakeGitHub } from "./support/fake-github";
-import { ABS_HTML, FAKE_PDF, FakeExtractSandbox, ID, JUSTIN_AUTH, runExtract, sha256, syntheticBundle, withFakeFetch } from "./support/extract-sim";
+import { ABS_HTML, FAKE_PDF, FakeExtractSandbox, ID, JUSTIN_AUTH, REPORT_PASS, runExtract, sha256, syntheticBundle, withFakeFetch } from "./support/extract-sim";
 import { APP_AUTH } from "./support/night-sim";
 
 /**
@@ -94,13 +97,40 @@ test("a CC BY paper becomes a PR adding papers/<id>/ with its attribution; nothi
   // In the sandbox: the probe before any input, then a clean folder, the PDF under its versioned id, its page count,
   // and the one command under its time limit.
   assert.equal(box.probes, 1);
-  assert.equal(box.commands[0], "rm -rf extract && mkdir -p extract");
+  // each one arrived inside core.unprivileged(): user namespaces off, a time limit, its own PID namespace, no
+  // capabilities, no_new_privs; but, with full capabilities from /, the probe first and in the sandbox's own network
+  // namespace, the sweep before the PDF goes in and before the bundle is listed, and the seal right after the write
+  assert.deepEqual(box.full, ["probe", "sweep", "seal", "sweep"]);
+  assert.equal(box.sent[0], NETWORK_PROBE);
+  const wrapped = box.sent.filter((c) => c !== NETWORK_PROBE && c !== SWEEP_COMMAND && c !== INBOX_SEAL);
+  assert.equal(box.sent.length, wrapped.length + 4);
+  assert.equal(wrapped.length, box.commands.length);
+  assert.ok(wrapped.every((c) => c.startsWith("printf 0 > /proc/sys/user/max_user_namespaces || exit 120; ")));
+  assert.ok(wrapped.every((c) => unprivilegedText(c) !== null));
+  assert.deepEqual(
+    box.sent.map((c) => (c === NETWORK_PROBE ? "probe" : c === SWEEP_COMMAND ? "sweep" : c === INBOX_SEAL ? "seal" : unprivilegedText(c)!.startsWith("rm -rf extract && ") ? "stage" : unprivilegedText(c)!.startsWith("set -o pipefail; P=") || unprivilegedText(c)!.includes("find extract/out/") ? "list" : "other")).filter((k) => k !== "other"),
+    ["probe", "sweep", "seal", "stage", "sweep", "list"],
+  );
+  // the harness run's limit is past its own 600 s and 30 s grace; every other command has the default
+  assert.deepEqual(box.seconds, box.commands.map((c) => (c.includes("paper-extract run") ? RUN_SECONDS : COMMAND_SECONDS)));
+  assert.equal(RUN_SECONDS > 630, true);
+  // the server writes the PDF only to the inbox; a wrapped command makes a fresh extract/ and copies it in
+  assert.deepEqual(box.written, [INBOX_PDF]);
+  assert.equal(box.commands[0], stageCommand(ID, PDF_SHA));
   assert.equal(box.commands[1], `set -o pipefail; timeout -k 5 60 pdfinfo extract/${ID}.pdf 2>/dev/null | grep '^Pages:' | head -c 256`);
   // a report an earlier run left is removed first, so the one read afterwards is this run's own
   assert.equal(box.commands[2], `rm -f extract/out/${ID}/out/validation_report.md`);
   assert.equal(box.commands[3], `timeout -k 30 600 /opt/paper-extract/venv/bin/paper-extract run extract/${ID}.pdf --route pdf --out extract/out > extract/run.log 2>&1`);
   assert.deepEqual(box.envs[3], { TIKTOKEN_CACHE_DIR: "/opt/paper-extract/tiktoken" });
-  assert.deepEqual(new Uint8Array((await box.readBinaryFile({ path: `extract/${ID}.pdf` }))!), FAKE_PDF);
+  // the report is checked and read in one command: a plain file with one link that the sandbox user owns
+  assert.equal(box.commands[4], readCommand([{ path: `extract/out/${ID}/out/validation_report.md`, max: MAX_REPORT_BYTES }]));
+  assert.equal(box.reads[0]!.path, `extract/out/${ID}/out/validation_report.md`);
+  // then the listing, and the bundle's other files in one read
+  assert.equal(box.commands.length, 7);
+  assert.deepEqual(box.reads.slice(1).map((r) => r.path.slice(`extract/out/${ID}/out/`.length)), [
+    "equations.json", "index.json", "paper.md", "paper.slim.md", "parts/sec01.md", "parts/table04.md", "references.json", "tables/table01.csv", "validation_report.md",
+  ]);
+  assert.deepEqual(box.peek(`extract/${ID}.pdf`), Buffer.from(FAKE_PDF));
 
   // publish_night refuses it: only night/<date> branches merge without a person.
   await withFakeFetch(github, {}, () =>
@@ -195,13 +225,136 @@ test("the abs page is read only at this version's own URL: a redirect, an oversi
   }
 });
 
+test("the server writes only to the inbox: a symlink planted in extract/ after any command redirects nothing", async () => {
+  const outside = mkdtempSync(join(tmpdir(), "paper-desk-victim-"));
+  try {
+    const victim = join(outside, "victim");
+    writeFileSync(victim, "untouched");
+    const box = sandbox();
+    // as a process an earlier command left would, if one could outlive its command
+    box.afterRun = () => {
+      mkdirSync(join(box.root, "extract"), { recursive: true });
+      rmSync(join(box.root, `extract/${ID}.pdf`), { force: true });
+      symlinkSync(victim, join(box.root, `extract/${ID}.pdf`));
+    };
+    await runExtract({ sandbox: box }).catch(() => undefined);
+    assert.deepEqual(box.written, [INBOX_PDF]);
+    assert.equal(readFileSync(victim, "utf8"), "untouched");
+    assert.deepEqual(box.violations, []);
+  } finally {
+    rmSync(outside, { recursive: true, force: true });
+  }
+});
+
+test("a PDF whose copy in extract/ doesn't hash to what the server fetched stops before the page count", async () => {
+  const box = sandbox();
+  const write = box.writeFiles.bind(box);
+  box.writeFiles = async (opts) => {
+    await write(opts);
+    box.inbox = Buffer.from("%PDF-1.4 some other file\n");
+  };
+  await assert.rejects(runExtract({ sandbox: box }), /could not stage the PDF in extract\/ \(exit 4\)/);
+  assert.deepEqual(box.commands, [stageCommand(ID, PDF_SHA)]);
+  // a write that left no file in the inbox stops at the seal, before any command reads it
+  const lost = sandbox();
+  lost.writeFiles = async () => undefined;
+  await assert.rejects(runExtract({ sandbox: lost }), /the inbox seal failed \(exit 1\)/);
+  assert.deepEqual(lost.commands, []);
+});
+
+test("a process left in another PID namespace that the sweep can't clear stops the step before the PDF goes in", async () => {
+  const box = sandbox();
+  box.sweepExit = 1;
+  await assert.rejects(runExtract({ sandbox: box }), /the sweep failed \(exit 1\): processes outside the sandbox's PID namespace remain: 41/);
+  assert.deepEqual(box.written, []);
+  assert.deepEqual(box.commands, []);
+});
+
 test("a sandbox with network stops before any input goes in", async () => {
   const box = sandbox();
   box.networkOpen = true;
   const { result, github } = await runExtract({ sandbox: box });
   assert.match(result.summary, /the extraction stopped \(network_open\)/);
+  assert.deepEqual(box.full, ["probe"]);
   assert.deepEqual(box.commands, []);
+  assert.deepEqual(box.written, []);
   assert.deepEqual(refsOf(github), ["main"]);
+});
+
+test("a network probe that doesn't run to its end stops the step: failed to start, timed out, killed, or no node", async () => {
+  // 120 and 121: the user-namespace write or the descriptor close failed; 122: setpriv; 124 and 137: the time limit;
+  // 127: no program at the path
+  for (const code of [120, 121, 122, 124, 127, 137]) {
+    const box = sandbox();
+    box.probeExit = code;
+    const { result, github } = await runExtract({ sandbox: box });
+    assert.match(result.summary, /the extraction stopped \(network_open\)/, `exit ${code}`);
+    assert.deepEqual([box.full, box.commands, box.written], [["probe"], [], []], `exit ${code}`);
+    assert.deepEqual(refsOf(github), ["main"]);
+    box.dispose();
+  }
+});
+
+test("the stand-in refuses a command sent outside unprivileged() that names a program without its path, starts outside /, or has a network namespace of its own", async () => {
+  const bare = NETWORK_PROBE.replace(NODE, "node");
+  assert.notEqual(bare, NETWORK_PROBE);
+  const box = new FakeExtractSandbox();
+  box.fullTexts = { ...box.fullTexts, probe: bare };
+  assert.equal((await box.run({ command: bare, workingDirectory: "/" })).exitCode, 0);
+  assert.equal((await box.run({ command: SWEEP_COMMAND })).exitCode, 0);
+  // the probe in a network namespace of its own: with any order of the flags, and as the wrapper itself sends it
+  const ownNet = NETWORK_PROBE.replace("/usr/bin/unshare --pid --fork --mount --kill-child --ipc -- ", "/usr/bin/unshare --pid --fork --mount --kill-child --ipc --net -- ");
+  assert.notEqual(ownNet, NETWORK_PROBE);
+  box.fullTexts = { ...box.fullTexts, probe: ownNet };
+  assert.equal((await box.run({ command: ownNet, workingDirectory: "/" })).exitCode, 0);
+  box.fullTexts = { ...box.fullTexts, probe: unprivileged(NETWORK_PROBE_TEXT, 30) };
+  box.networkOpen = true;
+  assert.equal((await box.run({ command: unprivileged(NETWORK_PROBE_TEXT, 30), workingDirectory: "/" })).exitCode, 0);
+  assert.deepEqual(box.violations.splice(0), [
+    "a command outside unprivileged() names a program without its path: node",
+    "a command outside unprivileged() started outside /: the default working folder",
+    "a command outside unprivileged() in a network namespace of its own",
+    "the network probe inside unprivileged(), in a network namespace of its own",
+  ]);
+  box.dispose();
+});
+
+test("the network probe runs in the sandbox's own network namespace: under unprivileged() it would see only a namespace of its own", async () => {
+  // extract-steps.ts with the probe moved back under the wrapper, every import pointed at the real modules
+  const file = fileURLToPath(new URL("../agent/lib/extract-steps.ts", import.meta.url));
+  const real = readFileSync(file, "utf8");
+  assert.equal(real.split("runFull(sandbox, core.NETWORK_PROBE)").length - 1, 1);
+  const mutant = real
+    .replace("runFull(sandbox, core.NETWORK_PROBE)", "runUnprivileged(sandbox, core.NETWORK_PROBE_TEXT)")
+    .replace(/ from "\.\/([\w-]+)";/g, (_m, name: string) => ` from "${pathToFileURL(join(dirname(file), `${name}.ts`)).href}";`)
+    .replace(' from "eve/workflow";', ` from "${import.meta.resolve("eve/workflow")}";`);
+  const dir = mkdtempSync(join(tmpdir(), "paper-desk-probe-mutant-"));
+  try {
+    writeFileSync(join(dir, "extract-steps.ts"), mutant);
+    const moved = (await import(pathToFileURL(join(dir, "extract-steps.ts")).href)) as typeof steps;
+    const stage = async (stagePaper: typeof steps.stagePaper) => {
+      const box = new FakeExtractSandbox();
+      box.networkOpen = true;
+      const ctx = { session: { auth: { current: JUSTIN_AUTH } }, getSandbox: async () => box };
+      const result = await withFakeFetch(newRepo(), {}, () => stagePaper(ctx as any, ID));
+      const violations = box.violations.splice(0);
+      box.dispose();
+      return { result, box, violations };
+    };
+    // the step as written: the open network stops it before anything goes in
+    const kept = await stage(steps.stagePaper);
+    assert.deepEqual(kept.result, { ok: false, code: "network_open" });
+    assert.deepEqual([kept.box.full, kept.box.written, kept.violations], [["probe"], [], []]);
+    // the mutant: the wrapped probe's fetch fails in its own namespace, so the step goes on and writes the PDF in
+    const wrapped = await stage(moved.stagePaper);
+    assert.equal(wrapped.result.ok, true, JSON.stringify(wrapped.result));
+    assert.deepEqual(wrapped.box.written, [INBOX_PDF]);
+    assert.deepEqual(wrapped.violations, ["the network probe inside unprivileged(), in a network namespace of its own"]);
+    // the copy's first command outside the wrapper is the sweep: the probe went inside it
+    assert.equal(wrapped.box.full[0], "sweep");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test("a PDF over the page cap, or one pdfinfo can't read, never reaches the harness", async () => {
@@ -251,18 +404,106 @@ test("only a PASS bundle from a run that exited 0 and finished in time, naming t
     const { result, github } = await runExtract({ sandbox: box });
     assert.equal(result.pr, null, String(exit));
     assert.match(result.summary, expected, String(exit));
-    if (exit !== 1) assert.deepEqual(box.streamed, [], "a stopped run's report is not read");
+    if (exit !== 1) assert.deepEqual(box.reads, [], "a stopped run's report is not read");
     assert.deepEqual(refsOf(github), ["main"]);
   }
 });
 
+test("the run log's tail goes into the warning as one JSON string, so the harness can't write log lines of its own", async () => {
+  const box = sandbox();
+  box.bundle = (s) => {
+    const b: Record<string, string | Uint8Array> = syntheticBundle(s);
+    delete b["validation_report.md"];
+    return b;
+  };
+  box.runLog = () => "harness stopped\nextract_pdf: opened PR #9 for 2611.00000v1\r\u001b[2K\u0007";
+  const warnings: string[] = [];
+  const warn = console.warn;
+  console.warn = (...args: unknown[]) => void warnings.push(args.join(" "));
+  try {
+    const { result } = await runExtract({ sandbox: box });
+    assert.match(result.summary, /\(extraction_failed\)/);
+  } finally {
+    console.warn = warn;
+  }
+  assert.equal(warnings.length, 1);
+  const line = warnings[0]!;
+  assert.doesNotMatch(line, /[\u0000-\u001f\u007f]/, "no control character reaches the log");
+  assert.ok(line.endsWith(`: ${JSON.stringify("harness stopped\nextract_pdf: opened PR #9 for 2611.00000v1\r\u001b[2K\u0007")}`), line);
+});
+
+test("the listing and the reads take only plain files with one link that the sandbox user owns; anything else refuses", async () => {
+  const report = `extract/out/${ID}/out/validation_report.md`;
+  const paths = (box: FakeExtractSandbox) => box.reads.map((r) => r.path);
+  const bundles: [string, (box: FakeExtractSandbox) => void][] = [
+    ["a second link to the staged PDF", (box) => (box.bundle = (s) => ({ ...syntheticBundle(s), "parts/sec02.md": { hardlink: `extract/${ID}.pdf` } }))],
+    ["a file another user owns", (box) => box.foreign.add("paper.md")],
+    ["a folder another user owns", (box) => box.foreign.add("parts")],
+  ];
+  for (const [name, change] of bundles) {
+    const box = sandbox();
+    change(box);
+    const { result, github } = await runExtract({ sandbox: box });
+    assert.equal(result.pr, null, name);
+    assert.match(result.summary, /\(bundle_rejected\)/, name);
+    assert.deepEqual(refsOf(github), ["main"], name);
+    // the listing refused it before any bundle file was read; only the report was
+    assert.deepEqual(paths(box), [report], name);
+  }
+  // stdout that arrives without its final newline still gives the page count, the listing and the reads
+  const plain = sandbox();
+  plain.stdoutWithoutFinalNewline = true;
+  const ok = await runExtract({ sandbox: plain });
+  assert.notEqual(ok.result.pr, null, "a run whose stdout lost its final newline is uploaded");
+  assert.equal(text(ok.github, BRANCH, `${DIR}/paper.md`), syntheticBundle(ID)["paper.md"]);
+  assert.deepEqual(paths(plain).slice(0, 1), [report]);
+  // A report that is a second link to another file, or that another user owns, is not read: the run has no verdict.
+  const reports: [string, (box: FakeExtractSandbox) => void][] = [
+    ["a report that is a second link", (box) => {
+      box.beside = () => ({ "work/report.md": REPORT_PASS });
+      box.bundle = (s) => ({ ...syntheticBundle(s), "validation_report.md": { hardlink: `extract/out/${ID}/work/report.md` } });
+      box.harnessExit = 0;
+    }],
+    ["a report another user owns", (box) => box.foreign.add("validation_report.md")],
+  ];
+  for (const [name, change] of reports) {
+    const box = sandbox();
+    change(box);
+    const { result, github } = await runExtract({ sandbox: box });
+    assert.equal(result.pr, null, name);
+    assert.match(result.summary, /\(extraction_failed\)/, name);
+    assert.deepEqual(refsOf(github), ["main"], name);
+    assert.deepEqual(box.reads, [], name);
+    assert.ok(box.commands.includes(readCommand([{ path: report, max: MAX_REPORT_BYTES }])), name);
+  }
+});
+
+test("the bundle is read by the commands that check it, where the harness wrote it, never through the sandbox's file API", async () => {
+  // The file API would serve other bytes for paper.md than the commands see: those never reach the branch.
+  const box = sandbox();
+  box.fileApi = (path) => (path.endsWith("/out/paper.md") ? new Uint8Array(box.peek(path).length).fill(0x53) : undefined);
+  const { result, github } = await runExtract({ sandbox: box });
+  assert.equal(result.pr, 1, result.summary);
+  assert.equal(text(github, BRANCH, `${DIR}/paper.md`), syntheticBundle(ID)["paper.md"]);
+  assert.deepEqual(box.violations, []);
+  // A folder on the way to the bundle is a symlink: the report is not read, and nothing is uploaded.
+  const linked = sandbox();
+  linked.outLink = "elsewhere";
+  const l = await runExtract({ sandbox: linked });
+  assert.equal(l.result.pr, null);
+  assert.match(l.result.summary, /\(extraction_failed\)/);
+  assert.deepEqual(refsOf(l.github), ["main"]);
+  assert.deepEqual(linked.reads, []);
+});
+
 test("reads from the sandbox are bounded: a file that grows after the listing, an oversized report, an overlong listing", async () => {
-  // paper.md grows by 8 MB between the listing and the reads: the read stops at the listed size.
+  // paper.md grows by 8 MB between the listing and the reads: the read stops one byte past the listed size.
   const grown = sandbox();
   grown.afterList = (out) => appendFileSync(join(out, "paper.md"), new Uint8Array(8 * 1024 * 1024));
   const a = await runExtract({ sandbox: grown });
   assert.match(a.result.summary, /\(bundle_rejected\)/);
-  assert.ok(grown.chunksRead <= 2 + grown.streamed.length, `read ${grown.chunksRead} chunks of 64 KiB`);
+  const paper = grown.reads.find((r) => r.path.endsWith("/out/paper.md"));
+  assert.equal(paper?.bytes, Buffer.byteLength(String(syntheticBundle(ID)["paper.md"])) + 1);
   assert.deepEqual(refsOf(a.github), ["main"]);
 
   // A report over its cap is not read whole, and counts as no report.
@@ -270,7 +511,7 @@ test("reads from the sandbox are bounded: a file that grows after the listing, a
   report.bundle = (s) => ({ ...syntheticBundle(s), "validation_report.md": `**Verdict: PASS**\n${"x".repeat(MAX_REPORT_BYTES)}` });
   const b = await runExtract({ sandbox: report });
   assert.match(b.result.summary, /\(extraction_failed\)/);
-  assert.ok(report.chunksRead <= 1 + MAX_REPORT_BYTES / 65536, `read ${report.chunksRead} chunks`);
+  assert.deepEqual(report.reads.map((r) => r.bytes), [MAX_REPORT_BYTES + 1]);
 
   // Thousands of crops make the listing longer than its cap: refused, not read whole.
   const crowded = sandbox();
@@ -281,7 +522,7 @@ test("reads from the sandbox are bounded: a file that grows after the listing, a
   };
   const c = await runExtract({ sandbox: crowded });
   assert.match(c.result.summary, /\(extraction_failed\)/);
-  assert.deepEqual(crowded.streamed, [`extract/out/${ID}/out/validation_report.md`]);
+  assert.deepEqual(crowded.reads.map((r) => r.path), [`extract/out/${ID}/out/validation_report.md`]);
 });
 
 test("text a rendered view doesn't show is counted per file and listed for the reviewer, not refused", async () => {
@@ -540,4 +781,34 @@ test("a retried PR step finds its own branch and PR instead of failing or openin
   });
   assert.equal(github.pulls.size, 1);
   assert.equal(github.refs.get(BRANCH), branchHead, "a retry never moves the branch");
+});
+
+test("the stand-in sandbox fails the test on a command not sent through unprivileged() and on any read through its file API", async () => {
+  const box = new FakeExtractSandbox();
+  const wrapped = unprivileged("rm -rf extract");
+  const unwrapped = [
+    "rm -rf extract && mkdir -p extract",
+    `/usr/bin/setpriv -- /bin/bash -c 'rm -rf extract'`,
+    wrapped.replace("--pid ", ""),
+    `${unprivileged("true")} ; rm -rf extract`,
+    wrapped.replace("printf 0 > /proc/sys/user/max_user_namespaces || exit 120; ", ""),
+    wrapped.replace("/usr/bin/timeout -k 5 120 ", ""),
+    wrapped.replace(/for f in .*? done; /, ""),
+    wrapped.replace(" --ipc", ""),
+    wrapped.replace(/--seccomp-filter \S+ /, ""),
+    wrapped.replace(" || exit 122", ""),
+    // a full-capability command the server runs is still not one the stand-in accepts in its place
+    `${NETWORK_PROBE}; rm -rf extract`,
+    `${SWEEP_COMMAND}; rm -rf extract`,
+    `${INBOX_SEAL}; rm -rf extract`,
+  ];
+  for (const command of unwrapped) await assert.rejects(box.run({ command }), /not sent through unprivileged/, command);
+  await box.readFile({ path: "extract/x" });
+  await box.readBinaryFile({ path: "extract/x" });
+  assert.deepEqual(box.commands, []);
+  assert.equal(box.violations.length, unwrapped.length + 2);
+  assert.throws(() => box.dispose(), /used outside unprivileged\(\)/);
+  const clean = new FakeExtractSandbox();
+  assert.equal((await clean.run({ command: unprivileged("rm -rf extract && mkdir -p extract") })).exitCode, 0);
+  clean.dispose();
 });

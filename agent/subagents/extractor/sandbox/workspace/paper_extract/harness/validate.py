@@ -24,6 +24,7 @@ usage: validate.py <paper_dir>
 import bisect, functools, itertools, json, operator, pathlib, re, sys, unicodedata
 import pymupdf
 import claims_check
+import fixed_notes
 import meaning
 import prose_rules
 import report_guard
@@ -1061,6 +1062,29 @@ for key, lab in labels_:
     report.append(f"| {lab} | {cnt[key]} | {cnt[key] / tot:.2%} |")
 for name, n in excluded.items():
     report.append(f"| excluded: {name} | {n} | {n / tot:.2%} |")
+
+
+def unreadable_type0_fonts(doc):
+    """Type0 fonts in the graded PDF whose glyphs glyphs.py cannot check: (report lines, failures). A Type0 font's
+    DescendantFonts must be a one-element array holding its CIDFont dictionary, in place or by reference (ISO 32000-1,
+    Table 121); glyphs.py reads both. With anything else, which glyph a code draws is unknown, and a glyph the text
+    layer maps to no character extracts as a control code, a private-use character or the code's own letter. paper.md
+    is built from that same text layer, so the text accounting cannot see it, and the run fails instead. The PDF is
+    read here, with MuPDF's own object API; glyph_repair.fonts_unchecked, which the harness writes, is not."""
+    mu, pdf, bad = pymupdf.mupdf, pymupdf.mupdf.pdf_specifics(doc.this), {}
+    for page in doc:
+        for xref, _, typ, base, *_ in page.get_fonts(full=True):
+            if typ != "Type0" or xref in bad:
+                continue
+            arr = mu.pdf_dict_gets(mu.pdf_load_object(pdf, xref), "DescendantFonts")
+            cid = mu.pdf_array_get(arr, 0) if mu.pdf_is_array(arr) and mu.pdf_array_len(arr) == 1 else None
+            if cid is None or not mu.pdf_is_dict(cid) or \
+                    mu.pdf_to_name(mu.pdf_dict_gets(cid, "Subtype")) not in ("CIDFontType0", "CIDFontType2"):
+                bad[xref] = re.sub(r"[^A-Za-z0-9+._-]", "_", re.sub(r"^[A-Z]{6}\+", "", str(base)))[:48]
+    lines = [f"- glyph check cannot read font {x} ({name}): its DescendantFonts is not one CIDFont. Glyphs it draws "
+             f"that the text layer maps to no character are not found or counted." for x, name in sorted(bad.items())]
+    return lines, ["fonts not checked for unmapped glyphs"] if lines else []
+
 if man.get("route") == "pdf":
     _fb = P / "work/tex_fallback.json"
     if _fb.exists():
@@ -1094,6 +1118,9 @@ if man.get("route") == "pdf":
                  for w in gr.get("ocr_warnings", [])]
         if gr.get("problems"):
             failures.append("glyph labels")
+    _lines, _fails = unreadable_type0_fonts(_doc)
+    head += _lines
+    failures += _fails
     report[2:2] = head + [""]
 if furniture_seen:
     report += ["", f"Page headers/footers and repeated table headers excluded ({len(furniture_seen)}; text as printed, "
@@ -1137,6 +1164,7 @@ for _ln in md_lines:
         _past_hdr and not _in_code and not _in_refs and bool(_s)
         and not _s.startswith(("#", "|", ">", "![", "[^", "---"))
         and not _BOILER_RE.match(_s)
+        and not fixed_notes.excused(_s, O)
     )
 _pw_vocab = set(pw)
 _prose_toks = [k for k in range(len(mw)) if _prose_line[ml[k]]]
@@ -1219,6 +1247,11 @@ if (P / "agent/data").is_dir():
 if _sidecar_bad:
     report += [f"- sidecar consistency: FAIL ({len(_sidecar_bad)})"] + [f"  - {b}" for b in _sidecar_bad]
     failures.append("sidecar consistency")
+# Stage 4b's job folders (work/raster-chart-*) are removed as each figure is written, and by the next run when a stage
+# was stopped first: one still here means a stage ended without either
+if any((P / "work").glob("raster-chart-*")):
+    report.append("- stage 4b job folders left in work/: FAIL")
+    failures.append("job folders left")
 report += ["", "## 3. Structure", ""]
 eq_code = "\n".join(re.findall(r"```text\n(.*?)```", md, re.S))
 eq_numbers = {n for e in man["equations"] for n in (e.get("numbers") or ([e["number"]] if e["number"] else []))}
