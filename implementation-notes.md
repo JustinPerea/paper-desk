@@ -2187,6 +2187,11 @@ A Sonnet check of 6ae887a..ed606e3 confirmed two defects and found five gaps; ea
   equal. A truth can't widen the range, lower it or shift it. The one reach in the six truths (2611.33402v1 p3
   sub-/task, [[3, 4], [1, 2]]) passes. Were the plain word's token also inside the math, the nearest occurrence would
   give a smaller n and the entry would be refused, not passed.
+- A pgfplots data table with a header and no body rows fails `plot-value`, whatever the truth records. The truth
+  doesn't record which figures are drawn from pgfplots data, so the rule can't wait for points to compare. A table
+  segment keeps its cells' slot type, and `checkSlots` fails that type for each table with no rows, also where paper.md
+  holds no other value of the type. Of the bundles graded on both routes, and the TeX Live 2025 rebuild, only
+  2611.33402v1's TeX bundles write data tables: four, with 14, 9, 3 and 3 rows. No verdict moves.
 
 ## Prompt, output schema and agent files (figure step, piece 2, 2026-12-10, branch `figure/prompt`)
 

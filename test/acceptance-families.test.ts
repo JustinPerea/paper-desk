@@ -596,6 +596,22 @@ describe("pgfplots data blocks (2611.33402v1 Figures 2 to 5, TeX route): labels 
     const noPoint = grade(editLine(md, row, () => `| 0.198 |${"  |".repeat(10)}`));
     match(noPoint("slot", "plot-value").reason, /^1 of \d+ wrong: L\d+ cell: row 1 \(x = 0\.198\) has a point in no plot column$/);
   });
+  it("fail a data table with a header and no rows, which holds none of the points the figure plots", () => {
+    const head = at(head2);
+    const lines = md.split("\n");
+    let end = head + 1; // the delimiter row, 0-based head + 1; rows follow until the table ends
+    while (lines[end + 1]?.startsWith("|")) end++;
+    ok(end - head >= 3, "Figure 2's table has data rows");
+    const emptied = [...lines.slice(0, head + 1), ...lines.slice(end + 1)].join("\n");
+    const g = grade(emptied);
+    equal(g("slot", "plot-value").pass, false);
+    equal(g("slot", "plot-value").reason, `a table with a header and no rows (L${head})`);
+    // a paper whose one data table is empty has no plot-value at all, which would read as "none in paper.md"
+    const block = lines.slice(head - 5, head + 1); // "Data points copied …", the axes, the header and delimiter rows
+    ok(block[0]?.startsWith("Data points copied exactly"), block[0]);
+    const lone = grade(`${block.join("\n")}\n`);
+    match(lone("slot", "plot-value").reason, /^a table with a header and no rows \(L\d+\)$/);
+  });
   it("don't yet catch \"series {k}\" over a plot the figure gives a legend entry (not covered: the truth doesn't tie entries to plots)", () => {
     const g = grade(editLine(md, at(head2), (l) => l.replace("| Single model |", "| series 2 |")));
     equal(g("slot", "plot-header").pass, true);

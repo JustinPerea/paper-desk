@@ -599,6 +599,8 @@ export interface Segment {
   fence?: string;
   header?: string[];
   cells?: string[];
+  /** For a pipe table: its body cells' slot type, which a table with no body rows fails (`checkSlots`). */
+  cellType?: SlotType;
 }
 
 export interface Reading {
@@ -718,7 +720,7 @@ export function readPaper(reg: Registry, md: string): Reading {
           ...(head ?? []).map((v, column) => ({ name: "header", type: part.header, value: v, column })),
           ...body.flatMap((row, item) => row.map((v, column) => ({ name: "cell", type: part.cells, value: v, column, item }))),
         ];
-        segments.push({ block: b, form, part: "table", slots, scope, header: head ?? [], cells: body.flat() });
+        segments.push({ block: b, form, part: "table", slots, scope, header: head ?? [], cells: body.flat(), cellType: part.cells });
         k++;
         return true;
       }

@@ -410,7 +410,11 @@ export function checkSlots(reading: Reading, c: SlotContext): Verdict[] {
           });
     const want = expected(type, mine, values, reading, c);
     const missing = want.kind === "each" ? want.missing : [];
+    // a table the form declares with a header and no body rows holds none of the values it heads, whatever the truth
+    // records: the pgfplots data table, whose rows are the points the figure plots
+    const empty = reading.segments.filter((s) => s.part === "table" && s.cellType === type && (s.cells ?? []).length === 0).map((s) => `L${s.block.start + 1}`);
     const parts = [
+      ...(empty.length > 0 ? [`a table with a header and no rows (${empty.join(", ")})`] : []),
       ...(bad.length > 0 ? [`${bad.length} of ${mine.length} wrong: ${bad.slice(0, 4).join("; ")}${bad.length > 4 ? `; and ${bad.length - 4} more` : ""}`] : []),
       ...(missing.length > 0 && want.kind === "each"
         ? [`expected block missing: ${missing.length === want.what.length && want.what.length === 1 ? `the truth has ${missing[0]}` : `${missing.length} of ${want.what.length} with no slot (${listed(missing)})`}`]
