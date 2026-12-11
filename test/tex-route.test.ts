@@ -630,3 +630,27 @@ test("\\numprint prints as the paper's numprint style sets, and stays a recorded
     }
   }
 });
+
+test("the worklist never asks for agent/header.md: the header is code's, on either route", { skip }, () => {
+  for (const route of ["tex", "pdf"]) {
+    const dir = mkdtempSync(join(tmpdir(), "paper-desk-worklist-"));
+    try {
+      for (const d of ["work", "out", "raw"]) mkdirSync(join(dir, d));
+      writeFileSync(join(dir, "work/manifest.json"), JSON.stringify({ route, figures: [{ id: "fig1", number: 1, caption: "A plot." }], equations: [] }));
+      writeFileSync(join(dir, "out/paper.md"), "# A Paper\n");
+      writeFileSync(join(dir, "raw/metadata.json"), JSON.stringify({ id: "2611.00001v1", title: "A Paper" }));
+      if (route === "pdf") writeFileSync(join(dir, "raw/no_tex_source"), "");
+      const r = runPython(["-c", "import sys, json; sys.path.insert(0, sys.argv[1]); import cli; " +
+        "print(json.dumps({'items': [i['target'] for i in cli.build_worklist(sys.argv[2])['items']], " +
+        "'missing': cli._find_missing_agent_files(__import__('pathlib').Path(sys.argv[2]))}))", HARNESS, dir]);
+      assert.equal(r.status, 0, r.stderr);
+      const w = JSON.parse(r.stdout) as { items: string[]; missing: string[] };
+      for (const list of [w.items, w.missing]) {
+        assert.ok(list.includes("agent/overview.md") && list.includes("agent/figures/fig1.md"), `${route}: ${JSON.stringify(w)}`);
+        assert.ok(!list.some((t) => /header/.test(t)), `${route}: ${JSON.stringify(w)}`);
+      }
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }
+});

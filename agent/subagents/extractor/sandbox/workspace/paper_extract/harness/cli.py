@@ -108,8 +108,7 @@ def _find_missing_agent_files(P):
     man = json.loads(man_path.read_text())
     A = P / "agent"
     missing = []
-    if not (A / "header.md").exists():
-        missing.append("agent/header.md")
+    # no agent/header.md: the header's facts come from the metadata and the title page, written by code
     if not (A / "overview.md").exists():
         missing.append("agent/overview.md")
     for f in man.get("figures", []):
@@ -377,18 +376,7 @@ def build_worklist(P):
     A = P / "agent"
     items = []
 
-    if not (A / "header.md").exists():
-        ev_h = [str(p) for p in (P / "raw/metadata.json", P / "out/paper.md") if p.exists()]
-        items.append({
-            "target": "agent/header.md",
-            "kind": "header",
-            "evidence": ev_h,
-            "instructions": (
-                "Write the canonical title-block header (title, authors, affiliations, contact emails as printed, "
-                "arXiv/venue metadata, code URL, and license) matching the title page."
-            ),
-        })
-
+    # no agent/header.md item: the header's facts come from the metadata and the title page, written by code
     if not (A / "overview.md").exists():
         items.append({
             "target": "agent/overview.md",

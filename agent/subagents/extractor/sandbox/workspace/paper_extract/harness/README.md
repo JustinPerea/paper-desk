@@ -423,9 +423,11 @@ so agent files must keep it. Section 3 of the report counts both kinds.
 
 ## Agent-authored files (`<papers_root>/<id>/agent/`)
 
+The header (title, authors, affiliations, arXiv and licence lines) is written by code from the metadata and the title
+page; the worklist does not ask for one.
+
 | File | Content | Rules |
 |---|---|---|
-| `header.md` | Title, authors, affiliations, contact emails as printed, arXiv/DOI/code/licence lines | From metadata and the title page only; include everything the title page prints, word for word (the validator checks it). If the page prints no affiliation or e-mail, say so. Code or funding lines printed elsewhere may be added if labelled with where they are printed. The licence is in `raw/metadata.json` (`license`, from arXiv's OAI-PMH record) |
 | `overview.md` | "About this file", map of the paper, one-paragraph summary, key numbers with locations, setup, notation, abbreviations, paper inconsistencies | Every number must come from the paper, with its location |
 | `figures/figN.md` | Figure type, axes and ticks, legend, data table or structured diagram (exact PDF strings), short reading | No heading line: the assembler prints `**Figure N.** caption` above it. Plotted values come from `chart_points.py`, `raster_chart.py` and `crop_read.py` (raster charts: say the values are measured or read from the image, with the axis precision, and look at every `check` point of the reading) or your own measurement of the drawing (state the method and precision), never from eyeballing. Label inferences as such. When the figure has no text layer (a raster image, or a vector figure whose text is drawn as outlines), the file must say the labels were "read off the image" (the run fails otherwise) |
 | `equations/eqN.md` | Heading, a `text` block with Unicode math and the number, then `*Explanation added during extraction (not paper text):*` and bullets | PDF route: the block must hold the characters the page prints for the display (`glyphs` in `out/equations.json`, crop in `out/equations/eqN.png`), letter for letter, with words in printed order; layout is yours to restore. Heading is `**Eq. (N): title**`, `**Eq. (13) to (14): title**` for a display with several numbers (tag each row `(13)`, `(14)`), or `**Unnumbered equation (eqN): title**` with **no** `(N)` tag in the block. Explain every symbol; give parameter values the paper uses. Explanation bullets are scanned for leftover LaTeX too, so write symbols, not commands |
@@ -440,7 +442,6 @@ so agent files must keep it. Section 3 of the report counts both kinds.
 Skeletons (copy the examples for full layouts):
 
 ```text
-header.md       # Title / **Authors:** … / **Affiliations:** … / **arXiv:** id · dates · categories · pages / **Code:** … · **License:** …
 overview.md     ## About this file (added during extraction, not part of the paper) / **Map of the paper** / **Paper in one
                 paragraph.** / **Key numbers** (| Quantity | Value | Where |) / **Setup at a glance.** / **Notation** (| Symbol |
                 Meaning |) / **Abbreviations.** / **Extraction notes** (inconsistencies in the paper itself). Only the first
