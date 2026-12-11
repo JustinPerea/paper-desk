@@ -14,6 +14,7 @@ import csv, io, json, os, pathlib, re, shutil, sys, unicodedata
 from collections import Counter
 import pymupdf
 import safe_exec
+import pairing
 from pymupdf4llm.helpers.document_layout import parse_document
 from texmath import tex_to_text
 from views import Views, auto_header, count_tokens
@@ -415,141 +416,25 @@ for it in items:
 items = merged
 
 # ---------- captions ↔ pictures / tables ----------
-def caption_of(it):
-    if it["cls"] not in ("caption", "text", "section-header") or not it["lines"]:
-        return None
-    m = CAPTION.match(it["lines"][0])
-    if not m:
-        return None
-    if it["cls"] != "caption" and not any(o["page"] == it["page"] and o["cls"] in ("picture", "table") for o in items):
-        return None
-    if it["cls"] == "section-header" and not re.search(r"[.:|]", m.group("sep")):
-        return None      # "Supplementary Table 4. Within-type …" classed as a heading is a caption; "Table 2" alone is not
-    if it["cls"] == "text" and not re.search(r"[.:|]", m.group("sep")) and \
-            re.match(r"[a-z]", it["lines"][0][m.end():]):
-        return None      # "Table 2 summarizes our results": a sentence that starts with a reference, not a caption
-    return m
+# the rules live in pairing.py, which reads only the blocks' class, page, rect and lines (so they can be tested
+# without PyMuPDF)
+_front_blocks = []      # page-1 caption blocks the collection above put in the author block
+for b in (layout.pages[0].boxes if layout.pages and front else []):
+    if b.boxclass in ("caption", "text") and not any(it["box"] is b for it in items):
+        _ls = [l for l in (STAMP.sub("", l).strip() for l in box_lines(b, 0)) if l]
+        if _ls and CAPTION.match(_ls[0]):
+            _front_blocks.append({"cls": b.boxclass, "page": 1, "rect": rect(b), "lines": _ls, "box": b})
+pairing.recover_front_captions(items, _front_blocks, front, CAPTION)
+_drawn = {}
 
 
-figs, tabs = {}, {}
-for it in items:
-    m = caption_of(it)
-    if m:
-        it["caption"] = m
-        it["kind"] = "figure" if m.group("fn") else "table"
-# a table printed between a figure's picture and the figure's caption (a colour legend with values) belongs to the figure
-for it in items:
-    if it["cls"] != "table":
-        continue
-    pics = [p for p in items if p["cls"] == "picture" and p["page"] == it["page"] and p["rect"].y1 <= it["rect"].y0 + 5]
-    fcaps = [c for c in items if c.get("kind") == "figure" and c["page"] == it["page"] and c["rect"].y0 >= it["rect"].y1 - 5]
-    if not pics or not fcaps:
-        continue
-    pic, cap = max(pics, key=lambda p: p["rect"].y1), min(fcaps, key=lambda c: c["rect"].y0)
-    between = [o for o in items if o["page"] == it["page"] and o is not it and o is not pic and o is not cap
-               and o["rect"].y0 >= pic["rect"].y1 - 2 and o["rect"].y1 <= cap["rect"].y0 + 2]
-    if not between:
-        cap.setdefault("legends", []).append(it)
-        it["owned"] = True
+def page_drawings(page):
+    if page not in _drawn:
+        _drawn[page] = ([d["rect"] for d in doc[page - 1].get_drawings()], doc[page - 1].rect.width)
+    return _drawn[page]
 
 
-def first_on_page(it):
-    """No block above it on its page (a table continued from the previous page starts there)."""
-    return not any(o["page"] == it["page"] and o is not it and o["rect"].y1 <= it["rect"].y0 + 2 for o in items)
-
-
-def continued_from(it):
-    """The table caption this table continues, if any: reading back, a caption that already has a table on the
-    previous page, with no heading or other caption in between."""
-    for o in reversed(items[:items.index(it)]):
-        if o["page"] < it["page"] - 1 or o["cls"] == "section-header" and not o.get("caption"):
-            return None
-        if o.get("caption"):
-            return o if o.get("kind") == "table" and o.get("objs") and o["objs"][-1]["page"] == it["page"] - 1 else None
-    return None
-
-
-for it in items:
-    if it["cls"] not in ("picture", "table") or it.get("owned"):
-        continue
-    want = "figure" if it["cls"] == "picture" else "table"
-    caps = [c for c in items if c.get("kind") == want and c["page"] == it["page"]]
-    # figure captions sit below the picture, table captions above the table: prefer that side
-    def gap(c):
-        below = c["rect"].y0 - it["rect"].y1
-        above = it["rect"].y0 - c["rect"].y1
-        pref = below if want == "figure" else above
-        return (0 if pref >= -5 else 1, abs(pref))
-    if want == "table" and first_on_page(it) and not any(gap(c)[0] == 0 for c in caps):
-        k = items.index(it)
-        prev = items[k - 1] if k else None
-        if prev and prev.get("kind") == "table" and not prev.get("objs") and prev["page"] == it["page"] - 1:
-            prev["objs"] = [it]           # caption printed at the foot of the previous page
-            it["owned"] = True
-            continue
-        if continued_from(it):
-            continue                      # the rest of a table from the previous page (joined below)
-    if not caps:
-        continue
-    best = min(caps, key=gap)
-    best.setdefault("objs", []).append(it)
-    it["owned"] = True
-
-# a caption with objects on its own side (figures above, tables below) does not also take one from the other side
-for c in items:
-    objs = c.get("objs") or []
-    side = lambda o: (c["rect"].y0 - o["rect"].y1 if c["kind"] == "figure" else o["rect"].y0 - c["rect"].y1) >= -5
-    if any(side(o) for o in objs) and not all(side(o) for o in objs):
-        for o in objs:
-            if not side(o):
-                o["owned"] = False
-        c["objs"] = [o for o in objs if side(o)]
-
-# one-line headings printed between a table caption and its table ("Whole-brain MERFISH") lead the table
-for c in items:
-    if c.get("kind") != "table" or not c.get("objs"):
-        continue
-    first = min((o for o in c["objs"] if o["page"] == c["page"]), key=lambda o: o["rect"].y0, default=None)
-    if first is None:
-        continue
-    lead = [it for it in items if it["page"] == c["page"] and it["cls"] in ("section-header", "text") and not it.get("caption")
-            and len(it["lines"]) == 1 and it["rect"].y0 >= c["rect"].y1 - 2 and it["rect"].y1 <= first["rect"].y0 + 2
-            # in the table's column: a heading of the next column's text at the same height is not part of it
-            and min(it["rect"].x1, first["rect"].x1) - max(it["rect"].x0, first["rect"].x0) >= 0.5 * it["rect"].width]
-    for it in lead:
-        it["owned"] = True
-    c["lead"] = [it["lines"][0] for it in sorted(lead, key=lambda it: it["rect"].y0)]
-
-# an uncaptioned table on the page after a captioned one, with no heading or caption between them, continues it
-last_cap = None
-for it in items:
-    if it.get("owned") and it["cls"] != "table":
-        continue
-    if it.get("kind") == "table":
-        last_cap = it
-    elif it["cls"] == "section-header" or it.get("caption"):
-        last_cap = None
-    elif it["cls"] == "table" and not it.get("owned") and last_cap and last_cap.get("objs"):
-        if it["page"] - last_cap["objs"][-1]["page"] in (0, 1):
-            last_cap["objs"].append(it)
-            it["owned"] = it["continued"] = True
-
-# rows of a table the layout model read as paragraphs: blocks side by side (columns) printed between two parts of
-# the same table, below the first part
-for c in items:
-    objs = c.get("objs") or []
-    for a, b in zip(objs, objs[1:]):
-        mid = [o for o in items[items.index(a) + 1:items.index(b)] if not o.get("owned")]
-        if not mid or any(o["cls"] not in ("text", "list-item") or o["page"] != a["page"]
-                          or o["rect"].y0 < a["rect"].y1 - 2 for o in mid):
-            continue
-        if min(o["rect"].x0 for o in mid) < a["rect"].x0 - 5 or max(o["rect"].x1 for o in mid) > a["rect"].x1 + 30:
-            continue
-        if any(p is not q and p["rect"].y0 < q["rect"].y1 and q["rect"].y0 < p["rect"].y1
-               and abs(p["rect"].x0 - q["rect"].x0) > 20 for p in mid for q in mid):
-            a["absorbed"] = mid
-            for o in mid:
-                o["owned"] = True
+pairing.pair(items, CAPTION, drawn=page_drawings)
 
 
 # every block in reading order with its class and owner: evidence for agents, and for debugging the pairing above
@@ -592,6 +477,25 @@ def figure_block(cap, objs):
     region = pymupdf.Rect()
     for o in objs:
         region |= o["rect"]
+    if any(o["cls"] == "table" for o in objs):
+        # a chart read as a table: its box can stop inside the frames and bars it draws, so it grows to the drawings
+        # it cuts through
+        for d in page_drawings(cap["page"])[0]:      # frames are often four lines: boxes with no area
+            if d.x0 <= region.x1 and d.x1 >= region.x0 and d.y0 <= region.y1 and d.y1 >= region.y0 \
+                    and d.width <= 1.2 * region.width and d.height <= 1.2 * region.height:
+                region = pymupdf.Rect(min(region.x0, d.x0), min(region.y0, d.y0), max(region.x1, d.x1),
+                                      max(region.y1, d.y1))
+    if not objs:
+        # no picture or table block (a chart drawn as paths that the layout model read as text): the drawings and
+        # small labels above the caption, in its column
+        stops = [o["rect"] for o in items if o["page"] == cap["page"] and o is not cap
+                 and (o.get("caption") or o["cls"] in ("picture", "table", "formula"))]
+        lines = [(pymupdf.Rect(l["bbox"]), max(sp["size"] for sp in l["spans"]), sum(len(sp["text"]) for sp in l["spans"]))
+                 for b in text_dict(page)["blocks"] for l in b.get("lines", []) if l["spans"]]
+        drawn = pairing.drawn_region(cap["rect"], page_drawings(cap["page"])[0], lines, stops, page.rect.width,
+                                     page.rect.height)
+        if drawn:
+            region = pymupdf.Rect(drawn)
     rest = join_lines(cap["lines"])[m.end():].strip()
     label = m.group("label").strip()
     images, source = [], None

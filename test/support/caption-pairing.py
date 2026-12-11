@@ -1,0 +1,62 @@
+"""Runs the vendored harness's caption pairing (harness/pairing.py) on recorded layout items, without PyMuPDF.
+
+Usage: python3 -I -B caption-pairing.py <harness dir> <fixture json>. The fixture is {"papers": {<id>: {"items": [...],
+"drawings": {<page>: [[x0, y0, x1, y1], ...]}, "front": [...]}}}; each item is a record from the harness's
+work/layout_items.json (k, page, cls, bbox, first_line, n_lines), with the pairing fields left out. The caption regex
+is read from assemble_pdf.py, so the test pairs with the pattern the harness uses. Prints JSON per paper: each
+caption's label with the k of the blocks it owns, the blocks left unowned, and the front lines that stay in the
+author block.
+"""
+import ast, json, re, sys
+
+
+class Rect:
+    def __init__(self, x0, y0, x1, y1):
+        self.x0, self.y0, self.x1, self.y1 = x0, y0, x1, y1
+
+    @property
+    def width(self):
+        return self.x1 - self.x0
+
+    @property
+    def height(self):
+        return self.y1 - self.y0
+
+
+sys.path.insert(0, sys.argv[1])
+import pairing  # noqa: E402
+
+src = open(sys.argv[1] + "/assemble_pdf.py", encoding="utf-8").read()
+# the pattern is one string literal (adjacent literals joined) in a re.compile call: read it with ast, not eval
+_call = next(n.value for n in ast.parse(src).body if isinstance(n, ast.Assign) and getattr(n.targets[0], "id", "") == "CAPTION")
+CAPTION = re.compile(ast.literal_eval(_call.args[0]))
+
+
+def item(r):
+    lines = [r["first_line"]] + ["…"] * (r["n_lines"] - 1) if r["n_lines"] else []
+    return {"k": r["k"], "page": r["page"], "cls": r["cls"], "rect": Rect(*r["bbox"]), "lines": lines}
+
+
+out = {}
+for pid, paper in json.load(open(sys.argv[2], encoding="utf-8"))["papers"].items():
+    items = [item(r) for r in paper["items"]]
+    drawings = {int(p): [Rect(*b) for b in bs] for p, bs in (paper.get("drawings") or {}).items()}
+    width = paper.get("page_width", 612)
+    front = [dict(item(r), lines=r["lines"]) for r in paper.get("front") or []]
+    front_lines = [l for b in front for l in b["lines"]]
+    if hasattr(pairing, "recover_front_captions"):
+        items = pairing.recover_front_captions(items, front, front_lines, CAPTION)
+    if "drawn" in pairing.pair.__code__.co_varnames:
+        pairing.pair(items, CAPTION, drawn=lambda page: (drawings.get(page, []), width))
+    else:
+        pairing.pair(items, CAPTION)
+    out[pid] = {
+        "captions": {it["caption"].group("label").strip(): [o["k"] for o in it.get("objs") or []]
+                     for it in items if it.get("caption")},
+        "legends": {it["caption"].group("label").strip(): [o["k"] for o in it["legends"]]
+                    for it in items if it.get("legends")},
+        "unowned": [it["k"] for it in items if it["cls"] in ("picture", "table") and not it.get("owned")],
+        "owned": sorted(it["k"] for it in items if it.get("owned")),
+        "front": front_lines,
+    }
+print(json.dumps(out, ensure_ascii=False, indent=1))
