@@ -53,8 +53,8 @@ test("a block set in a fixed-width font is code; one in a proportional font, or 
 });
 
 test("a code block keeps its lines, and its fence is longer than any backticks inside", { skip }, () => {
-  const out = run({ fence: [["# Resume uses the same id:", "python scripts/run.py --all \\"], ["print('```')"]] });
-  assert.deepEqual(out.fence, ["```\n# Resume uses the same id:\npython scripts/run.py --all \\\n```", "````\nprint('```')\n````"]);
+  const out = run({ fence: [["# Resume uses the same id:", "make check --all \\"], ["print('```')"]] });
+  assert.deepEqual(out.fence, ["```\n# Resume uses the same id:\nmake check --all \\\n```", "````\nprint('```')\n````"]);
 });
 
 const BODY = "TeXGyrePagella-Regular";
