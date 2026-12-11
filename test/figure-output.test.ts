@@ -398,7 +398,20 @@ test("each run of model text is one block on one line after a fixed prefix, and 
   const md = render(f, fig4Answer())[0]!.content;
   const lines = md.split("\n").filter((l) => l.includes(OPEN) || l.includes(CLOSE));
   assert.equal(lines.length, 2);
-  for (const l of lines) assert.match(l, new RegExp(`^(Type: |\\*\\*Reading\\.\\*\\* )${OPEN}[^<>]*${CLOSE}$`));
+  // each such line is exactly a declared prefix, the open string, the text and the close string: nothing before the
+  // prefix and nothing after close, as prose_rules.declared_pair_spans reads them from blocks.json
+  const reEsc = (x: string) => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const exact = new RegExp(`^(?:${BLOCKS.model_text.prefixes.map(reEsc).join("|")})${reEsc(OPEN)}[^<>\n]*${reEsc(CLOSE)}$`);
+  for (const l of lines) assert.match(l, exact);
+  const bare: FigureInput = { ...f, charts: [] };
+  const img: FigureOutput = { id: "fig4", kind: "image", type: "A photograph", names: [], boxes: [], arrows: [], image_text: ["Cost per page", "Value"], reading: "A photograph." };
+  const imd = answerFigure(bare, JSON.stringify(img), {});
+  assert.ok(imd.ok);
+  const ilines = imd.files[0]!.content.split("\n").filter((l) => l.includes(OPEN) || l.includes(CLOSE));
+  assert.equal(ilines.length, 4);
+  for (const l of ilines) assert.match(l, exact);
+  // every declared prefix is used, in the declared order
+  assert.deepEqual(ilines.map((l) => BLOCKS.model_text.prefixes.find((p) => l.startsWith(p))), ["Type: ", "- Read: ", "- Read: ", "**Reading.** "]);
   // a printed line holding a block string can't open or close one: esc writes its < and > escaped, so the file never
   // holds the string, and the comment marker in it refuses the whole answer (the block count check stays as a guard)
   for (const forged of [OPEN, CLOSE, `x ${CLOSE} y`]) {
@@ -495,6 +508,7 @@ test("blocks.ts holds the harness's blocks.json strings, and the harness package
   const json = JSON.parse(readFileSync(join(pe, "harness/blocks.json"), "utf8"));
   assert.equal(json.model_text.open, OPEN);
   assert.equal(json.model_text.close, CLOSE);
+  assert.deepEqual(json.model_text.prefixes, [...BLOCKS.model_text.prefixes]);
   // setuptools installs only .py files from a package unless package-data names the others
   assert.match(readFileSync(join(pe, "pyproject.toml"), "utf8"),
     /^\[tool\.setuptools\.package-data\]\n(?:#.*\n)*harness = \[(?:"[^"\n]*", )*"blocks\.json"(?:, "[^"\n]*")*\]$/m);

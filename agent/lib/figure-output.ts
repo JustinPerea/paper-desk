@@ -579,6 +579,8 @@ export function plainView(t: string): string {
 }
 /** Text the model wrote, between the declared block's open and close strings (harness/blocks.json). */
 const modelText = (s: string) => `${BLOCKS.model_text.open}${s.trim()}${BLOCKS.model_text.close}`;
+// each run of model text is a line of its own: one of these prefixes, then the block (blocks.json; prose_rules reads them)
+const [TYPE_PREFIX, READ_PREFIX, READING_PREFIX] = BLOCKS.model_text.prefixes;
 
 function axisLine(p: PanelInput): string | null {
   const ax = (name: string, a: PanelInput["x"]) =>
@@ -643,7 +645,7 @@ function renderFigure(input: FigureInput, out: FigureOutput, raw: Record<string,
   const text = textOf(input);
   const nameOf = new Map(out.names.map((n) => [n.ref, joined(n.text_ids, text)]));
   let blocks = 1;
-  const md: string[] = [`Type: ${modelText(out.type)}`, ""];
+  const md: string[] = [`${TYPE_PREFIX}${modelText(out.type)}`, ""];
   const files: AgentFile[] = [];
   const measured = input.charts.some((c) => c.panels.length);
   const pointCandidates: { panel: number; rawPanel: ChartPanel; markers: PanelInput["markers"] }[] = [];
@@ -746,13 +748,13 @@ function renderFigure(input: FigureInput, out: FigureOutput, raw: Record<string,
   if (printed.length) md.push("**Text printed in the figure**, line by line as the PDF's text layer holds it:", "", ...printed.map((t) => `- ${esc(t)}`), "");
   if (!text.size && input.image) {
     md.push("The figure has no text layer: its labels were read off the image.", "");
-    if (out.image_text.length) md.push(...out.image_text.map((t) => `- Read: ${modelText(t)}`), "");
+    if (out.image_text.length) md.push(...out.image_text.map((t) => `${READ_PREFIX}${modelText(t)}`), "");
     blocks += out.image_text.length;
   }
   if (measured) {
     md.push("Values are positions in the drawing read through each axis fit by code, at the fewest decimals that keep each within a twentieth of a point of where it is drawn. Names were matched to markers and lines by reading the image.", "");
   }
-  md.push(`**Reading.** ${modelText(out.reading)}`, "");
+  md.push(`${READING_PREFIX}${modelText(out.reading)}`, "");
   blocks += 1;
   const content = md.join("\n");
   // the file's blocks are exactly the ones written here: open and close alternate, once each per block, so no printed

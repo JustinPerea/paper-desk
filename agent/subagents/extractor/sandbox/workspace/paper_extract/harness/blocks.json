@@ -2,6 +2,7 @@
   "model_text": {
     "open": "<!-- model text -->",
     "close": "<!-- end model text -->",
-    "about": "Text a model wrote, which the figure step writes into agent/figures/<id>.md: each run of it sits between open and close, on one line after a fixed prefix. Both strings hold characters outside the model's alphabet, so the text can't contain them."
+    "prefixes": ["Type: ", "- Read: ", "**Reading.** "],
+    "about": "Text a model wrote, which the figure step writes into agent/figures/<id>.md: each run of it sits between open and close, on a line of its own that is exactly one of prefixes, then open, the text and close. Both strings hold characters outside the model's alphabet, so the text can't contain them."
   }
 }
