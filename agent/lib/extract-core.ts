@@ -18,33 +18,52 @@ export const EXTRACT_ENV = { TIKTOKEN_CACHE_DIR: "/opt/paper-extract/tiktoken" }
 export const HARNESS = { name: "paper-extract", commit: "2428939" } as const;
 
 /**
- * How every command the extractor's server runs in the sandbox starts. unshare gives it a PID namespace of its own (and
- * a /proc that shows only that namespace): its bash is the namespace's first process, so when the command ends, every
- * process it started ends with it, one in a session of its own included, before the next command runs. setpriv then
- * runs that bash with no capability in any set and none to gain later (no_new_privs, an empty bounding set).
- * sandbox.ts holds the same literal; a test keeps them equal.
+ * How every command the extractor's server runs in the sandbox starts. The bash eve starts first turns user namespaces
+ * off for the whole sandbox (USERNS_OFF; the command does not run if that write fails) and closes every file
+ * descriptor above 2. Then timeout holds the command to its limit and kills what is left 5 s after it. unshare gives it
+ * a PID namespace of its own (and a /proc that shows only that namespace): its bash is the namespace's first process,
+ * so when the command ends, every process it started ends with it, one in a session of its own included, before the
+ * next command runs. setpriv then runs that bash with no capability in any set and none to gain later (no_new_privs,
+ * an empty bounding set). sandbox.ts holds the same literals; a test keeps them equal.
  */
+export const USERNS_OFF = "printf 0 > /proc/sys/user/max_user_namespaces || exit 120";
+export const CLOSE_FDS = 'for f in /proc/$$/fd/*; do fd=${f##*/}; if [ "$fd" -gt 2 ]; then { exec {fd}>&-; } 2>/dev/null; fi; done';
 export const NAMESPACE_FLAGS = "--pid --fork --mount-proc --kill-child";
 export const UNPRIVILEGED_FLAGS = "--no-new-privs --inh-caps=-all --ambient-caps=-all --bounding-set=-all";
-const UNPRIVILEGED_PREFIX = `exec /usr/bin/unshare ${NAMESPACE_FLAGS} -- /usr/bin/setpriv ${UNPRIVILEGED_FLAGS} -- /bin/bash -c `;
+/** A command's time limit in seconds when it names none. */
+export const COMMAND_SECONDS = 120;
+const prefix = (seconds: number) =>
+  `${USERNS_OFF}; ${CLOSE_FDS}; exec /usr/bin/timeout -k 5 ${seconds} /usr/bin/unshare ${NAMESPACE_FLAGS} -- /usr/bin/setpriv ${UNPRIVILEGED_FLAGS} -- /bin/bash -c `;
 
 /** One bash word that stands for `text` exactly: the text in single quotes, each ' in it written as '\''. */
 export const shellWord = (text: string) => `'${text.replaceAll("'", "'\\''")}'`;
 
 /**
  * A command as the extractor's server sends it: the whole shell text, pipes and redirections included, run by a bash
- * that setpriv starts with no capabilities and no_new_privs. extract-steps.ts sends every command through this.
+ * that setpriv starts with no capabilities and no_new_privs, within `seconds`. extract-steps.ts sends every command
+ * through this.
  */
-export const unprivileged = (command: string) => UNPRIVILEGED_PREFIX + shellWord(command);
+export function unprivileged(command: string, seconds = COMMAND_SECONDS): string {
+  if (!Number.isInteger(seconds) || seconds < 1 || seconds > 3600) throw new Error(`unprivileged: bad time limit ${seconds}`);
+  return prefix(seconds) + shellWord(command);
+}
 
-/** The shell text inside an unprivileged() command, or null when `command` is not exactly one. For the tests. */
-export function unprivilegedText(command: string): string | null {
-  if (!command.startsWith(UNPRIVILEGED_PREFIX)) return null;
-  const word = command.slice(UNPRIVILEGED_PREFIX.length);
+/** The shell text and time limit inside an unprivileged() command, or null when `command` is not exactly one. */
+export function unprivilegedParts(command: string): { text: string; seconds: number } | null {
+  const m = /^printf 0 > \/proc\/sys\/user\/max_user_namespaces \|\| exit 120; .*?; exec \/usr\/bin\/timeout -k 5 (\d{1,4}) /.exec(command);
+  if (!m) return null;
+  const seconds = Number(m[1]);
+  if (seconds < 1 || seconds > 3600) return null;
+  const head = prefix(seconds);
+  if (!command.startsWith(head)) return null;
+  const word = command.slice(head.length);
   if (word.length < 2 || !word.startsWith("'") || !word.endsWith("'")) return null;
   const text = word.slice(1, -1).replaceAll("'\\''", "'");
-  return unprivileged(text) === command ? text : null;
+  return unprivileged(text, seconds) === command ? { text, seconds } : null;
 }
+
+/** The shell text inside an unprivileged() command, or null when `command` is not exactly one. For the tests. */
+export const unprivilegedText = (command: string): string | null => unprivilegedParts(command)?.text ?? null;
 
 /** Where the PDF goes in the sandbox, and the harness's paper folder for it (the folder keeps the id's dots). */
 export const pdfPath = (id: string) => `extract/${id}.pdf`;
@@ -68,8 +87,20 @@ export const TIMED_OUT_EXIT_CODES: readonly number[] = [124, 137];
 /** Removes a report an earlier run left, so the one read after the harness runs is that run's own. */
 export const clearReportCommand = (id: string) => `rm -f ${bundleDir(id)}/validation_report.md`;
 export const runCommand = (id: string) => `${HARNESS_TIME_LIMIT} ${extractCommand(id)} > ${RUN_LOG} 2>&1`;
+/** The harness command's outer limit: past HARNESS_TIME_LIMIT's 600 s and its 30 s grace. */
+export const RUN_SECONDS = 660;
+/** The report's path in the bundle. */
+export const reportPath = (id: string) => `${bundleDir(id)}/validation_report.md`;
+/** The run log's last 1000 bytes, when it is a plain file with one link that the sandbox user owns. */
+export const tailCommand = () =>
+  `test "$(find ${RUN_LOG} -maxdepth 0 -type f -links 1 -uid "$(id -u)")" = ${RUN_LOG} && tail -c 1000 ${RUN_LOG}`;
 /** The bundle listing's longest output; a longer one is refused, not cut short. */
 export const MAX_LISTING_BYTES = 256 * 1024;
+/**
+ * True in the sandbox only when `path` (relative to the working folder) resolves to itself: no symlink anywhere along
+ * it, so the bundle is read where the harness wrote it.
+ */
+const realPathTest = (path: string) => `test "$(realpath -e -- ${shellWord(path)})" = "$(pwd -P)/"${shellWord(path)}`;
 /**
  * Lists a bundle folder as `kind<TAB>bytes<TAB>path` lines, cut at one byte past MAX_LISTING_BYTES; with pipefail a cut
  * listing exits non-zero. d is a folder the sandbox user owns, f a plain file with one link that the sandbox user owns,
@@ -78,11 +109,61 @@ export const MAX_LISTING_BYTES = 256 * 1024;
  */
 export const listingCommand = (dir: string) =>
   `set -o pipefail; find ${dir} -mindepth 1 \\( -type d -uid "$(id -u)" -printf 'd\\t0\\t%P\\n' \\) -o \\( -type f -links 1 -uid "$(id -u)" -printf 'f\\t%s\\t%P\\n' \\) -o -printf 'x\\t0\\t%P\\n' | head -c ${MAX_LISTING_BYTES + 1}`;
+/** The listing uploadBundle sends: only when the bundle folder resolves to itself, then listingCommand. */
+export const bundleListingCommand = (dir: string) => `${realPathTest(dir)} || exit 3; ${listingCommand(dir)}`;
 /**
- * Prints the report's path only when it is a plain file with one link that the sandbox user owns, the rule the listing
- * holds every bundle file to; the report is read only then.
+ * Reads files as the sandbox user, each checked and read in this one command, so the file checked is the file read.
+ * A path must resolve to itself and be a plain file with one link that the sandbox user owns (the rule the listing
+ * holds every bundle file to), or the command stops with exit 3 before reading it. Then at most max + 1 of its bytes
+ * go out as one line, "b " and base64. parseReads takes them back.
  */
-export const reportCheckCommand = (id: string) => `find ${bundleDir(id)}/validation_report.md -maxdepth 0 -type f -links 1 -uid "$(id -u)"`;
+export const readCommand = (files: readonly { path: string; max: number }[]) =>
+  "set -o pipefail; " +
+  files
+    .map(({ path, max }) => {
+      const w = shellWord(path);
+      return `${realPathTest(path)} && test "$(find ${w} -maxdepth 0 -type f -links 1 -uid "$(id -u)")" = ${w} || exit 3; printf 'b '; head -c ${max + 1} -- ${w} | base64 -w0 || exit 4; echo`;
+    })
+    .join("; ");
+/** A batch read's most bytes and files; a file over the bytes is read alone. */
+export const READ_BATCH_BYTES = 4 * 1024 * 1024;
+export const READ_BATCH_FILES = 64;
+/** Groups files, in order, into reads of at most READ_BATCH_BYTES and READ_BATCH_FILES (one file may pass the bytes). */
+export function readBatches<T extends { size: number }>(files: readonly T[]): T[][] {
+  const out: T[][] = [];
+  let cur: T[] = [];
+  let bytes = 0;
+  for (const f of files) {
+    if (cur.length > 0 && (bytes + f.size > READ_BATCH_BYTES || cur.length >= READ_BATCH_FILES)) {
+      out.push(cur);
+      cur = [];
+      bytes = 0;
+    }
+    cur.push(f);
+    bytes += f.size;
+  }
+  if (cur.length > 0) out.push(cur);
+  return out;
+}
+/**
+ * The files a readCommand printed, in order, or null unless it printed exactly `count` lines of "b " and canonical
+ * base64. stdout may lack its final newline.
+ */
+export function parseReads(stdout: string, count: number): Uint8Array[] | null {
+  const lines = stdout.split("\n");
+  if (lines.at(-1) === "") lines.pop();
+  if (lines.length !== count) return null;
+  const out: Uint8Array[] = [];
+  for (const line of lines) {
+    if (!line.startsWith("b ")) return null;
+    const b64 = line.slice(2);
+    if (b64.length % 4 !== 0 || !/^[A-Za-z0-9+/]*={0,2}$/.test(b64)) return null;
+    const bytes = Buffer.from(b64, "base64");
+    if (bytes.toString("base64") !== b64) return null;
+    out.push(new Uint8Array(bytes));
+  }
+  return out;
+}
 
 /**
  * The most pages a PDF may have. The five test papers run 28 to about 40 pages and took 14 to 47 s; 150 pages at the

@@ -19,45 +19,14 @@ type ExtractError = NonNullable<ExtractResult["error"]>;
 type Sandbox = Awaited<ReturnType<WorkflowStepToolContext["getSandbox"]>>;
 
 /**
- * A sandbox file read as a stream that stops once it passes `max` bytes, so a file that grew after it was listed
- * never sits whole in this server's memory. Null when the file is missing; "too_large" past the cap.
- */
-async function readBounded(sandbox: Sandbox, path: string, max: number): Promise<Uint8Array | null | "too_large"> {
-  const stream = await sandbox.readFile({ path });
-  if (!stream) return null;
-  const reader = stream.getReader();
-  const chunks: Uint8Array[] = [];
-  let total = 0;
-  try {
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      total += value.byteLength;
-      if (total > max) {
-        await reader.cancel().catch(() => {});
-        return "too_large";
-      }
-      chunks.push(value);
-    }
-  } finally {
-    reader.releaseLock();
-  }
-  const bytes = new Uint8Array(total);
-  let offset = 0;
-  for (const c of chunks) {
-    bytes.set(c, offset);
-    offset += c.byteLength;
-  }
-  return bytes;
-}
-
-/**
  * Every command this module runs in the extractor's sandbox goes through here: core.unprivileged() around its whole
- * shell text, so it runs with no capabilities and no_new_privs. test/extract.test.ts checks no other call runs one.
+ * shell text, so it runs with no capabilities and no_new_privs, within its time limit. Files come back only through
+ * such a command too (core.readCommand), the one that checks them, never through the sandbox's file API.
+ * test/extract.test.ts checks no other call runs one.
  */
-function runUnprivileged(sandbox: Sandbox, command: string, env?: Record<string, string>) {
-  const wrapped = core.unprivileged(command);
-  return sandbox.run(env ? { command: wrapped, env } : { command: wrapped });
+function runUnprivileged(sandbox: Sandbox, command: string, opts: { env?: Record<string, string>; seconds?: number } = {}) {
+  const wrapped = core.unprivileged(command, opts.seconds);
+  return sandbox.run(opts.env ? { command: wrapped, env: opts.env } : { command: wrapped });
 }
 
 function requireId(id: string): void {
@@ -166,14 +135,14 @@ export async function runExtraction(ctx: WorkflowStepToolContext, id: string): P
   const sandbox = await ctx.getSandbox();
   const clear = await runUnprivileged(sandbox, core.clearReportCommand(id));
   if (clear.exitCode !== 0) throw new Error(`extract_pdf: could not remove an old validation report (exit ${clear.exitCode})`);
-  const r = await runUnprivileged(sandbox, core.runCommand(id), { ...core.EXTRACT_ENV });
+  const r = await runUnprivileged(sandbox, core.runCommand(id), { env: { ...core.EXTRACT_ENV }, seconds: core.RUN_SECONDS });
   const timedOut = core.TIMED_OUT_EXIT_CODES.includes(r.exitCode);
   // the report is read only when it is a plain file with one link that the sandbox user owns, as every bundle file is
-  const reportPath = `${core.bundleDir(id)}/validation_report.md`;
-  const check = timedOut ? null : await runUnprivileged(sandbox, core.reportCheckCommand(id));
-  const report = check?.exitCode === 0 && check.stdout.replace(/\n$/, "") === reportPath ? await readBounded(sandbox, reportPath, core.MAX_REPORT_BYTES) : null;
-  if (!(report instanceof Uint8Array)) {
-    const tail = await runUnprivileged(sandbox, `tail -c 1000 ${core.RUN_LOG}`);
+  const read = timedOut ? null : await runUnprivileged(sandbox, core.readCommand([{ path: core.reportPath(id), max: core.MAX_REPORT_BYTES }]));
+  const got = read?.exitCode === 0 ? core.parseReads(read.stdout, 1) : null;
+  const report = got && got[0]!.byteLength <= core.MAX_REPORT_BYTES ? got[0]! : null;
+  if (!report) {
+    const tail = await runUnprivileged(sandbox, core.tailCommand());
     console.warn(`extract_pdf: ${timedOut ? "the harness hit its time limit" : "no readable validation report"} (exit ${r.exitCode}): ${tail.stdout}`);
     return { verdict: "MISSING", exit_code: r.exitCode, timed_out: timedOut, accounted: null, exact: null };
   }
@@ -200,7 +169,7 @@ export async function uploadBundle(ctx: WorkflowStepToolContext, id: string, pdf
   const sandbox = await ctx.getSandbox();
   const dir = core.bundleDir(id);
   // The listing is cut at one byte past its cap, so a longer one is seen and refused rather than read whole.
-  const ls = await runUnprivileged(sandbox, core.listingCommand(dir));
+  const ls = await runUnprivileged(sandbox, core.bundleListingCommand(dir));
   if (ls.exitCode !== 0 || Buffer.byteLength(ls.stdout, "utf8") > core.MAX_LISTING_BYTES) return refuse("extraction_failed");
   const keep: { path: string; size: number }[] = [];
   const crops: string[] = [];
@@ -226,11 +195,15 @@ export async function uploadBundle(ctx: WorkflowStepToolContext, id: string, pdf
   if (core.REQUIRED.some((r) => r !== core.EXTRACTION_JSON && !keep.some((k) => k.path === r))) return refuse("bundle_rejected");
 
   const files: { path: string; bytes: Uint8Array }[] = [];
-  for (const k of keep.sort((a, b) => a.path.localeCompare(b.path))) {
-    // read no more than the size the listing gave: together those stay within MAX_BUNDLE_BYTES
-    const bytes = await readBounded(sandbox, `${dir}/${k.path}`, k.size);
-    if (!(bytes instanceof Uint8Array) || bytes.length !== k.size) return refuse("bundle_rejected");
-    files.push({ path: k.path, bytes });
+  for (const batch of core.readBatches(keep.sort((a, b) => a.path.localeCompare(b.path)))) {
+    // checked and read in one command as the sandbox user, no more than one byte past the size the listing gave
+    const read = await runUnprivileged(sandbox, core.readCommand(batch.map((k) => ({ path: `${dir}/${k.path}`, max: k.size }))));
+    const got = read.exitCode === 0 ? core.parseReads(read.stdout, batch.length) : null;
+    if (!got) return refuse("bundle_rejected");
+    for (const [i, k] of batch.entries()) {
+      if (got[i]!.byteLength !== k.size) return refuse("bundle_rejected");
+      files.push({ path: k.path, bytes: got[i]! });
+    }
   }
   const text = (p: string) => new TextDecoder().decode(files.find((f) => f.path === p)!.bytes);
   // The default decoder drops a leading byte-order mark; the hidden-text counts keep it.

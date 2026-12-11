@@ -1,11 +1,11 @@
 import { createHash } from "node:crypto";
-import { linkSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { linkSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
 import { defaultGitHubAuth, type GitHubInboundContext } from "eve/channels/github";
 import { JUSTIN_GITHUB_ID } from "../../agent/lib/comment-gate";
 import { credentials } from "../../agent/lib/github";
-import { listingCommand, reportCheckCommand, unprivilegedText } from "../../agent/lib/extract-core";
+import { bundleListingCommand, readCommand, tailCommand, unprivilegedParts } from "../../agent/lib/extract-core";
 import { extractPrompt } from "../../agent/lib/extract-flow";
 import { NETWORK_PROBE } from "../../agent/lib/video-config";
 import extractPdf from "../../agent/subagents/extractor/tools/extract_pdf";
@@ -58,14 +58,18 @@ export function syntheticBundle(stem: string): Record<string, string | Uint8Arra
 
 /**
  * The extractor's sandbox without the harness: the extract command writes a synthetic bundle named after the PDF's
- * file stem (as the harness does), and the bundle listing and pdfinfo's page count are answered from the file system,
- * since this machine's find has no -printf. Anything else fails the way an unknown command would, and so does a
- * command not sent through core.unprivileged(): `commands` holds the shell text inside each one, `sent` what arrived.
+ * file stem (as the harness does), and the bundle listing, the reads and pdfinfo's page count are answered from the
+ * file system, since this machine's find has no -printf. An unknown command fails the way it would in bash. A command
+ * not sent through core.unprivileged(), or any use of the sandbox's file API to read, is a violation: it throws, and
+ * dispose() fails the test. `commands` holds the shell text inside each command, `seconds` its time limit, `sent`
+ * what arrived.
  */
 export class FakeExtractSandbox {
   readonly root = mkdtempSync(join(tmpdir(), "paper-desk-extract-"));
   commands: string[] = [];
+  seconds: number[] = [];
   sent: string[] = [];
+  violations: string[] = [];
   envs: (Record<string, string> | undefined)[] = [];
   probes = 0;
   /** Runs right after the bundle listing, to change the files between the listing and the reads. */
@@ -82,8 +86,20 @@ export class FakeExtractSandbox {
    * a second link to that file (a path in the sandbox, from its working folder).
    */
   bundle: (stem: string) => Record<string, string | Uint8Array | { symlink: string } | { hardlink: string }> = syntheticBundle;
-  /** Paths under out/ that the listing and the report check take as owned by another user; a test can't chown. */
+  /** Paths under out/ that the listing and the reads take as owned by another user; a test can't chown. */
   foreign = new Set<string>();
+  /**
+   * When set, the extract command makes extract/out/<stem> a symlink to this folder (under extract/) and writes the
+   * bundle through it.
+   */
+  outLink?: string;
+  /**
+   * What the sandbox file API would serve for a path, for a test that makes it differ from what the commands see.
+   * Undefined falls back to the file system.
+   */
+  fileApi?: (path: string) => Uint8Array | undefined;
+  /** Every file a read command read, in order, and how many of its bytes went out. */
+  reads: { path: string; bytes: number }[] = [];
   /** Files the extract command writes beside out/, in the paper's folder (agent/, work/, raw/), as the harness keeps them. */
   beside: (stem: string) => Record<string, string | Uint8Array> = () => ({});
 
@@ -99,31 +115,32 @@ export class FakeExtractSandbox {
     }
   }
 
-  /** The file as a stream of 64 KiB chunks, as eve's readFile gives it; null when missing. */
+  /** A file as the test sees it on this machine, not through the sandbox. */
+  peek(path: string): Uint8Array {
+    return readFileSync(this.at(path));
+  }
+
+  /** The file as a stream, as eve's readFile gives it, from the file API's own view. The steps must not call it. */
   async readFile({ path }: { path: string }): Promise<ReadableStream<Uint8Array> | null> {
+    this.violations.push(`readFile ${path}`);
     let bytes: Uint8Array;
     try {
-      bytes = readFileSync(this.at(path));
+      bytes = this.fileApi?.(path) ?? readFileSync(this.at(path));
     } catch {
       return null;
     }
-    let at = 0;
-    this.streamed.push(path);
     return new ReadableStream({
-      pull: (c) => {
-        if (at >= bytes.length) return c.close();
-        c.enqueue(bytes.subarray(at, at + 65536));
-        at += 65536;
-        this.chunksRead++;
+      start: (c) => {
+        c.enqueue(bytes);
+        c.close();
       },
     });
   }
-  streamed: string[] = [];
-  chunksRead = 0;
 
   async readBinaryFile({ path }: { path: string }): Promise<Uint8Array | null> {
+    this.violations.push(`readBinaryFile ${path}`);
     try {
-      return readFileSync(this.at(path));
+      return this.fileApi?.(path) ?? readFileSync(this.at(path));
     } catch {
       return null;
     }
@@ -132,14 +149,29 @@ export class FakeExtractSandbox {
   async run({ command: sent, env }: { command: string; env?: Record<string, string> }): Promise<{ exitCode: number; stdout: string; stderr: string }> {
     const done = (exitCode: number, stdout = "", stderr = "") => ({ exitCode, stdout: this.stdoutWithoutFinalNewline ? stdout.replace(/\n$/, "") : stdout, stderr });
     this.sent.push(sent);
-    const command = unprivilegedText(sent);
-    if (command === null) return done(127, "", `not sent through unprivileged(): ${sent}`);
+    const parts = unprivilegedParts(sent);
+    if (parts === null) {
+      this.violations.push(`not sent through unprivileged(): ${sent}`);
+      throw new Error(`not sent through unprivileged(): ${sent}`);
+    }
+    const command = parts.text;
     if (command === NETWORK_PROBE) {
       this.probes++;
       return done(this.networkOpen ? 3 : 0);
     }
     this.commands.push(command);
+    this.seconds.push(parts.seconds);
     this.envs.push(env);
+    // The sandbox user owns what it wrote, unless the test says otherwise.
+    const own = (st: { uid: number }, rel: string) => st.uid === process.getuid!() && !this.foreign.has(rel);
+    // as realpath -e and pwd -P compare them: the path resolves to itself, no symlink along it
+    const real = (path: string) => {
+      try {
+        return realpathSync(this.at(path)) === join(realpathSync(this.root), path);
+      } catch {
+        return false;
+      }
+    };
     const clear = /^rm -f (extract\/out\/\S+\/out\/validation_report\.md)$/.exec(command);
     if (clear) {
       rmSync(this.at(clear[1]!), { force: true });
@@ -160,6 +192,11 @@ export class FakeExtractSandbox {
       const stem = run[1]!;
       readFileSync(this.at(`extract/${stem}.pdf`));
       writeFileSync(this.at("extract/run.log"), `run ${stem}: done\n`);
+      if (this.outLink) {
+        mkdirSync(this.at(`extract/${this.outLink}`), { recursive: true });
+        mkdirSync(this.at("extract/out"), { recursive: true });
+        symlinkSync(this.at(`extract/${this.outLink}`), this.at(`extract/out/${stem}`));
+      }
       const out = this.at(`extract/out/${stem}/out`);
       for (const [rel, content] of Object.entries(this.beside(stem))) {
         mkdirSync(dirname(join(out, "..", rel)), { recursive: true });
@@ -173,25 +210,33 @@ export class FakeExtractSandbox {
       }
       return done(this.harnessExit ?? (/Verdict: PASS/.test(String(this.bundle(stem)["validation_report.md"] ?? "")) ? 0 : 1));
     }
-    const tail = /^tail -c (\d+) extract\/run\.log$/.exec(command);
-    if (tail) return done(0, readFileSync(this.at("extract/run.log"), "utf8").slice(-Number(tail[1])));
-    // The sandbox user owns what it wrote, unless the test says otherwise.
-    const own = (st: { uid: number }, rel: string) => st.uid === process.getuid!() && !this.foreign.has(rel);
-    const check = /^find (extract\/out\/(\S+)\/out)\/validation_report\.md -maxdepth 0 /.exec(command);
-    if (check) {
-      if (command !== reportCheckCommand(check[2]!)) return done(127, "", `unexpected command: ${command}`);
-      const path = `${check[1]}/validation_report.md`;
-      let st;
-      try {
-        st = lstatSync(this.at(path));
-      } catch {
-        return done(1, "", `find: '${path}': No such file or directory`);
-      }
-      return done(0, st.isFile() && st.nlink === 1 && own(st, "validation_report.md") ? `${path}\n` : "");
+    if (command === tailCommand()) {
+      const st = lstatSync(this.at("extract/run.log"));
+      return st.isFile() && st.nlink === 1 ? done(0, readFileSync(this.at("extract/run.log"), "utf8").slice(-1000)) : done(1);
     }
-    const find = /^set -o pipefail; find (extract\/out\/\S+\/out) -mindepth 1 /.exec(command);
+    const reads = [...command.matchAll(/head -c (\d+) -- '([^']*)' \| base64 -w0/g)].map((m) => ({ path: m[2]!, max: Number(m[1]) - 1 }));
+    if (reads.length > 0) {
+      if (command !== readCommand(reads)) return done(127, "", `unexpected command: ${command}`);
+      let out = "";
+      for (const { path, max } of reads) {
+        const rel = /^extract\/out\/[^/]+\/out\/(.+)$/.exec(path)?.[1] ?? path;
+        let st;
+        try {
+          st = lstatSync(this.at(path));
+        } catch {
+          return done(3, out);
+        }
+        if (!real(path) || !st.isFile() || st.nlink !== 1 || !own(st, rel)) return done(3, out);
+        const bytes = readFileSync(this.at(path)).subarray(0, max + 1);
+        this.reads.push({ path, bytes: bytes.length });
+        out += `b ${Buffer.from(bytes).toString("base64")}\n`;
+      }
+      return done(0, out);
+    }
+    const find = /^test "\$\(realpath -e -- '(extract\/out\/[^']+\/out)'\)" = /.exec(command);
     if (find) {
-      if (command !== listingCommand(find[1]!)) return done(127, "", `unexpected command: ${command}`);
+      if (command !== bundleListingCommand(find[1]!)) return done(127, "", `unexpected command: ${command}`);
+      if (!real(find[1]!)) return done(3);
       const base = this.at(find[1]!);
       const lines: string[] = [];
       // as find does: a folder the sandbox user owns is d, a plain file with one link that it owns is f, anything else x
@@ -220,8 +265,10 @@ export class FakeExtractSandbox {
     return done(127, "", `unexpected command: ${command}`);
   }
 
+  /** Removes the files, then fails the test if a command arrived unwrapped or the file API was used to read. */
   dispose(): void {
     rmSync(this.root, { recursive: true, force: true });
+    if (this.violations.length > 0) throw new Error(`the stand-in sandbox was used outside unprivileged(): ${this.violations.join("; ")}`);
   }
 }
 

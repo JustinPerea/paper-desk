@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { defineSandbox } from "eve/sandbox";
 import { VercelSandbox, type VercelSandboxSession } from "eve/sandbox/vercel";
 import { NETWORK_PROBE } from "../../../lib/video-config";
@@ -166,6 +167,8 @@ export const TEX_INSTALL_COMMANDS = [
 export const LOCKDOWN_COMMANDS = [
   `${VENV}/bin/python -I -m compileall -q -j 4 ${VENV}/lib ${EXTRACT_HOME}/python >/dev/null`,
   `sudo chown -R root:root ${EXTRACT_HOME} "$HOME" && sudo chmod -R go-w ${EXTRACT_HOME} "$HOME" && sudo chmod 755 "$HOME"`,
+  // the base image's one folder outside the working folders that every user may write to (no sticky bit)
+  "sudo chmod o-w /var/lib/pebble/default",
 ];
 
 /**
@@ -329,11 +332,17 @@ const SENTINEL_FILES = [
 ] as const;
 /**
  * How the extractor's server sends every command (extract-core.ts's unprivileged(), held equal by
- * test/extractor-sandbox.test.ts): the whole shell text, in single quotes, run by a bash in a PID namespace of its own
- * that setpriv starts with no capability in any set and no_new_privs. The smoke runs are sent the same way.
+ * test/extractor-sandbox.test.ts): user namespaces turned off for the whole sandbox first (the command does not run
+ * if that write fails), every file descriptor above 2 closed, then the whole shell text, in single quotes, under a
+ * time limit, run by a bash in a PID namespace of its own that setpriv starts with no capability in any set and
+ * no_new_privs. The smoke runs are sent the same way.
  */
+export const USERNS_OFF = "printf 0 > /proc/sys/user/max_user_namespaces || exit 120";
+export const CLOSE_FDS = 'for f in /proc/$$/fd/*; do fd=${f##*/}; if [ "$fd" -gt 2 ]; then { exec {fd}>&-; } 2>/dev/null; fi; done';
 export const UNPRIVILEGED =
-  "exec /usr/bin/unshare --pid --fork --mount-proc --kill-child -- /usr/bin/setpriv --no-new-privs --inh-caps=-all --ambient-caps=-all --bounding-set=-all -- /bin/bash -c";
+  "/usr/bin/unshare --pid --fork --mount-proc --kill-child -- /usr/bin/setpriv --no-new-privs --inh-caps=-all --ambient-caps=-all --bounding-set=-all -- /bin/bash -c";
+/** The smoke runs' time limit, in seconds. */
+export const SMOKE_SECONDS = 600;
 
 /**
  * A process one command leaves running, even in a session of its own, ends with that command. The first is sent as
@@ -341,7 +350,8 @@ export const UNPRIVILEGED =
  */
 export const LEFTOVER_START = "setsid /bin/bash -c 'exec -a paper-extract-leftover sleep 600' </dev/null >/dev/null 2>&1 &";
 export const LEFTOVER_CHECK = "if grep -lsa 'paper-extract-lefto[v]er' /proc/[0-9]*/cmdline; then echo 'a process outlived its command'; exit 1; fi";
-export const unprivileged = (command: string) => `${UNPRIVILEGED} '${command.replaceAll("'", "'\\''")}'`;
+export const unprivileged = (command: string, seconds: number) =>
+  `${USERNS_OFF}; ${CLOSE_FDS}; exec /usr/bin/timeout -k 5 ${seconds} ${UNPRIVILEGED} '${command.replaceAll("'", "'\\''")}'`;
 
 export const SMOKE_COMMAND = [
   "set -euo pipefail",
@@ -356,7 +366,13 @@ got = {k: st.get(k, "").strip() for k in ("CapInh", "CapPrm", "CapEff", "CapBnd"
 want = dict.fromkeys(("CapInh", "CapPrm", "CapEff", "CapBnd", "CapAmb"), "0000000000000000") | {"NoNewPrivs": "1"}
 sys.exit(0 if got == want else "a program the harness starts: " + repr(got))
 '`,
-  `W=$(find ${EXTRACT_HOME} "$HOME" -writable -print 2>/dev/null | head -n 5 || true); if test -n "$W"; then echo "writable after the build:" $W; exit 1; fi`,
+  // Outside the working folders nothing is writable to it, core dumps go to no program, it holds no file descriptor
+  // but 0, 1 and 2, and it can make no user namespace.
+  `W=$(find / \\( -path /proc -o -path /sys \\) -prune -o \\( -type d -o -type f \\) -writable -print 2>/dev/null | grep -v -E '^/(workspace|tmp|var/tmp|dev/shm|dev/mqueue|run/lock)(/|$)' | head -n 5 || true); if test -n "$W"; then echo "writable after the build:" $W; exit 1; fi`,
+  'case "$(cat /proc/sys/kernel/core_pattern)" in "|"*) echo "core dumps go to a program"; exit 1;; esac',
+  'for f in /proc/$$/fd/*; do n=${f##*/}; if [ "$n" -gt 2 ] && readlink "$f" >/dev/null 2>&1; then echo "file descriptor $n is open: $(readlink "$f")"; exit 1; fi; done',
+  'test "$(cat /proc/sys/user/max_user_namespaces)" = 0 || { echo "user namespaces are on"; exit 1; }',
+  'if unshare -Ur true 2>/dev/null; then echo "a user namespace was made"; exit 1; fi',
   // runExtraction reads exit 124 (or 137 after KILL) as the time limit stopping the harness.
   'rc=0; timeout -k 1 1 sleep 5 || rc=$?; test "$rc" = 124 || { echo "timeout exit $rc"; exit 1; }',
   'S=$(mktemp -d) && cp /workspace/paper_extract/harness/tests/chart_panels/synth.pdf "$S/smoke.pdf"',
@@ -438,29 +454,82 @@ sys.exit(0 if again == words and len(list((d / "cache").glob("*.json"))) == 1 el
   'if test -n "$H"; then echo "sentinel left after the smoke run in:" $H; exit 1; fi',
 ].join("\n");
 
+/**
+ * The server reads a bundle back as base64 lines on a command's stdout (extract-core.ts's readCommand, which this
+ * equals; test/extractor-sandbox.test.ts holds them equal). The template build reads, the way the server does, a
+ * 5 MiB file alone (MAX_FILE_BYTES) and 64 files of 64 KiB in one command (a full batch), and checks every byte arrives.
+ */
+export const readCheckCommand = (files: readonly { path: string; max: number }[]) => {
+  const q = (t: string) => `'${t.replaceAll("'", "'\\''")}'`;
+  return (
+    "set -o pipefail; " +
+    files
+      .map(
+        ({ path, max }) =>
+          `test "$(realpath -e -- ${q(path)})" = "$(pwd -P)/"${q(path)} && test "$(find ${q(path)} -maxdepth 0 -type f -links 1 -uid "$(id -u)")" = ${q(path)} || exit 3; printf 'b '; head -c ${max + 1} -- ${q(path)} | base64 -w0 || exit 4; echo`,
+      )
+      .join("; ")
+  );
+};
+export const READ_CHECK_DIR = "extract/read-check";
+export const READ_CHECK_BATCHES: readonly (readonly { name: string; bytes: number }[])[] = [
+  [{ name: "big", bytes: 5 * 1024 * 1024 }],
+  Array.from({ length: 64 }, (_, i) => ({ name: `p${String(i + 1).padStart(2, "0")}`, bytes: 64 * 1024 })),
+];
+/** Makes the read check's files from /dev/urandom and prints `sha256  name` for each. */
+export const READ_CHECK_SETUP =
+  `rm -rf ${READ_CHECK_DIR} && mkdir -p ${READ_CHECK_DIR} && cd ${READ_CHECK_DIR} && ` +
+  READ_CHECK_BATCHES.flat().map((f) => `head -c ${f.bytes} /dev/urandom > ${f.name}`).join(" && ") +
+  ` && sha256sum ${READ_CHECK_BATCHES.flat().map((f) => f.name).join(" ")}`;
+
+async function readCheck(sandbox: VercelSandboxSession): Promise<string> {
+  const setup = await must(sandbox, unprivileged(READ_CHECK_SETUP, SMOKE_SECONDS));
+  const sums = new Map(setup.stdout.trim().split("\n").map((l) => [l.slice(66), l.slice(0, 64)] as const));
+  for (const batch of READ_CHECK_BATCHES) {
+    const read = await must(sandbox, unprivileged(readCheckCommand(batch.map((f) => ({ path: `${READ_CHECK_DIR}/${f.name}`, max: f.bytes }))), SMOKE_SECONDS));
+    const lines = read.stdout.split("\n").filter((l) => l !== "");
+    const ok =
+      lines.length === batch.length &&
+      batch.every((f, i) => {
+        const b64 = lines[i]!.startsWith("b ") ? lines[i]!.slice(2) : "";
+        const bytes = Buffer.from(b64, "base64");
+        return bytes.toString("base64") === b64 && bytes.length === f.bytes && createHash("sha256").update(bytes).digest("hex") === sums.get(f.name);
+      });
+    if (!ok) throw new Error(`extract sandbox prepare failed: the read check got ${lines.length} of ${batch.length} files back whole (${read.stdout.length} bytes of stdout)`);
+  }
+  await must(sandbox, unprivileged(`rm -rf ${READ_CHECK_DIR}`, SMOKE_SECONDS));
+  return `read check ok: ${READ_CHECK_BATCHES.map((b) => `${b.length} file(s), ${b.reduce((n, f) => n + f.bytes, 0)} bytes`).join("; ")}`;
+}
+
 async function must(sandbox: VercelSandboxSession, command: string, env?: Record<string, string>) {
   const result = await sandbox.run(env ? { command, env } : { command });
   if (result.exitCode !== 0) throw new Error(`extract sandbox prepare failed: ${command.slice(0, 200)}\n${(result.stderr || result.stdout).slice(-2000)}`);
   return result;
 }
 
-export const environment = VercelSandbox.environment({
-  prepare: async (sandbox) => {
-    for (const command of INSTALL_COMMANDS) await must(sandbox, command);
-    for (const command of TEX_INSTALL_COMMANDS) await must(sandbox, command);
-    for (const command of LOCKDOWN_COMMANDS) await must(sandbox, command);
-    // From here on the template has the firewall every session gets, so the smoke run proves the offline path.
-    await sandbox.setNetworkPolicy("deny-all");
-    await must(sandbox, NETWORK_PROBE);
-    // Both smoke runs are sent as the server sends every command: with no capabilities and no_new_privs.
-    const smoke = await must(sandbox, unprivileged(SMOKE_COMMAND), { ...EXTRACT_ENV });
-    console.log(`extract sandbox smoke run: ${smoke.stdout.trim()}`);
-    const texSmoke = await must(sandbox, unprivileged(TEX_SMOKE_COMMAND));
-    console.log(`extract sandbox ${texSmoke.stdout.trim()}`);
-    await must(sandbox, unprivileged(LEFTOVER_START));
-    await must(sandbox, LEFTOVER_CHECK);
-  },
-});
+/**
+ * The template's build: the installs, the lock-down, then the firewall and the smoke runs. After the lock-down every
+ * command goes through unprivileged() but the network probe and the leftover check (test/extractor-sandbox.test.ts runs
+ * this against a recording stand-in to hold that).
+ */
+export async function prepareTemplate(sandbox: VercelSandboxSession): Promise<void> {
+  for (const command of INSTALL_COMMANDS) await must(sandbox, command);
+  for (const command of TEX_INSTALL_COMMANDS) await must(sandbox, command);
+  for (const command of LOCKDOWN_COMMANDS) await must(sandbox, command);
+  // From here on the template has the firewall every session gets, so the smoke run proves the offline path.
+  await sandbox.setNetworkPolicy("deny-all");
+  await must(sandbox, NETWORK_PROBE);
+  // Both smoke runs are sent as the server sends every command: with no capabilities and no_new_privs.
+  const smoke = await must(sandbox, unprivileged(SMOKE_COMMAND, SMOKE_SECONDS), { ...EXTRACT_ENV });
+  console.log(`extract sandbox smoke run: ${smoke.stdout.trim()}`);
+  const texSmoke = await must(sandbox, unprivileged(TEX_SMOKE_COMMAND, SMOKE_SECONDS));
+  console.log(`extract sandbox ${texSmoke.stdout.trim()}`);
+  console.log(`extract sandbox ${await readCheck(sandbox)}`);
+  await must(sandbox, unprivileged(LEFTOVER_START, SMOKE_SECONDS));
+  await must(sandbox, LEFTOVER_CHECK);
+}
+
+export const environment = VercelSandbox.environment({ prepare: prepareTemplate });
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 

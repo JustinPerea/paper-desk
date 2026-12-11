@@ -113,15 +113,15 @@ test("texmf.cnf turns off shell escape, first-line options, reads and writes out
 });
 
 test("prepare installs TeX with the network on and runs the TeX smoke run last, offline", () => {
-  const prepare = sandboxSrc.slice(sandboxSrc.indexOf("prepare: async"), sandboxSrc.indexOf("const DAY_MS"));
+  const prepare = sandboxSrc.slice(sandboxSrc.indexOf("export async function prepareTemplate("), sandboxSrc.indexOf("const DAY_MS"));
   const order = [
     "for (const command of INSTALL_COMMANDS)",
     "for (const command of TEX_INSTALL_COMMANDS)",
     "for (const command of LOCKDOWN_COMMANDS)",
     'setNetworkPolicy("deny-all")',
     "must(sandbox, NETWORK_PROBE)",
-    "must(sandbox, unprivileged(SMOKE_COMMAND), { ...EXTRACT_ENV })",
-    "must(sandbox, unprivileged(TEX_SMOKE_COMMAND))",
+    "must(sandbox, unprivileged(SMOKE_COMMAND, SMOKE_SECONDS), { ...EXTRACT_ENV })",
+    "must(sandbox, unprivileged(TEX_SMOKE_COMMAND, SMOKE_SECONDS))",
   ].map((s) => prepare.indexOf(s));
   assert.ok(order.every((i) => i >= 0), `prepare is missing a phase: ${order}`);
   assert.deepEqual([...order].sort((a, b) => a - b), order);

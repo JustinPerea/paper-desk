@@ -72,31 +72,62 @@ test("the extractor runs exactly one command, with the paths and environment its
   }
 });
 
-test("every command the extractor's server sends runs in its own PID namespace, in a bash with no capabilities and no_new_privs", () => {
+test("every command the extractor's server sends turns user namespaces off, closes other descriptors, and runs under a time limit in its own PID namespace, in a bash with no capabilities and no_new_privs", () => {
   const flags = "--no-new-privs --inh-caps=-all --ambient-caps=-all --bounding-set=-all";
   assert.equal(core.UNPRIVILEGED_FLAGS, flags);
   assert.equal(core.NAMESPACE_FLAGS, "--pid --fork --mount-proc --kill-child");
+  assert.equal(core.USERNS_OFF, "printf 0 > /proc/sys/user/max_user_namespaces || exit 120");
+  const head = `${core.USERNS_OFF}; ${core.CLOSE_FDS}; exec /usr/bin/timeout -k 5`;
   assert.equal(
-    core.unprivileged(core.runCommand("2611.33791v1")),
-    `exec /usr/bin/unshare --pid --fork --mount-proc --kill-child -- /usr/bin/setpriv ${flags} -- /bin/bash -c 'timeout -k 30 600 /opt/paper-extract/venv/bin/paper-extract run extract/2611.33791v1.pdf --route pdf --out extract/out > extract/run.log 2>&1'`,
+    core.unprivileged(core.runCommand("2611.33791v1"), core.RUN_SECONDS),
+    `${head} 660 /usr/bin/unshare --pid --fork --mount-proc --kill-child -- /usr/bin/setpriv ${flags} -- /bin/bash -c 'timeout -k 30 600 /opt/paper-extract/venv/bin/paper-extract run extract/2611.33791v1.pdf --route pdf --out extract/out > extract/run.log 2>&1'`,
   );
+  assert.ok(core.unprivileged("true").startsWith(`${head} 120 /usr/bin/unshare `));
+  for (const bad of [0, -1, 1.5, 3601, Number.NaN]) assert.throws(() => core.unprivileged("true", bad), /bad time limit/, String(bad));
   // the whole shell text goes inside, pipes, quotes and redirections included, and comes back out unchanged
   const commands = [
     core.runCommand("2611.33791v1"),
     core.pageCountCommand("extract/2611.33791v1.pdf"),
-    core.listingCommand("extract/out/2611.33791v1/out"),
+    core.bundleListingCommand("extract/out/2611.33791v1/out"),
     core.clearReportCommand("2611.33791v1"),
-    core.reportCheckCommand("2611.33791v1"),
+    core.readCommand([{ path: core.reportPath("2611.33791v1"), max: core.MAX_REPORT_BYTES }]),
+    core.tailCommand(),
   ];
   for (const c of commands) assert.equal(core.unprivilegedText(core.unprivileged(c)), c, c);
+  for (const c of commands) assert.deepEqual(core.unprivilegedParts(core.unprivileged(c, 77)), { text: c, seconds: 77 }, c);
   // bash reads each word back as the exact text, whatever quotes, backslashes, dollars or newlines it holds
   for (const text of [...commands, "it's", "''", "'\\''", "a\\b $HOME `id` \"x\"", "line one\nline two", ""])
     assert.equal(execFileSync("bash", ["-c", `printf '%s' ${core.shellWord(text)}`], { encoding: "utf8" }), text, JSON.stringify(text));
   // anything else is not one: no wrapper, other flags, text after the word, an unescaped quote
   const wrapped = core.unprivileged("true");
-  const others = [wrapped.replace("--bounding-set=-all ", ""), wrapped.replace("--kill-child ", ""), wrapped.replace("/usr/bin/unshare --pid --fork --mount-proc --kill-child -- ", "")];
+  const others = [
+    wrapped.replace("--bounding-set=-all ", ""),
+    wrapped.replace("--kill-child ", ""),
+    wrapped.replace("/usr/bin/unshare --pid --fork --mount-proc --kill-child -- ", ""),
+    wrapped.replace(`${core.USERNS_OFF}; `, ""),
+    wrapped.replace(" || exit 120", ""),
+    wrapped.replace(`${core.CLOSE_FDS}; `, ""),
+    wrapped.replace("/usr/bin/timeout -k 5 120 ", ""),
+    wrapped.replace("-k 5 120", "-k 5 0"),
+    wrapped.replace("-k 5 120", "-k 5 99999"),
+  ];
   for (const c of ["true", ...others, `${wrapped}; id`, `${wrapped.slice(0, -1)}'x'`, wrapped.replace("exec ", "")])
     assert.equal(core.unprivilegedText(c), null, c);
+});
+
+test("the wrapper's descriptor loop closes every descriptor above 2 and leaves 0, 1 and 2", (t) => {
+  // it needs bash 4.1 or later ({fd}>&-), as the sandbox has; macOS ships 3.2
+  const bash = ["/bin/bash", "/usr/bin/bash", "/usr/local/bin/bash", "/opt/homebrew/bin/bash"].find((b) => {
+    try {
+      return /^[5-9]/.test(execFileSync(b, ["-c", "echo $BASH_VERSION"], { encoding: "utf8" }));
+    } catch {
+      return false;
+    }
+  });
+  if (!bash && process.platform !== "linux") return t.skip("no bash 5 on this machine");
+  assert.ok(bash, "bash 5 on Linux");
+  const out = execFileSync(bash, ["-c", `exec 7</dev/null 9>/dev/null 300>/dev/null; ${core.CLOSE_FDS}; for f in 0 1 2 7 9 300; do { true >&$f; } 2>/dev/null && printf '%s ' $f; done`], { encoding: "utf8" });
+  assert.equal(out, "0 1 2 ");
 });
 
 test("extract-steps.ts sends every sandbox command through one function, which wraps it in unprivileged()", () => {
@@ -104,9 +135,13 @@ test("extract-steps.ts sends every sandbox command through one function, which w
   // the one call that runs a command, inside runUnprivileged, and no other way into the sandbox's shell
   assert.equal(src.split("sandbox.run(").length - 1, 1);
   const fn = src.slice(src.indexOf("function runUnprivileged("), src.indexOf("\n}\n", src.indexOf("function runUnprivileged(")));
-  assert.ok(fn.includes("const wrapped = core.unprivileged(command);") && fn.includes("sandbox.run(env ? { command: wrapped, env } : { command: wrapped })"));
+  assert.ok(fn.includes("const wrapped = core.unprivileged(command, opts.seconds);") && fn.includes("sandbox.run(opts.env ? { command: wrapped, env: opts.env } : { command: wrapped })"));
+  // sandbox.run is named once, so no .call, .apply or bind sends a command past runUnprivileged
+  assert.equal(src.split("sandbox.run").length - 1, 1);
   assert.doesNotMatch(src, /sandbox\??\.(exec|spawn|runCommand)\(/);
-  assert.equal(src.split("runUnprivileged(sandbox, ").length - 1, 8);
+  // files come back only through a wrapped command, never the sandbox's file API
+  assert.doesNotMatch(src, /\.read(Binary)?File\b/);
+  assert.equal(src.split("runUnprivileged(sandbox, ").length - 1, 9);
 });
 
 test("the bundle listing is cut one byte past its cap, and the page count keeps only pdfinfo's Pages line", () => {
@@ -114,8 +149,28 @@ test("the bundle listing is cut one byte past its cap, and the page count keeps 
     core.listingCommand("extract/out/2611.33791v1/out"),
     "set -o pipefail; find extract/out/2611.33791v1/out -mindepth 1 \\( -type d -uid \"$(id -u)\" -printf 'd\\t0\\t%P\\n' \\) -o \\( -type f -links 1 -uid \"$(id -u)\" -printf 'f\\t%s\\t%P\\n' \\) -o -printf 'x\\t0\\t%P\\n' | head -c 262145",
   );
-  // the report is read only when it passes the same rule as a bundle file
-  assert.equal(core.reportCheckCommand("2611.33791v1"), 'find extract/out/2611.33791v1/out/validation_report.md -maxdepth 0 -type f -links 1 -uid "$(id -u)"');
+  // the server's listing first checks that the bundle folder resolves to itself
+  assert.equal(
+    core.bundleListingCommand("extract/out/2611.33791v1/out"),
+    `test "$(realpath -e -- 'extract/out/2611.33791v1/out')" = "$(pwd -P)/"'extract/out/2611.33791v1/out' || exit 3; ${core.listingCommand("extract/out/2611.33791v1/out")}`,
+  );
+  // a file is read only when it passes the same rule as a bundle file, in the command that reads it, at most max + 1 bytes
+  assert.equal(
+    core.readCommand([{ path: "extract/out/2611.33791v1/out/validation_report.md", max: 10 }]),
+    `set -o pipefail; test "$(realpath -e -- 'extract/out/2611.33791v1/out/validation_report.md')" = "$(pwd -P)/"'extract/out/2611.33791v1/out/validation_report.md' && test "$(find 'extract/out/2611.33791v1/out/validation_report.md' -maxdepth 0 -type f -links 1 -uid "$(id -u)")" = 'extract/out/2611.33791v1/out/validation_report.md' || exit 3; printf 'b '; head -c 11 -- 'extract/out/2611.33791v1/out/validation_report.md' | base64 -w0 || exit 4; echo`,
+  );
+  assert.equal(core.tailCommand(), 'test "$(find extract/run.log -maxdepth 0 -type f -links 1 -uid "$(id -u)")" = extract/run.log && tail -c 1000 extract/run.log');
+  // what a read printed: exactly one line of "b " and canonical base64 per file, the final newline optional
+  const enc = (t: string) => `b ${Buffer.from(t).toString("base64")}`;
+  assert.deepEqual(core.parseReads(`${enc("ab")}\n${enc("")}\n`, 2)?.map((b) => Buffer.from(b).toString()), ["ab", ""]);
+  assert.deepEqual(core.parseReads(enc("xyz"), 1)?.map((b) => Buffer.from(b).toString()), ["xyz"]);
+  for (const [out, n] of [[`${enc("ab")}\n`, 2], [`${enc("ab")}\n${enc("c")}\n`, 1], ["YWI=\n", 1], ["b YW\n", 1], ["b YWJ=\n", 1], ["b YW I=\n", 1], [`${enc("ab")}\n\n`, 1], ["", 1]] as const)
+    assert.equal(core.parseReads(out, n), null, JSON.stringify(out));
+  // reads are grouped up to 4 MiB and 64 files; a larger file goes alone
+  const MiB = 1024 * 1024;
+  assert.deepEqual(core.readBatches([1, 2, 3].map((size) => ({ size: size * MiB }))).map((b) => b.map((f) => f.size / MiB)), [[1, 2], [3]]);
+  assert.deepEqual(core.readBatches([{ size: 5 * MiB }, { size: 1 }]).map((b) => b.length), [1, 1]);
+  assert.deepEqual(core.readBatches(Array.from({ length: 130 }, () => ({ size: 1 }))).map((b) => b.length), [64, 64, 2]);
   assert.equal(core.pageCountCommand("extract/2611.33791v1.pdf"), "set -o pipefail; timeout -k 5 60 pdfinfo extract/2611.33791v1.pdf 2>/dev/null | grep '^Pages:' | head -c 256");
   assert.equal(core.parsePageCount("Pages:          28\n"), 28);
   assert.equal(core.parsePageCount("Pages: 150"), 150);

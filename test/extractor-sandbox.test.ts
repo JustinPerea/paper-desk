@@ -1,21 +1,32 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import * as core from "../agent/lib/extract-core";
+import { NETWORK_PROBE } from "../agent/lib/video-config";
 import {
   EXTRACT_ENV,
   EXTRACT_HOME,
   INSTALL_COMMANDS,
   LEFTOVER_CHECK,
   LEFTOVER_START,
+  CLOSE_FDS,
   LOCKDOWN_COMMANDS,
   PAPER_EXTRACT_BIN,
+  prepareTemplate,
+  READ_CHECK_BATCHES,
+  READ_CHECK_DIR,
+  READ_CHECK_SETUP,
+  readCheckCommand,
   SMOKE_COMMAND,
+  SMOKE_SECONDS,
   SMOKE_SENTINEL,
+  TEX_SMOKE_COMMAND,
   UNPRIVILEGED,
   unprivileged,
+  USERNS_OFF,
 } from "../agent/subagents/extractor/sandbox/sandbox";
 
 /**
@@ -109,8 +120,8 @@ test("the tiktoken vocabulary is prewarmed into the cache every harness command 
 });
 
 test("prepare ends with an offline smoke run of the extractor's own command", () => {
-  const prepare = sandboxSrc.slice(sandboxSrc.indexOf("prepare: async"), sandboxSrc.indexOf("const DAY_MS"));
-  const order = ["for (const command of INSTALL_COMMANDS)", 'setNetworkPolicy("deny-all")', "must(sandbox, NETWORK_PROBE)", "must(sandbox, unprivileged(SMOKE_COMMAND), { ...EXTRACT_ENV })"].map((s) => prepare.indexOf(s));
+  const prepare = sandboxSrc.slice(sandboxSrc.indexOf("export async function prepareTemplate("), sandboxSrc.indexOf("const DAY_MS"));
+  const order = ["for (const command of INSTALL_COMMANDS)", 'setNetworkPolicy("deny-all")', "must(sandbox, NETWORK_PROBE)", "must(sandbox, unprivileged(SMOKE_COMMAND, SMOKE_SECONDS), { ...EXTRACT_ENV })"].map((s) => prepare.indexOf(s));
   assert.ok(order.every((i) => i >= 0), `prepare is missing a phase: ${order}`);
   assert.deepEqual([...order].sort((a, b) => a - b), order, "installs, then deny-all, then the probe, then the smoke run");
   assert.ok(SMOKE_COMMAND.includes(`${PAPER_EXTRACT_BIN} run "$S/smoke.pdf" --route pdf --out "$S/out"`));
@@ -134,14 +145,17 @@ test("prepare ends with an offline smoke run of the extractor's own command", ()
 
 test("the template ends with the harness home and HOME root's, and its smoke runs are sent as the server sends commands", () => {
   // sandbox.ts holds its own copy of the wrapper, since the template key hashes only that file; it equals the server's
-  assert.equal(UNPRIVILEGED, `exec /usr/bin/unshare ${core.NAMESPACE_FLAGS} -- /usr/bin/setpriv ${core.UNPRIVILEGED_FLAGS} -- /bin/bash -c`);
-  for (const c of [SMOKE_COMMAND, "it's", "a'b'c", core.listingCommand('"$B"')]) assert.equal(unprivileged(c), core.unprivileged(c));
+  assert.equal(UNPRIVILEGED, `/usr/bin/unshare ${core.NAMESPACE_FLAGS} -- /usr/bin/setpriv ${core.UNPRIVILEGED_FLAGS} -- /bin/bash -c`);
+  assert.equal(USERNS_OFF, core.USERNS_OFF);
+  assert.equal(CLOSE_FDS, core.CLOSE_FDS);
+  for (const c of [SMOKE_COMMAND, "it's", "a'b'c", core.listingCommand('"$B"')]) assert.equal(unprivileged(c, SMOKE_SECONDS), core.unprivileged(c, SMOKE_SECONDS));
   // the last build step, after TeX: bytecode compiled in place, then the two homes root's with no group or other write
   assert.deepEqual(LOCKDOWN_COMMANDS, [
     `${EXTRACT_HOME}/venv/bin/python -I -m compileall -q -j 4 ${EXTRACT_HOME}/venv/lib ${EXTRACT_HOME}/python >/dev/null`,
     `sudo chown -R root:root ${EXTRACT_HOME} "$HOME" && sudo chmod -R go-w ${EXTRACT_HOME} "$HOME" && sudo chmod 755 "$HOME"`,
+    "sudo chmod o-w /var/lib/pebble/default",
   ]);
-  const prepare = sandboxSrc.slice(sandboxSrc.indexOf("prepare: async"), sandboxSrc.indexOf("const DAY_MS"));
+  const prepare = sandboxSrc.slice(sandboxSrc.indexOf("export async function prepareTemplate("), sandboxSrc.indexOf("const DAY_MS"));
   const at = (s: string) => prepare.indexOf(s);
   assert.ok(at("for (const command of TEX_INSTALL_COMMANDS)") < at("for (const command of LOCKDOWN_COMMANDS)"));
   assert.ok(at("for (const command of LOCKDOWN_COMMANDS)") < at('setNetworkPolicy("deny-all")'));
@@ -149,19 +163,89 @@ test("the template ends with the harness home and HOME root's, and its smoke run
   assert.equal(prepare.split("must(sandbox, unprivileged(").length - 1, 3);
   assert.doesNotMatch(prepare, /must\(sandbox, (SMOKE_COMMAND|TEX_SMOKE_COMMAND)/);
   // the smoke run checks it on the image: a program the harness starts holds no capability and can gain none, and
-  // nothing under either home is writable
+  // nothing outside the working folders is writable to it
   const child = SMOKE_COMMAND.split("\n").find((l) => l.startsWith("r = safe_exec.run(")) ?? "";
   assert.ok(child.endsWith('"import sys; print(open(sys.argv[1]).read())", "/proc/self/status"], capture_output=True, text=True)'), child);
   assert.ok(SMOKE_COMMAND.includes('want = dict.fromkeys(("CapInh", "CapPrm", "CapEff", "CapBnd", "CapAmb"), "0000000000000000") | {"NoNewPrivs": "1"}'));
-  assert.ok(SMOKE_COMMAND.includes(`W=$(find ${EXTRACT_HOME} "$HOME" -writable -print 2>/dev/null | head -n 5 || true); if test -n "$W"`));
+  assert.ok(
+    SMOKE_COMMAND.includes(
+      `W=$(find / \\( -path /proc -o -path /sys \\) -prune -o \\( -type d -o -type f \\) -writable -print 2>/dev/null | grep -v -E '^/(workspace|tmp|var/tmp|dev/shm|dev/mqueue|run/lock)(/|$)' | head -n 5 || true); if test -n "$W"`,
+    ),
+  );
+  // core dumps go to no program, the command holds no descriptor but 0, 1 and 2, and it can make no user namespace
+  assert.ok(SMOKE_COMMAND.includes('case "$(cat /proc/sys/kernel/core_pattern)" in "|"*) echo "core dumps go to a program"; exit 1;; esac'));
+  assert.ok(SMOKE_COMMAND.includes('if [ "$n" -gt 2 ] && readlink "$f" >/dev/null 2>&1; then echo "file descriptor $n is open'));
+  assert.ok(SMOKE_COMMAND.includes('test "$(cat /proc/sys/user/max_user_namespaces)" = 0 || { echo "user namespaces are on"; exit 1; }'));
+  assert.ok(SMOKE_COMMAND.includes('if unshare -Ur true 2>/dev/null; then echo "a user namespace was made"; exit 1; fi'));
   assert.ok(SMOKE_COMMAND.indexOf("want = dict.fromkeys") < SMOKE_COMMAND.indexOf(`${PAPER_EXTRACT_BIN} run "$S/smoke.pdf"`));
   // last, a process one command leaves running in a session of its own is gone when the next starts; the check runs
   // outside any namespace, so it sees every process, and its own command line doesn't match its pattern
   assert.equal(LEFTOVER_START, "setsid /bin/bash -c 'exec -a paper-extract-leftover sleep 600' </dev/null >/dev/null 2>&1 &");
   assert.equal(LEFTOVER_CHECK, "if grep -lsa 'paper-extract-lefto[v]er' /proc/[0-9]*/cmdline; then echo 'a process outlived its command'; exit 1; fi");
-  assert.ok(at("must(sandbox, unprivileged(TEX_SMOKE_COMMAND))") < at("must(sandbox, unprivileged(LEFTOVER_START))"));
-  assert.ok(at("must(sandbox, unprivileged(LEFTOVER_START))") < at("must(sandbox, LEFTOVER_CHECK)"));
+  assert.ok(at("must(sandbox, unprivileged(TEX_SMOKE_COMMAND, SMOKE_SECONDS))") < at("must(sandbox, unprivileged(LEFTOVER_START, SMOKE_SECONDS))"));
+  assert.ok(at("must(sandbox, unprivileged(LEFTOVER_START, SMOKE_SECONDS))") < at("must(sandbox, LEFTOVER_CHECK)"));
   assert.ok(!/paper-extract-leftover/.test(LEFTOVER_CHECK));
+});
+
+/**
+ * prepare itself against a stand-in that records what it is sent: every command exits 0, and the read check's files
+ * are made and read back as the sandbox would. `lose` cuts each read's stdout, as a transport that dropped bytes would.
+ */
+async function recordPrepare(lose = 0): Promise<string[]> {
+  const sent: string[] = [];
+  const content = (name: string) => Buffer.alloc(READ_CHECK_BATCHES.flat().find((f) => f.name === name)!.bytes, name);
+  const box = {
+    run: async ({ command }: { command: string }) => {
+      sent.push(command);
+      const text = core.unprivilegedText(command);
+      if (text === READ_CHECK_SETUP) {
+        const sums = READ_CHECK_BATCHES.flat().map((f) => `${createHash("sha256").update(content(f.name)).digest("hex")}  ${f.name}`);
+        return { exitCode: 0, stdout: `${sums.join("\n")}\n`, stderr: "" };
+      }
+      const reads = [...(text ?? "").matchAll(/head -c \d+ -- '[^']*\/([^/']+)' \| base64/g)].map((m) => m[1]!);
+      if (reads.length > 0) {
+        const out = reads.map((n) => `b ${content(n).toString("base64")}\n`).join("");
+        return { exitCode: 0, stdout: out.slice(0, out.length - lose), stderr: "" };
+      }
+      return { exitCode: 0, stdout: "ok\n", stderr: "" };
+    },
+    setNetworkPolicy: async (policy: string) => void sent.push(`<network ${policy}>`),
+  };
+  const log = console.log;
+  console.log = () => {};
+  try {
+    await prepareTemplate(box as never);
+  } finally {
+    console.log = log;
+  }
+  return sent;
+}
+
+test("after the lock-down, prepare sends every command through unprivileged() but the network probe and the leftover check", async () => {
+  const sent = await recordPrepare();
+  const lockdown = sent.indexOf(LOCKDOWN_COMMANDS.at(-1)!);
+  assert.ok(lockdown > 0 && sent.slice(lockdown - LOCKDOWN_COMMANDS.length + 1, lockdown + 1).join("\n") === LOCKDOWN_COMMANDS.join("\n"));
+  const after = sent.slice(lockdown + 1);
+  assert.deepEqual(after.filter((c) => core.unprivilegedParts(c) === null), ["<network deny-all>", NETWORK_PROBE, LEFTOVER_CHECK]);
+  const reads = READ_CHECK_BATCHES.map((b) => readCheckCommand(b.map((f) => ({ path: `${READ_CHECK_DIR}/${f.name}`, max: f.bytes }))));
+  assert.deepEqual(
+    after.map((c) => core.unprivilegedParts(c)).filter(Boolean),
+    [SMOKE_COMMAND, TEX_SMOKE_COMMAND, READ_CHECK_SETUP, ...reads, `rm -rf ${READ_CHECK_DIR}`, LEFTOVER_START].map((text) => ({ text, seconds: SMOKE_SECONDS })),
+  );
+  assert.equal(after.at(-1), LEFTOVER_CHECK);
+});
+
+test("the template build reads a 5 MiB file and a full batch back with the server's read command, and fails if a byte is lost", async () => {
+  // the same command the server sends (extract-core.ts), for the files the check reads
+  for (const b of READ_CHECK_BATCHES) {
+    const files = b.map((f) => ({ path: `${READ_CHECK_DIR}/${f.name}`, max: f.bytes }));
+    assert.equal(readCheckCommand(files), core.readCommand(files));
+  }
+  assert.deepEqual(READ_CHECK_BATCHES.map((b) => b.reduce((n, f) => n + f.bytes, 0)), [core.MAX_FILE_BYTES, core.READ_BATCH_BYTES]);
+  assert.deepEqual(READ_CHECK_BATCHES.map((b) => b.length), [1, core.READ_BATCH_FILES]);
+  assert.deepEqual(core.readBatches(READ_CHECK_BATCHES[1]!.map((f) => ({ size: f.bytes }))).map((b) => b.length), [64]);
+  // a transport that drops the last bytes of a read fails the build
+  await assert.rejects(recordPrepare(5), /the read check got/);
 });
 
 test("the smoke run reruns the paper with a sentinel in the unpublished agent files and fails on any trace of it", () => {
