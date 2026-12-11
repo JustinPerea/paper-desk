@@ -28,13 +28,18 @@ type Case = {
   stdout: string;
   stderr: string;
   folders_left: string[];
+  job_roots: string[];
+  work_left: string[];
 };
 type Out = {
   order: Case;
   memory: Case & { estimates: Record<string, number>; budget: number };
   dies: Case;
   killed_alone: Case;
-  killed_beside: Case;
+  again_dies_ab: Case;
+  again_dies_ba: Case;
+  again_ok_ab: Case;
+  again_ok_ba: Case;
   decode: Case & { listed_at: Record<string, number> };
   cap: {
     max_image_px: number;
@@ -53,7 +58,7 @@ type Out = {
   stopped_term: Stopped;
   stopped_kill: Stopped;
 };
-type Stopped = { started: string[]; left: string[]; returncode: number | string };
+type Stopped = { started: string[]; left: string[]; returncode: number | string; work_left: string[] };
 
 let cached: Out | undefined;
 function run(): Out {
@@ -106,6 +111,9 @@ test("figures come back in order, with the loop's files, output and failures, th
   assert.deepEqual(o.by_hand, []);
   assert.equal(o.stdout, first(5, 3));
   assert.deepEqual(o.folders_left, []);
+  // the job folders were made in the paper's work folder, and are gone with the stage's run
+  assert.deepEqual(o.job_roots, ["work"]);
+  assert.deepEqual(o.work_left, []);
   const most = Math.max(...together(o.ran).map((s) => s.length));
   assert.ok(most >= 2 && most <= 3, `at most 3 workers, and they ran together: ${most}`);
 });
@@ -191,7 +199,7 @@ test("the stage lists a figure, which on the PDF route decodes its image here, o
   assert.ok(at >= r1.end, `r2 was listed ${(r1.end - at).toFixed(2)} s before r1's worker ended`);
 });
 
-test("a worker stopped by a signal fails its figure when it ran alone, and stops the workers when it did not", { skip }, () => {
+test("a worker stopped by a signal fails its figure when it ran alone; beside other workers, its image is measured again alone", { skip }, () => {
   const out = run();
   const a = out.killed_alone;
   assert.deepEqual(a.rows, [
@@ -202,15 +210,38 @@ test("a worker stopped by a signal fails its figure when it ran alone, and stops
   ]);
   assert.deepEqual(a.by_hand, []);
   assert.deepEqual(a.placed, ["n1", "n3"]);
-  // with another worker beside it, it may have been short of memory because of the other
-  const b = out.killed_beside;
-  assert.deepEqual(b.by_hand, ["o1", "o2"]);
-  assert.deepEqual(b.placed, []);
-  assert.equal(
-    b.stdout,
-    first(2, 2) +
-      "WARNING raster_chart: a worker process ended without a result (stopped by signal 9); measuring the other figures one after another\n",
-  );
+  // Beside other workers it may have been short of memory because of them, so its image runs again with none beside
+  // it. Each paper ran with its figures in both orders, so different images ran beside the one stopped: the files and
+  // failures are the same either way, and a figure fails only when its image is stopped running alone.
+  const killed = "a worker process ended without a result (stopped by signal 9)";
+  const again = (name: string) => `WARNING raster_chart: ${killed} beside other workers; measuring ${name} again on its own\n`;
+  const byFigure = (c: Case) => Object.fromEntries(c.rows.map(([id, rows, msg]) => [id, [rows, msg]]));
+  for (const [ab, ba, figures] of [[out.again_dies_ab, out.again_dies_ba, 2], [out.again_ok_ab, out.again_ok_ba, 3]] as const) {
+    assert.deepEqual(ab.files, ba.files);
+    assert.deepEqual(byFigure(ab), byFigure(ba));
+    for (const c of [ab, ba]) {
+      assert.deepEqual(c.by_hand, []);
+      assert.deepEqual(c.folders_left, []);
+      assert.deepEqual(c.job_roots, ["work"]);
+      assert.equal(c.stdout.slice(0, first(figures, 2).length), first(figures, 2));
+    }
+  }
+  // o1a is stopped beside o1b (one order) or o2a (the other), then alone: o1 fails, and o2 is measured by a worker
+  assert.deepEqual(byFigure(out.again_dies_ab), { o1: [[], killed], o2: [[["o2", 1, 0, 0]], null] });
+  assert.deepEqual(out.again_dies_ab.files, { "o2_raster.json": '{"figure": "o2", "image": "o2a"}', "o2_raster.png": "o2a" });
+  assert.equal(out.again_dies_ab.stdout, first(2, 2) + again("o1-1"));
+  assert.equal(out.again_dies_ba.stdout, first(2, 2) + again("o1-1"));
+  // q1a is stopped only while another worker runs: alone it is measured, and nothing ran beside that run
+  assert.deepEqual(byFigure(out.again_ok_ab), {
+    q1: [[["q1", 1, 0, 0]], null],
+    q2: [[["q2", 1, 0, 0]], null],
+    q3: [[["q3", 1, 0, 0]], null],
+  });
+  for (const c of [out.again_ok_ab, out.again_ok_ba]) {
+    assert.equal(c.stdout, first(3, 2) + again("q1"));
+    // the runs that overlap q1a's measured run: only itself (a stopped run writes no log line)
+    assert.deepEqual(together(c.ran).filter((s) => s.some((r) => r.image === "q1a")).map((s) => s.map((r) => r.image)), [["q1a"]]);
+  }
 });
 
 test("with one CPU, or where no worker process can start, the images are measured one after another", { skip }, () => {
@@ -250,5 +281,8 @@ test("stopped as the harness stops a stage, by a signal to its process group, th
     assert.equal(r.started.length, 6, name);
     assert.deepEqual(r.left, [], name);
     assert.equal(r.returncode, code, name);
+    // the stage had no chance to remove its job folder: it is left in the paper's work folder, not the system's
+    // temporary folder, and goes with the paper
+    assert.deepEqual(r.work_left, ["raster-chart-"], name);
   }
 });

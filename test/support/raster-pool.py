@@ -54,6 +54,7 @@ def paper(name, figures):
     """A paper directory with TeX-route figures: figures maps an id to [(file name, bytes)]."""
     P = TMP / name
     (P / "raw/src").mkdir(parents=True)
+    (P / "work").mkdir()    # as a run has it: the manifest stage 4b reads is there
     for files in figures.values():
         for f, data in files:
             (P / "raw/src" / f).write_bytes(data)
@@ -114,7 +115,10 @@ def stopped_stage(name, sig, n=3):
     for k in left:  # leave nothing running after the test
         with contextlib.suppress(ProcessLookupError):
             os.kill(started[k], signal.SIGKILL)
-    return {"started": sorted(started), "left": left, "returncode": rc_}
+    # the stage had no chance to remove its job folders: they are left in the paper's work folder, which the next run
+    # empties, and not in the system's temporary folder
+    return {"started": sorted(started), "left": left, "returncode": rc_,
+            "work_left": sorted(p.name[:len("raster-chart-")] for p in (P / "work").iterdir())}
 
 
 def run(P, man, **kw):
@@ -123,6 +127,9 @@ def run(P, man, **kw):
     log = TMP / f"{P.name}.log"
     log.write_text("")
     os.environ["RASTER_POOL_LOG"] = str(log)
+    running = TMP / f"{P.name}-running"
+    running.mkdir()
+    os.environ["RASTER_POOL_RUNNING"] = str(running)
     placed, by_hand, folders, left = [], [], [], []
     place = rc._place
 
@@ -143,11 +150,15 @@ def run(P, man, **kw):
             rows.append([fig["id"], [list(r) for r in got], msg])
             left += [str(d) for d in folders if d.exists()]    # a figure's job folders are gone once it is written
     rc._place = place
+    del os.environ["RASTER_POOL_RUNNING"]
     charts = P / "work/charts"
     files = {f.name: f.read_bytes().decode() for f in sorted(charts.iterdir())} if charts.exists() else {}
     ran = [json.loads(line) for line in log.read_text().splitlines()]
+    # where the job folders were made: the paper's work folder, not the system's temporary folder
+    roots = sorted({str(d.parent.parent.relative_to(P)) if d.is_relative_to(P) else "outside the paper" for d in folders})
     return {"rows": rows, "placed": placed, "files": files, "by_hand": by_hand, "ran": ran,
-            "stdout": out.getvalue(), "stderr": err.getvalue(), "folders_left": left}
+            "stdout": out.getvalue(), "stderr": err.getvalue(), "folders_left": left, "job_roots": roots,
+            "work_left": sorted(p.name for p in (P / "work").iterdir() if p.name != "charts")}
 
 
 def mb(px):
@@ -205,13 +216,21 @@ P, man = paper("killed_alone", {
 })
 out["killed_alone"] = run(P, man, workers=2, budget_mb=10_000)
 
-# A worker stopped by a signal while another ran beside it may have been short of memory because of the other: the
-# figures not yet written go to run_figure.
-P, man = paper("killed_beside", {
-    "o1": [("o1a-kill-0.3.png", png(100, 100)), ("o1b-ok-0.6.png", png(100, 100))],
-    "o2": [("o2a-ok-0.05.png", png(100, 100))],
-})
-out["killed_beside"] = run(P, man, workers=2, budget_mb=10_000)
+# A worker stopped by a signal while another ran beside it may have been short of memory because of the other: its
+# image is measured again with no other worker running, and its figure fails only if that run is stopped too. Each
+# paper runs with its figures in both orders, so different images run beside the one that is stopped.
+for name, figures in (
+    # o1a is stopped every time it runs, beside o1b (one order) or o2a (the other), then alone
+    ("again_dies", {"o1": [("o1a-kill-0.3.png", png(100, 100)), ("o1b-ok-0.6.png", png(100, 100))],
+                    "o2": [("o2a-ok-0.05.png", png(100, 100))]}),
+    # q1a is stopped only while another worker runs, so its run alone measures it
+    ("again_ok", {"q1": [("q1a-killbeside-0.5.png", png(100, 100))],
+                  "q2": [("q2a-ok-1.5.png", png(100, 100))], "q3": [("q3a-ok-0.05.png", png(100, 100))]}),
+):
+    for order in ("ab", "ba"):
+        ids = list(figures) if order == "ab" else list(reversed(figures))
+        P, man = paper(f"{name}_{order}", {k: figures[k] for k in ids})
+        out[f"{name}_{order}"] = run(P, man, workers=2, budget_mb=10_000)
 
 # Listing a PDF-route figure decodes its embedded image in the stage: r2's decode (400 MB, a stand-in for
 # _decode_mb) waits until r1's 2 Mpx worker is done, under a budget 200 MB over that worker's estimate.
@@ -278,6 +297,7 @@ cap = out["cap"] = {"max_image_px": rc.MAX_IMAGE_PX, "sandbox_mb": rc.SANDBOX_MB
 try:
     P, man = paper("cap", {"b1": [("b1.png", png(30000, 30000))], "b2": [("b2.jpg", jpeg(20000, 20000))]})
     E = TMP / "cap-pdf"
+    (E / "work").mkdir(parents=True)
     for key, P, man, doc in (("files", P, man, None),
                              ("embedded", E, {"figures": [{"id": "e1", "page": 1, "bbox": [0, 0, 100, 100]}]}, [Page()])):
         for how, kw in (("workers", {"workers": 2, "budget_mb": 10_000}), ("one_by_one", {"workers": 1})):

@@ -3,8 +3,10 @@
 The image's file name says what measuring it does. A name is "<label>-<what>-<seconds>"; after sleeping that long:
 "ok" writes the image's files into the job folder and returns a row, "noisy" does the same and prints a line to
 stderr, "empty" writes none (an image with no panel), "load" and "analyse" report those failures, "die" exits
-without a result, "kill" is stopped by SIGKILL, as the kernel stops a process out of memory, and "hang" starts a
-child standing in for tesseract, writes both process ids into RASTER_POOL_PIDS and waits to be stopped. Each run that
+without a result, "kill" is stopped by SIGKILL, as the kernel stops a process out of memory, "killbeside" is stopped
+that way only when another worker is running (one short of memory because of the others) and otherwise does what
+"ok" does, and "hang" starts a child standing in for tesseract, writes both process ids into RASTER_POOL_PIDS and
+waits to be stopped. While it runs, a worker keeps a file named for its process id in RASTER_POOL_RUNNING, if set. Each run that
 returns a result appends a line to RASTER_POOL_LOG saying when it ran, in which process and with which
 OMP_THREAD_LIMIT.
 """
@@ -19,11 +21,18 @@ from pathlib import Path
 d = Path(sys.argv[1])
 job = json.loads((d / "job.json").read_text())
 label, what, secs = Path(job["source"][1]).stem.split("-")
+running = Path(os.environ["RASTER_POOL_RUNNING"]) if os.environ.get("RASTER_POOL_RUNNING") else None
+me = running / str(os.getpid()) if running else None
+if me:
+    me.write_text(label)
 start = time.time()
 time.sleep(float(secs))
+others = [p for p in running.iterdir() if p != me] if running else []
+if me and what != "hang":
+    me.unlink()
 if what == "die":
     sys.exit(3)
-if what == "kill":
+if what == "kill" or (what == "killbeside" and others):
     os.kill(os.getpid(), signal.SIGKILL)
 if what == "hang":
     pids = Path(os.environ["RASTER_POOL_PIDS"])

@@ -1641,9 +1641,8 @@ def measure_job(d):
     job = json.loads((d / "job.json").read_text())
     kind, v = job["source"]
     try:
-        if kind == "npy":
+        if kind == "npy":     # kept until the figure is written, so a worker that dies can be run again on it
             arr = np.load(d / v, allow_pickle=False)
-            (d / v).unlink()
         else:
             arr = load_source((kind, v))
     except Exception as e:
@@ -1721,6 +1720,9 @@ def _pooled(P, man, doc, figs, keep_empty, workers, budget, command, tmp):
     running = {}                    # future -> estimate for its worker (MB)
     alone = set()                   # futures whose worker has had no other running beside it
     failed = {}                     # future -> the result standing in for a lone worker stopped by a signal
+    job_of = {}                     # future -> (futures, index, job folder) of the image it measures
+    again = collections.deque()     # (futures, index, job folder) per image to measure again with no other worker
+    solo = set()                    # the future of such an image while it runs; nothing starts beside it
     n = 0
 
     def add(fig):
@@ -1753,19 +1755,28 @@ def _pooled(P, man, doc, figs, keep_empty, workers, budget, command, tmp):
             while moved:
                 moved = False
                 # the next figure is listed once the images before it have started and its decode fits the budget
-                if nxt is not None and not todo and (not running or sum(running.values()) + nxt_mb <= budget):
+                if nxt is not None and not todo and not again and not solo and (not running or sum(running.values()) + nxt_mb <= budget):
                     add(nxt)
                     nxt = next(listing, None)
                     nxt_mb = None if nxt is None else _decode_mb(doc, nxt)
                     moved = True
-                if todo and (not running or (len(running) < workers and
-                                             sum(running.values()) + todo[0][3] <= budget)):
+                if again and not running:     # an image to measure again starts alone, and nothing starts beside it
+                    futs, k, d = again.popleft()
+                    futs[k] = ex.submit(_run_worker, command, d)
+                    alone.add(futs[k])
+                    solo.add(futs[k])
+                    job_of[futs[k]] = (futs, k, d)
+                    running[futs[k]] = budget
+                    moved = True
+                elif not again and not solo and todo and (not running or (len(running) < workers and
+                                                             sum(running.values()) + todo[0][3] <= budget)):
                     futs, k, d, est = todo.popleft()
                     if running:
                         alone.clear()
                     futs[k] = ex.submit(_run_worker, command, d)
                     if not running:
                         alone.add(futs[k])
+                    job_of[futs[k]] = (futs, k, d)
                     running[futs[k]] = est
                     moved = True
             while order and all(f is not None and f not in running for f in order[0][3]):   # all started and done
@@ -1775,13 +1786,14 @@ def _pooled(P, man, doc, figs, keep_empty, workers, budget, command, tmp):
                 for d, _ in jobs:
                     shutil.rmtree(d, ignore_errors=True)
                 yield (fig, *got)
-            if not order and not todo and nxt is None:
+            if not order and not todo and not again and nxt is None:
                 return
             done, _ = concurrent.futures.wait(list(running), return_when=concurrent.futures.FIRST_COMPLETED)
             for f in done:
                 running.pop(f)
                 was_alone = f in alone
                 alone.discard(f)
+                solo.discard(f)
                 res, out, err, why, sig = f.result()
                 if why is None:
                     continue
@@ -1789,6 +1801,15 @@ def _pooled(P, man, doc, figs, keep_empty, workers, budget, command, tmp):
                     # killed (for memory, say) or crashed with no other worker beside it: the image did that, and
                     # measuring it again in this process would stop the stage, so it fails its figure instead
                     failed[f] = ({"status": "analyse", "message": why}, out, err)
+                    continue
+                if sig:
+                    # stopped beside other workers, it may have been short of memory because of them: it is measured
+                    # again with none beside it, so whether its figure fails does not depend on which images ran with it
+                    futs, k, d = job_of[f]
+                    futs[k] = None
+                    again.append((futs, k, d))
+                    name = json.loads((d / "job.json").read_text())["name"]
+                    print(f"WARNING raster_chart: {why} beside other workers; measuring {name} again on its own")
                     continue
                 raise _WorkerFailed(why)     # leaving the with block waits for the other workers to end
 
@@ -1820,7 +1841,8 @@ def measure_paper(P, man, doc, figs, keep_empty=False, workers=None, budget_mb=N
     command = command or [sys.executable, os.path.abspath(__file__), "--measure"]
     written = 0
     try:
-        with tempfile.TemporaryDirectory(prefix="raster-chart-") as tmp:
+        # the job folders go in the paper's work folder, so a stage stopped before it can remove them leaves them there
+        with tempfile.TemporaryDirectory(prefix="raster-chart-", dir=P / "work") as tmp:
             for row in _pooled(P, man, doc, figs, keep_empty, workers, budget, command, pathlib.Path(tmp)):
                 written += 1
                 yield row
