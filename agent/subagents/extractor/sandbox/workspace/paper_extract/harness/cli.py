@@ -179,9 +179,9 @@ FALLBACK_REASONS = ("tex_stage_failed", "tex_over_budget", "tex_verdict")
 # The reasons a caller that validates on its own may give with --fallback-reason, when it reruns the PDF route over a
 # TeX bundle that `run --stop-before-validate` left: the bundle did not pass validation
 CALLER_FALLBACK_REASONS = ("tex_verdict",)
-# The route_reason a run stopped before validate records (STOP_MARKER, work/route.json): the TeX route's bundle,
-# unvalidated, or why the PDF route made the bundle
-STOPPED_REASONS = ("tex_unvalidated", "route_forced_tex", "no_tex_source", "route_forced_pdf") + FALLBACK_REASONS
+# The route_reason a run stopped before validate records (STOP_MARKER, work/route.json): "tex_built", the TeX
+# route ran its extraction to the end (validation happens elsewhere), or why the PDF route made the bundle
+STOPPED_REASONS = ("tex_built", "route_forced_tex", "no_tex_source", "route_forced_pdf") + FALLBACK_REASONS
 # `paper-extract run`'s exit codes, all of them:
 #   0  the bundle passed: validate exited 0 with verdict PASS
 #   1  anything else that ends the run: the bundle did not pass, fetch or a stage failed, or the input or the paper
@@ -296,7 +296,7 @@ def _run_tex(P, stages, env, quiet, budget, started, validate=True):
     Otherwise the route has `budget` seconds of wall clock, or less when the run's own limit leaves less (_tex_deadline;
     the record's deadline_s), and its result names why the PDF route takes over, if it does: a stage that failed, the
     time run out, or a verdict other than PASS from a validate that exited 0. validate False (--stop-before-validate):
-    `stages` has no validate, and a route that gets through them all is "tex_unvalidated" (or "route_forced_tex")."""
+    `stages` has no validate, and a route that gets through them all is "tex_built" (or "route_forced_tex")."""
     t0 = time.monotonic()
     deadline = None if budget is None else _tex_deadline(started, t0, budget, validate_apart=not validate)
     attempt = {"stage": None, "exit_code": None, "verdict": None, "failures": [], "seconds": None, "budget_s": budget,
@@ -326,7 +326,7 @@ def _run_tex(P, stages, env, quiet, budget, started, validate=True):
             break
     attempt["seconds"] = round(time.monotonic() - t0, 1)
     if reason is None and not validate:
-        reason = "route_forced_tex" if budget is None else "tex_unvalidated"
+        reason = "route_forced_tex" if budget is None else "tex_built"
     elif reason is None:
         rep = _parse_report(P)
         attempt.update(exit_code=val_rc, verdict=rep["verdict"] if rep["verdict"] in VERDICTS else "UNKNOWN",
@@ -355,14 +355,14 @@ def _fallback_why(reason, a):
 
 def _stopped_tex_attempt(P):
     """The TeX attempt record of a `run --stop-before-validate` that left a TeX bundle in P (its marker says route tex,
-    tex_unvalidated); SystemExit for anything else, so --fallback-reason sets aside only such a bundle."""
+    tex_built); SystemExit for anything else, so --fallback-reason sets aside only such a bundle."""
     try:
         marker = json.loads((P / STOP_MARKER).read_text())
         record = json.loads((P / "work/route.json").read_text())
     except (OSError, ValueError) as ex:
         raise SystemExit(f"--fallback-reason: no TeX bundle stopped before validate in {P} ({type(ex).__name__})")
     if not (isinstance(marker, dict) and isinstance(record, dict) and marker.get("route") == "tex"
-            and marker.get("route_reason") == "tex_unvalidated" and record.get("route_reason") == "tex_unvalidated"
+            and marker.get("route_reason") == "tex_built" and record.get("route_reason") == "tex_built"
             and isinstance(record.get("tex_attempt"), dict)):
         raise SystemExit(f"--fallback-reason: the bundle in {P} is not a TeX bundle stopped before validate")
     return record["tex_attempt"]
@@ -390,7 +390,7 @@ def run_pipeline(spec, out_root=None, paper_dir=None, route=None, ocr="auto", qu
     records it first), from which the run's limit counts; None means now.
 
     stop_before_validate: every stage but validate runs, on whichever route makes the bundle; a TeX route that gets
-    through them all is "tex_unvalidated", and STOP_MARKER is written last. fallback_reason (one of
+    through them all is "tex_built", and STOP_MARKER is written last. fallback_reason (one of
     CALLER_FALLBACK_REASONS, with route "pdf" and stop_before_validate): the folder holds such a TeX bundle, which a
     caller validated on its own and which did not pass; it is set aside as auto sets one aside, and the PDF route makes
     the bundle, with that reason in the record."""

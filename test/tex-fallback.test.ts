@@ -323,7 +323,7 @@ test("the default TeX budget is the harness time limit less the slowest PDF rout
  * thing the run writes. `--fallback-reason tex_verdict` is the caller's one fallback, after the TeX bundle did not pass.
  */
 const STOPPED: [string, string, string, boolean][] = [
-  ["stop_tex", "tex", "tex_unvalidated", false],
+  ["stop_tex", "tex", "tex_built", false],
   ["stop_stage_failed", "pdf", "tex_stage_failed", true],
   ["stop_over_budget", "pdf", "tex_over_budget", true],
   ["stop_no_source", "pdf", "no_tex_source", false],
@@ -364,8 +364,8 @@ test("with validate run apart, the TeX route's stages stop TEX_VALIDATE_WORST_S 
 test("run exits 3 only when it stopped before validate as asked, with the marker written; otherwise 0, 1 or 2", skip, () => {
   const o = results() as unknown as Record<string, Drive>;
   const seen = (k: string) => [o[k]!.returncode, o[k]!.route_json?.route_reason ?? null];
-  assert.deepEqual(seen("exit_stopped"), [3, "tex_unvalidated"]);
-  assert.match(o.exit_stopped!.log, /Summary: stopped before validate \| route=tex \(tex_unvalidated\)/);
+  assert.deepEqual(seen("exit_stopped"), [3, "tex_built"]);
+  assert.match(o.exit_stopped!.log, /Summary: stopped before validate \| route=tex \(tex_built\)/);
   assert.deepEqual(seen("exit_stopped_fallback"), [3, "tex_stage_failed"]);
   assert.deepEqual(seen("exit_stopped_pdf_fails"), [1, null]);
   assert.deepEqual(seen("exit_reason_unknown"), [2, null]);
@@ -377,7 +377,7 @@ test("run exits 3 only when it stopped before validate as asked, with the marker
 test("--fallback-reason tex_verdict sets the stopped TeX bundle aside, says why, and the PDF route makes the bundle", skip, () => {
   const o = results();
   const f = o.caller_fallback!;
-  assert.equal(o.caller_first!.summary!.route_reason, "tex_unvalidated");
+  assert.equal(o.caller_first!.summary!.route_reason, "tex_built");
   assert.equal(f.error, null);
   assert.deepEqual([f.summary!.route, f.summary!.route_reason, f.summary!.fallback_from_tex], ["pdf", "tex_verdict", true]);
   assert.deepEqual([f.summary!.tex_attempt!.stage, f.summary!.tex_attempt!.verdict], ["6 validate", null]);

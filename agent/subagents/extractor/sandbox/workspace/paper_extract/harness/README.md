@@ -60,8 +60,8 @@ in the paper folder, as the extraction jail requires.
 `fetch.py` records a paper without TeX source in `raw/no_tex_source`, and `run.sh` then takes the PDF route.
 `--stop-before-validate` runs every stage but validate, on whichever route makes the bundle (falling back as above
 when a TeX stage fails or the budget runs out), then writes `work/stopped_before_validate.json` (`route`,
-`route_reason`, `fallback_from_tex`, `seconds_left`) as its last write and exits 3. A TeX bundle is then
-`tex_unvalidated`, and the TeX route's stages stop `TEX_VALIDATE_WORST_S` (40 s) sooner, leaving that time for a
+`route_reason`, `fallback_from_tex`, `seconds_left`) as its last write and exits 3. A TeX bundle's reason is
+then `tex_built` (the TeX route ran its extraction to the end; validation happens elsewhere), and the TeX route's stages stop `TEX_VALIDATE_WORST_S` (40 s) sooner, leaving that time for a
 validate run on its own after it. When that validate does not pass the TeX bundle, `run <input> --route pdf
 --stop-before-validate --fallback-reason tex_verdict` sets it aside as auto does and the PDF route makes the bundle;
 it refuses any folder that does not hold a TeX bundle from a stopped run. `agent/lib/route-plan.ts` decides those

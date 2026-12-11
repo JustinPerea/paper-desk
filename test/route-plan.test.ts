@@ -30,7 +30,7 @@ const CLI = readFileSync(join(HARNESS, "cli.py"), "utf8");
 const base: RouteInput = { routeRequested: "auto", attempt: "first", exit: 0, timedOut: false, verdict: null, secondsLeft: 600 };
 const v = (verdict: Verdict["verdict"], route_reason: RouteReason | null, route?: Verdict["route"]): Verdict => ({
   verdict,
-  route: route === undefined ? (route_reason === "tex_unvalidated" || route_reason === "route_forced_tex" ? "tex" : "pdf") : route,
+  route: route === undefined ? (route_reason === "tex_built" || route_reason === "route_forced_tex" ? "tex" : "pdf") : route,
   route_reason,
 });
 
@@ -43,13 +43,15 @@ test("route-plan.ts's numbers and reasons are cli.py's", () => {
   assert.match(CLI, /^STOPPED_REASONS = \([^)]*\) \+ FALLBACK_REASONS$/m);
   assert.deepEqual([...ROUTE_REASONS], [...tuple("STOPPED_REASONS"), ...tuple("FALLBACK_REASONS")]);
   assert.deepEqual(tuple("CALLER_FALLBACK_REASONS"), ["tex_verdict"]);
+  // a TeX bundle the extraction stage finished is "tex_built": validation happens elsewhere, and no reason says it failed
+  assert.ok(ROUTE_REASONS.includes("tex_built") && !ROUTE_REASONS.some((r) => /valid/.test(r)));
   assert.equal(FALLBACK_NEED_S, PDF_ROUTE_WORST_S + STOP_S);
 });
 
 test("nextStep: upload a PASS, rerun the PDF route once after a TeX bundle fails, stop on anything else", () => {
   const cases: [string, Partial<RouteInput>, ReturnType<typeof nextStep>][] = [
-    ["TeX passed", { verdict: v("PASS", "tex_unvalidated") }, { next: "upload", record: {
-      route_requested: "auto", rerun_reason: null, extraction_report: { route: "tex", route_reason: "tex_unvalidated" }, fallback_from_tex: false, tex_passed: true } }],
+    ["TeX passed", { verdict: v("PASS", "tex_built") }, { next: "upload", record: {
+      route_requested: "auto", rerun_reason: null, extraction_report: { route: "tex", route_reason: "tex_built" }, fallback_from_tex: false, tex_passed: true } }],
     ["PDF after a TeX stage failed", { verdict: v("PASS", "tex_stage_failed") }, { next: "upload", record: {
       route_requested: "auto", rerun_reason: null, extraction_report: { route: "pdf", route_reason: "tex_stage_failed" }, fallback_from_tex: true, tex_passed: false } }],
     ["no TeX source", { verdict: v("PASS", "no_tex_source") }, { next: "upload", record: {
@@ -58,29 +60,29 @@ test("nextStep: upload a PASS, rerun the PDF route once after a TeX bundle fails
       route_requested: "pdf", rerun_reason: null, extraction_report: { route: "pdf", route_reason: "route_forced_pdf" }, fallback_from_tex: false, tex_passed: false } }],
     ["the rerun passed", { attempt: "fallback", verdict: v("PASS", "tex_verdict") }, { next: "upload", record: {
       route_requested: "auto", rerun_reason: "tex_verdict", extraction_report: { route: "pdf", route_reason: "tex_verdict" }, fallback_from_tex: true, tex_passed: false } }],
-    ["TeX failed", { exit: 1, verdict: v("FAIL", "tex_unvalidated") }, { next: "rerun", route: "pdf", fallbackReason: "tex_verdict" }],
-    ["TeX failed, just enough time", { exit: 1, verdict: v("FAIL", "tex_unvalidated"), secondsLeft: FALLBACK_NEED_S }, { next: "rerun", route: "pdf", fallbackReason: "tex_verdict" }],
-    ["TeX failed, too little time", { exit: 1, verdict: v("FAIL", "tex_unvalidated"), secondsLeft: FALLBACK_NEED_S - 0.1 }, { next: "stop", reason: "no_time_for_fallback" }],
+    ["TeX failed", { exit: 1, verdict: v("FAIL", "tex_built") }, { next: "rerun", route: "pdf", fallbackReason: "tex_verdict" }],
+    ["TeX failed, just enough time", { exit: 1, verdict: v("FAIL", "tex_built"), secondsLeft: FALLBACK_NEED_S }, { next: "rerun", route: "pdf", fallbackReason: "tex_verdict" }],
+    ["TeX failed, too little time", { exit: 1, verdict: v("FAIL", "tex_built"), secondsLeft: FALLBACK_NEED_S - 0.1 }, { next: "stop", reason: "no_time_for_fallback" }],
     ["TeX validate stopped without a verdict", { exit: 6 }, { next: "rerun", route: "pdf", fallbackReason: "tex_verdict" }],
     ["... with too little time", { exit: 6, secondsLeft: 10 }, { next: "stop", reason: "no_time_for_fallback" }],
     ["... on the rerun", { exit: 6, attempt: "fallback" }, { next: "stop", reason: "validate_failed" }],
     ["... when PDF was asked for", { exit: 6, routeRequested: "pdf" }, { next: "stop", reason: "validate_failed" }],
     ["a PDF bundle failed", { exit: 1, verdict: v("FAIL", "tex_stage_failed") }, { next: "stop", reason: "verdict_fail" }],
     ["the rerun failed", { exit: 1, attempt: "fallback", verdict: v("FAIL", "tex_verdict") }, { next: "stop", reason: "verdict_fail" }],
-    ["timed out, whatever the rest", { timedOut: true, verdict: v("PASS", "tex_unvalidated") }, { next: "stop", reason: "timed_out" }],
+    ["timed out, whatever the rest", { timedOut: true, verdict: v("PASS", "tex_built") }, { next: "stop", reason: "timed_out" }],
     ["extraction failed", { exit: 4 }, { next: "stop", reason: "extraction_failed" }],
     ["refused", { exit: 2 }, { next: "stop", reason: "extraction_failed" }],
-    ["an exit paper-jail never gives", { exit: 3, verdict: v("PASS", "tex_unvalidated") }, { next: "stop", reason: "extraction_failed" }],
+    ["an exit paper-jail never gives", { exit: 3, verdict: v("PASS", "tex_built") }, { next: "stop", reason: "extraction_failed" }],
     ["validate stopped without a verdict", { exit: 5 }, { next: "stop", reason: "validate_failed" }],
     ["exit 0 without a verdict", { exit: 0 }, { next: "stop", reason: "validate_failed" }],
-    ["exit 0 with FAIL", { exit: 0, verdict: v("FAIL", "tex_unvalidated") }, { next: "stop", reason: "validate_failed" }],
-    ["exit 1 with PASS", { exit: 1, verdict: v("PASS", "tex_unvalidated") }, { next: "stop", reason: "validate_failed" }],
+    ["exit 0 with FAIL", { exit: 0, verdict: v("FAIL", "tex_built") }, { next: "stop", reason: "validate_failed" }],
+    ["exit 1 with PASS", { exit: 1, verdict: v("PASS", "tex_built") }, { next: "stop", reason: "validate_failed" }],
     ["no route reason (validate found none it knows)", { verdict: v("PASS", null) }, { next: "stop", reason: "extraction_failed" }],
     ["a reason this call cannot give", { verdict: v("PASS", "tex_verdict") }, { next: "stop", reason: "extraction_failed" }],
     ["a TeX route that was never asked for", { verdict: v("PASS", "route_forced_tex") }, { next: "stop", reason: "extraction_failed" }],
-    ["the route and reason disagree", { verdict: v("PASS", "tex_unvalidated", "pdf") }, { next: "stop", reason: "extraction_failed" }],
+    ["the route and reason disagree", { verdict: v("PASS", "tex_built", "pdf") }, { next: "stop", reason: "extraction_failed" }],
     ["auto's reason when PDF was asked for", { routeRequested: "pdf", verdict: v("PASS", "no_tex_source") }, { next: "stop", reason: "extraction_failed" }],
-    ["the rerun reporting a TeX bundle", { attempt: "fallback", exit: 1, verdict: v("FAIL", "tex_unvalidated") }, { next: "stop", reason: "extraction_failed" }],
+    ["the rerun reporting a TeX bundle", { attempt: "fallback", exit: 1, verdict: v("FAIL", "tex_built") }, { next: "stop", reason: "extraction_failed" }],
   ];
   for (const [name, input, want] of cases) assert.deepEqual(nextStep({ ...base, ...input }), want, name);
 });
@@ -104,13 +106,13 @@ test("nextStep, over every input: an upload needs exit 0, PASS and no timeout; a
                 assert.ok(exit === 0 && verdict?.verdict === "PASS" && !timedOut, at);
                 assert.equal(step.record.route_requested, routeRequested, at);
                 assert.equal(step.record.rerun_reason, attempt === "fallback" ? "tex_verdict" : null, at);
-                assert.equal(step.record.tex_passed, step.record.extraction_report.route_reason === "tex_unvalidated", at);
-                // every field the record derives says the bundle passed; none says it is unvalidated
-                assert.ok(!Object.entries(step.record).some(([k, x]) => k !== "extraction_report" && x === "tex_unvalidated"), at);
+                assert.equal(step.record.tex_passed, step.record.extraction_report.route_reason === "tex_built", at);
+                // nothing in a published record reads as "not validated"
+                assert.doesNotMatch(JSON.stringify(step.record), /unvalidated|not_validated/, at);
               }
               if (step.next === "rerun") {
                 assert.ok(routeRequested === "auto" && attempt === "first" && !timedOut && secondsLeft >= FALLBACK_NEED_S, at);
-                assert.ok(exit === 6 || (exit === 1 && verdict?.route_reason === "tex_unvalidated"), at);
+                assert.ok(exit === 6 || (exit === 1 && verdict?.route_reason === "tex_built"), at);
               }
               if (timedOut) assert.deepEqual(step, { next: "stop", reason: "timed_out" }, at);
             }
@@ -159,7 +161,7 @@ function jail(P: string, args: string[]): { exit: number; verdict: Verdict | nul
   const val = runPython([STAGE, route ?? "pdf", "6 validate", P], { env, timeout: 60_000 });
   const report = join(P, "out/validation_report.md");
   const word = existsSync(report) ? /\*\*Verdict: (PASS|FAIL)\*\*/.exec(readFileSync(report, "utf8"))?.[1] : undefined;
-  if (!word) return { exit: reason === "tex_unvalidated" ? JAIL_EXIT.no_verdict_tex : JAIL_EXIT.no_verdict, verdict: null };
+  if (!word) return { exit: reason === "tex_built" ? JAIL_EXIT.no_verdict_tex : JAIL_EXIT.no_verdict, verdict: null };
   const passed = word === "PASS" && val.status === 0;
   return { exit: passed ? JAIL_EXIT.pass : JAIL_EXIT.fail, verdict: { verdict: passed ? "PASS" : "FAIL", route, route_reason: reason } };
 }

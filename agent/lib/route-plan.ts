@@ -12,7 +12,7 @@
 
 /** The route_reason values cli.py writes; validate copies one into check/verdict.json, or null for anything else. */
 export const ROUTE_REASONS = [
-  "tex_unvalidated",
+  "tex_built",
   "route_forced_tex",
   "no_tex_source",
   "route_forced_pdf",
@@ -33,7 +33,7 @@ export const FALLBACK_NEED_S = PDF_ROUTE_WORST_S + STOP_S;
 
 /**
  * paper-jail run's exit codes. no_verdict_tex: validate stopped without a verdict on a bundle the extraction stage
- * reported as tex_unvalidated (cli.py's auto moves to the PDF route then too). A timeout is not among them: the
+ * reported as tex_built (cli.py's auto moves to the PDF route then too). A timeout is not among them: the
  * caller's `timedOut` says so.
  */
 export const JAIL_EXIT = { pass: 0, fail: 1, refused: 2, extraction_failed: 4, no_verdict: 5, no_verdict_tex: 6 } as const;
@@ -80,14 +80,14 @@ export type NextStep =
 
 /** What the extraction stage may report for each call; the route follows from the reason. */
 const ALLOWED: Record<RouteInput["routeRequested"], Record<RouteInput["attempt"], readonly RouteReason[]>> = {
-  auto: { first: ["tex_unvalidated", "no_tex_source", "tex_stage_failed", "tex_over_budget"], fallback: ["tex_verdict"] },
+  auto: { first: ["tex_built", "no_tex_source", "tex_stage_failed", "tex_over_budget"], fallback: ["tex_verdict"] },
   pdf: { first: ["route_forced_pdf"], fallback: [] },
 };
 
 function report(input: RouteInput): RouteRecord["extraction_report"] | null {
   const v = input.verdict;
   if (!v?.route || !v.route_reason || !ALLOWED[input.routeRequested][input.attempt].includes(v.route_reason)) return null;
-  if (v.route !== (v.route_reason === "tex_unvalidated" ? "tex" : "pdf")) return null;
+  if (v.route !== (v.route_reason === "tex_built" ? "tex" : "pdf")) return null;
   return { route: v.route, route_reason: v.route_reason };
 }
 
@@ -102,7 +102,7 @@ export function routeRecord(
     rerun_reason: attempt === "fallback" ? "tex_verdict" : null,
     extraction_report,
     fallback_from_tex: attempt === "fallback" || reason === "tex_stage_failed" || reason === "tex_over_budget",
-    tex_passed: reason === "tex_unvalidated",
+    tex_passed: reason === "tex_built",
   };
 }
 
@@ -121,5 +121,5 @@ export function nextStep(input: RouteInput): NextStep {
   const claimed = report(input);
   if (!claimed) return stop("extraction_failed");
   if (input.verdict.verdict === "PASS") return { next: "upload", record: routeRecord(input.routeRequested, input.attempt, claimed) };
-  return claimed.route_reason === "tex_unvalidated" ? fallBack(input.secondsLeft) : stop("verdict_fail");
+  return claimed.route_reason === "tex_built" ? fallBack(input.secondsLeft) : stop("verdict_fail");
 }
