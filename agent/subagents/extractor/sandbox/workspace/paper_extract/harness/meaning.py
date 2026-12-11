@@ -1124,11 +1124,17 @@ def _fig_norm(s):
 _MARKUP = re.compile(_ESCAPE.pattern + r"|\*\*|`")
 
 
-def figure_line_finder(raw_tf):
-    """found(line) for a transcription's text: "verbatim", "in_order" (the same words in the same order) or None."""
+def transcription_views(raw_tf):
+    """(tr, tr_j): a transcription's text as a reader sees it, normalized, and the same with TeX scripts joined."""
     tr = _fig_norm(_MARKUP.sub(lambda m: m.group(1) or "", raw_tf))
     # a script written in TeX notation (BERT_{BASE}) prints joined to its base (BERTBASE)
     tr_j = re.sub(r"(?<=\w)[_^](\w)", r"\1", re.sub(r"(?<=\w)[_^]\{([^{}]*)\}", r"\1", tr))
+    return tr, tr_j
+
+
+def figure_line_finder(raw_tf):
+    """found(line) for a transcription's text: "verbatim", "in_order" (the same words in the same order) or None."""
+    tr, tr_j = transcription_views(raw_tf)
     flat = re.sub(r"\s+", "", tr) + "\n" + re.sub(r"\s+", "", tr_j)
     words = " " + " ".join(re.findall(r"[a-z0-9]+", tr)) + " \n " + " ".join(re.findall(r"[a-z0-9]+", tr_j)) + " "
 
@@ -1194,6 +1200,7 @@ def check_figure_text(P, O, man):
             continue
         raw_tf = tf.read_text()
         _check_omitted_plot_values(P, f, fid, n, raw_tf)
+        tr, tr_j = transcription_views(raw_tf)          # also for the OCR of the render below
         found = figure_line_finder(raw_tf)
         # a block whose scripts are marked (10^{−8}, where the text layer has "108") is checked line by line in that
         # form, each line also as its scripts flattened; a transcription that quotes the text layer as stored passes

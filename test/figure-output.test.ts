@@ -690,6 +690,20 @@ test("both readers undo every backslash escape of ASCII punctuation that esc wri
   assert.deepEqual(py.found[1], [null, null, null, null]);
 });
 
+test("meaning.py's whole figure-text check finds escaped lines of punctuation, and fails a figure that leaves one out", { skip: !hasPython && "no python3" }, () => {
+  const lines = ["a]b", "->", "**", "Cost per page"];
+  const listed = (ls: string[]) => `**Reading.** A chart.\n\n**Text printed in the figure**:\n\n${ls.map((l) => `- ${esc(l)}`).join("\n")}\n`;
+  const figures = [{ lines, transcription: listed(lines) }, { lines, transcription: listed(["a]b", "**", "Cost per page"]) }];
+  const p = runPython([join(ROOT, "test/support/figure_text_check.py"), join(ROOT, "agent/subagents/extractor/sandbox/workspace/paper_extract/harness")],
+    { input: JSON.stringify({ figures }) });
+  assert.equal(p.status, 0, p.stderr);
+  const r = JSON.parse(p.stdout) as { report: string[]; fails: string[] };
+  const line = (n: number) => r.report.find((l) => l.startsWith(`- Figure ${n}:`)) ?? "";
+  assert.match(line(1), /4 printed lines: 4 verbatim, 0 same words in order .*, 0 missing/);
+  assert.match(line(2), /1 missing: \['->'\]/);
+  assert.deepEqual(r.fails, ["figure 2 text"]);
+});
+
 const LINK_CASES = [
   "https://example.com/data", "https://example.com/data+/../../other", "example.com/data", "example.com", "Example.COM",
   "example.org", "evil.io", "evil.com", "a.b.c", "//evil.x/a", "../src", "/tmp/x", "work/charts", "out/figures/fig4.png",
