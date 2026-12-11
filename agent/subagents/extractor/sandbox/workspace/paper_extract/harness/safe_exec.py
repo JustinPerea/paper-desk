@@ -184,17 +184,18 @@ def run(cmd, **kwargs):
     return subprocess.run(cmd, **kwargs)
 
 
-def _stop_group(proc):
-    """SIGTERM to proc's process group, then SIGKILL to what is left of it GRACE_S seconds later.
+def _stop_group(proc, grace=None):
+    """SIGTERM to proc's process group, then SIGKILL to what is left of it `grace` seconds (GRACE_S) later.
 
-    Returns once the group is empty, or GRACE_S seconds after the SIGKILL. The group is gone when signalling it fails:
+    Returns once the group is empty, or `grace` seconds after the SIGKILL. The group is gone when signalling it fails:
     ESRCH, or EPERM, which macOS gives for a group left with only exited processes."""
+    grace = GRACE_S if grace is None else grace
     for sig in (signal.SIGTERM, signal.SIGKILL):
         try:
             os.killpg(proc.pid, sig)
         except (ProcessLookupError, PermissionError):
             return
-        end = time.monotonic() + GRACE_S
+        end = time.monotonic() + grace
         while time.monotonic() < end:
             proc.poll()  # an exited leader that nobody waited for still counts as a member of its group
             try:
@@ -204,7 +205,7 @@ def _stop_group(proc):
             time.sleep(0.05)
 
 
-def _stop_group_first(started):
+def _stop_group_first(started, grace):
     """While run_until runs: a stop signal to this process stops the group of started["proc"] (once it exists), then is
     obeyed as before. Installed before the program starts, so no signal falls between the two.
 
@@ -216,7 +217,7 @@ def _stop_group_first(started):
 
     def obey(signum, frame):
         if started.get("proc") is not None:
-            _stop_group(started["proc"])
+            _stop_group(started["proc"], grace)
         for s, handler in old.items():
             signal.signal(s, handler)
         os.kill(os.getpid(), signum)
@@ -227,17 +228,19 @@ def _stop_group_first(started):
     return lambda: [signal.signal(s, handler) for s, handler in old.items()]
 
 
-def run_until(cmd, deadline, **kwargs):
+def run_until(cmd, deadline, grace=None, **kwargs):
     """run(), with a deadline for the program and every process it starts.
 
     `deadline` is a time.monotonic() value. The program starts in a new session, so it and its children form a process
-    group of their own. At the deadline the group gets SIGTERM, then SIGKILL GRACE_S seconds later, and TimeoutExpired
+    group of their own. At the deadline the group gets SIGTERM, then SIGKILL `grace` seconds (GRACE_S) later, and TimeoutExpired
     is raised once it is empty. When the program exits in time, whatever it left running in the group is stopped the
     same way. A process that calls setsid() or setpgid() leaves the group, and this does not stop it.
 
     Because the group is no longer this process's, a signal sent to this process's group (as `timeout` sends one) does
     not reach it: if this process gets SIGTERM, SIGINT or SIGHUP while it waits, it stops the group first. SIGKILL
-    cannot be caught, and leaves the group running."""
+    cannot be caught, and leaves the group running. So a run_until inside a program that a run_until started (a TeX
+    pass inside stage 1b) takes a smaller `grace` than the outer one: its group is gone before the outer SIGKILL."""
+    grace = GRACE_S if grace is None else grace
     for key in ("start_new_session", "process_group"):
         if key in kwargs:
             raise PermissionError(f"{key}= is not allowed")
@@ -246,15 +249,15 @@ def run_until(cmd, deadline, **kwargs):
         kwargs["stdout"] = kwargs["stderr"] = subprocess.PIPE
     start = time.monotonic()
     started = {}
-    restore = _stop_group_first(started)
+    restore = _stop_group_first(started, grace)
     try:
         proc = started["proc"] = subprocess.Popen(cmd, start_new_session=True, **kwargs)
         try:
             out, err = proc.communicate(timeout=max(0.0, deadline - time.monotonic()))
         except subprocess.TimeoutExpired:
-            _stop_group(proc)
+            _stop_group(proc, grace)
             try:
-                out, err = proc.communicate(timeout=GRACE_S)
+                out, err = proc.communicate(timeout=grace)
             except subprocess.TimeoutExpired:  # a process outside the group still holds the pipes
                 for f in (proc.stdout, proc.stderr):
                     if f:
@@ -262,7 +265,7 @@ def run_until(cmd, deadline, **kwargs):
                 proc.wait()
                 out = err = None
             raise subprocess.TimeoutExpired(cmd, deadline - start, output=out, stderr=err) from None
-        _stop_group(proc)
+        _stop_group(proc, grace)
         return subprocess.CompletedProcess(cmd, proc.returncode, out, err)
     finally:
         restore()

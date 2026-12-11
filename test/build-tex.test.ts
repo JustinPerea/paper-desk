@@ -343,6 +343,22 @@ test("a source or build with a link, a special file or a format file stops the T
   assert.equal(o.prepare_link_work, false);
 });
 
+test("a TeX pass past its timeout stops with everything it started, and stage 1b stopped mid-pass stops the pass first", skip, () => {
+  const o = runRules();
+  // the pass starts a child that ignores SIGTERM and holds the pass's output pipes; both go, and the build goes on
+  const p = o.pass_timeout;
+  assert.deepEqual(p.stopped, { pass: true, child: true });
+  assert.equal(p.timeout_logged, true);
+  assert.notEqual(p.code, "hung", String(p.error));
+  assert.ok(p.seconds < 20, String(p.seconds));
+  // build_tex run as cli.py runs a stage, stopped 5 s in during that pass: the pass's group gets SIGKILL at half the
+  // stage's grace, before the stage's own SIGKILL reaches build_tex
+  const s = o.stage_stopped;
+  assert.equal(s.error, "TimeoutExpired");
+  assert.deepEqual(s.stopped, { pass: true, child: true });
+  assert.ok(s.seconds < 5 + 2 * 5 + 2, String(s.seconds));
+});
+
 test("the engine is 00README.json's compiler when it is exactly pdflatex or xelatex, else chosen from the packages", skip, () => {
   const o = runRules();
   const want: Record<string, string> = {

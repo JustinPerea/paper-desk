@@ -17,6 +17,7 @@ import signal
 import subprocess
 import sys
 import tempfile
+import time
 
 HARNESS = os.path.join(sys.argv[1], "harness")
 sys.path.insert(0, HARNESS)
@@ -36,7 +37,8 @@ for d in (BIN, RECORDS, OUTSIDE):
 
 # Each stand-in records itself, then acts as its program would for build_tex: an engine pass writes main.aux (asking
 # for bibtex), main.log and main.pdf; pdfinfo prints a page count. TEXRR_PLANT in a file "plant" in the working folder
-# makes the first pass leave a link or a format file behind.
+# makes the first pass leave a link or a format file behind; "hang:<tag>" makes it start a child that ignores SIGTERM
+# and wait, each writing its pid to <tag>-pass.pid and <tag>-child.pid in OUTSIDE.
 STANDIN = f"""#!{sys.executable} -I
 import json, os, pathlib, resource, sys
 name = os.path.basename(sys.argv[0])
@@ -53,7 +55,18 @@ if name in ("pdflatex", "xelatex"):
     if plant.exists():
         what = plant.read_text()
         plant.unlink()
-        if what == "link":
+        if what.startswith("hang:"):
+            import subprocess, time
+            tag = pathlib.Path({str(OUTSIDE)!r}) / what[5:]
+            subprocess.Popen([sys.executable, "-I", "-c", "import os, pathlib, signal, sys, time; "
+                              "signal.signal(signal.SIGTERM, signal.SIG_IGN); "
+                              "pathlib.Path(sys.argv[1]).write_text(str(os.getpid())); time.sleep(120)",
+                              str(tag) + "-child.pid"])
+            while not pathlib.Path(str(tag) + "-child.pid").exists():
+                time.sleep(0.01)
+            pathlib.Path(str(tag) + "-pass.pid").write_text(str(os.getpid()))
+            time.sleep(120)
+        elif what == "link":
             os.symlink("main.tex", "planted.sty")
         else:
             pathlib.Path("planted.fmt").write_bytes(b"x")
@@ -280,6 +293,56 @@ for name, kw in TREE_CASES.items():
 for what in ("link", "fmt"):
     r = build(paper("planted_" + what, {**BASE, "plant": what}))
     out["planted_" + what] = {"code": r["code"], "error": r["error"], "programs": r["programs"]}
+
+
+def stopped(tag):
+    """For a "hang:<tag>" pass: whether the pass and the child that ignores SIGTERM are gone (None: never started).
+    Whatever is still running is killed afterwards, so a failing case leaves nothing behind."""
+    got = {}
+    for who in ("pass", "child"):
+        f = OUTSIDE / f"{tag}-{who}.pid"
+        if not f.exists():
+            got[who] = None
+            continue
+        pid, end = int(f.read_text()), time.monotonic() + 3
+        got[who] = False
+        while time.monotonic() < end and not got[who]:
+            try:
+                os.kill(pid, 0)
+                time.sleep(0.05)
+            except ProcessLookupError:
+                got[who] = True
+        if not got[who]:
+            try:
+                os.kill(pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+    return got
+
+
+# a pass past its timeout: its whole group stops (the child that ignores SIGTERM too), and the build goes on
+saved = build_tex.TEX_TIMEOUT, safe_exec.GRACE_S
+build_tex.TEX_TIMEOUT, safe_exec.GRACE_S = 1, 1.0
+t0 = time.monotonic()
+try:
+    r = build(paper("pass_timeout", {**BASE, "plant": "hang:pass_timeout"}))
+finally:
+    build_tex.TEX_TIMEOUT, safe_exec.GRACE_S = saved
+logs = [f.read_text() for f in sorted((TMP / "pass_timeout/build").glob("*.log"))]
+out["pass_timeout"] = {"code": r["code"], "error": r["error"], "seconds": round(time.monotonic() - t0, 1),
+                       "stopped": stopped("pass_timeout"), "timeout_logged": any("[TIMEOUT after 1s]" in x for x in logs)}
+records()
+
+# stage 1b stopped mid-pass, as cli.py stops a stage past the budget: the pass's group goes before build_tex does
+P = paper("stage_stopped", {**BASE, "plant": "hang:stage_stopped"})
+t0 = time.monotonic()
+try:
+    safe_exec.run_until([sys.executable, build_tex.__file__, str(P)], time.monotonic() + 5, capture_output=True)
+    err = None
+except safe_exec.TimeoutExpired:
+    err = "TimeoutExpired"
+out["stage_stopped"] = {"error": err, "seconds": round(time.monotonic() - t0, 1), "stopped": stopped("stage_stopped")}
+records()
 
 # prepare_tex refuses a build with a link in it before reading anything
 P = paper("prepare_link", BASE)

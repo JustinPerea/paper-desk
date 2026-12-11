@@ -12,7 +12,7 @@ engine x2, then compares the page count with raw/paper.pdf. Skips work if build/
 The source and the build hold only regular files and folders (tree_problem), checked before every program runs.
 usage: build_tex.py <paper_dir> [--force]
 """
-import json, os, pathlib, re, shutil, stat, sys
+import json, os, pathlib, re, shutil, stat, sys, time
 import xml.etree.ElementTree as ET
 import safe_exec
 
@@ -200,8 +200,11 @@ def main(paper_dir, force=False):
         if why:
             sys.exit(f"TeX not run: build/ is not plain files and folders ({why})")
         try:
-            r = safe_exec.run(cmd, cwd=BUILD, env=env, capture_output=True, text=True,
-                               errors="replace", stdin=safe_exec.DEVNULL, timeout=timeout)
+            # in a process group of its own, stopped whole at the timeout (with what the program started, such as
+            # mktexpk); half the stage's grace, so that when stage 1b is stopped mid-pass the pass's group is gone
+            # before the stage's SIGKILL reaches this process
+            r = safe_exec.run_until(cmd, time.monotonic() + timeout, grace=safe_exec.GRACE_S / 2, cwd=BUILD, env=env,
+                                    capture_output=True, text=True, errors="replace", stdin=safe_exec.DEVNULL)
             (BUILD / log).write_text(r.stdout + r.stderr)
             return r.returncode
         except safe_exec.TimeoutExpired as ex:
