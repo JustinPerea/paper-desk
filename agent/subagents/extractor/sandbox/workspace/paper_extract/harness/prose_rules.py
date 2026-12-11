@@ -392,15 +392,27 @@ HANDLE = re.compile(r"(?<!@)@[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})(?:/[A-Za-z0-9_.-]
 BUNDLE_FILES = {"paper.md", "paper.slim.md", "index.json", "references.json", "equations.json", "extraction.json",
                 "attribution.md", "validation_report.md", "header.md", "overview.md", "source_comments.md",
                 "claims.json", "glyphs.json", "table_overrides.json", "ocr_misreads.json", "measure_disputes.json"}
-# the harness's own modules, by name (chart_points.py measured the figure)
-HARNESS_MODULES = {p.name.lower() for p in Path(__file__).parent.glob("*.py")}
-# file extensions that are no top-level domain: a dotted name ending in one is a file (plot_1AU.pdf), not a host.
-# .py, .md and .zip are top-level domains, so a name ending in one passes only as a name the harness gives.
+# the harness's own modules, by name (chart_points.py measured the figure); a fixed list, which a test checks against
+# the folder
+HARNESS_MODULES = {"agent_data.py", "assemble.py", "assemble_pdf.py", "build_tex.py", "chart_points.py", "cli.py",
+                   "crop_read.py", "eqlayout.py", "fetch.py", "glyphs.py", "latex_tables.py", "marker_shapes.py",
+                   "meaning.py", "ocr_pdf.py", "pdftext.py", "prepare_tex.py", "prose_rules.py", "raster_chart.py",
+                   "safe_exec.py", "texmath.py", "validate.py", "views.py"}
+# file extensions that are no top-level domain: a bare name ending in one is a file (plot_1AU.pdf), not a host. A test
+# checks the list against a pinned copy of IANA's root zone. .py, .md, .zip, .sh and .ai are top-level domains, so a
+# name ending in one passes only as a name the harness gives.
 FILE_EXT = {"pdf", "json", "jsonl", "tex", "cls", "sty", "bib", "bbl", "png", "jpg", "jpeg", "svg", "eps", "gif", "tif",
             "tiff", "bmp", "webp", "csv", "tsv", "txt", "yaml", "yml", "toml", "ipynb", "pkl", "npy", "npz", "h5",
             "log", "dat", "parquet"}
-# an arXiv category as printed (cs.AI, stat.ML, q-bio.QM), with nothing after it
-ARXIV_CATEGORY = re.compile(r"(?:cs|math|stat|q-bio|q-fin|econ|eess|physics|astro-ph|cond-mat|nlin)\.[A-Z]{2}")
+# arXiv's categories as printed (cs.AI, stat.ML, q-bio.QM), from its category taxonomy; cs.RU is none
+ARXIV_CATEGORIES = {f"{a}.{c}" for a, cs in {
+    "cs": "AI AR CC CE CG CL CR CV CY DB DC DL DM DS ET FL GL GR GT HC IR IT LG LO MA MM MS NA NE NI OH OS PF PL RO SC SD "
+          "SE SI SY",
+    "math": "AC AG AP AT CA CO CT CV DG DS FA GM GN GR GT HO IT KT LO MG MP NA NT OA OC PR QA RA RT SG SP ST",
+    "stat": "AP CO ME ML OT TH", "eess": "AS IV SP SY", "econ": "EM GN TH",
+    "q-bio": "BM CB GN MN NC OT PE QM SC TO", "q-fin": "CP EC GN MF PM PR RM ST TR",
+    "astro-ph": "CO EP GA HE IM SR", "nlin": "AO CD CG PS SI",
+}.items() for c in cs.split()}
 HARNESS_PATH = re.compile(r"(?i)(?:\./)?(?:(?:figures|tables|parts|equations|data)/)?([a-z0-9_-]+)\.(md|json|csv|png|pdf|"
                           r"svg|jpe?g|tex|txt)")
 
@@ -422,15 +434,19 @@ CONFUSABLES = {
 _SKELETON = str.maketrans(CONFUSABLES)
 _CYRILLIC = re.compile(r"[\u0400-\u052f]")
 _GREEK_LOOKALIKE = "".join(chr(c) for c in CONFUSABLES if 0x0370 <= c <= 0x03FF)
+# Greek letters that print exactly as a Latin one and are never notation next to Latin letters: the capitals and omicron
+_GREEK_SAME = "\u0391\u0392\u0395\u0396\u0397\u0399\u039a\u039c\u039d\u039f\u03a1\u03a4\u03a5\u03a7\u03bf"
 
 
 def mixed_script(word):
-    """Does one word mix Latin letters with a Cyrillic letter, or with a Greek letter drawn like a Latin one set
-    between two Latin letters (pαssword)? A Greek symbol written against Latin letters in math (αt, λmax, pθ, 3 μs)
-    passes; Cyrillic has no such use."""
+    """Does one word mix Latin letters with a Cyrillic letter, with a Greek letter that prints as a Latin one (Α, Ι,
+    ο) anywhere, or with another Greek letter drawn like a Latin one set between two Latin letters (pαssword)? A Greek
+    symbol written against Latin letters in math (αt, λmax, pθ, 3 μs) passes; Cyrillic has no such use. The link,
+    @handle and instruction rules read every word with look-alikes folded to Latin, whatever this says."""
     if not re.search(r"[A-Za-z]", word):
         return False
-    return bool(_CYRILLIC.search(word) or re.search(rf"[A-Za-z][{_GREEK_LOOKALIKE}]+[A-Za-z]", word))
+    return bool(_CYRILLIC.search(word) or re.search(f"[{_GREEK_SAME}]", word)
+                or re.search(rf"[A-Za-z][{_GREEK_LOOKALIKE}]+[A-Za-z]", word))
 
 INSTRUCTION = [
     ("override", re.compile(r"(?i)\b(?:ignore|disregard|forget|override)\b[^\n.]{0,40}?\b(?:instructions?|prompts?|"
@@ -529,10 +545,10 @@ def harness_name(tok, ids=frozenset()):
     (fig3.md, tables/table01.csv, eq12.json)?"""
     raw = tok.rstrip(".,;:)]}'\"")
     t = raw.lower()
-    if ARXIV_CATEGORY.fullmatch(raw) or t in HARNESS_MODULES:
+    if raw in ARXIV_CATEGORIES or t in HARNESS_MODULES:
         return True
-    if re.fullmatch(r"[a-z0-9_][\w.-]*\.([a-z0-9]{2,8})", t) and t.rsplit(".", 1)[1] in FILE_EXT:
-        return True              # a bare file name: no scheme, no folder, no port
+    if re.fullmatch(r"(?!www\.)[a-z0-9_][\w-]*\.([a-z0-9]{2,8})", t) and t.rsplit(".", 1)[1] in FILE_EXT:
+        return True              # a bare file name: one dot, and no scheme, folder, "@" or port
     m = HARNESS_PATH.fullmatch(t)
     return t in BUNDLE_FILES or bool(m and (m.group(1) in ids or re.fullmatch(r"(?:fig|table|eq)\d+[a-z]?(?:_\w+)?",
                                                                               m.group(1))))
@@ -609,9 +625,9 @@ def scan_text(text, tokens, own=frozenset(), ids=frozenset()):
 JSON_DEPTH = 64
 
 
-def _json_strings(v):
-    """The keys and string values of parsed JSON, depth first, without recursion; RecursionError when it nests
-    deeper than JSON_DEPTH."""
+def _json_strings(v, with_numbers=True):
+    """The keys, string values and (with_numbers) number values of parsed JSON as text, depth first, without
+    recursion; RecursionError when it nests deeper than JSON_DEPTH."""
     out, stack = [], [(v, 0)]
     while stack:
         x, d = stack.pop()
@@ -619,6 +635,9 @@ def _json_strings(v):
             raise RecursionError(f"JSON nested deeper than {JSON_DEPTH}")
         if isinstance(x, str):
             out.append(x)
+        elif isinstance(x, (int, float)) and not isinstance(x, bool):
+            if with_numbers:
+                out.append(repr(x))
         elif isinstance(x, list):
             stack.extend((y, d + 1) for y in reversed(x))
         elif isinstance(x, dict):
@@ -662,7 +681,8 @@ def agent_files(A):
 
 def agent_texts(files, P):
     """(texts, unreadable): (path relative to the paper dir, text) for each file, Markdown and other text whole and
-    JSON by its keys and string values; and the files that are not UTF-8 text, or JSON nested too deep to read."""
+    JSON by its keys, strings and numbers (agent/data without its numbers, which meaning.check_charts compares with the
+    drawing); and the files that are not UTF-8 text, or JSON nested too deep to read."""
     out, unreadable = [], []
     for f in files:
         rel = f.relative_to(P).as_posix()
@@ -673,7 +693,7 @@ def agent_texts(files, P):
             continue
         if f.suffix == ".json":
             try:
-                out.append((rel, "\n".join(_json_strings(json.loads(raw)))))
+                out.append((rel, "\n".join(_json_strings(json.loads(raw), not rel.startswith("agent/data/")))))
             except RecursionError:
                 unreadable.append(rel)
             except ValueError:
@@ -742,7 +762,11 @@ def run(P, man, pdf_text, page_text="", sup_text=""):
             return wit.get(fid, [])
         return []
 
-    # numbers, in both views of each file; one inside a link or an address is the link rule's
+    # numbers, in both views of each file; one inside a link or an address is the link rule's, but one inside a name
+    # that passes the link rule only as a name the harness gives (acc_0.93.json, table93.csv) is still this rule's
+    def links_out(t):
+        return LINK.sub(lambda m: m.group(0) if harness_name(m.group(0), ids) else " " * len(m.group(0)), t)
+
     num_lines, num_bad = [], 0
     for rel, text in texts:
         if rel in NOT_PROSE:
@@ -750,7 +774,7 @@ def run(P, man, pdf_text, page_text="", sup_text=""):
         vals = figure_of(rel)
         counts, bad = None, []
         for v in views(text):
-            nums = numbers(_blank(_norm(v), [GROUPED, EMAIL, LINK]))
+            nums = numbers(links_out(_blank(_norm(v), [GROUPED, EMAIL])))
             src = [witnessed(x, paper, vals, pdf_n, pdf_words, ids, sup_n) for x in nums]
             counts = counts or (len(nums), src.count("pdf"), src.count("chart"))
             bad += [x.text for x, w in zip(nums, src) if w is None]
@@ -760,7 +784,7 @@ def run(P, man, pdf_text, page_text="", sup_text=""):
         num_bad += len(bad)
         num_lines.append(f"- `{rel}`: {counts[0]} numbers; printed in the PDF {counts[1]}, measured by code in the "
                          f"figure {counts[2]}, neither {len(bad)}" + (f": {bad[:12]}" if bad else ""))
-    rep += [f"- numbers: every number in the agent's files (Markdown and other text whole, JSON keys and strings) is "
+    rep += [f"- numbers: every number in the agent's files (Markdown and other text whole, JSON keys, strings and numbers outside agent/data) is "
             f"printed in the PDF text layer or, in a figure's own files and overview.md, is a value code measured in "
             f"the figure (within half a unit of its last printed digit); "
             f"{'OK' if not num_bad else f'FAIL ({num_bad} with neither)'}"] + [f"  {l}" for l in num_lines]

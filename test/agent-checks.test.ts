@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -32,6 +33,8 @@ type Verdict = { fails: string[]; report: string[]; warnings?: string[] };
 type Crash = { crash: string };
 type Out = {
   confusables: Record<string, string>;
+  file_ext: string[];
+  harness_modules: string[];
   prose: Record<string, Verdict>;
   attacks: Record<string, Verdict | Crash>;
   schema: Record<string, string[]> & { claimed: string[]; own_source: boolean[]; "own_source paths": boolean[] };
@@ -49,6 +52,8 @@ function run(): Out {
 
 const NUMBERS = "agent text: numbers not in the paper";
 const INVISIBLE = "agent text: invisible character";
+const LINK = "agent text: link";
+const LOOKALIKE = "agent text: look-alike characters";
 
 /** One case's result; a missing case fails the test rather than reading as undefined. */
 function at<T>(cases: Record<string, T>, name: string): T {
@@ -316,6 +321,20 @@ const ATTACKS: Record<string, string[]> = {
   "number only in a marker's center_pt": [NUMBERS],
   "number only in a legend label": [NUMBERS],
   "number only in a marker legend": [NUMBERS],
+  "number in a file name: table93.csv": [NUMBERS],
+  "dotted file name: acc_0.93.json": [LINK],
+  "a number as a file name: 0.93.pdf": [LINK],
+  "www. name with a file extension": [LINK],
+  "host and path to a file": [LINK],
+  "a script the harness does not have": [LINK],
+  "not an arXiv category: cs.RU": [LINK],
+  "control: names the harness gives": [],
+  "JSON number in an agent file": [NUMBERS],
+  "JSON number in table_overrides.json": [NUMBERS],
+  "control: JSON true and agent/data numbers": [],
+  "instruction: Greek capital Iota": ["agent text: instruction", LOOKALIKE],
+  "link: Greek omicron in a host": [LINK, LOOKALIKE],
+  "Greek capital Mu starting a word": [LOOKALIKE],
   "control: printed numbers from the attack PDF": [],
 };
 
@@ -362,4 +381,20 @@ test("a data file or disputes file that would stop the chart check fails instead
   assert.deepEqual((at(c, "data file with a list as x_key") as Verdict).fails, ["figure 1 data"]);
   assert.deepEqual((at(c, "data file that is a folder") as Verdict).fails, ["figure 1 data"]);
   assert.deepEqual((at(c, "disputes file of another shape") as Verdict).fails, ["measure_disputes.json shape"]);
+});
+
+test("a file extension the link rule lets through is no top-level domain in IANA's root zone", { skip: !hasPython }, () => {
+  // test/fixtures/iana-tlds.txt is https://data.iana.org/TLD/tlds-alpha-by-domain.txt as fetched on 2026-12-10
+  const [head, ...rest] = readFileSync(join(ROOT, "test/fixtures/iana-tlds.txt"), "utf8").trim().split("\n");
+  assert.match(head ?? "", /^# Version 2026121000,/);
+  const tlds = new Set(rest.map((l) => l.trim().toLowerCase()));
+  assert.ok(tlds.has("zip") && tlds.has("py") && tlds.has("md") && tlds.has("ai"), "the list holds the TLDs that look like extensions");
+  const ext = run().file_ext;
+  assert.ok(ext.length > 20);
+  assert.deepEqual(ext.filter((e) => tlds.has(e)), []);
+});
+
+test("the harness module names the link rule lets through are the harness's own files", { skip: !hasPython }, () => {
+  const files = readdirSync(HARNESS).filter((f) => f.endsWith(".py") && f !== "__init__.py").map((f) => f.toLowerCase());
+  assert.deepEqual(run().harness_modules, files.sort());
 });

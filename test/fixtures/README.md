@@ -15,6 +15,8 @@ arXiv LaTeXML HTML pages, fetched with curl from `https://arxiv.org/html/<id>` o
 
 `cmex-display-sum.json` holds the glyphs that the 2611.27106v1 PDF prints for its equations (1) and (2), as PyMuPDF reads them (`rawdict`, clipped to each display's box), and each display's fraction bars. `test/cmex-big-operators.test.ts` lays them out with the vendored harness.
 
+`iana-tlds.txt` is IANA's list of top-level domains in the root zone (https://data.iana.org/TLD/tlds-alpha-by-domain.txt), version 2026121000, fetched 2026-12-10. `test/agent-checks.test.ts` checks that no file extension the agent-text link rule lets through is one of them.
+
 `marker-shapes.json` holds chart markers as PyMuPDF reads them from the cropped figure PDFs of 2611.33791v1 (Figure 4), 2611.33896v1 (Figures 4 and 10), 2611.33402v1 (Figure 2) and 2611.27139v1 (Figure 1): each path's kinds, vertices and box, and for three figures the markers and label words the legend step receives. `test/marker-shapes.test.ts` runs the vendored `marker_shapes.py` on them.
 
 2611.33791 is a page with no abstract block (its abstract is only on the abstract page) and starred author names; 2611.33896 has an author block with no names in it, so its names come from the abstract page. Both also hold algorithm boxes or text inside figures.
