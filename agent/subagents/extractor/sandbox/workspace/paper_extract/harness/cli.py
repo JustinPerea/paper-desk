@@ -165,13 +165,22 @@ TEX_VALIDATE_WORST_S = 40
 # vCPUs, 2026-12-11); 0.5 leaves more than twice that. The stages stop four starts sooner, so the margin holds none.
 JAIL_START_S = 0.5
 JAIL_STARTS = 4
+# --route tex (the route the caller kept) has no PDF route after it: its stages run until the limit leaves the margin
+# and what follows them. That is either the stop of a stage still running at the deadline, after which the run ends
+# without validate, or, with --stop-before-validate, the validate jail's start and validate itself; never both. The
+# run's own jail start comes before `started` and is counted too: 600 - 60 - max(15, 2 * 0.5 + 40) = 499 s, or
+# 600 - 60 - 15 = 525 s with validate inside the run.
+KEPT_TEX_JAIL_STARTS = 2
 
 
 def _tex_deadline(started, t0, budget, validate_apart=False):
     """When the TeX route must stop (a time.monotonic() value): `budget` seconds after it starts at t0, and no later
     than the run's own limit leaves for the PDF route after it (and, validate_apart, for a validate of the TeX bundle
     run after this run). That limit counts from `started`, when the run began, so fetch and everything else before
-    the route use it up too."""
+    the route use it up too. budget None (--route tex): only the run's limit, less what follows a kept TeX route."""
+    if budget is None:
+        after = max(STOP_S, KEPT_TEX_JAIL_STARTS * JAIL_START_S + TEX_VALIDATE_WORST_S) if validate_apart else STOP_S
+        return started + HARNESS_LIMIT_S - MARGIN_S - after
     reserve = TEX_VALIDATE_WORST_S + JAIL_STARTS * JAIL_START_S if validate_apart else 0
     return min(t0 + budget, started + HARNESS_LIMIT_S - PDF_ROUTE_WORST_S - STOP_S - MARGIN_S - reserve)
 # What a run writes into the paper folder (fetch writes raw/; agent/ and anything else there is left alone). Every
@@ -263,6 +272,14 @@ def _empty(path):
         _remove(path)
 
 
+def _agent_present(P):
+    """Anything at agent/ but an empty folder (the extraction jail stages an empty one): a link, a file, any entry."""
+    A = P / "agent"
+    if not os.path.lexists(A):
+        return False
+    return A.is_symlink() or not A.is_dir() or next(A.iterdir(), None) is not None
+
+
 def _set_aside(P):
     """Moves the TeX attempt into TEX_ATTEMPT and leaves out/, work/ and build/ in place, empty: work/'s files and
     out/'s go to TEX_ATTEMPT/work and TEX_ATTEMPT/out; of build/, only the logs at its top (build_tex's and LaTeX's)
@@ -301,15 +318,16 @@ def _run_pdf(stages, env, quiet, fallback):
 def _run_tex(P, stages, env, quiet, budget, started, validate=True):
     """Runs the TeX route. Returns (route_reason, tex_attempt record, validate's exit code or None).
 
-    budget None (--route tex): no deadline, a failing stage stops the run, and the bundle is kept whatever its verdict.
+    budget None (--route tex, the route the caller kept): never a fallback. A failing stage or the run's own deadline
+    (_tex_deadline) stops the run, and the bundle is kept whatever its verdict.
     Otherwise the route has `budget` seconds of wall clock, or less when the run's own limit leaves less (_tex_deadline;
     the record's deadline_s), and its result names why the PDF route takes over, if it does: a stage that failed, the
     time run out, or a verdict other than PASS from a validate that exited 0. validate False (--stop-before-validate):
     `stages` has no validate, and a route that gets through them all is "tex_built" (or "route_forced_tex")."""
     t0 = time.monotonic()
-    deadline = None if budget is None else _tex_deadline(started, t0, budget, validate_apart=not validate)
+    deadline = _tex_deadline(started, t0, budget, validate_apart=not validate)
     attempt = {"stage": None, "exit_code": None, "verdict": None, "failures": [], "seconds": None, "budget_s": budget,
-               "deadline_s": None if deadline is None else round(max(0.0, deadline - t0), 1), "log": None}
+               "deadline_s": round(max(0.0, deadline - t0), 1), "log": None}
     reason = val_rc = None
     for label, cmd in stages:
         if not quiet:
@@ -317,6 +335,8 @@ def _run_tex(P, stages, env, quiet, budget, started, validate=True):
         try:
             rc, out = _run_stage(cmd, HARNESS, env, quiet=quiet, deadline=deadline)
         except safe_exec.TimeoutExpired:
+            if budget is None:
+                raise SystemExit(f"the TeX route ran past its {attempt['deadline_s']:g} s deadline during stage {label!r}")
             attempt["stage"], reason = label, "tex_over_budget"
             break
         if label == "6 validate":
@@ -392,8 +412,10 @@ def run_pipeline(spec, out_root=None, paper_dir=None, route=None, ocr="auto", qu
     """Run all deterministic stages for <spec> (arXiv ID, URL, local PDF, or existing paper dir).
 
     route "auto" runs the TeX route when raw/src exists and keeps its bundle only when it passes within tex_budget
-    seconds; otherwise the PDF route makes the bundle. "pdf" and "tex" run only that route ("tex" without a budget or a
-    fallback). None takes PAPER_ROUTE (pdf or tex) from the environment, else auto; a route given here always wins, and
+    seconds; otherwise the PDF route makes the bundle. auto is refused when agent/ holds anything: it decides the route
+    on a paper's first extraction, and every later run is given the route kept from it. "pdf" and "tex" run only that
+    route, with no fallback ("tex" refused without TeX source, and stopped at the run's own deadline, never a budget).
+    None takes PAPER_ROUTE (pdf or tex) from the environment, else auto; a route given here always wins, and
     under auto the stages do not see PAPER_ROUTE. The summary says which route made the bundle and why (route,
     route_reason, tex_attempt); so does work/route.json. `started` is when the run began (time.monotonic(); main()
     records it first), from which the run's limit counts; None means now.
@@ -425,6 +447,10 @@ def run_pipeline(spec, out_root=None, paper_dir=None, route=None, ocr="auto", qu
         env.pop("PAPER_ROUTE", None)
     else:
         env["PAPER_ROUTE"] = mode
+    # auto decides the route once, on the paper's first extraction, before any agent file exists; whoever calls this
+    # keeps that route and passes it as --route tex|pdf from then on. Nothing in the folder can choose the route.
+    if mode == "auto" and _agent_present(P):
+        raise SystemExit("auto chooses the route without agent files; pass --route tex|pdf")
 
     # Stage 1: fetch (skip if caller passed an already-populated paper_dir)
     if not (spec_path.is_dir() and (spec_path / "raw/paper.pdf").exists()):
@@ -434,6 +460,10 @@ def run_pipeline(spec, out_root=None, paper_dir=None, route=None, ocr="auto", qu
         rc, out = _run_stage([PY, str(HARNESS / "fetch.py"), src_arg, str(P)], HARNESS, env, quiet=quiet)
         if rc != 0:
             raise SystemExit(f"fetch failed (exit {rc})")
+    has_tex = (P / "raw/src").is_dir() and not (P / "raw/no_tex_source").exists()
+    # a kept TeX route never becomes the PDF route, not even for want of source
+    if mode == "tex" and not has_tex:
+        raise SystemExit("--route tex needs the paper's TeX source in raw/src, and this paper has none")
 
     if fallback_reason is not None:
         prior = _stopped_tex_attempt(P)  # before anything in the folder changes
@@ -458,7 +488,7 @@ def run_pipeline(spec, out_root=None, paper_dir=None, route=None, ocr="auto", qu
             print(f"WARNING: {why}; falling back to the PDF route")
         route_used = "pdf"
         val_rc = _run_pdf(pdf_stages, env, quiet, fallback=True)
-    elif mode == "pdf" or not (P / "raw/src").exists():
+    elif mode == "pdf" or not has_tex:
         route_used, reason = "pdf", ("route_forced_pdf" if mode == "pdf" else "no_tex_source")
         val_rc = _run_pdf(pdf_stages, env, quiet, fallback=False)
     else:
@@ -868,8 +898,10 @@ def main(argv=None):
     p_run.add_argument("--out", help="Papers root directory (default: ./papers)")
     p_run.add_argument("--dir", help="Explicit output paper directory")
     p_run.add_argument("--route", choices=("auto", "pdf", "tex"),
-                       help="auto: the TeX route when the paper has TeX source, kept only if it passes within --tex-budget, "
-                            "else the PDF route; pdf, tex: only that route (tex: no budget and no fallback). Default: "
+                       help="auto: the TeX route when the paper has TeX source, kept only if it passes within "
+                            "--tex-budget, else the PDF route; refused when agent/ holds anything. pdf, tex: only "
+                            "that route, the one kept from a first extraction (no fallback; tex needs TeX source and "
+                            "stops at the run's own deadline). Default: "
                             "PAPER_ROUTE from the environment if it is pdf or tex, else auto")
     p_run.add_argument("--tex-budget", type=_seconds, default=TEX_BUDGET_S, metavar="SECONDS",
                        help=f"wall-clock seconds the TeX route may take under --route auto (default {TEX_BUDGET_S:g})")

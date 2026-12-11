@@ -37,6 +37,7 @@ type Out = Record<string, Run> & {
   prod_over_budget: Drive;
   prod_term: Drive;
   rerun_kept: Record<string, boolean>;
+  kept_tex_deadline_s: { inside: number; apart: number };
   stopped_reasons: string[];
   caller_fallback_reasons: string[];
   until: {
@@ -196,9 +197,12 @@ test("--route pdf, a paper without TeX source, and --route tex each run one rout
   assert.deepEqual([o.forced_pdf!.summary!.route, o.forced_pdf!.summary!.route_reason, o.forced_pdf!.summary!.tex_attempt], ["pdf", "route_forced_pdf", null]);
   assert.deepEqual([o.no_source!.summary!.route, o.no_source!.summary!.route_reason, o.no_source!.summary!.tex_attempt], ["pdf", "no_tex_source", null]);
   for (const name of ["forced_pdf", "no_source"]) assert.deepEqual(stems(under(o[name]!.files, "out")), PDF_FILES, name);
-  // --route tex keeps the TeX bundle whatever its verdict, has no budget, and stops at a failed stage
+  // --route tex keeps the TeX bundle whatever its verdict, has no budget (only the run's own deadline), and stops at a
+  // failed stage
   const t = o.forced_tex_fail!.summary!;
-  assert.deepEqual([t.route, t.route_reason, t.fallback_from_tex, t.verdict, t.exit_code, t.tex_attempt!.budget_s, t.tex_attempt!.deadline_s], ["tex", "route_forced_tex", false, "FAIL", 1, null, null]);
+  assert.deepEqual([t.route, t.route_reason, t.fallback_from_tex, t.verdict, t.exit_code, t.tex_attempt!.budget_s], ["tex", "route_forced_tex", false, "FAIL", 1, null]);
+  const inside = o.kept_tex_deadline_s.inside;
+  assert.ok(t.tex_attempt!.deadline_s! > inside - 5 && t.tex_attempt!.deadline_s! <= inside, String(t.tex_attempt!.deadline_s));
   assert.equal(o.forced_tex_no_budget!.summary!.route_reason, "route_forced_tex");
   assert.equal(o.forced_tex_stage!.summary, null);
   assert.equal(o.forced_tex_stage!.error, "stage '3 tables' failed (exit 3)");
@@ -226,6 +230,8 @@ test("a link or a special file anywhere under agent/ stops the run before any st
     agent_folder_link: "agent/data is a symbolic link",
     agent_fifo: "agent/claims.json is neither a regular file nor a folder",
     agent_is_link: "agent is a symbolic link",
+    // auto refuses any agent/ first
+    agent_file_link_auto: "auto chooses the route without agent files; pass --route tex|pdf",
   };
   for (const [name, why] of Object.entries(stops)) {
     const r = o[name]!;
@@ -239,10 +245,10 @@ test("a link or a special file anywhere under agent/ stops the run before any st
 
 test("each run in a folder starts from raw/ and agent/ only, on either route, and leaves the folder's other files alone", skip, () => {
   const o = results();
-  // a fallback, then a TeX run that passes, then a PDF run, in one folder
+  // a fallback under auto (agent/ empty), then, with an agent file, a TeX run and a PDF run, in one folder
   assert.equal(o.rerun_1_fallback!.summary!.route_reason, "tex_stage_failed");
   const tex = o.rerun_2_tex!;
-  assert.equal(tex.summary!.route_reason, "tex_passed");
+  assert.equal(tex.summary!.route_reason, "route_forced_tex");
   assert.ok(!tex.files.some((f) => f.startsWith("work/tex_attempt/") || /pdf_/.test(f)), tex.files.join(" "));
   const pdf = o.rerun_3_pdf!;
   assert.ok(!pdf.files.some((f) => /tex_/.test(f) || f.startsWith("build/")), pdf.files.join(" "));
@@ -276,7 +282,10 @@ test("run_until stops the whole process group at the deadline, after a program e
 test("cli.py starts stages under the TeX budget only through safe_exec.run_until", () => {
   const src = readFileSync(join(HARNESS, "cli.py"), "utf8");
   assert.match(src, /safe_exec\.run_until\(cmd, deadline, /);
-  assert.match(src, /except safe_exec\.TimeoutExpired:\n\s+attempt\["stage"\], reason = label, "tex_over_budget"/);
+  // past the deadline a kept TeX route (no budget) ends the run; under auto the PDF route takes over
+  assert.match(src, /except safe_exec\.TimeoutExpired:\n\s+if budget is None:\n\s+raise SystemExit\(f"the TeX route ran past its \{attempt\[.deadline_s.\]:g\} s deadline during stage \{label!r\}"\)\n\s+attempt\["stage"\], reason = label, "tex_over_budget"/);
+  // every TeX stage has a deadline, kept route or not
+  assert.match(src, /^    deadline = _tex_deadline\(started, t0, budget, validate_apart=not validate\)$/m);
   const se = readFileSync(join(HARNESS, "safe_exec.py"), "utf8");
   // both entry points go through the same checks
   assert.match(se, /def run\(cmd, \*\*kwargs\):\n(?:\s+""".*"""\n)?\s+cmd, kwargs = _checked\(cmd, kwargs\)\n\s+return subprocess\.run\(cmd, \*\*kwargs\)/);
@@ -412,4 +421,103 @@ test("--fallback-reason is refused, and the folder left as it was, unless a stop
     assert.equal(r.summary, null, name);
     assert.equal(r.unchanged, true, name);
   }
+});
+
+/**
+ * The route is decided once per extraction, by its first run under auto, before any agent file exists. Every later
+ * run is given the kept route (--route tex|pdf), which never falls back: not on a verdict, a stage that fails or the
+ * time. Nothing in work/, out/ or agent/ chooses the route.
+ */
+const AUTO_AGENT = "auto chooses the route without agent files; pass --route tex|pdf";
+const NO_SOURCE = "--route tex needs the paper's TeX source in raw/src, and this paper has none";
+
+test("auto with anything in agent/ is refused before any stage, and the folder is left as it was", skip, () => {
+  const o = results();
+  for (const name of ["auto_agent", "auto_agent_explicit", "auto_agent_stopped", "auto_agent_is_file", "auto_agent_empty_folder"]) {
+    const r = o[name]!;
+    assert.deepEqual([r.summary, r.error, r.unchanged, r.gone], [null, AUTO_AGENT, true, {}], name);
+  }
+  // an empty agent/, as the extraction jail stages it for an extraction's first run, is no agent file
+  assert.equal(o.auto_agent_empty!.summary!.route_reason, "tex_passed");
+  assert.equal(o.stop_auto_agent_empty!.summary!.route_reason, "tex_built");
+  const d = results() as unknown as Record<string, Drive>;
+  assert.equal(d.exit_auto_agent!.returncode, 1);
+  assert.match(d.exit_auto_agent!.log, /auto chooses the route without agent files; pass --route tex\|pdf/);
+  assert.equal(d.exit_auto_agent!.route_json, null);
+});
+
+test("--route tex without TeX source is refused, never run on the PDF route", skip, () => {
+  const o = results();
+  for (const name of ["tex_no_source", "stop_tex_no_source", "tex_source_marked_absent"]) {
+    const r = o[name]!;
+    assert.deepEqual([r.summary, r.error, r.unchanged, r.gone], [null, NO_SOURCE, true, {}], name);
+  }
+  // auto takes fetch's word that there is no source
+  assert.deepEqual([o.auto_source_marked_absent!.summary!.route, o.auto_source_marked_absent!.summary!.route_reason], ["pdf", "no_tex_source"]);
+});
+
+test("a kept route with an agent file that fails a check stays on that route and FAILs, naming the check", skip, () => {
+  const o = results();
+  const check = ["agent text: numbers not in the paper"];
+  const tex = o.kept_tex_agent_fail!;
+  assert.deepEqual([tex.summary!.route, tex.summary!.route_reason, tex.summary!.fallback_from_tex, tex.summary!.verdict, tex.summary!.exit_code],
+    ["tex", "route_forced_tex", false, "FAIL", 1]);
+  assert.deepEqual(tex.summary!.tex_attempt!.failures, check);
+  assert.deepEqual(stems(under(tex.files, "out")).filter((f) => f.startsWith("pdf_")), []);
+  assert.equal(tex.tex_fallback, null);
+  // the same paper with an agent file that passes: the verdict is the agent files'
+  assert.deepEqual([o.kept_tex_agent_pass!.summary!.verdict, o.kept_tex_agent_pass!.summary!.route_reason], ["PASS", "route_forced_tex"]);
+  const pdf = o.kept_pdf_agent_fail!;
+  assert.deepEqual([pdf.summary!.route, pdf.summary!.route_reason, pdf.summary!.verdict, pdf.summary!.exit_code], ["pdf", "route_forced_pdf", "FAIL", 1]);
+  assert.deepEqual(stems(under(pdf.files, "out")).filter((f) => f.startsWith("tex_")), []);
+  // with validate apart, the kept TeX route stops before validate as route_forced_tex, never tex_built
+  const s = o.stop_kept_tex_agent!;
+  assert.deepEqual([s.summary!.route, s.summary!.route_reason, s.marker!.content.route_reason], ["tex", "route_forced_tex", "route_forced_tex"]);
+  const d = results() as unknown as Record<string, Drive>;
+  assert.equal(d.exit_kept_tex_fail!.returncode, 1);
+  assert.deepEqual([d.exit_kept_tex_fail!.route_json!.route, d.exit_kept_tex_fail!.route_json!.route_reason], ["tex", "route_forced_tex"]);
+});
+
+test("a kept TeX route whose stage fails, or that reaches the run's own deadline, stops the run with no PDF route", skip, () => {
+  const o = results();
+  const stage = o.kept_tex_stage_fails!;
+  assert.deepEqual([stage.summary, stage.error], [null, "stage '3 tables' failed (exit 3)"]);
+  assert.deepEqual(stems(under(stage.files, "out")).filter((f) => f.startsWith("pdf_")), []);
+  for (const name of ["kept_tex_deadline", "stop_kept_tex_deadline"]) {
+    const r = o[name]!;
+    assert.equal(r.summary, null, name);
+    assert.match(r.error ?? "", /^the TeX route ran past its [\d.]+ s deadline during stage '4b raster charts'$/, name);
+    const secs = Number(/its ([\d.]+) s/.exec(r.error!)![1]);
+    assert.ok(secs > 2 && secs <= 4, `${name}: ${secs}`);
+    assert.ok(r.seconds < 20, `${name}: ${r.seconds} s`);
+    assert.deepEqual(r.gone, { stage: true, grandchild: true }, name);
+    assert.deepEqual(r.files.filter((f) => /pdf_/.test(f) || f.startsWith("work/tex_attempt/")), [], name);
+    assert.equal(r.marker, null, name);
+  }
+  // the deadline: 600 s less the margin and what follows a kept TeX route (implementation-notes.md)
+  assert.deepEqual(o.kept_tex_deadline_s, { inside: 525, apart: 499 });
+  const a = o.stop_forced_tex!.summary!.tex_attempt!.deadline_s!;
+  assert.ok(a > 499 - 5 && a <= 499, String(a));
+});
+
+test("nothing in work/, out/ or agent/ chooses the route: a run takes the route it is given, or auto decides afresh", skip, () => {
+  const o = results();
+  // an earlier record, marker and report that say PDF, and an agent file naming PDF: --route tex runs TeX
+  const t = o.seeded_kept_tex!;
+  assert.deepEqual([t.summary!.route, t.summary!.route_reason, t.summary!.verdict], ["tex", "route_forced_tex", "PASS"]);
+  assert.deepEqual(stems(under(t.files, "out")).filter((f) => f.startsWith("pdf_")), []);
+  // ones that say TeX: --route pdf runs PDF
+  const p = o.seeded_kept_pdf!;
+  assert.deepEqual([p.summary!.route, p.summary!.route_reason, p.marker!.content.route], ["pdf", "route_forced_pdf", "pdf"]);
+  // ones that say TeX passed, with agent/ empty: auto runs TeX again, which fails, and falls back
+  const a = o.seeded_auto!;
+  assert.deepEqual([a.summary!.route, a.summary!.route_reason], ["pdf", "tex_stage_failed"]);
+  // run_pipeline's route comes from its argument or PAPER_ROUTE only. cli.py reads a run's record and marker in one place:
+  // _stopped_tex_attempt, for --fallback-reason, which only runs under --route pdf
+  const cli = readFileSync(join(HARNESS, "cli.py"), "utf8");
+  assert.equal([...cli.matchAll(/^\s+mode = /gm)].length, 1);
+  assert.match(cli, /^    mode = route or \(env\.get\("PAPER_ROUTE"\) if env\.get\("PAPER_ROUTE"\) in \("pdf", "tex"\) else "auto"\)$/m);
+  const reads = [...cli.matchAll(/\(P \/ "work\/route\.json"\)\.read_text\(\)|\(P \/ STOP_MARKER\)\.read_text\(\)/g)].length;
+  assert.equal(reads, 2);
+  assert.match(cli, /    if fallback_reason is not None:\n        prior = _stopped_tex_attempt\(P\)/);
 });

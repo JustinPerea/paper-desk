@@ -8,6 +8,7 @@ import {
   FALLBACK_NEED_S,
   JAIL_EXIT,
   JAIL_START_S,
+  keptRoute,
   nextStep,
   PDF_EXTRACT_WORST_S,
   PDF_VALIDATE_WORST_S,
@@ -59,6 +60,9 @@ test("route-plan.ts's numbers and reasons are cli.py's", () => {
   assert.equal(texStages, 243);
   assert.equal(JAIL_START_S + texStages + JAIL_START_S + num("TEX_VALIDATE_WORST_S") + FALLBACK_NEED_S + num("MARGIN_S"), 600);
   assert.ok(num("MARGIN_S") >= 30);
+  // a later call on a kept TeX route: no PDF route after it, and either a stop or validate after its stages, never both
+  const keptTex = num("HARNESS_LIMIT_S") - num("MARGIN_S") - Math.max(STOP_S, num("KEPT_TEX_JAIL_STARTS") * JAIL_START_S + num("TEX_VALIDATE_WORST_S"));
+  assert.equal(keptTex, 499);
 });
 
 test("nextStep: upload a PASS, rerun the PDF route once after a TeX bundle fails, stop on anything else", () => {
@@ -96,6 +100,16 @@ test("nextStep: upload a PASS, rerun the PDF route once after a TeX bundle fails
     ["the route and reason disagree", { verdict: v("PASS", "tex_built", "pdf") }, { next: "stop", reason: "extraction_failed" }],
     ["auto's reason when PDF was asked for", { routeRequested: "pdf", verdict: v("PASS", "no_tex_source") }, { next: "stop", reason: "extraction_failed" }],
     ["the rerun reporting a TeX bundle", { attempt: "fallback", exit: 1, verdict: v("FAIL", "tex_built") }, { next: "stop", reason: "extraction_failed" }],
+    // a later call of the extraction, on the route its first call kept: never a rerun
+    ["kept TeX passed", { routeRequested: "tex", verdict: v("PASS", "route_forced_tex") }, { next: "upload", record: {
+      route_requested: "tex", rerun_reason: null, extraction_report: { route: "tex", route_reason: "route_forced_tex" }, fallback_from_tex: false, tex_passed: true } }],
+    ["kept TeX failed", { routeRequested: "tex", exit: 1, verdict: v("FAIL", "route_forced_tex") }, { next: "stop", reason: "verdict_fail" }],
+    ["kept TeX failed, claiming auto's TeX bundle", { routeRequested: "tex", exit: 1, verdict: v("FAIL", "tex_built") }, { next: "stop", reason: "extraction_failed" }],
+    ["kept TeX, no verdict", { routeRequested: "tex", exit: 6 }, { next: "stop", reason: "validate_failed" }],
+    ["kept TeX, a stage failed or its deadline came", { routeRequested: "tex", exit: 4 }, { next: "stop", reason: "extraction_failed" }],
+    ["kept TeX, reporting the PDF route", { routeRequested: "tex", verdict: v("PASS", "route_forced_pdf") }, { next: "stop", reason: "extraction_failed" }],
+    ["kept TeX, reporting a fallback", { routeRequested: "tex", verdict: v("PASS", "tex_stage_failed") }, { next: "stop", reason: "extraction_failed" }],
+    ["kept PDF failed", { routeRequested: "pdf", exit: 1, verdict: v("FAIL", "route_forced_pdf") }, { next: "stop", reason: "verdict_fail" }],
   ];
   for (const [name, input, want] of cases) assert.deepEqual(nextStep({ ...base, ...input }), want, name);
 });
@@ -105,7 +119,7 @@ test("nextStep, over every input: an upload needs exit 0, PASS and no timeout; a
   for (const verdict of ["PASS", "FAIL"] as const)
     for (const route of ["tex", "pdf", null] as const) for (const reason of [...ROUTE_REASONS, null]) verdicts.push({ verdict, route, route_reason: reason });
   let uploads = 0;
-  for (const routeRequested of ["auto", "pdf"] as const)
+  for (const routeRequested of ["auto", "pdf", "tex"] as const)
     for (const attempt of ["first", "fallback"] as const)
       for (const exit of [...Object.values(JAIL_EXIT), 3, 124, 137, -1])
         for (const timedOut of [false, true])
@@ -119,7 +133,10 @@ test("nextStep, over every input: an upload needs exit 0, PASS and no timeout; a
                 assert.ok(exit === 0 && verdict?.verdict === "PASS" && !timedOut, at);
                 assert.equal(step.record.route_requested, routeRequested, at);
                 assert.equal(step.record.rerun_reason, attempt === "fallback" ? "tex_verdict" : null, at);
-                assert.equal(step.record.tex_passed, step.record.extraction_report.route_reason === "tex_built", at);
+                assert.equal(step.record.tex_passed, step.record.extraction_report.route === "tex", at);
+                // a kept route uploads only its own route
+                if (routeRequested !== "auto") assert.equal(step.record.extraction_report.route, routeRequested, at);
+                assert.equal(keptRoute(step), step.record.extraction_report.route, at);
                 // nothing in a published record reads as "not validated"
                 assert.doesNotMatch(JSON.stringify(step.record), /unvalidated|not_validated/, at);
               }
@@ -128,6 +145,7 @@ test("nextStep, over every input: an upload needs exit 0, PASS and no timeout; a
                 assert.ok(exit === 6 || (exit === 1 && verdict?.route_reason === "tex_built"), at);
               }
               if (timedOut) assert.deepEqual(step, { next: "stop", reason: "timed_out" }, at);
+              if (step.next !== "upload") assert.equal(keptRoute(step), null, at);
             }
   assert.ok(uploads > 0);
 });
@@ -231,4 +249,78 @@ test("one table of cases through cli.py's auto and through the caller: the same 
         [auto.route, auto.route_reason, auto.fallback_from_tex], c.name);
     } else assert.equal(caller.marker, null, c.name);
   }
+});
+
+/**
+ * An extraction's later calls, after agent files are added, through both again. The first call (cli.py's auto, or the
+ * caller's `auto` with its rerun) decides the route with no agent file; the second is given the route kept from it, as
+ * `--route tex|pdf`, and must end the same way through both, on that route, never falling back.
+ */
+const AGENT_PASS = { "tex:6 validate": "agentcheck", "pdf:6 validate": "agentcheck" };
+const KEPT: { name: string; spec: Record<string, string>; first: { calls: number; route: "tex" | "pdf" }; agent: string; then?: Record<string, string>; outcome: string }[] = [
+  // TeX passes on its own; an agent file then fails the agent-text check
+  { name: "kept_tex_agent_fails", spec: AGENT_PASS, first: { calls: 1, route: "tex" }, agent: "999.99", outcome: "verdict_fail" },
+  { name: "kept_tex_agent_passes", spec: AGENT_PASS, first: { calls: 1, route: "tex" }, agent: "12", outcome: "upload" },
+  // a stage that reads agent/ fails on the kept TeX route: no PDF route follows
+  { name: "kept_tex_stage_fails", spec: { ...PASS, "tex:3 tables": "fail_if_agent" }, first: { calls: 1, route: "tex" }, agent: "12", outcome: "extraction_failed" },
+  // TeX fails its own checks, so the PDF route is kept; an agent file then fails on it
+  { name: "kept_pdf_agent_fails", spec: { ...AGENT_PASS, "tex:6 validate": "report:FAIL:1" }, first: { calls: 2, route: "pdf" }, agent: "999.99", outcome: "verdict_fail" },
+  // ... and the PDF route stays kept when the TeX route would pass now
+  { name: "kept_pdf_stays", spec: { ...AGENT_PASS, "tex:6 validate": "report:FAIL:1" }, first: { calls: 2, route: "pdf" }, agent: "12", then: AGENT_PASS, outcome: "upload" },
+];
+
+function addAgent(P: string, name: string, number: string, then?: Record<string, string>) {
+  mkdirSync(join(P, "agent/figures"), { recursive: true });
+  writeFileSync(join(P, "agent/figures/fig1.md"), `The figure shows ${number} points.\n`);
+  if (then) writeFileSync(join(dirname(P), "spec.json"), JSON.stringify(then));
+}
+
+test("an extraction's later calls run the kept route through cli.py and through the caller, with the same outcome", { skip: !hasPython && "no python3 on this machine" }, () => {
+  const w = runPython([TF, VENDOR, "stage", STAGE], { env });
+  assert.equal(w.status, 0, w.stderr);
+  for (const c of KEPT) {
+    // cli.py: auto, then the route its record names
+    const autoP = paperFolder(`${c.name}-auto`, c.spec, true);
+    mkdirSync(join(autoP, "agent")); // empty, as the extraction jail stages it
+    assert.equal(extract(autoP, ["--route", "auto"]), 0, c.name);
+    const kept = readJson(join(autoP, "work/route.json")).route;
+    assert.equal(kept, c.first.route, c.name);
+    addAgent(autoP, c.name, c.agent, c.then);
+    const autoExit = extract(autoP, ["--route", kept]);
+    const auto = readJson(join(autoP, "work/route.json"));
+    // the caller: its first calls decide, and keptRoute is what it passes from then on
+    const callerP = paperFolder(`${c.name}-caller`, c.spec, true);
+    mkdirSync(join(callerP, "agent"));
+    const first = asCaller(callerP, []);
+    assert.deepEqual([first.step.next, first.calls, keptRoute(first.step)], ["upload", c.first.calls, c.first.route], c.name);
+    addAgent(callerP, c.name, c.agent, c.then);
+    const route = keptRoute(first.step)!;
+    const j = jail(callerP, ["--route", route, "--stop-before-validate"]);
+    const step = nextStep({ ...base, routeRequested: route, ...j });
+    const seen = step.next === "upload" ? "upload" : step.next === "stop" ? step.reason : "rerun";
+    assert.equal(seen, c.outcome, c.name);
+    assert.equal(autoExit === 0, seen === "upload", `${c.name}: cli.py exited ${autoExit}`);
+    if (step.next === "upload") {
+      assert.deepEqual([step.record.extraction_report.route, step.record.extraction_report.route_reason], [route, `route_forced_${route}`], c.name);
+      assert.deepEqual([auto.route, auto.route_reason], [route, `route_forced_${route}`], c.name);
+    }
+    if (c.outcome === "verdict_fail") {
+      assert.deepEqual([auto.route, auto.route_reason, auto.fallback_from_tex], [route, `route_forced_${route}`, false], c.name);
+      const report = readFileSync(join(callerP, "out/validation_report.md"), "utf8");
+      assert.match(report, /\(failures: agent text: numbers not in the paper\)/, c.name);
+    }
+    // no PDF stage ran on a kept TeX route, and no TeX stage on a kept PDF one
+    const other = route === "tex" ? "pdf" : "tex";
+    for (const P of [autoP, callerP]) assert.ok(!existsSync(join(P, `out/${other}_2.txt`)) && !existsSync(join(P, `out/${other}_1b.txt`)), `${c.name}: ${P}`);
+  }
+});
+
+test("the caller's first call with an agent file already in the folder is refused, and nothing follows", { skip: !hasPython && "no python3 on this machine" }, () => {
+  const w = runPython([TF, VENDOR, "stage", STAGE], { env });
+  assert.equal(w.status, 0, w.stderr);
+  const P = paperFolder("first_call_agent", PASS, true);
+  addAgent(P, "first_call_agent", "12");
+  const r = asCaller(P, []);
+  assert.deepEqual([r.step, r.calls, r.marker], [{ next: "stop", reason: "extraction_failed" }, 1, null]);
+  assert.equal(extract(P, ["--route", "auto"]), 1);
 });

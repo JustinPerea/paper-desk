@@ -8,6 +8,11 @@
  * fallback the extraction stage cannot see is a TeX bundle that does not pass validation, so it is decided here: the
  * caller runs the PDF route once more with `--fallback-reason tex_verdict`. cli.py's `run --route auto` makes the same
  * choices in one process; test/route-plan.test.ts runs one table of cases through both and compares the outcomes.
+ *
+ * The route is decided once per extraction, by its first call (`auto`), before any agent file exists. The caller keeps
+ * it (keptRoute) in the extraction's own step results, and every later call of that extraction passes it as a fixed
+ * `tex` or `pdf`. A kept route never falls back: its FAIL goes back to the agent. Nothing the extraction stage writes
+ * chooses the route; what it reports can only stop a call.
  */
 
 /** The route_reason values cli.py writes; validate copies one into check/verdict.json, or null for anything else. */
@@ -49,8 +54,8 @@ export interface Verdict {
 }
 
 export interface RouteInput {
-  /** what the caller passed to paper-jail on its first call */
-  routeRequested: "auto" | "pdf";
+  /** what the caller passed to paper-jail on its first call: auto on an extraction's first call, then the kept route */
+  routeRequested: "auto" | "pdf" | "tex";
   attempt: "first" | "fallback";
   exit: number;
   /** set by the caller from its own time limit around the paper-jail call */
@@ -69,7 +74,7 @@ export type StopReason = "extraction_failed" | "validate_failed" | "verdict_fail
  * otherwise taken on its word); fallback_from_tex and tex_passed are derived from both.
  */
 export interface RouteRecord {
-  route_requested: "auto" | "pdf";
+  route_requested: RouteInput["routeRequested"];
   rerun_reason: "tex_verdict" | null;
   extraction_report: { route: "tex" | "pdf"; route_reason: RouteReason };
   fallback_from_tex: boolean;
@@ -85,12 +90,14 @@ export type NextStep =
 const ALLOWED: Record<RouteInput["routeRequested"], Record<RouteInput["attempt"], readonly RouteReason[]>> = {
   auto: { first: ["tex_built", "no_tex_source", "tex_stage_failed", "tex_over_budget"], fallback: ["tex_verdict"] },
   pdf: { first: ["route_forced_pdf"], fallback: [] },
+  tex: { first: ["route_forced_tex"], fallback: [] },
 };
+const TEX_REASONS: readonly RouteReason[] = ["tex_built", "route_forced_tex"];
 
 function report(input: RouteInput): RouteRecord["extraction_report"] | null {
   const v = input.verdict;
   if (!v?.route || !v.route_reason || !ALLOWED[input.routeRequested][input.attempt].includes(v.route_reason)) return null;
-  if (v.route !== (v.route_reason === "tex_built" ? "tex" : "pdf")) return null;
+  if (v.route !== (TEX_REASONS.includes(v.route_reason) ? "tex" : "pdf")) return null;
   return { route: v.route, route_reason: v.route_reason };
 }
 
@@ -105,8 +112,17 @@ export function routeRecord(
     rerun_reason: attempt === "fallback" ? "tex_verdict" : null,
     extraction_report,
     fallback_from_tex: attempt === "fallback" || reason === "tex_stage_failed" || reason === "tex_over_budget",
-    tex_passed: reason === "tex_built",
+    tex_passed: extraction_report.route === "tex",
   };
+}
+
+/**
+ * The route every later call of this extraction passes to paper-jail (`run <id> tex|pdf`, `assemble-validate <id>
+ * tex|pdf`): the route of the bundle the extraction's first call uploaded. Only an upload keeps a route; an extraction
+ * that stopped has no bundle for agent files to be written against.
+ */
+export function keptRoute(step: NextStep): "tex" | "pdf" | null {
+  return step.next === "upload" ? step.record.extraction_report.route : null;
 }
 
 const stop = (reason: StopReason): NextStep => ({ next: "stop", reason });
@@ -124,5 +140,6 @@ export function nextStep(input: RouteInput): NextStep {
   const claimed = report(input);
   if (!claimed) return stop("extraction_failed");
   if (input.verdict.verdict === "PASS") return { next: "upload", record: routeRecord(input.routeRequested, input.attempt, claimed) };
-  return claimed.route_reason === "tex_built" ? fallBack(input.secondsLeft) : stop("verdict_fail");
+  // a kept route (tex or pdf) never reaches the rerun: its FAIL goes back to the agent
+  return claimed.route_reason === "tex_built" && mayFallBack(input) ? fallBack(input.secondsLeft) : stop("verdict_fail");
 }
