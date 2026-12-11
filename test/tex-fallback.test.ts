@@ -178,6 +178,14 @@ test("--stop-before-validate: every stage but validate, the marker last, exit 3;
   assert.match(o.exit_stopped_pdf!.log, /stopped before validate \| route=pdf \(route_forced_pdf\)/);
 });
 
+test("a PASS report from a validate that exits non-zero is exit 1, on either route", skip, () => {
+  const o = results();
+  for (const name of ["exit_pass_report_validate_fails", "exit_pass_report_validate_fails_tex"]) {
+    assert.equal(o[name]!.returncode, 1, `${name}: ${o[name]!.log}`);
+    assert.match(o[name]!.log, /Summary: PASS \|/, name);
+  }
+});
+
 test("in the extraction jail's shape (the paper folder read-only, out/ work/ build/ writable inside only) a run empties the three and passes", skip, (t) => {
   const o = results();
   if (!o.jail_tex) return t.skip("running as root, which ignores the folder's mode");

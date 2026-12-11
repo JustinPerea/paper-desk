@@ -452,6 +452,9 @@ out["exit_reason_unknown"] = drive(paper("exit_reason_unknown"), PASS, ("--route
 out["exit_auto"] = drive(paper("exit_auto"), PASS, ("--route", "auto"))
 out["exit_pass_tex"] = drive(paper("exit_pass_tex"), PASS, ("--route", "tex"))
 out["exit_pass_pdf"] = drive(paper("exit_pass_pdf"), PASS)
+# validate wrote a PASS report and exited non-zero: the run is a failure (exit 1), not a pass
+out["exit_pass_report_validate_fails"] = drive(paper("exit_pass_report_validate_fails"), {**PASS, "pdf:6 validate": "report:PASS:1"})
+out["exit_pass_report_validate_fails_tex"] = drive(paper("exit_pass_report_validate_fails_tex"), {**PASS, "tex:6 validate": "report:PASS:1"}, ("--route", "tex"))
 out["exit_fail"] = drive(paper("exit_fail"), {**PASS, "pdf:6 validate": "report:FAIL:1"})
 
 # This process told to stop while run_until waits: the group is stopped first
