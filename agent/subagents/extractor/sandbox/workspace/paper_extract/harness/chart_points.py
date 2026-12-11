@@ -18,7 +18,19 @@ from collections import Counter
 import numpy as np
 import pymupdf
 import safe_exec
+import marker_shapes
 from pdftext import script_words
+
+
+def _verts(d):
+    """A path's vertices in drawing order: the start point of each line item."""
+    return [(it[1].x, it[1].y) for it in d["items"] if it[0] == "l"]
+
+
+def _marker(d, tol=1.5):
+    """marker_shapes.classify for a drawing: (shape, (x, y) anchor) or None."""
+    r = d["rect"]
+    return marker_shapes.classify("".join(it[0] for it in d["items"]), _verts(d), (r.x0, r.y0, r.x1, r.y1), tol)
 
 
 def parse_num(s):
@@ -435,6 +447,38 @@ def _axes(page, ycols, xrows, H, V):
     return found
 
 
+def _line_swatches(drawings, words):
+    """Legend line samples and vertical strokes. Returns (swatches, vbars, legend_words): swatches (x, y, colour, dashes,
+    label) are short horizontal strokes with words starting just right of them, at the stroke's middle; vbars
+    (x, y_top, y_bottom, colour) are vertical strokes (error bars); legend_words the ids of the swatches' label words."""
+    swatches, vbars = [], []
+    legend_words = set()
+    for d in drawings:
+        if d["type"] != "s" or {it[0] for it in d["items"]} != {"l"}:
+            continue
+        col = tuple(round(v, 3) for v in d.get("color") or [])
+        for it in d["items"]:
+            a, b = it[1], it[2]
+            if abs(a.x - b.x) < 0.05 and abs(a.y - b.y) > 0.5:
+                vbars.append(((a.x + b.x) / 2, min(a.y, b.y), max(a.y, b.y), col))
+        subs = _subpaths(d["items"])
+        if len(subs) == 1 and all(abs(p.y - subs[0][0].y) < 0.05 for p in subs[0]):
+            a, b = min(subs[0], key=lambda p: p.x), max(subs[0], key=lambda p: p.x)
+            if 5 <= abs(a.x - b.x) <= 40:
+                x1 = max(a.x, b.x)
+                row = sorted((w for w in words if abs((w[1] + w[3]) / 2 - a.y) < 4 and 0 <= w[0] - x1 < 12), key=lambda w: w[0])
+                if row:
+                    lab, last = [], row[0][0]
+                    for w in sorted((w for w in words if abs((w[1] + w[3]) / 2 - a.y) < 4 and w[0] >= x1), key=lambda w: w[0]):
+                        if w[0] - last > 8:
+                            break
+                        lab.append(w)
+                        last = w[2]
+                    legend_words |= {id(w) for w in lab}
+                    swatches.append(((a.x + b.x) / 2, a.y, col, d.get("dashes"), " ".join(w[4] for w in lab) or None))
+    return swatches, vbars, legend_words
+
+
 def panels(page, words, H, V):
     """Every axis pair in the figure, found from its tick labels: a y-axis tick column, with the x-axis tick row
     printed just below it (or no x row: a categorical axis, as in bar charts). Each panel gets its own linear fits
@@ -466,29 +510,7 @@ def panels(page, words, H, V):
     swords = script_words(page)
     found = _axes(page, ycols, xrows, H, V)
     regions = [f[3] for f in found]
-    swatches, vbars = [], []                  # (x, y, colour, dashes, label) and (x, y_top, y_bottom, colour)
-    for d in drawings:
-        if d["type"] != "s" or {it[0] for it in d["items"]} != {"l"}:
-            continue
-        col = tuple(round(v, 3) for v in d.get("color") or [])
-        for it in d["items"]:
-            a, b = it[1], it[2]
-            if abs(a.x - b.x) < 0.05 and abs(a.y - b.y) > 0.5:
-                vbars.append(((a.x + b.x) / 2, min(a.y, b.y), max(a.y, b.y), col))
-        subs = _subpaths(d["items"])
-        if len(subs) == 1 and all(abs(p.y - subs[0][0].y) < 0.05 for p in subs[0]):
-            a, b = min(subs[0], key=lambda p: p.x), max(subs[0], key=lambda p: p.x)
-            if 5 <= abs(a.x - b.x) <= 40:
-                x1 = max(a.x, b.x)
-                row = sorted((w for w in words if abs((w[1] + w[3]) / 2 - a.y) < 4 and 0 <= w[0] - x1 < 12), key=lambda w: w[0])
-                if row:
-                    lab, last = [], row[0][0]
-                    for w in sorted((w for w in words if abs((w[1] + w[3]) / 2 - a.y) < 4 and w[0] >= x1), key=lambda w: w[0]):
-                        if w[0] - last > 8:
-                            break
-                        lab.append(w)
-                        last = w[2]
-                    swatches.append(((a.x + b.x) / 2, a.y, col, d.get("dashes"), " ".join(w[4] for w in lab) or None))
+    swatches, vbars, legend_words = _line_swatches(drawings, words)
     # a line of words between two panels is the x-axis label of the panel above (measured from its tick labels) or
     # the title of the panel below, whichever it is closer to
     role = {}
@@ -499,7 +521,7 @@ def panels(page, words, H, V):
             top_line = min((w[1] for w in below), default=0)
             cat_rows |= {id(w) for w in below if w[1] <= top_line + 8}
     for w in plain:
-        if not _upright(w) or id(w) in cat_rows \
+        if not _upright(w) or id(w) in cat_rows or id(w) in legend_words \
                 or any(r.contains(pymupdf.Point((w[0] + w[2]) / 2, (w[1] + w[3]) / 2)) for r in regions):
             continue
         cx, cy, opts = (w[0] + w[2]) / 2, (w[1] + w[3]) / 2, []
@@ -510,12 +532,15 @@ def panels(page, words, H, V):
                 if xr and 0 <= cy - max(v[3] for _, v in xr) <= 25:
                     opts.append((cy - max(v[3] for _, v in xr), "x_label", id(r)))
         if opts:
-            role[id(w)] = min(opts)[1:]
+            # a tie (one frame found twice: 2611.33402v1 Figures 1 and 3) gives the word to every tied panel; picking
+            # one by id() made the owner depend on memory addresses from run to run
+            d, kind = min(o[:2] for o in opts)
+            role[id(w)] = (kind, {o[2] for o in opts if o[:2] == (d, kind)})
     out = []
     for yc, xr, yx0, region in found:
         others = [r for r in regions if r is not region]
         inside_other = lambda w: any(r.contains(pymupdf.Point((w[0] + w[2]) / 2, (w[1] + w[3]) / 2)) for r in others)
-        mine = lambda kind: [w for w in plain if role.get(id(w)) == (kind, id(region))]
+        mine = lambda kind: [w for w in plain if (rl := role.get(id(w))) and rl[0] == kind and id(region) in rl[1]]
         xl, top, right, bot = region.x0, region.y0 + 2, region.x1 - 2, region.y1 - 2
         # ticks snap only to strokes that touch the axis (tick marks, grid lines): a flat stretch of a data curve near
         # a label would otherwise win
@@ -537,12 +562,10 @@ def panels(page, words, H, V):
             elif d["type"] in ("f", "fs") and kinds == "re" and r.width >= 0.8 and r.width < 0.8 * region.width \
                     and r.height < 0.98 * region.height:
                 boxes.append(d)                  # a bar, a legend swatch or a square marker: decided below
-            elif 2 <= r.width < 15 and abs(r.width - r.height) < 1.5 and d["type"] in ("f", "fs") \
-                    and (set(kinds) == {"c"} or kinds in ("llll", "qu", "lll")):
-                if kinds == "lll":
-                    cx, cy = (sum(it[1].x for it in d["items"]) / 3, sum(it[1].y for it in d["items"]) / 3)
-                markers.append({"shape": "circle" if set(kinds) == {"c"} else {"llll": "diamond_or_square", "qu": "square",
-                                "lll": "triangle"}[kinds], "size_pt": round(r.width, 2), "x": tx(cx), "y": ty(cy),
+            elif 2 <= r.width < 15 and 2 <= r.height < 15 and d["type"] in ("f", "fs") \
+                    and kinds != "re" and (mk := _marker(d)):
+                shape, (cx, cy) = mk             # the anchor: see marker_shapes
+                markers.append({"shape": shape, "size_pt": round(r.width, 2), "x": tx(cx), "y": ty(cy),
                                 "center_pt": [round(cx, 1), round(cy, 1)], "fill": d.get("fill")})
             elif d["type"] in ("f", "fs") and d.get("fill") is not None and r.width >= 15 and len(d["items"]) >= 5 \
                     and set(kinds) <= {"l", "c"} and not all(c > 0.95 for c in d["fill"]):
@@ -582,8 +605,9 @@ def panels(page, words, H, V):
                                     "center_pt": [round(cx, 1), round(cy, 1)], "stroke": d.get("color")})
                     continue
                 if small and len(subs) == 1 and len(subs[0]) in (4, 5) and subs[0][0] == subs[0][-1]:
-                    vx = subs[0][:-1]          # a closed outline: a triangle sits on its centroid, not its box centre
-                    gx, gy = sum(p.x for p in vx) / len(vx), sum(p.y for p in vx) / len(vx)
+                    vx = subs[0][:-1]          # a closed outline: its anchor follows the filled shape's (marker_shapes)
+                    mk = marker_shapes.classify("l" * len(vx), [(p.x, p.y) for p in vx], (r.x0, r.y0, r.x1, r.y1))
+                    gx, gy = mk[1] if mk else ((r.x0 + r.x1) / 2, (r.y0 + r.y1) / 2)
                     markers.append({"shape": "open_triangle" if len(vx) == 3 else "open_square_or_diamond",
                                     "size_pt": round(r.width, 2), "x": tx(gx), "y": ty(gy),
                                     "center_pt": [round(gx, 1), round(gy, 1)], "stroke": d.get("color")})
@@ -601,6 +625,21 @@ def panels(page, words, H, V):
                         # limit, not data values
                         ln["clipped_vertices"] = edge
                     lines_.append(ln)
+        # a small square box centred on a vertex of a drawn line is that line's marker, not a bar: square markers
+        # placed at one height share their top and bottom edges, which the baseline test below would read as bars
+        # standing on a common baseline (2611.33791v1 Figure 14b: 16 squares of the Mean Value F1 line)
+        vertices = [(p.x, p.y) for l in lines_ for p in l["_pts"]]
+        def on_vertex(b):
+            r = b["rect"]
+            cx, cy = (r.x0 + r.x1) / 2, (r.y0 + r.y1) / 2
+            return 2 <= r.width < 15 and abs(r.width - r.height) < 1.5 and \
+                any(abs(x - cx) <= 1.0 and abs(y - cy) <= 1.0 for x, y in vertices)
+        for b in [b for b in boxes if on_vertex(b)]:
+            r = b["rect"]
+            markers.append({"shape": "square", "size_pt": round(r.width, 2), "x": tx((r.x0 + r.x1) / 2),
+                            "y": ty((r.y0 + r.y1) / 2), "center_pt": [round((r.x0 + r.x1) / 2, 1),
+                            round((r.y0 + r.y1) / 2, 1)], "fill": b.get("fill")})
+        boxes = [b for b in boxes if not on_vertex(b)]
         for l in lines_:                         # a vertex under a data marker is a plotted value, not a cut
             if l.get("clipped_vertices"):
                 keep = [k for k in l["clipped_vertices"] if not any(
@@ -610,9 +649,12 @@ def panels(page, words, H, V):
                     l["clipped_vertices"] = keep
                 else:
                     del l["clipped_vertices"]
-        filled = {tuple(m["center_pt"]) for m in markers if m["shape"] != "open_circle"}
+        # the outline of a filled marker, drawn as its own path: same centre and same size. A smaller ring on a filled
+        # marker is another series' point (2611.33402v1 Figure 2: an Oracle router point on the MiniMax M3 square)
+        filled = {(*m["center_pt"], m["size_pt"]) for m in markers if m["shape"] != "open_circle"}
         markers = [m for m in markers if m["shape"] != "open_circle" or not any(
-            abs(m["center_pt"][0] - a) <= 0.3 and abs(m["center_pt"][1] - b) <= 0.3 for a, b in filled)]  # outline of a filled marker
+            abs(m["center_pt"][0] - a) <= 0.3 and abs(m["center_pt"][1] - b) <= 0.3 and abs(m["size_pt"] - s) <= 0.5
+            for a, b, s in filled)]
         # a line's series: the legend swatch of its colour (a short horizontal stroke with words to its right), preferring
         # one inside this panel; an error bar: a vertical stroke of the line's colour through a vertex
         key = lambda c: tuple(round(v, 3) for v in c or [])
@@ -631,20 +673,28 @@ def panels(page, words, H, V):
                     eb.append({"x": tx(p.x), "y": ty(p.y), "lo": ty(v[2]), "hi": ty(v[1])})
             if eb:
                 l["error_bars"] = eb
-        bars, legend = [], {}
-        edges = Counter(round(b["rect"].y1 * 2) / 2 for b in boxes) + Counter(round(b["rect"].y0 * 2) / 2 for b in boxes)
+        bars, legend, swatch_boxes = [], {}, []
+        def label_row(r):
+            return sorted((w for w in plain if abs((w[1] + w[3]) / 2 - (r.y0 + r.y1) / 2) < 4 and w[0] >= r.x1),
+                          key=lambda w: w[0])
+        # a small square with a label starting just right of it is a legend swatch, even where the swatches of one
+        # legend row share their edges and would make a baseline (2611.33402v1 Figure 3)
+        sw_sq = {id(b) for b in boxes if 2 <= b["rect"].width < 15 and abs(b["rect"].width - b["rect"].height) < 1.5
+                 and (row := label_row(b["rect"])) and row[0][0] - b["rect"].x1 < 12}
+        edges = Counter(round(b["rect"].y1 * 2) / 2 for b in boxes if id(b) not in sw_sq) + \
+            Counter(round(b["rect"].y0 * 2) / 2 for b in boxes if id(b) not in sw_sq)
         baseline = edges.most_common(1)[0][0] if edges and edges.most_common(1)[0][1] >= 2 else None
         if baseline is not None:
-            baseline = float(np.median([e for b in boxes for e in (b["rect"].y0, b["rect"].y1) if abs(e - baseline) < 0.6]))
+            baseline = float(np.median([e for b in boxes if id(b) not in sw_sq for e in (b["rect"].y0, b["rect"].y1)
+                                        if abs(e - baseline) < 0.6]))
         swatch_x = [b["rect"].x0 for b in boxes]
         below = [w for w in plain if region.y1 - 2 <= w[1] <= region.y1 + 20]
         band = [w for w in below if w[1] <= min((v[1] for v in below), default=0) + 8]
         for b in boxes:
             r = b["rect"]
-            on = baseline is not None and (abs(r.y1 - baseline) < 0.6 or abs(r.y0 - baseline) < 0.6)
+            on = id(b) not in sw_sq and baseline is not None and (abs(r.y1 - baseline) < 0.6 or abs(r.y0 - baseline) < 0.6)
             if not on:
-                row = sorted((w for w in plain if abs((w[1] + w[3]) / 2 - (r.y0 + r.y1) / 2) < 4 and w[0] >= r.x1),
-                             key=lambda w: w[0])
+                row = label_row(r)
                 if row and row[0][0] - r.x1 < 12 and r.width <= 25 and r.height <= 12:   # a legend swatch
                     stop = min((x for x in swatch_x if x > r.x1), default=1e9)
                     lab, last = [], row[0][0]
@@ -654,6 +704,9 @@ def panels(page, words, H, V):
                         lab.append(w)
                         last = w[2]
                     legend[tuple(round(c, 3) for c in b.get("fill") or [])] = " ".join(w[4] for w in lab) or None
+                    if 2 <= r.width < 15 and abs(r.width - r.height) < 1.5:
+                        swatch_boxes.append({"shape": "square", "size_pt": round(r.width, 2), "fill": b.get("fill"),
+                                             "center_pt": [round((r.x0 + r.x1) / 2, 1), round((r.y0 + r.y1) / 2, 1)]})
                 elif 2 <= r.width < 15 and abs(r.width - r.height) < 1.5:
                     markers.append({"shape": "square", "size_pt": round(r.width, 2), "x": tx((r.x0 + r.x1) / 2),
                                     "y": ty((r.y0 + r.y1) / 2), "center_pt": [round((r.x0 + r.x1) / 2, 1),
@@ -684,6 +737,12 @@ def panels(page, words, H, V):
             sw = [s for s in swatches if s[2] == tuple(bd["fill"])]
             sw.sort(key=lambda s: not region.contains(pymupdf.Point(s[0], s[1])))
             bd["series"] = sw[0][4] if sw else legend.get(tuple(bd["fill"]))
+        markers, marker_legend = marker_shapes.split_legend(markers, plain, swatch_boxes, [(s[0], s[1], s[4]) for s in swatches],
+                                                            [w for w in words if parse_num(w[4]) is not None],
+                                                            [bd["fill"] for bd in bands] + [b["fill"] for b in bars])
+        # a labelled square that split_legend leaves is never put back as a data point: a band's swatch, a legend for
+        # bars in another panel, or one with wrapped labels would get an invented value. A named lone square point is
+        # lost instead (no witness rather than a false one)
         if not (markers or bars or lines_ or cloud or bands or (xfit and under)):
             continue                                  # a colour bar or a tick column with nothing to its right
         p = {"bbox_pt": [round(v, 1) for v in region], "x_axis": xfit, "y_axis": yfit, "x_categorical": xfit is None,
@@ -691,6 +750,8 @@ def panels(page, words, H, V):
              "y_label": _line_text(_words_in([w for w in plain if not inside_other(w)], yx0 - 30, region.y0, yx0 - 1,
                                              region.y1)),
              "markers": markers, "bars": bars, "lines": lines_}
+        if marker_legend:
+            p["marker_legend"] = marker_legend
         if bands:
             p["bands"] = bands
         if cloud:
@@ -1146,19 +1207,16 @@ def _outlined_panels(page):
             cx, cy = (r.x0 + r.x1) / 2, (r.y0 + r.y1) / 2
             kinds = "".join(it[0] for it in d["items"])
             # Markers (excluding legend swatches inside interior legend boxes)
-            if 2 <= r.width < 15 and 2 <= r.height < 15 and abs(r.width - r.height) < 2.0 and not in_leg(cx, cy):
-                if d["type"] in ("f", "fs") and (set(kinds) == {"c"} or kinds in ("re", "qu", "llll", "lll")):
-                    if kinds == "lll":
-                        cx = sum(it[1].x for it in d["items"]) / 3
-                        cy = sum(it[1].y for it in d["items"]) / 3
-                    shape = "circle" if set(kinds) == {"c"} else {"re": "square", "qu": "square",
-                            "llll": "diamond_or_square", "lll": "triangle"}[kinds]
+            if 2 <= r.width < 15 and 2 <= r.height < 15 and not in_leg(cx, cy):
+                if d["type"] in ("f", "fs") and (mk := _marker(d, tol=2.0)):
+                    shape, (cx, cy) = mk         # the anchor: see marker_shapes
                     if region.contains(pymupdf.Point(cx, cy)):
                         markers.append({"shape": shape, "size_pt": round(max(r.width, r.height), 2),
                                         "x": tx(cx), "y": ty(cy), "center_pt": [round(cx, 1), round(cy, 1)],
                                         "fill": rnd(d.get("fill"))})
                     continue
-                if d["type"] == "s" and set(kinds) == {"c"} and region.contains(pymupdf.Point(cx, cy)):
+                if d["type"] == "s" and set(kinds) == {"c"} and abs(r.width - r.height) < 2.0 \
+                        and region.contains(pymupdf.Point(cx, cy)):
                     markers.append({"shape": "open_circle", "size_pt": round(r.width, 2), "x": tx(cx), "y": ty(cy),
                                     "center_pt": [round(cx, 1), round(cy, 1)], "stroke": rnd(d.get("color"))})
                     continue
@@ -1287,10 +1345,10 @@ def analyse(path):
     markers, paths = [], []
     for d in page.get_drawings():
         r = d["rect"]; kinds = "".join(it[0] for it in d["items"])
-        square = 2 < r.width < 40 and abs(r.width - r.height) < 1.5
-        if square and kinds in ("cccc", "llll", "re", "qu", "lll", "llll"):
-            cx, cy = (r.x0 + r.x1) / 2, (r.y0 + r.y1) / 2
-            shape = {"cccc": "circle", "llll": "diamond_or_square", "re": "square", "qu": "square", "lll": "triangle"}[kinds]
+        small = 2 < r.width < 40 and 2 < r.height < 40
+        square = small and abs(r.width - r.height) < 1.5
+        if small and (kinds == "cccc" or set(kinds) != {"c"}) and (mk := _marker(d)):
+            shape, (cx, cy) = mk                 # the anchor: see marker_shapes
             markers.append({"shape": shape, "size_pt": round(r.width, 2), "center_pt": [round(cx, 2), round(cy, 2)],
                             "x": tx(cx), "y": ty(cy), "fill": d.get("fill"), "stroke": d.get("color"),
                             "nearest_text": nearest_text(cx, cy)})
@@ -1304,6 +1362,9 @@ def analyse(path):
             paths.append({"kind": "dashed_polyline", "points_data": [[tx(p.x), ty(p.y)] for p in pts[::2] + [pts[-1]]],
                           "stroke": d.get("color"), "dashes": d.get("dashes")})
     marker_like = lambda d: 2 < d["rect"].width < 40 and abs(d["rect"].width - d["rect"].height) < 1.5
+    markers, marker_legend = marker_shapes.split_legend(markers, label_words, (),
+                                             [(s[0], s[1], s[4]) for s in _line_swatches(page.get_drawings(), words)[0]],
+                                             [w for w in words if parse_num(w[4]) is not None])
     pans = panels(page, words, H, V)
     axis_cal = None
     if not xfit and not yfit and not pans and len(nums) < 4:
@@ -1315,6 +1376,8 @@ def analyse(path):
            "markers": markers, "paths": paths, "segments": segments, "filled_boxes": boxes,
            "panels": pans,
            "text_blocks": _text_blocks(page)}
+    if marker_legend:
+        res["marker_legend"] = marker_legend
     if axis_cal:
         res["axis_calibration"] = axis_cal
     return res

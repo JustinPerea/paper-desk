@@ -761,6 +761,101 @@ The figure step (its own lane) will have a model write figure prose and chart da
   - A URL the PDF wraps after a letter or digit, which `validate.py` did not join, does not count as printed, so citing it fails.
   - Text inside an image file under `agent/` is not read.
 
+## Chart markers on the PDF route (figure step, piece 1a-markers, 2026-12-10, branch `extract/chart-detect`)
+
+`chart_points.py` reads a vector chart's markers into data units, and those values later vouch for numbers the model
+writes about a figure. Some markers were read at the wrong point, some were not read at all, and legend swatches were
+read as data. Shape rules are in a new pure module, `marker_shapes.py` (no numpy or PyMuPDF), so they can be tested on
+recorded vertices.
+
+- **Anchors.** A marker's value is the point its plotting tool draws it around. matplotlib draws `^`, `v`, `<` and `>`
+  in a square box centred on the point, so the vertex mean sat a sixth of the marker's height off it (1.2 pt for a
+  7.2 pt triangle). On 2611.33791v1 Figure 4 every triangle came out 0.478 below the value Table 3 prints; all 18
+  markers now match it. pgfplots draws an
+  equilateral triangle on its centroid, so a triangle whose box is not square keeps the vertex mean. Stars (10 line
+  segments) and plus or x signs (12) also use the vertex mean, because a star's box is not centred on its point.
+  Circles, squares and diamonds use the box centre. On 2611.33896v1 Figures 5, 7, 9 and 10 and 2611.33791v1 Figure 14,
+  where markers sit on lines, each marker now lies on one of its line's vertices (0.00 pt; triangles were up to 0.67 pt
+  off before).
+- **Shapes read for the first time.** Stars and filled plus signs (2611.33791v1 Figure 4, 2611.33896v1 Figures 7 and
+  10), pgfplots' 3:4 diamonds (the "Partial routing" points of 2611.33402v1 Figures 2 to 5), and square markers drawn
+  on a line's vertices (2611.33791v1 Figure 14b's 16 Mean Value F1 squares, which the bar step had taken for 16 bars on
+  a shared baseline). A rhombus with an aspect of 0.5 to 2 is a diamond; anything else whose box is not square is
+  still skipped, so glyphs and icons in diagrams stay out.
+- **Legends.** `marker_shapes.split_legend` moves legend swatches out of `markers` into a new `marker_legend` list. An
+  entry carries shape, size, fill, stroke, label and position, and no data value, so no number in it can vouch for
+  prose (`prose_rules` reads x, y, values and ticks, none of which it holds). A legend is a column of two or more
+  markers at one x with labels starting under 12 pt to their right at one x, rows evenly spaced at most 15 pt apart,
+  and no two entries alike in shape, size and fill. A marker in the middle of a legend line sample is that entry's
+  marker. A number can continue a label ("Recurrent Llama 3.2", 2611.33896v1 Figure 4) but never start one, so a value
+  printed beside a point does not make it a legend entry. Points of one series at one x, each named beside it, stay
+  data, and so do named points with uneven spacing; both are must-not-fire panels in the synthetic chart.
+- **Squares with a label beside them** are never put back as data points when `split_legend` leaves them. A first
+  version read such a square as a named point whenever no bar had its fill; review showed that a band's swatch, a legend
+  for bars in another panel and a legend with wrapped labels would each get an invented value. A named lone square is
+  lost instead: no witness rather than a false one. A labelled marker filled like one of its panel's bands or bars is
+  that area's legend entry; its label may start with a number ("95% CI"). main read a band's square swatch as a
+  `square` data point too. The synthetic chart has a panel for each case.
+- **Plus and x signs** also need four-fold symmetry: a quarter turn about the centre maps the vertices onto themselves.
+  An outlined H, E or I-beam (axis-aligned edges) and a font's X with a thick and a thin stroke (diagonal edges) are 12-
+  sided too, and are tested as cases that must not fire.
+- **Title ties.** A word tied between two panels (one frame found twice: 2611.33402v1 Figure 3, and Figure 1 once
+  1b's caption pairing gives it a crop) went to the panel with the lower `id()`, so the owner depended on memory
+  addresses and changed between runs. It now goes to every tied panel.
+- **Known limits.** Two labelled points of different styles stacked at one x 15 pt apart or less read as a legend
+  column; they are dropped from the data (a lost witness, not a false one). The anchors come from how two tools draw
+  their marks: matplotlib (`markers.py`: triangles in a square box centred on the point, stars and plus or x signs
+  symmetric about it) and pgfplots (TikZ marks: an equilateral triangle on its centroid, a 3:4 diamond on its box
+  centre). The triangle rule picks between them by whether the box is square, and was checked against the values that
+  2611.33791v1 Table 3 prints; another tool's triangle would need its own check.
+- **meaning.py.** `_check_segments` (attention-style figures) took every filled top-level marker as a legend swatch and
+  indexed a segment's head number into them. It now reads `marker_legend` as well, so a head swatch moved there is still
+  found. None of the six papers' segment figures has a top-level legend, so their checks are unchanged; the test builds
+  one that does. `_check_points` compares a figure's markers by style, and legend swatches drawn in the data's style
+  counted as unclaimed data markers; with them gone that check can only pass more often on a correct transcription.
+- **Titles and bars.** Words of a legend label no longer join a panel title (2611.33896v1 Figure 7: "Floodgates Ouro
+  1.4B" is now "Ouro 1.4B"). Legend squares no longer set the bar baseline, which had made 2611.33402v1 Figure 3's
+  legend row into 6 bars.
+- **Six papers, before and after** (every figure whose markers changed; no figure lost a value that had one):
+
+  | figure | markers | bars | legend entries |
+  |---|---|---|---|
+  | 2611.33402v1 fig2 | 44 → 47 | 0 → 0 | 12 |
+  | 2611.33402v1 fig3 | 45 → 49 | 6 → 0 | 18 |
+  | 2611.33402v1 fig4, fig5 | 8 → 11 | 0 → 0 | 4 |
+  | 2611.33791v1 fig4 | 32 → 36 | 0 → 0 | 6 |
+  | 2611.33791v1 fig14 | 40 → 54 | 16 → 0 | 3 |
+  | 2611.33896v1 fig4 | 47 → 50 | 11 → 4 | 5 |
+  | 2611.33896v1 fig5 | 135 → 134 | 0 → 0 | 1 |
+  | 2611.33896v1 fig6 | 90 → 86 | 0 → 0 | 4 |
+  | 2611.33896v1 fig7 | 140 → 209 | 10 → 0 | 4 |
+  | 2611.33896v1 fig8 | 253 → 258 | 6 → 0 | 1 |
+  | 2611.33896v1 fig9 | 118 → 120 | 4 → 0 | 2 |
+  | 2611.33896v1 fig10 | 97 → 137 | 0 → 0 | 3 |
+
+  Legend entries count the top level and the panels, so an entry can appear twice. 2611.27106v1 is unchanged.
+  2611.26897v1 Figure 9 keeps its 17 markers; three of them, which were `diamond_or_square`, are now `square`.
+  2611.26897v1 Figure 2 and 2611.27139v1 Figure 1 are diagrams: their arrowheads were read as top-level triangles
+  against an axis fit made from numbers in the diagram, before and after. The anchor rule moved those arrowheads by
+  about 0.48 pt. Those values were meaningless before and still are; 1a-axes' fit guard is the place to drop such fits.
+- **Full pipeline.** Each of the six papers was run through `paper-extract run --route pdf` with main's harness and
+  with this one: every verdict and percentage is the same, and so are the validation report, paper.md, paper.slim.md
+  and index.json; only `work/charts` changes. 2611.33791v1 was run with the spike's agent/ files (PASS, 100%
+  accounted, 92.77% exact). That agent/ has no chart data files, so the chart meaning checks did not run there.
+  2611.26897v1, 2611.33896v1 and 2611.33402v1 FAIL on main for reasons this change does not touch.
+- **Tests.** `test/marker-shapes.test.ts` (5 tests) runs `marker_shapes.py` on drawings recorded from the fixture
+  papers and on synthetic shapes, each rule with a case it must not fire on, and `meaning._check_segments` on a chart
+  whose head swatch is in `marker_legend` (it fails on the `meaning.py` before this change). A fifth test runs
+  `prose_rules.chart_witnesses` on a chart file with markers, a marker legend and a panel: only the markers' `x` and
+  `y` are witnesses, never `center_pt`, `size_pt`, a fill or the digits of a legend label ("Llama 3.2"). A harvest
+  that took those fields fails it. `tests/chart_panels/markers.pdf` (from
+  `gen_markers.py`) adds nine panels to `check.py`: main's `chart_points.py` fails six of them. Three must-not-fire
+  panels pass on main: "Named points", "Wrapped legend" (square swatches for bars in another panel, one label wrapped
+  so the rows are unevenly spaced) and "Legend elsewhere" (the same swatches, evenly spaced). "Band legend" fails on
+  main, which reads the band's swatch as a data point. `synth.pdf` is unchanged and still passes.
+- **Not covered.** A legend with one entry, no line sample and no matching band or bar stays a data point. Top-level
+  markers on a log axis still hold log10 values, as before. Shared, broken, split and ordinal axes are piece 1a-axes.
+
 ## TeX route, piece 1: the four crash sites (2026-12-10, branch `extract/tex-route`)
 
 Justin's decision on 2026-12-10: when arXiv serves TeX source, run the TeX route first and keep its bundle only if it passes every check, otherwise use the PDF route's bundle. The route stopped with an error on four real papers, and this piece fixes those four places.
