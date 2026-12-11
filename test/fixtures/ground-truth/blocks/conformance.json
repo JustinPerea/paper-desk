@@ -809,6 +809,155 @@
      "Arash Afkanpour, Omkar Dige, Fatemeh Tavakoli, Negin Baghbanzadeh, Farnaz Kohankhaki, and Elham Dolatabadi. *Automated capability evaluation of foundation models.* arXiv preprint arXiv:2505.17228, 2025. URL <https://arxiv.org/abs/2505.17228>."
     ]
    ]
+  },
+  {
+   "matcher": "merged-cells",
+   "text": "*Merged cells (one printed value covering several columns, kept in the first of them):* row 1: \"x\" spans column 12 / Acc through column 2.",
+   "expect": [
+    [
+     "row",
+     "int",
+     "1"
+    ],
+    [
+     "cell",
+     "cell",
+     "x"
+    ],
+    [
+     "fromcolumn",
+     "column",
+     "column 12 / Acc"
+    ],
+    [
+     "toj",
+     "int",
+     "2"
+    ]
+   ]
+  },
+  {
+   "matcher": "merged-cells",
+   "text": "*Merged cells (one printed value covering several columns, kept in the first of them):* row 1: \"x\" spans column 1 through column 2.",
+   "expect": [
+    [
+     "row",
+     "int",
+     "1"
+    ],
+    [
+     "cell",
+     "cell",
+     "x"
+    ],
+    [
+     "fromj",
+     "int",
+     "1"
+    ],
+    [
+     "toj",
+     "int",
+     "2"
+    ]
+   ]
+  },
+  {
+   "matcher": "merged-cells",
+   "text": "*Merged cells (one printed value covering several columns, kept in the first of them):* row \"r\": \"x\" spans Epochs through 5 through Size.",
+   "expect": null
+  },
+  {
+   "matcher": "merged-cells",
+   "text": "*Merged cells (one printed value covering several columns, kept in the first of them):* row \"r\": \"x\" spans A; B through C; row 2: \"y\" spans column 1 through column 3.",
+   "expect": [
+    [
+     "rowcell",
+     "cell",
+     "r"
+    ],
+    [
+     "cell",
+     "cell",
+     "x"
+    ],
+    [
+     "fromcolumn",
+     "column",
+     "A; B"
+    ],
+    [
+     "tocolumn",
+     "column",
+     "C"
+    ],
+    [
+     "row",
+     "int",
+     "2"
+    ],
+    [
+     "cell",
+     "cell",
+     "y"
+    ],
+    [
+     "fromj",
+     "int",
+     "1"
+    ],
+    [
+     "toj",
+     "int",
+     "3"
+    ]
+   ]
+  },
+  {
+   "matcher": "merged-cells",
+   "text": "*Merged cells (one printed value covering several columns, kept in the first of them):* row \"r\": \"x\" spans A through B; C; row 2: \"y\" spans column 1 through column 3.",
+   "expect": [
+    [
+     "rowcell",
+     "cell",
+     "r"
+    ],
+    [
+     "cell",
+     "cell",
+     "x"
+    ],
+    [
+     "fromcolumn",
+     "column",
+     "A"
+    ],
+    [
+     "tocolumn",
+     "column",
+     "B; C"
+    ],
+    [
+     "row",
+     "int",
+     "2"
+    ],
+    [
+     "cell",
+     "cell",
+     "y"
+    ],
+    [
+     "fromj",
+     "int",
+     "1"
+    ],
+    [
+     "toj",
+     "int",
+     "3"
+    ]
+   ]
   }
  ],
  "inline": [
@@ -822,7 +971,7 @@
   },
   {
    "text": "éhat( x)",
-   "expect": "éˆx"
+   "expect": "éhat( x)"
   },
   {
    "text": "x^{2} y_{i}",
@@ -851,6 +1000,22 @@
   {
    "text": "widehat(Pr) widehat( Pr ) widehat(x y) hat(z) hat( z ) hat(z w)",
    "expect": "ˆPr ˆPr ˆx y ˆz ˆz hat(z w)"
+  },
+  {
+   "text": "éhat( x) and αhat(x) and 𝒲hat(x) and 2hat(x) and _hat(x)",
+   "expect": "éhat( x) and αhat(x) and 𝒲hat(x) and 2hat(x) and _hat(x)"
+  },
+  {
+   "text": "−hat(x) (hat(x)) 𝒲 hat(x) ∑binom(n, k) xwidehat(y) widehat(y)",
+   "expect": "−ˆx (ˆx) 𝒲 ˆx ∑ n k  xwidehat(y) ˆy"
+  },
+  {
+   "text": "hat(        x) hat(         x) binom(        n, k) binom(         n, k)",
+   "expect": "ˆx hat(         x)  n k    n k "
+  },
+  {
+   "text": "widehat(         xy)",
+   "expect": "ˆ xy"
   }
  ],
  "rejects": [
@@ -2814,6 +2979,103 @@
        }
       ],
       "prints": "A{[ {n}]}"
+     }
+    ]
+   }
+  },
+  {
+   "why": "a slot type acceptance has no check for",
+   "registry": {
+    "format": 1,
+    "about": "",
+    "syntax": {},
+    "inline": {
+     "about": "",
+     "forms": [
+      {
+       "id": "f",
+       "form": "x\\(([^()]+)\\)",
+       "reads": "{1}",
+       "means": "m"
+      }
+     ]
+    },
+    "slot_types": {
+     "int": {
+      "pattern": "[0-9]+",
+      "check": "c"
+     },
+     "figure-number": {
+      "pattern": "[0-9]+",
+      "check": "c"
+     },
+     "bogus": {
+      "pattern": "[a-z]+",
+      "check": "c"
+     }
+    },
+    "blocks": [
+     {
+      "id": "a",
+      "template": "A {n}",
+      "slots": {
+       "n": "int"
+      },
+      "then": [
+       {
+        "list": "+ {k}",
+        "slots": {
+         "k": "int"
+        }
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "why": "starts_word that isn't a boolean",
+   "registry": {
+    "format": 1,
+    "about": "",
+    "syntax": {},
+    "inline": {
+     "about": "",
+     "forms": [
+      {
+       "id": "f",
+       "form": "x\\(([^()]+)\\)",
+       "reads": "{1}",
+       "means": "m",
+       "starts_word": "yes"
+      }
+     ]
+    },
+    "slot_types": {
+     "int": {
+      "pattern": "[0-9]+",
+      "check": "c"
+     },
+     "figure-number": {
+      "pattern": "[0-9]+",
+      "check": "c"
+     }
+    },
+    "blocks": [
+     {
+      "id": "a",
+      "template": "A {n}",
+      "slots": {
+       "n": "int"
+      },
+      "then": [
+       {
+        "list": "+ {k}",
+        "slots": {
+         "k": "int"
+        }
+       }
+      ]
      }
     ]
    }

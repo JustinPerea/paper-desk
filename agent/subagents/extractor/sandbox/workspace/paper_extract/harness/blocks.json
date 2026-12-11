@@ -14,23 +14,26 @@
     "prints": "a template over the form's own slots giving the words of the block the paper prints (a caption's label); they are read as paper text, the rest of the template is not"
   },
   "inline": {
-    "about": "Notation the extractor writes inside paper text, read everywhere paper text is read. `form` is a pattern in the same subset as `slot_types`; `reads` is the printed text it stands for, {1} its first group. Forms apply in this order. Space or tab just inside a form's brackets, or around its commas, is not content: a form reads the same with or without it. Single-character scripts (x^t, f_θ) need no entry: a word breaks at ^ and _ like at any other punctuation.",
+    "about": "Notation the extractor writes inside paper text, read everywhere paper text is read. `form` is a pattern in the same subset as `slot_types`; `reads` is the printed text it stands for, {1} its first group. Forms apply in this order. Space or tab just inside a form's brackets, or around its commas, is not content: a form reads the same with or without up to 8 of them (a longer run is the group's text, or the form doesn't match). A form with `starts_word` applies only where the character before it is not a letter, mark or number (Unicode general categories L, M and N) and not \"_\": \"what(x)\" and \"éhat(x)\" hold no hat, \"−hat(x)\" and \"(hat(x)\" do. Each reader applies `starts_word` in code, since the pattern subset has no Unicode letter class. Single-character scripts (x^t, f_θ) need no entry: a word breaks at ^ and _ like at any other punctuation.",
     "forms": [
       {
         "id": "accent-widehat",
-        "form": "widehat\\([ \\t]*([^()]*[^ \\t()])[ \\t]*\\)",
+        "form": "widehat\\([ \\t]{0,8}([^()]*[^ \\t()])[ \\t]{0,8}\\)",
+        "starts_word": true,
         "reads": "ˆ{1}",
         "means": "a wide circumflex printed over the group (TeX \\widehat)"
       },
       {
         "id": "accent-hat",
-        "form": "(?<![A-Za-z0-9_])hat\\([ \\t]*([^ \\t\\n\\r\\f\\v()]+)[ \\t]*\\)",
+        "form": "hat\\([ \\t]{0,8}([^ \\t\\n\\r\\f\\v()]+)[ \\t]{0,8}\\)",
+        "starts_word": true,
         "reads": "ˆ{1}",
         "means": "a circumflex printed over the token (TeX \\hat)"
       },
       {
         "id": "binomial",
-        "form": "(?<![A-Za-z0-9_])binom\\([ \\t]*([^(),]*[^ \\t(),])[ \\t]*,[ \\t]*([^(),]*[^ \\t(),])[ \\t]*\\)",
+        "form": "binom\\([ \\t]{0,8}([^(),]*[^ \\t(),])[ \\t]{0,8},[ \\t]{0,8}([^(),]*[^ \\t(),])[ \\t]{0,8}\\)",
+        "starts_word": true,
         "reads": " {1} {2} ",
         "means": "a binomial coefficient, printed as {1} over {2} between parentheses with no bar (TeX \\binom); not a fraction, so a display's fence carries no \"/\" for it"
       },
@@ -188,8 +191,8 @@
       "check": "a cell of the scope table's grid"
     },
     "column": {
-      "pattern": "[^\"\\n]+?",
-      "check": "the header path of one column of the scope table's grid: the column's header cells top to bottom, a spanning head counted over every column it spans, joined by \" / \"; a path two columns share names neither"
+      "pattern": "(?!column [0-9])(?:[^\"\\n ]| (?!through ))+?|column [0-9]+(?: (?!through )|[^0-9\"\\n ])(?:[^\"\\n ]| (?!through ))*?",
+      "check": "the header path of one column of the scope table's grid: the column's header cells top to bottom, a spanning head counted over every column it spans, joined by \" / \"; a path two columns share names neither. A path is never exactly \"column\" and a number, and never holds \" through \": the index form and the merged-cells template's own words read one way only, so a list of items can't be split two ways"
     },
     "equation-number": {
       "pattern": "[A-Z]?[0-9]+[a-z]?",
@@ -756,8 +759,8 @@
         "latex_tables.py:153-160",
         "latex_tables.py:171-172"
       ],
-      "writer_change": "write \"column N\" for a column whose header path another column of the table has too (today the path, which names neither)",
-      "note": "the writer names a column by its header path (its header cells top to bottom, a spanning head repeated over each column it spans, joined by \" / \"), or \"column N\" (1-based) when that path is empty or another column has it too; the index form is read first"
+      "writer_change": "write \"column N\" for a column whose header path another column of the table has too (today the path, which names neither), and for one whose path holds \" through \" or is exactly \"column\" and a number",
+      "note": "the writer names a column by its header path (its header cells top to bottom, a spanning head repeated over each column it spans, joined by \" / \"), or \"column N\" (1-based) when that path is empty, another column has it too, it holds \" through \", or it is exactly \"column\" and a number; the column type's pattern refuses those last two paths, so each item reads one way and a long list that fails at its end fails in time linear in its length"
     },
     {
       "id": "equation-head",

@@ -12,12 +12,27 @@ Prints one JSON object:
   cases     for each case: {"slots": [[name, type, value], ...] or null, "known": bool} for a case naming a "matcher",
             else {"heads": [the ids of every form whose head matches its text]}
   inline    for each inline case, the text with the registry's inline notation read
+  slot_types  the slot types this reader knows (acceptance's SLOT_TYPES), in order
+  unicode   Python's Unicode version, and every code point is_word_char takes, as [first, last] ranges
+  timing    for each timing case, the CPU seconds one call takes on each of its texts, in order (the fastest of five
+            rounds); null for every text after one call took over a second, or, when the case gives the texts'
+            sizes, after one took more than twice what linear growth from the text before allows (plus 0.25 ms), so
+            a blow-up stops at the first step that shows it
 """
 import json
 import re
 import sys
+import time
+import unicodedata
 
 TOP_KEYS = {"format", "about", "syntax", "inline", "slot_types", "model_text", "blocks"}
+# the slot types acceptance has a check for (lib/acceptance-registry.ts SLOT_TYPES, which the test holds equal)
+SLOT_TYPES = [
+    "text", "figure-text", "int", "number", "version", "equation-id", "figure-source-id", "page", "page-list", "pages",
+    "arxiv-id", "submitted", "updated", "categories", "licence", "arxiv-comment", "authors", "arxiv-title", "source-file",
+    "bundle-path", "bundle-paths", "figure-number", "figure-label", "figure-page", "figure-phrase", "plot-header",
+    "table-number", "table-label", "table-page", "cell", "column", "equation-number", "cite-label",
+]
 FORM_KEYS = {"id", "template", "slots", "prints", "then", "scope", "writers", "writer_change", "note"}
 PART_KEYS = {"list", "template", "slots", "optional", "repeat", "fence", "pipe_table", "header", "cells"}
 
@@ -254,6 +269,8 @@ def compile_registry(raw):
         raise RegistryError("registry: slot_types is not an object")
     types = {}
     for name, t in raw["slot_types"].items():
+        if name not in SLOT_TYPES:
+            raise RegistryError(f'slot type "{name}": acceptance has no check for it')
         if not isinstance(t, dict) or not isinstance(t.get("pattern"), str) or not isinstance(t.get("check"), str):
             raise RegistryError(f'slot type "{name}": needs a pattern and a check')
         unknown_keys(t, {"pattern", "check"}, f'slot type "{name}"')
@@ -275,7 +292,9 @@ def compile_registry(raw):
     for i, f in enumerate(inl["forms"]):
         if not isinstance(f, dict) or not all(isinstance(f.get(k), str) for k in ("id", "form", "reads", "means")):
             raise RegistryError(f"inline form {i}: needs id, form, reads and means")
-        unknown_keys(f, {"id", "form", "reads", "means"}, f'inline form "{f["id"]}"')
+        unknown_keys(f, {"id", "form", "reads", "means", "starts_word"}, f'inline form "{f["id"]}"')
+        if "starts_word" in f and not isinstance(f["starts_word"], bool):
+            raise RegistryError(f'inline form "{f["id"]}": starts_word is not a boolean')
         outside = subset_problem(f["form"])
         if outside:
             raise RegistryError(f'inline form "{f["id"]}": {outside} is outside the subset JavaScript and Python read alike')
@@ -288,7 +307,7 @@ def compile_registry(raw):
         for m in re.finditer(r"\{([0-9]+)\}", f["reads"]):
             if int(m.group(1)) < 1 or int(m.group(1)) > rx.groups:
                 raise RegistryError(f'inline form "{f["id"]}": reads {{{m.group(1)}}}, the form has {rx.groups} groups')
-        inline.append((rx, f["reads"]))
+        inline.append((rx, f["reads"], f.get("starts_word") is True))
     if "model_text" in raw:
         m = raw["model_text"]
         if not isinstance(m, dict) or not isinstance(m.get("open"), str) or not isinstance(m.get("close"), str) \
@@ -357,11 +376,19 @@ def read_slots(m, text):
 
 
 def split_list(lst, v):
+    """A list value cut into its items, as lib/acceptance-registry.ts splitList cuts it: a greedy pass first, then
+    each cut testing its tail only if the greedy pass leaves a piece that isn't an item."""
+    out = cut_list(lst, v, False)
+    return out if out is not None else cut_list(lst, v, True)
+
+
+def cut_list(lst, v, check_tail):
     out, rest, sep = [], v, lst["separator"]
     while True:
         cut, at = -1, rest.find(sep)
         while at >= 0:
-            if read_slots(lst["item"], rest[:at]) is not None and lst["whole"].fullmatch(rest[at + len(sep):]):
+            if read_slots(lst["item"], rest[:at]) is not None and \
+                    (not check_tail or lst["whole"].fullmatch(rest[at + len(sep):])):
                 cut = at
                 break
             at = rest.find(sep, at + 1)
@@ -374,16 +401,86 @@ def split_list(lst, v):
         rest = rest[cut + len(sep):]
 
 
+def is_word_char(ch):
+    """A word character, for an inline form's starts_word: a letter, mark or number (Unicode general categories L, M
+    and N) or "_", as lib/acceptance-registry.ts isWordChar reads them."""
+    return ch == "_" or unicodedata.category(ch)[0] in "LMN"
+
+
 def fold_inline(inline, s):
-    for rx, reads in inline:
-        s = rx.sub(lambda m, reads=reads: re.sub(r"\{([0-9]+)\}", lambda k: m.group(int(k.group(1))) or "", reads), s)
+    for rx, reads, starts_word in inline:
+        sub = lambda m, reads=reads: re.sub(r"\{([0-9]+)\}", lambda k: m.group(int(k.group(1))) or "", reads)
+        if not starts_word:
+            s = rx.sub(sub, s)
+            continue
+        # leftmost matches from each position, as sub would take them, skipping one that follows a word character
+        out, at, pos = [], 0, 0
+        while True:
+            m = rx.search(s, pos)
+            if m is None:
+                break
+            if m.start() > 0 and is_word_char(s[m.start() - 1]):
+                pos = m.start() + 1
+                continue
+            out += [s[at:m.start()], sub(m)]
+            at = pos = m.end()
+        s = "".join(out) + s[at:]
     return s
+
+
+def word_ranges():
+    out, start = [], None
+    for c in range(0x110000 + 1):
+        w = c <= 0x10FFFF and is_word_char(chr(c))
+        if w and start is None:
+            start = c
+        elif not w and start is not None:
+            out.append([start, c - 1])
+            start = None
+    return out
+
+
+def cpu_per_call(f, min_s=0.005, rounds=5):
+    f()
+    t0 = time.process_time()
+    f()
+    one = time.process_time() - t0
+    if one > 1.0:
+        return one
+    reps = max(1, min(10000, int(min_s / max(one, 1e-6)) + 1))
+    best = one if reps == 1 else float("inf")
+    for _ in range(rounds):
+        t0 = time.process_time()
+        for _ in range(reps):
+            f()
+        best = min(best, (time.process_time() - t0) / reps)
+    return best
+
+
+def time_case(c, matchers, inline):
+    """CPU seconds per call for each of a timing case's texts: a matcher read or the inline fold."""
+    if c["kind"] == "inline":
+        call = lambda t: fold_inline(inline, t)
+    else:
+        m = matchers[c["matcher"]]
+        call = lambda t: read_slots(m, t)
+    out, blown, sizes = [], False, c.get("sizes")
+    for i, t in enumerate(c["texts"]):
+        if blown:
+            out.append(None)
+            continue
+        s = cpu_per_call(lambda: call(t))
+        out.append(s)
+        blown = s > 1.0 or (sizes is not None and i > 0 and s > 2 * sizes[i] / sizes[i - 1] * out[i - 1] + 0.00025)
+    return out
 
 
 def main():
     raw = json.load(open(sys.argv[1], encoding="utf-8"))
     fx = json.load(sys.stdin if sys.argv[2] == "-" else open(sys.argv[2], encoding="utf-8"))
-    out = {"rejects": []}
+    out = {"rejects": [], "slot_types": SLOT_TYPES}
+    if fx.get("unicode"):
+        out["unicode"] = {"version": unicodedata.unidata_version, "word": word_ranges()}
     if "base" in fx:
         try:
             compile_registry(fx["base"])
@@ -412,6 +509,7 @@ def main():
         else:
             out["cases"].append({"heads": [h for h in heads if read_slots(matchers[h], c["text"]) is not None]})
     out["inline"] = [fold_inline(inline, c["text"]) for c in fx.get("inline", [])]
+    out["timing"] = [time_case(c, matchers, inline) for c in fx.get("timing", [])]
     print(json.dumps(out, ensure_ascii=False))
 
 

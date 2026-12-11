@@ -1887,6 +1887,31 @@ Rules beyond the limits: regular files and directories only (every other typefla
   - A one-character raised run written bare ("^1Dhillon", "τ^2-Bench") stays a TeX writer defect: ^{…} is the
     registry's only raised form.
 
+### Review of #63: the registry's readers
+
+- Merged-cells lists took exponential time when they failed at the end: "column 1" read both as `column {fromj}` and
+  as a header path, and a path could hold the template's own " through ", so each item read two or four ways. The
+  `column` type's pattern now refuses a path that is exactly "column" and a number or that holds " through " (the
+  writer names such a column "column N"), so each item reads one way. List splitting cuts greedily first (the leftmost
+  separator whose head is one item); only a list whose items hold the separator falls back to testing each tail,
+  which is quadratic. Both readers agree on every case.
+- `widehat(`, `hat(` and `binom(` took quadratic time on long runs of space or tab inside their brackets. The forms
+  now allow up to 8 there; a longer run is the group's own text, or the form doesn't match.
+- The forms' lookbehind `(?<![A-Za-z0-9_])` was ASCII-only, so "éhat(x)" read as a hat (a conformance case pinned it).
+  The pattern subset has no Unicode letter class, so "starts a word" is now the forms' declared `starts_word`
+  property. Each reader applies it in code: TypeScript with `\p{L}\p{M}\p{N}` and "_", Python with
+  `unicodedata.category`. A combining mark counts as a word character, so a decomposed "é" behaves like a precomposed
+  one. A test sweeps every code point through both predicates. Node 24 (ICU 78.3) and Python 3.15 both read
+  Unicode 17.0, and they disagree on 0 code points. If a runtime update makes them disagree, the test lists the
+  code points.
+- The Python reader took any slot type. It now knows exactly acceptance's `SLOT_TYPES` (a test holds the two lists
+  equal), and every rejects case fails in both readers for the same reason, apart from the regex engines' own
+  compile messages.
+- `test/acceptance-scaling.test.ts` times both readers on CPU time, Python inside its own process. A size ladder
+  (each size about twice the last) checks each step before running the next, so a regression fails at a small size
+  instead of hanging. With the old column pattern, the TypeScript reader fails at the 6-to-12 item step and Python at
+  3-to-6; with unbounded spaces, both fail at 1,000 to 8,000 characters. No verdict on the twelve bundles moved.
+
 ## Prompt, output schema and agent files (figure step, piece 2, 2026-12-10, branch `figure/prompt`)
 
 - The model answers in `figureOutputSchema` (`agent/lib/figure-output.ts`): a kind, a one-sentence type, names, a

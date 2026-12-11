@@ -64,6 +64,8 @@ export interface InlineForm {
   form: string;
   reads: string;
   means: string;
+  /** The form applies only where the character before it is not a word character (isWordChar). */
+  starts_word?: boolean;
 }
 
 export interface RegistryFile {
@@ -101,7 +103,7 @@ export interface Matcher {
 export interface Registry {
   file: RegistryFile;
   forms: Array<{ def: FormDef; head: Matcher; then: CompiledPart[]; prints: Piece[] | null }>;
-  inline: Array<{ id: string; re: RegExp; reads: string }>;
+  inline: Array<{ id: string; re: RegExp; reads: string; startsWord: boolean }>;
   /** Every template by address: a form's id for its head, "<id>/then/<k>" for a then part, "/repeat/<k>" inside. */
   matchers: Map<string, Matcher>;
 }
@@ -355,7 +357,8 @@ export function compileRegistry(raw: unknown): Registry {
   const inline = (raw.inline.forms as unknown[]).map((f, i) => {
     if (!isObj(f) || typeof f.id !== "string" || typeof f.form !== "string" || typeof f.reads !== "string" || typeof f.means !== "string")
       throw new RegistryError(`inline form ${i}: needs id, form, reads and means`);
-    unknownKeys(f, new Set(["id", "form", "reads", "means"]), `inline form "${f.id}"`);
+    unknownKeys(f, new Set(["id", "form", "reads", "means", "starts_word"]), `inline form "${f.id}"`);
+    if (f.starts_word !== undefined && typeof f.starts_word !== "boolean") throw new RegistryError(`inline form "${f.id}": starts_word is not a boolean`);
     const outside = subsetProblem(f.form);
     if (outside) throw new RegistryError(`inline form "${f.id}": ${outside} is outside the subset JavaScript and Python read alike`);
     let re: RegExp;
@@ -368,7 +371,7 @@ export function compileRegistry(raw: unknown): Registry {
     const groups = (new RegExp(`${f.form}|`, "u").exec("") as RegExpExecArray).length - 1;
     for (const m of f.reads.matchAll(/\{(\d+)\}/g))
       if (Number(m[1]) < 1 || Number(m[1]) > groups) throw new RegistryError(`inline form "${f.id}": reads {${m[1]}}, the form has ${groups} groups`);
-    return { id: f.id, re, reads: f.reads };
+    return { id: f.id, re, reads: f.reads, startsWord: f.starts_word === true };
   });
   if (raw.model_text !== undefined) {
     const m = raw.model_text;
@@ -452,19 +455,25 @@ export function readSlots(m: Matcher, text: string): SlotValue[] | null {
 /**
  * A list value cut into its items: the first item ends at the leftmost separator where what comes before is one item
  * and what comes after is still a list, so a separator inside an item's text doesn't cut it.
+ *
+ * First a greedy pass cuts at the leftmost separator where what comes before is one item. When every piece it leaves
+ * is an item, each of its tails was a list, so its cuts are the ones above, found in time linear in the list. Only a
+ * list whose items hold the separator can leave a piece that isn't an item; then each cut also tests its tail.
  */
 function splitList(list: NonNullable<Group["list"]>, v: string): string[] | null {
+  return cutList(list, v, false) ?? cutList(list, v, true);
+}
+
+function cutList(list: NonNullable<Group["list"]>, v: string, checkTail: boolean): string[] | null {
   const out: string[] = [];
   let rest = v;
   for (;;) {
     let cut = -1;
     for (let at = rest.indexOf(list.separator); at >= 0; at = rest.indexOf(list.separator, at + 1)) {
-      const head = rest.slice(0, at);
-      const tail = rest.slice(at + list.separator.length);
-      if (readSlots(list.item, head) !== null && list.whole.test(tail)) {
-        cut = at;
-        break;
-      }
+      if (readSlots(list.item, rest.slice(0, at)) === null) continue;
+      if (checkTail && !list.whole.test(rest.slice(at + list.separator.length))) continue;
+      cut = at;
+      break;
     }
     if (cut < 0) {
       if (readSlots(list.item, rest) === null) return null;
@@ -498,9 +507,49 @@ export function headMatches(reg: Registry, b: MdBlock): Array<{ id: string; slot
   return out;
 }
 
+/**
+ * A word character, for an inline form's `starts_word`: a letter, mark or number (Unicode general categories L, M and N)
+ * or "_". test/support/blocks_conformance.py's is_word_char reads the same categories from Python's unicodedata;
+ * test/acceptance-registry.test.ts sweeps every code point through both.
+ */
+const WORD_CHAR = /^[\p{L}\p{M}\p{N}_]$/u;
+export function isWordChar(ch: string): boolean {
+  return WORD_CHAR.test(ch);
+}
+
+/** The code point that ends just before index i of s (a surrogate pair read whole), or "" at the start. */
+function codePointBefore(s: string, i: number): string {
+  if (i <= 0) return "";
+  const lo = s.charCodeAt(i - 1);
+  if (lo >= 0xdc00 && lo <= 0xdfff && i >= 2) {
+    const hi = s.charCodeAt(i - 2);
+    if (hi >= 0xd800 && hi <= 0xdbff) return s.slice(i - 2, i);
+  }
+  return s.slice(i - 1, i);
+}
+
 /** Paper text with the extractor's inline notation read as the text it stands for, in the registry's order. */
 export function foldInline(reg: Registry, s: string): string {
-  for (const f of reg.inline) s = s.replace(f.re, (...m: unknown[]) => f.reads.replace(/\{(\d+)\}/g, (_, n: string) => (m[Number(n)] as string | undefined) ?? ""));
+  for (const f of reg.inline) {
+    const sub = (m: ArrayLike<string | undefined>): string => f.reads.replace(/\{(\d+)\}/g, (_, n: string) => m[Number(n)] ?? "");
+    if (!f.startsWord) {
+      s = s.replace(f.re, (...m: Array<string | undefined>) => sub(m));
+      continue;
+    }
+    // leftmost matches from each position, as replace would take them, skipping one that follows a word character
+    const re = new RegExp(f.re.source, "gu");
+    let out = "";
+    let at = 0;
+    for (let m = re.exec(s); m !== null; m = re.exec(s)) {
+      if (isWordChar(codePointBefore(s, m.index))) {
+        re.lastIndex = m.index + (s.codePointAt(m.index) as number > 0xffff ? 2 : 1);
+        continue;
+      }
+      out += s.slice(at, m.index) + sub(m);
+      at = m.index + m[0].length;
+    }
+    s = out + s.slice(at);
+  }
   return s;
 }
 

@@ -16,6 +16,7 @@ import {
   REGISTRY_FILE,
   RegistryError,
   SLOT_TYPES,
+  isWordChar,
   type Piece,
   type Registry,
   type SlotDef,
@@ -189,6 +190,36 @@ describe("the registry read in Python", { skip: !hasPython && "no python3" }, ()
     equal(py.load, "ok");
     equal(py.base, null);
     fx.rejects.forEach((r, i) => ok(typeof py.rejects[i] === "string", `Python loaded: ${r.why}`));
+  });
+
+  it("knows exactly TypeScript's slot types, and refuses each defective registry for the same reason", () => {
+    deepEqual(py.slot_types, [...SLOT_TYPES]);
+    // a pattern that doesn't compile is reported with each engine's own message, which differ
+    const reason = (m: string): string => m.replace(/(doesn't compile) \(.*\)$/, "$1");
+    fx.rejects.forEach((r, i) => {
+      let ts = "(loads)";
+      try {
+        compileRegistry(r.registry);
+      } catch (e) {
+        ts = (e as Error).message;
+      }
+      equal(reason(String(py.rejects[i])), reason(ts), r.why);
+    });
+  });
+
+  it("reads every code point as a word character, or not, as TypeScript does (inline forms' starts_word)", (t) => {
+    const sweep = runPython([here("./support/blocks_conformance.py"), REGISTRY_FILE, "-"], { input: JSON.stringify({ cases: [], unicode: true }) });
+    equal(sweep.status, 0, sweep.stderr);
+    const u = JSON.parse(sweep.stdout).unicode as { version: string; word: Array<[number, number]> };
+    const py = new Uint8Array(0x110000);
+    for (const [a, b] of u.word) py.fill(1, a, b + 1);
+    const differ: number[] = [];
+    for (let c = 0; c <= 0x10ffff; c++) {
+      const ts = c >= 0xd800 && c <= 0xdfff ? false : isWordChar(String.fromCodePoint(c));
+      if (ts !== (py[c] === 1)) differ.push(c);
+    }
+    t.diagnostic(`Unicode ${process.versions.unicode} in Node (ICU ${process.versions.icu}), ${u.version} in Python; ${differ.length} code points read differently`);
+    deepEqual(differ.slice(0, 50).map((c) => `U+${c.toString(16).toUpperCase().padStart(4, "0")}`), [], `${differ.length} code points differ`);
   });
 
   it("reads every conformance case as the fixture expects, as TypeScript does", () => {
