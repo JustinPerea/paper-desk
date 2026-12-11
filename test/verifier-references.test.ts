@@ -60,7 +60,7 @@ test("running heads and feet: the page number inside them, a date holding a page
   assert.deepEqual([...new Set(prl.filter(([p]) => p !== 10 && p !== 11).map(([, , r]) => r))], ["running head"]);
 });
 
-test("lines that stay paper text: too few pages, something beyond them, a body line at a page's top, the title, line numbers", { skip: !hasPython }, () => {
+test("lines that stay paper text: too few pages, something nearer the page edge, a body line at a page's top, the title, line numbers", { skip: !hasPython }, () => {
   for (const name of [
     "a table row repeated on 2 of 12 pages",
     "a table row repeated on 6 pages above its table's rule",
@@ -79,6 +79,11 @@ test("lines that stay paper text: too few pages, something beyond them, a body l
   const banner = rows("a head under a banner on page 1");
   assert.deepEqual(banner.filter(([p]) => p === 1).map(([, , r]) => r), [null, null]);
   assert.deepEqual([...new Set(banner.filter(([p]) => p !== 1).map(([, , r]) => r))], ["running head"]);
+  // something nearer the page edge, by vertical centre: a line whose box overlaps the candidate's from above, a rule
+  // drawn across the top of its box; a larger line beside it on the same baseline is not nearer
+  assert.deepEqual(reasons("a line under another that overlaps it"), [null]);
+  assert.deepEqual(reasons("a line with a rule drawn across the top of its box"), [null]);
+  assert.deepEqual(reasons("a head with a larger line beside it on page 1"), ["running head"]);
   // a column of numbers down the left margin: only the page's own number at the foot is furniture
   assert.deepEqual(rows("a column of numbers in the left margin").filter(([, , r]) => r !== null), [[5, "5", "page number"]]);
 });

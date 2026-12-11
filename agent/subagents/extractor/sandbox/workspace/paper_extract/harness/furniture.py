@@ -24,9 +24,10 @@ reads itself. A line is in the top or bottom band when its whole box lies in the
    next page and prints its header again; a body row printed again (a "Total" row) has the header row between it and
    the caption. The copy on the page before stays paper text.
 
-A page number, running line or piece also has nothing wholly between it and the page edge but other furniture: no
-text line, drawn path or image (a table's top rule, a figure's frame). That keeps out a table header, or a figure
-label printed at the same height at the top of several pages. Nothing else is furniture, whatever the
+A page number, running line or piece also has nothing but other furniture nearer the page edge: no text line, drawn
+path or image whose vertical centre lies nearer the edge than the line's own centre, by more than CENTRE_TOL of the
+line's height (a table's top rule, a figure's frame, a line whose box overlaps it from above). That keeps out a table
+header, or a figure label printed at the same height at the top of several pages. Nothing else is furniture, whatever the
 layout model calls it. Known limits: a line that opens enough pages at the same height with nothing above it is
 furniture by rule 2 even when it is paper text printed again; lines that open a page as the page before prints them,
 at the same x and spacing, are furniture by rule 5 even when they are not a table header.
@@ -47,6 +48,7 @@ MAX_SEGMENTS = 3
 REPEAT_MIN = 2       # lines in a repeated header block
 X_TOL = 0.5          # points: the same x position (rule 5)
 ROW_TOL = 1.0        # points: one row; and the one vertical shift between a header and its copy (rule 5)
+CENTRE_TOL = 0.25    # nothing beyond: a centre nearer the edge by more than this share of the line's height
 TABLE_CAPTION = re.compile(r"\s*(?:supplementary\s+)?table\s+(?:[a-z]?\d+|[ivxlc]+)\b", re.I)
 STAMP = re.compile(r"arXiv:(?:\d{4}\.\d{4,5}|[a-z][a-z.-]*/\d{7})v\d+\s*\[[^\]\n]+\]\s*\d{1,2}\s+\w{3}\s+\d{4}")
 PAGE_NUMBER, RUNNING, PIECE, ARXIV, REPEAT = ("page number", "running head", "running-head piece", "arXiv stamp",
@@ -236,28 +238,50 @@ def read(pages):
             if len(bare) >= PIECE_MIN and any(b == band and bare in r and _same(e, re_) for b, r, re_ in running):
                 cand[(pi, li)] = PIECE
                 break
-    # nothing but furniture wholly between a candidate and the page edge, outermost candidates first
-    for pi, pg in enumerate(pages):
-        h, lines, obstacles = pg["height"], pg["lines"], pg.get("obstacles") or ()
-        mine = sorted((li for (p, li) in cand if p == pi),
-                      key=lambda li: lines[li][1][1] if _band(lines[li][1], h) == "top" else -lines[li][1][3])
-        accepted = set()
-        for li in mine:
-            box = lines[li][1]
-            if _band(box, h) == "top":
-                beyond = lambda b: b[3] <= box[1] + 0.5
-            else:
-                beyond = lambda b: b[1] >= box[3] - 0.5
-            if any(beyond(b) for b in obstacles):
-                continue
-            if all(k in accepted or out[pi][k] == ARXIV for k, (t, b) in enumerate(lines)
-                   if k != li and t.strip() and beyond(b)):
-                accepted.add(li)
-                out[pi][li] = cand[(pi, li)]
+    # nothing but furniture nearer the page edge than a candidate, outermost first (see _beyond_clear)
+    by_page = defaultdict(dict)
+    for (pi, li), why in cand.items():
+        by_page[pi][li] = why
+    for pi, mine in by_page.items():
+        for li in _beyond_clear(pages[pi], mine, out[pi]):
+            out[pi][li] = mine[li]
     for pi in range(1, len(pages)):
         for li in _repeated_rows(pages[pi - 1], out[pi - 1], pages[pi], out[pi]):
             out[pi][li] = REPEAT
     return out
+
+
+def _beyond_clear(pg, mine, out):
+    """The candidates (line index -> reason) of one page with nothing but other furniture nearer the page edge: no
+    text line, drawn path or image whose vertical centre lies nearer the edge (the top edge for a top-band line, the
+    bottom edge for a bottom-band one) than the candidate's centre, by more than CENTRE_TOL of the candidate's
+    height. A line that overlaps the candidate from above, or a rule drawn through the top of its box, is nearer;
+    a line set beside it on the same baseline, in another size, is not. Each band is walked from its edge inwards,
+    so a candidate is decided after everything nearer the edge than it."""
+    h, w, lines = pg["height"], pg["width"], pg["lines"]
+    # drawings clipped to the page: a path with no bounds (PyMuPDF gives it an infinite box) covers the whole page
+    drawn = [(max(b[0], 0), max(b[1], 0), min(b[2], w), min(b[3], h)) for b in pg.get("obstacles") or ()]
+    drawn = [b for b in drawn if b[0] <= b[2] and b[1] <= b[3]]
+    kept = set()
+    for band in ("top", "bottom"):
+        dist = (lambda b: (b[1] + b[3]) / 2) if band == "top" else (lambda b: h - (b[1] + b[3]) / 2)
+        items = [(dist(b), 1, None) for b in drawn]
+        for li, (t, b) in enumerate(lines):
+            if not t.strip() or out[li] == ARXIV:
+                continue
+            items.append((dist(b), 0, li))
+        items.sort(key=lambda it: (it[0], it[1]))
+        nearest = math.inf        # the distance of the nearest line or object that is not furniture
+        for d, _, li in items:
+            if li is not None and li in mine and _band(lines[li][1], h) == band:
+                b = lines[li][1]
+                if nearest < d - CENTRE_TOL * (b[3] - b[1]):
+                    nearest = min(nearest, d)
+                else:
+                    kept.add(li)
+            elif li is None or li not in kept:
+                nearest = min(nearest, d)
+    return kept
 
 
 def _rows(lines):

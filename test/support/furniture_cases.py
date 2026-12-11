@@ -117,6 +117,20 @@ C["a table header under its top rule"] = reasons(pages(12, lambda p: [foot(p)] +
 C["a head under a banner on page 1"] = reasons(pages(12, lambda p: [ln("Widget Letters", 250, 40), foot(p)] + ([ln("Chosen for a Widget Feature", 230, 20)] if p == 1 else [])),
                                                lambda t: t in ("Widget Letters", "Chosen for a Widget Feature"))
 
+# nothing beyond, by vertical centre: a line on pages 2 and 3 of 6 with another line just above it whose box overlaps
+# its own by 1.8 pt; the same line with a rule drawn across the top of its box; a head with a one-off line beside it
+# on the same baseline, set larger
+REPEATED = "The widget survey asked each volunteer twice."
+C["a line under another that overlaps it"] = reasons(pages(6, lambda p: [foot(p)] + (
+    [ln({2: "Volunteers sorted the first lists.", 3: "Each merge was counted by hand."}[p], 72, 60.0, h=11.8),
+     ln(REPEATED, 72, 70.0, h=11.8)] if p in (2, 3) else [])),
+    lambda t: t == REPEATED)
+C["a line with a rule drawn across the top of its box"] = reasons(pages(6, lambda p: [foot(p)] + (
+    [ln(REPEATED, 72, 70.0, h=11.8)] if p in (2, 3) else []), lambda p: [(72, 70.5, 300, 71.0)] if p in (2, 3) else []),
+    lambda t: t == REPEATED)
+C["a head with a larger line beside it on page 1"] = reasons(pages(12, lambda p: [ln("Widget Letters", 250, 40), foot(p)] + (
+    [ln("Preprint", 450, 38.0, h=12.0)] if p == 1 else [])), lambda t: t == "Widget Letters", page=1)
+
 # 4. the arXiv stamp: alone in the left margin, and the same text set in a body line
 STAMP = "arXiv:2611.99999v1 [cs.LG] 30 Nov 2026"
 C["the arXiv stamp"] = reasons(pages(4, lambda p: [foot(p)] + ([(STAMP, (12, 250, 32, 600)), ln(STAMP, 100, 400),
