@@ -183,13 +183,86 @@ Count & 120 & 80 \\
 \midrule
 Small & 0.61 & 0.40 \\
 \bottomrule`,
-  // a cell's background, and a row colour with its overhang arguments
+  // a cell's background, a row colour with its overhang arguments, and colours with braces in them
   cellcolour: String.raw`\toprule
 Name & Value \\
 \midrule
 \cellcolor{blue!10}x & \cellcolor[gray]{0.9}1 \\
 \rowcolor{red!20}[2pt][2pt] A & 2 \\
+\cellcolor{red!{10}}y & \cellcolor{blue!{5}!white}3 \\
+\rowcolor{red!{20}} B & 4 \\
 \bottomrule`,
+  // a coloured names row over numeric labels (years) and sub-labels under empty stub cells, closed by a rule
+  years: String.raw`\toprule
+\rowcolor{band}\textbf{Method} & \textbf{Score} & \textbf{Score} \\
+ & 2023 & 2024 \\
+ & mean & mean \\
+\midrule
+Plain & 4.1 & 2.0 \\
+\bottomrule`,
+  yearshline: String.raw`\hline
+\rowcolor{band}\textbf{Method} & \textbf{Score} & \textbf{Score} \\
+ & 2023 & 2024 \\
+ & mean & mean \\
+\hline
+Plain & 4.1 & 2.0 \\
+\hline`,
+  // a coloured names row over labelled units, a unitless column marked "--"
+  dashunits: String.raw`\toprule
+\rowcolor{band}\textbf{Method} & \textbf{Time} & \textbf{Memory} & \textbf{Calls} \\
+Unit & (s) & (GB) & -- \\
+Stat & mean & peak & -- \\
+\midrule
+Plain & 4.1 & 2.0 & 3 \\
+\bottomrule`,
+  // a band over labelled rows of percentages, of signed numbers, of numbers with a spread; no rule under the band
+  shares: String.raw`\rowcolor{band}\textbf{Kind} & \textbf{Share} \\
+One & 63.9\% \\
+Two & 31.3\% \\
+\midrule
+Total & 95.2\% \\`,
+  signed: String.raw`\rowcolor{band}\textbf{Kind} & \textbf{Change} \\
+One & +0.3 \\
+Two & $-$1.2 \\
+\midrule
+Total & $-$0.9 \\`,
+  spread: String.raw`\rowcolor{band}\textbf{Kind} & \textbf{Score} \\
+One & 4.1 $\pm$ 0.2 \\
+Two & 3.0 $\pm$ 0.1 \\
+\midrule
+Mean & 3.6 $\pm$ 0.2 \\`,
+  // three rows above the first rule: the band and two data rows
+  threerows: String.raw`\rowcolor{band}\textbf{Name} & \textbf{Value} \\
+Alpha & 1 \\
+Beta & 2 \\
+\midrule
+Total & 3 \\`,
+  // a band over a \multirow group labelled in its first row, and over one whose first row has no label
+  mrfirst: String.raw`\rowcolor{band}\textbf{Group} & \textbf{Item} & \textbf{Score} \\
+\multirow{2}{*}{North} & a & 1 \\
+ & b & 2 \\
+\midrule
+Total & & 3 \\`,
+  mrlater: String.raw`\rowcolor{band}\textbf{Group} & \textbf{Item} & \textbf{Score} \\
+ & a & 1 \\
+\multirow{2}{*}{North} & b & 2 \\
+ & c & 3 \\
+\midrule
+Total & & 6 \\`,
+  // known limits: stub labels over numeric labels read as data; a body of text only stays in the header
+  stubyears: String.raw`\toprule
+\rowcolor{band}\textbf{Model} & \textbf{Acc} & \textbf{Acc} \\
+Year & 2023 & 2024 \\
+Shots & 5 & 5 \\
+\midrule
+Small & 0.6 & 0.7 \\
+\bottomrule`,
+  textonly: String.raw`\rowcolor{band}\textbf{Term} & \textbf{Meaning} \\
+Alpha & first letter \\
+Beta & second letter \\
+Gamma & third letter \\
+\midrule
+Delta & fourth letter \\`,
 };
 
 const dir = mkdtempSync(join(tmpdir(), "tex-tables-"));
@@ -396,6 +469,62 @@ test("tables: bold column names over plain units, closed by a rule, keep all thr
   assert.equal(json("boldshares").header_rows, 3);
 });
 
-test("tables: \\cellcolor and a \\rowcolor's overhang arguments never reach a cell", { skip }, () => {
-  assert.deepEqual(json("cellcolour").rows, [["x", "1"], ["A", "2"]]);
+test("tables: \\cellcolor, a \\rowcolor's overhang arguments and braces inside a colour never reach a cell", { skip }, () => {
+  assert.deepEqual(json("cellcolour").rows, [["x", "1"], ["A", "2"], ["y", "3"], ["B", "4"]]);
+});
+
+test("tables: numeric labels under empty stub cells, or labelled units with a dash, stay in a header a rule closes", { skip }, () => {
+  for (const id of ["years", "yearshline"]) {
+    assert.deepEqual(
+      grid(id),
+      [
+        ["**Method**", "**Score**", "**Score**"],
+        ["", "2023", "2024"],
+        ["", "mean", "mean"],
+        ["Plain", "4.1", "2.0"],
+      ],
+      id,
+    );
+    assert.equal(json(id).header_rows, 3, id);
+  }
+  assert.equal(json("dashunits").header_rows, 3);
+  assert.deepEqual(must(grid("dashunits")[1], "dashunits' second header row"), ["Unit", "(s)", "(GB)", "–"]);
+});
+
+test("tables: a band over labelled rows of numbers is a one-row header, whatever the numbers' signs and marks", { skip }, () => {
+  const want: Record<string, string[][]> = {
+    shares: [["One", "63.9%"], ["Two", "31.3%"], ["Total", "95.2%"]],
+    signed: [["One", "+0.3"], ["Two", "-1.2"], ["Total", "-0.9"]],
+    spread: [["One", "4.1 ± 0.2"], ["Two", "3.0 ± 0.1"], ["Mean", "3.6 ± 0.2"]],
+    threerows: [["Alpha", "1"], ["Beta", "2"], ["Total", "3"]],
+    mrfirst: [["North", "a", "1"], ["", "b", "2"], ["Total", "", "3"]],
+    mrlater: [["", "a", "1"], ["North", "b", "2"], ["", "c", "3"], ["Total", "", "6"]],
+  };
+  for (const [id, rows] of Object.entries(want)) {
+    const t = json(id);
+    assert.equal(t.header_rows, 1, id);
+    assert.deepEqual(t.rows, rows, id);
+  }
+});
+
+test("tables: a number cell holds a digit, and digits with marks, separators, signs, ± and % only", { skip }, () => {
+  const yes = ["12", "0.5", ".75", "1,024", "63.9%", "+0.3", "-1.2", "\u22121.2", "4.1 ± 0.2", "1\u20133"];
+  const no = ["", "\u2013", "-", "--", "%", "±", "(s)", "mean", "n = 50", "2023a"];
+  const code = [
+    "import json, sys",
+    `sys.path.insert(0, ${JSON.stringify(HARNESS)})`,
+    "import latex_tables as lt",
+    "print(json.dumps([bool(lt.NUMBER_CELL.fullmatch(c)) for c in json.loads(sys.argv[1])]))",
+  ].join("\n");
+  const r = runPython(["-c", code, JSON.stringify([...yes, ...no])]);
+  assert.equal(r.status, 0, r.stderr);
+  const got: boolean[] = JSON.parse(r.stdout);
+  assert.deepEqual(got, [...yes.map(() => true), ...no.map(() => false)]);
+});
+
+test("tables: known limits of the banded-header rule (implementation-notes.md), pinned", { skip }, () => {
+  // printed: three header rows; a stub label over numeric labels reads as a data row
+  assert.equal(json("stubyears").header_rows, 1);
+  // printed: one header row; with no number above the rule the body stays in the header
+  assert.equal(json("textonly").header_rows, 4);
 });

@@ -2114,13 +2114,25 @@ The PDF route's paragraph text had three defects, all listed in the PR #38 revie
   style sets `\preprinttablemid` empty, so no rule follows its banded header row (`\headrow` is `\rowcolor{band}`,
   `\thead` a `\smash{\raisebox{…}{\rmfamily\bfseries …}}`). Its Tables 2, 4 and 6 took 16, 13 and 5 rows as header,
   down to the first rule in the body, and Table 4 had no body left. When three or more rows sit above the first rule,
-  the header now ends at the first row set unlike the first one, if the row colour changes at that row and the rows
-  from there to the rule hold a number. A row's style is its `\rowcolor` (the last one before its cells) and whether
-  every non-empty cell is header-formatted (`\thead`, `\textbf`, `\bfseries`, `\bf`; a paper's own header macro
-  arrives expanded). All three 26897 tables meet both conditions: the band stops at the first body row, and the body
-  rows hold counts and shares. A header the rule closes keeps all its rows. Bold names over plain units and
-  sub-labels ("Method" over "(s)" over "mean") share the header's colour and hold no numbers, and a coloured names row
-  over uncoloured units still holds no numbers. A rule on style alone would cut both. Two-row blocks are unchanged.
+  the header now ends at the first row set unlike the first one, if the row colour changes at that row and a data
+  row comes before the rule: a label in its first cell and a number in another. A row's style is its `\rowcolor`
+  (the last one before its cells) and whether every non-empty cell is header-formatted (`\thead`, `\textbf`,
+  `\bfseries`, `\bf`; a paper's own header macro arrives expanded). A number is a cell of digits with decimal marks,
+  group separators, signs, ± and %, and at least one digit, so a "–" placeholder is not one. All three 26897 tables
+  meet both conditions: the band stops at the first body row, and the body rows are labelled counts and shares. A
+  header the rule closes keeps all its rows. Bold names over plain units and sub-labels ("Method" over "(s)" over
+  "mean") share the header's colour and hold no numbers. A coloured names row over uncoloured units holds no numbers,
+  and over numeric labels ("2023", "2024" under an empty stub cell) holds no data row. A rule on style alone would cut
+  all three; a rule on numbers anywhere below the band cut the numeric labels. A `\multirow` label sits in the first
+  row of its group, so a group whose first row is unlabelled still has a data row under the label. Two-row blocks are
+  unchanged.
+  - Known limits, pinned by a test. A header row with a label in its stub cell over numeric labels (`Year & 2023 &
+    2024`) reads as data, so a coloured names row over such rows is cut to one header row where the PDF prints three;
+    before these changes all three stayed header. A banded header over a body of text only (no numbers above the
+    first rule) keeps the body rows in the header, as before. Counting any labelled row as data would fix the second
+    and cut a coloured names row over labelled units (`Unit & (s) & (GB)`), which this rule keeps, so it was not
+    taken. On 161 TeX tables from 16 papers' manifests, the data-row rule gives the same header rows as a rule on
+    numbers anywhere below the band.
 - **Group-label rows stay in the header.** A row at the top of the header block with a cell spanning two or more
   columns (`\multicolumn` with n ≥ 2; a `\multirow` stub spans rows and doesn't count) stays header whatever its
   style, and the style run is measured from the first row under these rows. In 2611.33791v1 Table 5 the first row is
@@ -2132,8 +2144,8 @@ The PDF route's paragraph text had three defects, all listed in the PR #38 revie
   `\rowcolors`, `\arrayrulecolor`, `\hiderowcolors`, `\showrowcolors` and `\cellcolor` come out of the row before it
   is split into cells. Before, the colour reached the cell's text: "rowcolortblZebra DeepSeek-V4-Pro" in 2611.26897v1
   Table 2 (32 such cells across six papers), "cellcolorblue!10x" for `\cellcolor{blue!10}x`, and "[2pt] A" after a
-  `\rowcolor` with overhangs. Taking the row colour off before the cells are cut also gives the row's style for the
-  header rule above. `\arrayrulecolor` was in `RULES`, so a row holding only it counted as a rule; it colours the
+  `\rowcolor` with overhangs. Each argument is read as a balanced group, so `\cellcolor{red!{10}}x` leaves "x".
+  Taking the row colour off before the cells are cut also gives the row's style for the header rule above. `\arrayrulecolor` was in `RULES`, so a row holding only it counted as a rule; it colours the
   rules after it and draws none, so it no longer does.
 - **Tests.** `test/tex-tables.test.ts`, on tables written for the test:
   - `banded` (26897's shape: a band and bold header, zebra rows, the first rule four rows down, a total row in white)
@@ -2142,13 +2154,26 @@ The PDF route's paragraph text had three defects, all listed in the PR #38 revie
   - `midspan`: a banded header over a spanning section label and numeric rows, with no rule until the total row.
   - `units` (a three-row header set alike), `boldunits` (bold names over plain units), `onecolunits` (the same names
     in one-column `\multicolumn`s) and `bandunits` (the names on a band of their own) keep three header rows under
-    their rule. `bandunits` fails without the numbers condition; `boldunits` and `onecolunits` fail with the cut on
-    style alone.
+    their rule. `bandunits` fails without the numbers in the data-row condition; `boldunits` and `onecolunits` fail
+    with the cut on style alone.
+  - `years` and `yearshline` (a coloured names row over "2023", "2024" and "mean" under empty stub cells, closed by
+    `\midrule` or `\hline`) keep three header rows; they fail when any number below the band cuts.
+  - `dashunits` (a coloured names row over labelled units with a "–" for a unitless column) keeps three header rows;
+    it fails when a cell with no digit counts as a number.
+  - `shares`, `signed` and `spread` (a band over labelled rows of percentages, signed numbers, or numbers with ±) and
+    `threerows` (a band over two data rows, three rows above the rule) cut to one header row; each fails when its
+    character, or a block of three rows, is left out. `NUMBER_CELL` is also checked cell by cell, one character at a
+    time.
+  - `mrfirst` and `mrlater` (a band over a `\multirow` group, labelled in its first row, or after an unlabelled row)
+    cut to one header row.
+  - `stubyears` and `textonly` pin the two known limits above.
   - `boldshares` (bold names over plain rows of numbers on one colour, closed by a rule) keeps three header rows and
     fails without the colour condition.
   - `labelled` (a bold group label over plain column names and a row of shares) and `grouponly` (a header block made
     only of group-label rows, set differently) keep every header row; both fail when group-label rows set the style.
   - `bodyspan`: spanning section labels below `\midrule` stay in the body.
   - `toponly` (rules only above and below: no header row) and `bare` (no rules: the first row is the header).
-  - `cellcolour`: `\cellcolor{blue!10}x`, `\cellcolor[gray]{0.9}1` and `\rowcolor{red!20}[2pt][2pt] A` give "x", "1"
-    and "A"; it fails without `\cellcolor` in the colour pass or without the overhang arguments.
+  - `cellcolour`: `\cellcolor{blue!10}x`, `\cellcolor[gray]{0.9}1`, `\rowcolor{red!20}[2pt][2pt] A`,
+    `\cellcolor{red!{10}}y` and `\rowcolor{red!{20}} B` give "x", "1", "A", "y" and "B"; it fails without
+    `\cellcolor` in the colour pass, without the overhang arguments, or with a colour read only up to its first
+    brace.

@@ -149,8 +149,8 @@ more TeX papers (revtex, A&A, econ and ML styles):
   header, except a `\cmidrule` or `\cline` that only underlines the spanning labels of the row above it (none
   when rules sit only above and below the rows). When three or more rows sit above that rule and no rule
   follows a banded header row, the header ends at the first row set unlike the first (another `\rowcolor`, or bold
-  where it is plain), if the colour changes there and the rows from there to the rule hold a number; a header the
-  rule closes keeps all its rows. Group-label rows at the top (a cell spanning columns) stay header and the run
+  where it is plain), if the colour changes there and a data row (a label in its first cell, a number in another)
+  comes before the rule; a header the rule closes keeps all its rows. Group-label rows at the top (a cell spanning columns) stay header and the run
   starts under them. Colours (`\rowcolor` and its overhang arguments, `\rowcolors`, `\arrayrulecolor`,
   `\cellcolor`) never reach a cell. All-blank strut rows are dropped; `\tabularnewline` is a row break, and an
   optional `[0.5ex]` after a row break is spacing, not text.

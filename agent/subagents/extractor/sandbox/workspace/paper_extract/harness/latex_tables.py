@@ -8,11 +8,11 @@
 - each header row is a row of the grid: a grouped header (labels over a \\cmidrule, column names under it) is two
   rows, the first one the CSV's and the markdown's header line, the rest its first rows
 - the header is the rows above the first rule; when that is three rows or more, the header ends at the first row
-  set unlike the first one (another \\rowcolor, or bold where it is plain) if the row colour changes there and the
-  rows from there to the rule hold numbers: a style with no rule under its banded header row puts the first rule
-  further down the body
+  set unlike the first one (another \\rowcolor, or bold where it is plain) if the row colour changes there and a
+  data row (a label in its first cell, a number in another) comes before the rule: a style with no rule under its
+  banded header row puts the first rule further down the body
 - colours (\\rowcolor with its overhang arguments, \\rowcolors, \\arrayrulecolor, \\cellcolor) set no cell text:
-  they go before the row is split into cells
+  they go before the row is split into cells, each argument read as a balanced group
 Writes <paper>/out/tables/tableNN.{csv,json} and returns markdown via render_markdown().
 Per-table overrides: <paper>/agent/table_overrides.json  {"<number>": {"header_rows": 3, "columns": [...], "notes": "..."}}
 """
@@ -21,14 +21,12 @@ from texmath import find_group, cell_to_text
 
 RULES = re.compile(r"\\(hline|toprule|midrule|bottomrule|addlinespace)\b(?:\s*\[[^\]]*\])?|\\cline\{[^}]*\}|\\cmidrule(\([^)]*\))?\{[^}]*\}"
                    r"|\\specialrule\{[^}]*\}\{[^}]*\}\{[^}]*\}")
-# a row's background colour (colortbl: \rowcolor[model]{colour}[left overhang][right overhang]), and the colour
-# commands that set no rule and no cell text: the colour of the rules after them, alternating row colours, switching
-# those on and off, and a cell's background
-ROW_COLOUR = re.compile(r"\\rowcolor\s*(?:\[[^\]]*\])?\s*\{([^{}]*)\}(?:\s*\[[^\]]*\]){0,2}")
-COLOUR_SETTINGS = re.compile(r"\\arrayrulecolor\s*(?:\[[^\]]*\])?\s*\{[^{}]*\}"
-                             r"|\\cellcolor\s*(?:\[[^\]]*\])?\s*\{[^{}]*\}"
-                             r"|\\rowcolors\*?\s*(?:\[[^\]]*\])?\s*\{[^{}]*\}\s*\{[^{}]*\}\s*\{[^{}]*\}"
-                             r"|\\(?:hiderowcolors|showrowcolors)\b")
+# colortbl's and xcolor's commands that set a colour and print no cell text, each with its arguments in order ("o" an
+# optional [..], "m" a {..} group): a row's background (\rowcolor[model]{colour}[left overhang][right overhang]), a
+# cell's, the rules' after it, alternating row colours, and switching those on and off
+COLOUR_ARGS = {"rowcolors": "ommm", "rowcolor": "omoo", "cellcolor": "om", "arrayrulecolor": "om",
+               "hiderowcolors": "", "showrowcolors": ""}
+COLOUR_CMD = re.compile(r"\\(" + "|".join(COLOUR_ARGS) + r")(?![A-Za-z])\*?")
 # a cell set as a header (bold, or makecell's \thead); a paper's own header macro reaches here expanded
 HEADER_FORMAT = re.compile(r"\\(?:thead|textbf|bfseries)\b|\\bf\b")
 # a rule under some columns only (booktabs' \cmidrule, \cline): {first-last}, counted from 1
@@ -56,6 +54,44 @@ def split_top(s, sep):
 
 
 STRUTS = re.compile(r"\\rule(\[[^\]]*\])?\{[^}]*\}\{[^}]*\}|\\strut\b|\\[vh]space\*?\{[^}]*\}")
+
+
+# a cell that holds a number: digits with decimal marks, group separators, signs, ± and %, at least one digit
+NUMBER_CELL = re.compile(r"(?=.*\d)[\d.,%±+−\-–\s]+")
+
+
+def data_row(r):
+    """A row that reads as data: a label in its first cell and a number in another."""
+    return bool(r and r[0]["text"]) and any(c["text"] and NUMBER_CELL.fullmatch(c["text"]) for c in r[1:])
+
+
+def strip_colours(r):
+    """A row's text without its colour commands, and the colour of its last \\rowcolor (None without one). A colour
+    argument is read as a balanced group, so an expression with braces in it (red!{20}) leaves nothing behind."""
+    out, colour, i = [], None, 0
+    while m := COLOUR_CMD.search(r, i):
+        out.append(r[i:m.start()])
+        j, args = m.end(), []
+        for kind in COLOUR_ARGS[m.group(1)]:
+            k = j
+            while k < len(r) and r[k].isspace():
+                k += 1
+            if kind == "o":
+                if r.startswith("[", k) and "]" in r[k:]:
+                    j = r.index("]", k) + 1
+            elif r.startswith("{", k):
+                try:
+                    a, j = find_group(r, k)
+                except ValueError:
+                    break
+                args.append(a)
+            else:
+                break
+        if m.group(1) == "rowcolor" and args:
+            colour = args[0].strip()
+        i = j
+    out.append(r[i:])
+    return "".join(out), colour
 
 
 def parse_cell(c):
@@ -95,8 +131,7 @@ def parse_tabular(body):
     rows, rule_after, partial, styles = [], [], {}, []
     for r in raw_rows:
         # the row's colour is the last \rowcolor before its cells (\totalrow then \headrow: the header band)
-        colour = (ROW_COLOUR.findall(r) or [None])[-1]
-        r = COLOUR_SETTINGS.sub("", ROW_COLOUR.sub("", r))
+        r, colour = strip_colours(r)
         found = [m.group(0) for m in RULES.finditer(r)]
         if found:
             rule_after.append(len(rows))
@@ -161,22 +196,22 @@ def build(t, override):
             ends = rules
             hdr_n = next((k for k in ends if 0 < k < len(rows)), 0 if ends and len(rows) > 1 else 1)
         # three rows or more above that rule: the header is the leading run of rows set like the first (its
-        # \rowcolor, and whether every cell is bold) when the row colour changes where the run ends and the rows from
-        # there to the rule hold numbers. A style that draws no rule under a banded header row puts the first rule
-        # several body rows down. A header the rule closes keeps all its rows: names, units and sub-labels, set alike
-        # or with bold names over plain units, hold no numbers and share the header's colour. Group-label rows at the
+        # \rowcolor, and whether every cell is bold) when the row colour changes where the run ends and a data row
+        # follows before the rule: a label in its first cell and a number in another (a \multirow label sits in the
+        # first row of its group). A style that draws no rule under a banded header row puts the first rule several
+        # body rows down. A header the rule closes keeps all its rows: its names, units and sub-labels hold no
+        # numbers, and a row of numeric labels (years, shot counts) leaves the stub cell empty. Group-label rows at the
         # top (a cell spanning two or more columns; a \multirow stub spans rows and doesn't count) head the rows below
         # them however they are set, so the run is measured from the first row under them.
         numeric = re.compile(r"[\d.,%±+−\-–\s]+")
-        number = lambda c: bool(c["text"]) and re.search(r"\d", c["text"]) is not None and numeric.fullmatch(c["text"]) is not None
         start = 0
         while start < hdr_n and any(c["span"] > 1 for c in rows[start]):
             start += 1
         run = start + 1
-        while hdr_n >= 3 and run < hdr_n and styles[run] == styles[start]:
+        while run < hdr_n and styles[run] == styles[start]:
             run += 1
         if (hdr_n >= 3 and run < hdr_n and styles[run][0] != styles[start][0]
-                and any(number(c) for r in rows[run:hdr_n] for c in r)):
+                and any(data_row(r) for r in rows[run:hdr_n])):
             hdr_n = run
         else:
             # grouped header: spanning group labels, then a rule, then the column names (no numbers yet)
