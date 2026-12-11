@@ -353,7 +353,8 @@ records()
 P = paper("stage_stopped", {**BASE, "plant": "hang:stage_stopped"})
 t0 = time.monotonic()
 try:
-    safe_exec.run_until([sys.executable, build_tex.__file__, str(P)], time.monotonic() + 5, capture_output=True)
+    safe_exec.run_until([sys.executable, build_tex.__file__, str(P)], time.monotonic() + 5, capture_output=True,
+                        env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"})  # no __pycache__ in the harness
     err = None
 except safe_exec.TimeoutExpired:
     err = "TimeoutExpired"
