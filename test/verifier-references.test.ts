@@ -85,12 +85,14 @@ test("lines that stay paper text: too few pages, something nearer the page edge,
   assert.deepEqual(rows("a column of numbers in the left margin").filter(([, , r]) => r !== null), [[5, "5", "page number"]]);
 });
 
-test("the arXiv stamp is furniture only alone in the side margin", { skip: !hasPython }, () => {
+test("the arXiv stamp is furniture only alone in the side margin, with a category from arXiv's list and a date", { skip: !hasPython }, () => {
   assert.deepEqual(rows("the arXiv stamp").map(([, t, r]) => [t, r]), [
     ["arXiv:2611.99999v1 [cs.LG] 30 Nov 2026", "arXiv stamp"],
     ["arXiv:2611.99999v1 [cs.LG] 30 Nov 2026", null],
     ["arXiv:2611.99999v1", null],
   ]);
+  // its category is one on arXiv's list and its date a real day and month
+  assert.deepEqual(rows("stamp forms").map(([, , r]) => r), ["arXiv stamp", "arXiv stamp", null, null, null]);
 });
 
 test("a table header printed again: the copies on the following pages of rows that open a table under its caption, at the same places, and not the first printing", { skip: !hasPython }, () => {

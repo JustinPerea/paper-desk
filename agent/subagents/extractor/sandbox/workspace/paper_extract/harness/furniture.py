@@ -13,7 +13,8 @@ reads itself. A line is in the top or bottom band when its whole box lies in the
    at least 2 pages and a quarter of the paper's pages. Lines are compared case-insensitively with whitespace
    collapsed, and with the page's printed number masked or kept at each place it appears as a whole digit run
    ("041207-3" and "page 3 of 15" repeat; "12 MARCH 2021" on page 12 still matches the other pages' date).
-3. arXiv stamp: the arXiv identifier, version, category and date, alone on a line in the left or right SIDE margin.
+3. arXiv stamp: the arXiv identifier and version, a category from arXiv's list (ARXIV_CATEGORIES) and a date (day,
+   month as Jan to Dec, year), alone on a line in the left or right SIDE margin.
 4. repeated table header: the topmost rows of a page, at least REPEAT_MIN lines with nothing above them but other
    furniture and at least one row of two or more lines (cells side by side), that the page before prints with the
    same text (runs of whitespace as one space) at the same x positions and the same spacing, every line matched,
@@ -50,7 +51,30 @@ CENTRE_TOL = 0.25    # nothing beyond: a centre nearer the edge by more than thi
 # a table caption's label: "Table 3", "TABLE II", "Supplementary Table 5", then ".", ":" or "|", the end of the line, or
 # a word that starts with a capital ("Table S1 Japan, ..."); "Table 1 lists ..." and "Table 1, left," are sentences
 TABLE_CAPTION = re.compile(r"\s*(?i:(?:supplementary\s+)?table\s+(?:[a-z]?\d+|[ivxlc]+))(?:\s*[.:|]|\s*$|\s+[A-Z])")
-STAMP = re.compile(r"arXiv:(?:\d{4}\.\d{4,5}|[a-z][a-z.-]*/\d{7})v\d+\s*\[[^\]\n]+\]\s*\d{1,2}\s+\w{3}\s+\d{4}")
+# arXiv's category ids, as its category taxonomy lists them (https://arxiv.org/category_taxonomy, read 2026-12-11). The
+# stamp prints the paper's primary category. Codes the taxonomy does not list (astro-ph alone, which older stamps
+# print) are not in it, so such a stamp stays paper text.
+ARXIV_CATEGORIES = frozenset(
+    [f"cs.{c}" for c in "AI AR CC CE CG CL CR CV CY DB DC DL DM DS ET FL GL GR GT HC IR IT LG LO MA MM MS NA NE NI OH "
+                        "OS PF PL RO SC SD SE SI SY".split()]
+    + [f"econ.{c}" for c in "EM GN TH".split()]
+    + [f"eess.{c}" for c in "AS IV SP SY".split()]
+    + [f"math.{c}" for c in "AC AG AP AT CA CO CT CV DG DS FA GM GN GR GT HO IT KT LO MG MP NA NT OA OC PR QA RA RT "
+                            "SG SP ST".split()]
+    + [f"astro-ph.{c}" for c in "CO EP GA HE IM SR".split()]
+    + [f"cond-mat.{c}" for c in "dis-nn mes-hall mtrl-sci other quant-gas soft stat-mech str-el supr-con".split()]
+    + "gr-qc hep-ex hep-lat hep-ph hep-th math-ph nucl-ex nucl-th quant-ph".split()
+    + [f"nlin.{c}" for c in "AO CD CG PS SI".split()]
+    + [f"physics.{c}" for c in "acc-ph ao-ph app-ph atm-clus atom-ph bio-ph chem-ph class-ph comp-ph data-an ed-ph "
+                               "flu-dyn gen-ph geo-ph hist-ph ins-det med-ph optics plasm-ph pop-ph soc-ph "
+                               "space-ph".split()]
+    + [f"q-bio.{c}" for c in "BM CB GN MN NC OT PE QM SC TO".split()]
+    + [f"q-fin.{c}" for c in "CP EC GN MF PM PR RM ST TR".split()]
+    + [f"stat.{c}" for c in "AP CO ME ML OT TH".split()])
+MONTHS = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split()
+# the stamp: identifier and version, [category], day month year, and nothing else on the line
+STAMP = re.compile(r"arXiv:(?:\d{4}\.\d{4,5}|[a-z][a-z.-]*/\d{7})v\d+\s*\[(?P<cat>[A-Za-z.-]{2,20})\]\s*"
+                   r"(?:[1-9]|[12]\d|3[01])\s+(?:" + "|".join(MONTHS) + r")\s+(?:19|20)\d\d")
 PAGE_NUMBER, RUNNING, ARXIV, REPEAT = "page number", "running head", "arXiv stamp", "repeated table header"
 
 
@@ -200,7 +224,8 @@ def read(pages):
         h, w, number = pg["height"], pg["width"], numbers[pi]
         for li, (text, box) in enumerate(pg["lines"]):
             t = " ".join(text.split())
-            if (box[2] <= SIDE * w or box[0] >= (1 - SIDE) * w) and STAMP.fullmatch(t):
+            st = STAMP.fullmatch(t)
+            if (box[2] <= SIDE * w or box[0] >= (1 - SIDE) * w) and st and st.group("cat") in ARXIV_CATEGORIES:
                 out[pi][li] = ARXIV
                 continue
             band = _band(box, h)

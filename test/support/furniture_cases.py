@@ -126,6 +126,14 @@ C["the arXiv stamp"] = reasons(pages(4, lambda p: [foot(p)] + ([(STAMP, (12, 250
                                                                  ("arXiv:2611.99999v1", (12, 620, 32, 700))] if p == 1 else [])),
                                lambda t: t.startswith("arXiv"))
 
+# stamp forms, each alone in the left margin of page 1: categories on arXiv's list (lowercase after the dot included);
+# a sentence, a code not on the list, a month that is no month
+STAMPS = ["arXiv:2611.99999v1 [cond-mat.str-el] 30 Nov 2026", "arXiv:2611.99999v2 [physics.optics] 1 Dec 2026",
+          "arXiv:2611.99999v1 [The treatment group lost 40 percent more weight than control] 30 Nov 2026",
+          "arXiv:2611.99999v1 [cs.XX] 30 Nov 2026", "arXiv:2611.99999v1 [cs.LG] 30 Nev 2026"]
+C["stamp forms"] = reasons(pages(4, lambda p: [foot(p)] + ([(t, (12, 60 + 140 * k, 32, 190 + 140 * k)) for k, t in enumerate(STAMPS)] if p == 1 else [])),
+                           lambda t: t.startswith("arXiv"))
+
 # line numbers in the left margin are not furniture (no paper in the corpus prints them)
 C["a column of numbers in the left margin"] = reasons(pages(12, lambda p: [foot(p)] + ([ln(str(k), 40, 200 + 14 * k, x1=50) for k in range(1, 21)] if p == 5 else [])),
                                                       lambda t: t.isdigit(), page=5)
