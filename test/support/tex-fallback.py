@@ -1,0 +1,266 @@
+"""cli.run_pipeline's choice of route, and safe_exec.run_until, with stand-in stages (test/tex-fallback.test.ts).
+
+Each stage of both routes is replaced by STAGE below, started through safe_exec like the real ones. What a stage does
+comes from spec.json beside the paper folder (outside it, so a run's clean slate leaves it): by default it writes
+out/<route>_<stage>.txt and work/<route>_<stage>.txt and exits 0. Prints one JSON object of results.
+"""
+import json
+import os
+import pathlib
+import signal
+import subprocess
+import sys
+import tempfile
+import time
+
+VENDOR = sys.argv[1]
+sys.path.insert(0, VENDOR)
+from harness import cli  # noqa: E402
+
+safe_exec = cli.safe_exec  # the module cli.py itself imported
+safe_exec.GRACE_S = 1.0
+
+STAGE_SRC = r'''
+import json, os, pathlib, signal, subprocess, sys, time
+route, label, P = sys.argv[1], sys.argv[2], pathlib.Path(sys.argv[3])
+spec = json.loads((P.parent / "spec.json").read_text())
+action = spec.get(route + ":" + label, "ok")
+name = route + "_" + label.split()[0]
+for d in ("out", "work"):
+    (P / d).mkdir(parents=True, exist_ok=True)
+    (P / d / (name + ".txt")).write_text(label)
+if label == "1b build TeX":
+    (P / "build").mkdir(exist_ok=True)
+    (P / "build/l1.log").write_text("the LaTeX log\n")
+if action == "fail":
+    print(label + " stand-in failed")
+    sys.exit(3)
+if action.startswith("report:"):
+    _, verdict, rc = action.split(":")
+    if verdict == "PASS":
+        (P / "out/validation_report.md").write_text("**Verdict: PASS**\n")
+    elif verdict == "FAIL":
+        (P / "out/validation_report.md").write_text("**Verdict: FAIL** (failures: unaccounted text)\n")
+    elif verdict != "none":
+        (P / "out/validation_report.md").write_text("**Verdict: " + verdict + "**\n")
+    sys.exit(int(rc))
+if action.startswith("hang"):
+    (P.parent / "stage.pid").write_text(str(os.getpid()))
+    code = "import signal, time\n"
+    if action == "hang_ignore_term":
+        code += "signal.signal(signal.SIGTERM, signal.SIG_IGN)\n"
+    code += "time.sleep(120)\n"
+    child = subprocess.Popen([sys.executable, "-c", code])  # keeps the stage's stdout and stderr open
+    (P.parent / "grandchild.pid").write_text(str(child.pid))
+    time.sleep(120)
+'''
+PDF_LABELS = ["1c OCR check", "2 PDF route", "4 chart points", "4b raster charts", "4c chart readings", "6 validate"]
+TEX_LABELS = ["1b build TeX", "2 prepare TeX", "3 tables", "4 chart points", "4b raster charts", "4c chart readings",
+              "5 assemble", "6 validate"]
+
+TMP = pathlib.Path(tempfile.mkdtemp(prefix="tex-fallback-"))
+STAGE = TMP / "stage.py"
+STAGE.write_text(STAGE_SRC)
+PIDS = []
+
+
+def fake_stages(P, ocr):
+    mk = lambda route, labels: [(label, [sys.executable, str(STAGE), route, label, str(P)]) for label in labels]
+    return mk("pdf", PDF_LABELS), mk("tex", TEX_LABELS)
+
+
+cli._stages = fake_stages
+
+
+def paper(name, src=True):
+    P = TMP / name / "paper"
+    (P / "raw").mkdir(parents=True)
+    (P / "raw/paper.pdf").write_bytes(b"%PDF-1.7\n")
+    if src:
+        (P / "raw/src").mkdir()
+        (P / "raw/src/main.tex").write_text("\\documentclass{article}\n")
+    return P
+
+
+def gone(pid, wait=3.0):
+    """True once pid has exited (a zombie waiting for its new parent to reap it counts as exited)."""
+    end = time.monotonic() + wait
+    while time.monotonic() < end:
+        try:
+            os.kill(pid, 0)
+        except ProcessLookupError:
+            return True
+        try:
+            if pathlib.Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()[0] == "Z":
+                return True
+        except OSError:
+            pass
+        time.sleep(0.05)
+    return False
+
+
+def pids(P):
+    out = {}
+    for name in ("stage", "grandchild"):
+        f = P.parent / f"{name}.pid"
+        if f.exists():
+            out[name] = int(f.read_text())
+            PIDS.append(out[name])
+            f.unlink()
+    return out
+
+
+def run(P, spec, **kw):
+    (P.parent / "spec.json").write_text(json.dumps(spec))
+    t0 = time.monotonic()
+    res = err = None
+    try:
+        res = cli.run_pipeline(str(P), quiet=True, **kw)
+    except SystemExit as e:
+        err = str(e)
+    secs = time.monotonic() - t0
+    started = pids(P)
+    files = sorted(p.relative_to(P).as_posix() for p in P.rglob("*") if p.is_file() and not p.is_symlink()
+                   and p.relative_to(P).parts[0] != "raw")
+    read = lambda rel: json.loads((P / rel).read_text()) if (P / rel).exists() else None
+    keys = ("route", "route_reason", "fallback_from_tex", "tex_attempt", "exit_code", "verdict")
+    return {
+        "summary": {k: res[k] for k in keys} if res else None,
+        "error": err,
+        "seconds": round(secs, 2),
+        "files": files,
+        "route_json": read("work/route.json"),
+        "tex_fallback": read("work/tex_fallback.json"),
+        "gone": {k: gone(v) for k, v in started.items()},
+    }
+
+
+PASS = {"tex:6 validate": "report:PASS:0", "pdf:6 validate": "report:PASS:0"}
+out = {}
+
+out["tex_passed"] = run(paper("tex_passed"), PASS)
+out["stage_failed"] = run(paper("stage_failed"), {**PASS, "tex:3 tables": "fail"})
+out["build_failed"] = run(paper("build_failed"), {**PASS, "tex:1b build TeX": "fail"})
+out["verdict_fail"] = run(paper("verdict_fail"), {**PASS, "tex:6 validate": "report:FAIL:1"})
+out["pass_but_exit_1"] = run(paper("pass_but_exit_1"), {**PASS, "tex:6 validate": "report:PASS:1"})
+out["no_report"] = run(paper("no_report"), {**PASS, "tex:6 validate": "report:none:0"})
+out["over_budget"] = run(paper("over_budget"), {**PASS, "tex:4b raster charts": "hang"}, tex_budget=1.5)
+out["over_budget_term_ignored"] = run(paper("over_budget_term_ignored"),
+                                      {**PASS, "tex:4b raster charts": "hang_ignore_term"}, tex_budget=1.5)
+out["forced_pdf"] = run(paper("forced_pdf"), PASS, route="pdf")
+out["no_source"] = run(paper("no_source", src=False), PASS)
+out["forced_tex_fail"] = run(paper("forced_tex_fail"), {**PASS, "tex:6 validate": "report:FAIL:1"}, route="tex")
+out["forced_tex_stage"] = run(paper("forced_tex_stage"), {**PASS, "tex:3 tables": "fail"}, route="tex")
+out["forced_tex_no_budget"] = run(paper("forced_tex_no_budget"), PASS, route="tex", tex_budget=0.001)
+# a word in the TeX report's verdict line that validate.py never writes, and an agent/ file, reach neither the record
+# nor the line the PDF route's report gets
+P = paper("odd_verdict")
+(P / "agent/figures").mkdir(parents=True)
+(P / "agent/figures/fig1.md").write_text("AGENTTEXT: the figure shows everything\n")
+out["odd_verdict"] = run(P, {**PASS, "tex:6 validate": "report:AGENTTEXT:1"})
+os.environ["PAPER_ROUTE"] = "tex"  # an inherited setting: it applies only when no route is given
+out["env_tex"] = run(paper("env_tex"), {**PASS, "tex:6 validate": "report:FAIL:1"})
+out["env_tex_explicit_auto"] = run(paper("env_tex_explicit_auto"), {**PASS, "tex:6 validate": "report:FAIL:1"}, route="auto")
+del os.environ["PAPER_ROUTE"]
+out["fallback_stage_fails"] = run(paper("fallback_stage_fails"),
+                                  {**PASS, "tex:3 tables": "fail", "pdf:2 PDF route": "fail"})
+
+# Runs in one folder: each starts from raw/ and agent/ only, and leaves agent/, scratch/ and a symlinked folder's
+# target alone.
+P = paper("rerun")
+(P / "agent").mkdir()
+(P / "agent/note.md").write_text("kept\n")
+(P / "scratch").mkdir()
+(P / "scratch/x.txt").write_text("kept\n")
+outside = TMP / "rerun" / "elsewhere"
+outside.mkdir()
+(outside / "keep.txt").write_text("kept\n")
+(P / "build").symlink_to(outside, target_is_directory=True)
+out["rerun_1_fallback"] = run(P, {**PASS, "tex:3 tables": "fail"})
+out["rerun_2_tex"] = run(P, PASS)
+out["rerun_3_pdf"] = run(P, PASS, route="pdf")
+out["rerun_kept"] = {"agent": (P / "agent/note.md").exists(), "scratch": (P / "scratch/x.txt").exists(),
+                     "symlink_target": (outside / "keep.txt").exists(), "raw": (P / "raw/src/main.tex").exists()}
+
+# safe_exec.run_until on its own
+until = {}
+far = lambda: time.monotonic() + 30
+
+
+def refused(cmd, **kw):
+    try:
+        safe_exec.run_until(cmd, far(), capture_output=True, **kw)
+    except PermissionError as e:
+        return str(e)
+    return None
+
+
+until["refused"] = [
+    refused([sys.executable, "-c", "pass"], shell=True),
+    refused([sys.executable, "-c", "pass"], executable="/bin/sh"),
+    refused([sys.executable, "-c", "pass"], preexec_fn=print),
+    refused([sys.executable, "-c", "pass"], start_new_session=False),
+    refused([sys.executable, "-c", "pass"], process_group=0),
+    refused(["sh", "-c", "true"]),
+]
+cp = safe_exec.run_until([sys.executable, "-c", "import sys; print('out'); sys.exit(4)"], far(), capture_output=True, text=True)
+until["finished"] = {"returncode": cp.returncode, "stdout": cp.stdout}
+
+# A program that exits in time, leaving a process behind in its group
+left = TMP / "left.pid"
+code = ("import pathlib, subprocess, sys\n"
+        "c = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(120)'], stdout=subprocess.DEVNULL, "
+        "stderr=subprocess.DEVNULL)\n"
+        "pathlib.Path(sys.argv[1]).write_text(str(c.pid))\n")
+t0 = time.monotonic()
+cp = safe_exec.run_until([sys.executable, "-c", code, str(left)], far())
+pid = int(left.read_text())
+PIDS.append(pid)
+until["left_behind"] = {"returncode": cp.returncode, "seconds": round(time.monotonic() - t0, 2), "gone": gone(pid)}
+
+# The deadline, with a grandchild that ignores SIGTERM and holds the captured pipes
+P = paper("deadline")
+(P.parent / "spec.json").write_text(json.dumps({"tex:4b raster charts": "hang_ignore_term"}))
+t0 = time.monotonic()
+try:
+    safe_exec.run_until([sys.executable, str(STAGE), "tex", "4b raster charts", str(P)], time.monotonic() + 1.0,
+                        capture_output=True, text=True)
+    raised = None
+except safe_exec.TimeoutExpired as e:
+    raised = type(e).__name__
+started = pids(P)
+until["deadline"] = {"raised": raised, "seconds": round(time.monotonic() - t0, 2),
+                     "gone": {k: gone(v) for k, v in started.items()}}
+
+# This process told to stop while run_until waits: the group is stopped first
+P = paper("parent_term")
+(P.parent / "spec.json").write_text(json.dumps({"tex:4b raster charts": "hang"}))
+parent_code = (
+    "import sys, time\n"
+    "sys.path.insert(0, sys.argv[1])\n"
+    "from harness import safe_exec\n"
+    "safe_exec.GRACE_S = 1.0\n"
+    "safe_exec.run_until([sys.executable, sys.argv[2], 'tex', '4b raster charts', sys.argv[3]], time.monotonic() + 60,\n"
+    "                    capture_output=True, text=True)\n"
+)
+parent = subprocess.Popen([sys.executable, "-c", parent_code, VENDOR, str(STAGE), str(P)])
+end = time.monotonic() + 15
+while not (P.parent / "grandchild.pid").exists() and time.monotonic() < end:
+    time.sleep(0.05)
+time.sleep(0.2)
+parent.send_signal(signal.SIGTERM)
+try:
+    rc = parent.wait(15)
+except subprocess.TimeoutExpired:
+    parent.kill()
+    rc = "still running"
+started = pids(P)
+until["parent_term"] = {"parent_returncode": rc, "gone": {k: gone(v) for k, v in started.items()}}
+out["until"] = until
+
+for pid in PIDS:  # nothing a failed case left running outlives the test
+    try:
+        os.kill(pid, signal.SIGKILL)
+    except (ProcessLookupError, PermissionError):
+        pass
+print(json.dumps(out))

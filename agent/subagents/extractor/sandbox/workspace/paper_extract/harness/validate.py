@@ -938,7 +938,9 @@ if man.get("route") == "pdf":
     _fb = P / "work/tex_fallback.json"
     if _fb.exists():
         _fbd = json.loads(_fb.read_text())
-        why = f"automatic PDF-route fallback after {_fbd.get('stage', 'TeX build')} failed (see {_fbd.get('log', 'build/l1.log')})"
+        # "why" is written by cli.py from fixed stage names, numbers and verdict words; an older file has none
+        why = (f"automatic PDF-route fallback: {_fbd['why']}; see {_fbd.get('log')}" if _fbd.get("why") else
+               f"automatic PDF-route fallback after {_fbd.get('stage', 'TeX build')} failed (see {_fbd.get('log', 'build/l1.log')})")
     else:
         why = "no TeX source" if (P / "raw/no_tex_source").exists() else "PAPER_ROUTE=pdf"
     head = [f"Route: PDF text layer ({why}). {('Text layer: ' + man['ocr'] + '. ') if man.get('ocr') else ''}"
@@ -1298,8 +1300,11 @@ if (P / "work/ocr_prepass.json").exists():
                            f"searchable copy at {_ocd.get('ocr_pdf', 'work/ocr.pdf')}, raw/paper.pdf untouched)")
 if man.get("route") == "pdf" and (P / "work/tex_fallback.json").exists():
     _fbd = json.loads((P / "work/tex_fallback.json").read_text())
-    warnings.insert(0, f"TeX stage {_fbd.get('stage', '1b build TeX')!r} failed; fell back automatically to the PDF route "
-                       f"(see {_fbd.get('log', 'build/l1.log')})")
+    if _fbd.get("why"):
+        warnings.insert(0, f"{_fbd['why'][:1].upper()}{_fbd['why'][1:]}; fell back automatically to the PDF route (see {_fbd.get('log')})")
+    else:
+        warnings.insert(0, f"TeX stage {_fbd.get('stage', '1b build TeX')!r} failed; fell back automatically to the PDF route "
+                           f"(see {_fbd.get('log', 'build/l1.log')})")
 # ---------- 6. agent text ----------
 _prep_rep, _prep_fail = prose_rules.run(P, man, pdf, "\n".join(_page_raw[k] for k in sorted(_page_raw)))
 report += _prep_rep

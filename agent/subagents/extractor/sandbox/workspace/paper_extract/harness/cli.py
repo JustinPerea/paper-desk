@@ -2,7 +2,8 @@
 """Turnkey CLI for paper-extract: ingest, validate, inspect worklists, and read verified bundles.
 
 Subcommands:
-  paper-extract run <arxiv_id | url | local.pdf> [--out DIR] [--dir DIR] [--route auto|pdf] [--json]
+  paper-extract run <arxiv_id | url | local.pdf> [--out DIR] [--dir DIR] [--route auto|pdf|tex] [--tex-budget SECONDS]
+                    [--json]
   paper-extract worklist <paper_dir> [--json]
   paper-extract read <paper_dir> [--status | --index | --slim | --part ID | --section QUERY |
                                   --figure ID | --table ID | --equation ID | --search PATTERN] [--json]
@@ -12,7 +13,9 @@ import json
 import os
 import pathlib
 import re
+import shutil
 import sys
+import time
 
 HARNESS = pathlib.Path(__file__).resolve().parent
 REPO = HARNESS.parent
@@ -134,8 +137,28 @@ def _find_missing_agent_files(P):
     return missing
 
 
-def _run_stage(cmd, cwd, env, quiet=False):
-    cp = safe_exec.run(cmd, cwd=cwd, env=env, capture_output=quiet, text=True)
+# The TeX route's wall-clock budget under `--route auto`. When it runs out, the route's process group is stopped and
+# the PDF route makes the bundle, inside the extract tool's own limit on the whole run (`timeout -k 30 600`,
+# agent/lib/extract-core.ts). PLACEHOLDER: derived from the measured PDF-route times before this lands.
+TEX_BUDGET_S = 360.0
+# What a run writes into the paper folder (fetch writes raw/; agent/ and anything else there is left alone). Every
+# run starts without them, so no file from an earlier run, on either route, ends up in this run's bundle.
+OUTPUTS = ("out", "work", "build")
+# Where a TeX attempt's OUTPUTS go when the PDF route makes the bundle instead.
+TEX_ATTEMPT = "tex_attempt"
+# route_reason values when the TeX route ran and the PDF route made the bundle
+FALLBACK_REASONS = ("tex_stage_failed", "tex_over_budget", "tex_verdict")
+# the verdicts validate.py writes and _parse_report gives; the record and the PDF route's report name no other word
+VERDICTS = ("PASS", "FAIL", "MISSING")
+
+
+def _run_stage(cmd, cwd, env, quiet=False, deadline=None):
+    """Runs one stage; with a deadline (time.monotonic()), safe_exec.run_until stops it and everything it started, and
+    TimeoutExpired is raised."""
+    if deadline is None:
+        cp = safe_exec.run(cmd, cwd=cwd, env=env, capture_output=quiet, text=True)
+    else:
+        cp = safe_exec.run_until(cmd, deadline, cwd=cwd, env=env, capture_output=quiet, text=True)
     if cp.returncode != 0:
         if quiet:
             if cp.stdout:
@@ -146,34 +169,8 @@ def _run_stage(cmd, cwd, env, quiet=False):
     return 0, (cp.stdout or "")
 
 
-def run_pipeline(spec, out_root=None, paper_dir=None, route="auto", ocr="auto", quiet=False):
-    """Run all deterministic stages for <spec> (arXiv ID, URL, local PDF, or existing paper dir)."""
-    spec_path = pathlib.Path(spec).expanduser()
-    if paper_dir:
-        P = pathlib.Path(paper_dir).expanduser().resolve()
-    elif spec_path.is_dir() and (spec_path / "raw/paper.pdf").exists():
-        P = spec_path.resolve()
-    else:
-        info = fetch_mod.resolve_input(spec)
-        root = pathlib.Path(out_root).expanduser().resolve() if out_root else DEFAULT_PAPERS
-        root.mkdir(parents=True, exist_ok=True)
-        P = root / info["slug"]
-
-    env = dict(os.environ)
-    if route == "pdf":
-        env["PAPER_ROUTE"] = "pdf"
-    elif route == "tex":
-        env["PAPER_ROUTE"] = "tex"
-
-    # Stage 1: fetch (skip if caller passed an already-populated paper_dir)
-    if not (spec_path.is_dir() and (spec_path / "raw/paper.pdf").exists()):
-        src_arg = str(spec_path.resolve()) if spec_path.is_file() else str(spec)
-        if not quiet:
-            print("== 1 fetch")
-        rc, out = _run_stage([PY, str(HARNESS / "fetch.py"), src_arg, str(P)], HARNESS, env, quiet=quiet)
-        if rc != 0:
-            raise SystemExit(f"fetch failed (exit {rc})")
-
+def _stages(P, ocr):
+    """(PDF-route stages, TeX-route stages): (label, argv) pairs, run in order."""
     ocr_cmd = [PY, str(HARNESS / "ocr_pdf.py"), str(P)] + (["--force"] if ocr == "force" else [])
     pdf_stages = ([] if ocr == "off" else [("1c OCR check", ocr_cmd)]) + [
         ("2 PDF route", [PY, str(HARNESS / "assemble_pdf.py"), str(P)]),
@@ -192,14 +189,20 @@ def run_pipeline(spec, out_root=None, paper_dir=None, route="auto", ocr="auto", 
         ("5 assemble", [PY, str(HARNESS / "assemble.py"), str(P)]),
         ("6 validate", [PY, str(HARNESS / "validate.py"), str(P)]),
     ]
+    return pdf_stages, tex_stages
 
-    use_pdf_route = (not (P / "raw/src").exists()) or (env.get("PAPER_ROUTE") == "pdf")
-    fb_file = P / "work/tex_fallback.json"
-    if not use_pdf_route and fb_file.exists():
-        fb_file.unlink()
-    fallback_from_tex = False
-    val_rc = 0
-    stages = pdf_stages if use_pdf_route else tex_stages
+
+def _remove(path):
+    """Removes a file, a symlink (not what it points to) or a directory tree."""
+    if path.is_symlink() or path.is_file():
+        path.unlink()
+    elif path.is_dir():
+        shutil.rmtree(path)
+
+
+def _run_pdf(stages, env, quiet, fallback):
+    """Runs the PDF route; returns validate's exit code. Any other stage that fails stops the run."""
+    val_rc = None
     for label, cmd in stages:
         if not quiet:
             print(f"== {label}")
@@ -207,23 +210,133 @@ def run_pipeline(spec, out_root=None, paper_dir=None, route="auto", ocr="auto", 
         if label == "6 validate":
             val_rc = rc
         elif rc != 0:
-            if not use_pdf_route and route == "auto" and label in ("1b build TeX", "2 prepare TeX"):
-                fallback_from_tex = True
-                use_pdf_route = True
-                fb_file.parent.mkdir(parents=True, exist_ok=True)
-                fb_file.write_text(json.dumps({"stage": label, "exit_code": rc, "log": "build/l1.log"}, indent=1))
-                if not quiet:
-                    print(f"WARNING: TeX stage {label!r} failed (exit {rc}); falling back automatically to the PDF route")
-                for plabel, pcmd in pdf_stages:
-                    if not quiet:
-                        print(f"== {plabel}")
-                    prc, _ = _run_stage(pcmd, HARNESS, env, quiet=quiet)
-                    if plabel == "6 validate":
-                        val_rc = prc
-                    elif prc != 0:
-                        raise SystemExit(f"fallback stage {plabel!r} failed (exit {prc})")
-                break
-            raise SystemExit(f"stage {label!r} failed (exit {rc})")
+            raise SystemExit(f"{'fallback stage' if fallback else 'stage'} {label!r} failed (exit {rc})")
+    return val_rc
+
+
+def _run_tex(P, stages, env, quiet, budget):
+    """Runs the TeX route. Returns (route_reason, tex_attempt record, validate's exit code or None).
+
+    budget None (--route tex): no deadline, a failing stage stops the run, and the bundle is kept whatever its verdict.
+    Otherwise the route has `budget` seconds of wall clock, and its result names why the PDF route takes over, if it
+    does: a stage that failed, the budget run out, or a verdict other than PASS from a validate that exited 0."""
+    t0 = time.monotonic()
+    deadline = None if budget is None else t0 + budget
+    attempt = {"stage": None, "exit_code": None, "verdict": None, "failures": [], "seconds": None, "budget_s": budget,
+               "log": None}
+    reason = val_rc = None
+    for label, cmd in stages:
+        if not quiet:
+            print(f"== {label}")
+        try:
+            rc, out = _run_stage(cmd, HARNESS, env, quiet=quiet, deadline=deadline)
+        except safe_exec.TimeoutExpired:
+            attempt["stage"], reason = label, "tex_over_budget"
+            break
+        if label == "6 validate":
+            val_rc = rc
+        elif rc != 0:
+            if budget is None:
+                raise SystemExit(f"stage {label!r} failed (exit {rc})")
+            attempt.update(stage=label, exit_code=rc)
+            reason = "tex_stage_failed"
+            if label == "1b build TeX" and (P / "build/l1.log").exists():
+                attempt["log"] = f"{TEX_ATTEMPT}/build/l1.log"
+            elif out:
+                (P / "work").mkdir(parents=True, exist_ok=True)
+                (P / "work/failed_stage.log").write_text(out)
+                attempt["log"] = f"{TEX_ATTEMPT}/work/failed_stage.log"
+            break
+    attempt["seconds"] = round(time.monotonic() - t0, 1)
+    if reason is None:
+        rep = _parse_report(P)
+        attempt.update(exit_code=val_rc, verdict=rep["verdict"] if rep["verdict"] in VERDICTS else "UNKNOWN",
+                       failures=rep["failures"])
+        if budget is None:
+            reason = "route_forced_tex"
+        elif rep["verdict"] == "PASS" and val_rc == 0:
+            reason = "tex_passed"
+        else:
+            attempt["stage"], reason = "6 validate", "tex_verdict"
+            if (P / "out/validation_report.md").exists():
+                attempt["log"] = f"{TEX_ATTEMPT}/out/validation_report.md"
+    return reason, attempt, val_rc
+
+
+def _fallback_why(reason, a):
+    """One line for the record and the PDF route's report, from a fixed stage name, numbers and a verdict word only."""
+    if reason == "tex_stage_failed":
+        return f"TeX stage {a['stage']!r} failed (exit {a['exit_code']})"
+    if reason == "tex_over_budget":
+        return f"the TeX route ran past its {a['budget_s']:g} s budget during stage {a['stage']!r}"
+    return f"the TeX route's verdict was {a['verdict']}" + (f" and validate exited {a['exit_code']}" if a["exit_code"] else "")
+
+
+def run_pipeline(spec, out_root=None, paper_dir=None, route=None, ocr="auto", quiet=False, tex_budget=TEX_BUDGET_S):
+    """Run all deterministic stages for <spec> (arXiv ID, URL, local PDF, or existing paper dir).
+
+    route "auto" runs the TeX route when raw/src exists and keeps its bundle only when it passes within tex_budget
+    seconds; otherwise the PDF route makes the bundle. "pdf" and "tex" run only that route ("tex" without a budget or a
+    fallback). None takes PAPER_ROUTE (pdf or tex) from the environment, else auto; a route given here always wins, and
+    under auto the stages do not see PAPER_ROUTE. The summary says which route made the bundle and why (route,
+    route_reason, tex_attempt); so does work/route.json."""
+    spec_path = pathlib.Path(spec).expanduser()
+    if paper_dir:
+        P = pathlib.Path(paper_dir).expanduser().resolve()
+    elif spec_path.is_dir() and (spec_path / "raw/paper.pdf").exists():
+        P = spec_path.resolve()
+    else:
+        info = fetch_mod.resolve_input(spec)
+        root = pathlib.Path(out_root).expanduser().resolve() if out_root else DEFAULT_PAPERS
+        root.mkdir(parents=True, exist_ok=True)
+        P = root / info["slug"]
+
+    env = dict(os.environ)
+    mode = route or (env.get("PAPER_ROUTE") if env.get("PAPER_ROUTE") in ("pdf", "tex") else "auto")
+    if mode == "auto":
+        env.pop("PAPER_ROUTE", None)
+    else:
+        env["PAPER_ROUTE"] = mode
+
+    # Stage 1: fetch (skip if caller passed an already-populated paper_dir)
+    if not (spec_path.is_dir() and (spec_path / "raw/paper.pdf").exists()):
+        src_arg = str(spec_path.resolve()) if spec_path.is_file() else str(spec)
+        if not quiet:
+            print("== 1 fetch")
+        rc, out = _run_stage([PY, str(HARNESS / "fetch.py"), src_arg, str(P)], HARNESS, env, quiet=quiet)
+        if rc != 0:
+            raise SystemExit(f"fetch failed (exit {rc})")
+
+    for name in OUTPUTS + (TEX_ATTEMPT,):
+        _remove(P / name)
+    pdf_stages, tex_stages = _stages(P, ocr)
+    tex_attempt = None
+    if mode == "pdf" or not (P / "raw/src").exists():
+        route_used, reason = "pdf", ("route_forced_pdf" if mode == "pdf" else "no_tex_source")
+        val_rc = _run_pdf(pdf_stages, env, quiet, fallback=False)
+    else:
+        reason, tex_attempt, val_rc = _run_tex(P, tex_stages, env, quiet, None if mode == "tex" else tex_budget)
+        route_used = "tex"
+        if reason in FALLBACK_REASONS:
+            why = _fallback_why(reason, tex_attempt)
+            (P / TEX_ATTEMPT).mkdir()
+            for name in OUTPUTS:
+                if (P / name).exists():
+                    (P / name).rename(P / TEX_ATTEMPT / name)
+            (P / "work").mkdir()
+            # validate.py writes the PDF route's reason into the report from this file
+            (P / "work/tex_fallback.json").write_text(json.dumps(
+                {"stage": tex_attempt["stage"], "exit_code": tex_attempt["exit_code"],
+                 "log": tex_attempt["log"] or "the run's output", "reason": reason, "why": why}, indent=1))
+            if not quiet:
+                print(f"WARNING: {why}; falling back automatically to the PDF route")
+            route_used = "pdf"
+            val_rc = _run_pdf(pdf_stages, env, quiet, fallback=True)
+
+    record = {"route": route_used, "route_reason": reason, "fallback_from_tex": reason in FALLBACK_REASONS,
+              "tex_attempt": tex_attempt}
+    (P / "work").mkdir(exist_ok=True)
+    (P / "work/route.json").write_text(json.dumps(record, indent=1) + "\n")
 
     rep = _parse_report(P)
     idx_path = P / "out/index.json"
@@ -233,8 +346,7 @@ def run_pipeline(spec, out_root=None, paper_dir=None, route="auto", ocr="auto", 
         tokens = {k: v.get("tokens") for k, v in idx.get("files", {}).items()}
     summary = {
         "paper_dir": str(P),
-        "route": "pdf" if use_pdf_route else "tex",
-        "fallback_from_tex": fallback_from_tex,
+        **record,
         "exit_code": val_rc,
         **rep,
         "tokens": tokens,
@@ -402,13 +514,14 @@ def _omitted_plot_figures(P, man, warnings):
 
 
 def cmd_run(args):
-    res = run_pipeline(args.input, out_root=args.out, paper_dir=args.dir, route=args.route, ocr=getattr(args, "ocr", "auto"), quiet=args.json)
+    res = run_pipeline(args.input, out_root=args.out, paper_dir=args.dir, route=args.route, ocr=getattr(args, "ocr", "auto"),
+                       quiet=args.json, tex_budget=args.tex_budget)
     if args.json:
         print(json.dumps(res, indent=2, ensure_ascii=False))
     else:
         print(
             f"\nSummary: {res['verdict']} | accounted={res['accounted']}% exact={res['exact']}% | "
-            f"route={res['route']} | missing_agent_files={len(res['missing_agent_files'])} | "
+            f"route={res['route']} ({res['route_reason']}) | missing_agent_files={len(res['missing_agent_files'])} | "
             f"bundle={res['bundle']['paper_slim']}"
         )
     return 0 if res["verdict"] == "PASS" and res["exit_code"] == 0 else 1
@@ -581,6 +694,13 @@ def cmd_read(args):
     return 0
 
 
+def _seconds(text):
+    v = float(text)
+    if not v > 0 or v == float("inf"):
+        raise argparse.ArgumentTypeError(f"not a positive number of seconds: {text!r}")
+    return v
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(prog="paper-extract", description="Verified research paper extraction CLI")
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -589,7 +709,12 @@ def main(argv=None):
     p_run.add_argument("input", help="arXiv ID, arXiv URL, direct PDF URL, local PDF path, or paper dir")
     p_run.add_argument("--out", help="Papers root directory (default: ./papers)")
     p_run.add_argument("--dir", help="Explicit output paper directory")
-    p_run.add_argument("--route", choices=("auto", "pdf", "tex"), default="auto")
+    p_run.add_argument("--route", choices=("auto", "pdf", "tex"),
+                       help="auto: the TeX route when the paper has TeX source, kept only if it passes within --tex-budget, "
+                            "else the PDF route; pdf, tex: only that route (tex: no budget and no fallback). Default: "
+                            "PAPER_ROUTE from the environment if it is pdf or tex, else auto")
+    p_run.add_argument("--tex-budget", type=_seconds, default=TEX_BUDGET_S, metavar="SECONDS",
+                       help=f"wall-clock seconds the TeX route may take under --route auto (default {TEX_BUDGET_S:g})")
     p_run.add_argument("--ocr", choices=("auto", "force", "off"), default="auto",
                        help="OCR pre-pass mode (auto: image-only scans; force: re-OCR scan images; off: skip)")
     p_run.add_argument("--json", action="store_true", help="Print machine-readable JSON summary")

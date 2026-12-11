@@ -27,7 +27,7 @@ route**; papers that arXiv only has as a PDF take the **PDF route** (below), inc
 uv pip install -e . --python .venv/bin/python
 
 # Turnkey CLI (accepts arXiv ID/URL, DOI, landing-page/PDF URL, or local .pdf path)
-.venv/bin/paper-extract run <input> [--out papers_dir] [--route auto|pdf|tex] [--json]
+.venv/bin/paper-extract run <input> [--out papers_dir] [--route auto|pdf|tex] [--tex-budget SECONDS] [--json]
 .venv/bin/paper-extract worklist <paper_dir> [--json]
 .venv/bin/paper-extract read <paper_dir> [--status | --index | --slim | --part ID | --section QUERY | --figure ID | --table ID | --equation ID | --search PATTERN]
 
@@ -41,13 +41,20 @@ PAPER_ROUTE=tex harness/run.sh <input>   # strict TeX mode (fail instead of fall
 .venv/bin/python harness/tests/run_all.py --fast   # unit, CLI, local-PDF, and mutation tests only
 ```
 
-Under `--route auto` (default), if TeX compilation or preparation fails (missing exotic class/package), the pipeline
-automatically falls back to the PDF route, writes `work/tex_fallback.json`, and records a warning in
-`out/validation_report.md`.
+Under `--route auto` (the default when `PAPER_ROUTE` is not set), a paper with TeX source takes the TeX route, and its
+bundle is kept only when every stage exits 0 and validate exits 0 with verdict PASS, all within `--tex-budget` seconds
+of wall clock. Otherwise the TeX attempt's `out/`, `work/` and `build/` move to `tex_attempt/`, the PDF route makes the
+bundle, `work/tex_fallback.json` names the reason and `out/validation_report.md` carries a warning. At the budget the
+running stage and every process it started are stopped (`safe_exec.run_until`). `work/route.json` and the `--json`
+summary record the route that made the bundle and why (`route_reason`: `tex_passed`, `no_tex_source`,
+`route_forced_pdf`, `route_forced_tex`, `tex_stage_failed`, `tex_over_budget` or `tex_verdict`). `--route tex` runs the
+TeX route alone, with no budget and no fallback, and keeps its bundle whatever the verdict; it is for local runs.
 When a publisher URL hits HTTP 403/429 or a browser challenge, `fetch.py` queries OpenAlex, Crossref, and the arXiv title API
 for an open-access or arXiv mirror.
 
-Every stage is idempotent: fetch and build skip work that is already done (`build_tex.py --force` rebuilds).
+Every stage is idempotent: fetch and build skip work that is already done (`build_tex.py --force` rebuilds). `paper-extract run`
+first removes the folder's `out/`, `work/`, `build/` and `tex_attempt/`, so each run starts from `raw/` and `agent/` and
+rebuilds the TeX source; `run.sh` does not.
 `fetch.py` records a paper without TeX source in `raw/no_tex_source`, and `run.sh` then takes the PDF route.
 The run exits non-zero when the validator fails; the first lines it prints include the report's verdict and
 the `failures: [...]` list.

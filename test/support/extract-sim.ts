@@ -74,6 +74,8 @@ export class FakeExtractSandbox {
   harnessExit?: number;
   /** Changes the bundle the extract command writes; a symlink is written for a value of { symlink: target }. */
   bundle: (stem: string) => Record<string, string | Uint8Array | { symlink: string }> = syntheticBundle;
+  /** Files the run leaves in the paper folder beside out/ (extract/out/<stem>/), such as a TeX attempt after a fallback. */
+  beside: (stem: string) => Record<string, string> = () => ({});
 
   private at(path: string): string {
     if (path.startsWith("/")) throw new Error(`the extractor's steps use relative paths: ${path}`);
@@ -145,6 +147,11 @@ export class FakeExtractSandbox {
         mkdirSync(dirname(join(out, rel)), { recursive: true });
         if (typeof content === "object" && "symlink" in content) symlinkSync(content.symlink, join(out, rel));
         else writeFileSync(join(out, rel), content);
+      }
+      for (const [rel, content] of Object.entries(this.beside(stem))) {
+        const at = this.at(`extract/out/${stem}/${rel}`);
+        mkdirSync(dirname(at), { recursive: true });
+        writeFileSync(at, content);
       }
       return done(this.harnessExit ?? (/Verdict: PASS/.test(String(this.bundle(stem)["validation_report.md"] ?? "")) ? 0 : 1));
     }
