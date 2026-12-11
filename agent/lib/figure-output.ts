@@ -427,21 +427,11 @@ export function parseFigureOutput(raw: string): Parsed {
 
 export type FigureAnswer = { ok: true; output: FigureOutput; files: AgentFile[] } | { ok: false; problems: string[] };
 
-export interface RenderOptions {
-  /**
-   * Write a diagram's boxes and arrows into the figure file. Off by default, and no production path turns it on:
-   * the boxes and arrows are the model's reading of the drawing, checked here only for form, and they stay out of
-   * the bundle until a check of the drawing itself (measured arrows and outlines, re-checked by meaning.py) can
-   * vouch for them. The checks run either way.
-   */
-  structure?: boolean;
-}
-
 /**
  * The only way to the agent files: the model's raw answer is read (parseFigureOutput), checked against this input
  * (checkFigureOutput), and only then rendered; the rendered figure file is checked once more for its blocks.
  */
-export function answerFigure(input: FigureInput, raw: string, charts: Record<string, ChartJson>, options: RenderOptions = {}): FigureAnswer {
+export function answerFigure(input: FigureInput, raw: string, charts: Record<string, ChartJson>): FigureAnswer {
   // with no printed line and no crop the model saw only the caption, and nothing it says about the figure can be
   // checked against it (piece 3 makes no call for such a figure)
   if (!input.image && input.charts.every((c) => c.text.length === 0)) {
@@ -451,7 +441,7 @@ export function answerFigure(input: FigureInput, raw: string, charts: Record<str
   if (!parsed.ok) return parsed;
   const problems = checkFigureOutput(input, parsed.output);
   if (problems.length) return { ok: false, problems };
-  return renderFigure(input, parsed.output, charts, options);
+  return renderFigure(input, parsed.output, charts);
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -512,6 +502,43 @@ function numericRef(n: number): string {
 }
 const unmarked = (t: string) => t.normalize("NFD").replace(/\p{M}/gu, "");
 /**
+ * A diagram's boxes, nested as drawn, and its arrows, as Markdown lines, each box and arrow given by its printed
+ * lines. Nothing writes these into the bundle: the boxes and arrows are the model's reading of the drawing, checked
+ * only for form (checkFigureOutput), and they stay out until a check of the drawing itself (measured arrows and
+ * outlines, re-checked by meaning.py) can vouch for them. Only the tests call this, to keep its escaping checked
+ * for that day; a test fails if any other file names it.
+ */
+export function renderFigureStructure(input: FigureInput, out: FigureOutput): string[] {
+  const text = textOf(input);
+  const md: string[] = [];
+  if (!out.boxes.length) return md;
+  md.push("**Structure.** Boxes, with the text printed in each, nested as drawn:", "");
+  const kids = (parent: string | null, depth: number) => {
+    for (const b of out.boxes.filter((x) => x.inside === parent)) {
+      const t = joined(b.text_ids, text);
+      md.push(`${"  ".repeat(depth)}- ${t ? esc(t) : "(a box with no printed text)"}`);
+      kids(b.id, depth + 1);
+    }
+  };
+  kids(null, 0);
+  md.push("");
+  if (out.arrows.length) {
+    const label = (id: string) => esc(joined(out.boxes.find((b) => b.id === id)!.text_ids, text)) || "an unlabelled box";
+    md.push("**Arrows.**", "");
+    for (const a of out.arrows) {
+      const t = joined(a.text_ids, text);
+      md.push(`- ${label(a.from)} → ${label(a.to)}${t ? ` (labelled ${quote(t)})` : ""}`);
+    }
+    md.push("");
+  }
+  return md;
+}
+
+/** CommonMark's backslash escapes: a backslash before an ASCII punctuation character stands for that character. */
+const MD_ESCAPE = /\\([!-\/:-@[-`{-~])/g;
+/** Text with every backslash escape resolved, as a Markdown reader shows it. */
+export const unescapeMd = (t: string) => t.replace(MD_ESCAPE, "$1");
+/**
  * Text as #47's prose rules read it before they look for comments (prose_rules._plain), in its order: invisible
  * characters removed, HTML references decoded, Markdown backslash escapes resolved, combining marks dropped.
  */
@@ -521,7 +548,7 @@ export function plainView(t: string): string {
     if (name) return NAMED[name] ?? "\ufffd";
     return numericRef(parseInt((dec ?? hex)!, dec ? 10 : 16));
   });
-  return unmarked(decoded.replace(/\\([!-\/:-@[-`{-~])/g, "$1"));
+  return unmarked(unescapeMd(decoded));
 }
 /** Text the model wrote, between the declared block's open and close strings (harness/blocks.json). */
 const modelText = (s: string) => `${BLOCKS.model_text.open}${s.trim()}${BLOCKS.model_text.close}`;
@@ -585,7 +612,7 @@ function allVertices(raw: Record<string, ChartJson>, chart: ChartInput, p: Panel
  * The agent files for one figure: agent/figures/<id>.md and its agent/data files, from the input, the checked output
  * and the chart files the input was built from (by stem). Reached only through answerFigure, after the checks.
  */
-function renderFigure(input: FigureInput, out: FigureOutput, raw: Record<string, ChartJson>, options: RenderOptions): FigureAnswer {
+function renderFigure(input: FigureInput, out: FigureOutput, raw: Record<string, ChartJson>): FigureAnswer {
   const text = textOf(input);
   const nameOf = new Map(out.names.map((n) => [n.ref, joined(n.text_ids, text)]));
   let blocks = 1;
@@ -684,27 +711,7 @@ function renderFigure(input: FigureInput, out: FigureOutput, raw: Record<string,
     }
   });
 
-  if (options.structure && out.boxes.length) {
-    md.push("**Structure.** Boxes, with the text printed in each, nested as drawn:", "");
-    const kids = (parent: string | null, depth: number) => {
-      for (const b of out.boxes.filter((x) => x.inside === parent)) {
-        const t = joined(b.text_ids, text);
-        md.push(`${"  ".repeat(depth)}- ${t ? esc(t) : "(a box with no printed text)"}`);
-        kids(b.id, depth + 1);
-      }
-    };
-    kids(null, 0);
-    md.push("");
-    if (out.arrows.length) {
-      const label = (id: string) => esc(joined(out.boxes.find((b) => b.id === id)!.text_ids, text)) || "an unlabelled box";
-      md.push("**Arrows.**", "");
-      for (const a of out.arrows) {
-        const t = joined(a.text_ids, text);
-        md.push(`- ${label(a.from)} → ${label(a.to)}${t ? ` (labelled ${quote(t)})` : ""}`);
-      }
-      md.push("");
-    }
-  }
+  // a diagram's boxes and arrows are checked above but not written into the file
 
   // every printed line (meaning.py), each in this list whether or not a box or arrow also holds it; escaped, so
   // meaning.py finds a line with escaped characters by its letters and digits in order
@@ -738,7 +745,9 @@ function renderFigure(input: FigureInput, out: FigureOutput, raw: Record<string,
 
   // the points meaning.py can check without failing: claimable by style and position, and each found at its own row
   const rows = content.split("\n").filter((l) => l.startsWith("|"));
-  const first = (r: string) => r.split("|")[1]!.trim().replace(/^\*+|\*+$/g, "");
+  // a row's first cell as a reader sees it, as meaning.py's points_cell reads it: split at unescaped pipes, emphasis
+  // asterisks at its ends dropped (an escaped one kept), escapes resolved; compared with the name as printed
+  const first = (r: string) => unescapeMd(r.split(/(?<!\\)\|/)[1]!.trim().replace(/(?<!\\)\*+$/, "").replace(/^\*+/, ""));
   const index = (id: string) => Number(id.match(/m(\d+)$/)![1]) - 1;
   const pointsFiles: { panel: number; points: Record<string, unknown>[] }[] = [];
   for (const c of pointCandidates) {

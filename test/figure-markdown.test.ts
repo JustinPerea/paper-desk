@@ -7,7 +7,16 @@ import { micromark } from "micromark";
 import { gfm, gfmHtml } from "micromark-extension-gfm";
 import type { ChartJson } from "../agent/lib/chart-math";
 import { type FigureInput, figureInputs, type PanelInput } from "../agent/lib/figure-input";
-import { answerFigure, esc, type FigureOutput } from "../agent/lib/figure-output";
+import { answerFigure, esc, type FigureOutput, renderFigureStructure } from "../agent/lib/figure-output";
+
+/** A figure file with the structure sections spliced in where the renderer used to write them, before the printed
+ * lines. The renderer never writes them; the tests use this to keep their escaping and numbers checked. */
+const withStructure = (file: string, lines: string[]) => {
+  if (!lines.length) return file;
+  const at = file.indexOf("**Text printed in the figure**");
+  assert.ok(at >= 0, file.slice(0, 300));
+  return `${file.slice(0, at)}${lines.join("\n")}\n${file.slice(at)}`;
+};
 
 // Paper text placed by code must render as exactly that text under a real CommonMark + GFM parser (micromark, a
 // devDependency used by these tests only), with no structure of its own, in every place the renderer puts it.
@@ -118,10 +127,10 @@ test("a whole rendered figure file whose printed lines are the probes parses to 
   };
   const rawOf = Object.fromEntries(g.charts.map((c) => [c.source, raw(c.source)]));
   for (const answer of [diagram, chart]) {
-    // the structure sections are written only when asked for; their places are checked here all the same
-    const r = answerFigure(g, JSON.stringify(answer), rawOf, { structure: true });
+    // the renderer never writes the structure sections; their places are checked here all the same
+    const r = answerFigure(g, JSON.stringify(answer), rawOf);
     assert.ok(r.ok, JSON.stringify(r).slice(0, 400));
-    const out = html(r.files[0]!.content);
+    const out = html(withStructure(r.files[0]!.content, renderFigureStructure(g, r.output)));
     const tags = new Set([...out.matchAll(/<\/?([a-z][a-z0-9]*)\b/gi)].map((m) => m[1]!.toLowerCase()));
     const allowed = new Set(["p", "ul", "li", "strong", "table", "thead", "tbody", "tr", "th", "td"]);
     assert.deepEqual([...tags].filter((t) => !allowed.has(t)), [], `${answer.kind}: tags outside code's structure`);
@@ -131,6 +140,7 @@ test("a whole rendered figure file whose printed lines are the probes parses to 
   }
   void text;
 });
+
 
 // one of fig4's names, as the figure-output tests give it: the marker at 41.2 cents and 61 is Claude Code Opus 5.5
 const NAMES = (() => {
