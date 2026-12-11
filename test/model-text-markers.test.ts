@@ -101,9 +101,25 @@ test("in paper.md the markers stand only inside a transcription's own copy: once
     // the report never quotes a file name the agent chose
     "a file that names no figure": at([["a file under agent/figures that names no figure", "not in paper.md whole"]], 8, 0),
     "a file without model text, not copied": at([], 8, 0),
+    // two figures at one place, or two copies sharing lines, are named problems: neither keeps a marker, and the
+    // spans are never doubled (a doubled span once raised an exception and left no report)
+    "two figures numbered 1": at([["fig1", "at a place another figure has too"], ["fig2", "at a place another figure has too"]], 0, 8),
+    "two unnumbered figures on one image line": at([["unnumbered1", "at a place another figure has too"], ["unnumbered3", "at a place another figure has too"]], 0, 8),
+    "two copies sharing lines": at([["fig1", "a copy another figure's copy shares lines with"], ["figS1", "a copy another figure's copy shares lines with"]], 0, 8),
+    "under a second heading for its number": at([["fig1", "not at its figure"]], 4, 4),
+    "under a second heading naming its image": at([["unnumbered1", "not at its figure"]], 4, 4),
     // inside a copy, only lines in the exact form stand
     "a line in the copy not in marker form": at([], 8, 2),
   });
+});
+
+test("finding each figure's place costs paper.md's length plus the figures, not their product", { skip: !hasPython }, () => {
+  // 500 unnumbered headings and 12 transcribed figures with no place, then 2,000 and 48: every heading is tried for
+  // every figure. Four times the input costs at most eight times the CPU. The first version, which read the rest of
+  // paper.md for each heading it tried, took 49 times as long on the larger input, and 3.3 s at 4,000 by 100
+  const { ms: [small, big], problems } = run().scaling as { ms: [number, number]; problems: number[] };
+  assert.deepEqual(problems, [12, 48]);
+  assert.ok(big <= 8 * small + 5, `${big.toFixed(1)} ms at 2,000 headings and 48 figures, ${small.toFixed(1)} ms at 500 and 12`);
 });
 
 test("index.json's figure objects each pair with a figure by number and an exact part, and no other object takes a transcribed figure's part", { skip: !hasPython }, () => {
@@ -326,6 +342,35 @@ test("a transcription with model text passes the real harness; markup hidden aro
     assert.match(report(), /^- index\.json's figure objects, each paired with a figure by its number and part: FAIL \(a figure object that pairs with no figure: 1; an object whose part is not parts\/<name>\.md: 1\)$/m);
     // the failure is its own, whatever else (section 3b's ranges) fails with it
     assert.match(report(), /^\*\*Verdict: FAIL\*\* \(failures: (?:[^)\n]*, )?index\.json figure objects(?:, [^)\n]*)?\)$/m);
+
+    // two figures at one place, as the manifest and paper.md give them: two numbered 1, or two unnumbered figures
+    // named on one image line, each with the same transcription. validate.py writes its report and names both
+    writeFileSync(join(paper, "out/index.json"), index);
+    const manifest = readFileSync(join(paper, "work/manifest.json"), "utf8");
+    const man = JSON.parse(manifest);
+    const u1 = man.figures.find((f: { id: string }) => f.id === "unnumbered1");
+    const twoAtOnePlace = (figures: object[], md: string, second: string, blocks: string) => {
+      writeFileSync(join(paper, "work/manifest.json"), JSON.stringify({ ...man, figures }));
+      writeFileSync(join(paper, "out/paper.md"), md);
+      writeFileSync(join(paper, `agent/figures/${second}.md`), transcription);
+      rmSync(join(paper, "out/validation_report.md"));
+      const r = validate();
+      assert.notEqual(r.status, 0);
+      assert.ok(!/Traceback/.test(r.stderr), r.stderr);
+      assert.match(report(), /^\*\*Verdict: FAIL\*\* \(failures: (?:[^)\n]*, )?model text blocks(?:, [^)\n]*)?\)$/m);
+      assert.ok(report().includes(`- figure transcriptions with model text, each copied once into paper.md at its own figure: FAIL (${blocks})\n`), report());
+      rmSync(join(paper, `agent/figures/${second}.md`));
+    };
+    twoAtOnePlace([...man.figures, { ...u1, id: "unnumbered2" }],
+      good.replace("`figures/unnumbered1.png`", "`figures/unnumbered1.png` `figures/unnumbered2.png`"), "unnumbered2",
+      "unnumbered1: at a place another figure has too; unnumbered2: at a place another figure has too");
+    twoAtOnePlace([...man.figures.map((f: { id: string }) => (f.id === "unnumbered1" ? { ...f, number: "1" } : f)), { ...u1, id: "fig2", number: "1" }],
+      good.replace("**Figure (unnumbered).**", "**Figure 1.**"), "fig2",
+      "fig2: at a place another figure has too; unnumbered1: at a place another figure has too");
+    writeFileSync(join(paper, "work/manifest.json"), manifest);
+    writeFileSync(join(paper, "out/paper.md"), good);
+    const restored = validate();
+    assert.equal(restored.status, 0, restored.stdout + restored.stderr);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

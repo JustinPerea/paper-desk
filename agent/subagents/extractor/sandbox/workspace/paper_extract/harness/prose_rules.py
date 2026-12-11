@@ -32,6 +32,7 @@ which links are matched against; as printed on the page, which adds the numbers 
 as printed with each superscript marked by ^, for powers of ten.
 """
 import bisect
+import collections
 import html
 import json
 import math
@@ -229,23 +230,40 @@ def figure_texts(P):
 _OBJECT_HEAD = re.compile(r"[ \t]*\*\*(?:Figure|Table) (?:[\w.]+?|\(unnumbered\))\.\*\*")
 
 
+# an image the assembler names under an unnumbered figure's heading: `figures/<name>.<ext>`, at each backtick (an
+# image name holds no backtick)
+_IMAGE_NAME = re.compile(r"(?=`figures/([^`]*)\.[a-z]+`)")
+
+
 def figure_places(lines, figures):
     """{figure id: (first line, end line)} of each figure's place in paper.md, given as its lines: from the
     assembler's heading for it, the first line "**Figure N.**" (as validate.py's section reads it), or for an
     unnumbered figure the first "**Figure (unnumbered).**" whose next non-blank line names its image
     figures/<id>.<ext>, to the next figure or table heading or "## " heading (or the end). A figure without such a
-    heading has none."""
+    heading has none. Each line is read a bounded number of times, so the cost grows with paper.md's length and the
+    number of figures, never their product."""
     heads = [k for k, l in enumerate(lines) if l.startswith("**Figure ")]
     ends = [k for k, l in enumerate(lines) if _OBJECT_HEAD.match(l) or l.startswith("## ")]
+    after, nxt = None, [None] * len(lines)      # each line's next non-blank line, found once, from the end
+    for k in range(len(lines) - 1, -1, -1):
+        nxt[k] = after
+        if lines[k].strip():
+            after = k
+    # the first heading for each number (of the lengths the figures' numbers have) and each image name, in one pass
+    lengths = sorted({len(f"{f.get('number')}") for f in figures if f.get("number")})
+    numbered, unnumbered = {}, {}
+    for k in heads:
+        line = lines[k]
+        for n in lengths:
+            if line.startswith(".**", 9 + n):
+                numbered.setdefault(line[9:9 + n], k)
+        if line.startswith("**Figure (unnumbered).**") and nxt[k] is not None:
+            for m in _IMAGE_NAME.finditer(lines[nxt[k]]):
+                unnumbered.setdefault(m.group(1), k)
     out = {}
     for f in figures:
         fid, n = f.get("id"), f.get("number")
-        if n:
-            a = next((k for k in heads if lines[k].startswith(f"**Figure {n}.**")), None)
-        else:
-            image = re.compile(r"`figures/" + re.escape(str(fid)) + r"\.[a-z]+`")
-            a = next((k for k in heads if lines[k].startswith("**Figure (unnumbered).**")
-                      and image.search(next((x for x in lines[k + 1:] if x.strip()), ""))), None)
+        a = numbered.get(f"{n}") if n else unnumbered.get(str(fid))
         if a is not None:
             i = bisect.bisect_right(ends, a)
             out[fid] = (a, ends[i] if i < len(ends) else len(lines))
@@ -274,9 +292,22 @@ def figure_blocks(md, P, figures, index=None):
     for l in lines:
         starts.append(starts[-1] + len(l) + 1)
         bytes_at.append(bytes_at[-1] + len(l.encode()) + 1)
+
+    def runs_of(bl):
+        """The first line of bl's copies in paper.md as whole lines, up to two: a second says it is not once."""
+        out = []
+        for k in firsts.get(bl[0], ()):
+            if lines[k:k + len(bl)] == bl:
+                out.append(k)
+                if len(out) == 2:
+                    break
+        return out
+
     found, problems = {}, []
+    held = collections.Counter(places.values())
+    shared = {fid for fid, place in places.items() if held[place] > 1}      # two figures at one heading
     for fid, bl in sorted(blocks.items()):
-        runs = [k for k in firsts.get(bl[0], ()) if lines[k:k + len(bl)] == bl]
+        runs = runs_of(bl)
         name = fid if fid in ids else "a file under agent/figures that names no figure"   # never a name the agent chose
         if not runs:
             problems.append((name, "not in paper.md whole"))
@@ -284,9 +315,22 @@ def figure_blocks(md, P, figures, index=None):
             problems.append((name, "in paper.md more than once"))
         elif fid not in places or not places[fid][0] < runs[0] < places[fid][1]:
             problems.append((name, "not at its figure"))
+        elif fid in shared:
+            problems.append((name, "at a place another figure has too"))
         else:
             j = runs[0] + len(bl) - 1
             found[fid] = (runs[0], j, (bytes_at[places[fid][0]], bytes_at[j] + len(lines[j].encode())))
+    # two figures whose copies share a line (the same text, at one place) keep no marker: a line's markers are one
+    # figure's
+    overlap, reach, owner = set(), -1, None     # a sweep by first line, with the copy that reaches furthest so far
+    for fid, (a, b, _) in sorted(found.items(), key=lambda x: (x[1][0], x[0])):
+        if a <= reach:
+            overlap |= {fid, owner}
+        if b > reach:
+            reach, owner = b, fid
+    for fid in sorted(overlap):
+        problems.append((fid, "a copy another figure's copy shares lines with"))
+        del found[fid]
     index_problems, wrong = index_json_problems(index, figures, {fid: r[2] for fid, r in found.items()})
     problems += [(fid, "index.json gives it another range") for fid in sorted(wrong)]
     o, c = len(_MODEL["open"]), len(_MODEL["close"])

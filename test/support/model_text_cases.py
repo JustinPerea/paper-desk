@@ -99,9 +99,9 @@ def place(md, fid, **o):
             "byte_end": len(md[:b].encode())} | o
 
 
-def blocks(md, files=FILES, index=None):
+def blocks(md, files=FILES, index=None, figures=FIGURES):
     """figure_blocks on md, and what validate.py's scan of paper.md (paper_hidden_html) then finds."""
-    spans, problems, index_problems = R.figure_blocks(md, paper(files), FIGURES, index)
+    spans, problems, index_problems = R.figure_blocks(md, paper(files), figures, index)
     return {"problems": problems, "index": index_problems, "spans": len(spans),
             "hidden": R.paper_hidden_html(md, spans)}
 
@@ -127,6 +127,21 @@ out["blocks"] = {
     "a marker line elsewhere in paper.md": blocks(OK_MD + "\n" + line("Type: ", "hidden") + "\n"),
     "a file that names no figure": blocks(OK_MD, files=FILES | {"figX": line("Type: ", "x")}),
     "a file without model text, not copied": blocks(OK_MD.replace("Labels read off the image: beta", "")),
+    # two figures at one place: two numbered 1, or two unnumbered named on one image line; and two copies sharing
+    # lines, at two figures whose places overlap (a heading that is no figure or table heading does not end a place)
+    "two figures numbered 1": blocks(OK_MD, files={"fig1": T1, "fig2": T1},
+                                     figures=[{"id": "fig1", "number": "1"}, {"id": "fig2", "number": "1"}]),
+    "two unnumbered figures on one image line": blocks(
+        OK_MD.replace("`figures/unnumbered1.png`", "`figures/unnumbered1.png` `figures/unnumbered3.png`"),
+        files={"unnumbered1": U1, "unnumbered3": U1},
+        figures=[{"id": "unnumbered1", "number": None}, {"id": "unnumbered3", "number": None}]),
+    "two copies sharing lines": blocks(OK_MD.replace(head(1) + T1, head(1) + "**Figure S-1.** A caption.\n\n" + T1),
+                                       files={"fig1": T1, "figS1": T1},
+                                       figures=[{"id": "fig1", "number": "1"}, {"id": "figS1", "number": "S-1"}]),
+    # a figure's place is at the first heading for it: a copy under a second heading for the same figure is not
+    "under a second heading for its number": blocks(OK_MD.replace(head(1) + T1, head(1) + head(1) + T1)),
+    "under a second heading naming its image": blocks(OK_MD.replace(unnumbered("unnumbered1") + U1,
+                                                                    unnumbered("unnumbered1") + unnumbered("unnumbered1") + U1)),
     "a line in the copy not in marker form": blocks(
         OK_MD.replace(T1, T1 + "\n" + line("Type: ") + " x"), files=FILES | {"fig1": T1 + "\n" + line("Type: ") + " x"}),
 }
@@ -179,4 +194,34 @@ spans, problems, index_problems = R.figure_blocks(big, P, figs, {"objects": objs
 hidden = R.paper_hidden_html(big, spans)
 out["time"] = {"lines": big.count("\n"), "figures": N, "problems": problems, "index": index_problems, "spans": len(spans),
                "hidden": hidden, "seconds": round(time.perf_counter() - t0, 2)}
+
+
+def best(f, small, big, rounds=5, budget=2.0):
+    """The fastest of rounds calls on each input, small and big in turn, in ms of CPU time; no round starts after
+    budget seconds once each has one, so code gone quadratic fails after one slow call."""
+    s = b = float("inf")
+    t0 = time.process_time()
+    for _ in range(rounds):
+        if b < float("inf") and time.process_time() - t0 > budget:
+            break
+        a = time.process_time()
+        f(small)
+        s = min(s, time.process_time() - a)
+        a = time.process_time()
+        f(big)
+        b = min(b, time.process_time() - a)
+    return [s * 1000, b * 1000]
+
+
+def headings(h, n):
+    """paper.md of h unnumbered figure headings, each naming another image, and n transcribed figures, half numbered
+    and half unnumbered, none of which has a place: every heading is tried for every figure."""
+    md = "# A paper\n\n" + "".join(unnumbered(f"other{k}") + f"Text {k}.\n\n" for k in range(h))
+    figs = [{"id": f"fig{k}", "number": str(k)} if k % 2 else {"id": f"unnumbered{k}", "number": None} for k in range(n)]
+    return md, paper({f["id"]: line("Type: ", f"x {k}") for k, f in enumerate(figs)}), figs
+
+
+small, big = headings(500, 12), headings(2000, 48)
+out["scaling"] = {"ms": best(lambda x: R.figure_blocks(*x), small, big),
+                  "problems": [len(R.figure_blocks(*x)[1]) for x in (small, big)]}
 print(json.dumps(out))

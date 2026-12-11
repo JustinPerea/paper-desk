@@ -1741,6 +1741,23 @@ Rules beyond the limits: regular files and directories only (every other typefla
   names no figure gets a fixed phrase, since the report is published). An `<id>.md` without model text is not
   looked for. One line table serves every figure: 800 transcribed figures over 200,000 lines take 0.2 s, where the
   first version took 21.8 s on the same input.
+- A figure's place starts at the first heading for it: the first `**Figure N.**`, or the first
+  `**Figure (unnumbered).**` whose next non-blank line names its image. Two figures at one heading (two manifest
+  figures with one number, or two unnumbered figures named on one image line) each fail as "at a place another
+  figure has too", and two copies that share lines each fail as "a copy another figure's copy shares lines with";
+  neither keeps a marker. Before this, a doubled span raised an exception in `stand_ins` and validate.py wrote no
+  report (coordinator's Opus review of f469471, 2026-12-11). The real-harness test now runs validate.py on both
+  forms and checks the report names both figures.
+- `figure_places` reads each line a bounded number of times: each line's next non-blank line is found once, from the
+  end, and the headings are mapped to numbers and to the image names on their next line in one pass (a lookahead
+  per backtick, so overlapping names are all kept; an id holding a backtick never matches). A copy is found
+  through the line table, stopping at a second. The first version read the rest of `paper.md` for each unnumbered
+  heading it tried, for each figure: on a paper.md of 2,000 unnumbered headings and 48 transcribed figures with no
+  place it took 0.44 s, 49 times its time at 500 by 12, and 3.3 s at 4,000 by 100; the new one takes 3, 10 and
+  21 ms. A test holds the ratio at four times the input under eight.
+- What reading code like other text costs, in `paper.md`: a printed `Class<?>` (an unclosed processing
+  instruction), `(?<!x)` (an unclosed declaration) and an escaped `\<!--` (a comment) each fail, in code spans and
+  fences too. None of the 20 corpus `paper.md` files holds one.
 - `index_json_problems` pairs every figure object with a manifest figure by its number, as `views.py` names it
   (the figure of that number, else `fig<number>`); unnumbered figures get no object there. A figure object that
   pairs with none, a part not of the form `parts/<name>.md`, a figure object whose part is another figure's, and an
