@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -35,6 +36,14 @@ type Out = {
   killed_alone: Case;
   killed_beside: Case;
   decode: Case & { listed_at: Record<string, number> };
+  cap: {
+    max_image_px: number;
+    sandbox_mb: number;
+    at_limit: string | null;
+    over_limit: string | null;
+    decoded: number;
+    [run: string]: unknown;
+  };
   one_cpu: Case;
   cant_start: Case;
   parent_omp: string | null;
@@ -112,10 +121,38 @@ test("an image starts only while the estimates of the images running fit the mem
       assert.ok(sum <= m.budget, `${set.map((r) => r.image).join(", ")} ran together: ${sum} MB > ${m.budget} MB`);
     }
   }
+  // the budget still lets images share the CPUs
+  assert.ok(together(m.ran).some((set) => set.length > 1), "no two images ran together");
   // an image over the budget by itself still runs, alone
   const huge = m.ran.find((r) => r.image === "huge");
   assert.ok(huge && (m.estimates.huge ?? 0) > m.budget);
   assert.deepEqual(m.ran.filter((r) => r !== huge && r.start < huge.end && huge.start < r.end), []);
+});
+
+test("an image over the size limit fails its figure, its size read from its header or its page, without decoding it", { skip }, () => {
+  const c = run().cap;
+  const files = [
+    ["b1", [], "image too large to measure: 30000\u00d730000"],
+    ["b2", [], "image too large to measure: 20000\u00d720000"],
+  ];
+  const embedded = [["e1", [], "image too large to measure: 40000\u00d730000"]];
+  assert.deepEqual(c.files_workers, files);
+  assert.deepEqual(c.files_one_by_one, files);
+  assert.deepEqual(c.embedded_workers, embedded);
+  assert.deepEqual(c.embedded_one_by_one, embedded);
+  assert.equal(c.decoded, 0);
+  for (const k of ["files_workers", "files_one_by_one", "embedded_workers", "embedded_one_by_one"]) {
+    assert.equal(c[`${k}_printed`], "", k);
+  }
+  assert.equal(c.at_limit, null);
+  assert.equal(c.over_limit, `image too large to measure: ${c.max_image_px + 1}\u00d71`);
+});
+
+test("the size limit is worked out from the extract sandbox's memory, 2 GB for each vCPU sandbox.ts asks for", { skip }, () => {
+  const ts = readFileSync(join(ROOT, "agent/subagents/extractor/sandbox/sandbox.ts"), "utf8");
+  const vcpus = Number(/resources:\s*\{\s*vcpus:\s*(\d+)/.exec(ts)?.[1]);
+  assert.ok(vcpus > 0);
+  assert.equal(run().cap.sandbox_mb, vcpus * 2048);
 });
 
 test("when a worker dies, the figures not yet written are measured one after another in the stage's process", { skip }, () => {

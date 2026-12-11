@@ -31,6 +31,7 @@ except ImportError:
 import raster_chart as rc  # noqa: E402
 
 WORKER = [sys.executable, str(HERE / "raster_pool_work.py")]
+RUN_FIGURE = rc.run_figure
 
 
 def png(w, h):
@@ -112,16 +113,19 @@ P, man = paper("order", {
 (P / "work/charts/f5_raster.png").write_text("from an earlier run")
 out["order"] = run(P, man, workers=3, budget_mb=10_000)
 
-# Memory: 2 Mpx images can't run two at once under a 1,000 MB budget; a 4 Mpx one is over it alone and runs by itself.
+# Memory: two 2 Mpx images can't run at once under the budget, though one can beside a small image; a 16 Mpx image is
+# over the budget alone and runs by itself.
+budget = 2 * mb(2e6) - 100
+assert mb(2e6) + mb(9e4) <= budget < mb(16e6)
 P, man = paper("memory", {
     "g1": [("big1-ok-0.3.png", png(2000, 1000)), ("big2-ok-0.3.png", png(2000, 1000)),
            ("s1-ok-0.3.png", png(300, 300)), ("s2-ok-0.3.png", png(300, 300))],
-    "g2": [("huge-ok-0.3.png", png(2000, 2000)), ("s3-ok-0.3.png", png(300, 300)), ("s4-ok-0.3.png", png(300, 300))],
+    "g2": [("huge-ok-0.3.png", png(4000, 4000)), ("s3-ok-0.3.png", png(300, 300)), ("s4-ok-0.3.png", png(300, 300))],
 })
-out["memory"] = run(P, man, workers=4, budget_mb=1000)
-out["memory"]["estimates"] = {"big1": mb(2e6), "big2": mb(2e6), "s1": mb(9e4), "s2": mb(9e4), "huge": mb(4e6),
+out["memory"] = run(P, man, workers=4, budget_mb=budget)
+out["memory"]["estimates"] = {"big1": mb(2e6), "big2": mb(2e6), "s1": mb(9e4), "s2": mb(9e4), "huge": mb(16e6),
                               "s3": mb(9e4), "s4": mb(9e4)}
-out["memory"]["budget"] = 1000
+out["memory"]["budget"] = budget
 
 # A worker dies: h2's image has no readable size, so it runs alone, after h1 is written; h2 and h3 go to run_figure.
 P, man = paper("dies", {
@@ -129,7 +133,7 @@ P, man = paper("dies", {
     "h2": [("h2a-die-0.2.png", b"not an image")],
     "h3": [("h3a-ok-0.05.png", png(100, 100))],
 })
-out["dies"] = run(P, man, workers=2, budget_mb=1000)
+out["dies"] = run(P, man, workers=2, budget_mb=10_000)
 
 # A worker stopped by a signal with no other beside it (n2's size is unreadable, so it runs alone): the image fails its
 # figure, and the other figures are still measured by workers.
@@ -138,7 +142,7 @@ P, man = paper("killed_alone", {
     "n2": [("n2a-kill-0.1.png", b"not an image")],
     "n3": [("n3a-ok-0.05.png", png(100, 100))],
 })
-out["killed_alone"] = run(P, man, workers=2, budget_mb=1000)
+out["killed_alone"] = run(P, man, workers=2, budget_mb=10_000)
 
 # A worker stopped by a signal while another ran beside it may have been short of memory because of the other: the
 # figures not yet written go to run_figure.
@@ -146,10 +150,10 @@ P, man = paper("killed_beside", {
     "o1": [("o1a-kill-0.3.png", png(100, 100)), ("o1b-ok-0.6.png", png(100, 100))],
     "o2": [("o2a-ok-0.05.png", png(100, 100))],
 })
-out["killed_beside"] = run(P, man, workers=2, budget_mb=1000)
+out["killed_beside"] = run(P, man, workers=2, budget_mb=10_000)
 
 # Listing a PDF-route figure decodes its embedded image in the stage: r2's decode (400 MB, a stand-in for
-# _decode_mb) waits until r1's 2 Mpx worker (750 MB) is done, under a 1,000 MB budget.
+# _decode_mb) waits until r1's 2 Mpx worker is done, under a budget 200 MB over that worker's estimate.
 P, man = paper("decode", {"r1": [("r1a-ok-0.6.png", png(2000, 1000))], "r2": [("r2a-ok-0.05.png", png(100, 100))]})
 real_decode, real_jobs, listed_at = rc._decode_mb, rc.figure_jobs, {}
 
@@ -162,10 +166,76 @@ def figure_jobs(P, man, fig, doc):
 rc._decode_mb = lambda doc, fig: 400.0 if fig["id"] == "r2" else 0.0
 rc.figure_jobs = figure_jobs
 try:
-    out["decode"] = run(P, man, workers=2, budget_mb=1000)
+    out["decode"] = run(P, man, workers=2, budget_mb=mb(2e6) + 200)
 finally:
     rc._decode_mb, rc.figure_jobs = real_decode, real_jobs
 out["decode"]["listed_at"] = listed_at
+
+# The size limit. b1 (PNG) and b2 (JPEG) are headers only, claiming 30000 x 30000 and 20000 x 20000 pixels, and e1 is
+# a PDF-route figure whose page lists a 40000 x 30000 embedded image. Each fails its figure with the limit's message,
+# through real workers and in this process, and nothing is decoded: here PyMuPDF's Pixmap is replaced by one that
+# counts, and the workers get stand-in modules whose Pixmap raises.
+BOMB = TMP / "bomb-stubs"
+for m, body in (("numpy", ""), ("pymupdf", "def Pixmap(*a, **k):\n    raise AssertionError('decoded')\n")):
+    (BOMB / m).mkdir(parents=True)
+    (BOMB / m / "__init__.py").write_text(body)
+
+
+class Rect:
+    """As much of PyMuPDF's Rect as figure_image and _decode_mb use before the limit, when the stand-in has none."""
+
+    def __init__(self, r):
+        self.x0, self.y0, self.x1, self.y1 = r
+
+    def __and__(self, o):
+        return Rect((max(self.x0, o.x0), max(self.y0, o.y0), min(self.x1, o.x1), min(self.y1, o.y1)))
+
+    def get_area(self):
+        return max(0, self.x1 - self.x0) * max(0, self.y1 - self.y0)
+
+
+class Page:
+    def get_image_info(self, xrefs=False):
+        return [{"xref": 7, "bbox": (0, 0, 100, 100), "width": 40000, "height": 30000}]
+
+
+def too_large(w, h):
+    try:
+        rc.too_large(w, h)
+    except rc.ImageTooLarge as e:
+        return str(e)
+    return None
+
+
+decoded, real = [], {k: getattr(rc.pymupdf, k, None) for k in ("Pixmap", "Rect")}
+rc.pymupdf.Pixmap = lambda *a, **k: decoded.append(a)
+rc.pymupdf.Rect = real["Rect"] or Rect
+pythonpath, rc.run_figure = os.environ.get("PYTHONPATH"), RUN_FIGURE
+os.environ["PYTHONPATH"] = os.pathsep.join(p for p in (str(BOMB), pythonpath) if p)
+cap = out["cap"] = {"max_image_px": rc.MAX_IMAGE_PX, "sandbox_mb": rc.SANDBOX_MB, "at_limit": too_large(rc.MAX_IMAGE_PX, 1),
+                    "over_limit": too_large(rc.MAX_IMAGE_PX + 1, 1)}
+try:
+    P, man = paper("cap", {"b1": [("b1.png", png(30000, 30000))], "b2": [("b2.jpg", jpeg(20000, 20000))]})
+    E = TMP / "cap-pdf"
+    for key, P, man, doc in (("files", P, man, None),
+                             ("embedded", E, {"figures": [{"id": "e1", "page": 1, "bbox": [0, 0, 100, 100]}]}, [Page()])):
+        for how, kw in (("workers", {"workers": 2, "budget_mb": 10_000}), ("one_by_one", {"workers": 1})):
+            printed = io.StringIO()
+            with contextlib.redirect_stdout(printed), contextlib.redirect_stderr(printed):
+                cap[f"{key}_{how}"] = [[f["id"], [list(r) for r in got], msg]
+                                       for f, got, msg in rc.measure_paper(P, man, doc, man["figures"], **kw)]
+            cap[f"{key}_{how}_printed"] = printed.getvalue()
+finally:
+    for k, v in real.items():
+        if v is None:
+            delattr(rc.pymupdf, k)
+        else:
+            setattr(rc.pymupdf, k, v)
+    if pythonpath is None:
+        del os.environ["PYTHONPATH"]
+    else:
+        os.environ["PYTHONPATH"] = pythonpath
+cap["decoded"] = len(decoded)
 
 # One CPU: no workers, every figure by run_figure.
 P, man = paper("one_cpu", {"k1": [("k1a-ok-0.05.png", png(100, 100))], "k2": [("k2a-ok-0.05.png", png(100, 100))]})

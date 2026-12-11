@@ -59,6 +59,7 @@ def figure_image(doc, page, bbox):
     if (pymupdf.Rect(best["bbox"]) & r).get_area() < 0.3 * r.get_area():
         return None
     xref = best["xref"]
+    too_large(best["width"], best["height"])
     pix = pymupdf.Pixmap(doc, xref)
     if pix.alpha:
         pix = pymupdf.Pixmap(pix, 0)
@@ -66,7 +67,8 @@ def figure_image(doc, page, bbox):
         pix = pymupdf.Pixmap(pymupdf.csRGB, pix)
     arr = np.frombuffer(pix.samples, np.uint8).reshape(pix.height, pix.width, pix.n)[:, :, :3].astype(float)
     sm = doc.xref_get_key(xref, "SMask")
-    if sm[0] == "xref":
+    # a soft mask is used only at the image's size, so one over the size limit is not decoded
+    if sm[0] == "xref" and _xref_pixels(doc, int(sm[1].split()[0])) <= MAX_IMAGE_PX:
         m = pymupdf.Pixmap(doc, int(sm[1].split()[0]))
         if (m.width, m.height) == (pix.width, pix.height):
             a = np.frombuffer(m.samples, np.uint8).reshape(m.height, m.width, m.n)[:, :, 0:1] / 255.0
@@ -1349,6 +1351,9 @@ def analyse(arr, tol, want=()):
 
 def image_file(path):
     """A figure source image as RGB on white."""
+    size = image_size(path)
+    if size:
+        too_large(*size)
     pix = pymupdf.Pixmap(str(path))
     if pix.colorspace is None or pix.colorspace.n != 3:
         pix = pymupdf.Pixmap(pymupdf.csRGB, pix)
@@ -1479,13 +1484,43 @@ def run_figure(P, man, fig, doc, want=(), keep_empty=True):
 # signal with no other worker running beside it: then its image fails its figure, as an exception would, since
 # measuring it again in this process would stop the stage. On the PDF route this process decodes each figure's
 # embedded image (figure_image) while workers run, so a figure is listed only once that decode fits the budget too.
-WORKER_BASE_MB, WORKER_MB_PER_MPX = 150.0, 300.0
+# A worker's estimate, fitted on Ubuntu 26.04 with the sandbox's tesseract to twelve images of 0.06 to 22.8 megapixels
+# from the corpus: the analysing process grew by at most 115 MB per megapixel on images of a megapixel or more, and
+# tesseract's peak rises with the image to about 660 MB from 2.5 megapixels on. The line is 1.25 times the larger
+# growth and clears 1.25 times (the process's peak + tesseract's peak) on every image; small images it overstates.
+WORKER_BASE_MB, WORKER_MB_PER_MPX = 950.0, 150.0
 # figure_image's copies: 23-29 MB per megapixel measured without a soft mask; compositing one takes about 110 bytes a pixel
 STAGE_MB_PER_MPX = 128.0
+# The largest image measured (figure_image and image_file refuse a larger one before decoding it, and its figure gets
+# no chart reading): one at the limit, measured alone, fits three quarters of the extract sandbox's memory beside this
+# process, both while this process decodes it (PDF route) and at a worker's peak. "Each vCPU includes 2 GB of memory"
+# (vercel.com/docs/sandbox/pricing, updated 2026-09-10) and sandbox.ts asks for 4 vCPUs (a test holds the two together).
+# This process measured 85 MB after its imports.
+SANDBOX_MB, STAGE_BASE_MB = 4 * 2048, 150.0
+MAX_IMAGE_PX = int((0.75 * SANDBOX_MB - STAGE_BASE_MB - WORKER_BASE_MB) / max(WORKER_MB_PER_MPX, STAGE_MB_PER_MPX) * 1e6)
 
 
-def _jpeg_pixels(f):
-    """Pixel count from a JPEG's frame header (SOFn), or None."""
+class ImageTooLarge(ValueError):
+    """An image over MAX_IMAGE_PX pixels: its figure gets no chart reading."""
+
+
+def too_large(w, h):
+    """Raise ImageTooLarge for a w x h image over the size limit."""
+    if w * h > MAX_IMAGE_PX:
+        raise ImageTooLarge(f"image too large to measure: {w}\u00d7{h}")
+
+
+def _xref_pixels(doc, xref):
+    """An image object's pixel count from its Width and Height, 0 when they can't be read."""
+    try:
+        w, h = (doc.xref_get_key(xref, k) for k in ("Width", "Height"))
+        return int(w[1]) * int(h[1]) if w[0] == h[0] == "int" else 0
+    except Exception:
+        return 0
+
+
+def _jpeg_size(f):
+    """(width, height) from a JPEG's frame header (SOFn), or None."""
     f.seek(2)
     while True:
         c = f.read(1)
@@ -1503,29 +1538,44 @@ def _jpeg_pixels(f):
             return None
         if 0xC0 <= m <= 0xCF and m not in (0xC4, 0xC8, 0xCC):
             d = f.read(5)
-            # height 0: the height comes after the image data (a DNL marker), so the size is not known here
-            return (int.from_bytes(d[1:3], "big") * int.from_bytes(d[3:5], "big") or None) if len(d) == 5 else None
+            return (int.from_bytes(d[3:5], "big"), int.from_bytes(d[1:3], "big")) if len(d) == 5 else None
         f.seek(int.from_bytes(n, "big") - 2, 1)
 
 
+def image_size(path):
+    """(width, height) of an image file without decoding it: from its PNG or JPEG header (the fields the decoder
+    uses), or else from PyMuPDF opening it as a one-page document; None when neither tells, or a side reads 0 (a JPEG
+    can give its height after the image data)."""
+    wh = None
+    try:
+        with open(path, "rb") as f:
+            head = f.read(24)
+            if head[:8] == b"\x89PNG\r\n\x1a\n" and head[12:16] == b"IHDR":
+                wh = (int.from_bytes(head[16:20], "big"), int.from_bytes(head[20:24], "big"))
+            elif head[:2] == b"\xff\xd8":
+                wh = _jpeg_size(f)
+    except OSError:
+        return None
+    if wh is None:
+        try:
+            with pymupdf.open(path) as d:
+                infos = d[0].get_image_info()
+            wh = (infos[0]["width"], infos[0]["height"]) if len(infos) == 1 else None
+        except Exception:
+            return None
+    return wh if wh and wh[0] > 0 and wh[1] > 0 else None
+
+
 def source_pixels(source):
-    """The pixel count of a figure_jobs source without decoding it (the array's size, a PNG or JPEG header, the most
-    _render_pdf draws), or None when it can't be told."""
+    """The pixel count of a figure_jobs source without decoding it (the array's size, the file's image_size, the
+    most _render_pdf draws), or None when it can't be told."""
     kind, v = source
     if kind == "array":
         return int(v.shape[0] * v.shape[1])
     if kind == "vector":
         return 1800 * 1800
-    try:
-        with open(v, "rb") as f:
-            head = f.read(24)
-            if head[:8] == b"\x89PNG\r\n\x1a\n" and head[12:16] == b"IHDR":
-                return (int.from_bytes(head[16:20], "big") * int.from_bytes(head[20:24], "big")) or None
-            if head[:2] == b"\xff\xd8":
-                return _jpeg_pixels(f)
-    except OSError:
-        pass
-    return None
+    wh = image_size(v)
+    return wh[0] * wh[1] if wh else None
 
 
 def _words(path):
@@ -1576,8 +1626,8 @@ def _decode_mb(doc, fig):
     try:
         r = pymupdf.Rect(fig["bbox"])
         infos = doc[int(fig["page"]) - 1].get_image_info(xrefs=True)
-        px = max((i["width"] * i["height"] for i in infos
-                  if i["xref"] and (pymupdf.Rect(i["bbox"]) & r).get_area() > 0), default=0)
+        px = max((i["width"] * i["height"] for i in infos if i["xref"] and i["width"] * i["height"] <= MAX_IMAGE_PX
+                  and (pymupdf.Rect(i["bbox"]) & r).get_area() > 0), default=0)
     except Exception:
         return float("inf")
     return STAGE_MB_PER_MPX * px / 1e6
