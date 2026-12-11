@@ -24,7 +24,8 @@ the HTML is test/fixtures/<id>.html, arXiv's LaTeXML rendering of the same sourc
    of a table the grid truth records on that page (the form in no single cell, but in the table's rows read in order),
    or in a figure's picture. The line-end breaks and words inside one table cell always count. Any other occurrence
    that sits inside a drawing or an image, or that the HTML doesn't hold with two words either side, needs a reader:
-   READ records what the page image shows for its text block, and the script stops on a block READ doesn't name.
+   READ records what the page image shows for each such occurrence, keyed by page, block and its words, and the
+   script stops on an occurrence READ doesn't name, a READ entry that matches none, or one that matches two.
 """
 import json, re, sys, unicodedata
 from collections import Counter
@@ -41,21 +42,42 @@ LEAD = re.compile(r"^[^\w]*", re.U)
 SUSPEND_NEXT = {"and", "or", "nor", "to", "vs", "versus"}
 MATH_FONT = re.compile(r"^(?:[A-Z]{6}\+)?(?:CMMI|CMSY|CMEX|CMBSY|CMMIB|MSBM|MSAM|EUFM|EUSM|RSFS|LMMath|STIXMath|.*Math|.*Symbol)", re.I)
 MATH_CHARS = set("{}∈∉=<>^_\\|∑∏√∞≤≥±×·∗†‡∀∃∂∇→←↦⊂⊆∪∩")
-# What a reader saw on the page image for each text block (page, PyMuPDF block number) holding an occurrence that
-# needs one (step 5): "figure: " for a figure's picture, whose words paper.md need not print, "text: " for running text.
+# What a reader saw on the page image for each occurrence that needs one (step 5), keyed by page, PyMuPDF block number
+# and the occurrence with two words either side, as the script names it; a key that matches two occurrences stops the script: "figure: " for a figure's picture, whose words paper.md need not print, "text: " for running text.
 READ = {
     "2611.27139v1": {
-        (5, 3): "figure: Figure 2's model labels",
-        (11, 9): "text: a reference", (11, 13): "text: a reference", (12, 12): "text: a reference",
+        (5, 3, "gpt-5 6 luna glm-5 3 glm-5 3-flash qwen3"): "figure: Figure 2's model labels",
+        (11, 9, "published 2025-06-13 accessed 2026-09-10 anthropic orchestrate"): "text: a reference",
+        (11, 13, "published 2026-08-13 accessed 2026-09-10 aryaman arora"): "text: a reference",
+        (12, 12, "not stated accessed 2026-09-10 yann dubois"): "text: a reference",
     },
     "2611.33402v1": {
-        (3, 9): "text: the Subtask annotation paragraph", (4, 12): "figure: Figure 1's diagram",
-        (4, 43): "text: Figure 1's caption", (6, 17): "figure: Figure 2's legend", (6, 35): "figure: Figure 3's legend",
-        (8, 24): "text: a reference", (8, 32): "text: a reference", (9, 1): "text: a reference", (9, 9): "text: a reference",
-        (10, 16): "text: a numbered list item",
+        (3, 9, "the current subtask set s"): "text: the Subtask annotation paragraph",
+        (3, 9, "to a subtask sk pulling"): "text: the Subtask annotation paragraph",
+        (3, 9, "no existing subtask updating s"): "text: the Subtask annotation paragraph",
+        (4, 12, "f ã subtask set 2"): "figure: Figure 1's diagram",
+        (4, 43, "on each subtask and δ"): "text: Figure 1's caption",
+        (6, 17, "model lead subtask plan oracle"): "figure: Figure 2's legend",
+        (6, 35, "model lead subtask plan oracle"): "figure: Figure 3's legend",
+        (8, 24, "p the-craft-of-designing-resource-efficient accessed 2026-10-06 thomas kwa"): "text: a reference",
+        (8, 32, "conference on learning representations iclr yasmin moslem"): "text: a reference",
+        (9, 1, "conference on learning representations iclr yujin tang"): "text: a reference",
+        (9, 9, "conference on learning representations iclr andrew zhao"): "text: a reference",
+        (10, 16, "the current subtask set s"): "text: a numbered list item",
     },
-    "2611.33791v1": {(1, 4): "text: the abstract, in a shaded box", (10, 25): "text: a reference"},
+    "2611.33791v1": {
+        (1, 4, "pro a schema-guided document extraction benchmark that"): "text: the abstract, in a shaded box",
+        (1, 4, "agents and eight extraction api configurations for"): "text: the abstract, in a shaded box",
+        (1, 4, "improved frontier extraction systems technical report"): "text: the abstract, in a shaded box",
+        (1, 4, "in which deterministic document generators assemble challenging"): "text: the abstract, in a shaded box",
+        (1, 4, "the strongest general-purpose coding agents claude code"): "text: the abstract, in a shaded box",
+        (1, 4, "created following a framework for synthetic document"): "text: the abstract, in a shaded box",
+        (10, 25, "llamaparse extract 2026 accessed 2026-07-01 17 micro1"): "text: a reference",
+    },
 }
+
+assert all(isinstance(k, tuple) and len(k) == 3 and isinstance(k[0], int) and isinstance(k[1], int) and isinstance(k[2], str) and k[2]
+           and v.startswith(("figure: ", "text: ")) for r in READ.values() for k, v in r.items()), "READ keys are (page, block, words)"
 
 
 def norm(s):
@@ -335,7 +357,7 @@ def build(pid, pdf, html, grids_file, dictionary=None):
             pictures[pg] = [pymupdf.Rect(i["bbox"]) for i in page.get_image_info()] + [r for r in page.cluster_drawings() if r.width * r.height > 3000]
         return any(p.contains(pymupdf.Rect(*bbox(k))) for p in pictures[pg])
 
-    read_used, unread = set(), []
+    read_used, unread = {}, []
 
     def uncounted_of(seq):
         """The occurrences of an anchored form that paper.md need not print as running words (step 5)."""
@@ -355,14 +377,14 @@ def build(pid, pdf, html, grids_file, dictionary=None):
             if across:
                 out.append({"page": page, "why": f"across the cells of {across[0]}"})
                 continue
-            key = (page, ws[ks[0]]["b"])
+            key = (page, ws[ks[0]]["b"], " ".join(win))
             read = READ.get(pid, {}).get(key)
             if read is not None:
-                read_used.add(key)
+                read_used.setdefault(key, set()).add(at)
                 if read.startswith("figure: "):
                     out.append({"page": page, "why": f"in {read[len('figure: '):]}"})
             elif any(in_picture(k) for k in ks) or not count(hct, win):
-                unread.append(f"p{page} block {key[1]}: {' '.join(win)!r}")
+                unread.append(f"p{page} block {key[1]}: {key[2]!r}")
         return out
     entries, excluded = [], []
     for h in hits:
@@ -450,9 +472,12 @@ def build(pid, pdf, html, grids_file, dictionary=None):
         if flags:
             e["flags"] = flags
         entries.append(e)
-    stale = sorted(set(READ.get(pid, {})) - read_used)
-    if unread or stale:
-        raise SystemExit("for a reader: " + "; ".join(unread + [f"READ names p{p} block {b}, which holds no occurrence" for p, b in stale]))
+    stale = sorted(set(READ.get(pid, {})) - set(read_used))
+    double = sorted(k for k, ats in read_used.items() if len(ats) > 1)
+    if unread or stale or double:
+        raise SystemExit("for a reader: " + "; ".join(
+            unread + [f"READ names p{p} block {b} {w!r}, which holds no occurrence" for p, b, w in stale]
+            + [f"READ's p{p} block {b} {w!r} matches {len(read_used[(p, b, w)])} occurrences; one entry reads one" for p, b, w in double]))
     return {"id": pid, "found": len(hits), "entries": entries, "excluded": excluded}
 
 
