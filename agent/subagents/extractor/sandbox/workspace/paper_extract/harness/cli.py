@@ -145,9 +145,13 @@ def _find_missing_agent_files(P):
 # measured, the longest a stopped stage can take to go (run_until: SIGTERM, a grace period, SIGKILL, a grace period,
 # then one more for its pipes) and a margin.
 HARNESS_LIMIT_S = 600
-# The slowest PDF route measured: 117 s (2611.34798) of 26 papers, the six and the corpus, each alone in a 4-CPU
-# container on Apple silicon (2026-12-11). 240 leaves twice that for the sandbox's slower vCPUs.
-PDF_ROUTE_WORST_S = 240
+# The slowest PDF route measured, of 26 papers (the six and the corpus, each alone in a 4-CPU container on Apple
+# silicon, 2026-12-11), timed as the extraction jail runs it, extraction then validate: 101.7 s and 8.6 s, both
+# 2611.34798 (117 s as one run). Each bound is about twice that, for the sandbox's slower vCPUs; their sum is the whole
+# PDF route, as auto runs it.
+PDF_EXTRACT_WORST_S = 220
+PDF_VALIDATE_WORST_S = 20
+PDF_ROUTE_WORST_S = PDF_EXTRACT_WORST_S + PDF_VALIDATE_WORST_S
 STOP_S = 3 * safe_exec.GRACE_S
 MARGIN_S = 60
 TEX_BUDGET_S = float(HARNESS_LIMIT_S - PDF_ROUTE_WORST_S - STOP_S - MARGIN_S)
@@ -156,6 +160,11 @@ TEX_BUDGET_S = float(HARNESS_LIMIT_S - PDF_ROUTE_WORST_S - STOP_S - MARGIN_S)
 # auto. The slowest validate of a TeX bundle measured: 17.6 s (2611.33896, this repo's six, unjailed, 2026-12-11);
 # 40 leaves twice that, as PDF_ROUTE_WORST_S does.
 TEX_VALIDATE_WORST_S = 40
+# With --stop-before-validate, each stage starts in a jail, and the longest path holds four starts: this extraction,
+# validate of its bundle, the caller's PDF rerun and validate of that. One start measured 0.1-0.2 s (paper-jail, 4
+# vCPUs, 2026-12-11); 0.5 leaves more than twice that. The stages stop four starts sooner, so the margin holds none.
+JAIL_START_S = 0.5
+JAIL_STARTS = 4
 
 
 def _tex_deadline(started, t0, budget, validate_apart=False):
@@ -163,7 +172,7 @@ def _tex_deadline(started, t0, budget, validate_apart=False):
     than the run's own limit leaves for the PDF route after it (and, validate_apart, for a validate of the TeX bundle
     run after this run). That limit counts from `started`, when the run began, so fetch and everything else before
     the route use it up too."""
-    reserve = TEX_VALIDATE_WORST_S if validate_apart else 0
+    reserve = TEX_VALIDATE_WORST_S + JAIL_STARTS * JAIL_START_S if validate_apart else 0
     return min(t0 + budget, started + HARNESS_LIMIT_S - PDF_ROUTE_WORST_S - STOP_S - MARGIN_S - reserve)
 # What a run writes into the paper folder (fetch writes raw/; agent/ and anything else there is left alone). Every
 # run starts with them empty, so no file from an earlier run, on either route, ends up in this run's bundle. The run

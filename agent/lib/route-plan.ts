@@ -22,14 +22,17 @@ export const ROUTE_REASONS = [
 ] as const;
 export type RouteReason = (typeof ROUTE_REASONS)[number];
 
-/** cli.py's PDF_ROUTE_WORST_S and STOP_S (test/route-plan.test.ts reads them from cli.py). */
-export const PDF_ROUTE_WORST_S = 240;
+/** cli.py's PDF_EXTRACT_WORST_S, PDF_VALIDATE_WORST_S, STOP_S and JAIL_START_S (test/route-plan.test.ts reads them from cli.py). */
+export const PDF_EXTRACT_WORST_S = 220;
+export const PDF_VALIDATE_WORST_S = 20;
 export const STOP_S = 15;
+export const JAIL_START_S = 0.5;
 /**
  * The least time left, on the server's clock, for which the caller starts the PDF route after a TeX bundle failed
- * validation: the slowest PDF route measured, doubled (PDF_ROUTE_WORST_S), and the longest a stopped stage takes to go.
+ * validation: the rerun's two jail starts, the slowest PDF extraction and the slowest validate of its bundle measured,
+ * each doubled, and the longest a stopped stage takes to go.
  */
-export const FALLBACK_NEED_S = PDF_ROUTE_WORST_S + STOP_S;
+export const FALLBACK_NEED_S = JAIL_START_S + PDF_EXTRACT_WORST_S + STOP_S + JAIL_START_S + PDF_VALIDATE_WORST_S;
 
 /**
  * paper-jail run's exit codes. no_verdict_tex: validate stopped without a verdict on a bundle the extraction stage

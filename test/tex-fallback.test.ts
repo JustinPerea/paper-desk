@@ -310,9 +310,11 @@ test("the default TeX budget is the harness time limit less the slowest PDF rout
   const grace = Number(/^GRACE_S = ([\d.]+)/m.exec(readFileSync(join(HARNESS, "safe_exec.py"), "utf8"))?.[1]);
   assert.match(cli, /^STOP_S = 3 \* safe_exec\.GRACE_S$/m);
   assert.match(cli, /^TEX_BUDGET_S = float\(HARNESS_LIMIT_S - PDF_ROUTE_WORST_S - STOP_S - MARGIN_S\)$/m);
-  // the slowest PDF route measured, doubled for the sandbox (implementation-notes.md, "The budget's sum")
-  assert.equal(num("PDF_ROUTE_WORST_S"), 240);
-  const budget = num("HARNESS_LIMIT_S") - num("PDF_ROUTE_WORST_S") - 3 * grace - num("MARGIN_S");
+  // the slowest PDF extraction and validate measured, each doubled for the sandbox (implementation-notes.md, "The
+  // budget's sum")
+  assert.match(cli, /^PDF_ROUTE_WORST_S = PDF_EXTRACT_WORST_S \+ PDF_VALIDATE_WORST_S$/m);
+  assert.deepEqual([num("PDF_EXTRACT_WORST_S"), num("PDF_VALIDATE_WORST_S")], [220, 20]);
+  const budget = num("HARNESS_LIMIT_S") - num("PDF_EXTRACT_WORST_S") - num("PDF_VALIDATE_WORST_S") - 3 * grace - num("MARGIN_S");
   assert.ok(budget > 0 && num("MARGIN_S") >= 30, String(budget));
   if (hasPython) assert.equal(results().tex_budget_s, budget);
 });
@@ -351,10 +353,11 @@ test("--stop-before-validate runs every stage but validate, on whichever route m
   assert.equal(o.stop_pdf_fails!.marker, null);
 });
 
-test("with validate run apart, the TeX route's stages stop TEX_VALIDATE_WORST_S sooner, and an explicit budget below that stands", skip, () => {
+test("with validate run apart, the TeX route's stages stop TEX_VALIDATE_WORST_S and four jail starts sooner, and an explicit budget below that stands", skip, () => {
   const o = results();
   const cli = readFileSync(join(HARNESS, "cli.py"), "utf8");
-  const reserve = Number(/^TEX_VALIDATE_WORST_S = (\d+)/m.exec(cli)?.[1]);
+  const reserve = Number(/^TEX_VALIDATE_WORST_S = (\d+)/m.exec(cli)?.[1])
+    + Number(/^JAIL_STARTS = (\d+)/m.exec(cli)?.[1]) * Number(/^JAIL_START_S = ([\d.]+)/m.exec(cli)?.[1]);
   assert.ok(reserve >= 2 * 17.6, String(reserve)); // twice the slowest TeX validate measured
   assert.equal(o.auto_deadline!.summary!.tex_attempt!.deadline_s, o.tex_budget_s);
   assert.equal(o.stop_tex!.summary!.tex_attempt!.deadline_s, o.tex_budget_s - reserve);

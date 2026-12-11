@@ -7,8 +7,10 @@ import { fileURLToPath } from "node:url";
 import {
   FALLBACK_NEED_S,
   JAIL_EXIT,
+  JAIL_START_S,
   nextStep,
-  PDF_ROUTE_WORST_S,
+  PDF_EXTRACT_WORST_S,
+  PDF_VALIDATE_WORST_S,
   ROUTE_REASONS,
   type RouteInput,
   type RouteReason,
@@ -35,7 +37,11 @@ const v = (verdict: Verdict["verdict"], route_reason: RouteReason | null, route?
 });
 
 test("route-plan.ts's numbers and reasons are cli.py's", () => {
-  assert.equal(PDF_ROUTE_WORST_S, Number(/^PDF_ROUTE_WORST_S = (\d+)$/m.exec(CLI)?.[1]));
+  const num = (name: string) => Number(new RegExp(`^${name} = ([\\d.]+)$`, "m").exec(CLI)?.[1]);
+  assert.equal(PDF_EXTRACT_WORST_S, num("PDF_EXTRACT_WORST_S"));
+  assert.equal(PDF_VALIDATE_WORST_S, num("PDF_VALIDATE_WORST_S"));
+  assert.equal(JAIL_START_S, num("JAIL_START_S"));
+  assert.match(CLI, /^PDF_ROUTE_WORST_S = PDF_EXTRACT_WORST_S \+ PDF_VALIDATE_WORST_S$/m);
   const grace = Number(/^GRACE_S = ([\d.]+)$/m.exec(readFileSync(join(HARNESS, "safe_exec.py"), "utf8"))?.[1]);
   assert.match(CLI, /^STOP_S = 3 \* safe_exec\.GRACE_S$/m);
   assert.equal(STOP_S, 3 * grace);
@@ -45,7 +51,14 @@ test("route-plan.ts's numbers and reasons are cli.py's", () => {
   assert.deepEqual(tuple("CALLER_FALLBACK_REASONS"), ["tex_verdict"]);
   // a TeX bundle the extraction stage finished is "tex_built": validation happens elsewhere, and no reason says it failed
   assert.ok(ROUTE_REASONS.includes("tex_built") && !ROUTE_REASONS.some((r) => /valid/.test(r)));
-  assert.equal(FALLBACK_NEED_S, PDF_ROUTE_WORST_S + STOP_S);
+  assert.equal(FALLBACK_NEED_S, 2 * JAIL_START_S + PDF_EXTRACT_WORST_S + STOP_S + PDF_VALIDATE_WORST_S);
+  // the longest path, term by term, fits the server's limit with the margin cli.py keeps (implementation-notes.md,
+  // "The time plan with validate apart")
+  const texStages = num("HARNESS_LIMIT_S") - PDF_EXTRACT_WORST_S - PDF_VALIDATE_WORST_S - STOP_S - num("MARGIN_S")
+    - num("TEX_VALIDATE_WORST_S") - num("JAIL_STARTS") * JAIL_START_S;
+  assert.equal(texStages, 243);
+  assert.equal(JAIL_START_S + texStages + JAIL_START_S + num("TEX_VALIDATE_WORST_S") + FALLBACK_NEED_S + num("MARGIN_S"), 600);
+  assert.ok(num("MARGIN_S") >= 30);
 });
 
 test("nextStep: upload a PASS, rerun the PDF route once after a TeX bundle fails, stop on anything else", () => {
