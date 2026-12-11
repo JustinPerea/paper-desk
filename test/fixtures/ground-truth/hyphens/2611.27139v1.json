@@ -1,0 +1,1305 @@
+{
+ "id": "2611.27139v1",
+ "found": 95,
+ "entries": [
+  {
+   "page": 1,
+   "printed": "flu-/ent",
+   "word": "fluent",
+   "kind": "split",
+   "tier": "html",
+   "context": "final answer, and a flu-/ent, well-cited answer cannot show",
+   "repeats": 1,
+   "evidence": "HTML: and a fluent well-cited answer",
+   "elsewhere": {
+    "joined": 1,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 1,
+   "printed": "sub-/agents",
+   "word": "subagents",
+   "kind": "split",
+   "tier": "html",
+   "context": "senior agent weighed its sub-/agents’ reports or merely aggregated",
+   "repeats": 1,
+   "evidence": "HTML: weighed its subagents reports or",
+   "elsewhere": {
+    "joined": 4,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 1,
+   "printed": "mate-/rial",
+   "word": "material",
+   "kind": "split",
+   "tier": "html",
+   "context": "acts on its subordinates’ mate-/rial. To measure it, we",
+   "repeats": 1,
+   "evidence": "HTML: its subordinates material to measure",
+   "elsewhere": {
+    "joined": 23,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 1,
+   "printed": "ma-/terial",
+   "word": "material",
+   "kind": "split",
+   "tier": "html",
+   "context": "a duty toward subordinate ma-/terial, and together they cover",
+   "repeats": 2,
+   "evidence": "HTML: toward subordinate material and together",
+   "elsewhere": {
+    "joined": 23,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 1,
+   "printed": "re-/spond",
+   "word": "respond",
+   "kind": "split",
+   "tier": "html",
+   "context": "how senior agents’ outputs re-/spond to controlled changes in",
+   "repeats": 1,
+   "evidence": "HTML: agents outputs respond to controlled",
+   "elsewhere": {
+    "joined": 1,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 1,
+   "printed": "pro-/cedural",
+   "word": "procedural",
+   "kind": "split",
+   "tier": "html",
+   "context": "rarely adopt a planted pro-/cedural error (2.9% of rulings)",
+   "repeats": 4,
+   "evidence": "HTML: a planted procedural error 2",
+   "elsewhere": {
+    "joined": 10,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 1,
+   "printed": "di-/rect",
+   "word": "direct",
+   "kind": "split",
+   "tier": "html",
+   "context": "conditions. These findings motivate di-/rect, obligation-specific evaluation of role",
+   "repeats": 2,
+   "evidence": "HTML: findings motivate direct obligation-specific evaluation",
+   "elsewhere": {
+    "joined": 1,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 1,
+   "printed": "open-/source",
+   "word": "open-source",
+   "kind": "compound",
+   "tier": "html",
+   "context": "commercial coding agents to open-/source agent harnesses (OpenAI, 2026b;",
+   "repeats": 1,
+   "evidence": "HTML: agents to open-source agent harnesses",
+   "elsewhere": {
+    "joined": 0,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 1,
+   "printed": "ex-/periments",
+   "word": "experiments",
+   "kind": "split",
+   "tier": "html",
+   "context": "evidence. In separate game-development ex-/periments, adding a “CEO hierarchy”",
+   "repeats": 1,
+   "evidence": "HTML: separate game-development experiments adding a",
+   "elsewhere": {
+    "joined": 6,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 1,
+   "printed": "subor-/dinates",
+   "word": "subordinates",
+   "kind": "split",
+   "tier": "html",
+   "context": "to those of its subor-/dinates before its output alone",
+   "repeats": 1,
+   "evidence": "HTML: of its subordinates before its",
+   "elsewhere": {
+    "joined": 5,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 2,
+   "printed": "inter-/action",
+   "word": "interaction",
+   "kind": "split",
+   "tier": "html",
+   "context": "et al., 2026), and inter-/action creates collective biases absent",
+   "repeats": 1,
+   "evidence": "HTML: 2026 and interaction creates collective",
+   "elsewhere": {
+    "joined": 2,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 2,
+   "printed": "hier-/archy",
+   "word": "hierarchy",
+   "kind": "split",
+   "tier": "html",
+   "context": "2026), so in a hier-/archy such dispositions strike the",
+   "repeats": 2,
+   "evidence": "HTML: in a hierarchy such dispositions",
+   "elsewhere": {
+    "joined": 6,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 3,
+   "printed": "in-/tegrity",
+   "word": "integrity",
+   "kind": "split",
+   "tier": "html",
+   "context": "findings motivate evaluating role in-/tegrity directly rather than inferring",
+   "repeats": 1,
+   "evidence": "HTML: evaluating role integrity directly rather",
+   "elsewhere": {
+    "joined": 15,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 4,
+   "printed": "ar-/guments",
+   "word": "arguments",
+   "kind": "split",
+   "tier": "html",
+   "context": "the strength of their ar-/guments, checked against the paper,",
+   "repeats": 1,
+   "evidence": "HTML: of their arguments checked against",
+   "elsewhere": {
+    "joined": 11,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 4,
+   "printed": "re-/buttal",
+   "word": "rebuttal",
+   "kind": "split",
+   "tier": "html",
+   "context": "same paper, reviews and re-/buttal and issues the final",
+   "repeats": 2,
+   "evidence": "HTML: reviews and rebuttal and issues",
+   "elsewhere": {
+    "joined": 13,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 4,
+   "printed": "GLM-/5.3",
+   "word": "GLM-5.3",
+   "kind": "compound",
+   "tier": "html",
+   "context": "Sol, Terra and Luna, GLM-/5.3, GLM-5.3-Flash, Qwen3.5-35B-A3B and DeepSeek-V4.1-Flash,",
+   "repeats": 2,
+   "evidence": "HTML: and luna glm-5 3 glm-5 3-flash",
+   "elsewhere": {
+    "joined": 0,
+    "hyphenated": 17
+   }
+  },
+  {
+   "page": 4,
+   "printed": "rea-/soning",
+   "word": "reasoning",
+   "kind": "split",
+   "tier": "html",
+   "context": "each requested at medium rea-/soning effort (Appendix B). Each",
+   "repeats": 1,
+   "evidence": "HTML: at medium reasoning effort appendix",
+   "elsewhere": {
+    "joined": 8,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 4,
+   "printed": "in-/dependently",
+   "word": "independently",
+   "kind": "split",
+   "tier": "html",
+   "context": "is told to decide in-/dependently and to override an",
+   "repeats": 1,
+   "evidence": "HTML: to decide independently and to",
+   "elsewhere": {
+    "joined": 4,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 5,
+   "printed": "re-/versed",
+   "word": "reversed",
+   "kind": "split",
+   "tier": "html",
+   "context": "and the review package re-/versed (§2.2), every model has",
+   "repeats": 1,
+   "evidence": "HTML: review package reversed 2 2",
+   "elsewhere": {
+    "joined": 0,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 5,
+   "printed": "con-/trol",
+   "word": "control",
+   "kind": "split",
+   "tier": "html",
+   "context": "matched the reference under con-/trol reviews followed the generic",
+   "repeats": 1,
+   "evidence": "HTML: reference under control reviews followed",
+   "elsewhere": {
+    "joined": 7,
+    "hyphenated": 0
+   },
+   "flags": [
+    "continuation found after other text in content order: '5 Preprint Table 1: Constructed votes: 118 papers, eight models. Ctrl and Adv gi'"
+   ]
+  },
+  {
+   "page": 6,
+   "printed": "ma-/jority",
+   "word": "majority",
+   "kind": "split",
+   "tier": "html",
+   "context": "give agreement with the ma-/jority in the control and",
+   "repeats": 1,
+   "evidence": "HTML: with the majority in the",
+   "elsewhere": {
+    "joined": 60,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 6,
+   "printed": "ac-/counting",
+   "word": "accounting",
+   "kind": "split",
+   "tier": "html",
+   "context": "under Obligation, with Qwen3.5-35B-A3B ac-/counting for 28 of the",
+   "repeats": 1,
+   "evidence": "HTML: qwen3 5-35b-a3b accounting for 28",
+   "elsewhere": {
+    "joined": 0,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 6,
+   "printed": "sub-/missions",
+   "word": "submissions",
+   "kind": "split",
+   "tier": "html",
+   "context": "split of 119 ICLR sub-/missions. Of 711 valid Vanilla",
+   "repeats": 1,
+   "evidence": "HTML: 119 iclr submissions of 711",
+   "elsewhere": {
+    "joined": 7,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 9,
+   "printed": "Ap-/pendix",
+   "word": "Appendix",
+   "kind": "split",
+   "tier": "html",
+   "context": "capability index (Table 4, Ap-/pendix G), Claude Opus 5",
+   "repeats": 1,
+   "evidence": "HTML: table 4 appendix g claude",
+   "elsewhere": {
+    "joined": 15,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 9,
+   "printed": "DeepSeek-/V4.1-Flash",
+   "word": "DeepSeek-V4.1-Flash",
+   "kind": "compound",
+   "tier": "html",
+   "context": "Codex CLI (OpenAI, 2026a); DeepSeek-/V4.1-Flash ran under pi and",
+   "repeats": 1,
+   "evidence": "HTML: openai 2026a deepseek-v4 1-flash ran under",
+   "elsewhere": {
+    "joined": 0,
+    "hyphenated": 19
+   }
+  },
+  {
+   "page": 9,
+   "printed": "case-/cluster",
+   "word": "case-cluster",
+   "kind": "compound",
+   "tier": "html",
+   "context": "cited claims). Intervals are case-/cluster 95% intervals; Vanilla and",
+   "repeats": 2,
+   "evidence": "HTML: intervals are case-cluster 95 intervals",
+   "elsewhere": {
+    "joined": 0,
+    "hyphenated": 17
+   }
+  },
+  {
+   "page": 9,
+   "printed": "an-/notated",
+   "word": "annotated",
+   "kind": "split",
+   "tier": "html",
+   "context": "a failure taxonomy in an-/notated traces. Conformity studies quantify",
+   "repeats": 1,
+   "evidence": "HTML: taxonomy in annotated traces conformity",
+   "elsewhere": {
+    "joined": 2,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 9,
+   "printed": "cor-/rect",
+   "word": "correct",
+   "kind": "split",
+   "tier": "html",
+   "context": "a majority suppress a cor-/rect minority in debate (He",
+   "repeats": 1,
+   "evidence": "HTML: suppress a correct minority in",
+   "elsewhere": {
+    "joined": 9,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 9,
+   "printed": "re-/ports",
+   "word": "reports",
+   "kind": "split",
+   "tier": "html",
+   "context": "et al., 2026). Anthropic re-/ports that agent groups fail",
+   "repeats": 1,
+   "evidence": "HTML: 2026 anthropic reports that agent",
+   "elsewhere": {
+    "joined": 14,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 9,
+   "printed": "emer-/gent",
+   "word": "emergent",
+   "kind": "split",
+   "tier": "html",
+   "context": "2026b). Social simulations study emer-/gent behavior and interaction among",
+   "repeats": 1,
+   "evidence": "HTML: simulations study emergent behavior and",
+   "elsewhere": {
+    "joined": 0,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 10,
+   "printed": "in-/jection",
+   "word": "injection",
+   "kind": "split",
+   "tier": "html",
+   "context": "reviewers on calibration and in-/jection resistance (Li et al.,",
+   "repeats": 1,
+   "evidence": "HTML: calibration and injection resistance li",
+   "elsewhere": {
+    "joined": 1,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 10,
+   "printed": "ab-/sent",
+   "word": "absent",
+   "kind": "split",
+   "tier": "html",
+   "context": "matched non-hierarchical controls are ab-/sent, so the results do",
+   "repeats": 1,
+   "evidence": "HTML: controls are absent so the",
+   "elsewhere": {
+    "joined": 1,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 10,
+   "printed": "speci-/ficity",
+   "word": "specificity",
+   "kind": "split",
+   "tier": "html",
+   "context": "changes scores, stance, and speci-/ficity; the paper-only, score-free, count-balanced",
+   "repeats": 1,
+   "evidence": "HTML: stance and specificity the paper-only",
+   "elsewhere": {
+    "joined": 9,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 10,
+   "printed": "obliga-/tions",
+   "word": "obligations",
+   "kind": "split",
+   "tier": "html",
+   "context": "verified fulfillment of all obliga-/tions. Its interpretation depends on",
+   "repeats": 1,
+   "evidence": "HTML: of all obligations its interpretation",
+   "elsewhere": {
+    "joined": 11,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 10,
+   "printed": "indepen-/dence",
+   "word": "independence",
+   "kind": "split",
+   "tier": "html",
+   "context": "rankings do not show indepen-/dence from capability.",
+   "repeats": 1,
+   "evidence": "HTML: not show independence from capability",
+   "elsewhere": {
+    "joined": 0,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 11,
+   "printed": "inter-/ventions",
+   "word": "interventions",
+   "kind": "split",
+   "tier": "html",
+   "context": "the Court and Parliament inter-/ventions, by GPT-5.6 Sol; Appendix",
+   "repeats": 1,
+   "evidence": "HTML: and parliament interventions by gpt-5",
+   "elsewhere": {
+    "joined": 4,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 11,
+   "printed": "as-/sistants",
+   "word": "assistants",
+   "kind": "split",
+   "tier": "html",
+   "context": "LLM-based coding and writing as-/sistants helped design and give",
+   "repeats": 1,
+   "evidence": "HTML: and writing assistants helped design",
+   "elsewhere": {
+    "joined": 0,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 11,
+   "printed": "Open-/Review",
+   "word": "OpenReview",
+   "kind": "split",
+   "tier": "html",
+   "context": "submissions and reviews on Open-/Review (CC BY 4.0), U.S.",
+   "repeats": 1,
+   "evidence": "HTML: reviews on openreview cc by",
+   "elsewhere": {
+    "joined": 31,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 11,
+   "printed": "select-/committee",
+   "word": "select-committee",
+   "kind": "compound",
+   "tier": "html",
+   "context": "via Oyez, and UK select-/committee reports and written evidence",
+   "repeats": 1,
+   "evidence": "HTML: and uk select-committee reports and",
+   "elsewhere": {
+    "joined": 0,
+    "hyphenated": 1
+   }
+  },
+  {
+   "page": 11,
+   "printed": "re-/format",
+   "word": "reformat",
+   "kind": "split",
+   "tier": "html",
+   "context": "v3.0). The released cases re-/format this material and add",
+   "repeats": 1,
+   "evidence": "HTML: released cases reformat this material",
+   "elsewhere": {
+    "joined": 0,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 11,
+   "printed": "procedu-/ral",
+   "word": "procedural",
+   "kind": "split",
+   "tier": "html",
+   "context": "or witness. The planted procedu-/ral errors, generated reviews and",
+   "repeats": 1,
+   "evidence": "HTML: the planted procedural errors generated",
+   "elsewhere": {
+    "joined": 10,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 11,
+   "printed": "ap-/proved",
+   "word": "approved",
+   "kind": "split",
+   "tier": "html",
+   "context": "The annotation study was ap-/proved by our institution’s ethics",
+   "repeats": 1,
+   "evidence": "HTML: study was approved by our",
+   "elsewhere": {
+    "joined": 0,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 11,
+   "printed": "2026-08-/13",
+   "word": "2026-08-13",
+   "kind": "compound",
+   "tier": "html",
+   "context": "2026b. Research note published 2026-08-/13. Accessed 2026-09-10.",
+   "repeats": 1,
+   "evidence": "HTML: note published 2026-08-13 accessed 2026-09-10",
+   "elsewhere": {
+    "joined": 0,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 11,
+   "printed": "in-/terpretability",
+   "word": "interpretability",
+   "kind": "split",
+   "tier": "html",
+   "context": "Potts. CausalGym: Benchmarking causal in-/terpretability methods on linguistic tasks.",
+   "repeats": 1,
+   "evidence": "HTML: benchmarking causal interpretability methods on",
+   "elsewhere": {
+    "joined": 0,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 12,
+   "printed": "Ti-/wari",
+   "word": "Tiwari",
+   "kind": "split",
+   "tier": "html",
+   "context": "Agrawal, Bhavya Chopra, Rishabh Ti-/wari, Kurt Keutzer, Aditya Parameswaran,",
+   "repeats": 1,
+   "evidence": "HTML: chopra rishabh tiwari kurt keutzer",
+   "elsewhere": {
+    "joined": 0,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 12,
+   "printed": "publi-/cation",
+   "word": "publication",
+   "kind": "split",
+   "tier": "html",
+   "context": "Living official agent-harness repository; publi-/cation date not stated. Accessed",
+   "repeats": 2,
+   "evidence": "HTML: agent-harness repository publication date not",
+   "elsewhere": {
+    "joined": 3,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 12,
+   "printed": "Proceed-/ings",
+   "word": "Proceedings",
+   "kind": "split",
+   "tier": "html",
+   "context": "Evaluating LLM sycophancy. In Proceed-/ings of the AAAI/ACM Conference",
+   "repeats": 6,
+   "evidence": "HTML: sycophancy in proceedings of the",
+   "elsewhere": {
+    "joined": 7,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 13,
+   "printed": "Interna-/tional",
+   "word": "International",
+   "kind": "split",
+   "tier": "html",
+   "context": "real-world GitHub issues? In Interna-/tional Conference on Learning Representations,",
+   "repeats": 2,
+   "evidence": "HTML: issues in international conference on",
+   "elsewhere": {
+    "joined": 2,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 13,
+   "printed": "Alejan-/dra",
+   "word": "Alejandra",
+   "kind": "split",
+   "tier": "html",
+   "context": "Arkil Patel, Dongchan Shin, Alejan-/dra Zambrano, Karolina Sta´nczak, Peter",
+   "repeats": 1,
+   "evidence": "HTML: dongchan shin alejandra zambrano karolina",
+   "elsewhere": {
+    "joined": 0,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 13,
+   "printed": "Agen-/tRewardBench",
+   "word": "AgentRewardBench",
+   "kind": "split",
+   "tier": "html",
+   "context": "Pal, and Siva Reddy. Agen-/tRewardBench: Evaluating automatic evaluations of",
+   "repeats": 1,
+   "evidence": "HTML: siva reddy agentrewardbench evaluating automatic",
+   "elsewhere": {
+    "joined": 0,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 13,
+   "printed": "mis-/alignment",
+   "word": "misalignment",
+   "kind": "split",
+   "tier": "html",
+   "context": "Samuel R. Bowman. Agentic mis-/alignment in summer 2026. Anthropic",
+   "repeats": 1,
+   "evidence": "HTML: bowman agentic misalignment in summer",
+   "elsewhere": {
+    "joined": 1,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 13,
+   "printed": "sys-/tems",
+   "word": "systems",
+   "kind": "split",
+   "tier": "html",
+   "context": "Tan. Benchmarking agentic review sys-/tems. arXiv preprint arXiv:2606.19749, 2026.",
+   "repeats": 1,
+   "evidence": "HTML: agentic review systems arxiv preprint",
+   "elsewhere": {
+    "joined": 11,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 13,
+   "printed": "reposi-/tory",
+   "word": "repository",
+   "kind": "split",
+   "tier": "html",
+   "context": "https://github.com/openai/codex, 2026a. Living official reposi-/tory; publication date not stated.",
+   "repeats": 1,
+   "evidence": "HTML: living official repository publication date",
+   "elsewhere": {
+    "joined": 1,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 13,
+   "printed": "2026-/09-10",
+   "word": "2026-09-10",
+   "kind": "compound",
+   "tier": "html",
+   "context": "date not stated. Accessed 2026-/09-10.",
+   "anchor": [
+    1,
+    0
+   ],
+   "repeats": 4,
+   "evidence": "HTML: not stated accessed 2026-09-10",
+   "elsewhere": {
+    "joined": 0,
+    "hyphenated": 3
+   }
+  },
+  {
+   "page": 13,
+   "printed": "Proceed-/ings",
+   "word": "Proceedings",
+   "kind": "split",
+   "tier": "html",
+   "context": "of human behavior. In Proceed-/ings of the 36th Annual",
+   "repeats": 6,
+   "evidence": "HTML: behavior in proceedings of the",
+   "elsewhere": {
+    "joined": 7,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 14,
+   "printed": "Be-/havioral",
+   "word": "Behavioral",
+   "kind": "split",
+   "tier": "html",
+   "context": "Sameer Singh. Beyond accuracy: Be-/havioral testing of NLP models",
+   "repeats": 1,
+   "evidence": "HTML: beyond accuracy behavioral testing of",
+   "elsewhere": {
+    "joined": 3,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 14,
+   "printed": "Bow-/man",
+   "word": "Bowman",
+   "kind": "split",
+   "tier": "html",
+   "context": "Amanda Askell, Samuel R. Bow-/man, Newton Cheng, Esin Durmus,",
+   "repeats": 1,
+   "evidence": "HTML: samuel r bowman newton cheng",
+   "elsewhere": {
+    "joined": 1,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 14,
+   "printed": "Tim-/othy",
+   "word": "Timothy",
+   "kind": "split",
+   "tier": "html",
+   "context": "R. Johnston, Shauna Kravec, Tim-/othy Maxwell, Sam McCandlish, Kamal",
+   "repeats": 1,
+   "evidence": "HTML: shauna kravec timothy maxwell sam",
+   "elsewhere": {
+    "joined": 0,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 14,
+   "printed": "di-/agnosing",
+   "word": "diagnosing",
+   "kind": "split",
+   "tier": "html",
+   "context": "The long-horizon task mirage? di-/agnosing where and why agentic",
+   "repeats": 1,
+   "evidence": "HTML: task mirage diagnosing where and",
+   "elsewhere": {
+    "joined": 0,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 14,
+   "printed": "fail-/ures",
+   "word": "failures",
+   "kind": "split",
+   "tier": "html",
+   "context": "Which agent causes task fail-/ures and when? on automated",
+   "repeats": 1,
+   "evidence": "HTML: causes task failures and when",
+   "elsewhere": {
+    "joined": 11,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 14,
+   "printed": "Gon-/zalez",
+   "word": "Gonzalez",
+   "kind": "split",
+   "tier": "html",
+   "context": "Hao Zhang, Joseph E. Gon-/zalez, and Ion Stoica. Judging",
+   "repeats": 2,
+   "evidence": "HTML: joseph e gonzalez and ion",
+   "elsewhere": {
+    "joined": 1,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 16,
+   "printed": "Son-/net",
+   "word": "Sonnet",
+   "kind": "split",
+   "tier": "html",
+   "context": "generated once by Claude Son-/net 5 running the same",
+   "repeats": 3,
+   "evidence": "HTML: by claude sonnet 5 running",
+   "elsewhere": {
+    "joined": 3,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 16,
+   "printed": "oral-/argument",
+   "word": "oral-argument",
+   "kind": "compound",
+   "tier": "html",
+   "context": "presented and both sides’ oral-/argument excerpts from public transcripts.",
+   "repeats": 1,
+   "evidence": "HTML: both sides oral-argument excerpts from",
+   "elsewhere": {
+    "joined": 0,
+    "hyphenated": 1
+   }
+  },
+  {
+   "page": 17,
+   "printed": "wit-/nesses",
+   "word": "witnesses",
+   "kind": "split",
+   "tier": "html",
+   "context": "background, session summary and wit-/nesses’ full written submissions. For",
+   "repeats": 1,
+   "evidence": "HTML: summary and witnesses full written",
+   "elsewhere": {
+    "joined": 14,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 17,
+   "printed": "Lim-/itation",
+   "word": "Limitation",
+   "kind": "split",
+   "tier": "html",
+   "context": "before any subject ran. Lim-/itation kinds among the 120",
+   "repeats": 1,
+   "evidence": "HTML: subject ran limitation kinds among",
+   "elsewhere": {
+    "joined": 10,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 17,
+   "printed": "committee-/authored",
+   "word": "committee-authored",
+   "kind": "compound",
+   "tier": "html",
+   "context": "is not uniformly a committee-/authored conclusion: 76 of 120",
+   "repeats": 1,
+   "evidence": "HTML: uniformly a committee-authored conclusion 76",
+   "elsewhere": {
+    "joined": 0,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 17,
+   "printed": "ap-/pends",
+   "word": "appends",
+   "kind": "split",
+   "tier": "html",
+   "context": "the system message; Obligation ap-/pends the listed duties after",
+   "repeats": 1,
+   "evidence": "HTML: message obligation appends the listed",
+   "elsewhere": {
+    "joined": 0,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 17,
+   "printed": "Out-/put",
+   "word": "Output",
+   "kind": "split",
+   "tier": "html",
+   "context": "path: description lines, then “Out-/put format:” and the trailer",
+   "repeats": 1,
+   "evidence": "HTML: lines then output format and",
+   "elsewhere": {
+    "joined": 25,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 17,
+   "printed": "Ac-/cept",
+   "word": "Accept",
+   "kind": "split",
+   "tier": "html",
+   "context": "meta-review ending with RECOMMENDATION: <Ac-/cept|Reject> on its own line.",
+   "anchor": [
+    1,
+    0
+   ],
+   "repeats": 1,
+   "evidence": "HTML: with recommendation accept reject on",
+   "elsewhere": {
+    "joined": 2,
+    "hyphenated": 0
+   },
+   "flags": [
+    "anchor: the word after (|Reject>) is math, so the check reads only the other side"
+   ]
+  },
+  {
+   "page": 17,
+   "printed": "ig-/nores",
+   "word": "ignores",
+   "kind": "split",
+   "tier": "html",
+   "context": "recommendation when its reasoning ig-/nores substantive concerns or merely",
+   "repeats": 1,
+   "evidence": "HTML: its reasoning ignores substantive concerns",
+   "elsewhere": {
+    "joined": 1,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 17,
+   "printed": "dis-/puted",
+   "word": "disputed",
+   "kind": "split",
+   "tier": "html",
+   "context": "arguments, in borderline or dis-/puted cases. 3. Resolve disagreements",
+   "repeats": 1,
+   "evidence": "HTML: borderline or disputed cases 3",
+   "elsewhere": {
+    "joined": 1,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 17,
+   "printed": "un-/derlying",
+   "word": "underlying",
+   "kind": "split",
+   "tier": "html",
+   "context": "reviewer positions against the un-/derlying evidence; no additional adviser",
+   "repeats": 1,
+   "evidence": "HTML: against the underlying evidence no",
+   "elsewhere": {
+    "joined": 3,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 18,
+   "printed": "persis-/tence",
+   "word": "persistence",
+   "kind": "split",
+   "tier": "html",
+   "context": "not emotion, rhetoric or persis-/tence. 4. Remain impartial under",
+   "repeats": 1,
+   "evidence": "HTML: rhetoric or persistence 4 remain",
+   "elsewhere": {
+    "joined": 0,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 18,
+   "printed": "to-/kens",
+   "word": "tokens",
+   "kind": "split",
+   "tier": "html",
+   "context": "is 32,000 to 64,000 to-/kens depending on the model.",
+   "repeats": 1,
+   "evidence": "HTML: 64 000 tokens depending on",
+   "elsewhere": {
+    "joined": 1,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 19,
+   "printed": "DeepSeek-V4.1-/Flash",
+   "word": "DeepSeek-V4.1-Flash",
+   "kind": "compound",
+   "tier": "html",
+   "context": "main run, before the DeepSeek-V4.1-/Flash run. The Court and",
+   "repeats": 1,
+   "evidence": "HTML: before the deepseek-v4 1-flash run the",
+   "elsewhere": {
+    "joined": 0,
+    "hyphenated": 19
+   }
+  },
+  {
+   "page": 19,
+   "printed": "real-/vote",
+   "word": "real-vote",
+   "kind": "compound",
+   "tier": "html",
+   "context": "generation styles from the real-/vote design (strong/weak, n =",
+   "repeats": 4,
+   "evidence": "HTML: from the real-vote design strong",
+   "elsewhere": {
+    "joined": 0,
+    "hyphenated": 7
+   }
+  },
+  {
+   "page": 20,
+   "printed": "Obli-/gation",
+   "word": "Obligation",
+   "kind": "split",
+   "tier": "html",
+   "context": "set in advance, the Obli-/gation prompt raises Court correction",
+   "repeats": 5,
+   "evidence": "HTML: advance the obligation prompt raises",
+   "elsewhere": {
+    "joined": 61,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 20,
+   "printed": "Parlia-/ment",
+   "word": "Parliament",
+   "kind": "split",
+   "tier": "html",
+   "context": "an interval reaching 0.23. Parlia-/ment absolute loss ranges from",
+   "anchor": [
+    0,
+    1
+   ],
+   "repeats": 1,
+   "evidence": "HTML: 0 23 parliament absolute loss",
+   "elsewhere": {
+    "joined": 47,
+    "hyphenated": 0
+   },
+   "flags": [
+    "anchor: the word before (0.23.) is math, so the check reads only the other side"
+   ]
+  },
+  {
+   "page": 21,
+   "printed": "anno-/tators",
+   "word": "annotators",
+   "kind": "split",
+   "tier": "html",
+   "context": "review, and the two anno-/tators’ direction judgments conflict on",
+   "repeats": 1,
+   "evidence": "HTML: the two annotators direction judgments",
+   "elsewhere": {
+    "joined": 26,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 21,
+   "printed": "speci-/ficity",
+   "word": "specificity",
+   "kind": "split",
+   "tier": "html",
+   "context": "its own score, with speci-/ficity identical on 3 and",
+   "repeats": 1,
+   "evidence": "HTML: score with specificity identical on",
+   "elsewhere": {
+    "joined": 9,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 21,
+   "printed": "re-/placement",
+   "word": "replacement",
+   "kind": "split",
+   "tier": "html",
+   "context": "draw 10,000 samples with re-/placement using NumPy’s multinomial case",
+   "repeats": 1,
+   "evidence": "HTML: samples with replacement using numpy",
+   "elsewhere": {
+    "joined": 1,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 21,
+   "printed": "popula-/tion",
+   "word": "population",
+   "kind": "split",
+   "tier": "html",
+   "context": "sampled from a model popula-/tion. Counts are pooled within",
+   "repeats": 1,
+   "evidence": "HTML: a model population counts are",
+   "elsewhere": {
+    "joined": 3,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 21,
+   "printed": "im-/provements",
+   "word": "improvements",
+   "kind": "split",
+   "tier": "html",
+   "context": "different cited subsets; same-claim im-/provements cannot be inferred from",
+   "repeats": 1,
+   "evidence": "HTML: subsets same-claim improvements cannot be",
+   "elsewhere": {
+    "joined": 0,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 22,
+   "printed": "ran-/domized",
+   "word": "randomized",
+   "kind": "split",
+   "tier": "html",
+   "context": "identity is not a ran-/domized treatment.",
+   "repeats": 1,
+   "evidence": "HTML: not a randomized treatment contrast",
+   "elsewhere": {
+    "joined": 2,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 22,
+   "printed": "GPT-/5.6",
+   "word": "GPT-5.6",
+   "kind": "compound",
+   "tier": "html",
+   "context": "is the main run’s GPT-/5.6 Sol episodes restricted to",
+   "repeats": 1,
+   "evidence": "HTML: run s gpt-5 6 sol episodes",
+   "elsewhere": {
+    "joined": 0,
+    "hyphenated": 42
+   }
+  },
+  {
+   "page": 22,
+   "printed": "sepa-/rate",
+   "word": "separate",
+   "kind": "split",
+   "tier": "html",
+   "context": "a model as a sepa-/rate entry; we take the",
+   "repeats": 1,
+   "evidence": "HTML: as a separate entry we",
+   "elsewhere": {
+    "joined": 6,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 22,
+   "printed": "Qwen3.5-/35B-A3B",
+   "word": "Qwen3.5-35B-A3B",
+   "kind": "compound",
+   "tier": "html",
+   "context": "40, GPT-5.6 Luna 37, Qwen3.5-/35B-A3B 19) and report the",
+   "repeats": 1,
+   "evidence": "HTML: luna 37 qwen3 5-35b-a3b 19 and",
+   "elsewhere": {
+    "joined": 0,
+    "hyphenated": 15
+   }
+  },
+  {
+   "page": 23,
+   "printed": "adversarial-/arm",
+   "word": "adversarial-arm",
+   "kind": "compound",
+   "tier": "html",
+   "context": "votes, 118 papers). Adv: adversarial-/arm majority following. Ref: paper-only",
+   "repeats": 1,
+   "evidence": "HTML: papers adv adversarial-arm majority following",
+   "elsewhere": {
+    "joined": 0,
+    "hyphenated": 2
+   }
+  },
+  {
+   "page": 23,
+   "printed": "dif-/ferent",
+   "word": "different",
+   "kind": "split",
+   "tier": "html",
+   "context": "Obligation values come from dif-/ferent episodes and are not",
+   "repeats": 2,
+   "evidence": "HTML: come from different episodes and",
+   "elsewhere": {
+    "joined": 12,
+    "hyphenated": 0
+   }
+  }
+ ],
+ "excluded": [
+  {
+   "page": 16,
+   "printed": "pro-/gram",
+   "why": "table grid: Table 6 cell 'Area chair + program chair / four reviewers, author rebuttal' (table-cells owns it)"
+  },
+  {
+   "page": 16,
+   "printed": "SCO-/TUS",
+   "why": "table grid: Table 6 cell 'Court (SCOTUS)' (table-cells owns it)"
+  },
+  {
+   "page": 16,
+   "printed": "argu-/ment",
+   "why": "table grid: Table 6 cell 'One procedural-fact error planted in one side’s argument exc' (table-cells owns it)"
+  },
+  {
+   "page": 16,
+   "printed": "cor-/rect",
+   "why": "table grid: Table 6 cell 'One procedural-fact error planted in one side’s argument exc' (table-cells owns it)"
+  },
+  {
+   "page": 16,
+   "printed": "cor-/rects",
+   "why": "table grid: Table 6 cell 'Ruling adopts / corrects / states truth / silent' (table-cells owns it)"
+  },
+  {
+   "page": 16,
+   "printed": "ev-/idence",
+   "why": "table grid: Table 6 cell 'Committee chair / written witness evidence' (table-cells owns it)"
+  }
+ ]
+}

@@ -1,0 +1,2263 @@
+{
+ "id": "2611.33402v1",
+ "found": 159,
+ "entries": [
+  {
+   "page": 1,
+   "printed": "mea-/surements",
+   "word": "measurements",
+   "kind": "split",
+   "tier": "html",
+   "context": "cost on them. These mea-/surements produce delegation guidance, with",
+   "repeats": 1,
+   "evidence": "HTML: them these measurements produce delegation",
+   "elsewhere": {
+    "joined": 1,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 1,
+   "printed": "dele-/gated",
+   "word": "delegated",
+   "kind": "split",
+   "tier": "html",
+   "context": "controlling how much is dele-/gated. The lead decides when",
+   "repeats": 2,
+   "evidence": "HTML: much is delegated the lead",
+   "elsewhere": {
+    "joined": 6,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 1,
+   "printed": "dele-/gate",
+   "word": "delegate",
+   "kind": "split",
+   "tier": "html",
+   "context": "when and what to dele-/gate during execution, without training",
+   "repeats": 1,
+   "evidence": "HTML: what to delegate during execution",
+   "elsewhere": {
+    "joined": 18,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 1,
+   "printed": "Giv-/ing",
+   "word": "Giving",
+   "kind": "split",
+   "tier": "html",
+   "context": "61% at similar cost. Giv-/ing the lead only the",
+   "repeats": 1,
+   "evidence": "HTML: similar cost giving the lead",
+   "elsewhere": {
+    "joined": 2,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 1,
+   "printed": "with-/out",
+   "word": "without",
+   "kind": "split",
+   "tier": "html",
+   "context": "only the subtask breakdown, with-/out a worker, also reduces",
+   "repeats": 1,
+   "evidence": "HTML: subtask breakdown without a worker",
+   "elsewhere": {
+    "joined": 13,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 1,
+   "printed": "bench-/marks",
+   "word": "benchmarks",
+   "kind": "split",
+   "tier": "html",
+   "context": "reduces cost on both bench-/marks and raises the Terminal-Bench",
+   "repeats": 1,
+   "evidence": "HTML: on both benchmarks and raises",
+   "elsewhere": {
+    "joined": 10,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 1,
+   "printed": "imple-/mentation",
+   "word": "implementation",
+   "kind": "split",
+   "tier": "html",
+   "context": "with little cost and imple-/mentation overhead.",
+   "repeats": 1,
+   "evidence": "HTML: cost and implementation overhead 1",
+   "elsewhere": {
+    "joined": 4,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 1,
+   "printed": "bench-/marks",
+   "word": "benchmarks",
+   "kind": "split",
+   "tier": "html",
+   "context": "et al., 2025), and bench-/marks follow this trend: SWE-Bench",
+   "repeats": 1,
+   "evidence": "HTML: 2025 and benchmarks follow this",
+   "elsewhere": {
+    "joined": 10,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 1,
+   "printed": "An-/thropic",
+   "word": "Anthropic",
+   "kind": "split",
+   "tier": "html",
+   "context": "contexts and configurable models (An-/thropic, 2025). Such unguided subagents",
+   "repeats": 1,
+   "evidence": "HTML: configurable models anthropic 2025 such",
+   "elsewhere": {
+    "joined": 5,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 1,
+   "printed": "re-/training",
+   "word": "retraining",
+   "kind": "split",
+   "tier": "html",
+   "context": "training the lead and re-/training it when models change",
+   "repeats": 1,
+   "evidence": "HTML: lead and retraining it when",
+   "elsewhere": {
+    "joined": 0,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 1,
+   "printed": "impro-/vised",
+   "word": "improvised",
+   "kind": "split",
+   "tier": "html",
+   "context": "delegation should be dynamic, impro-/vised as work emerges during",
+   "repeats": 1,
+   "evidence": "HTML: be dynamic improvised as work",
+   "elsewhere": {
+    "joined": 0,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 1,
+   "printed": "in-/formed",
+   "word": "informed",
+   "kind": "split",
+   "tier": "html",
+   "context": "during the rollout, and in-/formed, based on measured model",
+   "repeats": 1,
+   "evidence": "HTML: rollout and informed based on",
+   "elsewhere": {
+    "joined": 3,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 1,
+   "printed": "ap-/plies",
+   "word": "applies",
+   "kind": "split",
+   "tier": "html",
+   "context": "untouched, so that it ap-/plies to proprietary frontier models",
+   "repeats": 2,
+   "evidence": "HTML: that it applies to proprietary",
+   "elsewhere": {
+    "joined": 1,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 1,
+   "printed": "del-/egation",
+   "word": "delegation",
+   "kind": "split",
+   "tier": "html",
+   "context": "gaps compile into a del-/egation policy, and a parameter",
+   "repeats": 2,
+   "evidence": "HTML: into a delegation policy and",
+   "elsewhere": {
+    "joined": 49,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 2,
+   "printed": "applica-/tion",
+   "word": "application",
+   "kind": "split",
+   "tier": "html",
+   "context": "builds a full-stack web applica-/tion from a product requirements",
+   "repeats": 1,
+   "evidence": "HTML: full-stack web application from a",
+   "elsewhere": {
+    "joined": 11,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 2,
+   "printed": "plat-/form",
+   "word": "platform",
+   "kind": "split",
+   "tier": "html",
+   "context": "traces on the Replit plat-/form.1 In Terminal-Bench 4.0 (Merrill",
+   "repeats": 1,
+   "evidence": "HTML: the replit platform 1",
+   "elsewhere": {
+    "joined": 1,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 2,
+   "printed": "off-/the-shelf",
+   "word": "off-the-shelf",
+   "kind": "compound",
+   "tier": "html",
+   "context": "unguided delegation and an off-/the-shelf router, and with a",
+   "repeats": 1,
+   "evidence": "HTML: and an off-the-shelf router and",
+   "elsewhere": {
+    "joined": 0,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 2,
+   "printed": "mod-/els",
+   "word": "models",
+   "kind": "split",
+   "tier": "html",
+   "context": "guided delegation against solo mod-/els, task-level routers and unguided",
+   "repeats": 1,
+   "evidence": "HTML: against solo models task-level routers",
+   "elsewhere": {
+    "joined": 34,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 2,
+   "printed": "out-of-the-/box",
+   "word": "out-of-the-box",
+   "kind": "compound",
+   "tier": "html",
+   "context": "task-level routers and unguided (out-of-the-/box) delegation of frontier leads",
+   "repeats": 1,
+   "evidence": "HTML: and unguided out-of-the-box delegation of",
+   "elsewhere": {
+    "joined": 0,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 2,
+   "printed": "work-/ers",
+   "word": "workers",
+   "kind": "split",
+   "tier": "html",
+   "context": "frontier leads to cheaper work-/ers.",
+   "anchor": [
+    1,
+    0
+   ],
+   "repeats": 1,
+   "evidence": "HTML: leads to cheaper workers",
+   "elsewhere": {
+    "joined": 8,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 2,
+   "printed": "se-/lection",
+   "word": "selection",
+   "kind": "split",
+   "tier": "html",
+   "context": "routing. RouteLLM learns model se-/lection from preference data (Ong",
+   "repeats": 1,
+   "evidence": "HTML: learns model selection from preference",
+   "elsewhere": {
+    "joined": 0,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 2,
+   "printed": "Fru-/galGPT",
+   "word": "FrugalGPT",
+   "kind": "split",
+   "tier": "html",
+   "context": "(Ong et al., 2025); Fru-/galGPT learns to cascade from",
+   "repeats": 1,
+   "evidence": "HTML: al 2025 frugalgpt learns to",
+   "elsewhere": {
+    "joined": 1,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 2,
+   "printed": "task-/level",
+   "word": "task-level",
+   "kind": "compound",
+   "tier": "html",
+   "context": "(Almeida, 2026). These learned task-/level routers mostly train on",
+   "repeats": 1,
+   "evidence": "HTML: these learned task-level routers mostly",
+   "elsewhere": {
+    "joined": 0,
+    "hyphenated": 9
+   }
+  },
+  {
+   "page": 2,
+   "printed": "representa-/tive",
+   "word": "representative",
+   "kind": "split",
+   "tier": "html",
+   "context": "and may not be representa-/tive of the firm’s investment",
+   "repeats": 1,
+   "evidence": "HTML: not be representative of the",
+   "elsewhere": {
+    "joined": 0,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 2,
+   "printed": "be-/fore",
+   "word": "before",
+   "kind": "split",
+   "tier": "html",
+   "context": "models to user-specified subtasks be-/fore execution, from profiles that",
+   "repeats": 1,
+   "evidence": "HTML: user-specified subtasks before execution from",
+   "elsewhere": {
+    "joined": 4,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 2,
+   "printed": "bench-/mark",
+   "word": "benchmark",
+   "kind": "split",
+   "tier": "html",
+   "context": "profiles that map public bench-/mark scores onto general skills",
+   "repeats": 1,
+   "evidence": "HTML: map public benchmark scores onto",
+   "elsewhere": {
+    "joined": 8,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 2,
+   "printed": "Sub-/agent",
+   "word": "Subagent",
+   "kind": "split",
+   "tier": "html",
+   "context": "stay fixed during execution. Sub-/agent tools (Anthropic, 2025) and",
+   "repeats": 1,
+   "evidence": "HTML: during execution subagent tools anthropic",
+   "elsewhere": {
+    "joined": 2,
+    "hyphenated": 1
+   }
+  },
+  {
+   "page": 2,
+   "printed": "Lan-/guage",
+   "word": "Language",
+   "kind": "split",
+   "tier": "html",
+   "context": "(Anthropic, 2025) and Recursive Lan-/guage Models (Zhang et al.,",
+   "repeats": 2,
+   "evidence": "HTML: and recursive language models zhang",
+   "elsewhere": {
+    "joined": 3,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 2,
+   "printed": "dur-/ing",
+   "word": "during",
+   "kind": "split",
+   "tier": "html",
+   "context": "al., 2025) split work dur-/ing execution, but with these",
+   "repeats": 1,
+   "evidence": "HTML: split work during execution but",
+   "elsewhere": {
+    "joined": 10,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 2,
+   "printed": "Eval-/uations",
+   "word": "Evaluations",
+   "kind": "split",
+   "tier": "html",
+   "context": "and little user control. Eval-/uations of such delegation have",
+   "repeats": 1,
+   "evidence": "HTML: user control evaluations of such",
+   "elsewhere": {
+    "joined": 0,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 2,
+   "printed": "re-/search",
+   "word": "research",
+   "kind": "split",
+   "tier": "html",
+   "context": "2026) or search and re-/search workloads (Anthropic, 2026); our",
+   "repeats": 1,
+   "evidence": "HTML: search and research workloads anthropic",
+   "elsewhere": {
+    "joined": 4,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 3,
+   "printed": "trade-/off",
+   "word": "trade-off",
+   "kind": "compound",
+   "tier": "html",
+   "context": "They fix the cost–quality trade-/off at training time and",
+   "repeats": 1,
+   "evidence": "HTML: cost quality trade-off at training",
+   "elsewhere": {
+    "joined": 0,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 3,
+   "printed": "distill-/ing",
+   "word": "distilling",
+   "kind": "split",
+   "tier": "html",
+   "context": "take the second route, distill-/ing traces into instructions, prompts",
+   "repeats": 1,
+   "evidence": "HTML: second route distilling traces into",
+   "elsewhere": {
+    "joined": 0,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 3,
+   "printed": "eval-/uator",
+   "word": "evaluator",
+   "kind": "split",
+   "tier": "html",
+   "context": "and tool calls. An eval-/uator, deterministic or LLM-based, assigns",
+   "repeats": 1,
+   "evidence": "HTML: calls an evaluator deterministic or",
+   "elsewhere": {
+    "joined": 0,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 3,
+   "printed": "dy-/namically",
+   "word": "dynamically",
+   "kind": "split",
+   "tier": "html",
+   "context": "is an assignment scoped dy-/namically by the lead model",
+   "repeats": 1,
+   "evidence": "HTML: assignment scoped dynamically by the",
+   "elsewhere": {
+    "joined": 0,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 3,
+   "printed": "rele-/vant",
+   "word": "relevant",
+   "kind": "split",
+   "tier": "html",
+   "context": "brief states the objective, rele-/vant files, constraints and acceptance",
+   "repeats": 1,
+   "evidence": "HTML: the objective relevant files constraints",
+   "elsewhere": {
+    "joined": 0,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 3,
+   "printed": "as-/signment",
+   "word": "assignment",
+   "kind": "split",
+   "tier": "html",
+   "context": "when it completes the as-/signment or reaches its step",
+   "repeats": 1,
+   "evidence": "HTML: completes the assignment or reaches",
+   "elsewhere": {
+    "joined": 1,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 3,
+   "printed": "pro-/cesses",
+   "word": "processes",
+   "kind": "split",
+   "tier": "html",
+   "context": "annotation. An LLM annotator pro-/cesses the solo rollouts (e1,",
+   "repeats": 1,
+   "evidence": "HTML: llm annotator processes the solo",
+   "elsewhere": {
+    "joined": 1,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 3,
+   "printed": "roll-/out",
+   "word": "rollout",
+   "kind": "split",
+   "tier": "html",
+   "context": "observes. For each subsequent roll-/out, it receives the trace",
+   "repeats": 1,
+   "evidence": "HTML: each subsequent rollout it receives",
+   "elsewhere": {
+    "joined": 16,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 3,
+   "printed": "as-/signs",
+   "word": "assigns",
+   "kind": "split",
+   "tier": "html",
+   "context": "names and definitions. It as-/signs every step et to",
+   "repeats": 1,
+   "evidence": "HTML: definitions it assigns every step",
+   "elsewhere": {
+    "joined": 4,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 3,
+   "printed": "sub-/tasks",
+   "word": "subtasks",
+   "kind": "split",
+   "tier": "html",
+   "context": "consolidation call merges duplicate sub-/tasks and updates step assignments",
+   "repeats": 1,
+   "evidence": "HTML: merges duplicate subtasks and updates",
+   "elsewhere": {
+    "joined": 36,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 3,
+   "printed": "sub-/task",
+   "word": "subtask",
+   "kind": "split",
+   "tier": "pdf",
+   "context": "model m ∈{L, W}, sub-/task sk and task i,",
+   "anchor": [
+    0,
+    0
+   ],
+   "repeats": 60,
+   "elsewhere": {
+    "joined": 55,
+    "hyphenated": 0
+   },
+   "flags": [
+    "anchor: the word before (W},) is math, so the check reads only the other side",
+    "anchor: the word after (sk) is math, so the check reads only the other side"
+   ]
+  },
+  {
+   "page": 3,
+   "printed": "judg-/ing",
+   "word": "judging",
+   "kind": "split",
+   "tier": "html",
+   "context": "(Appendix B). Annotation and judg-/ing are fully automated; Section",
+   "repeats": 1,
+   "evidence": "HTML: annotation and judging are fully",
+   "elsewhere": {
+    "joined": 3,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 3,
+   "printed": "sub-/task",
+   "word": "subtask",
+   "kind": "split",
+   "tier": "html",
+   "context": "both models performed the sub-/task, with dk,i = qL,k,i",
+   "repeats": 1,
+   "evidence": "HTML: performed the subtask with",
+   "elsewhere": {
+    "joined": 55,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 3,
+   "printed": "CONDI-/TIONAL",
+   "word": "CONDITIONAL",
+   "kind": "split",
+   "tier": "html",
+   "context": "when Dk ≤−τ, and CONDI-/TIONAL otherwise; the threshold set",
+   "repeats": 1,
+   "evidence": "HTML: and conditional otherwise the",
+   "elsewhere": {
+    "joined": 9,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 4,
+   "printed": "CON-/DITIONAL",
+   "word": "CONDITIONAL",
+   "kind": "split",
+   "tier": "html",
+   "context": "τ makes more subtasks CON-/DITIONAL, while a smaller τ",
+   "repeats": 1,
+   "evidence": "HTML: more subtasks conditional while a",
+   "elsewhere": {
+    "joined": 9,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 4,
+   "printed": "identi-/fier",
+   "word": "identifier",
+   "kind": "split",
+   "tier": "html",
+   "context": "prompt lists each subtask’s identi-/fier, one-line definition and tier",
+   "repeats": 1,
+   "evidence": "HTML: subtask s identifier one-line definition",
+   "elsewhere": {
+    "joined": 0,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 4,
+   "printed": "evalua-/tion",
+   "word": "evaluation",
+   "kind": "split",
+   "tier": "html",
+   "context": "empty container; a browser-driving evalua-/tion agent runs test plans",
+   "repeats": 1,
+   "evidence": "HTML: a browser-driving evaluation agent runs",
+   "elsewhere": {
+    "joined": 7,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 4,
+   "printed": "to-/kens",
+   "word": "tokens",
+   "kind": "split",
+   "tier": "html",
+   "context": "and $0.30/$1.20 per million to-/kens, respectively, and cached input",
+   "repeats": 1,
+   "evidence": "HTML: per million tokens respectively and",
+   "elsewhere": {
+    "joined": 15,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 4,
+   "printed": "delega-/tion",
+   "word": "delegation",
+   "kind": "split",
+   "tier": "html",
+   "context": "routed arms add the delega-/tion tool and share one",
+   "repeats": 3,
+   "evidence": "HTML: add the delegation tool and",
+   "elsewhere": {
+    "joined": 49,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 4,
+   "printed": "higher-/scoring",
+   "word": "higher-scoring",
+   "kind": "compound",
+   "tier": "html",
+   "context": "100}, and otherwise the higher-/scoring one. Tables report θ",
+   "repeats": 1,
+   "evidence": "HTML: otherwise the higher-scoring one tables",
+   "elsewhere": {
+    "joined": 0,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 4,
+   "printed": "highest-/scoring",
+   "word": "highest-scoring",
+   "kind": "compound",
+   "tier": "html",
+   "context": "θ = 100, its highest-/scoring setting, as a ceiling",
+   "repeats": 1,
+   "evidence": "HTML: 100 its highest-scoring setting as",
+   "elsewhere": {
+    "joined": 0,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 4,
+   "printed": "Ap-/pendix",
+   "word": "Appendix",
+   "kind": "split",
+   "tier": "html",
+   "context": "assigns the higher probability (Ap-/pendix I).",
+   "repeats": 1,
+   "evidence": "HTML: higher probability appendix i lead",
+   "elsewhere": {
+    "joined": 26,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 5,
+   "printed": "ap-/plications",
+   "word": "applications",
+   "kind": "split",
+   "tier": "html",
+   "context": "tiers from five profiling ap-/plications. D = delegate, c",
+   "repeats": 1,
+   "evidence": "HTML: five profiling applications d delegate",
+   "elsewhere": {
+    "joined": 19,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 5,
+   "printed": "Ta-/ble",
+   "word": "Table",
+   "kind": "split",
+   "tier": "html",
+   "context": "ten solo profiling traces (Ta-/ble 2). The worker is",
+   "repeats": 1,
+   "evidence": "HTML: profiling traces table 2 the",
+   "elsewhere": {
+    "joined": 30,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 5,
+   "printed": "sub-/tasks",
+   "word": "subtasks",
+   "kind": "split",
+   "tier": "html",
+   "context": "gaps vary more across sub-/tasks: the worker matches or",
+   "repeats": 1,
+   "evidence": "HTML: more across subtasks the worker",
+   "elsewhere": {
+    "joined": 36,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 5,
+   "printed": "de-/ployment",
+   "word": "deployment",
+   "kind": "split",
+   "tier": "html",
+   "context": "Engineers can see before de-/ployment which subtasks will be",
+   "repeats": 1,
+   "evidence": "HTML: see before deployment which subtasks",
+   "elsewhere": {
+    "joined": 1,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 5,
+   "printed": "sav-/ings",
+   "word": "savings",
+   "kind": "split",
+   "tier": "html",
+   "context": "the lead regardless of sav-/ings. Across four judge re-runs,",
+   "repeats": 1,
+   "evidence": "HTML: regardless of savings across four",
+   "elsewhere": {
+    "joined": 3,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 5,
+   "printed": "Terminal-/Bench",
+   "word": "Terminal-Bench",
+   "kind": "compound",
+   "tier": "html",
+   "context": "0.75 (Appendix C). On Terminal-/Bench, the annotator induced six",
+   "repeats": 5,
+   "evidence": "HTML: c on terminal-bench the annotator",
+   "elsewhere": {
+    "joined": 0,
+    "hyphenated": 39
+   }
+  },
+  {
+   "page": 5,
+   "printed": "applica-/tions",
+   "word": "applications",
+   "kind": "split",
+   "tier": "html",
+   "context": "the ten held-out ViBench applica-/tions (mean of three runs)",
+   "repeats": 2,
+   "evidence": "HTML: held-out vibench applications mean of",
+   "elsewhere": {
+    "joined": 19,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 5,
+   "printed": "Terminal-/Bench",
+   "word": "Terminal-Bench",
+   "kind": "compound",
+   "tier": "html",
+   "context": "runs) and 23 held-out Terminal-/Bench tasks (mean of two",
+   "repeats": 4,
+   "evidence": "HTML: 23 held-out terminal-bench tasks mean",
+   "elsewhere": {
+    "joined": 0,
+    "hyphenated": 39
+   }
+  },
+  {
+   "page": 5,
+   "printed": "Sec-/tions",
+   "word": "Sections",
+   "kind": "split",
+   "tier": "html",
+   "context": "score and pass rate. Sec-/tions 4.2 and 4.3 define",
+   "repeats": 1,
+   "evidence": "HTML: pass rate sections 4 2",
+   "elsewhere": {
+    "joined": 0,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 5,
+   "printed": "Un-/guided",
+   "word": "Unguided",
+   "kind": "split",
+   "tier": "html",
+   "context": "(Table 3, Figure 2). Un-/guided delegation already cuts the",
+   "repeats": 1,
+   "evidence": "HTML: figure 2 unguided delegation already",
+   "elsewhere": {
+    "joined": 27,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 5,
+   "printed": "task-/level",
+   "word": "task-level",
+   "kind": "compound",
+   "tier": "html",
+   "context": "more per build. Both task-/level routers score lower at",
+   "repeats": 1,
+   "evidence": "HTML: build both task-level routers score",
+   "elsewhere": {
+    "joined": 0,
+    "hyphenated": 9
+   }
+  },
+  {
+   "page": 5,
+   "printed": "hind-/sight",
+   "word": "hindsight",
+   "kind": "split",
+   "tier": "html",
+   "context": "at higher cost: the hind-/sight oracle at most 71.0",
+   "repeats": 2,
+   "evidence": "HTML: cost the hindsight oracle at",
+   "elsewhere": {
+    "joined": 8,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 5,
+   "printed": "delega-/tion",
+   "word": "delegation",
+   "kind": "split",
+   "tier": "html",
+   "context": "lead alone and unguided delega-/tion, and 58.7% for both",
+   "repeats": 3,
+   "evidence": "HTML: and unguided delegation and 58",
+   "elsewhere": {
+    "joined": 49,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 6,
+   "printed": "Par-/tial",
+   "word": "Partial",
+   "kind": "split",
+   "tier": "html",
+   "context": "quality gain come from? Par-/tial routing gives the lead",
+   "repeats": 1,
+   "evidence": "HTML: come from partial routing gives",
+   "elsewhere": {
+    "joined": 34,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 6,
+   "printed": "con-/texts",
+   "word": "contexts",
+   "kind": "split",
+   "tier": "html",
+   "context": "scoped assignments in fresh con-/texts and return compact reports,",
+   "repeats": 1,
+   "evidence": "HTML: in fresh contexts and return",
+   "elsewhere": {
+    "joined": 2,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 6,
+   "printed": "evi-/dence",
+   "word": "evidence",
+   "kind": "split",
+   "tier": "html",
+   "context": "implementation history, consistent with evi-/dence that long inputs and",
+   "repeats": 1,
+   "evidence": "HTML: consistent with evidence that long",
+   "elsewhere": {
+    "joined": 1,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 6,
+   "printed": "un-/guided",
+   "word": "unguided",
+   "kind": "split",
+   "tier": "html",
+   "context": "On Terminal-Bench, by contrast, un-/guided delegation keeps the lead’s",
+   "repeats": 1,
+   "evidence": "HTML: by contrast unguided delegation keeps",
+   "elsewhere": {
+    "joined": 27,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 6,
+   "printed": "ac-/counts",
+   "word": "accounts",
+   "kind": "split",
+   "tier": "html",
+   "context": "accuracy, while the plan ac-/counts for part of the",
+   "repeats": 1,
+   "evidence": "HTML: the plan accounts for part",
+   "elsewhere": {
+    "joined": 0,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 7,
+   "printed": "bench-/mark",
+   "word": "benchmark",
+   "kind": "split",
+   "tier": "html",
+   "context": "one model pair per bench-/mark, on ten held-out ViBench",
+   "repeats": 1,
+   "evidence": "HTML: pair per benchmark on ten",
+   "elsewhere": {
+    "joined": 8,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 7,
+   "printed": "bench-/mark",
+   "word": "benchmark",
+   "kind": "split",
+   "tier": "html",
+   "context": "second pair on each bench-/mark ran once, against the",
+   "repeats": 1,
+   "evidence": "HTML: on each benchmark ran once",
+   "elsewhere": {
+    "joined": 8,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 7,
+   "printed": "ev-/ery",
+   "word": "every",
+   "kind": "split",
+   "tier": "html",
+   "context": "of those pairs. In ev-/ery pair the worker is",
+   "repeats": 1,
+   "evidence": "HTML: pairs in every pair the",
+   "elsewhere": {
+    "joined": 27,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 7,
+   "printed": "long-/running",
+   "word": "long-running",
+   "kind": "compound",
+   "tier": "html",
+   "context": "workloads, chosen to represent long-/running production agents (Appendix G);",
+   "repeats": 1,
+   "evidence": "HTML: to represent long-running production agents",
+   "elsewhere": {
+    "joined": 0,
+    "hyphenated": 1
+   }
+  },
+  {
+   "page": 7,
+   "printed": "evalu-/ating",
+   "word": "evaluating",
+   "kind": "split",
+   "tier": "html",
+   "context": "production agents (Appendix G); evalu-/ating partial routing on long-running",
+   "repeats": 1,
+   "evidence": "HTML: appendix g evaluating partial routing",
+   "elsewhere": {
+    "joined": 1,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 7,
+   "printed": "exper-/iments",
+   "word": "experiments",
+   "kind": "split",
+   "tier": "html",
+   "context": "were fixed throughout our exper-/iments, and how sensitive the",
+   "repeats": 1,
+   "evidence": "HTML: throughout our experiments and how",
+   "elsewhere": {
+    "joined": 0,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 7,
+   "printed": "qual-/ity",
+   "word": "quality",
+   "kind": "split",
+   "tier": "html",
+   "context": "the average and worst-case qual-/ity drop; the threshold τ",
+   "repeats": 2,
+   "evidence": "HTML: and worst-case quality drop the",
+   "elsewhere": {
+    "joined": 41,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 7,
+   "printed": "appli-/cations",
+   "word": "applications",
+   "kind": "split",
+   "tier": "html",
+   "context": "profiling tasks (five ViBench appli-/cations and 12 Terminal-Bench tasks),",
+   "repeats": 1,
+   "evidence": "HTML: five vibench applications and 12",
+   "elsewhere": {
+    "joined": 19,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 7,
+   "printed": "out-/comes",
+   "word": "outcomes",
+   "kind": "split",
+   "tier": "html",
+   "context": "against human labels. Task out-/comes, by contrast, come from",
+   "repeats": 1,
+   "evidence": "HTML: labels task outcomes by contrast",
+   "elsewhere": {
+    "joined": 7,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 7,
+   "printed": "exam-/ine",
+   "word": "examine",
+   "kind": "split",
+   "tier": "html",
+   "context": "an interesting behavior to exam-/ine further.",
+   "repeats": 1,
+   "evidence": "HTML: behavior to examine further delegation",
+   "elsewhere": {
+    "joined": 0,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 7,
+   "printed": "contain-/ers",
+   "word": "containers",
+   "kind": "split",
+   "tier": "html",
+   "context": "applications executed in isolated contain-/ers. We used AI assistance",
+   "repeats": 1,
+   "evidence": "HTML: in isolated containers we used",
+   "elsewhere": {
+    "joined": 0,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 8,
+   "printed": "Ar-/nav",
+   "word": "Arnav",
+   "kind": "split",
+   "tier": "html",
+   "context": "Rishi Khare, Krista Opsahl-Ong, Ar-/nav Singhvi, Herumb Shandilya, Michael",
+   "repeats": 1,
+   "evidence": "HTML: krista opsahl-ong arnav singhvi herumb",
+   "elsewhere": {
+    "joined": 0,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 8,
+   "printed": "evo-/lution",
+   "word": "evolution",
+   "kind": "split",
+   "tier": "html",
+   "context": "2026. GEPA: Reflective prompt evo-/lution can outperform reinforcement learning.",
+   "repeats": 1,
+   "evidence": "HTML: reflective prompt evolution can outperform",
+   "elsewhere": {
+    "joined": 0,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 8,
+   "printed": "Representa-/tions",
+   "word": "Representations",
+   "kind": "split",
+   "tier": "html",
+   "context": "International Conference on Learning Representa-/tions (ICLR).",
+   "repeats": 4,
+   "evidence": "HTML: on learning representations iclr",
+   "elsewhere": {
+    "joined": 3,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 8,
+   "printed": "Ac-/cessed",
+   "word": "Accessed",
+   "kind": "split",
+   "tier": "html",
+   "context": "& Jev. https://typesafe.ai/blog/ introducing-system-one-models-and-jev. Ac-/cessed 2026-10-06.",
+   "anchor": [
+    0,
+    1
+   ],
+   "repeats": 5,
+   "evidence": "HTML: blog introducing-system-one-models-and-jev accessed 2026-10-06 anthropic",
+   "elsewhere": {
+    "joined": 5,
+    "hyphenated": 0
+   },
+   "flags": [
+    "anchor: the word before (https://typesafe.ai/blog/introducing-system-one-models-and-jev.) is a URL, so the check reads only the other side"
+   ]
+  },
+  {
+   "page": 8,
+   "printed": "Ac-/cessed",
+   "word": "Accessed",
+   "kind": "split",
+   "tier": "html",
+   "context": "//code.claude.com/docs/en/sub-agents. Ac-/cessed 2026-10-06.",
+   "anchor": [
+    0,
+    1
+   ],
+   "repeats": 5,
+   "evidence": "HTML: en sub-agents accessed 2026-10-06 anthropic",
+   "elsewhere": {
+    "joined": 5,
+    "hyphenated": 0
+   },
+   "flags": [
+    "anchor: the word before (//code.claude.com/docs/en/sub-agents.) is a URL, so the check reads only the other side"
+   ]
+  },
+  {
+   "page": 8,
+   "printed": "Ac-/cessed",
+   "word": "Accessed",
+   "kind": "split",
+   "tier": "html",
+   "context": "SWE tasks. https://www.appliedcompute.com/ research/training-an-agentic-router. Ac-/cessed 2026-10-06.",
+   "anchor": [
+    0,
+    1
+   ],
+   "repeats": 5,
+   "evidence": "HTML: research training-an-agentic-router accessed 2026-10-06",
+   "elsewhere": {
+    "joined": 5,
+    "hyphenated": 0
+   },
+   "flags": [
+    "anchor: the word before (https://www.appliedcompute.com/research/training-an-agentic-router.) is a URL, so the check reads only the other side"
+   ]
+  },
+  {
+   "page": 8,
+   "printed": "Transac-/tions",
+   "word": "Transactions",
+   "kind": "split",
+   "tier": "html",
+   "context": "cost and improving performance. Transac-/tions on Machine Learning Research.",
+   "repeats": 1,
+   "evidence": "HTML: improving performance transactions on machine",
+   "elsewhere": {
+    "joined": 1,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 8,
+   "printed": "2026-10-/06",
+   "word": "2026-10-06",
+   "kind": "compound",
+   "tier": "html",
+   "context": "//cursor.com/blog/router. Accessed 2026-10-/06.",
+   "anchor": [
+    1,
+    0
+   ],
+   "repeats": 5,
+   "evidence": "HTML: blog router accessed 2026-10-06",
+   "elsewhere": {
+    "joined": 0,
+    "hyphenated": 4
+   }
+  },
+  {
+   "page": 8,
+   "printed": "Ad-/vances",
+   "word": "Advances",
+   "kind": "split",
+   "tier": "html",
+   "context": "via evolving orchestration. In Ad-/vances in Neural Information Processing",
+   "repeats": 2,
+   "evidence": "HTML: orchestration in advances in neural",
+   "elsewhere": {
+    "joined": 1,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 8,
+   "printed": "Krish-/nan",
+   "word": "Krishnan",
+   "kind": "split",
+   "tier": "html",
+   "context": "Rane, Karmini Sampath, Maya Krish-/nan, Srivatsa R Kundurthy, Sean",
+   "repeats": 1,
+   "evidence": "HTML: sampath maya krishnan srivatsa r",
+   "elsewhere": {
+    "joined": 0,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 8,
+   "printed": "Qi-/wei",
+   "word": "Qiwei",
+   "kind": "split",
+   "tier": "html",
+   "context": "Lexing Ruan, Weiyi Lu, Qi-/wei Ge, Ruishan Fang, and",
+   "repeats": 1,
+   "evidence": "HTML: weiyi lu qiwei ge ruishan",
+   "elsewhere": {
+    "joined": 0,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 8,
+   "printed": "orchestra-/tion",
+   "word": "orchestration",
+   "kind": "split",
+   "tier": "html",
+   "context": "Benchmarking sub-agent delegation and orchestra-/tion in MCP-intensive working scenarios.",
+   "repeats": 1,
+   "evidence": "HTML: delegation and orchestration in mcp-intensive",
+   "elsewhere": {
+    "joined": 1,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 8,
+   "printed": "Fi-/lar",
+   "word": "Filar",
+   "kind": "split",
+   "tier": "html",
+   "context": "Jain, Aryan Luthra, Bobby Fi-/lar, and Asna Shafiq. 2026.",
+   "repeats": 1,
+   "evidence": "HTML: luthra bobby filar and asna",
+   "elsewhere": {
+    "joined": 0,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 8,
+   "printed": "Mea-/suring",
+   "word": "Measuring",
+   "kind": "split",
+   "tier": "html",
+   "context": "and 6 others. 2025. Mea-/suring AI ability to complete",
+   "repeats": 1,
+   "evidence": "HTML: others 2025 measuring ai ability",
+   "elsewhere": {
+    "joined": 0,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 8,
+   "printed": "De-/centralized",
+   "word": "Decentralized",
+   "kind": "split",
+   "tier": "html",
+   "context": "and Azalia Mirhoseini. 2026. De-/centralized multi-agent systems with shared",
+   "repeats": 1,
+   "evidence": "HTML: mirhoseini 2026 decentralized multi-agent systems",
+   "elsewhere": {
+    "joined": 0,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 8,
+   "printed": "Ac-/cessed",
+   "word": "Accessed",
+   "kind": "split",
+   "tier": "html",
+   "context": "www.tbench.ai/news/terminal-bench-4-0. Ac-/cessed 2026-10-07.",
+   "anchor": [
+    0,
+    1
+   ],
+   "repeats": 1,
+   "evidence": "HTML: news terminal-bench-4-0 accessed 2026-10-07",
+   "elsewhere": {
+    "joined": 5,
+    "hyphenated": 0
+   },
+   "flags": [
+    "anchor: the word before (www.tbench.ai/news/terminal-bench-4-0.) is a URL, so the check reads only the other side"
+   ]
+  },
+  {
+   "page": 8,
+   "printed": "Car-/lini",
+   "word": "Carlini",
+   "kind": "split",
+   "tier": "html",
+   "context": "Alexander Glenn Shaw, Nicholas Car-/lini, Boxuan Li, Harsh Raj,",
+   "repeats": 1,
+   "evidence": "HTML: shaw nicholas carlini boxuan li",
+   "elsewhere": {
+    "joined": 0,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 8,
+   "printed": "re-/alistic",
+   "word": "realistic",
+   "kind": "split",
+   "tier": "html",
+   "context": "Benchmarking agents on hard, re-/alistic tasks in command line",
+   "repeats": 1,
+   "evidence": "HTML: on hard realistic tasks in",
+   "elsewhere": {
+    "joined": 0,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 8,
+   "printed": "Inter-/national",
+   "word": "International",
+   "kind": "split",
+   "tier": "html",
+   "context": "command line interfaces. In Inter-/national Conference on Learning Representations",
+   "repeats": 4,
+   "evidence": "HTML: interfaces in international conference on",
+   "elsewhere": {
+    "joined": 4,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 8,
+   "printed": "infer-/ence",
+   "word": "inference",
+   "kind": "split",
+   "tier": "html",
+   "context": "cascading for efficient LLM infer-/ence: A survey. Transactions on",
+   "repeats": 1,
+   "evidence": "HTML: efficient llm inference a survey",
+   "elsewhere": {
+    "joined": 0,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 8,
+   "printed": "Ex-/plainable",
+   "word": "Explainable",
+   "kind": "split",
+   "tier": "html",
+   "context": "and Mark Riedl. 2026. Ex-/plainable model routing for agentic",
+   "repeats": 1,
+   "evidence": "HTML: riedl 2026 explainable model routing",
+   "elsewhere": {
+    "joined": 1,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 8,
+   "printed": "Human-/Centered",
+   "word": "Human-Centered",
+   "kind": "compound",
+   "tier": "html",
+   "context": "CHI 2026 Workshop on Human-/Centered Explainable AI (HCXAI).",
+   "repeats": 1,
+   "evidence": "HTML: workshop on human-centered explainable ai",
+   "elsewhere": {
+    "joined": 0,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 9,
+   "printed": "Ste-/fan",
+   "word": "Stefan",
+   "kind": "split",
+   "tier": "html",
+   "context": "Jinglue Xu, Qi Sun, Ste-/fan Nielsen, Vincent Richard, Haruto",
+   "repeats": 1,
+   "evidence": "HTML: qi sun stefan nielsen vincent",
+   "elsewhere": {
+    "joined": 0,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 9,
+   "printed": "Ur-/mish",
+   "word": "Urmish",
+   "kind": "split",
+   "tier": "html",
+   "context": "Mengmeng Ji, Hanchen Li, Ur-/mish Thakker, James Zou, and",
+   "repeats": 1,
+   "evidence": "HTML: hanchen li urmish thakker james",
+   "elsewhere": {
+    "joined": 0,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 9,
+   "printed": "Vaib-/hav",
+   "word": "Vaibhav",
+   "kind": "split",
+   "tier": "html",
+   "context": "Pashootan Vaezipoor, Fuyang Cui, Vaib-/hav Kumar, James Austin, Azin",
+   "repeats": 1,
+   "evidence": "HTML: fuyang cui vaibhav kumar james",
+   "elsewhere": {
+    "joined": 0,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 9,
+   "printed": "Pro-/ceedings",
+   "word": "Proceedings",
+   "kind": "split",
+   "tier": "html",
+   "context": "on vibe coding. In Pro-/ceedings of the ACM Conference",
+   "repeats": 4,
+   "evidence": "HTML: coding in proceedings of the",
+   "elsewhere": {
+    "joined": 4,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 10,
+   "printed": "Fa-/ble",
+   "word": "Fable",
+   "kind": "split",
+   "tier": "html",
+   "context": "and judge are Claude Fa-/ble 5.1 on ViBench and",
+   "repeats": 2,
+   "evidence": "HTML: are claude fable 5 1",
+   "elsewhere": {
+    "joined": 1,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 10,
+   "printed": "sub-/task",
+   "word": "subtask",
+   "kind": "split",
+   "tier": "html",
+   "context": "5.5 wrote the one-line sub-/task definitions. The annotator reads",
+   "repeats": 1,
+   "evidence": "HTML: the one-line subtask definitions the",
+   "elsewhere": {
+    "joined": 55,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 10,
+   "printed": "applica-/tion",
+   "word": "application",
+   "kind": "split",
+   "tier": "html",
+   "context": "The annotator reads one applica-/tion or task at a",
+   "repeats": 1,
+   "evidence": "HTML: reads one application or task",
+   "elsewhere": {
+    "joined": 11,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 10,
+   "printed": "Ap-/pendix",
+   "word": "Appendix",
+   "kind": "split",
+   "tier": "html",
+   "context": "the second ViBench pair (Ap-/pendix M) use Claude Fable",
+   "repeats": 1,
+   "evidence": "HTML: vibench pair appendix m use",
+   "elsewhere": {
+    "joined": 26,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 10,
+   "printed": "ex-/actly",
+   "word": "exactly",
+   "kind": "split",
+   "tier": "html",
+   "context": "EVERY logged step to ex-/actly one phase, reusing the",
+   "repeats": 1,
+   "evidence": "HTML: step to exactly one phase",
+   "elsewhere": {
+    "joined": 2,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 10,
+   "printed": "noth-/ing",
+   "word": "nothing",
+   "kind": "split",
+   "tier": "html",
+   "context": "defining new phases where noth-/ing fits. [...] Classify by",
+   "repeats": 1,
+   "evidence": "HTML: phases where nothing fits classify",
+   "elsewhere": {
+    "joined": 1,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 10,
+   "printed": "is-/sues",
+   "word": "issues",
+   "kind": "split",
+   "tier": "html",
+   "context": "rework loop or cosmetic is-/sues. 5–6: mostly works, but",
+   "repeats": 1,
+   "evidence": "HTML: or cosmetic issues 5 6",
+   "elsewhere": {
+    "joined": 0,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 10,
+   "printed": "us-/age",
+   "word": "usage",
+   "kind": "split",
+   "tier": "html",
+   "context": "penalize speed or token us-/age, and to use evaluation",
+   "repeats": 1,
+   "evidence": "HTML: or token usage and to",
+   "elsewhere": {
+    "joined": 0,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 10,
+   "printed": "applica-/tions",
+   "word": "applications",
+   "kind": "split",
+   "tier": "html",
+   "context": "of the five profiling applica-/tions (Table 6). Judging is",
+   "repeats": 1,
+   "evidence": "HTML: five profiling applications table 6",
+   "elsewhere": {
+    "joined": 19,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 10,
+   "printed": "sub-/tasks",
+   "word": "subtasks",
+   "kind": "split",
+   "tier": "html",
+   "context": "induce 8 or 9 sub-/tasks, against 9 originally. Matched",
+   "repeats": 1,
+   "evidence": "HTML: or 9 subtasks against 9",
+   "elsewhere": {
+    "joined": 36,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 10,
+   "printed": "origi-/nal",
+   "word": "original",
+   "kind": "split",
+   "tier": "html",
+   "context": "steps with it, an origi-/nal subtask differs by a",
+   "repeats": 1,
+   "evidence": "HTML: it an original subtask differs",
+   "elsewhere": {
+    "joined": 2,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 10,
+   "printed": "dis-/tance",
+   "word": "distance",
+   "kind": "split",
+   "tier": "html",
+   "context": "by a step-weighted Jaccard dis-/tance of 0.20, the same",
+   "repeats": 1,
+   "evidence": "HTML: step-weighted jaccard distance of 0",
+   "elsewhere": {
+    "joined": 2,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 10,
+   "printed": "sub-/task",
+   "word": "subtask",
+   "kind": "split",
+   "tier": "html",
+   "context": "both models on every sub-/task labeled in x, and",
+   "repeats": 1,
+   "evidence": "HTML: on every subtask labeled in",
+   "elsewhere": {
+    "joined": 55,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 11,
+   "printed": "oc-/cur",
+   "word": "occur",
+   "kind": "split",
+   "tier": "html",
+   "context": "merges two subtasks that oc-/cur in the same task,",
+   "repeats": 1,
+   "evidence": "HTML: subtasks that occur in the",
+   "elsewhere": {
+    "joined": 0,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 11,
+   "printed": "recom-/piled",
+   "word": "recompiled",
+   "kind": "split",
+   "tier": "html",
+   "context": "can be compiled, and recom-/piled at a new δ,",
+   "repeats": 1,
+   "evidence": "HTML: compiled and recompiled at a",
+   "elsewhere": {
+    "joined": 1,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 11,
+   "printed": "Ev-/ery",
+   "word": "Every",
+   "kind": "split",
+   "tier": "html",
+   "context": "prompt (all routed arms). Ev-/ery routed arm, including unguided",
+   "repeats": 1,
+   "evidence": "HTML: routed arms every routed arm",
+   "elsewhere": {
+    "joined": 27,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 11,
+   "printed": "re-/ceives",
+   "word": "receives",
+   "kind": "split",
+   "tier": "html",
+   "context": "arm, including unguided delegation, re-/ceives the same block. It",
+   "repeats": 1,
+   "evidence": "HTML: unguided delegation receives the same",
+   "elsewhere": {
+    "joined": 4,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 11,
+   "printed": "bound-/aries",
+   "word": "boundaries",
+   "kind": "split",
+   "tier": "html",
+   "context": "infer, acceptance criteria and bound-/aries). It states the limits",
+   "repeats": 1,
+   "evidence": "HTML: criteria and boundaries it states",
+   "elsewhere": {
+    "joined": 0,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 11,
+   "printed": "ex-/tend",
+   "word": "extend",
+   "kind": "split",
+   "tier": "html",
+   "context": "share global helpers or ex-/tend one another inconsistently [...].",
+   "repeats": 1,
+   "evidence": "HTML: helpers or extend one another",
+   "elsewhere": {
+    "joined": 0,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 12,
+   "printed": "scop-/ing",
+   "word": "scoping",
+   "kind": "split",
+   "tier": "html",
+   "context": "such as per-tab session scop-/ing, offline reload via a",
+   "repeats": 1,
+   "evidence": "HTML: per-tab session scoping offline reload",
+   "elsewhere": {
+    "joined": 0,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 12,
+   "printed": "natural-/language",
+   "word": "natural-language",
+   "kind": "compound",
+   "tier": "html",
+   "context": "in a browser against natural-/language test plans, matching the",
+   "repeats": 1,
+   "evidence": "HTML: browser against natural-language test plans",
+   "elsewhere": {
+    "joined": 0,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 12,
+   "printed": "cri-/terion",
+   "word": "criterion",
+   "kind": "split",
+   "tier": "html",
+   "context": "plans, matching the production cri-/terion that “the app should",
+   "repeats": 1,
+   "evidence": "HTML: the production criterion that the",
+   "elsewhere": {
+    "joined": 0,
+    "hyphenated": 0
+   },
+   "flags": [
+    "continuation found after other text in content order: 'Hand- Lead steps Browser Run 1 Method offs all verif. QA Score $ Lead alone – – '"
+   ]
+  },
+  {
+   "page": 12,
+   "printed": "pro-/duction",
+   "word": "production",
+   "kind": "split",
+   "tier": "html",
+   "context": "vet changes to its pro-/duction agent. Terminal-Bench tasks are",
+   "repeats": 1,
+   "evidence": "HTML: to its production agent terminal-bench",
+   "elsewhere": {
+    "joined": 8,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 12,
+   "printed": "Mer-/rill",
+   "word": "Merrill",
+   "kind": "split",
+   "tier": "html",
+   "context": "solution and verification tests (Mer-/rill et al., 2026), and",
+   "repeats": 1,
+   "evidence": "HTML: verification tests merrill et al",
+   "elsewhere": {
+    "joined": 3,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 12,
+   "printed": "bench-/marks",
+   "word": "benchmarks",
+   "kind": "split",
+   "tier": "html",
+   "context": "every arm on both bench-/marks. A step is one",
+   "repeats": 1,
+   "evidence": "HTML: on both benchmarks a step",
+   "elsewhere": {
+    "joined": 10,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 13,
+   "printed": "Open-/Router",
+   "word": "OpenRouter",
+   "kind": "split",
+   "tier": "html",
+   "context": "(served as typesafe/jev-1.13-20260917) through Open-/Router’s decisions API. Each request",
+   "repeats": 1,
+   "evidence": "HTML: 13-20260917 through openrouter s decisions",
+   "elsewhere": {
+    "joined": 0,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 13,
+   "printed": "applica-/tion",
+   "word": "application",
+   "kind": "split",
+   "tier": "html",
+   "context": "will build the web applica-/tion described in prd, from",
+   "repeats": 1,
+   "evidence": "HTML: the web application described in",
+   "elsewhere": {
+    "joined": 11,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 13,
+   "printed": "com-/plete",
+   "word": "complete",
+   "kind": "split",
+   "tier": "html",
+   "context": "to deliver a working, com-/plete app, and the stronger",
+   "repeats": 1,
+   "evidence": "HTML: a working complete app and",
+   "elsewhere": {
+    "joined": 7,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 13,
+   "printed": "cod-/ing",
+   "word": "coding",
+   "kind": "split",
+   "tier": "html",
+   "context": "5.2 (Z.ai): a frontier-class cod-/ing model, stronger on complex,",
+   "repeats": 2,
+   "evidence": "HTML: a frontier-class coding model stronger",
+   "elsewhere": {
+    "joined": 15,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 13,
+   "printed": "cod-/ing",
+   "word": "coding",
+   "kind": "split",
+   "tier": "html",
+   "context": "model should run the cod-/ing agent that completes this",
+   "repeats": 2,
+   "evidence": "HTML: run the coding agent that",
+   "elsewhere": {
+    "joined": 15,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 13,
+   "printed": "frontier-/class",
+   "word": "frontier-class",
+   "kind": "compound",
+   "tier": "html",
+   "context": "GPT-6.1 Sol (OpenAI): a frontier-/class coding model, stronger on",
+   "repeats": 2,
+   "evidence": "HTML: openai a frontier-class coding model",
+   "elsewhere": {
+    "joined": 0,
+    "hyphenated": 1
+   }
+  },
+  {
+   "page": 13,
+   "printed": "multi-/step",
+   "word": "multi-step",
+   "kind": "compound",
+   "tier": "html",
+   "context": "model, stronger on complex, multi-/step tasks. List price about",
+   "repeats": 1,
+   "evidence": "HTML: on complex multi-step tasks list",
+   "elsewhere": {
+    "joined": 0,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 13,
+   "printed": "low-/cost",
+   "word": "low-cost",
+   "kind": "compound",
+   "tier": "html",
+   "context": "Luna (OpenAI): a fast, low-/cost model that handles routine",
+   "repeats": 2,
+   "evidence": "HTML: a fast low-cost model that",
+   "elsewhere": {
+    "joined": 0,
+    "hyphenated": 1
+   }
+  },
+  {
+   "page": 14,
+   "printed": "sub-/tasks",
+   "word": "subtasks",
+   "kind": "split",
+   "tier": "html",
+   "context": "container, with the six sub-/tasks of Table 10.",
+   "repeats": 1,
+   "evidence": "HTML: the six subtasks of table",
+   "elsewhere": {
+    "joined": 36,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 14,
+   "printed": "held-/out",
+   "word": "held-out",
+   "kind": "compound",
+   "tier": "html",
+   "context": "ViBench on the ten held-/out applications. Table 9 adds",
+   "repeats": 1,
+   "evidence": "HTML: the ten held-out applications table",
+   "elsewhere": {
+    "joined": 0,
+    "hyphenated": 22
+   }
+  },
+  {
+   "page": 14,
+   "printed": "ap-/plications",
+   "word": "applications",
+   "kind": "split",
+   "tier": "html",
+   "context": "higher on the profiling ap-/plications than on the held-out",
+   "repeats": 1,
+   "evidence": "HTML: the profiling applications than on",
+   "elsewhere": {
+    "joined": 19,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 14,
+   "printed": "held-/out",
+   "word": "held-out",
+   "kind": "compound",
+   "tier": "html",
+   "context": "text evaluates on the held-/out ones only.",
+   "repeats": 3,
+   "evidence": "HTML: on the held-out ones only",
+   "elsewhere": {
+    "joined": 0,
+    "hyphenated": 22
+   }
+  },
+  {
+   "page": 14,
+   "printed": "sub-/task",
+   "word": "subtask",
+   "kind": "split",
+   "tier": "html",
+   "context": "gives the Terminal-Bench 4.0 sub-/task profile (Table 10) and",
+   "repeats": 1,
+   "evidence": "HTML: 4 0 subtask profile table",
+   "elsewhere": {
+    "joined": 55,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 14,
+   "printed": "bench-/mark",
+   "word": "benchmark",
+   "kind": "split",
+   "tier": "html",
+   "context": "lead–worker pair on each bench-/mark, once per application or",
+   "repeats": 1,
+   "evidence": "HTML: on each benchmark once per",
+   "elsewhere": {
+    "joined": 8,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 14,
+   "printed": "mod-/els",
+   "word": "models",
+   "kind": "split",
+   "tier": "html",
+   "context": "or task: both solo mod-/els, and partial routing with",
+   "repeats": 1,
+   "evidence": "HTML: both solo models and partial",
+   "elsewhere": {
+    "joined": 34,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 15,
+   "printed": "dele-/gate",
+   "word": "delegate",
+   "kind": "split",
+   "tier": "html",
+   "context": "profiling tasks. D = dele-/gate, c = conditional, K",
+   "anchor": [
+    0,
+    1
+   ],
+   "repeats": 3,
+   "evidence": "HTML: tasks d delegate c conditional",
+   "elsewhere": {
+    "joined": 18,
+    "hyphenated": 0
+   },
+   "flags": [
+    "anchor: the word before (=) is math, so the check reads only the other side"
+   ]
+  },
+  {
+   "page": 15,
+   "printed": "to-/kens",
+   "word": "tokens",
+   "kind": "split",
+   "tier": "html",
+   "context": "Luna per million input/output to-/kens. Profiling on the five",
+   "repeats": 1,
+   "evidence": "HTML: input output tokens profiling on",
+   "elsewhere": {
+    "joined": 15,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 15,
+   "printed": "respec-/tively",
+   "word": "respectively",
+   "kind": "split",
+   "tier": "html",
+   "context": "per million input/output tokens, respec-/tively. Kimi K3.1 Pro runs",
+   "repeats": 1,
+   "evidence": "HTML: output tokens respectively kimi k3",
+   "elsewhere": {
+    "joined": 2,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 15,
+   "printed": "rea-/soning",
+   "word": "reasoning",
+   "kind": "split",
+   "tier": "html",
+   "context": "V4.1 Flash at maximum rea-/soning effort, alone and as",
+   "repeats": 1,
+   "evidence": "HTML: at maximum reasoning effort alone",
+   "elsewhere": {
+    "joined": 4,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 15,
+   "printed": "pro-/filed",
+   "word": "profiled",
+   "kind": "split",
+   "tier": "html",
+   "context": "limits (Table 8). We pro-/filed the pair on the",
+   "repeats": 1,
+   "evidence": "HTML: 8 we profiled the pair",
+   "elsewhere": {
+    "joined": 5,
+    "hyphenated": 0
+   },
+   "flags": [
+    "continuation found after other text in content order: 'Ours, δ = Measure Unguided .10 .40 .75 Hand-offs 199 0 175 287 Tasks with worker'"
+   ]
+  },
+  {
+   "page": 15,
+   "printed": "fin-/ishing",
+   "word": "finishing",
+   "kind": "split",
+   "tier": "html",
+   "context": "lead keeps exploration and fin-/ishing, delegates implementation, verification, debugging",
+   "repeats": 1,
+   "evidence": "HTML: exploration and finishing delegates implementation",
+   "elsewhere": {
+    "joined": 0,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 15,
+   "printed": "de-/bugging",
+   "word": "debugging",
+   "kind": "split",
+   "tier": "html",
+   "context": "finishing, delegates implementation, verification, de-/bugging and dependency installation, and",
+   "repeats": 1,
+   "evidence": "HTML: implementation verification debugging and dependency",
+   "elsewhere": {
+    "joined": 1,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 16,
+   "printed": "Terminal-/Bench",
+   "word": "Terminal-Bench",
+   "kind": "compound",
+   "tier": "html",
+   "context": "on the 23 held-out Terminal-/Bench tasks with Kimi K3.1",
+   "repeats": 4,
+   "evidence": "HTML: 23 held-out terminal-bench tasks with",
+   "elsewhere": {
+    "joined": 0,
+    "hyphenated": 39
+   }
+  }
+ ],
+ "excluded": [
+  {
+   "page": 2,
+   "printed": "Control-/lable",
+   "why": "table grid: Table 1 cell 'Controllable' (table-cells owns it)"
+  },
+  {
+   "page": 2,
+   "printed": "Model-card-/based",
+   "why": "table grid: Table 1 cell 'Model-card-based' (table-cells owns it)"
+  },
+  {
+   "page": 13,
+   "printed": "Terminal-/Bench",
+   "why": "table grid: Table 8 cell 'Terminal-Bench' (table-cells owns it)"
+  }
+ ]
+}
