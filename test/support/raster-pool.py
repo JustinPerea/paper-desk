@@ -36,6 +36,8 @@ except ImportError:
 import raster_chart as rc  # noqa: E402
 
 WORKER = [sys.executable, str(HERE / "raster_pool_work.py")]
+# a worker that runs the real measure_job (test/support/raster_pool_measure.py), with the stand-in modules if any
+MEASURE = [sys.executable, str(HERE / "raster_pool_measure.py"), sys.argv[1], str(TMP / "stubs")]
 RUN_FIGURE = rc.run_figure
 
 
@@ -121,7 +123,7 @@ def stopped_stage(name, sig, n=3):
             "work_left": sorted(p.name[:len("raster-chart-")] for p in (P / "work").iterdir())}
 
 
-def run(P, man, **kw):
+def run(P, man, command=WORKER, **kw):
     """measure_paper on every figure: the rows it yields, the images placed in work/charts in order, the files there
     afterwards, the figures run_figure was called for, what the workers logged and what was printed."""
     log = TMP / f"{P.name}.log"
@@ -146,7 +148,7 @@ def run(P, man, **kw):
     out, err = io.StringIO(), io.StringIO()
     rows = []
     with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
-        for fig, got, msg in rc.measure_paper(P, man, None, man["figures"], command=WORKER, **kw):
+        for fig, got, msg in rc.measure_paper(P, man, None, man["figures"], command=command, **kw):
             rows.append([fig["id"], [list(r) for r in got], msg])
             left += [str(d) for d in folders if d.exists()]    # a figure's job folders are gone once it is written
     rc._place = place
@@ -330,6 +332,44 @@ try:
     out["cant_start"] = run(P, man, workers=2, budget_mb=1000)
 finally:
     rc.safe_exec.run = real_run
+
+# Job folders a stopped stage left in the paper's work folder: a folder (holding a link out of the paper), a file and a
+# link of that name. The stage removes them before it measures, with workers and without, and follows no link.
+out["leftovers"] = {}
+for how, kw in (("workers", {"workers": 2, "budget_mb": 10_000}), ("one_by_one", {"workers": 1, "budget_mb": 1000})):
+    P, man = paper(f"left_{how}", {"l1": [("l1a-ok-0.05.png", png(100, 100))]})
+    outside = TMP / f"left_{how}-outside"
+    outside.mkdir()
+    (outside / "keep.txt").write_text("kept")
+    old = P / "work/raster-chart-old"
+    old.mkdir()
+    (old / "job.json").write_text("{}")
+    (old / "image.npy").write_bytes(b"left")
+    (old / "out").symlink_to(outside, target_is_directory=True)
+    (P / "work/raster-chart-file").write_text("left")
+    (P / "work/raster-chart-link").symlink_to(outside, target_is_directory=True)
+    (P / "work/other").mkdir()      # not a job folder
+    r = run(P, man, **kw)
+    out["leftovers"][how] = {"rows": r["rows"], "work_left": r["work_left"], "outside": sorted(os.listdir(outside))}
+
+# A worker stopped by SIGKILL while the tesseract it started runs, beside another worker: when its image is measured
+# again on its own, that tesseract has gone too. Linux's parent-death signal does it; other systems have none.
+if sys.platform.startswith("linux"):
+    pids = TMP / "tess-pids"
+    pids.mkdir()
+    os.environ["RASTER_POOL_PIDS"] = str(pids)
+    P, man = paper("tess", {"t1": [("t1a-tess-0.png", png(100, 100))], "t2": [("t2a-ok-2.png", png(100, 100))]})
+    r = run(P, man, command=MEASURE, workers=2, budget_mb=10_000)
+    del os.environ["RASTER_POOL_PIDS"]
+    tess = pids / "t1a-tesseract.pid"
+    again = pids / "t1a-again.json"
+    if tess.exists() and not gone(int(tess.read_text()), 0.5):   # leave nothing running after the test
+        with contextlib.suppress(ProcessLookupError):
+            os.kill(int(tess.read_text()), signal.SIGKILL)
+    out["tesseract"] = {"rows": r["rows"], "stdout": r["stdout"], "started": tess.exists(),
+                        "again": json.loads(again.read_text()) if again.exists() else None}
+else:
+    out["tesseract"] = None
 
 out["parent_omp"] = os.environ.get("OMP_THREAD_LIMIT")
 src = TMP / "sizes"

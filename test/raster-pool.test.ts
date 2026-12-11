@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -51,6 +52,8 @@ type Out = {
   };
   one_cpu: Case;
   cant_start: Case;
+  leftovers: Record<string, { rows: Row[]; work_left: string[]; outside: string[] }>;
+  tesseract: { rows: Row[]; stdout: string; started: boolean; again: { tesseract_running: boolean } | null } | null;
   parent_omp: string | null;
   pixels: Record<string, number | null>;
   budget_mb: number;
@@ -60,13 +63,16 @@ type Out = {
 };
 type Stopped = { started: string[]; left: string[]; returncode: number | string; work_left: string[] };
 
-let cached: Out | undefined;
+// A run that fails or runs out of time is kept as well, so each test after the first fails at once instead of waiting
+// out the time limit again (a stage that never finishes would otherwise cost every test in this file its own limit).
+let cached: Out | Error | undefined;
 function run(): Out {
-  if (!cached) {
+  if (cached === undefined) {
     const r = runPython([join(ROOT, "test/support/raster-pool.py"), HARNESS], { timeout: 120_000 });
-    assert.equal(r.status, 0, r.stderr);
-    cached = JSON.parse(r.stdout) as Out;
+    cached = r.status === 0 ? (JSON.parse(r.stdout) as Out)
+      : new Error(`raster-pool.py ${r.error ? `stopped: ${r.error.message}` : `exited ${r.status}`}\n${r.stderr}`);
   }
+  if (cached instanceof Error) throw cached;
   return cached;
 }
 
@@ -284,5 +290,88 @@ test("stopped as the harness stops a stage, by a signal to its process group, th
     // the stage had no chance to remove its job folder: it is left in the paper's work folder, not the system's
     // temporary folder, and goes with the paper
     assert.deepEqual(r.work_left, ["raster-chart-"], name);
+  }
+});
+
+test("before it measures, the stage removes the job folders a stopped stage left in work/, following no link", { skip }, () => {
+  for (const [how, c] of Object.entries(run().leftovers)) {
+    // the folder, the file and the link named like a job folder are gone; another folder stays
+    assert.deepEqual(c.work_left, ["other"], how);
+    // the folder outside the paper that a link pointed to, from work/ and from inside a job folder, is untouched
+    assert.deepEqual(c.outside, ["keep.txt"], how);
+    assert.deepEqual(c.rows.map(([id, , msg]) => [id, msg]), [["l1", null]], how);
+  }
+});
+
+test("a worker stopped by SIGKILL takes the tesseract it started with it, before its image is measured again alone", {
+  skip: skip || (process.platform !== "linux" && "the parent-death signal is Linux's"),
+}, () => {
+  const t = run().tesseract!;
+  assert.equal(t.started, true);
+  // stopped beside t2's worker, t1's image ran again on its own and was measured
+  assert.deepEqual(t.rows, [["t1", [["t1", 1, 0, 0]], null], ["t2", [["t2", 1, 0, 0]], null]]);
+  assert.equal(t.stdout, first(2, 2) + "WARNING raster_chart: a worker process ended without a result (stopped by signal 9) " +
+    "beside other workers; measuring t1 again on its own\n");
+  // when that run started, the first run's tesseract (a 60 s sleep) had already gone
+  assert.deepEqual(t.again, { tesseract_running: false });
+});
+
+/**
+ * The real harness on its own synthetic chart PDF, as in test/agent-text-route.test.ts (the same environment
+ * variables): validate fails a paper whose work folder still holds a stage 4b job folder, and the next run's stage 4b
+ * removes it.
+ */
+const PY = process.env.PAPER_EXTRACT_PYTHON;
+test("validate fails a paper that still holds a stage 4b job folder, and the next run removes the folder", {
+  skip: !PY && "PAPER_EXTRACT_PYTHON is not set",
+}, () => {
+  const dir = mkdtempSync(join(tmpdir(), "paper-desk-jobs-"));
+  try {
+    for (const d of ["in", "home", "outside"]) mkdirSync(join(dir, d));
+    copyFileSync(join(HARNESS, "tests/chart_panels/synth.pdf"), join(dir, "in", "2611.00001v1.pdf"));
+    const env: Record<string, string> = {
+      PATH: process.env.PAPER_EXTRACT_PATH ?? `${dirname(PY!)}:/usr/bin:/bin`,
+      HOME: join(dir, "home"),
+      TMPDIR: join(dir, "home"),
+      LANG: "en_US.UTF-8",
+      ...(process.env.TIKTOKEN_CACHE_DIR ? { TIKTOKEN_CACHE_DIR: process.env.TIKTOKEN_CACHE_DIR } : {}),
+    };
+    const paper = join(dir, "out", "2611.00001v1");
+    const harness = (input: string) => {
+      const code = 'import sys; sys.path.insert(0, sys.argv[1]); sys.argv = ["paper-extract", "run", sys.argv[2], "--route", "pdf", "--out", sys.argv[3]]; from harness.cli import main; sys.exit(main())';
+      return runPython(["-c", code, dirname(HARNESS), input, join(dir, "out")], { python: PY!, env, timeout: 300_000 });
+    };
+    // validate.py alone, as cli.py's stage 6 runs it
+    const validate = () => {
+      const code = 'import runpy, sys; sys.path.insert(0, sys.argv[1]); sys.argv = sys.argv[2:]; runpy.run_path(sys.argv[0], run_name="__main__")';
+      runPython(["-c", code, HARNESS, join(HARNESS, "validate.py"), paper], { python: PY!, env, timeout: 300_000 });
+      return readFileSync(join(paper, "out/validation_report.md"), "utf8");
+    };
+    const LINE = /^- stage 4b job folders left in work\/: FAIL$/m;
+    const built = harness(join(dir, "in", "2611.00001v1.pdf"));
+    assert.equal(built.status, 0, built.stdout + built.stderr);
+    assert.match(validate(), /\*\*Verdict: PASS\*\*/);
+    const job = join(paper, "work/raster-chart-ab12");
+    const plant: Record<string, () => void> = {
+      folder: () => { mkdirSync(job); writeFileSync(join(job, "job.json"), "{}"); },
+      file: () => writeFileSync(job, "{}"),
+      link: () => symlinkSync(join(dir, "outside"), job),
+    };
+    for (const [kind, make] of Object.entries(plant)) {
+      make();
+      const report = validate();
+      assert.match(report, LINE, kind);
+      assert.match(report, /\*\*Verdict: FAIL\*\*[^\n]*job folders left/, kind);
+      rmSync(job, { recursive: true });
+    }
+    plant.folder!();
+    const again = harness(paper);
+    assert.equal(again.status, 0, again.stdout + again.stderr);
+    assert.equal(existsSync(job), false);
+    const report = readFileSync(join(paper, "out/validation_report.md"), "utf8");
+    assert.match(report, /\*\*Verdict: PASS\*\*/);
+    assert.doesNotMatch(report, LINE);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
   }
 });

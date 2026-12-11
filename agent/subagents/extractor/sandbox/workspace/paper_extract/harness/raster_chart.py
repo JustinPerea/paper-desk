@@ -1637,6 +1637,9 @@ def measure_job(d):
     """--measure: measure the image job folder d describes and write its files there with write_image; the outcome
     goes to result.json: {"status": "ok", "row": write_image's row}, or "load" / "analyse" with the message of what
     raised (main() prints only an exception's message)."""
+    # a worker stopped by a signal (out of memory, say) takes the programs it started (tesseract) with it, so none
+    # is left running beside the image's run alone, or beside the workers that start next
+    safe_exec.kill_children_on_exit()
     d = pathlib.Path(d)
     job = json.loads((d / "job.json").read_text())
     kind, v = job["source"]
@@ -1825,11 +1828,22 @@ def _one_by_one(P, man, doc, figs, keep_empty):
             yield fig, rows, None
 
 
+def clear_job_folders(P):
+    """Remove the job folders (work/raster-chart-*) a stage stopped before it could remove them left in the paper's
+    work folder. A link of that name is removed, not followed."""
+    for p in sorted((P / "work").glob("raster-chart-*")):
+        if p.is_dir() and not p.is_symlink():
+            shutil.rmtree(p)
+        else:
+            p.unlink()
+
+
 def measure_paper(P, man, doc, figs, keep_empty=False, workers=None, budget_mb=None, command=None):
     """run_figure for each of figs, the images measured in worker processes. Yields (fig, rows, message) per figure, in
     order, after writing its files: message is that of the exception run_figure would raise for the figure (rows are
     then []), else None. command starts a worker with a job folder as its last argument (tests give their own)."""
     figs = list(figs)
+    clear_job_folders(P)
     workers = cpus() if workers is None else max(1, workers)
     if figs:  # the run log says how the stage measured
         how = f"in {workers} worker processes" if workers > 1 else "one after another in this process"
@@ -1841,7 +1855,8 @@ def measure_paper(P, man, doc, figs, keep_empty=False, workers=None, budget_mb=N
     command = command or [sys.executable, os.path.abspath(__file__), "--measure"]
     written = 0
     try:
-        # the job folders go in the paper's work folder, so a stage stopped before it can remove them leaves them there
+        # the job folders go in the paper's work folder, so a stage stopped before it can remove them leaves them there,
+        # where the next run removes them (clear_job_folders) and validate fails a paper that still has one
         with tempfile.TemporaryDirectory(prefix="raster-chart-", dir=P / "work") as tmp:
             for row in _pooled(P, man, doc, figs, keep_empty, workers, budget, command, pathlib.Path(tmp)):
                 written += 1
