@@ -1,0 +1,182 @@
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { linkSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { tmpdir } from "node:os";
+import { dirname, join, resolve } from "node:path";
+import { afterEach, test } from "node:test";
+import { fileURLToPath } from "node:url";
+import { hasPython, runPython } from "./support/python";
+
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const JAIL = join(ROOT, "agent/subagents/extractor/sandbox/workspace/paper_jail");
+const temps: string[] = [];
+afterEach(() => {
+  for (const d of temps.splice(0)) rmSync(d, { recursive: true, force: true });
+});
+const uid = process.getuid!();
+
+function tree(files: Record<string, string>): string {
+  const dir = mkdtempSync(join(tmpdir(), "paper-desk-jail-"));
+  temps.push(dir);
+  for (const [path, text] of Object.entries(files)) {
+    mkdirSync(dirname(join(dir, path)), { recursive: true });
+    writeFileSync(join(dir, path), text);
+  }
+  return dir;
+}
+
+function listing(dir: string, owner = uid): { status: number | null; out: { ok: boolean; entries?: unknown[]; refused?: string } } {
+  const r = runPython([join(JAIL, "listing.py"), dir, String(owner)]);
+  return { status: r.status, out: JSON.parse(r.stdout) };
+}
+
+/**
+ * paper-jail's listing is the only view of out/ the server reads before it reads a file: every entry is matched by
+ * name, type, owner and links, from out/ down, without following a link at any depth, and the output is JSON.
+ */
+test("the listing gives folders and files with their sizes, sorted, as JSON", { skip: !hasPython }, () => {
+  const dir = tree({ "paper.md": "abc", "parts/01-intro.md": "x", "tables/table-1.csv": "1,2", "figures/fig1.json": "{}" });
+  const { status, out } = listing(dir);
+  assert.equal(status, 0);
+  assert.deepEqual(out, {
+    ok: true,
+    entries: [
+      { path: "figures", type: "d", bytes: 0 },
+      { path: "figures/fig1.json", type: "f", bytes: 2 },
+      { path: "paper.md", type: "f", bytes: 3 },
+      { path: "parts", type: "d", bytes: 0 },
+      { path: "parts/01-intro.md", type: "f", bytes: 1 },
+      { path: "tables", type: "d", bytes: 0 },
+      { path: "tables/table-1.csv", type: "f", bytes: 3 },
+    ],
+  });
+});
+
+test("the listing refuses a link, a hard-linked file, another owner and a special file", { skip: !hasPython }, () => {
+  const cases: [string, (d: string) => void, RegExp][] = [
+    ["a symlinked file", (d) => symlinkSync("/etc/hosts", join(d, "evil.md")), /evil\.md: not a regular file/],
+    ["a symlinked folder", (d) => symlinkSync("/etc", join(d, "parts2")), /parts2: not a regular file/],
+    ["a symlinked folder partway down", (d) => { mkdirSync(join(d, "x")); symlinkSync("/etc", join(d, "x", "y")); }, /x\/y: not a regular file/],
+    ["a hard link", (d) => linkSync(join(d, "paper.md"), join(d, "copy.md")), /2 links/],
+    ["a FIFO", (d) => { const r = spawnSync("mkfifo", [join(d, "pipe")]); assert.equal(r.status, 0); }, /pipe: not a regular file/],
+  ];
+  for (const [name, make, reason] of cases) {
+    const dir = tree({ "paper.md": "abc" });
+    make(dir);
+    const { status, out } = listing(dir);
+    assert.equal(status, 1, name);
+    assert.equal(out.ok, false, name);
+    assert.match(out.refused!, reason, name);
+  }
+  const dir = tree({ "paper.md": "abc" });
+  const { status, out } = listing(dir, uid + 1);
+  assert.equal(status, 1);
+  assert.match(out.refused!, new RegExp(`owner ${uid}, not ${uid + 1}`));
+});
+
+test("the listing refuses a name outside the pattern, and no name shapes its output", { skip: !hasPython }, () => {
+  for (const name of ["a\nb.md", 'quote".md', ".hidden", "-dash", "naïve.md", "a..b", "x".repeat(129), "tab\t.md", "back\\slash"]) {
+    const dir = tree({ "paper.md": "abc" });
+    writeFileSync(join(dir, name), "x");
+    const r = runPython([join(JAIL, "listing.py"), dir, String(uid)]);
+    assert.equal(r.status, 1, JSON.stringify(name));
+    assert.equal(r.stdout.trim().split("\n").length, 1, JSON.stringify(name));
+    const out = JSON.parse(r.stdout);
+    assert.equal(out.ok, false);
+    assert.match(out.refused, /name outside the allowed pattern/);
+    assert.doesNotMatch(r.stdout, /[^\x20-\x7e\n]/, "the output is ASCII");
+  }
+});
+
+test("the listing refuses a tree deeper than four levels or a top that is a link", { skip: !hasPython }, () => {
+  const deep = tree({ "a/b/c/d/e.md": "x" });
+  assert.match(listing(deep).out.refused!, /deeper than 4 levels/);
+  const real = tree({ "paper.md": "abc" });
+  const parent = tree({});
+  symlinkSync(real, join(parent, "out"));
+  const r = runPython([join(JAIL, "listing.py"), join(parent, "out"), String(uid)]);
+  assert.equal(r.status, 1);
+  assert.match(JSON.parse(r.stdout).refused, /ELOOP|ENOTDIR|errno/);
+});
+
+/**
+ * The validate stage writes check/bundle-hashes.json from out/ and its own report and verdict. The server uploads a
+ * file only when its bytes hash to the entry here.
+ */
+test("the hash step hashes out/ and validate's own report and verdict", { skip: !hasPython }, () => {
+  const paper = tree({
+    "out/paper.md": "body",
+    "out/parts/p1.md": "part",
+    "check/validation_report.md": "**Verdict: PASS**\n",
+    "check/verdict.json": '{"verdict":"PASS"}',
+  });
+  const r = runPython([join(JAIL, "seal.py"), paper, String(uid)]);
+  assert.equal(r.status, 0, r.stderr);
+  const sha = (s: string) => createHash("sha256").update(s).digest("hex");
+  const m = JSON.parse(readFileSync(join(paper, "check/bundle-hashes.json"), "utf8"));
+  assert.deepEqual(m, {
+    ok: true,
+    out: { "paper.md": { bytes: 4, sha256: sha("body") }, "parts/p1.md": { bytes: 4, sha256: sha("part") } },
+    check: {
+      "validation_report.md": { bytes: 18, sha256: sha("**Verdict: PASS**\n") },
+      "verdict.json": { bytes: 18, sha256: sha('{"verdict":"PASS"}') },
+    },
+  });
+  assert.equal(statSync(join(paper, "check/bundle-hashes.json")).mode & 0o777, 0o600);
+});
+
+test("the hash step writes a refusal, never a partial manifest", { skip: !hasPython }, () => {
+  const noVerdict = tree({ "out/paper.md": "body", "check/validation_report.md": "x" });
+  let r = runPython([join(JAIL, "seal.py"), noVerdict, String(uid)]);
+  assert.equal(r.status, 1);
+  assert.deepEqual(JSON.parse(readFileSync(join(noVerdict, "check/bundle-hashes.json"), "utf8")), { ok: false, refused: "check/verdict.json is missing" });
+  const linked = tree({ "out/paper.md": "body", "check/validation_report.md": "x", "check/verdict.json": "{}" });
+  symlinkSync("/etc/hosts", join(linked, "out/hosts.md"));
+  r = runPython([join(JAIL, "seal.py"), linked, String(uid)]);
+  assert.equal(r.status, 1);
+  const m = JSON.parse(readFileSync(join(linked, "check/bundle-hashes.json"), "utf8"));
+  assert.equal(m.ok, false);
+  assert.match(m.refused, /hosts\.md: not a regular file/);
+  assert.equal(m.out, undefined);
+});
+
+/** paper-jail checks its arguments before it touches anything: a bad step, id, route or folder exits 2. */
+test("paper-jail refuses a bad step, id, route or folder before doing anything", () => {
+  const bad = [
+    [],
+    ["bogus"],
+    ["stage"],
+    ["stage", "1234.5678"],
+    ["stage", "../x"],
+    ["stage", "2401.00001v1/../x"],
+    ["stage", "2401.00001v1", "extra"],
+    ["stage", "2401.00001v1\n"],
+    ["run", "2401.00001v1", "tex"],
+    ["run", "2401.00001v1"],
+    ["list", "2401.00001v1", "raw"],
+    ["list", "2401.00001v1", "../check"],
+    ["agent-files", "2401.00001v0"],
+    ["selftest", "2401.00001v1", "sh"],
+    ["reset", "now"],
+  ];
+  for (const args of bad) {
+    const r = spawnSync("bash", [join(JAIL, "paper-jail"), ...args], { encoding: "utf8", env: { PATH: "/usr/bin:/bin" } });
+    assert.equal(r.status, 2, JSON.stringify(args));
+    assert.match(r.stderr, /^paper-jail: usage:/, JSON.stringify(args));
+  }
+});
+
+test("the jail's shell scripts parse", () => {
+  for (const f of ["paper-jail", "jail-enter", "tex-view", "jail-smoke"]) {
+    const r = spawnSync("bash", ["-n", join(JAIL, f)], { encoding: "utf8" });
+    assert.equal(r.status, 0, `${f}: ${r.stderr}`);
+    assert.equal(statSync(join(JAIL, f)).mode & 0o111, 0o111, `${f} is executable`);
+  }
+});
+
+/** jailcheck.py's capability check refuses each wrong or missing field: the smoke run's control. */
+test("the jail's status check refuses each synthetic bad status", { skip: !hasPython }, () => {
+  const r = runPython([join(JAIL, "jailcheck.py"), "status-controls"]);
+  assert.equal(r.status, 0, r.stderr || r.stdout);
+});

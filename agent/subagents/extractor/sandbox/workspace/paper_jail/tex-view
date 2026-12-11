@@ -1,0 +1,25 @@
+#!/bin/bash
+# The TeX view: limits what one TeX or BibTeX program can see, inside the extraction stage's jail. Only the system's
+# programs, its configuration and TeX trees (read-only) and the build folder (writable, at its own path) are there;
+# no /proc, no other folder of the workspace, no harness, no other file of the paper.
+# kpathsea's own limits still apply.
+#   tex-view <build folder> <program> <argument>...
+# The program gets the keys below from this script's environment and no others, with kpathsea's file settings forced.
+set -euo pipefail
+die() { echo "tex-view: $*" >&2; exit 2; }
+[ $# -ge 2 ] || die "usage: tex-view <build folder> <program> <argument>..."
+build=$(realpath -e -- "$1") || die "no build folder"
+shift
+[ -d "$build" ] && [ "$build" != / ] || die "$build is not a build folder"
+env_args=()
+for k in PATH HOME TMPDIR LANG LC_ALL LC_CTYPE TEXMFHOME TEXMFCONFIG TEXMFVAR TEXFORMATS; do
+  if [ -n "${!k+x}" ]; then env_args+=(--setenv "$k" "${!k}"); fi
+done
+exec /usr/bin/bwrap \
+  --ro-bind /usr /usr --symlink usr/bin /bin --symlink usr/lib /lib --symlink usr/lib64 /lib64 --symlink usr/sbin /sbin \
+  --ro-bind /etc /etc --ro-bind-try /var/lib/texmf /var/lib/texmf --ro-bind-try /var/cache/fontconfig /var/cache/fontconfig \
+  --dev /dev --size 268435456 --tmpfs /tmp --bind "$build" "$build" --chdir "$build" \
+  --unshare-all --die-with-parent --new-session \
+  --clearenv "${env_args[@]}" \
+  --setenv openin_any p --setenv openout_any p --setenv shell_escape f --setenv shell_escape_commands "" \
+  -- "$@"

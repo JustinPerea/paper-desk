@@ -1,0 +1,246 @@
+#!/bin/bash
+# The extractor's server runs the harness only through this script. Each stage runs as its own uid in fresh pid,
+# mount, network and IPC namespaces and its own cgroup, with no capabilities, no_new_privs, no network, a read-only
+# root with only that stage's folders writable, and private temp folders; when a stage ends, every process it started
+# is killed. The extraction stages run as one uid and validate runs afterwards as another, in a fresh jail; validate
+# writes its report, its verdict and the bundle's file hashes into a folder only it can write. This script parses no
+# paper bytes itself, and it checks its arguments before it touches a file.
+#
+#   paper-jail reset                      kill any stage process, remove extract/, make it again
+#   paper-jail stage <id>                 make extract/out/<id> from extract/<id>.pdf
+#   paper-jail pages <id>                 pdfinfo on the paper, in a jail
+#   paper-jail run <id> <pdf|auto>        the extraction stages, then validate
+#   paper-jail agent-files <id>           install the server's agent files from extract/agent-in/<id> into agent/
+#   paper-jail assemble-validate <id>     reassemble from work/ and agent/, then validate
+#   paper-jail list <id> <out|check>      the folder's entries as JSON (listing.py), owner and links checked
+#   paper-jail idle                       kill any stage process; fail if one is still alive
+#   paper-jail selftest <id> <extract|validate|hold>
+#                                         the template smoke run's checks, inside the stage's own jail
+set -euo pipefail
+umask 022
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+cd /
+
+readonly EXTRACT=/workspace/extract
+readonly JAIL=/opt/paper-extract/jail
+readonly VENV=/opt/paper-extract/venv
+readonly PY=$VENV/bin/python
+readonly HARNESS=$VENV/lib/python3.12/site-packages/harness
+readonly EXTRACT_USER=paper-extract-stage CHECK_USER=paper-check-stage
+readonly CG=/sys/fs/cgroup CG_PREFIX=paper-jail-
+readonly ID_RE='^[0-9]{4}\.[0-9]{4,5}v[1-9][0-9]*$'
+readonly FIG_RE='^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$'
+readonly SMOKE=/workspace/jail-smoke
+readonly AGENT_MD_MAX=262144 AGENT_JSON_MAX=1048576 AGENT_FILES_MAX=200
+
+die() { echo "paper-jail: $*" >&2; exit 1; }
+usage() { echo "paper-jail: usage: reset | stage <id> | pages <id> | run <id> <pdf|auto> | agent-files <id> | assemble-validate <id> | list <id> <out|check> | idle" >&2; exit 2; }
+
+# Kills every process in each stage cgroup, removes the cgroups, then requires that neither stage uid has a process.
+idle() {
+  local c u
+  for c in "$CG/$CG_PREFIX"*; do
+    [ -d "$c" ] || continue
+    echo 1 > "$c/cgroup.kill"
+    for _ in $(seq 200); do [ -s "$c/cgroup.procs" ] || break; sleep 0.05; done
+    [ -s "$c/cgroup.procs" ] && die "a stage cgroup did not empty"
+    rmdir "$c"
+  done
+  for u in "$EXTRACT_USER" "$CHECK_USER"; do
+    [ -z "$(ps -u "$u" -o pid= 2>/dev/null)" ] || die "a $u process is still alive"
+  done
+}
+
+# jail <user> <stage name> <writable path>... -- <command>...
+jail() {
+  local user=$1 name=$2
+  shift 2
+  local args=() uid gid
+  uid=$(id -u "$user") gid=$(id -g "$user")
+  while [ "$1" != -- ]; do args+=("$(realpath -e -- "$1")"); shift; done
+  shift
+  mkdir "$CG/$CG_PREFIX$name"
+  # unshare dies with this script (parent-death signal), its first child dies with unshare (--kill-child, kept across
+  # each uid change), and the namespace's processes die with that child; the stage runs in the background so a TERM
+  # reaches the trap below while it runs
+  ( echo "$BASHPID" > "$CG/$CG_PREFIX$name/cgroup.procs"
+    exec setpriv --pdeathsig KILL -- unshare --pid --fork --kill-child --mount-proc --net --ipc --propagation private -- \
+      setpriv --reuid=0 --regid=0 --clear-groups --pdeathsig keep -- \
+      "$JAIL/jail-enter" "$uid" "$gid" "${args[@]}" -- "$@" ) &
+  local rc=0
+  wait $! || rc=$?
+  return $rc
+}
+
+# TERM, INT or HUP (the server's time limit) ends every stage before this script exits
+stop() {
+  local c
+  for c in "$CG/$CG_PREFIX"*; do [ -d "$c" ] && echo 1 > "$c/cgroup.kill"; done
+  exit 143
+}
+trap stop TERM INT HUP
+
+paper() { printf '%s/out/%s' "$EXTRACT" "$1"; }
+
+need_staged() {
+  local p; p=$(paper "$1")
+  [ -d "$p/raw" ] && [ ! -L "$p/raw" ] && [ "$(stat -c %u "$p/raw")" = 0 ] || die "$1 is not staged"
+}
+
+validate_stage() {
+  local id=$1 p rc=0
+  p=$(paper "$id")
+  idle
+  # an earlier round's report, verdict and hashes never stand for this one, whatever this validate run does
+  rm -f -- "$p/check/validation_report.md" "$p/check/verdict.json" "$p/check/bundle-hashes.json" "$p/check/bundle-hashes.json.tmp"
+  jail "$CHECK_USER" validate "$p/check" "$p/cache" -- /bin/bash -c '
+    cd "$1" && "$2" -E -s validate.py "$3"; rc=$?
+    "$2" -E -s "$4/seal.py" "$3" "$5" || rc=1
+    exit $rc' validate "$HARNESS" "$PY" "$p" "$JAIL" "$(id -u "$EXTRACT_USER")" || rc=$?
+  idle
+  return $rc
+}
+
+step=${1:-}
+case "$step" in
+  reset)
+    [ $# = 1 ] || usage
+    idle
+    rm -rf -- "$EXTRACT"
+    install -d -m 755 -o root -g root "$EXTRACT"
+    ;;
+  stage)
+    [ $# = 2 ] && [[ $2 =~ $ID_RE ]] || usage
+    id=$2 p=$(paper "$2")
+    idle
+    src="$EXTRACT/$id.pdf"
+    [ -f "$src" ] && [ ! -L "$src" ] || die "no PDF at extract/$id.pdf"
+    [ ! -e "$p" ] || die "$id is already staged"
+    install -d -m 755 -o root -g root "$EXTRACT/out" "$p" "$p/raw" "$p/agent"
+    install -m 644 -o root -g root "$src" "$p/raw/paper.pdf"
+    install -m 644 -o "$EXTRACT_USER" -g "$EXTRACT_USER" /dev/null "$p/raw/metadata.json"
+    install -d -m 755 -o "$EXTRACT_USER" -g "$EXTRACT_USER" "$p/work" "$p/out" "$p/build"
+    install -d -m 700 -o "$CHECK_USER" -g "$CHECK_USER" "$p/check" "$p/cache"
+    ;;
+  pages)
+    [ $# = 2 ] && [[ $2 =~ $ID_RE ]] || usage
+    need_staged "$2"
+    idle
+    rc=0
+    jail "$EXTRACT_USER" pages -- /usr/bin/pdfinfo -- "$(paper "$2")/raw/paper.pdf" || rc=$?
+    idle
+    exit $rc
+    ;;
+  run)
+    [ $# = 3 ] && [[ $2 =~ $ID_RE ]] && [[ $3 =~ ^(pdf|auto)$ ]] || usage
+    id=$2 route=$3 p=$(paper "$2")
+    need_staged "$id"
+    idle
+    # fetch.py writes this marker for a local PDF; written here, before any stage runs, since raw/ is read-only to them
+    if [ ! -e "$p/raw/no_tex_source" ] && [ ! -d "$p/raw/src" ]; then
+      printf 'local PDF input (%s.pdf): using the PDF route\n' "$id" > "$p/raw/no_tex_source"
+    fi
+    rc=0
+    jail "$EXTRACT_USER" extract "$p/work" "$p/out" "$p/build" "$p/raw/metadata.json" -- \
+      "$VENV/bin/paper-extract" run "$EXTRACT/$id.pdf" --route "$route" --out "$EXTRACT/out" --stop-before-validate || rc=$?
+    idle
+    [ $rc = 0 ] || die "the extraction stages failed (exit $rc)"
+    validate_stage "$id"
+    ;;
+  agent-files)
+    [ $# = 2 ] && [[ $2 =~ $ID_RE ]] || usage
+    id=$2 p=$(paper "$2") in="$EXTRACT/agent-in/$2"
+    need_staged "$id"
+    idle
+    [ -d "$in" ] && [ ! -L "$in" ] || die "no agent files at extract/agent-in/$id"
+    # the figure ids come from the manifest the extraction stage wrote, so they are read in a jail and matched here
+    ids=$(set -o pipefail; jail "$EXTRACT_USER" figure-ids -- "$PY" -I -c '
+import json, sys
+for f in json.load(open(sys.argv[1]))["figures"]:
+    print(f["id"])' "$p/work/manifest.json" | head -c 65536) || die "the manifest's figure ids could not be read"
+    idle
+    declare -A fig=()
+    while IFS= read -r f; do [[ $f =~ $FIG_RE ]] && fig[$f]=1; done <<< "$ids"
+    # figures/<fig>.md, data/<fig>_points.json, data/<fig>_<panel letter>_points.json, data/<fig>_lines.json; one
+    # file outside these, over its cap, or naming no figure of this paper refuses the whole set
+    files=()
+    while IFS= read -r -d '' e; do
+      rel=${e#"$in/"} q=$(printf %q "${e#"$in/"}")
+      if [[ $rel =~ ^(figures|data)$ ]] && [ -d "$e" ] && [ ! -L "$e" ]; then continue; fi
+      [ -f "$e" ] && [ ! -L "$e" ] || die "agent-in: $q is not a regular file"
+      size=$(stat -c %s -- "$e")
+      if [[ $rel =~ ^figures/([A-Za-z0-9_-]{1,64})\.md$ ]]; then
+        f=${BASH_REMATCH[1]} cap=$AGENT_MD_MAX
+      elif [[ $rel =~ ^data/([A-Za-z0-9_-]{1,66})_(points|lines)\.json$ ]]; then
+        f=${BASH_REMATCH[1]} kind=${BASH_REMATCH[2]} cap=$AGENT_JSON_MAX
+        # <fig>_<letter>_points.json: the letter is a panel unless <fig>_<letter> is itself a figure id
+        if [ -z "${fig[$f]:-}" ] && [ "$kind" = points ] && [[ $f =~ ^(.+)_[a-z]$ ]]; then f=${BASH_REMATCH[1]}; fi
+      else
+        die "agent-in: $q is not an allowed path"
+      fi
+      [ -n "${fig[$f]:-}" ] || die "agent-in: $q names no figure of this paper"
+      [ "$size" -le "$cap" ] || die "agent-in: $q is over $cap bytes"
+      files+=("$rel")
+    done < <(find "$in" -mindepth 1 -print0)
+    [ ${#files[@]} -le $AGENT_FILES_MAX ] || die "agent-in: more than $AGENT_FILES_MAX files"
+    rm -rf -- "$p/agent/figures" "$p/agent/data"
+    install -d -m 755 -o root -g root "$p/agent/figures" "$p/agent/data"
+    for rel in "${files[@]}"; do install -m 644 -o root -g root -- "$in/$rel" "$p/agent/$rel"; done
+    ;;
+  assemble-validate)
+    [ $# = 2 ] && [[ $2 =~ $ID_RE ]] || usage
+    id=$2 p=$(paper "$2")
+    need_staged "$id"
+    idle
+    rc=0
+    jail "$EXTRACT_USER" assemble "$p/work" "$p/out" "$p/build" -- "$VENV/bin/paper-extract" assemble "$p" || rc=$?
+    idle
+    [ $rc = 0 ] || die "reassembly failed (exit $rc)"
+    validate_stage "$id"
+    ;;
+  list)
+    [ $# = 3 ] && [[ $2 =~ $ID_RE ]] && [[ $3 =~ ^(out|check)$ ]] || usage
+    need_staged "$2"
+    idle
+    owner=$EXTRACT_USER; [ "$3" = check ] && owner=$CHECK_USER
+    exec "$PY" -I "$JAIL/listing.py" "$(paper "$2")/$3" "$(id -u "$owner")"
+    ;;
+  idle)
+    [ $# = 1 ] || usage
+    idle
+    ;;
+  selftest)
+    [ $# = 3 ] && [[ $2 =~ $ID_RE ]] && [[ $3 =~ ^(extract|validate|hold)$ ]] || usage
+    id=$2 p=$(paper "$2")
+    need_staged "$id"
+    idle
+    # jailcheck.py's checks, in the stage's jail with the stage's writable folders; the smoke run's canaries in $SMOKE
+    checks='py=$1 j=$2 s=$3; shift 3
+      "$py" -I "$j/jailcheck.py" status &&
+      "$py" -I "$j/jailcheck.py" limits &&
+      "$py" -I "$j/jailcheck.py" read "$s/canary" EACCES &&
+      "$py" -I "$j/jailcheck.py" unix "$s/unix.list" refused "$s/canary.sock" &&
+      "$py" -I "$j/jailcheck.py" tcp "$s/tcp.list" refused "$(cat "$s/tcp.port")" &&
+      "$py" -I "$j/jailcheck.py" writable "$@"'
+    rc=0
+    case $3 in
+      extract)
+        jail "$EXTRACT_USER" selftest "$p/work" "$p/out" "$p/build" "$p/raw/metadata.json" -- \
+          /bin/bash -c "$checks" checks "$PY" "$JAIL" "$SMOKE" "$p/work" "$p/out" "$p/build" || rc=$? ;;
+      validate)
+        jail "$CHECK_USER" selftest "$p/check" "$p/cache" -- \
+          /bin/bash -c "$checks" checks "$PY" "$JAIL" "$SMOKE" "$p/check" "$p/cache" || rc=$? ;;
+      hold)
+        # a stage that ignores TERM and leaves processes in new sessions; the smoke checks none outlives it
+        jail "$EXTRACT_USER" selftest -- /bin/bash -c '
+          trap "" TERM HUP INT
+          setsid /bin/bash -c "trap \"\" TERM; exec -a jail-hold-2 sleep 120" </dev/null >/dev/null 2>&1 &
+          (trap "" TERM; exec -a jail-hold-1 sleep 120) </dev/null >/dev/null 2>&1 &
+          exec setsid -w /bin/bash -c "trap \"\" TERM; exec -a jail-hold-0 sleep 120"' || rc=$?
+        exit $rc ;;
+    esac
+    idle
+    exit $rc
+    ;;
+  *) usage ;;
+esac

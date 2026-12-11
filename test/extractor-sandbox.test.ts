@@ -4,7 +4,17 @@ import { dirname, join, resolve } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import * as core from "../agent/lib/extract-core";
-import { EXTRACT_ENV, EXTRACT_HOME, INSTALL_COMMANDS, PAPER_EXTRACT_BIN, SMOKE_COMMAND, SMOKE_SENTINEL } from "../agent/subagents/extractor/sandbox/sandbox";
+import {
+  EXTRACT_ENV,
+  EXTRACT_HOME,
+  INSTALL_COMMANDS,
+  JAIL_INSTALL_COMMANDS,
+  JAIL_USERS,
+  PAPER_EXTRACT_BIN,
+  PAPER_JAIL,
+  SMOKE_COMMAND,
+  SMOKE_SENTINEL,
+} from "../agent/subagents/extractor/sandbox/sandbox";
 
 /**
  * The extractor's sandbox: what its template installs, how it is pinned, and how sessions open it. eve's template key
@@ -41,6 +51,7 @@ test("the extractor pins the same uv build as the renderer, as literals in its o
  * member goes through sourceFilePath, under sourceDir (raw/src), in agent/lib/extract-source.ts, never into cache/ocr or
  * a folder above it. test/extract-source.test.ts holds both: raw/src is no ancestor of cache/ocr, and a member named
  * cache/ocr/… lands under raw/src while one that climbs out is refused.
+ * paper-jail's guarantees assume no model-driven command runs outside it, so this test must not loosen.
  */
 test("the extractor's model has one tool, extract_pdf, which takes only an arXiv id, and no default tools", () => {
   assert.deepEqual(readdirSync(join(ROOT, EXTRACTOR)).sort(), ["agent.ts", "instructions.md", "sandbox", "tools"]);
@@ -98,9 +109,18 @@ test("the tiktoken vocabulary is prewarmed into the cache every harness command 
 
 test("prepare ends with an offline smoke run of the extractor's own command", () => {
   const prepare = sandboxSrc.slice(sandboxSrc.indexOf("prepare: async"), sandboxSrc.indexOf("const DAY_MS"));
-  const order = ["for (const command of INSTALL_COMMANDS)", 'setNetworkPolicy("deny-all")', "must(sandbox, NETWORK_PROBE)", "must(sandbox, SMOKE_COMMAND, { ...EXTRACT_ENV })"].map((s) => prepare.indexOf(s));
+  const order = [
+    "for (const command of INSTALL_COMMANDS)",
+    "for (const command of TEX_INSTALL_COMMANDS)",
+    "for (const command of JAIL_INSTALL_COMMANDS)",
+    'setNetworkPolicy("deny-all")',
+    "must(sandbox, NETWORK_PROBE)",
+    "must(sandbox, SMOKE_COMMAND, { ...EXTRACT_ENV })",
+    "must(sandbox, TEX_SMOKE_COMMAND)",
+    "must(sandbox, `${EXTRACT_HOME}/jail/jail-smoke`)",
+  ].map((s) => prepare.indexOf(s));
   assert.ok(order.every((i) => i >= 0), `prepare is missing a phase: ${order}`);
-  assert.deepEqual([...order].sort((a, b) => a - b), order, "installs, then deny-all, then the probe, then the smoke run");
+  assert.deepEqual([...order].sort((a, b) => a - b), order);
   assert.ok(SMOKE_COMMAND.includes(`${PAPER_EXTRACT_BIN} run "$S/smoke.pdf" --route pdf --out "$S/out"`));
   assert.match(SMOKE_COMMAND, /\["tokenizer"\]; sys\.exit\(0 if t == "o200k_base"/);
   assert.match(SMOKE_COMMAND, /Verdict: \(PASS\|FAIL\)/);
@@ -118,6 +138,23 @@ test("prepare ends with an offline smoke run of the extractor's own command", ()
   assert.ok(SMOKE_COMMAND.includes(`if ${PAPER_EXTRACT_BIN} decompose x >/dev/null 2>&1; then`));
   assert.ok(SMOKE_COMMAND.includes('refused(["sh", "-c", "true"]) and refused(["/tmp/tesseract", "--version"]) and refused(["pdfinfo", "-v"], shell=True)'));
   assert.ok(SMOKE_COMMAND.includes('refused(["pdfinfo", "-v"], executable="/bin/sh") and refused(["pdfinfo", "-v"], preexec_fn=print)'));
+});
+
+/**
+ * paper-jail and its checks are installed read-only, from the workspace folder eve hashes into the template key; the
+ * harness, the venv and the jail end up read-only to every stage.
+ */
+test("the jail is installed read-only, every file of its folder, with pinned bubblewrap and one uid per stage", () => {
+  assert.equal(PAPER_JAIL, `${EXTRACT_HOME}/jail/paper-jail`);
+  assert.deepEqual([...JAIL_USERS], ["paper-extract-stage", "paper-check-stage"]);
+  const all = JAIL_INSTALL_COMMANDS.join("\n");
+  assert.match(all, /apt-get install -y -qq --no-install-recommends bubblewrap=0\.11\.1-1ubuntu0\.3 libcap2=1:2\.75-10ubuntu2$/m);
+  for (const u of JAIL_USERS) assert.ok(all.includes(`useradd --system --user-group --no-create-home --home-dir /nonexistent --shell /usr/sbin/nologin ${u}`), u);
+  const scripts = /install -m 755 -o root -g root ([^&]+) \/opt\/paper-extract\/jail\//.exec(all)![1]!.trim().split(" ");
+  const modules = /install -m 644 -o root -g root ([^&]+) \/opt\/paper-extract\/jail\//.exec(all)![1]!.trim().split(" ");
+  assert.deepEqual([...scripts, ...modules].sort(), readdirSync(join(ROOT, WORKSPACE, "paper_jail")).filter((f) => f !== "__pycache__").sort());
+  assert.ok(modules.every((f) => f.endsWith(".py")) && scripts.every((f) => !f.endsWith(".py")));
+  assert.ok(all.includes(`sudo chown -R root:root ${EXTRACT_HOME} /workspace/paper_extract /workspace/paper_jail && sudo chmod -R go-w ${EXTRACT_HOME} /workspace/paper_extract /workspace/paper_jail`));
 });
 
 test("the smoke run reruns the paper with a sentinel in the unpublished agent files and fails on any trace of it", () => {

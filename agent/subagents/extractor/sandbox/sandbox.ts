@@ -28,6 +28,8 @@ const UV_SHA256 = "0bc2e0afabc7791518b20545e54bc5dec8c401b4063ce4b5060133a73210f
 export const EXTRACT_HOME = "/opt/paper-extract";
 /** The harness's console script. The extractor tool runs exactly `paper-extract run <pdf> --route pdf --out <dir>`. */
 export const PAPER_EXTRACT_BIN = `${EXTRACT_HOME}/venv/bin/paper-extract`;
+/** The jail's command: the extractor's server runs the harness only through it. Installed read-only by prepare. */
+export const PAPER_JAIL = `${EXTRACT_HOME}/jail/paper-jail`;
 /**
  * The environment every harness command runs with. views.py counts tokens with tiktoken's o200k_base and catches only
  * ImportError, so with no network it needs the vocabulary prepare downloaded into this cache.
@@ -155,6 +157,27 @@ export const TEX_INSTALL_COMMANDS = [
   `printf '%s\\n' ${TEXMF_CNF_HARDENING.map((l) => `'${l}'`).join(" ")} | sudo tee -a /etc/texmf/web2c/texmf.cnf >/dev/null`,
   `cd /tmp && curl -fsSLo pandoc.tar.gz https://github.com/jgm/pandoc/releases/download/${PANDOC_VERSION}/pandoc-${PANDOC_VERSION}-linux-amd64.tar.gz` +
     ` && echo "${PANDOC_SHA256}  pandoc.tar.gz" | sha256sum -c - && sudo tar xzf pandoc.tar.gz -C /usr/local --strip-components=1 --no-same-owner pandoc-${PANDOC_VERSION}/bin/pandoc && rm pandoc.tar.gz`,
+];
+
+/**
+ * The jail (workspace/paper_jail): the only way the extractor's server runs the harness. Each stage runs as its own uid
+ * (paper-extract-stage for the extraction stages, paper-check-stage for validate) in fresh pid, mount, network and IPC
+ * namespaces and its own cgroup, with no capabilities, no_new_privs, a read-only root with only that stage's folders
+ * writable, private temp folders of a fixed size, a task limit, and every process it started ended with the stage.
+ * tex-view (bubblewrap) limits what a TeX program can see. The jail's files and everything prepare installed are
+ * read-only to every stage, so no stage can change the harness, the jail or the checks that run after it.
+ * bubblewrap and its one library are pinned to the versions the template was measured with.
+ */
+export const JAIL_USERS = ["paper-extract-stage", "paper-check-stage"] as const;
+const JAIL_SCRIPTS = ["paper-jail", "jail-enter", "tex-view", "jail-smoke"];
+const JAIL_MODULES = ["listing.py", "seal.py", "jailcheck.py"];
+export const JAIL_INSTALL_COMMANDS = [
+  "sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends bubblewrap=0.11.1-1ubuntu0.3 libcap2=1:2.75-10ubuntu2",
+  ...JAIL_USERS.map((u) => `sudo useradd --system --user-group --no-create-home --home-dir /nonexistent --shell /usr/sbin/nologin ${u}`),
+  `sudo install -d -m 755 -o root -g root ${EXTRACT_HOME}/jail`,
+  `cd /workspace/paper_jail && sudo install -m 755 -o root -g root ${JAIL_SCRIPTS.join(" ")} ${EXTRACT_HOME}/jail/` +
+    ` && sudo install -m 644 -o root -g root ${JAIL_MODULES.join(" ")} ${EXTRACT_HOME}/jail/`,
+  `sudo chown -R root:root ${EXTRACT_HOME} /workspace/paper_extract /workspace/paper_jail && sudo chmod -R go-w ${EXTRACT_HOME} /workspace/paper_extract /workspace/paper_jail`,
 ];
 
 /**
@@ -409,6 +432,7 @@ export const environment = VercelSandbox.environment({
   prepare: async (sandbox) => {
     for (const command of INSTALL_COMMANDS) await must(sandbox, command);
     for (const command of TEX_INSTALL_COMMANDS) await must(sandbox, command);
+    for (const command of JAIL_INSTALL_COMMANDS) await must(sandbox, command);
     // From here on the template has the firewall every session gets, so the smoke run proves the offline path.
     await sandbox.setNetworkPolicy("deny-all");
     await must(sandbox, NETWORK_PROBE);
@@ -416,6 +440,8 @@ export const environment = VercelSandbox.environment({
     console.log(`extract sandbox smoke run: ${smoke.stdout.trim()}`);
     const texSmoke = await must(sandbox, TEX_SMOKE_COMMAND);
     console.log(`extract sandbox ${texSmoke.stdout.trim()}`);
+    const jailSmoke = await must(sandbox, `${EXTRACT_HOME}/jail/jail-smoke`);
+    console.log(`extract sandbox ${jailSmoke.stdout.trim().split("\n").at(-1)}`);
   },
 });
 

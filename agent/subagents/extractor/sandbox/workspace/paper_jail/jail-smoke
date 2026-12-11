@@ -1,0 +1,73 @@
+#!/bin/bash
+# The template's jail smoke run, offline, on the harness's synthetic PDF. Every check runs inside a stage's own jail
+# through paper-jail, and each has a negative control: the same function, run where the thing it refuses is there.
+#   - no capability set, no_new_privs on (control: synthetic status text with each field wrong or missing);
+#   - the out-of-memory killer takes a stage process first, and the stage's uid has a task limit (control: the same
+#     check fails outside a jail);
+#   - a file the jail doesn't own can't be read (control: its owner reads it);
+#   - the jail connects to no unix socket in the sandbox (control: a canary socket its owner connects to);
+#   - the jail connects to no TCP listener (control: a canary listener its owner connects to);
+#   - the jail writes only its stage's folders (control: without the read-only root, the same walk finds a canary);
+#   - no process a stage starts outlives it, under an outer timeout's KILL too (control: they are alive mid-stage);
+set -euo pipefail
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+readonly J=/opt/paper-extract/jail PY=/opt/paper-extract/venv/bin/python S=/workspace/jail-smoke
+readonly ID=0000.00001v1 EXTRACT_USER=paper-extract-stage
+T0=$(date +%s%N)
+fail() { echo "jail smoke: $*" >&2; exit 1; }
+# ps exits 1 when no process matches
+procs() { { ps -u "$1" -o pid= || true; } | wc -l; }
+cleanup() { [ -n "${PIDS:-}" ] && kill $PIDS 2>/dev/null; rm -rf "$S"; }
+trap cleanup EXIT
+"$J/paper-jail" reset
+cp /workspace/paper_extract/harness/tests/chart_panels/synth.pdf "/workspace/extract/$ID.pdf"
+"$J/paper-jail" stage "$ID"
+P=/workspace/extract/out/$ID
+
+# canaries, as the default user
+rm -rf "$S"; install -d -m 755 "$S"; install -d -m 1777 "$S/open"
+printf 'jail-smoke-canary\n' > "$S/canary"; chmod 600 "$S/canary"
+"$PY" -I -c '
+import os, socket, sys, time
+u = socket.socket(socket.AF_UNIX); u.bind(sys.argv[1]); os.chmod(sys.argv[1], 0o600); u.listen()
+t = socket.socket(); t.bind(("127.0.0.1", 0)); t.listen()
+open(sys.argv[2], "w").write(str(t.getsockname()[1]))
+time.sleep(600)' "$S/canary.sock" "$S/tcp.port" & PIDS=$!
+for _ in $(seq 100); do [ -s "$S/tcp.port" ] && [ -S "$S/canary.sock" ] && break; sleep 0.05; done
+cp /proc/net/unix "$S/unix.list"; cat /proc/net/tcp /proc/net/tcp6 > "$S/tcp.list"; chmod 644 "$S"/*.list "$S/tcp.port"
+
+# the controls, outside any jail, through the same functions
+"$PY" -I "$J/jailcheck.py" status-controls || fail "status controls"
+if "$PY" -I "$J/jailcheck.py" limits 2>/dev/null; then fail "limits control: passed outside a jail"; fi
+"$PY" -I "$J/jailcheck.py" read "$S/canary" ok || fail "file control"
+"$PY" -I "$J/jailcheck.py" unix "$S/unix.list" ok "$S/canary.sock" || fail "unix socket control"
+"$PY" -I "$J/jailcheck.py" tcp "$S/tcp.list" ok "$(cat "$S/tcp.port")" || fail "TCP control"
+drop="--reuid=$(id -u $EXTRACT_USER) --regid=$(id -g $EXTRACT_USER) --clear-groups --inh-caps=-all --ambient-caps=-all --bounding-set=-all --no-new-privs"
+w=$(setpriv $drop -- "$PY" -I "$J/jailcheck.py" writable "$P/work" "$P/out" "$P/build" 2>&1) && fail "writable control found no folder"
+case "$w" in *"$S/open"*) ;; *) fail "writable control: $w";; esac
+
+# the checks, in each stage's jail
+"$J/paper-jail" selftest "$ID" extract || fail "extraction stage jail"
+"$J/paper-jail" selftest "$ID" validate || fail "validate stage jail"
+
+# no process outlives its stage: one that ignores TERM and starts new sessions, ended by an outer timeout, and by a
+# KILL sent to paper-jail alone
+lifetime() {
+  local how=$1 rc=0 alive left
+  if [ "$how" = timeout ]; then timeout -k 2 3 "$J/paper-jail" selftest "$ID" hold >/dev/null 2>&1 & else "$J/paper-jail" selftest "$ID" hold >/dev/null 2>&1 & fi
+  local h=$!
+  sleep 1.5
+  alive=$(procs $EXTRACT_USER)
+  [ "$alive" -ge 3 ] || fail "lifetime control ($how): $alive stage processes mid-stage"
+  [ "$how" = kill ] && kill -KILL $h
+  wait $h || rc=$?
+  case "$how:$rc" in timeout:124|timeout:137|kill:137) ;; *) fail "lifetime ($how): exit $rc";; esac
+  sleep 0.5
+  left=$(procs $EXTRACT_USER)
+  [ "$left" = 0 ] || fail "lifetime ($how): $left stage processes outlived the stage"
+  "$J/paper-jail" idle || fail "idle after the lifetime check ($how)"
+}
+lifetime timeout
+lifetime kill
+"$J/paper-jail" reset
+echo "jail smoke ok in $(( ($(date +%s%N) - T0) / 1000000 )) ms: no capabilities, no_new_privs, no unix socket or TCP listener reached, only stage folders writable, no process outlives its stage"
