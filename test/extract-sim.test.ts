@@ -251,6 +251,29 @@ test("only a PASS bundle from a run that exited 0 and finished in time, naming t
   }
 });
 
+test("after a TeX route fallback only out/ is read and uploaded: nothing from tex_attempt/ or work/ reaches the PR", async () => {
+  const plain = sandbox();
+  const before = await runExtract({ sandbox: plain });
+  const box = sandbox();
+  // what cli.py leaves beside out/ when the PDF route made the bundle: the TeX attempt, with a bundle of its own that
+  // would pass every check, and the run record
+  box.beside = (stem) => ({
+    "tex_attempt/out/index.json": JSON.stringify({ arxiv_id: stem, tokenizer: "o200k_base", files: {} }),
+    "tex_attempt/out/paper.md": "# from the TeX route\n",
+    "tex_attempt/out/source_comments.md": "% a comment from the source\n",
+    "tex_attempt/out/validation_report.md": "**Verdict: PASS**\n",
+    "tex_attempt/out/parts/sec01.md": "TeX text\n",
+    "tex_attempt/work/failed_stage.log": "stand-in\n",
+    "work/route.json": JSON.stringify({ route: "pdf", route_reason: "tex_verdict", fallback_from_tex: true, tex_attempt: null }),
+    "work/tex_fallback.json": JSON.stringify({ stage: "6 validate", reason: "tex_verdict" }),
+  });
+  const { result, github } = await runExtract({ sandbox: box });
+  assert.equal(result.pr, 1, result.summary);
+  assert.deepEqual(branchFiles(github, BRANCH), branchFiles(before.github, BRANCH));
+  assert.equal(text(github, BRANCH, `${DIR}/paper.md`), text(before.github, BRANCH, `${DIR}/paper.md`));
+  assert.ok(!box.streamed.some((p) => !p.startsWith(`extract/out/${ID}/out/`) && p !== "extract/run.log"), box.streamed.join(" "));
+});
+
 test("reads from the sandbox are bounded: a file that grows after the listing, an oversized report, an overlong listing", async () => {
   // paper.md grows by 8 MB between the listing and the reads: the read stops at the listed size.
   const grown = sandbox();
