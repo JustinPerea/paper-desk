@@ -251,7 +251,7 @@ describe("acceptance checks on the PR #38 bundle (a record of known defects)", (
     ["table-md", "Table 9", true],
     ["table-md", "Table 10", true],
     ["table-md", "strays", true],
-    ["text", "page 1", true],
+    ["text", "page 1", false], // line 13: the pdf-route note in this bundle's wording ("Equations: no LaTeX engine (not installed (…))"), which the writer no longer writes and the registry no longer lists, so its words read as paper text
     ["text", "page 2", false], // lines 47-66: Figure 1's words under its figure-text head as '- ' items, where the registry's list takes '+', so they read as running text
     ["text", "page 3", true],
     ["text", "page 4", false], // lines 130-186: Figure 2's words under its figure-text head as '- ' items, where the registry's list takes '+', so they read as running text

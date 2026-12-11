@@ -82,7 +82,7 @@
    ]
   },
   {
-   "text": "*Extracted by the PDF route: arXiv has no TeX source for this paper, so every word below comes from the PDF text layer as printed. Equations: no LaTeX engine (not installed (put the docling executable on PATH to enable)); 14 displays are printed from where the PDF draws its glyphs (structure inferred from positions).*",
+   "text": "*Extracted by the PDF route: arXiv has no TeX source for this paper, so every word below comes from the PDF text layer as printed. Equations: as printed in the PDF, placed from its layout; no LaTeX; 2 in text-layer glyph order.*",
    "expect": [
     "pdf-route"
    ]
@@ -484,14 +484,19 @@
   },
   {
    "matcher": "pdf-route",
-   "text": "*Extracted by the PDF route: arXiv has no TeX source for this paper, so every word below comes from the PDF text layer as printed. Equations: no LaTeX engine (not installed (put the docling executable on PATH to enable)); 14 displays are printed from where the PDF draws its glyphs (structure inferred from positions).*",
+   "text": "*Extracted by the PDF route: arXiv has no TeX source for this paper, so every word below comes from the PDF text layer as printed. Equations: as printed in the PDF, placed from its layout; no LaTeX; 2 in text-layer glyph order.*",
    "expect": [
     [
-     "layout",
+     "order",
      "int",
-     "14"
+     "2"
     ]
    ]
+  },
+  {
+   "matcher": "pdf-route",
+   "text": "*Extracted by the PDF route: arXiv has no TeX source for this paper, so every word below comes from the PDF text layer as printed. Equations: no LaTeX engine (not installed (put the docling executable on PATH to enable)); 14 displays are printed from where the PDF draws its glyphs (structure inferred from positions).*",
+   "expect": null
   },
   {
    "matcher": "figure-head",

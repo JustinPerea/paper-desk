@@ -341,13 +341,10 @@
         "engine": {
           "enum": [
             "Docling {version} (formula enrichment model)",
-            "no LaTeX engine (disabled (PAPER_EXTRACT_DOCLING=off))",
-            "no LaTeX engine (not installed (put the docling executable on PATH to enable))",
-            "no LaTeX engine (failed (exit {rc}))"
+            "as printed in the PDF, placed from its layout; no LaTeX"
           ]
         },
         "version": "version",
-        "rc": "int",
         "passed": "int",
         "checked": "int",
         "partial": "int",
@@ -362,10 +359,10 @@
         }
       },
       "writers": [
-        "assemble_pdf.py:1254-1266",
-        "assemble_pdf.py:100-139"
+        "assemble_pdf.py:1273-1288",
+        "assemble_pdf.py:121-151"
       ],
-      "writer_change": "engine failure: write the exit code only (today `failed (exit {rc}): {last stderr line}`)"
+      "note": "with no LaTeX engine (Docling not enabled, not installed, or failed) the writer writes the second engine wording; a test reads both wordings and the two reasons from assemble_pdf.py, so a change there fails a test before it fails a grade"
     },
     {
       "id": "scanned-pdf",

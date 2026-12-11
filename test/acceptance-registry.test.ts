@@ -325,6 +325,31 @@ describe("the registry's forms", () => {
     deepEqual(FAMILIES.flatMap(([, ids]) => ids).sort(), reg.forms.map((f) => f.def.id).sort());
   });
 
+  it("lists the pdf-route note's reasons and no-engine wording as assemble_pdf.py writes them", { skip: !hasPython }, () => {
+    // the writer builds the note inline: read its two conditional expressions from the source, so a change to the
+    // wording fails here and not only in a grade
+    const read = runPython([
+      "-c",
+      [
+        "import ast, json, sys",
+        "out = {}",
+        "for n in ast.walk(ast.parse(open(sys.argv[1], encoding='utf-8').read())):",
+        "    if isinstance(n, ast.IfExp) and ast.unparse(n.test) == 'proposals is None':",
+        "        out.setdefault('engine', []).append(n.body.value)",
+        "    if isinstance(n, ast.IfExp) and ast.unparse(n.test) == \"(R / 'no_tex_source').exists()\":",
+        "        out.setdefault('why', []).append([n.body.value, n.orelse.value])",
+        "print(json.dumps(out))",
+      ].join("\n"),
+      here("../agent/subagents/extractor/sandbox/workspace/paper_extract/harness/assemble_pdf.py"),
+    ]);
+    equal(read.status, 0, read.stderr);
+    const got = JSON.parse(read.stdout) as { engine?: string[]; why?: string[][] };
+    const form = (raw.blocks as Array<{ id: string; slots: Record<string, { enum: string[] }> }>).find((f) => f.id === "pdf-route");
+    deepEqual(got.engine, ["as printed in the PDF, placed from its layout; no LaTeX"]);
+    ok(form?.slots.engine?.enum.includes((got.engine as string[])[0] as string), "the engine enum lists the writer's no-engine wording");
+    deepEqual(got.why, [form?.slots.why?.enum]);
+  });
+
   it("read an author-year key as no form: 52 of them in 2611.27106v1's TeX bundle, none in its PDF bundle", () => {
     const keyed = (name: string) => (BUNDLES.find((x) => x.name === name) as { md: string }).md.split("\n").filter((l) => /^- \*\*\[[^\]0-9][^\]]*\]\*\* /.test(l));
     equal(keyed("tex-route/2611.27106v1").length, 52);
@@ -332,11 +357,22 @@ describe("the registry's forms", () => {
     for (const l of keyed("tex-route/2611.27106v1")) equal(headMatches(reg, mdBlocks(l)[0] as MdBlock).length, 0, l);
   });
 
+  /**
+   * Lines of the fixture bundles in a wording the writer no longer writes, so no form matches them: the pdf-route
+   * note's engine before #59 ("no LaTeX engine (not installed (…))"). The bundles are rebuilt from main after this
+   * checker merges.
+   */
+  const RETIRED = /^\*Extracted by the PDF route: .* Equations: no LaTeX engine \(/;
+
   it("match as many blocks of each fixture bundle as their line patterns find", () => {
     for (const b of BUNDLES) {
       const heads = new Map<string, number>();
       for (const block of mdBlocks(b.md)) for (const h of headMatches(reg, block)) heads.set(h.id, (heads.get(h.id) ?? 0) + 1);
-      const lines = b.md.split("\n");
+      const all = b.md.split("\n");
+      const retired = all.filter((l) => RETIRED.test(l));
+      for (const l of retired) equal(headMatches(reg, mdBlocks(l)[0] as MdBlock).length, 0, `${b.name}: ${l.slice(0, 80)}`);
+      equal(retired.length, b.name.startsWith("pdf-route/") ? 1 : 0, `${b.name}: retired note lines`);
+      const lines = all.filter((l) => !RETIRED.test(l));
       for (const [re, ids] of FAMILIES)
         equal(
           ids.reduce((n, id) => n + (heads.get(id) ?? 0), 0),

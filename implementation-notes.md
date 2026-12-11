@@ -1996,6 +1996,15 @@ Rules beyond the limits: regular files and directories only (every other typefla
   too, as the key the PDF prints. Over an author-year list the `cite-label` item passes when paper.md writes no key
   and fails on any number written as one; it stays an item, so a numbered key over an author-year list still has a
   verdict that fails. `citedInText`, which looked for an author-year key in the running text, is gone.
+- The pdf-route note's engine wording follows the writer. #59 made `assemble_pdf.py` write "as printed in the PDF,
+  placed from its layout; no LaTeX" whenever no LaTeX engine ran (Docling not enabled, not installed, or failed), and
+  the registry still listed the three "no LaTeX engine (…)" wordings the writer can no longer produce, so on the
+  e046e02 bundles the note read as paper text and failed text page 1 of four papers. The engine enum now holds the
+  Docling wording and the new one. The writer builds the note inline with no named constant, so a registry test
+  parses `assemble_pdf.py` with Python's `ast` and reads the no-engine wording and the two reasons from their
+  conditional expressions: a change there fails that test before it fails a grade. The fixture bundles (8f048b9)
+  still carry the old wording; the line-pattern test names those six lines, and the 2611.33791v1-pr38 bundle's text
+  page 1 now fails on them. They are rebuilt from main after this checker merges.
 
 ## Prompt, output schema and agent files (figure step, piece 2, 2026-12-10, branch `figure/prompt`)
 
