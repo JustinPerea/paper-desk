@@ -18,7 +18,7 @@ export default defineWorkflowTool({
     "use workflow";
     const staged = await stagePaper(ctx, arxiv_id);
     if (!staged.ok) return { extracted: false, verdict: null, files: null, error: staged.code };
-    const run = await runExtraction(ctx, arxiv_id);
+    const run = await runExtraction(ctx, arxiv_id, staged.pdf_sha256);
     if (run.timed_out) return { extracted: false, verdict: null, files: null, error: "extraction_timeout" };
     // Only a PASS report from a run that exited 0: `run` exits non-zero for FAIL and for a crashed stage.
     if (run.verdict !== "PASS" || run.exit_code !== 0)

@@ -141,15 +141,16 @@ export interface ExtractionRun {
 
 /**
  * The harness's one command under its time limit, its output kept in the sandbox's run log, then its verdict from
- * the report. A run the time limit stopped is not read further.
+ * the report. A run the time limit stopped is not read further. pdfSha256 is the hash stagePaper returned, of the PDF
+ * this server fetched: the verifier holds raw/paper.pdf to it.
  */
-export async function runExtraction(ctx: WorkflowStepToolContext, id: string): Promise<ExtractionRun> {
+export async function runExtraction(ctx: WorkflowStepToolContext, id: string, pdfSha256: string): Promise<ExtractionRun> {
   "use step";
   requireId(id);
   const sandbox = await ctx.getSandbox();
   const clear = await runUnprivileged(sandbox, core.clearReportCommand(id));
   if (clear.exitCode !== 0) throw new Error(`extract_pdf: could not remove an old validation report (exit ${clear.exitCode})`);
-  const r = await runUnprivileged(sandbox, core.runCommand(id), { env: { ...core.EXTRACT_ENV }, seconds: core.RUN_SECONDS });
+  const r = await runUnprivileged(sandbox, core.runCommand(id, pdfSha256), { env: { ...core.EXTRACT_ENV }, seconds: core.RUN_SECONDS });
   const timedOut = core.TIMED_OUT_EXIT_CODES.includes(r.exitCode);
   // the report is read only when it is a plain file with one link that the sandbox user owns, as every bundle file is
   const read = timedOut ? null : await runUnprivileged(sandbox, core.readCommand([{ path: core.reportPath(id), max: core.MAX_REPORT_BYTES }]));

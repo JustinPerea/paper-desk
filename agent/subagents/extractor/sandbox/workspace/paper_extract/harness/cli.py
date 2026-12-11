@@ -2,7 +2,7 @@
 """Turnkey CLI for paper-extract: ingest, validate, inspect worklists, and read verified bundles.
 
 Subcommands:
-  paper-extract run <arxiv_id | url | local.pdf> [--out DIR] [--dir DIR] [--route auto|pdf] [--json]
+  paper-extract run <arxiv_id | url | local.pdf> [--out DIR] [--dir DIR] [--route auto|pdf] [--hash-from-input] [--json]
   paper-extract worklist <paper_dir> [--json]
   paper-extract read <paper_dir> [--status | --index | --slim | --part ID | --section QUERY |
                                   --figure ID | --table ID | --equation ID | --search PATTERN] [--json]
@@ -148,8 +148,17 @@ def _run_stage(cmd, cwd, env, quiet=False):
     return 0, (cp.stdout or "")
 
 
-def run_pipeline(spec, out_root=None, paper_dir=None, route="auto", ocr="auto", quiet=False):
-    """Run all deterministic stages for <spec> (arXiv ID, URL, local PDF, or existing paper dir)."""
+def run_pipeline(spec, out_root=None, paper_dir=None, route="auto", ocr="auto", quiet=False, hash_from_input=False):
+    """Run all deterministic stages for <spec> (arXiv ID, URL, local PDF, or existing paper dir).
+
+    The verifier grades raw/paper.pdf only when its SHA-256 is the expected one (paper_pdf.py). A run with none in the
+    environment, or a malformed one, stops here, before anything is fetched or written, unless hash_from_input (a local
+    run's --hash-from-input) lets it take the hash from the input it reads."""
+    expected = os.environ.get(paper_pdf.ENV)
+    if expected is None and not hash_from_input:
+        raise SystemExit(f"no expected SHA-256 of the paper's PDF was passed ({paper_pdf.ENV}); a local run may pass --hash-from-input")
+    if expected is not None and not paper_pdf.is_sha256(expected):
+        raise SystemExit(f"the expected SHA-256 ({paper_pdf.ENV}) is not 64 lowercase hex digits")
     spec_path = pathlib.Path(spec).expanduser()
     if paper_dir:
         P = pathlib.Path(paper_dir).expanduser().resolve()
@@ -172,21 +181,22 @@ def run_pipeline(spec, out_root=None, paper_dir=None, route="auto", ocr="auto", 
         src_arg = str(spec_path.resolve()) if spec_path.is_file() else str(spec)
         if spec_path.is_file():
             # A local PDF is read once, here: raw/paper.pdf is written from these bytes before fetch.py, or anything
-            # that parses them, runs (fetch.py keeps a raw/paper.pdf that is already there), and with no expected
-            # hash in the environment, these bytes' hash is the one the verifier holds raw/paper.pdf to (paper_pdf.py)
+            # that parses them, runs (fetch.py keeps a raw/paper.pdf that is already there). With --hash-from-input and
+            # no expected hash in the environment, these bytes' hash is the one the verifier holds raw/paper.pdf to
             try:
                 data = paper_pdf.read_input(spec_path)
             except paper_pdf.Refused as e:
                 raise SystemExit(f"cannot read {spec_path} as the paper's PDF: {e}")
             (P / "raw").mkdir(parents=True, exist_ok=True)
             paper_pdf.place(P / "raw/paper.pdf", data)
-            env.setdefault(paper_pdf.ENV, paper_pdf.sha256(data))
+            if hash_from_input:
+                env.setdefault(paper_pdf.ENV, paper_pdf.sha256(data))
         if not quiet:
             print("== 1 fetch")
         rc, out = _run_stage([PY, str(HARNESS / "fetch.py"), src_arg, str(P)], HARNESS, env, quiet=quiet)
         if rc != 0:
             raise SystemExit(f"fetch failed (exit {rc})")
-    if paper_pdf.ENV not in env:
+    if hash_from_input and paper_pdf.ENV not in env:
         # an arXiv ID or a URL (fetch.py downloaded the PDF), or a paper folder an earlier run made: raw/paper.pdf as it
         # stands before the first stage after fetch runs
         try:
@@ -433,7 +443,8 @@ def _omitted_plot_figures(P, man, warnings):
 
 
 def cmd_run(args):
-    res = run_pipeline(args.input, out_root=args.out, paper_dir=args.dir, route=args.route, ocr=getattr(args, "ocr", "auto"), quiet=args.json)
+    res = run_pipeline(args.input, out_root=args.out, paper_dir=args.dir, route=args.route, ocr=getattr(args, "ocr", "auto"),
+                       quiet=args.json, hash_from_input=args.hash_from_input)
     if args.json:
         print(json.dumps(res, indent=2, ensure_ascii=False))
     else:
@@ -629,6 +640,9 @@ def main(argv=None):
     p_run.add_argument("--route", choices=("auto", "pdf", "tex"), default="auto")
     p_run.add_argument("--ocr", choices=("auto", "force", "off"), default="auto",
                        help="OCR pre-pass mode (auto: image-only scans; force: re-OCR scan images; off: skip)")
+    p_run.add_argument("--hash-from-input", action="store_true",
+                       help=f"Local runs only: with no {paper_pdf.ENV} in the environment, take the SHA-256 the verifier "
+                            "holds raw/paper.pdf to from the input as this run reads it")
     p_run.add_argument("--json", action="store_true", help="Print machine-readable JSON summary")
     p_run.set_defaults(func=cmd_run)
 

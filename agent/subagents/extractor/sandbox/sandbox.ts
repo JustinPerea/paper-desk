@@ -550,6 +550,9 @@ sys.exit("dev and sys: " + "; ".join(bad) if bad else 0)
   // user namespace.
   `W=$(find / -path /proc -prune -o \\( \\( ! -type l -writable \\) -o -user "$(id -u)" \\) -print 2>/dev/null | grep -v -E '^/(workspace|tmp|var/tmp|dev/shm)(/|$)|^/dev/(null|zero|full|random|urandom)$' | head -n 5 || true); if test -n "$W"; then echo "writable or owned after the build:" $W; exit 1; fi`,
   'case "$(cat /proc/sys/kernel/core_pattern)" in "|"*) echo "core dumps go to a program"; exit 1;; esac',
+  // Yama's ptrace setting, printed for the build log ("absent" when the kernel has no Yama). Tracing within the
+  // command's own PID namespace depends on it; the namespace keeps every process outside it out of reach.
+  'printf "yama ptrace_scope: %s\\n" "$(cat /proc/sys/kernel/yama/ptrace_scope 2>/dev/null || echo absent)"',
   'for f in /proc/$$/fd/*; do n=${f##*/}; if [ "$n" -gt 2 ] && readlink "$f" >/dev/null 2>&1; then echo "file descriptor $n is open: $(readlink "$f")"; exit 1; fi; done',
   'test "$(cat /proc/sys/user/max_user_namespaces)" = 0 || { echo "user namespaces are on"; exit 1; }',
   'if unshare -Ur true 2>/dev/null; then echo "a user namespace was made"; exit 1; fi',
@@ -608,7 +611,13 @@ sys.exit("mounts: " + "; ".join(bad) if bad else 0)
   // stagePaper's page count: one "Pages: <n>" line.
   `P=$(set -o pipefail; timeout -k 5 60 pdfinfo "$S/smoke.pdf" 2>/dev/null | grep '^Pages:' | head -c 256) || { echo "page count failed"; exit 1; }`,
   'printf "%s\\n" "$P" | grep -Eq "^Pages:[[:space:]]+[1-9][0-9]*$" || { echo "page count: $P"; exit 1; }',
-  `timeout -k 30 600 ${PAPER_EXTRACT_BIN} run "$S/smoke.pdf" --route pdf --out "$S/out" >"$S/log" 2>&1 || true`,
+  // The harness's run as the server sends it: PAPER_PDF_SHA256 is the PDF's SHA-256, taken here as the server takes it
+  // from the bytes it fetched. A run without one refuses to start and writes nothing.
+  'H0=$(set -o pipefail; sha256sum < "$S/smoke.pdf" | cut -c1-64) && test "${#H0}" = 64 || { echo "smoke.pdf: no SHA-256"; exit 1; }',
+  `if env -u PAPER_PDF_SHA256 timeout -k 30 600 ${PAPER_EXTRACT_BIN} run "$S/smoke.pdf" --route pdf --out "$S/nohash" >"$S/log0" 2>&1; then echo "a run with no expected SHA-256 exited 0"; exit 1; fi`,
+  'grep -q "no expected SHA-256 of the paper" "$S/log0" || { tail -c 1000 "$S/log0"; exit 1; }',
+  'if test -e "$S/nohash"; then echo "a run with no expected SHA-256 wrote $S/nohash"; exit 1; fi',
+  `PAPER_PDF_SHA256="$H0" timeout -k 30 600 ${PAPER_EXTRACT_BIN} run "$S/smoke.pdf" --route pdf --out "$S/out" >"$S/log" 2>&1 || true`,
   'B="$S/out/smoke/out"',
   'if ! test -s "$B/paper.md" || ! test -s "$B/index.json"; then tail -c 3000 "$S/log"; exit 1; fi',
   // uploadBundle's listing on this bundle: GNU find's -printf, every entry a folder or a plain file, sizes as stat gives them.
@@ -665,7 +674,7 @@ sys.exit(0 if again == words and len(list((d / "cache").glob("*.json"))) == 1 el
   // the sentinel run: its own scratch paper folder under $S, never a folder the snapshot keeps
   'M=$(mktemp) && L=$(mktemp) && W="$S/out/smoke" && mkdir -p "$W/agent"',
   ...SENTINEL_FILES.map(([name, body]) => `printf '%s\\n' '${JSON.stringify(body)}' >"$W/agent/${name}"`),
-  `timeout -k 30 600 ${PAPER_EXTRACT_BIN} run "$W" --route pdf --out "$S/out" >"$S/log2" 2>&1 || { tail -c 3000 "$S/log2"; exit 1; }`,
+  `PAPER_PDF_SHA256="$H0" timeout -k 30 600 ${PAPER_EXTRACT_BIN} run "$W" --route pdf --out "$S/out" >"$S/log2" 2>&1 || { tail -c 3000 "$S/log2"; exit 1; }`,
   'grep -q "^\\*\\*Verdict: PASS\\*\\*" "$B/validation_report.md" || { echo "sentinel run: the report is not PASS"; exit 1; }',
   // the run read every sentinel file: section 4's claim line, and section 5's count of each excuse file
   'grep -qx -e "- OK claim 1" "$B/validation_report.md" || { echo "sentinel run: section 4 did not check the claim"; exit 1; }',

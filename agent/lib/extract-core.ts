@@ -168,10 +168,17 @@ export const HARNESS_TIME_LIMIT = "timeout -k 30 600";
  * kernel kills for running out of memory also exits 137, and is reported as a timeout as well.
  */
 export const TIMED_OUT_EXIT_CODES: readonly number[] = [124, 137];
-/** The command the extractor's sandbox runs: the harness command under the time limit, its output sent to RUN_LOG. */
 /** Removes a report an earlier run left, so the one read after the harness runs is that run's own. */
 export const clearReportCommand = (id: string) => `rm -f ${bundleDir(id)}/validation_report.md`;
-export const runCommand = (id: string) => `${HARNESS_TIME_LIMIT} ${extractCommand(id)} > ${RUN_LOG} 2>&1`;
+/**
+ * The command the extractor's sandbox runs: the harness command under the time limit, its output sent to RUN_LOG, with
+ * PAPER_PDF_SHA256 set to the SHA-256 the server took of the PDF it fetched. The verifier grades raw/paper.pdf only when
+ * it holds those bytes, and the harness refuses to start without the hash.
+ */
+export function runCommand(id: string, pdfSha256: string): string {
+  if (!/^[0-9a-f]{64}$/.test(pdfSha256)) throw new Error(`runCommand: not a SHA-256: ${pdfSha256}`);
+  return `PAPER_PDF_SHA256=${pdfSha256} ${HARNESS_TIME_LIMIT} ${extractCommand(id)} > ${RUN_LOG} 2>&1`;
+}
 /** The harness command's outer limit: past HARNESS_TIME_LIMIT's 600 s and its 30 s grace. */
 export const RUN_SECONDS = 660;
 /** The report's path in the bundle. */

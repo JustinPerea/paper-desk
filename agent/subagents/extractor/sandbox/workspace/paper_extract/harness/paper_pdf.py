@@ -1,10 +1,12 @@
 """The paper's PDF as bytes: one open, one read, and the SHA-256 the verifier holds them to.
 
-PAPER_PDF_SHA256 names the bytes the verifier grades. The server passes its own hash of the PDF it staged on every
-production command. With none in the environment (a local run or the template's smoke run), cli.py sets it from the
-bytes it reads from the input PDF and writes to raw/paper.pdf itself, before fetch.py or any stage that parses the PDF
-runs; for an arXiv ID, a URL or an existing paper folder, from raw/paper.pdf as it stands before the first stage after
-fetch. cli.py never replaces a value the environment already has, and nothing in the paper folder supplies one.
+PAPER_PDF_SHA256 names the bytes the verifier grades. The server passes its own hash of the PDF it fetched on every
+production command, and `paper-extract run` refuses to start without one, or with one that is not 64 lowercase hex
+digits. Only a run given --hash-from-input, which the production command never passes (a local run or a test), may
+start without one: cli.py then sets it from the bytes it reads from the input PDF and writes to raw/paper.pdf itself,
+before fetch.py or any stage that parses the PDF runs; for an arXiv ID, a URL or an existing paper folder, from
+raw/paper.pdf as it stands before the first stage after fetch. cli.py never replaces a value the environment already
+has, and nothing in the paper folder supplies one.
 
 validate.py reads raw/paper.pdf once with bound(), never through a symlink, and grades only the bytes it returns: a
 missing or malformed hash, a symlink, a file that is not a regular file and bytes with another hash all fail the run.
@@ -27,6 +29,11 @@ class Refused(Exception):
 
 def sha256(data):
     return hashlib.sha256(data).hexdigest()
+
+
+def is_sha256(text):
+    """True for 64 lowercase hex digits, the form sha256() returns."""
+    return bool(_SHA256.fullmatch(text))
 
 
 def read(path, follow=True):
@@ -77,7 +84,7 @@ def bound(path, expected):
     """The bytes at path (read with follow=False) when their SHA-256 is expected, 64 lowercase hex digits."""
     if expected is None:
         raise Refused(f"no expected SHA-256 was passed ({ENV})")
-    if not _SHA256.fullmatch(expected):
+    if not is_sha256(expected):
         raise Refused(f"the expected SHA-256 ({ENV}) is not 64 lowercase hex digits")
     data = read(path, follow=False)
     got = sha256(data)

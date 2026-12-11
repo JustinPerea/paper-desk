@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { appendFileSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { after, test } from "node:test";
@@ -73,23 +73,49 @@ test("PAPER_PDF_SHA256 comes from the run's environment or from the bytes cli.py
   assert.match(p, /^ENV = "PAPER_PDF_SHA256"$/m);
   for (const f of ["cli.py", "validate.py", "fetch.py", "meaning.py"]) assert.ok(!src(f).includes("PAPER_PDF_SHA256"), f);
   assert.equal(count(src("validate.py"), "paper_pdf.ENV"), 1);
-  // a local input: one read; raw/paper.pdf is written from those bytes and their hash is set only when none is given,
-  // both before fetch.py runs
+  // a run with no hash, or a malformed one, stops before anything is resolved, fetched or written, unless it was
+  // given --hash-from-input (local runs only; the server's command never passes it)
+  const refusal =
+    "    expected = os.environ.get(paper_pdf.ENV)\n" +
+    "    if expected is None and not hash_from_input:\n" +
+    "        raise SystemExit(f\"no expected SHA-256 of the paper's PDF was passed ({paper_pdf.ENV}); a local run may pass --hash-from-input\")\n" +
+    "    if expected is not None and not paper_pdf.is_sha256(expected):\n" +
+    "        raise SystemExit(f\"the expected SHA-256 ({paper_pdf.ENV}) is not 64 lowercase hex digits\")\n" +
+    "    spec_path = pathlib.Path(spec).expanduser()\n";
+  assert.equal(count(c, refusal), 1);
+  assert.ok(c.indexOf("\ndef run_pipeline(") < c.indexOf(refusal) && c.indexOf(refusal) < c.indexOf("fetch_mod.resolve_input(spec)"));
+  assert.equal(count(c, "def run_pipeline("), 1);
+  assert.match(c, /\ndef run_pipeline\([^)]*hash_from_input=False\):\n/);
+  assert.equal(count(c, "hash_from_input=args.hash_from_input"), 1);
+  assert.ok(c.includes('    p_run.add_argument("--hash-from-input", action="store_true",\n'));
+  // the one hash check, shared with bound()
+  assert.match(p, /\ndef is_sha256\(text\):\n(?: {4}.*\n)*? {4}return bool\(_SHA256\.fullmatch\(text\)\)\n/);
+  assert.equal(count(p, "_SHA256.fullmatch("), 1);
+  // no command the server sends, or the template's smoke run, passes --hash-from-input
+  for (const f of ["agent/lib/extract-core.ts", "agent/lib/extract-steps.ts", "agent/subagents/extractor/sandbox/sandbox.ts", "agent/subagents/extractor/tools/extract_pdf.ts"]) {
+    assert.ok(!readFileSync(join(ROOT, f), "utf8").includes("hash-from-input"), f);
+  }
+  // a local input: one read; raw/paper.pdf is written from those bytes, and with --hash-from-input their hash is set
+  // when none is given, both before fetch.py runs
   assert.ok(c.includes(
     "                data = paper_pdf.read_input(spec_path)\n" +
     "            except paper_pdf.Refused as e:\n" +
     "                raise SystemExit(f\"cannot read {spec_path} as the paper's PDF: {e}\")\n" +
     '            (P / "raw").mkdir(parents=True, exist_ok=True)\n' +
     '            paper_pdf.place(P / "raw/paper.pdf", data)\n' +
-    "            env.setdefault(paper_pdf.ENV, paper_pdf.sha256(data))\n"));
+    "            if hash_from_input:\n" +
+    "                env.setdefault(paper_pdf.ENV, paper_pdf.sha256(data))\n"));
   assert.equal(count(c, "paper_pdf.read_input("), 1);
   assert.ok(c.indexOf("env.setdefault(paper_pdf.ENV") < c.indexOf('str(HARNESS / "fetch.py")'));
-  // any other input: raw/paper.pdf as it stands after fetch, only when none is given, before the first later stage
-  assert.ok(c.includes("    if paper_pdf.ENV not in env:\n        # an arXiv ID or a URL"));
+  // any other input, with --hash-from-input: raw/paper.pdf as it stands after fetch, only when none is given, before
+  // the first later stage
+  assert.ok(c.includes("    if hash_from_input and paper_pdf.ENV not in env:\n        # an arXiv ID or a URL"));
   assert.ok(c.includes('            env[paper_pdf.ENV] = paper_pdf.sha256(paper_pdf.read(P / "raw/paper.pdf", follow=False))\n'));
   assert.equal(count(c, "env[paper_pdf.ENV]"), 1);
-  assert.equal(count(c, "paper_pdf.ENV"), 3);
-  assert.ok(c.indexOf("if paper_pdf.ENV not in env:") < c.indexOf("ocr_cmd = ") && c.indexOf("ocr_cmd = ") < c.indexOf("for label, cmd in stages:"));
+  // the refusal's read and its two messages, the --hash-from-input help, and the two places it sets the hash
+  assert.equal(count(c, "paper_pdf.ENV"), 7);
+  assert.equal(count(c, "env.setdefault(paper_pdf.ENV"), 1);
+  assert.ok(c.indexOf("if hash_from_input and paper_pdf.ENV not in env:") < c.indexOf("ocr_cmd = ") && c.indexOf("ocr_cmd = ") < c.indexOf("for label, cmd in stages:"));
   // cli.py is not dumpable from its first statement
   assert.match(c, /\ndef main\(argv=None\):\n(?: {4}#.*\n)*? {4}safe_exec\.not_dumpable\(\)\n/);
 });
@@ -134,12 +160,13 @@ function setup(kind: "paper" | "figure") {
     const v = /^\*\*Verdict: (PASS|FAIL)\*\*(?: \(failures: ([^)]*)\))?/m.exec(report);
     return { status, report, log, verdict: v?.[1], failures: v?.[2] ? v[2].split(", ") : [] };
   };
-  // paper-extract run, as the extractor runs it; extra holds what the run's environment adds
-  const harness = (extra: Record<string, string> = {}) => {
+  // paper-extract run, as the extractor runs it: by default with the input's SHA-256 in PAPER_PDF_SHA256, as the
+  // server passes its own hash of the PDF it fetched; hash null runs with none
+  const harness = ({ hash = sha256(readFileSync(input)), flags = [], spec = input }: { hash?: string | null; flags?: readonly string[]; spec?: string } = {}) => {
     const r = runPython(
-      ["-c", 'import sys; sys.path.insert(0, sys.argv[1]); sys.argv = ["paper-extract", "run", sys.argv[2], "--route", "pdf", "--out", sys.argv[3]]; from harness.cli import main; sys.exit(main())',
-        dirname(HARNESS), input, join(dir, "out")],
-      { python: PY!, env: { ...env, ...extra }, timeout: 300_000 },
+      ["-c", 'import sys; sys.path.insert(0, sys.argv[1]); sys.argv = ["paper-extract", "run", sys.argv[2], "--route", "pdf", "--out", sys.argv[3], *sys.argv[4:]]; from harness.cli import main; sys.exit(main())',
+        dirname(HARNESS), spec, join(dir, "out"), ...flags],
+      { python: PY!, env: hash === null ? env : { ...env, PAPER_PDF_SHA256: hash }, timeout: 300_000 },
     );
     return read(r.stdout + r.stderr, r.status);
   };
@@ -167,7 +194,7 @@ test("the verifier grades only the bytes the run was started with: no hash, a ma
   const first = harness();
   assert.equal(first.status, 0, first.log);
   const sha = sha256(readFileSync(input));
-  // cli.py wrote raw/paper.pdf from the bytes it read and graded them under their own hash
+  // cli.py wrote raw/paper.pdf from the bytes it read, and the verifier graded them under the hash the run was given
   assert.equal(sha256(readFileSync(join(paper, "raw/paper.pdf"))), sha);
   assert.equal(first.verdict, "PASS", first.report.slice(0, 600));
 
@@ -212,13 +239,55 @@ test("the verifier grades only the bytes the run was started with: no hash, a ma
 
   // the hash a run is started with is the one the verifier holds raw/paper.pdf to: cli.py never replaces it
   const wrong = sha256("another paper");
-  const keptHash = harness({ PAPER_PDF_SHA256: wrong });
+  const keptHash = harness({ hash: wrong });
   assert.equal(keptHash.status, 1, keptHash.log);
   assert.deepEqual([keptHash.verdict, keptHash.failures], ["FAIL", ["paper PDF"]]);
   assert.match(keptHash.report, NOT_GRADED(`its SHA-256 is ${sha.slice(0, 16)}…, not the expected ${wrong.slice(0, 16)}…`));
-  const given = harness({ PAPER_PDF_SHA256: sha });
+  const given = harness({ hash: sha });
   assert.equal(given.status, 0, given.log);
   assert.equal(given.verdict, "PASS");
+});
+
+test("paper-extract run starts only with the SHA-256 of the paper's PDF in PAPER_PDF_SHA256, or on a local run given --hash-from-input", { skip: !PY && "PAPER_EXTRACT_PYTHON is not set" }, () => {
+  const { input, paper, harness } = setup("paper");
+  const out = dirname(paper);
+  const sha = sha256(readFileSync(input));
+  // none, or a malformed one: refused before the run makes its out folder
+  const refused = (r: ReturnType<typeof harness>, why: RegExp) => {
+    assert.notEqual(r.status, 0, r.log);
+    assert.match(r.log, why);
+    assert.equal(existsSync(out), false, "the run made its out folder");
+  };
+  refused(harness({ hash: null }), /no expected SHA-256 of the paper's PDF was passed \(PAPER_PDF_SHA256\); a local run may pass --hash-from-input/);
+  for (const bad of [sha.toUpperCase(), "", sha.slice(1), `${sha}0`, `${sha}\n`]) {
+    refused(harness({ hash: bad }), /the expected SHA-256 \(PAPER_PDF_SHA256\) is not 64 lowercase hex digits/);
+  }
+  refused(harness({ hash: sha.toUpperCase(), flags: ["--hash-from-input"] }), /is not 64 lowercase hex digits/);
+
+  const notGraded = (r: ReturnType<typeof harness>, got: string, expected: string) => {
+    assert.equal(r.status, 1, r.log);
+    assert.deepEqual([r.verdict, r.failures], ["FAIL", ["paper PDF"]], r.report.slice(0, 600));
+    assert.match(r.report, NOT_GRADED(`its SHA-256 is ${got.slice(0, 16)}…, not the expected ${expected.slice(0, 16)}…`));
+  };
+  // a local run given the flag: the hash of the input's bytes as cli.py reads them
+  const local = harness({ hash: null, flags: ["--hash-from-input"] });
+  assert.equal(local.status, 0, local.log);
+  assert.equal(local.verdict, "PASS", local.report.slice(0, 600));
+  assert.equal(sha256(readFileSync(join(paper, "raw/paper.pdf"))), sha);
+  // the flag never replaces a hash the run was given
+  const wrong = sha256("another paper");
+  notGraded(harness({ hash: wrong, flags: ["--hash-from-input"] }), sha, wrong);
+
+  // a paper folder an earlier run made, whose raw/paper.pdf changed after the server took its hash
+  const pdf = join(paper, "raw/paper.pdf");
+  appendFileSync(pdf, "\n% appended\n");
+  notGraded(harness({ hash: sha, spec: paper }), sha256(readFileSync(pdf)), sha);
+
+  // an input with other bytes than the ones the server hashed
+  rmSync(out, { recursive: true, force: true });
+  appendFileSync(input, "\n% appended\n");
+  notGraded(harness({ hash: sha }), sha256(readFileSync(input)), sha);
+  assert.equal(readFileSync(pdf).equals(readFileSync(input)), true, "raw/paper.pdf holds the input's bytes");
 });
 
 test("a manifest that names another text layer fails the run, and a line missing from paper.md is unaccounted against the paper's own PDF", { skip: !PY && "PAPER_EXTRACT_PYTHON is not set" }, () => {

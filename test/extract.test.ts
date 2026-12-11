@@ -55,8 +55,15 @@ test("the extractor runs exactly one command, with the paths and environment its
     "/opt/paper-extract/venv/bin/paper-extract run extract/2611.33791v1.pdf --route pdf --out extract/out",
   );
   // the sandbox runs it under coreutils timeout (TERM at 600 s, KILL 30 s later), with its output sent to a log file,
-  // so eve never holds the harness's output in memory
-  assert.equal(core.runCommand("2611.33791v1"), `timeout -k 30 600 ${core.extractCommand("2611.33791v1")} > extract/run.log 2>&1`);
+  // so eve never holds the harness's output in memory, and with the server's SHA-256 of the PDF in PAPER_PDF_SHA256,
+  // which the harness refuses to run without
+  const sha = "0123456789abcdef".repeat(4);
+  assert.equal(core.runCommand("2611.33791v1", sha), `PAPER_PDF_SHA256=${sha} timeout -k 30 600 ${core.extractCommand("2611.33791v1")} > extract/run.log 2>&1`);
+  for (const bad of ["", sha.toUpperCase(), sha.slice(1), `${sha}0`, `${sha.slice(1)} `, `${sha.slice(2)}; `]) {
+    assert.throws(() => core.runCommand("2611.33791v1", bad), /runCommand: not a SHA-256/, bad);
+  }
+  // the extraction record keeps the command without the hash, which it records beside the PDF's URL
+  assert.ok(!core.extractCommand("2611.33791v1").includes("PAPER_PDF_SHA256"));
   assert.deepEqual(core.TIMED_OUT_EXIT_CODES, [124, 137]);
   assert.equal(core.bundleDir("2611.33791v1"), "extract/out/2611.33791v1/out");
   // extract-core.ts holds copies so the steps don't import sandbox.ts; these must match the template's.
@@ -103,14 +110,14 @@ test("every command the extractor's server sends turns user namespaces off, clos
   const head = `${core.USERNS_OFF}; ${core.CLOSE_FDS}; exec /usr/bin/timeout -k 5`;
   const inner = `/usr/bin/unshare --pid --fork --mount --kill-child --net --ipc -- /bin/bash -c '${setup}; ${drop}' unprivileged`;
   assert.equal(
-    core.unprivileged(core.runCommand("2611.33791v1"), core.RUN_SECONDS),
-    `${head} 660 ${inner} 'timeout -k 30 600 /opt/paper-extract/venv/bin/paper-extract run extract/2611.33791v1.pdf --route pdf --out extract/out > extract/run.log 2>&1'`,
+    core.unprivileged(core.runCommand("2611.33791v1", "ab".repeat(32)), core.RUN_SECONDS),
+    `${head} 660 ${inner} 'PAPER_PDF_SHA256=${"ab".repeat(32)} timeout -k 30 600 /opt/paper-extract/venv/bin/paper-extract run extract/2611.33791v1.pdf --route pdf --out extract/out > extract/run.log 2>&1'`,
   );
   assert.ok(core.unprivileged("true").startsWith(`${head} 120 /usr/bin/unshare `));
   for (const bad of [0, -1, 1.5, 3601, Number.NaN]) assert.throws(() => core.unprivileged("true", bad), /bad time limit/, String(bad));
   // the whole shell text goes inside, pipes, quotes and redirections included, and comes back out unchanged
   const commands = [
-    core.runCommand("2611.33791v1"),
+    core.runCommand("2611.33791v1", "ab".repeat(32)),
     core.pageCountCommand("extract/2611.33791v1.pdf"),
     core.bundleListingCommand("extract/out/2611.33791v1/out"),
     core.clearReportCommand("2611.33791v1"),

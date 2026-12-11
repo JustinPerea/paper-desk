@@ -117,7 +117,9 @@ test("a CC BY paper becomes a PR adding papers/<id>/ with its attribution; nothi
   assert.equal(box.commands[1], `set -o pipefail; timeout -k 5 60 pdfinfo extract/${ID}.pdf 2>/dev/null | grep '^Pages:' | head -c 256`);
   // a report an earlier run left is removed first, so the one read afterwards is this run's own
   assert.equal(box.commands[2], `rm -f extract/out/${ID}/out/validation_report.md`);
-  assert.equal(box.commands[3], `timeout -k 30 600 /opt/paper-extract/venv/bin/paper-extract run extract/${ID}.pdf --route pdf --out extract/out > extract/run.log 2>&1`);
+  // the harness runs with the SHA-256 this server took of the PDF it fetched: the verifier grades only those bytes
+  assert.equal(box.commands[3], `PAPER_PDF_SHA256=${PDF_SHA} timeout -k 30 600 /opt/paper-extract/venv/bin/paper-extract run extract/${ID}.pdf --route pdf --out extract/out > extract/run.log 2>&1`);
+  assert.deepEqual(box.runHashes, [PDF_SHA]);
   assert.deepEqual(box.envs[3], { TIKTOKEN_CACHE_DIR: "/opt/paper-extract/tiktoken" });
   // the report is checked and read in one command: a plain file with one link that the sandbox user owns
   assert.equal(box.commands[4], readCommand([{ path: `extract/out/${ID}/out/validation_report.md`, max: MAX_REPORT_BYTES }]));
@@ -257,6 +259,22 @@ test("a PDF whose copy in extract/ doesn't hash to what the server fetched stops
   lost.writeFiles = async () => undefined;
   await assert.rejects(runExtract({ sandbox: lost }), /the inbox seal failed \(exit 1\)/);
   assert.deepEqual(lost.commands, []);
+});
+
+test("a PDF swapped in extract/ after staging is graded against the hash this server fetched with, and fails with that reason", async () => {
+  const box = sandbox();
+  const other = Buffer.from("%PDF-1.4 another paper\n");
+  // after the page count, as a process an earlier command left would, if one could outlive its command
+  box.afterRun = (command) => {
+    if (command.includes("pdfinfo")) writeFileSync(join(box.root, `extract/${ID}.pdf`), other);
+  };
+  const { result, github } = await runExtract({ sandbox: box });
+  assert.match(result.summary, /\(verdict_fail\)/);
+  // the run was started with the server's hash, not the swapped file's
+  assert.deepEqual(box.runHashes, [PDF_SHA]);
+  const report = readFileSync(join(box.root, `extract/out/${ID}/out/validation_report.md`), "utf8");
+  assert.ok(report.includes(`- FAIL: raw/paper.pdf was not graded: its SHA-256 is ${sha256(other).slice(0, 16)}…, not the expected ${PDF_SHA.slice(0, 16)}…`), report);
+  assert.deepEqual(refsOf(github), ["main"]);
 });
 
 test("a process left in another PID namespace that the sweep can't clear stops the step before the PDF goes in", async () => {

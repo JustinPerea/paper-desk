@@ -38,6 +38,9 @@ export const JUSTIN_AUTH = defaultGitHubAuth({
 
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 export const REPORT_PASS = "# Validation report\n\n**Verdict: PASS**\n\n- Exact 8-gram coverage (strictest view): **99.75%**\n- Accounted for: **100.00%**\n";
+/** validate.py's report when raw/paper.pdf does not hold the bytes PAPER_PDF_SHA256 names (paper_pdf.bound). */
+export const reportNotGraded = (got: string, expected: string) =>
+  `# Validation report\n\n**Verdict: FAIL** (failures: paper PDF)\n\n## Paper PDF\n\n- FAIL: raw/paper.pdf was not graded: its SHA-256 is ${got.slice(0, 16)}…, not the expected ${expected.slice(0, 16)}…\n`;
 
 /** The files the harness's PDF route leaves in out/, small: text, data, an empty table part and two PNG crops. */
 export function syntheticBundle(stem: string): Record<string, string | Uint8Array> {
@@ -72,6 +75,8 @@ export class FakeExtractSandbox {
   violations: string[] = [];
   envs: (Record<string, string> | undefined)[] = [];
   probes = 0;
+  /** The PAPER_PDF_SHA256 each harness run was started with, in order. */
+  runHashes: string[] = [];
   /** Runs right after the bundle listing, to change the files between the listing and the reads. */
   afterList?: (out: string) => void;
   /** Runs after every command, with its shell text, to change the working folder between commands. */
@@ -234,10 +239,20 @@ export class FakeExtractSandbox {
       readFileSync(this.at(`extract/${info[1]}.pdf`));
       return this.pages === null ? done(1) : done(0, `Pages:           ${this.pages}\n`);
     }
-    const run = /^timeout -k 30 600 \/opt\/paper-extract\/venv\/bin\/paper-extract run extract\/(\S+)\.pdf --route pdf --out extract\/out > extract\/run\.log 2>&1$/.exec(command);
+    const run = /^PAPER_PDF_SHA256=([0-9a-f]{64}) timeout -k 30 600 \/opt\/paper-extract\/venv\/bin\/paper-extract run extract\/(\S+)\.pdf --route pdf --out extract\/out > extract\/run\.log 2>&1$/.exec(command);
     if (run) {
-      const stem = run[1]!;
-      readFileSync(this.at(`extract/${stem}.pdf`));
+      const stem = run[2]!;
+      this.runHashes.push(run[1]!);
+      // as validate.py does: raw/paper.pdf (here the PDF in extract/) is graded only when it holds the bytes the hash
+      // names; otherwise the report holds that one failure and the run exits 1
+      const staged = createHash("sha256").update(readFileSync(this.at(`extract/${stem}.pdf`))).digest("hex");
+      if (run[1] !== staged) {
+        writeFileSync(this.at("extract/run.log"), this.runLog(stem));
+        const out = this.at(`extract/out/${stem}/out`);
+        mkdirSync(out, { recursive: true });
+        writeFileSync(join(out, "validation_report.md"), reportNotGraded(staged, run[1]!));
+        return done(this.harnessExit ?? 1);
+      }
       writeFileSync(this.at("extract/run.log"), this.runLog(stem));
       if (this.outLink) {
         mkdirSync(this.at(`extract/${this.outLink}`), { recursive: true });
