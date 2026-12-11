@@ -1056,5 +1056,10 @@ The `table` family samples: a caption start and one distinct cell per table. `ta
   bounds every search ahead (a `\verb` delimiter within its line, `\endcsname` within 4 KB), and keeps running
   counts on its stack, so "inside a definition" costs the same at any depth. A file with conditionals nested more
   than 100 deep is left as written.
+- **Algorithms set inside a figure.** 2611.33896v1 sets its two algorithms side by side in minipages inside one `figure`.
+  The figure handler ran first, took the algorithms' captions as its own and numbered the figure from `alg:train`'s
+  label, so the manifest held `fig1` and `fig2` twice and the assembler printed Figure 1 and Figure 2 again where the
+  algorithms stand. Algorithms are now rendered before figures, and a figure with no caption and nothing drawn (no
+  image, TikZ, picture or `\input`) gives its content as text. Stage 5 stops when two floats share an id.
 - **Joining branches.** When a kept branch ends in a control word and the text after it starts with a letter, a space goes between them (`\ifpre\hline\fi` then `cell` would read as `\hlinecell`). The line end after `\fi` is dropped as TeX drops it.
 - **Tests.** `test/tex-conditionals.test.ts`: the scan, the markers, the value read from log lines, the resolution, a probe that compiles differently, and a paper written for the test built with real pdflatex (skipped without it). A second paper sets the flag inside table cells from macros, globally and for one cell only; its three table conditionals stay as written. Mutations, each caught: no level check, no nonce filter, no space when joining, no construct detection, no check of the probe's compile, no branch check, no prefix check, no guard, settings inside definitions not marked.

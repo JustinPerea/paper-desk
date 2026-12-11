@@ -27,6 +27,11 @@ for _f in man["figures"]:
     if not latex_tables.SAFE_ID.fullmatch(str(_f.get("id") or "")) or (
             _f.get("page") is not None and not re.fullmatch(r"[0-9]{1,5}", str(_f["page"]))):
         sys.exit(f"figure {_f.get('id')!r} (page {_f.get('page')!r}) cannot name a file")
+# One id names one float: a second float under the same id would print the first one's caption and files in its place
+_ids = [str(x.get("id")) for x in man["figures"] + man["tables"]]
+_twice = sorted({i for i in _ids if _ids.count(i) > 1})
+if _twice:
+    sys.exit(f"float ids used twice: {', '.join(_twice[:10])}")
 meta = json.loads((P / "raw/metadata.json").read_text())
 tables = latex_tables.main(P)
 

@@ -68,6 +68,7 @@ Apart from the removals and settings above, every change is behaviour-neutral on
 - `agent_files.py` (new), `cli.py`, `assemble.py`, `assemble_pdf.py`: `run` stops before the first stage when anything under `agent/` is a symbolic link or neither a regular file nor a folder, and the assemblers read and copy agent files only as regular files with no symbolic link on the way. `test/build-tex.test.ts` covers it.
 - `texmath.py`, `prepare_tex.py`, `latex_tables.py`, `assemble.py` (TeX route, record only): each TeX stage writes the commands it had no rule for into `work/tex_leaks.json`, one entry per stage, and pandoc runs with `--log` so the commands it skipped are listed too (`work/pandoc_log.json`). The bundle does not change.
 - `texconds.py` (new), `build_tex.py`, `prepare_tex.py` (changes output, TeX route): a paper's own conditionals (a `\newif` flag, `\ifdefined\name`, `\iftrue`/`\iffalse`) are decided by TeX. After the build, `build_tex.py` compiles a marked copy once in `build/_probe` and writes `build/conditionals.json`; `prepare_tex.py` keeps the branch TeX took in every `.tex` file and in `<stem>.bbl`, and drops the setters of declared flags. Upstream passed both branches on. `test/tex-conditionals.test.ts` covers it.
+- `prepare_tex.py`, `assemble.py` (changes output, TeX route): algorithms are rendered before figures, so a figure that only lays out algorithms is not numbered from their labels, and a figure with no caption and nothing drawn gives its content as text. `assemble.py` stops when two floats share an id.
 
 ## Notes
 

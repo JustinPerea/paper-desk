@@ -1330,7 +1330,17 @@ def float_tabular_text(body):
     return " ".join(p for p in parts if p)
 
 
+FIG_DRAWING_RX = re.compile(IMG_RX + r"|\\begin\{(?:tikzpicture|picture|pspicture|overpic|forest)\}|\\includepdf"
+                            r"|\\(?:input|include|import|subimport)\s*\{")
+
+
 def fig_handler(env, body):
+    if not caption_label(body) and not FIG_DRAWING_RX.search(body):
+        # a float that only lays out what is in it, with no caption and nothing drawn (2611.33896v1 sets two algorithms
+        # side by side in one): its content goes on as text, not as an unnumbered figure with no image
+        body = re.sub(r"^\s*\[[^\]\n]*\]", "", body)          # the float's placement, [t!]
+        return "\n\n" + re.sub(r"\\(?:begin|end)\{minipage\}(?:\[[^\]]*\])*(?:\{[^{}]*\})?|\\centering\b|\\hfill\b",
+                               "\n", body) + "\n\n"
     # A figure float that also stacks a \captionof{table} + tabular inside it (e.g., to keep a figure and ablation table
     # together on one page): split out the table so both the figure and the table are extracted as first-class objects.
     extra_table = ""
@@ -1698,6 +1708,9 @@ def algorithm_handler(env, body):
     return f"\n\n{head}\n\n{algo_body}\n\n"
 
 
+# algorithms first: one set inside a figure (two side by side in minipages) is numbered and captioned as an algorithm,
+# not taken as the figure's own caption
+doc = replace_env(doc, ["algorithm*", "algorithm"], algorithm_handler)
 doc = replace_env(doc, ["figure*", "figure", "wrapfigure"], fig_handler)
 def longtable_handler(env, body):
     """Standalone \\begin{longtable}[pos]{colspec}...\\end{longtable} (not wrapped in \\begin{table})."""
@@ -1742,7 +1755,6 @@ def longtable_handler(env, body):
 doc = replace_env(doc, ["table*", "table", "wraptable", "sidewaystable*", "sidewaystable"], table_handler)
 doc = replace_env(doc, ["longtable"], longtable_handler)
 doc = extract_captionof_tables(doc)
-doc = replace_env(doc, ["algorithm*", "algorithm"], algorithm_handler)
 
 
 def float_caption_notes(doc):

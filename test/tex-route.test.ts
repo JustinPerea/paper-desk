@@ -286,3 +286,45 @@ test("stage 2 records a command it had no rule for in a caption", { skip }, () =
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("algorithms set side by side inside a figure are Algorithms 1 and 2, not a second Figure 1 and 2 (2611.33896v1)", { skip }, () => {
+  const dir = paper({
+    "main.tex": doc(
+      "\\begin{figure}[t]\\centering\\includegraphics{teaser.png}\\caption{Teaser.}\\label{fig:teaser}\\end{figure}\n" +
+      "Before.\n\n\\begin{figure}[t!]\n\\begin{minipage}[t]{0.47\\textwidth}\n\\begin{algorithm}[H]\n\\caption{Training}\n" +
+      "\\label{alg:train}\n\\begin{algorithmic}[1]\n\\State train\n\\end{algorithmic}\n\\end{algorithm}\n\\end{minipage}\\hfill\n" +
+      "\\begin{minipage}[t]{0.47\\textwidth}\n\\begin{algorithm}[H]\n\\caption{Decoding step}\n\\label{alg:decode}\n" +
+      "\\begin{algorithmic}[1]\n\\State decode\n\\end{algorithmic}\n\\end{algorithm}\n\\end{minipage}\n\\end{figure}\n\nAfter.",
+      "\\usepackage{graphicx,algorithm,algpseudocode}\n",
+    ),
+    "teaser.png": "",
+  });
+  writeFileSync(join(dir, "build/main.aux"), "\\relax\n\\newlabel{fig:teaser}{{1}{1}}\n\\newlabel{alg:train}{{1}{2}}\n" +
+    "\\newlabel{alg:decode}{{2}{2}}\n");
+  try {
+    const r = prepare(dir);
+    assert.equal(r.status, 0, r.stderr);
+    const m = JSON.parse(readFileSync(join(dir, "work/manifest.json"), "utf8")) as { figures: { id: string; label: string | null }[] };
+    assert.deepEqual(m.figures.map((f) => [f.id, f.label]), [["fig1", "fig:teaser"]]);
+    assert.equal(r.body.match(/ZZFIGUREfig1ZZ/g)?.length, 1);
+    assert.match(r.body, /Before\.[\s\S]*\\textbf\{Algorithm 1:\} Training[\s\S]*\\textbf\{Algorithm 2:\} Decoding step[\s\S]*After\./);
+    assert.doesNotMatch(r.body, /\[t!\]|\\begin\{minipage\}|Figure \(unnumbered\)/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("stage 5 stops when two floats share an id, instead of printing one in the other's place", { skip }, () => {
+  const dir = mkdtempSync(join(tmpdir(), "tex-route-"));
+  mkdirSync(join(dir, "work"), { recursive: true });
+  writeFileSync(join(dir, "work/manifest.json"), JSON.stringify({
+    figures: [{ id: "fig1", number: "1", page: "1" }, { id: "fig1", number: "1", page: "4" }], tables: [],
+  }));
+  try {
+    const r = runPython([join(ROOT, "test/support/run-stage.py"), HARNESS, "assemble.py", dir]);
+    assert.notEqual(r.status, 0);
+    assert.match(r.stderr, /float ids used twice: fig1/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
