@@ -1,15 +1,15 @@
 """The note the PDF route writes under a display, and which lines validate.py excuses as that note.
 
-Usage: python3 -I -B fixed-notes.py <harness dir>. Draws a one-page paper with a section heading, a paragraph and a
-numbered display (x = a + b), runs assemble_pdf.py and validate.py on it as the harness runs them, then writes each
-form of the note below into out/paper.md and paper.slim.md in place of the one assemble_pdf wrote and runs validate.py
-again (out/equations holds eq1.png, which assemble_pdf wrote, and copies of it under each other name a form uses, except
-eq7.png; eq2.png is a folder, eq3.png a link to a copy outside out/ and eq4.png a link to eq1.png). Then, with the note as written, it runs
-validate.py with out/equations a link to a folder in out/ holding the same files, and with out/equations
-unreadable (skipped as root, who can read it anyway). Prints
-JSON: the notes assemble_pdf wrote, fixed_notes' notes for eq1, and per form the verdict's failures and the paper.md
-lines the report counts as inserted text. The scripts are started without -I, so that they import their siblings and
-stay offline (test/support/offline-python).
+Usage: python3 -I -B fixed-notes.py <harness dir>. Draws a one-page paper with a section heading, paragraphs and a
+numbered display (x = a + b, its tag at the column's right edge), runs assemble_pdf.py and validate.py on it as the
+harness runs them, then writes each form of the note below into out/paper.md and paper.slim.md in place of the one
+assemble_pdf wrote and runs validate.py again (out/equations holds eq1.png, which assemble_pdf wrote, and copies of it
+under each other name a form uses, except eq7.png; eq2.png is a folder, eq3.png a link to a copy outside out/ and
+eq4.png a link to eq1.png). Then, with the note as written, it runs validate.py with out/equations a link to a folder in
+out/ holding the same files, and with out/equations unreadable (skipped as root, who can read it anyway). Prints JSON:
+the notes assemble_pdf wrote, fixed_notes' notes for eq1, and per form the verdict's failures and the paper.md lines the
+report counts as inserted text. The scripts are started without -I, so that they import their siblings and stay offline
+(test/support/offline-python).
 """
 import json, os, pathlib, re, subprocess, sys, tempfile
 
@@ -31,9 +31,14 @@ def paper(p):
     pg.insert_text((72, 150), "1  Introduction", fontsize=12, fontname="tibo")
     pg.insert_textbox(pymupdf.Rect(72, 160, 540, 230), PARA, fontsize=10, fontname="tiro")
     pg.insert_text((250, 250), "x = a + b", fontsize=11, fontname="tiit")
-    pg.insert_text((520, 250), "(1)", fontsize=10, fontname="tiro")
+    # the tag flush with the column's right edge, which the justified paragraph below sets: the verifier places a
+    # numbered display on the page that prints its tag there
+    pg.insert_text((540 - pymupdf.get_text_length("(1)", fontname="tiro", fontsize=10), 250), "(1)", fontsize=10,
+                   fontname="tiro")
     pg.insert_textbox(pymupdf.Rect(72, 268, 540, 360), "where a and b are the two bins. " + PARA, fontsize=10,
                       fontname="tiro")
+    pg.insert_textbox(pymupdf.Rect(72, 420, 540, 520), "The count is checked once a night. " + PARA + " " + PARA,
+                      fontsize=10, fontname="tiro", align=pymupdf.TEXT_ALIGN_JUSTIFY)
     doc.save(p / "raw/paper.pdf")
     (p / "raw/metadata.json").write_text(json.dumps({"id": "test", "title": "Counting Widgets",
                                                      "authors": ["A. Person"], "abstract": ""}))

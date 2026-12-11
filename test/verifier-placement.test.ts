@@ -149,7 +149,7 @@ test("an unnumbered display is placed only when it is exactly the glyphs printed
   ])
     assert.equal(boxes[c], false, c);
   assert.deepEqual(place.base, BASE);
-  for (const [c, eq] of [
+  for (const [c, eq] of <[string, string][]>[
     ["a box grown over a prose line", "eq2"],
     ["a box that leaves out a row", "eq3"],
     ["a display with a glyph left out", "eq2"],
