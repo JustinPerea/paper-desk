@@ -24,7 +24,7 @@ lines, and whether the input file is unchanged; and "validate": validate.py run 
 whose manifest lists no font as unchecked, giving its failures and the report's lines about unreadable fonts.
 "safe names" holds glyphs.safe_font_name for three names.
 """
-import contextlib, hashlib, io, json, pathlib, re, subprocess, sys, tempfile
+import contextlib, hashlib, io, json, os, pathlib, re, subprocess, sys, tempfile
 
 H = pathlib.Path(sys.argv[1])
 sys.path.insert(0, str(H))
@@ -176,9 +176,13 @@ def validate(path):
     (paper / "raw/paper.pdf").write_bytes(path.read_bytes())
     (paper / "work/manifest.json").write_text(json.dumps(MANIFEST))
     (paper / "out/paper.md").write_text("ABC\n\nWidget\n")
-    r = subprocess.run([sys.executable, "-B", str(H / "validate.py"), str(paper)], cwd=H, capture_output=True, text=True)
+    env = {**os.environ, "PAPER_ROUTE": "pdf", "PAPER_ROUTE_REASON": "route_forced_pdf"}   # the route the caller gives
+    r = subprocess.run([sys.executable, "-B", str(H / "validate.py"), str(paper)], cwd=H, capture_output=True, text=True, env=env)
     report = (paper / "out/validation_report.md").read_text(encoding="utf-8")
-    failures = re.search(r"\*\*Verdict: \w+\*\*(?: \(failures: ([^)]*)\))?", report).group(1) or ""
+    head = report.split("\n")
+    assert head[3] == "Route: PDF text layer (the PDF route was requested).", head[:8]
+    # a FAIL names its failures on line 8 of the report's fixed head
+    failures = head[7][len("Failures: "):] if len(head) > 7 and head[7].startswith("Failures: ") else ""
     return {"exit": r.returncode, "failures": [f for f in failures.split(", ") if f],
             "lines": [l for l in report.splitlines() if "glyph check cannot read font" in l]}
 

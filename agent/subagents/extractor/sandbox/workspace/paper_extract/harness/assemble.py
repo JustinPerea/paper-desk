@@ -6,8 +6,9 @@ transcriptions (agent/), verbatim prompts and the bibliography into out/paper.md
 sidecar files: references.json, equations.json, source_comments.md, figures/*.png.
 usage: assemble.py <paper_dir>
 """
-import json, pathlib, re, shutil, sys
+import json, os, pathlib, re, shutil, sys
 import safe_exec
+import agent_files
 from texmath import tex_to_text
 import latex_tables
 from views import Views, auto_header, count_tokens
@@ -17,16 +18,26 @@ W, A, O = P / "work", P / "agent", P / "out"
 shutil.rmtree(O / "figures", ignore_errors=True)  # regenerated in full: no images from earlier runs
 (O / "figures").mkdir(parents=True)
 # Agent-curated sidecars: plotted data (figure JSON) and executable code derived from the paper.
-for sub, dest in (("data", O / "figures"), ("code", O / "code")):
-    for f in sorted((A / sub).glob("*")) if (A / sub).is_dir() else []:
-        dest.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(f, dest / f.name)
+agent_files.copy_sidecars(A, O)  # regular files only
 man = json.loads((W / "manifest.json").read_text())
+# A figure's id and page name files under out/figures (<id>.png, <id>_page<N>.png). prepare_tex.py makes the ids and
+# keeps only digit pages; anything else is refused here too.
+for _f in man["figures"]:
+    if not latex_tables.SAFE_ID.fullmatch(str(_f.get("id") or "")) or (
+            _f.get("page") is not None and not re.fullmatch(r"[0-9]{1,5}", str(_f["page"]))):
+        sys.exit(f"figure {_f.get('id')!r} (page {_f.get('page')!r}) cannot name a file")
 meta = json.loads((P / "raw/metadata.json").read_text())
 tables = latex_tables.main(P)
 
-safe_exec.run(["pandoc", "--sandbox", str(W / "body.tex"), "-f", "latex", "-t", "gfm", "--wrap=none",
-                "--shift-heading-level-by=1", "-o", str(W / "pandoc.md")], check=True)
+# pandoc's whole environment: PATH, the locale, and a HOME of its own with nothing in it
+_home = W / "_pandoc_home"
+if _home.is_symlink() or _home.is_file():
+    _home.unlink()
+elif _home.exists():
+    shutil.rmtree(_home)
+_home.mkdir()
+_env = {k: os.environ[k] for k in ("PATH", "LANG", "LC_ALL", "LC_CTYPE") if k in os.environ} | {"HOME": str(_home)}
+safe_exec.run(safe_exec.pandoc_argv(str(W / "body.tex"), str(W / "pandoc.md")), check=True, env=_env)
 md = (W / "pandoc.md").read_text()
 md = re.sub(r"\$`(.+?)`\$", lambda m: tex_to_text(m.group(1).replace("\n", " ")), md, flags=re.S)
 md = re.sub(r"(?m)^ZZBULLETZZ ", "- ", md)
@@ -57,8 +68,8 @@ part, parts = V.part, V.parts
 
 
 def agent_file(rel):
-    f = A / rel
-    if f.exists():
+    f = agent_files.checked(A, rel)
+    if f:
         return f.read_text().strip()
     missing.append(rel)
     return None

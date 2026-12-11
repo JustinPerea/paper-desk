@@ -70,9 +70,11 @@ test("only safe_exec.py starts other programs", () => {
 });
 
 test("the TeX route runs pandoc with --sandbox", () => {
-  const calls = [...read(join(HARNESS, "assemble.py")).matchAll(/safe_exec\.run\(\["pandoc", ([^\]]*)\]/g)];
-  assert.equal(calls.length, 1);
-  assert.match(calls[0]![1]!, /^"--sandbox", /);
+  // one call, with safe_exec's one argv for pandoc; safe_exec refuses any other (test/build-tex.test.ts)
+  const src = read(join(HARNESS, "assemble.py"));
+  assert.equal([...src.matchAll(/safe_exec\.run\(safe_exec\.pandoc_argv\(/g)].length, 1);
+  assert.doesNotMatch(src, /"pandoc"/);
+  assert.match(read(join(HARNESS, "safe_exec.py")), /return \["pandoc", \*PANDOC_RTS, "--sandbox", src, /);
 });
 
 test("safe_exec allows the harness's own Python and a fixed list of tools from PATH", () => {
@@ -80,7 +82,7 @@ test("safe_exec allows the harness's own Python and a fixed list of tools from P
   const block = /^TOOLS = frozenset\(\{([\s\S]*?)\}\)/m.exec(src);
   assert.ok(block, "TOOLS is a frozenset literal");
   const tools = [...block[1]!.matchAll(/"([^"]+)"/g)].map((m) => m[1]).sort();
-  assert.deepEqual(tools, ["biber", "bibtex", "docling", "lualatex", "ocrmypdf", "pandoc", "pdfinfo", "pdflatex", "pdftoppm", "tesseract", "xelatex"]);
+  assert.deepEqual(tools, ["biber", "bibtex", "docling", "ocrmypdf", "pandoc", "pdfinfo", "pdflatex", "pdftoppm", "tesseract", "xelatex"]);
   assert.match(src, /if kwargs\.get\("shell"\):\n\s+raise PermissionError/);
   assert.match(src, /for key in \("executable", "preexec_fn"\):\n\s+if key in kwargs:\n\s+raise PermissionError/);
   assert.match(src, /if exe != sys\.executable:/);

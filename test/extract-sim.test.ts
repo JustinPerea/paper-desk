@@ -8,7 +8,7 @@ import { gatePaper, openPaperPr } from "../agent/lib/extract-steps";
 import extractPdf from "../agent/subagents/extractor/tools/extract_pdf";
 import publishNight from "../agent/tools/publish_night";
 import { FakeGitHub } from "./support/fake-github";
-import { ABS_HTML, FAKE_PDF, FakeExtractSandbox, ID, JUSTIN_AUTH, REPORT_PASS, runExtract, sha256, syntheticBundle, withFakeFetch } from "./support/extract-sim";
+import { ABS_HTML, FAKE_PDF, FakeExtractSandbox, ID, JUSTIN_AUTH, REPORT_PASS, reportHead, runExtract, sha256, syntheticBundle, withFakeFetch } from "./support/extract-sim";
 import { APP_AUTH } from "./support/night-sim";
 
 /**
@@ -293,7 +293,7 @@ test("a PDF over the page cap, or one pdfinfo can't read, never reaches the harn
 
 test("only a PASS bundle from a run that exited 0 and finished in time, naming this paper, with nothing but allowed files, is uploaded", async () => {
   const cases: [string, (stem: string) => Record<string, string | Uint8Array | { symlink: string }>, RegExp][] = [
-    ["FAIL verdict", (s) => ({ ...syntheticBundle(s), "validation_report.md": "**Verdict: FAIL** (failures: unaccounted text)\n" }), /\(verdict_fail\)/],
+    ["FAIL verdict", (s) => ({ ...syntheticBundle(s), "validation_report.md": reportHead("FAIL") }), /\(verdict_fail\)/],
     ["no report", (s) => {
       const b: Record<string, string | Uint8Array> = syntheticBundle(s);
       delete b["validation_report.md"];
@@ -326,6 +326,32 @@ test("only a PASS bundle from a run that exited 0 and finished in time, naming t
     if (exit !== 1) assert.deepEqual(box.reads, [], "a stopped run's report is not read");
     assert.deepEqual(refsOf(github), ["main"]);
   }
+});
+
+test("after a TeX route fallback only out/ is read and uploaded: nothing from work/ (where the TeX attempt is) reaches the PR", async () => {
+  const plain = sandbox();
+  const before = await runExtract({ sandbox: plain });
+  const box = sandbox();
+  // what cli.py leaves in work/ when the PDF route made the bundle: the TeX attempt, with a bundle of its own that
+  // would pass every check, and the run record
+  box.beside = (stem) => ({
+    "work/tex_attempt/out/index.json": JSON.stringify({ arxiv_id: stem, tokenizer: "o200k_base", files: {} }),
+    "work/tex_attempt/out/paper.md": "# from the TeX route\n",
+    "work/tex_attempt/out/source_comments.md": "% a comment from the source\n",
+    "work/tex_attempt/out/validation_report.md": "**Verdict: PASS**\n",
+    "work/tex_attempt/out/parts/sec01.md": "TeX text\n",
+    "work/tex_attempt/work/failed_stage.log": "stand-in\n",
+    "work/route.json": JSON.stringify({ route: "pdf", route_reason: "tex_verdict", fallback_from_tex: true, tex_attempt: null }),
+    "work/tex_fallback.json": JSON.stringify({ stage: "6 validate", reason: "tex_verdict" }),
+  });
+  const { result, github } = await runExtract({ sandbox: box });
+  assert.equal(result.pr, 1, result.summary);
+  assert.deepEqual(branchFiles(github, BRANCH), branchFiles(before.github, BRANCH));
+  assert.equal(text(github, BRANCH, `${DIR}/paper.md`), text(before.github, BRANCH, `${DIR}/paper.md`));
+  // every file read came from the bundle folder, through the commands; nothing through the file API
+  const read = box.reads.map((r) => r.path);
+  assert.ok(read.length > 0 && read.every((p) => p.startsWith(`extract/out/${ID}/out/`)), read.join(" "));
+  assert.deepEqual(box.violations, []);
 });
 
 test("the run log's tail goes into the warning as one JSON string, so the harness can't write log lines of its own", async () => {
@@ -427,7 +453,7 @@ test("reads from the sandbox are bounded: a file that grows after the listing, a
 
   // A report over its cap is not read whole, and counts as no report.
   const report = sandbox();
-  report.bundle = (s) => ({ ...syntheticBundle(s), "validation_report.md": `**Verdict: PASS**\n${"x".repeat(MAX_REPORT_BYTES)}` });
+  report.bundle = (s) => ({ ...syntheticBundle(s), "validation_report.md": `${reportHead()}${"x".repeat(MAX_REPORT_BYTES)}` });
   const b = await runExtract({ sandbox: report });
   assert.match(b.result.summary, /\(extraction_failed\)/);
   assert.deepEqual(report.reads.map((r) => r.bytes), [MAX_REPORT_BYTES + 1]);

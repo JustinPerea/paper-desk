@@ -9,6 +9,7 @@ import { ARXIV_VERSIONED_ID } from "../agent/lib/extract-flow";
 import { isPdfRedirect } from "../agent/lib/extract-io";
 import { EXTRACT_ENV, LOCKDOWN_COMMANDS, PAPER_EXTRACT_BIN, PDF_INBOX } from "../agent/subagents/extractor/sandbox/sandbox";
 import { licenseFromAbsHtml } from "../lib/reader";
+import { reportHead } from "./support/extract-sim";
 
 /** The rules of a paper extraction (agent/lib/extract-core.ts): licence gate, command, bundle paths, report, tree check, attribution. */
 
@@ -341,10 +342,10 @@ test("an empty table part is only fences and whitespace", () => {
   assert.equal(core.isEmptyPart("**Table 1.** Results\n"), false);
 });
 
-test("the report parser reads the verdict and the two shares", () => {
-  const report = "# Validation\n\n**Verdict: PASS**\n\n- Exact 8-gram coverage (strictest view): **99.75%**\n- Accounted for: **100.00%**\n";
+test("the report parser reads the verdict and the two shares from the head", () => {
+  const report = `${reportHead()}## 1. Text accounting\n`;
   assert.deepEqual(core.parseReport(report), { verdict: "PASS", accounted: 100, exact: 99.75 });
-  assert.deepEqual(core.parseReport("**Verdict: FAIL** (failures: unaccounted text)"), { verdict: "FAIL", accounted: null, exact: null });
+  assert.deepEqual(core.parseReport(reportHead("FAIL", { exact: "97.76", accounted: "99.10" })), { verdict: "FAIL", accounted: 99.1, exact: 97.76 });
   assert.deepEqual(core.parseReport("no verdict here"), { verdict: null, accounted: null, exact: null });
 });
 

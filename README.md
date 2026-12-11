@@ -19,7 +19,7 @@ A bundle is a folder, `papers/<arXiv id>/`:
 | `tables/*.csv` | Table cells rebuilt from the PDF's words. |
 | `equations.json` | Each display equation's printed glyphs, number, page and bounding box. |
 | `references.json` | One entry per printed reference, as printed. |
-| `validation_report.md` | The verdict, the share of the PDF's words accounted for, the share in exact 8-word matches, and the failures and warnings. |
+| `validation_report.md` | Opens with a fixed block: the verdict, the route, the share in exact 8-word matches, the share of the PDF's words accounted for and the PDF's word count; then the failures and warnings. |
 | `extraction.json` | Written by Paper Desk's own code: the PDF's source URL, size and SHA-256, the command that converted it, the commits of the converter and of Paper Desk, the verdict, every file with its SHA-256, the figure and equation image crops left out of the bundle, the empty table parts, and per-file counts of text a rendered view hides (control and format characters, HTML comments). |
 | `ATTRIBUTION.md` | Title, authors, links, licence, the changes made and any text a rendered view doesn't show. See [Licences and attribution](#licences-and-attribution). |
 
