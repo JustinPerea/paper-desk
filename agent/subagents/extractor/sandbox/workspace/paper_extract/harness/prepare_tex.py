@@ -6,9 +6,10 @@ Outputs: <paper_dir>/work/body.tex      prose with citations/refs resolved and p
          <paper_dir>/work/manifest.json figures, tables, equations, prompts, labels, citations,
                                         bibliography, abstract, source comments
 """
-import json, os, re, sys, pathlib
+import json, locale, os, re, sys, pathlib
 from collections import Counter
 from texmath import find_group, brace_ends, cell_to_text, find_main
+import texconds
 import texmath
 
 P = pathlib.Path(sys.argv[1]).resolve()
@@ -17,6 +18,42 @@ WORK.mkdir(exist_ok=True)
 
 main_name = find_main(SRC)
 stem = pathlib.Path(main_name).stem
+
+
+# ---------- conditionals TeX decided (build/conditionals.json, from build_tex.py's probe) ----------
+def _conditionals():
+    f = BUILD / "conditionals.json"
+    try:
+        d = json.loads(f.read_text()) if f.is_file() and not f.is_symlink() else {}
+    except (OSError, ValueError):
+        d = {}
+    d = d if isinstance(d, dict) else {}
+    flags = [x for x in d.get("flags", []) if isinstance(x, str)] if isinstance(d.get("flags"), list) else []
+    files = d.get("files") if isinstance(d.get("files"), dict) else {}
+    return flags, files
+
+
+COND_FLAGS, COND_FILES = _conditionals()
+COND_DONE = {}     # rel -> (conditionals resolved, conditionals left), or None when the file changed
+
+
+def read_source(f, rel):
+    """A source file's text as read_text(errors="ignore") gives it, with every conditional TeX decided for this file
+    (rel: its path under raw/src and build) replaced by the branch TeX took. A file whose bytes differ from the ones
+    the probe marked is read as it is."""
+    entry = COND_FILES.get(rel)
+    if not (isinstance(entry, dict) and isinstance(entry.get("conditionals"), list)):
+        return f.read_text(errors="ignore")
+    t = f.read_bytes().decode("latin-1")
+    if entry.get("sha256") != texconds.sha256(t):
+        COND_DONE[rel] = None
+        return f.read_text(errors="ignore")
+    t, left = texconds.resolve(t, COND_FLAGS, entry["conditionals"])
+    COND_DONE[rel] = (sum(1 for e in entry["conditionals"] if isinstance(e, dict) and e.get("value") in ("T", "F")),
+                      len(left))
+    # the cuts fall next to ASCII bytes, so no UTF-8 sequence is split; read_text's newline translation follows
+    text = t.encode("latin-1").decode(locale.getpreferredencoding(False), "ignore")
+    return text.replace("\r\n", "\n").replace("\r", "\n")
 
 
 # ---------- comments ----------
@@ -73,13 +110,13 @@ def load(name, depth=0):
     if not (f and f.is_file()) or depth > 20:
         print(f"WARNING missing or unsafe input file {name}")
         return ""
-    text, com = strip_comments(f.read_text(errors="ignore"))
-    rel = str(f.relative_to(SRC_ROOT))
+    rel = f.relative_to(SRC_ROOT).as_posix()
+    text, com = strip_comments(read_source(f, rel))
     comments.extend({"file": rel, **c} for c in com)
     return re.sub(r"\\(?:input|include)\s*\{([^}]+)\}", lambda m: load(m.group(1).strip(), depth + 1), text)
 
 
-tex = load(main_name)
+tex = texconds.drop_setters(load(main_name), COND_FLAGS)
 SUBSCRIPT_DIGITS = str.maketrans("0123456789", "₀₁₂₃₄₅₆₇₈₉")
 SUPERSCRIPT_CHARGE = str.maketrans("0123456789+-", "⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻")
 
@@ -389,7 +426,7 @@ def cite_text(keys, cmd, notes):
 
 
 # If biblatex was used, .aux has \abx@aux@cite instead of \bibcite; pre-populate cites from biblatex .bbl entries
-_bbl_pre = (BUILD / f"{stem}.bbl").read_text(errors="ignore") if (BUILD / f"{stem}.bbl").exists() else ""
+_bbl_pre = read_source(BUILD / f"{stem}.bbl", f"{stem}.bbl") if (BUILD / f"{stem}.bbl").exists() else ""
 _biblatex_entries = []
 if not cites and "\\entry{" in _bbl_pre:
     _is_num_bl = bool(re.search(r"\\usepackage\[[^\]]*style=(?:numeric|ieee|nature|science)", tex))
@@ -560,7 +597,7 @@ def _expand_bbl_cmd(s, cmd, nargs=1, keep=1):
 
 
 bbl_f = BUILD / f"{stem}.bbl"
-bbl = bbl_f.read_text(errors="ignore") if bbl_f.exists() else ""
+bbl = read_source(bbl_f, f"{stem}.bbl") if bbl_f.exists() else ""
 # Strip BibTeX %\n line-wrap continuations (including inside wrapped \url{...}),
 # then strip TeX % comments outside \url/\nolinkurl/\href so percent-encoded URLs (%20) survive.
 bbl = re.sub(r"(?<!\\)%\r?\n[ \t]*", "", bbl)
@@ -1893,3 +1930,6 @@ print(f"main={main_name} citation_style={style} figures={len(manifest['figures']
       f"comments={len(comments)} labels={len(labels)}")
 unres = re.findall(r"UNRESOLVED CITATION \S+|\?\?", doc)
 print("unresolved:", unres)
+print("conditionals TeX decided: " + ", ".join(
+    f"{rel} {'changed since the probe' if v is None else f'{v[0]} resolved, {v[1]} left'}"
+    for rel, v in sorted(COND_DONE.items())) if COND_DONE else "conditionals TeX decided: none")

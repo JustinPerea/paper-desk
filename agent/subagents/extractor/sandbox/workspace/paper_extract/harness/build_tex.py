@@ -11,9 +11,10 @@ Copies raw/src to <paper_dir>/build, runs engine -> bibtex/biber -> engine x2, t
 the page count with raw/paper.pdf. Skips work if build/<stem>.aux already exists unless --force.
 usage: build_tex.py <paper_dir> [--force]
 """
-import json, os, pathlib, re, shutil, sys
+import json, os, pathlib, re, secrets, shutil, sys
 import xml.etree.ElementTree as ET
 import safe_exec
+import texconds
 
 TEX_TIMEOUT = 120
 _SAFE_ENV_KEYS = ("PATH", "HOME", "TMPDIR", "LANG", "LC_ALL", "LC_CTYPE")
@@ -132,6 +133,99 @@ def _uses_biblatex(main_src):
     return bool(re.search(r"\\usepackage(?:\[[^\]]*\])?\{[^}]*\bbiblatex\b|\\addbibresource\b|\\printbibliography\b", active))
 
 
+PROBE_DIR = "_probe"
+CONDITIONALS = "conditionals.json"
+
+
+def _clear(path):
+    """Remove a file, link or folder the paper's source or its TeX may have put where the harness writes."""
+    if path.is_symlink() or path.is_file():
+        path.unlink()
+    elif path.exists():
+        shutil.rmtree(path)
+
+
+def _probe_files(build, main_rel, stem):
+    """(files prepare_tex resolves, files that may declare flags): every .tex file, the main file and <stem>.bbl;
+    and those with every .sty and .cls. Regular files only, as paths relative to the build: a link's target is listed
+    under its own name, and _texmf and _probe are skipped."""
+    targets, sources = [], []
+    for root, dirs, files in os.walk(build):
+        here = pathlib.Path(root)
+        dirs[:] = sorted(d for d in dirs if not (here == build and d in ("_texmf", PROBE_DIR))
+                         and not (here / d).is_symlink())
+        for name in sorted(files):
+            f = here / name
+            if f.is_symlink() or not f.is_file():
+                continue
+            rel = f.relative_to(build).as_posix()
+            if f.suffix in (".tex", ".sty", ".cls", ".bbl", ".ltx"):
+                sources.append(rel)
+            if f.suffix == ".tex" or rel in (main_rel, f"{stem}.bbl"):
+                targets.append(rel)
+    return targets, sources
+
+
+def probe_conditionals(build, main_rel, stem, compile_in, main_code, main_pages, pages):
+    """Decide the paper's conditionals with TeX (texconds.py): compile a marked copy of the build once in
+    build/_probe with the same engine, flags and environment, and write build/conditionals.json, which prepare_tex.py
+    reads. The file is always rewritten, so one the paper's TeX wrote is never read. The probe is trusted only when it
+    exits as the last build compile did and typesets the same number of pages. Returns a summary for the build line."""
+    targets, sources = _probe_files(build, main_rel, stem)
+    flags = texconds.newifs(texconds.read(build / rel) for rel in sources)
+    plan, idx = {}, 0
+    for rel in targets:
+        t = texconds.read(build / rel)
+        found, settings = texconds.scan(t, flags)
+        if not found:
+            continue
+        marked, roles = texconds.markers(t, found, settings, idx)
+        idx += len(roles)
+        plan[rel] = (t, found, settings, marked, roles)
+    probe_dir = build / PROBE_DIR
+    _clear(probe_dir)
+    _clear(build / "probe.log")
+    values, failed = {}, None
+    if idx:
+        nonce = secrets.token_hex(8)
+        shutil.copytree(build, probe_dir, symlinks=True,
+                        ignore=lambda d, names: [x for x in names if pathlib.Path(d) == build
+                                                 and x in ("_texmf", PROBE_DIR, f"{stem}.pdf")])
+        for rel, (_, _, _, marked, _) in plan.items():
+            if rel == main_rel:
+                marked = texconds.add_definitions(marked, nonce)
+            (probe_dir / rel).unlink()
+            (probe_dir / rel).write_bytes(marked.encode("latin-1"))
+        if main_rel not in plan:
+            t = texconds.read(build / main_rel)
+            (probe_dir / main_rel).unlink()
+            (probe_dir / main_rel).write_bytes(texconds.add_definitions(t, nonce).encode("latin-1"))
+        code = compile_in(probe_dir)
+        log = probe_dir / f"{stem}.log"
+        got = pages(probe_dir / f"{stem}.pdf")
+        if code != main_code or got != main_pages:
+            failed = (f"the marked copy did not compile like the build (exit {code}, {got} pages; "
+                      f"the build: exit {main_code}, {main_pages} pages)")
+        elif not log.is_file():
+            failed = "the marked copy wrote no log"
+        else:
+            values = texconds.parse_log(log.read_bytes().decode("latin-1"), nonce)
+        if (probe_dir / "probe.log").is_file():
+            shutil.copy(probe_dir / "probe.log", build / "probe.log")
+        shutil.rmtree(probe_dir)
+    files, decided, left = {}, 0, 0
+    for rel, (t, found, settings, _, roles) in plan.items():
+        entries = texconds.decide(found, settings, roles, values, failed)
+        files[rel] = {"sha256": texconds.sha256(t), "conditionals": entries}
+        decided += sum(e["value"] is not None for e in entries)
+        left += sum(e["value"] is None and e["kind"] != "primitive" for e in entries)
+    out = build / CONDITIONALS
+    _clear(out)
+    out.write_text(json.dumps({"version": 1, "flags": flags, "probe": {"ran": bool(idx), "failed": failed},
+                               "files": files}, indent=1))
+    return {"probed": bool(idx), "decided": decided, "undecided": left, "probe_failed": failed}
+
+
 def main(paper_dir, force=False):
     P = pathlib.Path(paper_dir).resolve()
     SRC, BUILD = P / "raw/src", P / "build"
@@ -165,17 +259,17 @@ def main(paper_dir, force=False):
 
     env = _tex_env(BUILD)
 
-    def run(cmd, log, timeout=TEX_TIMEOUT):
+    def run(cmd, log, timeout=TEX_TIMEOUT, cwd=BUILD):
         try:
-            r = safe_exec.run(cmd, cwd=BUILD, env=env, capture_output=True, text=True,
+            r = safe_exec.run(cmd, cwd=cwd, env=env, capture_output=True, text=True,
                                errors="replace", stdin=safe_exec.DEVNULL, timeout=timeout)
-            (BUILD / log).write_text(r.stdout + r.stderr)
+            (cwd / log).write_text(r.stdout + r.stderr)
             return r.returncode
         except safe_exec.TimeoutExpired as ex:
             out = (ex.stdout or "") + (ex.stderr or "")
             if isinstance(out, bytes):
                 out = out.decode("utf-8", "replace")
-            (BUILD / log).write_text(out + f"\n[TIMEOUT after {timeout}s]\n")
+            (cwd / log).write_text(out + f"\n[TIMEOUT after {timeout}s]\n")
             return 124
 
     main_src = (BUILD / main_rel).read_text(errors="ignore")
@@ -259,9 +353,13 @@ def main(paper_dir, force=False):
         return int(m.group(1)) if m else None
 
     ours, theirs = pages(pdf), pages(P / "raw/paper.pdf")
+    conds = probe_conditionals(BUILD, main_rel.as_posix(), stem, lambda cwd: run(compile_cmd(engine), "probe.log",
+                                                                                 cwd=cwd),
+                               codes[-1], ours, pages)
     undefined = len(re.findall(r"undefined", (BUILD / f"{stem}.log").read_text(errors="ignore")))
     print(json.dumps({"main": main_name, "engine": engine, "bibliography": bib_mode,
-                      "exit_codes": codes, "pages_built": ours, "pages_arxiv": theirs, "undefined_warnings": undefined}))
+                      "exit_codes": codes, "pages_built": ours, "pages_arxiv": theirs, "undefined_warnings": undefined,
+                      "conditionals": conds}))
     if theirs is not None and ours != theirs:
         print("WARNING: page count differs from the arXiv PDF; numbering may still be fine, "
               "but check that the build used the same packages/fonts")
