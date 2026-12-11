@@ -1,0 +1,80 @@
+[
+ {
+  "printed": "[1] Anthropic. Claude code. https://claude.com/product/claude-code, 2026. Accessed 2026-07-01."
+ },
+ {
+  "printed": "[2] Udi Barzelay, Ophir Azulai, Inbar Shapira, Idan Friedman, Foad Abo Dahood, Madison Lee, and Abraham Daniels. VAREX: A benchmark for multi-modal structured extraction from documents. In Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition (CVPR) Workshops, pages 7368–7376, June 2026. URL https://openaccess.thecvf.com/content/CVPR2026W/MMFM5/html/Barzelay_VAREX_A_ Benchmark_for_Multi-Modal_Structured_ Extraction_from_Documents_CVPRW_2026_ paper.html."
+ },
+ {
+  "printed": "[3] Datalab. Structured data extraction api overview. https://documentation.datalab.to/docs/recipes/structured-extraction/api-overview, 2026. Accessed 2026-07-01."
+ },
+ {
+  "printed": "[4] Karan Dua, Hitesh Laxmichand Patel, Puneet Mittal, Ran-jeet Gupta, Amit Agarwal, Praneet Pabolu, Srikant Panda, Hansa Meghwani, Graham Horwood, and Fahad Shah. FlexDoc: Parameterized sampling for diverse multilingual synthetic documents for training document understanding models. In Proceedings of the 2025 Conference on Empir-ical Methods in Natural Language Processing: Industry Track, pages 1500–1521. Association for Computational Linguistics, 2025. doi: 10.18653/v1/2025.emnlp-industry."
+ },
+ {
+  "printed": "[5] Extend. Extend extraction configuration. https://docs.extend.ai/extraction/configuration, 2026. Product documentation. Accessed 2026-11-15."
+ },
+ {
+  "printed": "[6] Extend AI. LongArray-Extract: Open-source array extraction benchmark. Hugging Face dataset, https://huggingface.co/datasets/Extend-AI/LongArray-Extract, 2026. Accessed 2026-07-01."
+ },
+ {
+  "printed": "[7] Extend AI. LongArray-Extract: A benchmark for complete structured extraction at scale. https://www.extend.ai/resources/long-array-extraction-benchmark, 2026. Accessed October 26, 2026."
+ },
+ {
+  "printed": "[8] Nick Ferguson, Josh Pennington, Narek Beghian, Ar-avind Mohan, Douwe Kiela, Sheshansh Agrawal, and Thien Hang Nguyen. ExtractBench: A benchmark and evaluation methodology for complex structured extraction. arXiv preprint arXiv:2602.12247, 2026. URL https: //arxiv.org/abs/2602.12247."
+ },
+ {
+  "printed": "[9] P. M. Harikrishnan, Siddartha Reddy, Goutham Vignesh, Rohit Agrawal, and Vishal Vaddina. DocGenie: A framework for high-fidelity synthetic document generation via seed-guided multimodal LLM and document-aware evaluation. In CVPR Workshop on Synthetic Data for Computer Vision, 2025. URL https://openreview.net/pdf?id=cT5v6GjdsH."
+ },
+ {
+  "printed": "[10] Zheng Huang, Kai Chen, Jianhua He, Xiang Bai, Di-mosthenis Karatzas, Shijian Lu, and C. V. Jawahar. IC-DAR2019 competition on scanned receipt OCR and information extraction. In Proceedings of the International Conference on Document Analysis and Recognition (ICDAR), pages 1516–1520, 2019. doi: 10.1109/ICDAR. 2019.00244."
+ },
+ {
+  "printed": "[11] Guillaume Jaume, Hazim Kemal Ekenel, and Jean-Philippe Thiran. FUNSD: A dataset for form understanding in noisy scanned documents. In Proceedings of the International Conference on Document Analysis and Recognition Workshops (ICDARW), pages 1–6, 2019. doi: 10.1109/ICDARW.2019.10029."
+ },
+ {
+  "printed": "[12] Yifan Ji, Zhipeng Xu, Zhenghao Liu, Zulong Chen, Qian Zhang, Zhibo Yang, Junyang Lin, Yu Gu, Ge Yu, and Maosong Sun. UNIKIE-BENCH: Benchmarking large multimodal models for key information extraction in visual documents. In Proceedings of the 64th Annual Meeting of the Association for Computational Linguistics (Volume 1: Long Papers), pages 6331–6352, San Diego, Cal-ifornia, United States, July 2026. Association for Computational Linguistics. doi: 10.18653/v1/2026.acl-long. 287. URL https://aclanthology.org/2026.acl-long.287/."
+ },
+ {
+  "printed": "[13] Nicholas Journet, Muriel Visani, Boris Mansencal, Van-Cuong Kieu, and Antoine Billy. DocCreator: A new software for creating synthetic ground-truthed document images. Journal of Imaging, 3(4):62, 2017. doi: 10.3390/jimaging3040062. URL https://doi.org/10.3390/jimaging3040062."
+ },
+ {
+  "printed": "[14] Marcel Lamott, Saifullah Saifullah, Nauman Riaz, Yves-Noel Weweler, Tobias Alt-Veit, Ahmad Sarmad Ali, Muhammad Armaghan Shakir, Adrian Kalwa, Mom-ina Moetesum, Andreas Dengel, Sheraz Ahmed, Faisal Shafait, Ulrich Schwanecke, and Adrian Ulges. DocDjinn: Controllable synthetic document generation with VLMs and handwriting diffusion. International Journal on Document Analysis and Recognition, 2026. doi: 10.1007/s10032-026-00604-7. URL https://doi.org/10.1007/s10032-026-00604-7."
+ },
+ {
+  "printed": "[15] LlamaIndex. ExtractBench leaderboard. https: //github.com/run-llama/ExtractBench/blob/main/leaderboard.csv, 2026. Accessed October 23, 2026."
+ },
+ {
+  "printed": "[16] LlamaIndex. LlamaExtract documentation. https: //developers.llamaindex.ai/llamaparse/extract/, 2026. Accessed 2026-07-01."
+ },
+ {
+  "printed": "[17] micro1. LongExtractionBench. https://www.micro1.ai/benchmark/long-extraction, 2026. Accessed October 23, 2026."
+ },
+ {
+  "printed": "[18] OpenAI. Codex. https://openai.com/codex/, 2026. Accessed 2026-07-01."
+ },
+ {
+  "printed": "[19] Natraj Raman, Sameena Shah, and Manuela Veloso. Synthetic document generator for annotation-free layout recognition. Pattern Recognition, 128:108660, 2022. doi: 10.1016/j.patcog.2022.108660. URL https://doi.org/10.1016/j.patcog.2022.108660."
+ },
+ {
+  "printed": "[20] Reducto. Deep extract. https://docs.reducto.ai/configs/extract/deep-extract, 2026. Accessed 2026-07-01."
+ },
+ {
+  "printed": "[21] Mathieu Sibue, Andrés Muñoz Garza, Samuel Mensah, Pranav Shetty, Zhiqiang Ma, Xiaomo Liu, and Manuela Veloso. ExStrucTiny: A benchmark for schema-variable structured information extraction from document images. In Proceedings of the 19th Conference of the Euro-pean Chapter of the Association for Computational Linguistics (Volume 1: Long Papers), pages 5669–5688, Rabat, Morocco, March 2026. Association for Computational Linguistics. doi: 10.18653/v1/2026.eacl-long. 265. URL https://aclanthology.org/2026.eacl-long.265/."
+ },
+ {
+  "printed": "[22] Štˇepán Šimsa, Milan Šulc, Michal Uˇriˇcáˇr, Yash Patel, Ahmed Hamdi, Matˇej Kocián, Matyáš Skalický, Jiˇrí Matas, Antoine Doucet, Mickaël Coustaty, and Dimosthe-nis Karatzas. DocILE benchmark for document information localization and extraction. In Document Analysis and Recognition – ICDAR 2023, volume 14188 of Lecture Notes in Computer Science, pages 147–166. Springer, 2023. doi: 10.1007/978-3-031-41679-8_9. URL https: //doi.org/10.1007/978-3-031-41679-8_9."
+ },
+ {
+  "printed": "[23] Tomasz Stanisławek, Filip Grali´nski, Anna Wróblewska, Dawid Lipi´nski, Agnieszka Kaliska, Paulina Rosalska, Bartosz Topolski, and Przemysław Biecek. Kleister: Key information extraction datasets involving long documents with complex layouts. In Document Analysis and Recognition – ICDAR 2021, volume 12821 of Lecture Notes in Computer Science, pages 564–579. Springer, 2021. doi: 10.1007/978-3-030-86549-8_36. URL https://doi.org/10.1007/978-3-030-86549-8_36."
+ },
+ {
+  "printed": "[24] Benjamin Townsend, Madison May, Katherine Mack-owiak, and Christopher M. Wells. RealKIE: Five novel datasets for enterprise key information extraction. arXiv preprint arXiv:2403.20101, 2024. URL https://arxiv.org/abs/2403.20101. Version 2, revised 2025."
+ },
+ {
+  "printed": "[25] Boyang Zhang, Adrian Lyjak, Eli Stewart, Zhaoqi Li, and Simon Suo. ExtractBench: A benchmark for schema-guided enterprise document extraction. arXiv preprint arXiv:2607.29677, 2026. URL https://arxiv.org/abs/2607.29677."
+ },
+ {
+  "printed": "105. URL https://aclanthology.org/2025.emnlp-industry.105/."
+ }
+]

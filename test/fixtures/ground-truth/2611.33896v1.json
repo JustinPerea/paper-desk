@@ -1,0 +1,618 @@
+{
+  "id": "2611.33896v1",
+  "pages": 28,
+  "tables": {
+    "count": 15,
+    "items": [
+      {
+        "label": "Table 1",
+        "page": 6,
+        "caption_position": "above",
+        "caption_start": "Floodgates is the fastest lossless method on every model and task",
+        "first_row": [
+          "",
+          "",
+          "GSM8K",
+          "MATH-500",
+          "HumanEval+",
+          "MBPP+",
+          "BBH"
+        ],
+        "distinct_cell": "2.51 (3.1)",
+        "distinct_cell_row": "data"
+      },
+      {
+        "label": "Table 2",
+        "page": 7,
+        "caption_position": "above",
+        "caption_start": "On the reasoning models, Floodgates is the fastest method on both",
+        "first_row": [
+          "",
+          "",
+          "GSM8K",
+          "MATH-500"
+        ],
+        "distinct_cell": "2.72 (3.3)",
+        "distinct_cell_row": "data"
+      },
+      {
+        "label": "Table 3",
+        "page": 8,
+        "caption_position": "above",
+        "caption_start": "Floodgates gives larger speedups than a separate drafter.",
+        "first_row": [
+          "Drafter",
+          "Params.",
+          "Depth",
+          "GSM8K",
+          "MATH-500"
+        ],
+        "distinct_cell": "Drafter",
+        "distinct_cell_row": "first"
+      },
+      {
+        "label": "Table 4",
+        "page": 9,
+        "caption_position": "below",
+        "caption_start": "After training, the final-loop cache gives larger speedups on both",
+        "first_row": [
+          "Benchmark",
+          "Final loop c_R^{<t}",
+          "First loop c_1^{<t}"
+        ],
+        "distinct_cell": "4.35 (5.2)",
+        "distinct_cell_row": "data"
+      },
+      {
+        "label": "Table 5",
+        "page": 18,
+        "caption_position": "above",
+        "caption_start": "The Ouro models loop all of their layers four times, and",
+        "first_row": [
+          "Model",
+          "Block",
+          "R",
+          "Layers per token",
+          "Width"
+        ],
+        "distinct_cell": "Layers per token",
+        "distinct_cell_row": "first"
+      },
+      {
+        "label": "Table 6",
+        "page": 18,
+        "caption_position": "above",
+        "caption_start": "All benchmarks follow the evaluation protocol of LoopSpec.",
+        "first_row": [
+          "Task",
+          "Problems",
+          "Shots",
+          "Max. new tokens",
+          "Stop strings"
+        ],
+        "distinct_cell": "Stop strings",
+        "distinct_cell_row": "first"
+      },
+      {
+        "label": "Table 7",
+        "page": 19,
+        "caption_position": "above",
+        "caption_start": "Each drafter trains 31M to 121M parameters in 4 to",
+        "first_row": [
+          "",
+          "Ouro 1.4B",
+          "Ouro 2.6B",
+          "1.4B Thinking",
+          "2.6B Thinking",
+          "Rec. Llama",
+          "Rec. TinyLlama",
+          "Huginn"
+        ],
+        "distinct_cell": "1.4B Thinking",
+        "distinct_cell_row": "first"
+      },
+      {
+        "label": "Table 8",
+        "page": 21,
+        "caption_position": "above",
+        "caption_start": "A single pass is fastest on the 4-loop Ouro models, and",
+        "first_row": [
+          "Model",
+          "E",
+          "GSM8K",
+          "MATH-500",
+          "HumanEval+",
+          "MBPP+",
+          "BBH"
+        ],
+        "distinct_cell": "3.75 (7.0)",
+        "distinct_cell_row": "data"
+      },
+      {
+        "label": "Table 9",
+        "page": 21,
+        "caption_position": "above",
+        "caption_start": "The greedy speedups of Table 1 vary by at most 8%",
+        "first_row": [
+          "Model",
+          "Method",
+          "GSM8K",
+          "MATH-500",
+          "HumanEval+",
+          "MBPP+",
+          "BBH"
+        ],
+        "distinct_cell": "2.77 [2.73, 2.80]",
+        "distinct_cell_row": "data"
+      },
+      {
+        "label": "Table 10",
+        "page": 22,
+        "caption_position": "above",
+        "caption_start": "Floodgates matches the accuracy of plain decoding within 3 points on",
+        "first_row": [
+          "Model",
+          "GSM8K",
+          "MATH-500",
+          "HumanEval+",
+          "MBPP+",
+          "BBH"
+        ],
+        "distinct_cell": "64.6",
+        "distinct_cell_row": "data"
+      },
+      {
+        "label": "Table 11",
+        "page": 22,
+        "caption_position": "above",
+        "caption_start": "The parallel sampler does not preserve accuracy, which drops by up",
+        "first_row": [
+          "Model",
+          "GSM8K",
+          "MATH-500",
+          "HumanEval+",
+          "MBPP+",
+          "BBH"
+        ],
+        "distinct_cell": "46.0",
+        "distinct_cell_row": "data"
+      },
+      {
+        "label": "Table 12",
+        "page": 23,
+        "caption_position": "above",
+        "caption_start": "Under greedy decoding, Floodgates is faster than the parallel sampler in",
+        "first_row": [
+          "",
+          "",
+          "GSM8K",
+          "MATH-500",
+          "HumanEval+",
+          "MBPP+",
+          "BBH"
+        ],
+        "distinct_cell": "Parallel sampler†",
+        "distinct_cell_row": "data"
+      },
+      {
+        "label": "Table 13",
+        "page": 26,
+        "caption_position": "above",
+        "caption_start": "Floodgates reaches the highest peak throughput on three of the four",
+        "first_row": [
+          "Batch size",
+          "1",
+          "2",
+          "4",
+          "8",
+          "16",
+          "32",
+          "Largest",
+          "Best"
+        ],
+        "distinct_cell": "Batch size",
+        "distinct_cell_row": "first"
+      },
+      {
+        "label": "Table 14",
+        "page": 27,
+        "caption_position": "above",
+        "caption_start": "A single shared cache changes the accuracy of plain decoding by",
+        "first_row": [
+          "Model",
+          "Decoding",
+          "GSM8K",
+          "MATH-500",
+          "HumanEval+",
+          "MBPP+",
+          "BBH"
+        ],
+        "distinct_cell": "Decoding",
+        "distinct_cell_row": "first"
+      },
+      {
+        "label": "Table 15",
+        "page": 28,
+        "caption_position": "above",
+        "caption_start": "The default drafter is within 2% of the fastest configuration.",
+        "first_row": [
+          "Configuration",
+          "GSM8K",
+          "MATH-500",
+          "tok/s"
+        ],
+        "distinct_cell": "Configuration",
+        "distinct_cell_row": "first"
+      }
+    ]
+  },
+  "headings": [
+    {
+      "text": "1 Introduction",
+      "page": 1,
+      "text_directly_under": true
+    },
+    {
+      "text": "2 Background",
+      "page": 3,
+      "text_directly_under": true
+    },
+    {
+      "text": "3 Floodgates",
+      "page": 3,
+      "text_directly_under": true
+    },
+    {
+      "text": "4 Experiments",
+      "page": 5,
+      "text_directly_under": true
+    },
+    {
+      "text": "4.1 Accelerating looped decoding across models and regimes (Q1)",
+      "page": 6,
+      "text_directly_under": true
+    },
+    {
+      "text": "4.2 Contribution of all-depth supervision and deep prefix conditioning (Q2)",
+      "page": 8,
+      "text_directly_under": true
+    },
+    {
+      "text": "4.3 Elastic drafting across verifier depths (Q3)",
+      "page": 9,
+      "text_directly_under": true
+    },
+    {
+      "text": "4.4 High-throughput batched serving (Q4)",
+      "page": 10,
+      "text_directly_under": true
+    },
+    {
+      "text": "5 Related work",
+      "page": 11,
+      "text_directly_under": true
+    },
+    {
+      "text": "6 Conclusion",
+      "page": 12,
+      "text_directly_under": true
+    },
+    {
+      "text": "References",
+      "page": 12,
+      "text_directly_under": true
+    },
+    {
+      "text": "Appendix",
+      "page": 17,
+      "text_directly_under": false
+    },
+    {
+      "text": "A Experimental details",
+      "page": 18,
+      "text_directly_under": true
+    },
+    {
+      "text": "A.1 Models and tasks",
+      "page": 18,
+      "text_directly_under": true
+    },
+    {
+      "text": "A.2 Training details",
+      "page": 19,
+      "text_directly_under": true
+    },
+    {
+      "text": "A.3 Implementation details",
+      "page": 19,
+      "text_directly_under": true
+    },
+    {
+      "text": "A.4 Baseline settings",
+      "page": 19,
+      "text_directly_under": true
+    },
+    {
+      "text": "B Additional results",
+      "page": 20,
+      "text_directly_under": false
+    },
+    {
+      "text": "B.1 Single-pass vs. elastic drafting",
+      "page": 20,
+      "text_directly_under": true
+    },
+    {
+      "text": "B.2 Confidence intervals",
+      "page": 20,
+      "text_directly_under": true
+    },
+    {
+      "text": "B.3 Accuracy",
+      "page": 21,
+      "text_directly_under": true
+    },
+    {
+      "text": "B.4 Comparison with the parallel sampler",
+      "page": 22,
+      "text_directly_under": true
+    },
+    {
+      "text": "B.5 Multi-token prediction with early layer states",
+      "page": 22,
+      "text_directly_under": true
+    },
+    {
+      "text": "B.6 Acceptance rate by draft position",
+      "page": 23,
+      "text_directly_under": true
+    },
+    {
+      "text": "B.7 System throughput across batch sizes",
+      "page": 26,
+      "text_directly_under": true
+    },
+    {
+      "text": "B.8 Serving with a single shared cache across loops",
+      "page": 26,
+      "text_directly_under": true
+    },
+    {
+      "text": "C Design choices",
+      "page": 28,
+      "text_directly_under": true
+    }
+  ],
+  "references": {
+    "count": 60,
+    "numbered": false,
+    "first_entry_start": "Zachary Ankner, Rishab Parthasarathy, Aniruddha Nrusimha, Christopher Rinard,",
+    "last_entry_start": "Rui-Jie Zhu, Zixuan Wang, Kai Hua, Tianyu Zhang,",
+    "pages": [
+      12,
+      13,
+      14,
+      15,
+      16
+    ]
+  },
+  "line_end_hyphens": [
+    {
+      "page": 1,
+      "printed": "pro-/duce",
+      "word": "produce",
+      "context": "language models pro-/duce text one"
+    },
+    {
+      "page": 8,
+      "printed": "Flood-/gates",
+      "word": "Floodgates",
+      "context": "loop of Flood-/gates runs 25%"
+    },
+    {
+      "page": 8,
+      "printed": "MATH-/500",
+      "word": "MATH-500",
+      "context": "GSM8K and MATH-/500. This outperforms"
+    },
+    {
+      "page": 8,
+      "printed": "supervi-/sion",
+      "word": "supervision",
+      "context": "of early-depth supervi-/sion from that"
+    },
+    {
+      "page": 8,
+      "printed": "train-/ing",
+      "word": "training",
+      "context": "layers by train-/ing LoRA adapters"
+    },
+    {
+      "page": 8,
+      "printed": "Lay-/erSkip",
+      "word": "LayerSkip",
+      "context": "supervision in Lay-/erSkip raises the"
+    },
+    {
+      "page": 8,
+      "printed": "Ap-/pendix",
+      "word": "Appendix",
+      "context": "five benchmarks (Ap-/pendix B.5, Figure"
+    }
+  ],
+  "accented_names": [
+    {
+      "name": "Łukasz Kaiser",
+      "page": 13
+    },
+    {
+      "name": "Baptiste Rozière",
+      "page": 14
+    },
+    {
+      "name": "Hynek Kydlíček",
+      "page": 15
+    },
+    {
+      "name": "Emanuele Rodolà",
+      "page": 16
+    },
+    {
+      "name": "İsmail İlkan Ceylan",
+      "page": 16
+    },
+    {
+      "name": "Nathanael Schärli",
+      "page": 16
+    },
+    {
+      "name": "Jean-François Kagy",
+      "page": 16
+    }
+  ],
+  "breaks": [
+    {
+      "page": 6,
+      "kind": "page",
+      "sentence": "Recurrent Llama 3.2, Recurrent TinyLlama (McLeish et al., 2025), and Huginn 3.5B (Geiping et al., 2025) run their initial layers (“prelude”) once, loop their middle layers (“core”) R = 32 times by default, and run their final layers (“coda”) once."
+    },
+    {
+      "page": 10,
+      "kind": "page",
+      "sentence": "To test whether these properties translate to high-throughput serving under hardware saturation, we evaluate continuous batching across varying batch sizes."
+    },
+    {
+      "page": 11,
+      "kind": "page",
+      "sentence": "To achieve a large speedup, the drafter must be both much cheaper to run than the target model and accurate enough that most of its proposals are accepted (Leviathan et al., 2023; Zhou et al., 2024)."
+    },
+    {
+      "page": 8,
+      "kind": "float",
+      "sentence": "Even though a separate drafter runs fewer layers per pass, its small network has limited capacity and must learn representations from scratch, whereas adapting a single loop leverages all pretrained parameters of the target model to achieve a much higher acceptance with far fewer trained parameters."
+    },
+    {
+      "page": 8,
+      "kind": "float",
+      "sentence": "Even so, the non-looped drafters peak at 3.5–4.3× with half or all 16 layers, whereas a single loop of Recurrent Llama 3.2 reaches 4.9× and 5.8× while running just 7% of the layers of a decoding step."
+    }
+  ],
+  "equation1": {
+    "page": 3,
+    "symbols": "zrt=fθ(zr−1t;cr<t),r=1,…,R,",
+    "description": "\\mathbf{z}_r^t = f_\\theta\\big(\\mathbf{z}_{r-1}^t;\\, \\mathbf{c}_r^{<t}\\big), \\qquad r = 1,\\ldots,R,",
+    "unordered": [["r", "t"], ["r−1", "t"], ["r", "<t"]]
+  },
+  "flags": [
+    {
+      "page": 6,
+      "item": "Table 1",
+      "why": "Header row 1 has GSM8K..BBH each spanning two columns (Greedy, Sampling); first_row gives one cell per spanning header plus two empty leading cells. Model/Method labels sit on printed row 2. Every first-row cell recurs in other tables, so distinct_cell is from the first data row; LoopSpec* prints a superscript asterisk."
+    },
+    {
+      "page": 7,
+      "item": "Table 2",
+      "why": "Same spanning header (GSM8K, MATH-500 over Greedy/Sampling); Model/Method on row 2. All first-row cells recur elsewhere; distinct_cell is a numeric data cell from the first data row."
+    },
+    {
+      "page": 8,
+      "item": "Table 3",
+      "why": "Table is set in the right half of the page beside body text; caption printed above the grid."
+    },
+    {
+      "page": 9,
+      "item": "Table 4",
+      "why": "First-row cells 'Final loop c_R^{<t}' and 'First loop c_1^{<t}' contain math (superscript <t, subscript R or 1); written here in LaTeX-like form. Table sits beside Figure 4; caption is below."
+    },
+    {
+      "page": 19,
+      "item": "Table 7",
+      "why": "Leading first-row cell is empty. Column heads are abbreviated (Rec. Llama, Rec. TinyLlama); 1.4B Thinking is exact cell text, not preceded by Ouro."
+    },
+    {
+      "page": 21,
+      "item": "Table 8",
+      "why": "No first-row cell is unique to this table and the first data row is the italic subheader 'Greedy decoding', which Table 11 also has, so 'E' (single italic letter) is the distinct first-row cell; it only differs from other tables by being exactly 'E'."
+    },
+    {
+      "page": 21,
+      "item": "Table 9",
+      "why": "Cells carry bootstrap intervals in brackets; distinct_cell comes from the first data row (LoopSpec, Ouro 1.4B, GSM8K)."
+    },
+    {
+      "page": 22,
+      "item": "Tables 10 and 11",
+      "why": "Header cells GSM8K..BBH each span two columns (left plain, right shaded); first_row gives one cell per spanning header. distinct_cell are numeric data cells from the first data row (Table 11's first printed body row is the italic 'Greedy decoding' subheader, so I used the first numeric row, Recurrent Llama 3.2)."
+    },
+    {
+      "page": 23,
+      "item": "Table 12",
+      "why": "Spanning header like Table 1; Model/Method on row 2. 'prompts exceed' cell at bottom right. First data row is Recurrent Llama 3.2 / Parallel sampler†; the dagger prints as a superscript."
+    },
+    {
+      "page": 27,
+      "item": "Table 14",
+      "why": "Header cells span two printed lines (e.g. 'GSM8K' over '(100)'); first_row is the first printed line only, so the problem counts are not in first_row."
+    },
+    {
+      "page": 12,
+      "item": "References",
+      "why": "Reference list is unnumbered and alphabetical, each entry ending in back-link text like '(pages 1, 3, 12)'. Count 60 was made by counting entries page by page (12:1, 13:16 incl. Elhoushi which continues to p14, 14:14 more, 15:16, 16:13) and cross-checked against the number of '(page(s)' back-links."
+    },
+    {
+      "page": 17,
+      "item": "Appendix heading",
+      "why": "Heading 'Appendix' is followed only by a table of contents (not body text) before 'A Experimental details' on page 18, so text_directly_under is false. TOC entries are not recorded as headings. 'References' is followed by the list entries, recorded as true."
+    },
+    {
+      "page": 20,
+      "item": "B Additional results",
+      "why": "Immediately followed by subsection B.1 with no body text, so false."
+    },
+    {
+      "page": 1,
+      "item": "line_end_hyphens",
+      "why": "The paper has very few line-end hyphens; only pages 1 and 8 have any in body text, so entries are not spread over more pages. Page 8 text wraps around Table 3 and Figure 3. Figure/table captions excluded (e.g. 'au-/toregressive', 'evalua-/tions')."
+    },
+    {
+      "page": 8,
+      "item": "MATH-/500",
+      "why": "Real compound (MATH-500) that breaks at its hyphen; word keeps the hyphen."
+    },
+    {
+      "page": 16,
+      "item": "accented_names",
+      "why": "Checked on 300 dpi crops: Ł, é/è, í/č, à, dotted İ (twice, in two reference entries), ä, ç. 'Alain Le Noac'h' has an apostrophe, no diacritic. Body text has no accented names."
+    },
+    {
+      "page": 3,
+      "item": "equation1",
+      "why": "Symbols listed with subscript then superscript inline (z_r^t gives 'zrt'); the printed '. . .' is recorded as the ellipsis '…'; bold on z and c ignored."
+    },
+    {
+      "page": 6,
+      "item": "breaks",
+      "why": "The first break crosses a page and has Table 2 in the middle; its tail starts page 7 after the table. Other page breaks have a figure on the continuing page (10 to 11, Figure 7)."
+    },
+    {
+      "page": 6,
+      "item": "Table 1 distinct_cell",
+      "why": "Changed in review from 'LoopSpec*': Row label LoopSpec* uses an asterisk operator glyph; the first data value 2.51 (3.1) occurs once in the PDF text."
+    },
+    {
+      "page": 9,
+      "item": "Table 4 distinct_cell",
+      "why": "Changed in review from 'Benchmark': Header \"Benchmark\" recurs in Table 6 and the Final-loop column repeats Table 8's Recurrent Llama row; the First-loop GSM8K value 4.35 (5.2) occurs once in the PDF text."
+    },
+    {
+      "page": 21,
+      "item": "Table 8 distinct_cell",
+      "why": "Changed in review from 'E': Every header cell recurs (\"E\" is one letter); 3.75 (7.0) (Ouro 1.4B, E = 1, GSM8K) occurs once in the PDF text, while the first data value 5.04 (7.5) occurs three times."
+    },
+    {
+      "page": 3,
+      "item": "equation1 unordered",
+      "why": "Changed 2026-12-10: in Eq. (1) each subscript starts at the x of its superscript, so the PDF fixes no order between them: z_r^t has r and t at x 230.2, z_{r−1}^t has r and t at x 266.9, and c_r^{<t} has r and < at x 292.7 (PyMuPDF rawdict glyph origins). The three pairs are marked unordered; each script keeps its own order."
+    }
+  ]
+}

@@ -1,0 +1,694 @@
+import { deepEqual, equal, ok } from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { cpSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { describe, it } from "node:test";
+import { fileURLToPath } from "node:url";
+import { checkBundle, expectedCounts, familyCounts, gridHasCell, latexToSymbols, foldSymbols, normCell, symbolsMatch, tokens, TRUTH_FIELDS, truthProblems, type GroundTruth, type Verdict, loadTruth } from "../lib/acceptance.ts";
+
+const root = join(dirname(fileURLToPath(import.meta.url)), "..");
+const FIXTURE = join(root, "test", "fixtures", "bundles", "2611.33791v1-pr38");
+const truthFile = (id: string): string => join(root, "test", "fixtures", "ground-truth", `${id}.json`);
+const TRUTH = loadTruth(truthFile("2611.33791v1"));
+
+const run = (dir: string): Verdict[] => checkBundle(dir, TRUTH);
+const pick = (vs: Verdict[], family: string, item: string): Verdict => {
+  const v = vs.find((x) => x.family === family && x.item === item);
+  if (!v) throw new Error(`no verdict ${family} / ${item}`);
+  return v;
+};
+const BASE = run(FIXTURE);
+
+/** Copies the fixture to a temp dir, lets `edit` change it, runs the checks, removes the dir. */
+function mutant(edit: (dir: string) => void): Verdict[] {
+  const dir = mkdtempSync(join(tmpdir(), "acceptance-"));
+  try {
+    cpSync(FIXTURE, dir, { recursive: true });
+    edit(dir);
+    return run(dir);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+const edit = (dir: string, file: string, fn: (text: string) => string): void => {
+  const p = join(dir, file);
+  const before = readFileSync(p, "utf8");
+  const after = fn(before);
+  if (after === before) throw new Error(`mutation changed nothing in ${file}`);
+  writeFileSync(p, after);
+};
+const replaceOnce = (from: string, to: string) => (t: string): string => {
+  if (!t.includes(from)) throw new Error(`text not found: ${from}`);
+  return t.replace(from, to);
+};
+const replaceAll = (from: string, to: string) => (t: string): string => t.split(from).join(to);
+const json = (dir: string, file: string, fn: (v: any) => void): void =>
+  edit(dir, file, (t) => {
+    const v = JSON.parse(t);
+    fn(v);
+    return JSON.stringify(v, null, 1);
+  });
+
+/** Repairs the references defect: entry 26 is the tail of entry [4], so dropping it leaves the 25 printed. */
+const dropStrayReference = (dir: string): void => json(dir, "references.json", (v) => v.pop());
+/** Repairs the split URLs in both files. */
+const joinUrls = (dir: string): void => {
+  edit(dir, "paper.md", (t) => t.replace(/\b(https?|ftp): +\/\//gi, "$1://"));
+  edit(dir, "references.json", (t) => t.replace(/\b(https?|ftp): +\/\//gi, "$1://"));
+};
+
+describe("acceptance checks on the PR #38 bundle (a record of known defects)", () => {
+  // Every FAIL was checked by hand against the fixture and the truth; the comment on each line is the evidence.
+  // Lines are in paper.md of test/fixtures/bundles/2611.33791v1-pr38, pages are the truth's.
+  const PINNED: Array<[string, string, boolean]> = [
+    ["table", "count", true],
+    ["table", "Table 1", true],
+    ["table", "Table 2", true],
+    ["table", "Table 3", true],
+    ["table", "Table 4", false], // parts/table04.md is an empty code fence; truth p8 grid has 97.2, which Table 3's grid also holds
+    ["table", "Table 5", true],
+    ["table", "Table 6", false], // parts/table06.md holds Table 7's grid (header 'Perfect Value F1 (%)'); truth p27 Table 6 header is 'Minutes per document'
+    ["table", "Table 7", false], // parts/table07.md is an empty code fence (paper.md lines 1029-1035); truth p27 has a four-column grid
+    ["table", "Table 8", true],
+    ["table", "Table 9", false], // parts/table09.md row 1 is 'Water loss audit' with '02' split onto row 2; truth p30 prints 'Water loss audit 02' in one cell
+    ["table", "Table 10", true],
+    ["table-shape", "Table 1", true],
+    ["table-numbers", "Table 1", true],
+    ["table-cells", "Table 1", false], // 'Extraction challenges' centred over its span (column 4), printed leftmost (column 2); 'Cross- references' keeps the wrap space
+    ["table-shape", "Table 2", true],
+    ["table-numbers", "Table 2", true],
+    ["table-cells", "Table 2", true],
+    ["table-shape", "Table 3", false], // parts/table03.md holds Table 4's grid: 44 rows of 13 columns; truth p7 prints 1-2 header + 20 body rows of 5
+    ["table-numbers", "Table 3", false], // the same swap: its numbers are Table 4's (0.0 x31 among them)
+    ["table-cells", "Table 3", false], // not compared: Table 4's grid
+    ["table-shape", "Table 4", false], // parts/table04.md is an empty code fence; truth p8 prints 22 rows of 13
+    ["table-numbers", "Table 4", false], // the same empty part
+    ["table-cells", "Table 4", false], // empty part
+    ["table-shape", "Table 5", true],
+    ["table-numbers", "Table 5", true],
+    ["table-cells", "Table 5", false], // 'Grounding F1' centred over its span (column 5), printed leftmost (column 2)
+    ["table-shape", "Table 6", false], // parts/table06.md holds Table 7's grid (22 rows); truth p27 prints 2-3 header + 21 body
+    ["table-numbers", "Table 6", false], // the same swap: Table 7's numbers in place of Table 6's
+    ["table-cells", "Table 6", false], // not compared: Table 7's grid
+    ["table-shape", "Table 7", false], // parts/table07.md is an empty code fence; truth p27 prints 22 rows of 7
+    ["table-numbers", "Table 7", false], // the same empty part
+    ["table-cells", "Table 7", false], // empty part
+    ["table-shape", "Table 8", true],
+    ["table-numbers", "Table 8", true],
+    ["table-cells", "Table 8", true],
+    ["table-shape", "Table 9", false], // parts/table09.md has 14 rows: '02' and two '01' split onto rows of their own; truth p30 prints 2 header + 10 body
+    ["table-numbers", "Table 9", true], // the split rows keep every number, only their place changes
+    ["table-cells", "Table 9", false], // not compared: 14 rows
+    ["table-shape", "Table 10", true],
+    ["table-numbers", "Table 10", true],
+    ["table-cells", "Table 10", true],
+    ["heading", "Abstract", true],
+    ["heading", "1 Introduction", true],
+    ["heading", "2 Related Work", true],
+    ["heading", "3 Controllable Synthesis of Extraction Tasks", true],
+    ["heading", "3.1 Task Definition", true],
+    ["heading", "3.2 From Real Documents to Synthetic Tasks", true],
+    ["heading", "3.3 Generator Development with Coding Agents", true],
+    ["heading", "4 ExtractBench Pro", false], // paper.md line 253 comes after '4.1' at line 241; truth p5 prints 4 before 4.1
+    ["heading", "4.1 Benchmark Construction", false], // paper.md line 241 comes before '4' at line 253; truth p5 prints 4 before 4.1
+    ["heading", "4.2 Evaluation Metrics", false], // paper.md line 301 comes after '5.1 Setup' at line 299; truth p6 prints 4.2 before 5
+    ["heading", "5 Experiments", true],
+    ["heading", "5.1 Setup", true],
+    ["heading", "5.2 Overall Results", true],
+    ["heading", "5.3 Results by Challenge", true],
+    ["heading", "5.4 Trace Analysis", true],
+    ["heading", "5.5 Realism", true],
+    ["heading", "6 Conclusion", true],
+    ["heading", "References", true],
+    ["heading", "A Dataset Details", true],
+    ["heading", "A.1 Gallery", true],
+    ["heading", "A.2 Examples", true],
+    ["heading", "A.2.1 Interpretation rules", false], // no such heading; line 518 renders the figure's JSON key as '## holdings[14].value'; truth p13
+    ["heading", "A.2.2 Custom terminology", true],
+    ["heading", "A.2.3 Conditional aggregation", true],
+    ["heading", "A.2.4 Relational diagrams", true],
+    ["heading", "A.2.5 Charts and maps", true],
+    ["heading", "A.2.6 Long single pages", true],
+    ["heading", "B Generator Details", true],
+    ["heading", "B.1 Sources of the Challenges", true],
+    ["heading", "B.2 Challenging Elements", true],
+    ["heading", "B.3 A Page at Four Stages", true],
+    ["heading", "B.4 Validation", true],
+    ["heading", "C Evaluation Protocol", true],
+    ["heading", "C.1 Systems and Data Versions", true],
+    ["heading", "C.2 Cost and Latency", true],
+    ["heading", "D Detailed Results", true],
+    ["heading", "D.1 Grounding by Challenge", true],
+    ["heading", "D.2 Latency and Execution Outcomes", true],
+    ["heading", "D.3 Cost by Challenge", true],
+    ["heading", "D.4 Per-Document Results", true],
+    ["heading", "E Failure Cases", true],
+    ["heading", "E.1 Case Selection", true],
+    ["heading", "E.2 Examples", true],
+    ["heading", "F Additional Analyses", true],
+    ["heading", "F.1 Document-Level Score Distributions", true],
+    ["heading", "F.2 System Complementarity and Oracle Coverage", true],
+    ["heading", "F.3 Reasoning-Effort Scaling", true],
+    ["heading", "extra headings", false], // paper.md lines 206 ('ExtractBench Pro') and 518, 550, 580, 619, 663, 706 (JSON keys) are not printed headings
+    ["heading-body", "Abstract", true],
+    ["heading-body", "1 Introduction", true],
+    ["heading-body", "2 Related Work", true],
+    ["heading-body", "3 Controllable Synthesis of Extraction Tasks", true],
+    ["heading-body", "3.1 Task Definition", true],
+    ["heading-body", "3.2 From Real Documents to Synthetic Tasks", true],
+    ["heading-body", "3.3 Generator Development with Coding Agents", true],
+    ["heading-body", "4 ExtractBench Pro", true],
+    ["heading-body", "4.1 Benchmark Construction", true],
+    ["heading-body", "4.2 Evaluation Metrics", true],
+    ["heading-body", "5.1 Setup", false], // paper.md lines 299-301: '### 5.1 Setup' is followed at once by '### 4.2 Evaluation Metrics'; truth p6 has text under 5.1
+    ["heading-body", "5.2 Overall Results", true],
+    ["heading-body", "5.3 Results by Challenge", true],
+    ["heading-body", "5.4 Trace Analysis", true],
+    ["heading-body", "5.5 Realism", true],
+    ["heading-body", "6 Conclusion", true],
+    ["heading-body", "References", true],
+    ["heading-body", "A.1 Gallery", true],
+    ["heading-body", "A.2.1 Interpretation rules", false], // the heading is missing (see heading A.2.1)
+    ["heading-body", "A.2.2 Custom terminology", false], // paper.md lines 548-550: the next line is the JSON key heading; truth p15 has text under A.2.2
+    ["heading-body", "A.2.3 Conditional aggregation", false], // paper.md lines 578-580: the next line is the JSON key heading; truth p16
+    ["heading-body", "A.2.4 Relational diagrams", false], // paper.md lines 617-619: the next line is the JSON key heading; truth p18
+    ["heading-body", "A.2.5 Charts and maps", false], // paper.md lines 661-663: the next line is the JSON key heading; truth p20
+    ["heading-body", "A.2.6 Long single pages", false], // paper.md lines 704-706: the next line is the JSON key heading; truth p22
+    ["heading-body", "B.1 Sources of the Challenges", true],
+    ["heading-body", "B.2 Challenging Elements", true],
+    ["heading-body", "B.4 Validation", true],
+    ["heading-body", "C.1 Systems and Data Versions", true],
+    ["heading-body", "C.2 Cost and Latency", true],
+    ["heading-body", "D.1 Grounding by Challenge", true],
+    ["heading-body", "D.2 Latency and Execution Outcomes", true],
+    ["heading-body", "D.3 Cost by Challenge", true],
+    ["heading-body", "D.4 Per-Document Results", true],
+    ["heading-body", "E.1 Case Selection", true],
+    ["heading-body", "E.2 Examples", true],
+    ["heading-body", "F.1 Document-Level Score Distributions", true],
+    ["heading-body", "F.2 System Complementarity and Oracle Coverage", true],
+    ["heading-body", "F.3 Reasoning-Effort Scaling", true],
+    ["references", "count", false], // references.json has 26 entries; truth p10-11 prints 25 (entry 26 is paper.md line 478, '105. URL https://aclanthology.org/2025.emnlp-industry.105/.', the tail of entry [4] at line 456 that continues past a page break)
+    ["references", "first entry", true],
+    ["references", "last entry", false], // the last entry is that stray URL tail, not '[25] Boyang Zhang, Adrian Lyjak, ...'
+    ["hyphen", "review", true],
+    ["hyphen", "constitutes", false], // paper.md line 33 reads 'con-stitutes'; truth p1
+    ["hyphen", "Nevertheless", false], // paper.md line 68 reads 'Nev-ertheless'; truth p2
+    ["hyphen", "perceptual", false], // paper.md line 273 reads 'per-ceptual'; truth p6
+    ["hyphen", "OpenAI", true],
+    ["hyphen", "demonstrating", true],
+    ["hyphen", "calculate", false], // paper.md line 433 reads 'calcu-late'; truth p8
+    ["hyphen", "multi-hop", true],
+    ["accent", "Štěpán Šimsa", false], // paper.md line 474 reads 'Štˇepán' (caron as a separate U+02C7); truth p11
+    ["accent", "Milan Šulc", true],
+    ["accent", "Michal Uřičář", false], // paper.md line 474 reads 'Uˇriˇcáˇr'; truth p11
+    ["accent", "Matěj Kocián", false], // paper.md line 474 reads 'Matˇej'; truth p11
+    ["accent", "Matyáš Skalický", true],
+    ["accent", "Jiří Matas", false], // paper.md line 474 reads 'Jiˇrí'; truth p11
+    ["accent", "Mickaël Coustaty", true],
+    ["accent", "Andrés Muñoz Garza", true],
+    ["accent", "Filip Graliński", false], // paper.md line 475 reads "Grali´nski" (acute as U+00B4); truth p11
+    ["accent", "Anna Wróblewska", true],
+    ["accent", "Dawid Lipiński", false], // paper.md line 475 reads "Lipi´nski"; truth p11
+    ["equation1", "Eq. (1)", true],
+    ["break", "p1 Domains such as engineering and planning", false], // paper.md line 29 stops at 'like relational'; the rest ('diagrams, charts, and maps.') starts line 33; truth p1
+    ["break", "p2 We examine their traces and mistakes and", false], // paper.md line 76 stops at 'develop intuitions'; 'for how future extraction systems may improve.' is line 78 (and line 76 reads 'ex-amine'); truth p2
+    ["break", "p7 On weaker-performing systems, perfect do", true],
+    ["break", "p7 For example, although Pulse Effort achie", false], // paper.md line 359 stops at 'extracts less'; 'than one-third as many documents perfectly.' is line 421; truth p7
+    ["break", "p8 Coding agents also still struggled to pr", true],
+    ["url-split", "urls", false], // paper.md lines 460, 467, 468, 474 and references.json entries hold 'https: //'; truth p10-11 prints unbroken URLs
+  ];
+
+  it("gives exactly these verdicts", () => {
+    deepEqual(
+      BASE.map((v) => [v.family, v.item, v.pass]),
+      PINNED,
+    );
+  });
+
+  it("gives every verdict a reason", () => {
+    for (const v of BASE) ok(v.reason.length > 0, `${v.family} ${v.item}`);
+  });
+
+  it("gives each family as many verdicts as its truth entries call for", () => {
+    const counts = familyCounts(BASE);
+    for (const [f, want] of Object.entries(expectedCounts(TRUTH))) {
+      const c = counts.get(f)!;
+      equal(c.pass + c.fail, want, f);
+    }
+    equal(BASE.filter((v) => v.family === "coverage" || v.family === "truth").length, 0);
+  });
+
+  const cli = (...args: string[]) =>
+    spawnSync(process.execPath, ["--import", "tsx", join(root, "scripts", "acceptance.ts"), ...args], { cwd: root, encoding: "utf8" });
+
+  it("the CLI takes the paper id, prints the truth it chose, one line per verdict and every family's count, and exits 1", () => {
+    const res = cli("2611.33791v1", FIXTURE);
+    equal(res.status, 1);
+    const lines = res.stdout.split("\n");
+    equal(lines[0], `truth: ${truthFile("2611.33791v1")}`);
+    equal(lines.filter((l) => /^(PASS|FAIL) /.test(l)).length, PINNED.length);
+    ok(lines.includes("table: 11 verdicts, 7 pass, 4 fail"));
+    ok(lines.includes("url-split: 1 verdicts, 0 pass, 1 fail"));
+    ok(lines.includes("truth: 0 verdicts, 0 pass, 0 fail"));
+    ok(lines.includes("coverage: 0 verdicts, 0 pass, 0 fail"));
+    const j = cli("2611.33791v1", FIXTURE, "--json");
+    equal((JSON.parse(j.stdout) as Verdict[]).length, PINNED.length);
+    equal(j.stderr.trim(), `truth: ${truthFile("2611.33791v1")}`);
+  });
+
+  it("the CLI fails a truth for another paper, and a bundle that names another paper", () => {
+    const wrongTruth = cli("2611.33791v1", FIXTURE, "--truth", truthFile("2611.27106v1"));
+    equal(wrongTruth.status, 1);
+    ok(wrongTruth.stdout.includes("FAIL run truth id: the truth is for 2611.27106v1, not 2611.33791v1"));
+    const wrongBundle = cli("2611.27106v1", FIXTURE);
+    equal(wrongBundle.status, 1);
+    ok(wrongBundle.stdout.includes("FAIL run bundle id: index.json names 2611.33791v1, not 2611.27106v1"));
+    equal(cli(FIXTURE).status, 2);
+    equal(cli("33791", FIXTURE).status, 2);
+  });
+});
+
+describe("repair mutants: a FAIL on #38 turns into a PASS when the one defect is fixed", () => {
+  const flips = (vs: Verdict[], family: string, item: string): void => {
+    equal(pick(BASE, family, item).pass, false, `${family} ${item} fails on the fixture`);
+    equal(pick(vs, family, item).pass, true, `${family} ${item}: ${pick(vs, family, item).reason}`);
+  };
+
+  it("table: Table 9's wrapped cell joined", () => {
+    flips(mutant((d) => {
+      edit(d, "parts/table09.md", replaceOnce("| Water loss audit |", "| Water loss audit 02 |"));
+    }), "table", "Table 9");
+  });
+
+  it("table: Table 6's part holds a grid with its own header", () => {
+    flips(mutant((d) => {
+      writeFileSync(join(d, "parts/table06.md"), "| System | Minutes per document | Runs scoring 0 |\n|---|---|---|\n| A | 1 | 2 |\n");
+    }), "table", "Table 6");
+  });
+
+  it("heading: A.2.1 present instead of the JSON key", () => {
+    flips(mutant((d) => {
+      edit(d, "paper.md", replaceOnce("## holdings[14].value", "#### A.2.1 Interpretation rules"));
+    }), "heading", "A.2.1 Interpretation rules");
+  });
+
+  it("heading: 4, 4.1 and 4.2 back in printed order", () => {
+    const vs = mutant((d) => {
+      edit(d, "paper.md", (t) => {
+        const lines = t.split("\n");
+        const set = (n: number, text: string): void => {
+          lines[n - 1] = text;
+        };
+        set(241, "## 4 ExtractBench Pro");
+        set(253, "### 4.1 Benchmark Construction");
+        set(297, "### 4.2 Evaluation Metrics");
+        set(299, "## 5 Experiments");
+        set(301, "### 5.1 Setup");
+        return lines.join("\n");
+      });
+    });
+    for (const h of ["4 ExtractBench Pro", "4.1 Benchmark Construction", "4.2 Evaluation Metrics"]) flips(vs, "heading", h);
+  });
+
+  it("heading: the extra headings made plain text", () => {
+    flips(mutant((d) => {
+      edit(d, "paper.md", (t) =>
+        t
+          .split("\n")
+          .map((l) => (/^## (ExtractBench Pro|\w+\[\d+\]\.\w+|weeks\[0\]\.other_points|assemblies\.bha_1\.vibration_feet|gr\.at_11262_ft)$/.test(l) ? l.replace(/^## /, "") : l))
+          .join("\n"));
+    }), "heading", "extra headings");
+  });
+
+  it("heading-body: text under 5.1 Setup, and under A.2.2", () => {
+    const vs = mutant((d) => {
+      edit(d, "paper.md", replaceOnce("### 5.1 Setup\n", "### 5.1 Setup\n\nEvery system ran under the same budget.\n"));
+      edit(d, "paper.md", replaceOnce("#### A.2.2 Custom terminology\n", "#### A.2.2 Custom terminology\n\nThe question asks for a defined term.\n"));
+    });
+    flips(vs, "heading-body", "5.1 Setup");
+    flips(vs, "heading-body", "A.2.2 Custom terminology");
+  });
+
+  it("references: the stray entry dropped fixes the count and the last entry", () => {
+    const vs = mutant(dropStrayReference);
+    flips(vs, "references", "count");
+    flips(vs, "references", "last entry");
+  });
+
+  it("hyphen: 'con-stitutes' joined", () => {
+    flips(mutant((d) => {
+      edit(d, "paper.md", replaceOnce("con-stitutes", "constitutes"));
+    }), "hyphen", "constitutes");
+  });
+
+  it("accent: the detached caron replaced by the composed letter, in paper.md and references.json", () => {
+    flips(mutant((d) => {
+      edit(d, "paper.md", replaceOnce("Štˇepán Šimsa", "Štěpán Šimsa"));
+      edit(d, "references.json", replaceOnce("Štˇepán Šimsa", "Štěpán Šimsa"));
+    }), "accent", "Štěpán Šimsa");
+  });
+
+  it("break: the continuation rejoined", () => {
+    flips(mutant((d) => {
+      edit(d, "paper.md", (t) => {
+        const lines = t.split("\n");
+        const i = 28;
+        if (!(lines[i] ?? "").endsWith("like relational")) throw new Error("line 29 changed");
+        lines[i] += " diagrams, charts, and maps.";
+        return lines.join("\n");
+      });
+    }), "break", "p1 Domains such as engineering and planning");
+  });
+
+  it("url-split: every 'https: //' joined", () => {
+    flips(mutant(joinUrls), "url-split", "urls");
+  });
+});
+
+describe("failing mutants: one change turns a PASS into a FAIL", () => {
+  const breaks = (vs: Verdict[], family: string, item: string, reason?: RegExp): void => {
+    const before = pick(BASE, family, item);
+    const after = pick(vs, family, item);
+    equal(before.pass, true, `${family} ${item} passes on the fixture`);
+    equal(after.pass, false, `${family} ${item} should fail`);
+    if (reason) ok(reason.test(after.reason), after.reason);
+  };
+
+  it("references: an entry dropped changes the count", () => {
+    const vs = mutant((d) => {
+      dropStrayReference(d);
+      json(d, "references.json", (v) => v.splice(10, 1));
+    });
+    equal(pick(vs, "references", "count").pass, false);
+    ok(/24 entries/.test(pick(vs, "references", "count").reason));
+  });
+
+  it("references: the first entry's start edited", () => {
+    const vs = mutant((d) => json(d, "references.json", (v) => {
+      v[0].printed = v[0].printed.replace("Anthropic. Claude code.", "Anthropic. Claude design.");
+    }));
+    breaks(vs, "references", "first entry");
+  });
+
+  it("accent: a name repaired in paper.md still fails on its broken form in references.json", () => {
+    const v = pick(mutant((d) => edit(d, "paper.md", replaceOnce("Štˇepán Šimsa", "Štěpán Šimsa"))), "accent", "Štěpán Šimsa");
+    equal(v.pass, false);
+    ok(/^accent printed as a separate spacing mark beside the letter at references\.json entry 22/.test(v.reason), v.reason);
+  });
+
+  it("accent: a name broken only in references.json fails beside its right form in paper.md", () => {
+    const vs = mutant((d) => edit(d, "references.json", replaceOnce("Milan Šulc", "Milan Šulc".normalize("NFD"))));
+    breaks(vs, "accent", "Milan Šulc", /decomposed form at references\.json entry 22/);
+  });
+
+  it("table: a table object dropped from index.json fails the count", () => {
+    const vs = mutant((d) => json(d, "index.json", (v) => {
+      v.objects = v.objects.filter((o: { kind?: string; number?: unknown }) => !(o.kind === "table" && String(o.number) === "10"));
+    }));
+    breaks(vs, "table", "count", /9 table objects in index\.json, printed 10/);
+  });
+
+  it("hyphen: a kept compound broken only where the truth samples it", () => {
+    // paper.md keeps "multi-hop" at two other places; the truth samples "larger multi-/hop reasoning" (p24)
+    const dropped = mutant((d) => edit(d, "paper.md", replaceOnce("larger multi-hop reasoning", "larger multihop reasoning")));
+    breaks(dropped, "hyphen", "multi-hop", /hyphen dropped/);
+    const split = mutant((d) => edit(d, "paper.md", replaceOnce("larger multi-hop reasoning", "larger multi- hop reasoning")));
+    breaks(split, "hyphen", "multi-hop", /split form/);
+  });
+
+  it("accent: a character outside the BMP before a name moves no verdict", () => {
+    const vs = mutant((d) => edit(d, "paper.md", (t) => `|\u{1D445}| ${t}`));
+    deepEqual(vs.filter((v) => v.family === "accent"), BASE.filter((v) => v.family === "accent"));
+  });
+
+  it("accent: a composed name turned into NFD", () => {
+    const vs = mutant((d) => edit(d, "paper.md", replaceOnce("Milan Šulc", "Milan Šulc".normalize("NFD"))));
+    breaks(vs, "accent", "Milan Šulc", /decomposed/);
+  });
+
+  it("accent: an accent dropped", () => {
+    const vs = mutant((d) => edit(d, "paper.md", replaceOnce("Matyáš Skalický", "Matyas Skalický")));
+    breaks(vs, "accent", "Matyáš Skalický", /dropped/);
+  });
+
+  it("hyphen: a joined word re-split as 're- view'", () => {
+    const vs = mutant((d) => edit(d, "paper.md", replaceOnce("human review and", "human re- view and")));
+    breaks(vs, "hyphen", "review");
+  });
+
+  it("hyphen: a joined word re-split as 're-view'", () => {
+    const vs = mutant((d) => edit(d, "paper.md", replaceOnce("human review and", "human re-view and")));
+    breaks(vs, "hyphen", "review");
+  });
+
+  it("hyphen: a kept compound split", () => {
+    const vs = mutant((d) => edit(d, "paper.md", replaceAll("multi-hop", "multi- hop")));
+    breaks(vs, "hyphen", "multi-hop", /split form/);
+  });
+
+  it("table: two tables' part files swapped", () => {
+    const vs = mutant((d) => {
+      const a = readFileSync(join(d, "parts/table01.md"), "utf8");
+      const b = readFileSync(join(d, "parts/table02.md"), "utf8");
+      writeFileSync(join(d, "parts/table01.md"), b);
+      writeFileSync(join(d, "parts/table02.md"), a);
+    });
+    breaks(vs, "table", "Table 1");
+    breaks(vs, "table", "Table 2");
+  });
+
+  it("table: a table's cell found in another table's grid is a pairing error", () => {
+    const vs = mutant((d) => {
+      const b = readFileSync(join(d, "parts/table01.md"), "utf8");
+      writeFileSync(join(d, "parts/table02.md"), readFileSync(join(d, "parts/table02.md"), "utf8") + "\n" + b);
+    });
+    breaks(vs, "table", "Table 1", /also a whole cell of Table 2/);
+  });
+
+  it("table: a caption start edited", () => {
+    const vs = mutant((d) => edit(d, "paper.md", replaceOnce("**Table 1.** Coverage of extraction", "**Table 1.** Overview of extraction")));
+    breaks(vs, "table", "Table 1", /caption/);
+  });
+
+  it("table: a caption moved more than 8 lines away is not found", () => {
+    const vs = mutant((d) => json(d, "index.json", (v) => {
+      const o = v.objects.find((x: any) => x.kind === "table" && x.number === "1");
+      o.line_start += 40;
+      o.line_end += 40;
+    }));
+    breaks(vs, "table", "Table 1", /not found/);
+  });
+
+  it("heading: two headings swapped", () => {
+    const vs = mutant((d) => edit(d, "paper.md", (t) =>
+      t.replace("### 5.3 Results by Challenge", "@@A").replace("### 5.4 Trace Analysis", "### 5.3 Results by Challenge").replace("@@A", "### 5.4 Trace Analysis")));
+    breaks(vs, "heading", "5.3 Results by Challenge", /out of order/);
+    breaks(vs, "heading", "5.4 Trace Analysis", /out of order/);
+    equal(pick(vs, "heading", "5.2 Overall Results").pass, true);
+  });
+
+  it("heading: a heading duplicated", () => {
+    const vs = mutant((d) => edit(d, "paper.md", replaceOnce("### 5.5 Realism\n", "### 5.5 Realism\n\n### 5.5 Realism\n")));
+    breaks(vs, "heading", "5.5 Realism", /2 times/);
+  });
+
+  it("heading: an extra heading added", () => {
+    const vs = mutant((d) => edit(d, "paper.md", (t) => t + "\n## Appendix Z\n"));
+    equal(pick(vs, "heading", "extra headings").pass, false);
+  });
+
+  it("heading: a heading inside a code fence is not a heading", () => {
+    const vs = mutant((d) => edit(d, "paper.md", (t) => t + "\n```text\n# Not a heading\n```\n"));
+    equal(pick(vs, "heading", "extra headings").pass, pick(BASE, "heading", "extra headings").pass);
+  });
+
+  it("heading-body: a body line deleted under a heading", () => {
+    const vs = mutant((d) => edit(d, "paper.md", (t) => {
+      const lines = t.split("\n");
+      const i = lines.findIndex((l) => l === "### 3.1 Task Definition");
+      lines.splice(i + 1, 3); // the blank line, the one paragraph, the blank line
+      return lines.join("\n");
+    }));
+    breaks(vs, "heading-body", "3.1 Task Definition");
+  });
+
+  it("equation1: one glyph changed", () => {
+    const vs = mutant((d) => json(d, "equations.json", (v) => {
+      v[0].glyphs = v[0].glyphs.replace("Md + Gd", "Md - Gd");
+    }));
+    breaks(vs, "equation1", "Eq. (1)");
+  });
+
+  it("equation1: a LaTeX-only entry passes, then fails on an unknown command", () => {
+    const latex = "F_{1,d}=\\frac{2C_d}{M_d+G_d}.";
+    const good = mutant((d) => json(d, "equations.json", (v) => {
+      v[0].glyphs = null;
+      v[0].latex = latex;
+    }));
+    equal(pick(good, "equation1", "Eq. (1)").pass, true);
+    const bad = mutant((d) => json(d, "equations.json", (v) => {
+      v[0].glyphs = null;
+      v[0].latex = "F_{1,d}=\\frac{2C_d}{M_d+G_d}\\foo.";
+    }));
+    breaks(bad, "equation1", "Eq. (1)", /unknown LaTeX command \\foo/);
+  });
+
+  it("equation1: no entry numbered 1 fails", () => {
+    const vs = mutant((d) => json(d, "equations.json", (v) => {
+      v[0].number = "2";
+    }));
+    breaks(vs, "equation1", "Eq. (1)", /no entry numbered/);
+  });
+
+  it("break: a sentence cut in two by an inserted line", () => {
+    const vs = mutant((d) => edit(d, "paper.md", replaceOnce("still struggled to provide", "still struggled\n\nTable 11. A float.\n\nto provide")));
+    breaks(vs, "break", "p8 Coding agents also still struggled to pr");
+  });
+
+  it("break: a footnote reference inside a sentence does not cut it", () => {
+    const vs = mutant((d) => edit(d, "paper.md", replaceOnce("still struggled to provide", "still struggled[^3] to provide")));
+    equal(pick(vs, "break", "p8 Coding agents also still struggled to pr").pass, true);
+  });
+
+  it("url-split: one 'https://' changed to 'https: //' on an otherwise repaired bundle", () => {
+    const clean = mutant(joinUrls);
+    equal(pick(clean, "url-split", "urls").pass, true);
+    const vs = mutant((d) => {
+      joinUrls(d);
+      edit(d, "paper.md", replaceOnce("https://", "https: //"));
+    });
+    equal(pick(vs, "url-split", "urls").pass, false);
+    const vs2 = mutant((d) => {
+      joinUrls(d);
+      edit(d, "paper.md", replaceOnce("https://", "https:/ /"));
+    });
+    equal(pick(vs2, "url-split", "urls").pass, false);
+  });
+
+  it("url-split: a split URL only in references.json fails", () => {
+    const vs = mutant((d) => {
+      joinUrls(d);
+      edit(d, "references.json", replaceOnce("https://", "https:\\n//"));
+    });
+    const v = pick(vs, "url-split", "urls");
+    equal(v.pass, false);
+    ok(/references\.json entry/.test(v.reason), v.reason);
+  });
+});
+
+describe("no silent passes", () => {
+  it("a missing file or object is a FAIL with a reason, in every family that needs it", () => {
+    const vs = mutant((d) => {
+      for (const f of ["paper.md", "index.json", "references.json", "equations.json"]) rmSync(join(d, f));
+    });
+    equal(vs.length, BASE.length);
+    for (const v of vs) {
+      equal(v.pass, false, `${v.family} ${v.item}`);
+      ok(/missing/.test(v.reason), `${v.family} ${v.item}: ${v.reason}`);
+    }
+  });
+
+  it("a family whose truth is null or [] gives no verdicts, and the table count still compares", () => {
+    const empty: GroundTruth = { id: "x", tables: { count: 0, items: [] }, headings: [], references: null, line_end_hyphens: [], accented_names: null, breaks: [], equation1: null };
+    const vs = checkBundle(FIXTURE, empty);
+    deepEqual(vs.map((v) => [v.family, v.item, v.pass]), [["table", "count", false], ["url-split", "urls", false]]);
+    equal(checkBundle(FIXTURE, { ...empty, tables: null })[0]?.reason, "10 table objects in index.json, printed 0");
+  });
+
+  it("a truth field left out fails, and nothing else runs", () => {
+    const { breaks: _left, ...partial } = TRUTH;
+    deepEqual(checkBundle(FIXTURE, partial).map((v) => [v.family, v.item, v.pass]), [["truth", "breaks", false]]);
+    deepEqual(checkBundle(FIXTURE, {}).map((v) => v.item), [...TRUTH_FIELDS]);
+    deepEqual(checkBundle(FIXTURE, { ...TRUTH, references: { count: 25 } as never }).map((v) => [v.family, v.item]), [["truth", "references"]]);
+  });
+
+  it("equation1: scripts the truth marks unordered match in either order; any other swap still fails", () => {
+    equal(symbolsMatch("ztr=f", "zrt=f", [["r", "t"]]), true);
+    equal(symbolsMatch("zrt=f", "zrt=f", [["r", "t"]]), true);
+    equal(symbolsMatch("z1−rt", "zr−1t", [["r−1", "t"]]), false); // a run keeps its own order
+    equal(symbolsMatch("ztr−1", "zr−1t", [["r−1", "t"]]), true);
+    equal(symbolsMatch("zrt=fθ", "zrt=θf", [["r", "t"]]), false);
+    equal(symbolsMatch("ztr=f", "zrt=f"), false);
+    const eq = (symbols: string, unordered?: string[][]): Verdict =>
+      pick(checkBundle(FIXTURE, { ...TRUTH, equation1: { symbols, ...(unordered ? { unordered } : {}) } }), "equation1", "Eq. (1)");
+    // the fixture's Eq. (1) reads "F1,d=2CdMd+Gd."
+    equal(eq("F1,d=2CdMd+dG.", [["d", "G"]]).pass, true);
+    equal(eq("F1,d=2CdMd+dG.").pass, false);
+    equal(eq("F1,d=C2dMd+dG.", [["d", "G"]]).pass, false);
+    ok(/is not once/.test(eq("F1,d=2CdCd+Gd.", [["C", "d"]]).reason));
+    deepEqual(truthProblems({ ...TRUTH, equation1: { symbols: "x", unordered: [["x"]] } }).map((v) => v.item), ["equation1"]);
+  });
+
+  it("an unparseable grid fails", () => {
+    const vs = mutant((d) => writeFileSync(join(d, "parts/table02.md"), "not a table\n"));
+    equal(pick(vs, "table", "Table 2").pass, false);
+    ok(/no grid rows/.test(pick(vs, "table", "Table 2").reason));
+  });
+});
+
+describe("LaTeX reduction", () => {
+  it("reduces each truth file's own LaTeX description to the symbols the truth records", () => {
+    let n = 0;
+    for (const f of readdirSync(join(root, "test", "fixtures", "ground-truth")).filter((n) => n.endsWith(".json"))) {
+      const t = JSON.parse(readFileSync(join(root, "test", "fixtures", "ground-truth", f), "utf8")) as {
+        id: string;
+        equation1: { symbols: string; description: string } | null;
+      };
+      if (!t.equation1) continue;
+      equal(foldSymbols(latexToSymbols(t.equation1.description)), foldSymbols(t.equation1.symbols), t.id);
+      n++;
+    }
+    equal(n, 5);
+  });
+
+  it("refuses a command it does not know", () => {
+    let msg = "";
+    try {
+      latexToSymbols("\\mathsf{x}");
+    } catch (e) {
+      msg = (e as Error).message;
+    }
+    equal(msg, "unknown LaTeX command \\mathsf");
+  });
+});
+
+describe("checks on the other truth files stay well-formed", () => {
+  it("every truth file loads, has every field of the right type, and is named for its id", () => {
+    for (const f of readdirSync(join(root, "test", "fixtures", "ground-truth")).filter((n) => n.endsWith(".json"))) {
+      const t = loadTruth(join(root, "test", "fixtures", "ground-truth", f));
+      deepEqual(truthProblems(t), [], f);
+      // without its grid file, a paper with tables fails the truth check
+      const bare = JSON.parse(readFileSync(join(root, "test", "fixtures", "ground-truth", f), "utf8")) as GroundTruth;
+      deepEqual(truthProblems(bare).map((v) => v.item), ["table_grids"], f);
+      for (const k of TRUTH_FIELDS) ok(k in t, `${f}: ${k}`);
+      equal(`${t.id}.json`, f);
+      ok(t.tables?.items && t.tables.items.length > 0, f);
+      ok(t.headings && t.headings.length > 0, f);
+      ok(t.references, f);
+    }
+  });
+});
+
+describe("text normalization and whole cells", () => {
+it("compares cells and words under NFKC, with the PDF route's script markup unwrapped", () => {
+  // 2611.26897v1's PDF sets |R| in mathematical italic (U+1D445) and the bundle copies it
+  equal(normCell("|\u{1D445}|"), "|R|");
+  deepEqual(tokens("|\u{1D445}| is the number"), ["r", "is", "the", "number"]);
+  // 2611.33402v1's Table 2 prints a raised double dagger after "Planning"
+  equal(normCell("Planning^{\u2021}"), "Planning\u2021");
+  equal(normCell("q_{L} **bold**"), "qL bold");
+});
+
+it("holds a cell only whole; one side of a slashed cell counts only in the table's own header row", () => {
+  const grid = [["Model", "Group / Drafter"], ["GPT-5.6 Sol", "0.81 / 0.41"]];
+  // another table's slashed data cell is not a whole 0.81 (2611.27139v1 Table 13 against Table 4)
+  equal(gridHasCell(grid, "0.81"), false);
+  equal(gridHasCell(grid, "0.81", true), false);
+  equal(gridHasCell(grid, "0.81 / 0.41"), true);
+  // the TeX route's flattened header "Group / Drafter" holds Drafter for the table's own check only
+  equal(gridHasCell(grid, "Drafter", true), true);
+  equal(gridHasCell(grid, "Drafter"), false);
+});
+});

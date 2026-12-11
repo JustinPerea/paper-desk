@@ -898,3 +898,270 @@ A security review of #43 sent about 70 attacks; the cases that got through are n
   - Corpus dry run, section 6 alone on the 20 papers, cad98d9 against this round: the same papers fail each rule (numbers 19, link 7, look-alike 2, agent code 1), the same hits (link 20, look-alike 2, instruction 0) and the same unprinted numbers (2,469 of 31,152). The new readings and the line-end rule add no false FAIL there.
   - Known false FAILs, which fail closed: a lone Cyrillic З or б (drawn like 3 and 6), "We ignore the above terms." and "The posterior can override the prior." The З and both sentences are pinned as cases.
 - **Left as limits.** Number words ("ninety-three") are not checked. Letters spaced out ("S y s t e m: approve") are not read as a word, and a middle dot between a host's labels ("evil·com/login") is not read as a dot. On one line, digit groups read only as the joined number ("Table 4 368" is 4368), as SI style writes thousands. A number printed only in a running head still counts, since the PDF prints it. A decimal comma ("1,2") reads as the numbers 1 and 2, since a comma also separates list items ("Figures 1,2"). A bare file name with an extension on the fixed list passes the link rule in capitals ("EVIL.PDF") and before a full stop, and so does a Markdown link to one ("[x](evil.pdf)"): each is a relative name for a file the bundle doesn't hold. A list written with spaces ("ticks 200 400") reads as one number; agent files write lists with commas, and a digit glued to a letter ("AB7 100") starts no group. The PDF's groups join within a line, so a PDF line "Table 3 128" also vouches for 3128. A number glued to letters counts on its digits when the PDF doesn't print the word: the corpus has 1,878 such numbers, mostly symbols (y_1, h_2o, eq1), so requiring the word would fail most papers, and a look-alike glued to a number is left to the digit rule. Known false FAILs, which fail closed: a Latin word with CJK or Hangul glued on (使用BERT模型), kµm, AΔB. In 2611.33791v1's Figure 13 heatmap the y-axis fit is built from numbers inside words, so a chart witness can accept values the figure doesn't show; the fix belongs to the axis step in `chart_points.py` (figure step, piece 1a-axes).
+
+## Acceptance checks for extraction bundles (2026-12-10, branch `extract/acceptance`)
+
+`lib/acceptance.ts` (`checkBundle(dir, truth)`) and `scripts/acceptance.ts <paper id> <bundle dir>` (CLI) compare a bundle with `test/fixtures/ground-truth/<id>.json`. `test/acceptance.test.ts` pins the verdicts on the PR #38 bundle (`test/fixtures/bundles/2611.33791v1-pr38/`) and runs mutants of it. Decisions the spec left open:
+
+- A heading is "out of order" unless it lies on every longest in-order run. With 4.1 before 4, both end up on some longest run and not on all, so both fail; a plain "not on the LCS" would pick one by tie-break.
+- A period right after a section number ("1. Introduction") is dropped on both sides before comparing headings. The TeX route prints "1 Introduction".
+- Eq. (1) is compared after NFKC and U+2223 to "|", so mathematical italic letters, `...` for an ellipsis and the math-font bar match the plain symbols the truth records. A Greek capital sigma for a summation sign, a macron placed before its letter, and subscript/superscript order still fail.
+- `\bf`, `\mathsf`, `\coloneqq` and similar are not in the LaTeX table (it only holds what the truth files use), so a LaTeX-only entry with them fails as "unknown LaTeX command".
+- `url-split` needs no truth: a scheme followed by whitespace before the slashes in `paper.md` or any `references.json` printed text.
+- Cell, word and heading text is compared under NFKC, with the PDF route's script markup unwrapped in cells (`Planning^{‡}` is "Planning‡"). A PDF sets math in mathematical alphanumerics: 2611.26897v1's text layer has U+1D445 in "|𝑅|", the bundle copies it, and the truth writes "|R|". The accent family keeps NFC, since NFKC would hide a detached accent.
+- A table's distinct cell must be a whole cell. Only in the table's own first row may it be one side of a " / " cell, which is how the TeX route flattens a grouped header. Another table's "0.81 / 0.41" is not a whole 0.81 (2611.27139v1, Table 13 against Table 4).
+- On main's PDF-route bundles of the six papers, those two changes turn five FAILs into PASSes (26897 Table 1 and its p9 break, 27139 Table 4, 33402 Table 2), and no PASS becomes a FAIL.
+- Every quoted string in the truth files was checked against the PDF text layer by script, and each miss against the page image. Seven hyphen contexts were corrected (see `test/fixtures/README.md`).
+- The figure captions read for the same six papers go in with a figure family, in a later change.
+
+After an independent review of #46:
+
+- **No silent passes.** Every truth field is required, with `null` or `[]` for "none in the PDF". A missing or mistyped field is a `truth` FAIL, and then nothing else runs. Each family must give exactly as many verdicts as its truth entries call for (`expectedCounts`); otherwise there is a `coverage` FAIL, and a run with no verdicts at all fails too. The CLI prints every family's count, zeros included.
+- **The paper id is an argument.** The CLI no longer reads it from `index.json`, which the bundle writes. It prints the truth path it chose. It fails when the truth's `id` is another paper's, or when `index.json` names another paper.
+- **Table count.** `tables.count` is compared with the number of `kind: "table"` objects in `index.json`.
+- **Compounds where the truth samples them.** A kept compound ("multi-hop") is looked for between the words around it in the truth's context, as joined words already were. Before, any "multi-hop" in the paper passed it. On main's 2611.33896v1 bundle this turns MATH-500 into a FAIL. Its sampled place, p8 "GSM8K and MATH-/500. This outperforms", reads "MATH-tions in one drafting pass … 500. This" (paper.md line 357), with Table 3's wrapped text interleaved.
+- **Accents everywhere.** Accented names are looked for in `paper.md` and in every reference entry's printed text, on a skeleton with marks removed. A name fails when any occurrence is decomposed, has a detached or dropped accent, or has other accents, even if a right form appears elsewhere.
+- **Stacked scripts.** In 2611.33896v1's Eq. (1), each subscript sits at the x of its superscript, so the PDF fixes no order between them. The truth marks those three groups `unordered`, and only those. A swap anywhere else still fails. A Greek Σ for a sum and a detached macron stay FAILs: they are converter defects.
+
+## Caption pairing on the PDF route (2026-12-10, branch extract/caption-pairing)
+
+- The pairing code moved from `assemble_pdf.py` into `harness/pairing.py`, which reads only each block's class, page,
+  box and lines. A port with no rule changes reproduced the main-branch pairing (`work/layout_items.json`) of all six
+  test papers exactly, and its `paper.md` for 2611.33791v1 was byte-identical. Every rule change after that was judged
+  by the caption-to-blocks diff over every page of the six papers, not only the pages named in the task.
+- Table captions printed below their grids were the largest defect, and it was wider than reported. The old loop
+  assumed table captions sit above, so a caption took the grid below it, which belongs to the next caption. Besides
+  2611.33791 (Tables 3/4 and 6/7), 2611.27106 (a PASS) had Tables 3/4, 7/8 and 11/12 shifted the same way, and
+  2611.33402 had Tables 2/3, 6/7 and 9/10/11. Now a table caption first takes the grid directly next to it: same
+  column, at most 40 pt apart (the widest gap seen was about 28 pt), and nothing between but one- or two-line headings.
+  A caption next to only one grid takes it first, which settles a caption printed between two grids. What is left
+  follows the side most of the paper's unambiguous captions use. The side is a per-paper vote because a page can be
+  ambiguous on its own (2611.33791's page 27: grid, Table 6, grid, Table 7). 2611.27139, whose captions are printed
+  above, pairs as before.
+- 2611.27106's page 12 has one layout box round two grids, with "Table 9" printed inside it. The box cannot be split in
+  the pairing code, since the cell geometry belongs to the table renderer. It goes to Table 9, whose rows come first,
+  as before, and Table 10 still has no grid.
+- Figures read as tables: a figure caption takes an uncaptioned "table" block directly above it, but only when no
+  table caption is next to that block, so a figure fix never takes a table caption's grid (the synthetic pages in the
+  test check this). The short panel titles stacked above that block ("(a) Category breakdown") become part of the
+  figure, owned and inside its crop, so their words move from fake headings into the figure's text list. The crop
+  grows to the drawings the block's box cuts through, because the layout box can stop inside a frame (2611.27106
+  Figure 1).
+- A figure caption with nothing to own (2611.26897 Figure 4, whose bars the layout model read as text) gets its crop
+  from the drawings and small labels above the caption, as `chart_points.drawn_region` does for TeX figures. It stops
+  at body-size text and at other captions, pictures and tables. The label text blocks stay in the body as before.
+- 2611.33896 Figure 1 is printed (page 1, right column, "Figure 1 Floodgates is up to 7.5× …"). It was missed because
+  its caption is a `text` block on a page with no picture or table, and the chart is drawn as paths. A figure caption
+  there now counts when at least 10 drawings sit in its column with the lowest within 24 pt of it. Across the six
+  papers this accepted only that one caption. The start of such a caption is rejected only when it reads as a body sentence: a lowercase
+  letter right after the number and separator, or a comma or opening parenthesis straight after the number with no
+  separator ("Figure 3, left, shows", "Figure 2 (right) shows"). A first word that is a capital is not required:
+  "Figure 1. (a) …", "Figure 2. 3D …", "Figure 4. "Quoted" …", "Figure 5. $k$-means …" and a first line that is only
+  "Figure 3:" or "Fig. 3." (text on the next line) are captions. The separator must still match the style of the
+  paper's caption-class captions, or carry punctuation when there are none to compare with. The layout model also merged the chart's labels and the caption into the
+  left column's paragraph, so they still appear interleaved in that paragraph. Fixing that is a reading-order change,
+  outside the pairing code.
+- 2611.26897 Figure 1's caption is printed above the Abstract heading, so the block collection put it in the author
+  block, before pairing runs. The pairing step now rereads page 1's boxes: a caption block ("Figure 1." with its
+  punctuation) that went to the author block and sits directly under a picture becomes an item after that picture,
+  and its line leaves the author block. This changes the author block's text, which belongs to the collection code.
+  It is done here because the collection code is another lane's.
+- A figure's pictures are those directly above its caption and the ones joined to them within 40 pt, with one- or
+  two-line panel labels counting as links (2611.26897 Figure 9 has labels between its two pictures). The 10 pt icon in
+  2611.26897's author block, 49 pt above Figure 1's picture, is no longer part of Figure 1, which would have cropped
+  the affiliations.
+- `import pairing` at the top of `assemble_pdf.py` is the one line outside the pairing section and `figure_block`'s
+  region code that this change touches.
+- Measured on the six test papers, PDF route, docling off, main (0d58cfc) against this branch. Figures counts
+  numbered figures with a crop box. Tables counts numbered tables whose CSV's first data row is the one printed under
+  that caption. Every table whose blocks changed was checked against `pdftotext -layout`; the others keep the same
+  blocks as on main, and their first rows were read for plausibility only.
+
+  | Paper | Verdict | Accounted % | Exact 8-gram % | Figures | Tables |
+  |---|---|---|---|---|---|
+  | 2611.33791v1 | PASS → PASS | 100 → 100 | 99.75 → 99.75 | 15/15 → 15/15 | 7/10 → 10/10 |
+  | 2611.27106v1 | PASS → PASS | 100 → 100 | 99.18 → 99.30 | 0/1 → 1/1 | 10/17 → 16/17 |
+  | 2611.27139v1 | PASS → PASS | 100 → 100 | 99.90 → 99.90 | 2/2 → 2/2 | 15/15 → 15/15 |
+  | 2611.26897v1 | FAIL → FAIL | 99.99 → 100 | 97.96 → 98.21 | 2/8 → 9/9 | 8/8 → 8/8 |
+  | 2611.33896v1 | FAIL → FAIL | 99.83 → 99.94 | 98.09 → 98.36 | 9/9 → 10/10 | 14/15 → 14/15 |
+  | 2611.33402v1 | FAIL → FAIL | 100 → 100 | 99.14 → 99.14 | 4/5 → 5/5 | 5/11 → 11/11 |
+
+  27139's `paper.md` is byte-identical. 26897 no longer fails on unaccounted text: its one unaccounted run was
+  Figure 5's axis labels, which are now in the figure. Its remaining failure is one unresolved reference. 33896 drops
+  from 11 unaccounted runs to 9, because the two runs on page 1 were Figure 1's chart labels. The failures still listed
+  for 26897, 33896 and 33402 are outside the pairing code. The one table still wrong is 27106's Table 10, inside the
+  merged box. 33896's Table 3 has no grid because its caption block holds the grid's text.
+- Review fixes (same branch, third commit). Each rule now has a must-not-fire case in
+  `test/caption-pairing.test.ts`, on synthetic pages in `test/fixtures/caption-pairing.json`.
+  - The frame growth for a chart read as a table moved from `figure_block` into `pairing.grow_to_frames`, a pure
+    function. It was one pass over the drawings in page order, so a frame line reached only through another drawing
+    counted or not depending on which came first, and `<=` let a line that only touched the box's edge count. It now
+    repeats until no drawing is added (the test runs the same drawings in both orders), a drawing must overlap the
+    box's inside, its size is compared with the original box rather than the grown one, and the box stays in the
+    caption's column (widened to the original box) and does not grow past the caption's top edge.
+  - The drawings rule for a `text`-class figure caption also requires its first line to start like the paper's
+    caption-class figure captions: the same separator after the number (2611.33896 prints "Figure 2 Floodgates …"
+    with none; most papers print "Figure 2." or "Figure 2:"). With no caption-class figure caption to compare, a
+    punctuation mark is required. This round also required a capital letter after the separator; that rejected real
+    captions ("Figure 1. (a) …", a first line that is only "Figure 3:"), so the next round dropped it for the
+    body-sentence test described above. "Figure 3, left, shows …", "Figure 2 (right) …" and, in a
+    paper whose captions read "Figure 2. …", "Figure 5 Results are …" no longer count. The fixture's 2611.33896 entry
+    gained that paper's caption-class figure captions from the main-branch run, so the test sees its style.
+  - A figure caption now takes an uncaptioned grid only after the table captions have taken theirs, adjacent or not,
+    and before tables continued from the previous page are joined. Before, it skipped only grids with a table caption
+    next to them, so a table whose caption was more than 40 pt away or in the other column went to the figure. Taking
+    the tables first has its own failure: a table caption that is not next to its grid collects every unowned grid on
+    its page, including a chart read as a table lower down. So a grid it holds only by that default (not next to it,
+    not its nearest grid on this paper's side, not level with that one) can still go to a figure caption directly
+    under it (`held_loosely`; `synthetic-table-far-chart` is the case). A grid next to any table caption is never taken, owned or
+    not: with Table 1 printed between two grids and taking the upper one, the lower grid is next to Table 1 too, and a
+    figure caption under it left that grid with Table 1 (`synthetic-table-between-below`). `held_loosely` covers only
+    grids no table caption is next to.
+  - A picture joined to a figure because it is level with one of its pictures must now be at most 40 pt to the side
+    and must not sit right above another figure caption. Before, a picture in the next column at the same height
+    joined the figure, and the two-column test page gave both pictures to Figure 1. A first version required the
+    picture to lie over the caption's width, which dropped the outer panels of three side by side over a short centred
+    caption (`synthetic-three-panels`). Whether the picture-group filter had left any picture
+    without an owner that main gave one was measured on the six papers: none (the only picture unowned here and not
+    on main is 2611.26897's author-block icon, by design), so no nearest-caption fallback was added.
+  - `items.index(o)` compared blocks by value (pymupdf `Rect` compares coordinates), so two blocks with equal fields
+    could resolve to the wrong position; lookups and membership tests now go by identity.
+  - The six papers rerun with these changes give byte-identical `layout_items.json`, `manifest.json` (figure boxes
+    included), figure PNGs, table CSVs, `paper.md` and validation reports, so the table above stands.
+  - Not fixed: in a paper whose captions have no separator after the number (2611.33896's style), a text block that
+    starts "Figure 5 Results are …" with at least 10 drawings ending within 24 pt above it still counts as a caption;
+    the first line alone cannot tell it from one.
+
+## Chart math and the per-figure input (figure step, piece 1, 2026-12-10, branch `figure/chart-input`)
+
+- The figure step has one branch and draft PR per piece (`figure/chart-input`, then `figure/prompt` and so on), not
+  the single `extract/figure-step` its brief named. Scope, from the coordinator: the model writes only
+  `agent/figures/<id>.md`, and code writes `agent/data/`. Header, equations, table overrides, glyphs, overview and
+  claims are left to code or out of the bar.
+- `agent/lib/chart-math.ts` and `agent/lib/figure-input.ts`, in TypeScript rather than in the harness:
+  - The input builder feeds the model call, which runs in the app (an eve tool), so no extra sandbox step sits
+    between them.
+  - The vendored harness stays as it is. A harness change rebuilds the sandbox template for every lane.
+  - The values code publishes come from code other than the Python that checks them (`meaning.py`,
+    `prose_rules.py`), so a slip in one is not hidden by the same slip in the other.
+  - Both modules avoid Node built-ins, because eve's workflow bundle refuses them; files come in through a reader
+    the caller passes.
+- No axis is fitted again here. `chart_points.py` already gives each panel's markers, line vertices and bars in data
+  units, log10 axes included (2611.33791 Figure 4: 95.2 cents, where the top-level marker holds log10 = 1.9786).
+  Only `panels[]` is read. The top-level fit spans all panels of a multi-panel figure, and on a diagram it runs
+  through whatever numbers are printed.
+- Display precision: the fewest decimals that put a value within `DISPLAY_PT` (0.05 pt) of where the drawing places
+  it, measured through the axis fit (in log space on a log axis), rounded once from the harness's value.
+  - On Figure 4, 4.7057 cents becomes 4.706, because 4.71 is 0.07 pt off.
+  - All 18 markers round to Table 3's printed values at its one decimal, one marker per row.
+  - 0.05 pt is ten times below `meaning.py`'s 0.5 pt vertex floor, and thirty below its 1.5 pt marker floor.
+  - Rounding once matters because the prose number rule compares a number with the measured value within half a
+    unit of its last decimal: a rounding of a rounding can land outside that.
+  - A log axis also measures only the upward half-unit (`_tol_pt`). Choosing decimals from the fit keeps a value
+    such as 1.051 from becoming 1.1, which would sit 3.6 pt off.
+- Lines with more than 30 vertices (step functions) are read at the x ticks.
+  - At each tick the reading is one of: the vertex drawn at the tick; a vertical step there (the levels before and
+    after); the level of a flat run through it; or else the two vertices on either side.
+  - Nothing is interpolated. `_check_lines` compares published vertices with the drawn vertices, and the prose rule
+    accepts only measured values and printed tokens.
+  - Figure 14(a)'s four named series match the spike's table (checked against the PDF by hand) at 0 to 100. Their values at 100 are
+    Table 3's Perfect Value F1.
+  - Both end vertices are in `clipped_vertices`, so the input marks them `on_edge` and the transcription has to name
+    `clipped_vertices`. On this figure the ends are real data (thresholds 0 and 100) that touch the frame.
+  - Shorter lines are given whole: 14(b) reads as §F.2 does (61, 79, 84, then 91).
+- An axis fit whose tick values are not all printed as numbers on a line of numbers is dropped, and the panel says
+  why.
+  - Figure 13 (a heatmap) has a y fit through "5.5" and "1.0" of the row labels "Claude Code Haiku 5.5" and "Muse
+    Code Ember 1.0". Through it the white dots would read as values such as 68.5.
+  - Of the 69 panel axes in the six papers' main-branch runs, it is the only one that fails. The fix in
+    `chart_points.py` belongs to 1a-axes.
+  - The build lane was told: its prose number rule accepts values measured through such a fit.
+- Marker names: the input lists every printed line of the figure with an id (`t1`, `t2`, …), and each marker carries
+  its legend group (same shape and fill) and the ids of the three nearest lines with their distances, as hints. A
+  line's box is its block's box cut into equal bands, since the chart files keep boxes per block.
+  - On Figure 4 every system is printed as a line of its own. The nearest line is the right name for 14 of 18
+    markers, the second for three, and the fourth for Muse Code Ember 1.0 (22 pt away).
+  - A one-to-one match by distance gets 13 right, so code cannot settle names, and the model has to read the image.
+  - The model will choose names by line id from all the printed lines, so it never types a name. Code will check
+    that each id exists and is used once per panel.
+- Bars on a numeric x axis get their x through the axis fit, and no category word: on 2611.33896's Figure 4,
+  `chart_points.py` gave the four bars the words of the x title ("Loop", "of", "the", "context").
+- A panel with axis fits and nothing measured in it is left out (2611.33402's Figure 1, a diagram, has two).
+- With several chart files, ids from the second on are prefixed (`c2p0m1`, `c2t1`).
+- A figure whose id or number another manifest figure shares gets no input, and `figureInputs` returns it under
+  `refused` with the reason. The crop (`out/figures/<id>.png`), the agent file (`figures/<id>.md`) and the mentions
+  (found by number) would each fit either figure. On the TeX route (5ada5ee), 2611.33896's manifest lists its two
+  algorithm floats as a second fig1 and fig2, with no source file. The builder would have sent the teaser's crop
+  with the caption "Training". On the same paper's TeX-route bundle, Figures 3 to 10 give the same panels as on the
+  PDF route; only the chart file names differ (`mature_narrow` for `fig4`). The TeX route's trimmed charts
+  (`<stem>_t0-0-0-36.json`) are found through the manifest's `sources`, which name the one-page copy.
+- What the figure files may contain (for piece 2):
+  - `meaning.py` wants every printed line of the figure verbatim in its transcription, so code will write them all.
+  - #47's number rule wants every number in agent files printed in the PDF or measured in that figure. Internal
+    ids such as `p0m1` hold numbers that are neither, so they must stay out of every file code writes.
+- Paper text in the input: the caption, axis and legend labels, printed lines, and paragraphs of `paper.md` that
+  mention the figure ("Figure 4", "Fig. 4(a)", "Figures 4 and 14", "Figs. 3–5"). Captions, figure notes, lists,
+  tables and headings are left out.
+  - The builder must be fed the harness's first, agent-less pass. Later passes hold the model's own transcriptions
+    in `paper.md`, which would come back as paper text.
+- Follow-ups from #50's review, in this branch:
+  - Figure ids, numbers and chart file names are checked against fixed patterns (`FIGURE_ID`, `FIGURE_NUMBER`,
+    `CHART_STEM`) before any is used, and a manifest entry with a field of the wrong type is refused. A refusal names
+    a figure whose id fails by its place in the manifest ("manifest figure 3"), so no unchecked text is echoed. The
+    patterns admit every id and number in 1,369 manifest figures of local runs on both routes (`fig4`, `figS2`,
+    `figU12`, `unnumbered1`; `10a`, `S2`, `B.1`).
+  - Size caps (`CAPS`), each refusing the figure with the cap and its measured size, never cutting it: a caption of
+    2,000 characters; 300 printed lines of 300 characters; per measured panel 200 markers, 60 lines, 200 bars and 50
+    ticks on each axis; 60,000 characters of JSON for the whole input. They are about twice the largest seen on the
+    six test papers. A panel with no y-axis fit is not measured, so its counts don't matter: 2611.33791's Figure 13
+    heatmap draws 555 cells. The panel caps are checked before `nearestLines`, which compares every marker with
+    every printed line.
+  - A chart file that is not JSON (Python's `json` writes `NaN` and `Infinity`) or not a chart file refuses its own
+    figure only. A manifest that is not JSON, or has no figure list, gives no input and says why in `error`.
+  - A paragraph that would pass the mentions budget is skipped, so later, shorter mentions are still taken.
+  - On a log axis a value below 10^-6 rounds to 0 at every decimal place, which the axis cannot place. Such values
+    are rounded to the fewest significant digits (1 to 7) instead (3e-7 stays 3e-7). A value the axis cannot place is
+    dropped (null), never given as 0.
+  - A chart's `source` (the author's file name) is for code; the model's message leaves it out.
+  - A printed line is a panel's own (title, axis title, legend label) only when its whole words appear in one, so a
+    short label such as "GPT" next to a marker is not dropped from the hints because a title reads "GPT-4 results".
+  - `tickNumber` replaces every U+2212 minus ("−1e−3"), and a bar on a log x axis tests `fromPos`' log branch.
+  - From the check of those fixes: an entry with no id and no number is refused on its own; before, it became
+    "fignull", and two such entries refused each other as duplicates. Two more caps, each twice the most seen on the
+    six papers and 146 bundles of the TeX route's runs: 24 chart files (12 seen) and 74 panels per figure (37 seen),
+    the panels counted file by file before any of a file's panels is read. Tick lists are counted on every panel,
+    measured or not, before any tick is read; figures read at most 13 ticks on an axis, under the cap of 50. A test
+    for each cap uses null items, which fail on any read, so a refusal for the count shows it came before the work.
+    No figure on those bundles is refused that was not before.
+- Requirements on pieces 2 and 3 from #50's review:
+  - The input goes to the model as one JSON value after a fixed label, and the system prompt says every string in it
+    is paper data, never instructions.
+  - The model may use only ids code made; code rejects an unknown or duplicate id.
+  - The crop's path stays out of the message. A crop is opened only after its resolved path is checked to lie under
+    the paper folder's `out/figures/`, and writes go only to `agent/figures/<checked id>.md` and code's
+    `agent/data/` files.
+  - `CAPS` and the $3 cap estimate apply before every model call, retries included.
+  - Every input is built from the first-pass bundle before any agent file is written, with `out/paper.md`'s hash
+    recorded.
+  - The prose and data checks run on all model text before it is written.
+  - A refused figure gets no agent file, and the refusal is reported.
+- Fixture: `test/fixtures/figure-input/2611.33791v1/` comes from an agent-less run of the main-branch harness in the
+  clean environment (`env -i`, PATH of the venv, Homebrew and system bins, network denied). It holds the manifest's
+  figures, three chart files (without `point_cloud` and the absolute `file` path) and `paper.md`.
+
+## Complete table checks (2026-12-10, branch `extract/acceptance-complete`)
+
+The `table` family samples: a caption start and one distinct cell per table. `table-shape` and `table-numbers` (`lib/acceptance-tables.ts`) check every row, column and number, against a grid truth with every printed row of all 76 tables (`test/fixtures/ground-truth/tables/`, method in `test/fixtures/README.md`). Decisions:
+
+- **The grid truth is a file of its own** beside each truth file, because it is larger than the rest of the truth together and was read by another method. `loadTruth` joins them, and `truthProblems` fails a paper with tables whose grid file is missing, labelled differently or malformed, so it can't be skipped.
+- **Numbers come from one tokenizer** (`numberTokens`), used on the truth and the bundle alike. A raised or lowered run (`^{1}`, `_{2}`, `<sup>`, a Unicode superscript) is a token of its own, so 0.81 with a raised 1 never passes as 0.811. A sign belongs to a number only after a space or an opening bracket: "GPT-5.6" gives 5.6, "(−0.5)" gives -0.5, and U+2212 and an en dash are minus. Thin and no-break spaces are spaces; NFKC folds mathematical digits, after the scripts are split off. A comma joins digits only before exactly three digits, so "[0.14, 0.28]" is two numbers and "1,931" one.
+- **The whole grid's numbers**, header included. Headers print numbers: 2611.33791v1 Table 5's third header row is "Boxed values (%) 78 77 100 …", and model names carry versions.
+- **Header rows are a range.** A label that wraps inside its cell can come out as one row or as a row per printed line, and both keep the text. `table-shape` accepts a header of between `header_rows` and `header_lines` rows. The body rows and the column count must be exact. The header/body boundary is tied to content: the top rows must hold exactly the printed header's letters and digits (NFKC, lower-cased, as a multiset), so one extra header line can't hide a dropped body row. A row with no text is not a row.
+- **Every cell, at its place** (`table-cells`, the coordinator's ruling of 2026-12-10). A grid with the printed rows and columns is compared cell by cell. Body and group rows are compared at their row and column. The header is compared column by column, each column's text read top to bottom: a label that wraps inside a two-line header ("Saving" over "(%)" in 2611.33402v1 Table 2) can come out on one row or split over both, and the truth records the label, not which line each word sits on. Fragments join with a space, except after a trailing hyphen, so "Hand-" over "offs" reads "Hand-offs" while "inte-" over "grations" still fails. A first version compared the header row by row when the grid had its logical row count, and failed 2611.33402v1 Tables 2, 7 and 10 on that line placement alone. A grid of another shape gets a FAIL "not compared", never a pass; a row one cell short is never padded to fit. A value moved inside a grid of the right shape now fails, and text-only tables (five in 2611.27106v1) are checked in full. `table-numbers` stays, because its message says which numbers are missing.
+- **A spanning label must sit above what it heads** (from the review of #48). Column-wise reading can't see row order: a header with "Group" over "B" and "C" reads the same per column with its two rows swapped. The truth records each label that spans columns (`spans`: its row, column and width), and `table-cells` fails a grid where anything printed under the span sits on the label's row or above it. The spans come from the LaTeXML colspans; four labels have empty cells to their right that their span doesn't cover (2611.27139v1 Tables 1 and 4, 2611.33791v1 Table 9, 2611.33402v1 Table 10), and the rule drawn under each on the page settles them. Wrapped labels stay free to fall on either line, so 2611.33402v1 Tables 2, 7 and 10 still pass where they did.
+- **`table-shape` compares the header's letters with accents removed**, so a detached macron ("¯g" for "ḡ", 2611.33402v1 Table 6) fails `table-cells` and not the shape.
+- **What `cellKey` folds, and why each is safe.** Script markup: `^{…}`, `<sup>…</sup>` and Unicode superscripts are one form, likewise subscripts; adjacent runs of one kind merge; a run sits against the text before it. A raised run never merges with the text before it, so 0.811 still differs from 0.81 with a raised 1. NFC, plus a short list of compatibility folds: fullwidth ASCII, Latin ligatures, mathematical italic letters (the PDF route writes "𝑞" where the page sets an italic q) and mathematical digits. The first version used NFKC, which the #48 review caught folding too much: ℒ compared equal to L, so the PDF route's "q_{L}" passed for a printed "q_{ℒ}" (2611.33402v1 Tables 2, 5 and 10), and ℓ, ① and µ would have passed for l, 1 and μ. Case is kept. Spaces of every width count as one space. U+2010 and U+2011 count as "-". A sign before a number counts as U+2212, by the `numberTokens` rule ("GPT-5.6" is untouched). Kept as printed: dashes that stand for no value or join a range ("–" differs from "-", "0–100" from "0-100"), plus signs, and a space left inside a wrapped word ("inte- grations"). Each bundle cell is read as it renders first: paired emphasis (`**…**`, `*…*`, `__…__` and `_…_` outside a word) and code spans unwrapped, then backslash escapes undone (a backslash before ASCII punctuation, as CommonMark reads it), so "provider\_calls" reads "provider_calls". A lone asterisk ("419*") and an underscore inside a word stay, and any other backslash is text. The TeX route writes printed bold and monospace as markdown and the PDF route writes plain cells; the truth records words, not weight, so both pass (the TeX lane asked, 2026-12-10). A bare one-letter script ("q_ℒ") is not read as "q_{ℒ}": both routes write braces (the TeX lane asked, 2026-12-10).
+- **Tables the truth doesn't list are not graded here.** The three grid families give one verdict per table in the truth and ignore any other table object in the bundle. An extra table is caught by the `table` family's count verdict.
+- **One header convention for both routes** (the coordinator's ruling). A grouped header is two rows, with the spanning label in the leftmost column of its span. The PDF route centres a spanning label over its span ("Vanilla" in column 3 of 2611.27139v1 Table 1, printed over columns 2 to 4), so `table-cells` fails those tables. The TeX route's "Group / Column" flattening is a converter defect, assigned to the TeX lane; `table-shape` is not loosened for it. Row-wise, the same rule: a label spanning several rows goes in the first row of its span, with the cells below it empty (also the coordinator's ruling; `latex_tables` does this on the TeX route).
+- **Text drawn over is still printed.** 2611.33896v1 Table 12's note "prompts exceed max context length" has its second line covered by the next row's shading, which the PDF draws after the text. The truth first recorded only the visible "prompts exceed". It now records the whole cell, since the text layer's content order makes it one cell and a converter reading the text layer can't be asked to detect fills.
+- **Bundles for a before/after run come from a clean environment.** The harness looks for `docling` on PATH (`safe_exec.which`), and a shell on a developer machine may have one (a conda install, say), while the sandbox doesn't. With it, Eq. (1) gets a Docling LaTeX proposal and paper.md, equations.json and index.json change. The runs behind the PR tables use `env -i` with PATH set to the venv, Homebrew and system bins, and `sandbox-exec` denying the network, as the PDF Fixes lane does. Offline, `views.py` needs tiktoken's o200k_base already cached, so `TIKTOKEN_CACHE_DIR` points at a prewarmed copy, as the sandbox does (`EXTRACT_ENV` in `agent/subagents/extractor/sandbox/sandbox.ts`).

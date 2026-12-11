@@ -1,0 +1,37 @@
+Text printed inside the figure, machine-extracted from the PDF text layer in block order (positions and meaning not interpreted):
+
+- 1
+- 10
+- 100
+- Cost per page (cents, log scale)
+- 0
+- 10
+- 20
+- 30
+- 40
+- 50
+- 60
+- 70
+- Perfect Value F1 (%)
+- LlamaExtract
+- Other extraction APIs
+- Coding agents
+- Cost-quality frontier
+- Codex GPT-6 Astra
+- Codex GPT-6.1 Sol
+- Codex GPT-6 Luna
+- Codex GPT-6.1 Terra
+- Claude Code Opus 5.5
+- Claude Code Sonnet 5.5
+- Claude Code Haiku 5.5
+- Muse Code Ember 1.0
+- Gemini CLI Argon
+- Gemini CLI Hydrogen
+- LlamaExtract Agentic Plus Max Effort
+- LlamaExtract Agentic Plus
+- LlamaExtract Agentic
+- LlamaExtract Cost Effective
+- Datalab Accurate
+- Extend Operator
+- Pulse Effort
+- Reducto Deep

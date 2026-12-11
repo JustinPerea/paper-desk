@@ -1,0 +1,39 @@
+Text printed inside the figure, machine-extracted from the PDF text layer in block order (positions and meaning not interpreted):
+
+- 0
+- 20
+- 40
+- 60
+- 80
+- 100
+- Value F1 threshold (%)
+- 0
+- 20
+- 40
+- 60
+- 80
+- 100
+- Documents meeting threshold (%)
+- (a) Per-document scores
+- GPT-6 Astra
+- CC Opus 5.5
+- Gemini CLI Argon
+- LE Max Effort
+- 1 2 3
+- 6
+- 9
+- 12
+- 15
+- 18
+- Systems selected
+- 50
+- 60
+- 70
+- 80
+- 90
+- 100
+- Oracle score (%)
+- 91% Perfect
+- (b) Greedy oracle coverage
+- Perfect (%)
+- Mean Value F1 (%)

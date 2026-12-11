@@ -1,0 +1,303 @@
+{
+ "id": "2611.33402v1",
+ "tables": [
+  {
+   "label": "Table 1",
+   "pages": [2],
+   "header_rows": 1,
+   "header_lines": 2,
+   "body_rows": 8,
+   "columns": 5,
+   "notes_below": null,
+   "rows": [
+    {"part": "header", "cells": ["Approach", "Dynamic", "Informed/tuned", "Controllable", "Tuning cost"]},
+    {"part": "group", "cells": ["Task-level routing", "", "", "", ""]},
+    {"part": "body", "cells": ["Learned routers", "–", "✓", "✓", "Router training"]},
+    {"part": "group", "cells": ["Subtask routing", "", "", "", ""]},
+    {"part": "body", "cells": ["Model-card-based", "–", "◦", "✓", "Benchmark profiles"]},
+    {"part": "body", "cells": ["Unguided subagents", "✓", "–", "–", "None"]},
+    {"part": "group", "cells": ["Learning from trajectories", "", "", "", ""]},
+    {"part": "body", "cells": ["Trained orchestrators", "✓", "✓", "–", "Training the lead"]},
+    {"part": "body", "cells": ["Partial routing", "✓", "✓", "✓", "Trace profiling, no training"]}
+   ],
+   "flags": [
+    {"row": 1, "why": "Header labels wrap over two lines with no rule between, so one header row. 'Informed/' + 'tuned' joined as 'Informed/tuned' (no space; the caption writes it that way); 'Control-' + 'lable' joined as 'Controllable'."},
+    {"row": null, "why": "Dash cells '–' (en dash) stand for 'no'; recorded as printed. '◦' (small open circle) means 'partly' per the caption."},
+    {"row": 5, "why": "'Model-card-' + 'based' wrapped over two lines; joined as 'Model-card-based' (the hyphens are part of the compound, as in the text)."},
+    {"row": null, "why": "Wrapped cells joined into one: 'Learned routers', 'Unguided subagents', 'Trained orchestrators', 'Training the lead', 'Benchmark profiles', 'Router training', 'Trace profiling, no training' (three lines), 'Partial routing'. Last row is bold on a green fill."},
+    {"row": null, "why": "Layout region lines 1-18 also contain left-column body text of the page (two-column layout); table is the right half."}
+   ]
+  },
+  {
+   "label": "Table 2",
+   "pages": [5],
+   "header_rows": 2,
+   "header_lines": 2,
+   "body_rows": 9,
+   "columns": 7,
+   "spans": [{"row": 1, "column": 2, "columns": 2}, {"row": 1, "column": 5, "columns": 3}],
+   "notes_below": null,
+   "rows": [
+    {"part": "header", "cells": ["", "Quality", "", "Saving (%)", "Tier at δ =", "", ""]},
+    {"part": "header", "cells": ["Subtask", "q_{ℒ}", "q_{𝒲}", "", ".10", ".40", ".75"]},
+    {"part": "body", "cells": ["Planning^{‡}", "8.2 ±0.1", "6.4 ±0.1", "87", "K", "K", "K"]},
+    {"part": "body", "cells": ["Project scaffold", "7.6 ±0.1", "6.0 ±0.2", "84", "c", "D", "D"]},
+    {"part": "body", "cells": ["Data model/DB", "8.5 ±0.0", "6.8 ±0.2", "86", "K", "D", "D"]},
+    {"part": "body", "cells": ["Backend logic", "7.1 ±0.0", "5.2 ±0.2", "77", "K", "c", "D"]},
+    {"part": "body", "cells": ["Markup/styling", "7.2 ±0.0", "7.2 ±0.1", "91", "c", "D", "D"]},
+    {"part": "body", "cells": ["Client scripting", "5.8 ±0.1", "4.2 ±0.1", "77", "c^{∗}", "c^{∗}", "c^{∗}"]},
+    {"part": "body", "cells": ["Environment", "7.4 ±0.2", "7.8 ±0.1", "80", "c", "D", "D"]},
+    {"part": "body", "cells": ["Verification", "6.4 ±0.2", "4.4 ±0.1", "61", "K", "c", "D"]},
+    {"part": "body", "cells": ["Wrap-up^{‡}", "7.4 ±0.3", "5.4 ±0.2", "75", "K", "K", "K"]}
+   ],
+   "flags": [
+    {"row": 1, "why": "'Saving' is printed on the first header line and '(%)' on the second line of the same column (no rule between them); joined as 'Saving (%)' in the top row and '' below. Judgment call: could also be read as 'Saving' in row 1 and '(%)' in row 2. 'Quality' spans columns 2-3 and 'Tier at δ =' spans columns 5-7 (leftmost column holds the text)."},
+    {"row": 2, "why": "Column labels q with a lowered calligraphic L and calligraphic W (q_L, q_W), read on 300 dpi crop."},
+    {"row": null, "why": "'±0.1' etc. is printed in a smaller size on the baseline right after the value, not raised; recorded as '8.2 ±0.1' with a space before ±. Checked on 300 dpi crop."},
+    {"row": 3, "why": "‡ raised after 'Planning' and after 'Wrap-up'; ∗ raised after c in the Client scripting row (three cells). Tier cells are coloured (D green, c amber, K red); colour ignored."},
+    {"row": null, "why": "Layout region lines 1-12 also hold Table 3 on the right half of the page, so check.py will list Table 3 numbers as differences."}
+   ]
+  },
+  {
+   "label": "Table 3",
+   "pages": [5],
+   "header_rows": 2,
+   "header_lines": 3,
+   "body_rows": 11,
+   "columns": 5,
+   "spans": [{"row": 1, "column": 2, "columns": 2}, {"row": 1, "column": 4, "columns": 2}],
+   "notes_below": null,
+   "rows": [
+    {"part": "header", "cells": ["", "ViBench", "", "Terminal-Bench", ""]},
+    {"part": "header", "cells": ["Method", "Score ↑ (0–100)", "Cost ↓ ($)", "Pass ↑ (%)", "Cost ↓ ($)"]},
+    {"part": "group", "cells": ["Task-level routing", "", "", "", ""]},
+    {"part": "body", "cells": ["Lead alone", "70.2", "0.83", "54.3", "1.17"]},
+    {"part": "body", "cells": ["Worker alone", "46.9", "0.20", "8.7", "0.39"]},
+    {"part": "body", "cells": ["Jev", "60.5", "0.72", "50.0", "1.05"]},
+    {"part": "body", "cells": ["Oracle (hindsight)", "71.0", "0.79", "58.7", "0.84"]},
+    {"part": "body", "cells": ["Ours, plan only", "68.9", "0.50", "58.7", "0.99"]},
+    {"part": "group", "cells": ["Subtask-level routing", "", "", "", ""]},
+    {"part": "body", "cells": ["Unguided", "75.6", "0.59", "54.3", "1.07"]},
+    {"part": "body", "cells": ["Ours, δ = 0.10", "65.4", "0.60", "54.3", "0.98"]},
+    {"part": "body", "cells": ["Ours, δ = 0.40", "72.9", "0.66", "54.3", "1.08"]},
+    {"part": "body", "cells": ["Ours, δ = 0.75", "78.5", "0.67", "60.9", "1.19"]}
+   ],
+   "flags": [
+    {"row": 2, "why": "Each column label wraps onto two lines ('Score ↑' / '(0–100)', 'Cost ↓' / '($)', 'Pass ↑' / '(%)'); 'Method' sits on the second line. Joined into one cell each, one header row. Judgment call: a reader could count this as two header rows."},
+    {"row": 1, "why": "'ViBench' spans columns 2-3 and 'Terminal-Bench' spans columns 4-5; text in the leftmost column."},
+    {"row": null, "why": "Bold (78.5, 60.9) and the green fill on the last row ignored. Layout region lines 1-16 also hold Table 2 on the left half of the page, so check.py lists Table 2 numbers as differences."}
+   ]
+  },
+  {
+   "label": "Table 4",
+   "pages": [6],
+   "header_rows": 2,
+   "header_lines": 2,
+   "body_rows": 7,
+   "columns": 5,
+   "spans": [{"row": 1, "column": 3, "columns": 3}],
+   "notes_below": null,
+   "rows": [
+    {"part": "header", "cells": ["", "", "Ours, δ =", "", ""]},
+    {"part": "header", "cells": ["Measure", "Unguided", ".10", ".40", ".75"]},
+    {"part": "body", "cells": ["Hand-offs", "12", "10", "23", "29"]},
+    {"part": "body", "cells": ["Builds with worker", "10", "10", "18", "19"]},
+    {"part": "body", "cells": ["Worker turns", "315", "292", "568", "793"]},
+    {"part": "body", "cells": ["Turns/hand-off", "26.2", "29.2", "24.7", "27.3"]},
+    {"part": "body", "cells": ["Turn share (%)", "13.0", "11.2", "18.5", "23.9"]},
+    {"part": "body", "cells": ["Output share (%)", "24.8", "24.8", "26.2", "34.5"]},
+    {"part": "body", "cells": ["Cost share (%)", "4.7", "4.9", "6.0", "8.0"]}
+   ],
+   "flags": [
+    {"row": 1, "why": "'Ours, δ =' spans columns 3-5; text in the leftmost (column 3)."},
+    {"row": null, "why": "A rule separates the first four body rows from the last three; no group label. Layout region lines 1-19 also hold the page's Figure 2 axis text and other text; numbers from the figure will appear as check.py differences."}
+   ]
+  },
+  {
+   "label": "Table 5",
+   "pages": [11],
+   "header_rows": 2,
+   "header_lines": 2,
+   "body_rows": 9,
+   "columns": 16,
+   "spans": [{"row": 1, "column": 3, "columns": 3}, {"row": 1, "column": 6, "columns": 2}, {"row": 1, "column": 8, "columns": 3}, {"row": 1, "column": 11, "columns": 6}],
+   "notes_below": null,
+   "rows": [
+    {"part": "header", "cells": ["", "", "Cost per task", "", "", "Quality", "", "Risk terms", "", "", "Tier at δ =", "", "", "", "", ""]},
+    {"part": "header", "cells": ["Subtask (induced)", "Steps", "c̄_{ℒ}", "c̄_{𝒲}", "Sav", "q_{ℒ}", "q_{𝒲}", "ḡ", "g^{max}", "Risk", ".10", ".20", ".30", ".40", ".50", ".75"]},
+    {"part": "body", "cells": ["Orientation & planning^{‡}", "55", ".038", ".005", ".87", "8.2", "6.4", ".18", ".50", ".34", "K", "K", "K", "K", "K", "K"]},
+    {"part": "body", "cells": ["Project scaffold", "58", ".054", ".009", ".84", "7.6", "6.0", ".16", ".30", ".23", "c", "c", "c", "D", "D", "D"]},
+    {"part": "body", "cells": ["Data model & DB setup", "30", ".046", ".006", ".86", "8.5", "6.8", ".17", ".40", ".29", "K", "c", "c", "D", "D", "D"]},
+    {"part": "body", "cells": ["Backend logic & handlers", "108", ".117", ".027", ".77", "7.1", "5.2", ".24", ".45", ".34", "K", "c", "c", "c", "D", "D"]},
+    {"part": "body", "cells": ["Markup & styling", "102", ".214", ".020", ".91", "7.2", "7.2", ".05", ".20", ".12", "c", "c", "D", "D", "D", "D"]},
+    {"part": "body", "cells": ["Client-side scripting", "54", ".106", ".025", ".77", "5.8", "4.2", ".15", ".60", ".38", "c^{∗}", "c^{∗}", "c^{∗}", "c^{∗}", "c^{∗}", "c^{∗}"]},
+    {"part": "body", "cells": ["Environment configuration", "92", ".072", ".014", ".80", "7.4", "7.8", ".00", ".10", ".05", "c", "c", "D", "D", "D", "D"]},
+    {"part": "body", "cells": ["Verification", "533", ".384", ".150", ".61", "6.4", "4.4", ".20", ".40", ".30", "K", "c", "c", "c", "D", "D"]},
+    {"part": "body", "cells": ["Wrap-up^{‡}", "21", ".018", ".004", ".75", "7.4", "5.4", ".20", ".50", ".35", "K", "K", "K", "K", "K", "K"]}
+   ],
+   "flags": [
+    {"row": 1, "why": "Group headers span columns: 'Cost per task' (underline covers columns 3-5: c_L, c_W, Sav), 'Quality' (6-7), 'Risk terms' (8-10), 'Tier at δ =' (11-16); text in the leftmost column of each span."},
+    {"row": 2, "why": "Symbol headers: c̄ with a bar and lowered calligraphic L / W; q with lowered calligraphic L / W; ḡ with a bar; g with raised 'max'. Read on image. 'Sav' is printed as the word 'Sav'."},
+    {"row": 3, "why": "‡ raised after 'Orientation & planning' and 'Wrap-up'. In the Client-side scripting row each tier cell is 'c' followed by a raised ∗ (written c^{∗}); the script-candidates file lists c as lowered, but c is normal-size text and ∗ is the raised mark. Coloured tier cells ignored."}
+   ]
+  },
+  {
+   "label": "Table 6",
+   "pages": [12],
+   "header_rows": 2,
+   "header_lines": 2,
+   "body_rows": 10,
+   "columns": 8,
+   "spans": [{"row": 1, "column": 3, "columns": 5}],
+   "notes_below": null,
+   "rows": [
+    {"part": "header", "cells": ["", "", "Judge re-runs (same annotation)", "", "", "", "", "Annotation re-runs"]},
+    {"part": "header", "cells": ["Subtask", "Steps", "q_{ℒ}", "q_{𝒲}", "ḡ", "g^{max}", "Risk", "Jaccard distance"]},
+    {"part": "body", "cells": ["Orientation & planning^{‡}", "55", "8.2 ±0.1", "6.4 ±0.1", ".18 ±.01", ".50 ±.00", ".34 ±.01", ".22 ±.22"]},
+    {"part": "body", "cells": ["Project scaffold", "58", "7.6 ±0.1", "6.0 ±0.2", ".16 ±.02", ".30 ±.08", ".23 ±.05", ".25 ±.09"]},
+    {"part": "body", "cells": ["Data model & DB setup", "30", "8.5 ±0.0", "6.8 ±0.2", ".17 ±.02", ".40 ±.00", ".29 ±.01", ".23 ±.12"]},
+    {"part": "body", "cells": ["Backend logic & handlers", "108", "7.1 ±0.0", "5.2 ±0.2", ".24 ±.02", ".45 ±.00", ".34 ±.01", ".18 ±.07"]},
+    {"part": "body", "cells": ["Markup & styling", "102", "7.2 ±0.0", "7.2 ±0.1", ".05 ±.01", ".20 ±.00", ".12 ±.01", ".27 ±.07"]},
+    {"part": "body", "cells": ["Client-side scripting", "54", "5.8 ±0.1", "4.2 ±0.1", ".15 ±.00", ".60 ±.00", ".38 ±.00", ".64 ±.24"]},
+    {"part": "body", "cells": ["Environment configuration", "92", "7.4 ±0.2", "7.8 ±0.1", ".00 ±.00", ".10 ±.00", ".05 ±.00", ".26 ±.05"]},
+    {"part": "body", "cells": ["Verification", "533", "6.4 ±0.2", "4.4 ±0.1", ".20 ±.03", ".40 ±.10", ".30 ±.06", ".11 ±.03"]},
+    {"part": "body", "cells": ["Wrap-up^{‡}", "21", "7.4 ±0.3", "5.4 ±0.2", ".20 ±.04", ".50 ±.00", ".35 ±.02", ".54 ±.20"]},
+    {"part": "body", "cells": ["All steps", "1,053", "", "", "", "", "", ".20 ±.04"]}
+   ],
+   "flags": [
+    {"row": 1, "why": "'Judge re-runs (same annotation)' spans columns 3-7 and 'Annotation re-runs' is over column 8; text in the leftmost column of each span."},
+    {"row": 2, "why": "Symbol headers q_L, q_W (lowered calligraphic L, W), ḡ with bar, g with raised 'max'. The script-candidates file labels q as raised and g as lowered with the following letters; on the image the subscripts/superscript are as written here."},
+    {"row": null, "why": "'±x' is smaller type on the baseline, not raised; recorded with a space before ±. ‡ raised after 'Orientation & planning' and 'Wrap-up'. The 'All steps' row has only Steps and Jaccard distance; other cells blank as printed. A rule above 'All steps'."}
+   ]
+  },
+  {
+   "label": "Table 7",
+   "pages": [12],
+   "header_rows": 2,
+   "header_lines": 2,
+   "body_rows": 6,
+   "columns": 7,
+   "spans": [{"row": 1, "column": 3, "columns": 2}, {"row": 1, "column": 6, "columns": 2}],
+   "notes_below": null,
+   "rows": [
+    {"part": "header", "cells": ["", "Hand-offs", "Lead steps", "", "Browser QA", "Run 1", ""]},
+    {"part": "header", "cells": ["Method", "", "all", "verif.", "", "Score", "$"]},
+    {"part": "body", "cells": ["Lead alone", "–", "–", "–", "3/15", "74.3", "1.07"]},
+    {"part": "body", "cells": ["Unguided", "10", "71", "35.6", "2/15", "73.3", "0.64"]},
+    {"part": "body", "cells": ["δ=0.40, prose", "15", "122", "86.5", "8/15", "80.8", "1.06"]},
+    {"part": "body", "cells": ["δ=0.40, schema", "15", "88", "47.7", "5/15", "85.6", "0.82"]},
+    {"part": "body", "cells": ["δ=0.75, prose", "21", "100", "60.3", "9/15", "87.9", "0.92"]},
+    {"part": "body", "cells": ["δ=0.75, schema", "10", "79", "43.0", "1/15", "88.1", "0.60"]}
+   ],
+   "flags": [
+    {"row": 1, "why": "'Hand-' on the first header line and 'offs' on the second, and 'Browser' / 'QA' likewise, are wrapped labels; joined ('Hand-offs', 'Browser QA') in the top row with '' below. Judgment call: the second line sits on the same line as 'Method', 'all', 'verif.', 'Score', '$'. 'Lead steps' spans columns 3-4 and 'Run 1' spans columns 6-7."},
+    {"row": 3, "why": "Dash cells '–' stand for no value (Lead alone has no hand-offs); recorded as printed, en dash."},
+    {"row": null, "why": "The layout region lines 20-28 also contain the left-column text of the page (appendix text); the table is the right half. Method labels are printed without spaces around '=' (δ=0.40, prose)."}
+   ]
+  },
+  {
+   "label": "Table 8",
+   "pages": [13],
+   "header_rows": 1,
+   "header_lines": 2,
+   "body_rows": 7,
+   "columns": 3,
+   "notes_below": null,
+   "rows": [
+    {"part": "header", "cells": ["Limit", "ViBench", "Terminal-Bench"]},
+    {"part": "body", "cells": ["Lead or solo model, steps per build or task", "300", "300"]},
+    {"part": "body", "cells": ["Worker, steps per hand-off", "35", "120"]},
+    {"part": "body", "cells": ["Hand-offs per build or task", "6", "8"]},
+    {"part": "body", "cells": ["Lead or solo model told its own step limit", "yes", "no"]},
+    {"part": "body", "cells": ["Lead told the hand-off and worker limits", "yes", "yes"]},
+    {"part": "body", "cells": ["Worker told its step limit", "yes", "yes"]},
+    {"part": "body", "cells": ["Running count of steps used", "every 10 steps", "none"]}
+   ],
+   "flags": [
+    {"row": null, "why": "Several cells wrap onto a second line and are joined into one cell: header 'Terminal-' + 'Bench' recorded as 'Terminal-Bench'; the first column of rows 1, 4, 5; and the ViBench cell of the last row ('every 10' on the first line, 'steps' below, joined as 'every 10 steps')."},
+    {"row": null, "why": "Layout region lines 1-15 also contain right-column text of the page (prompt examples with dollar figures), so check.py lists those numbers as differences."}
+   ]
+  },
+  {
+   "label": "Table 9",
+   "pages": [15],
+   "header_rows": 2,
+   "header_lines": 2,
+   "body_rows": 11,
+   "columns": 7,
+   "spans": [{"row": 1, "column": 2, "columns": 2}, {"row": 1, "column": 4, "columns": 2}, {"row": 1, "column": 6, "columns": 2}],
+   "notes_below": null,
+   "rows": [
+    {"part": "header", "cells": ["", "Profiling (5)", "", "Held-out (10)", "", "All (15)", ""]},
+    {"part": "header", "cells": ["Method", "Score", "$", "Score", "$", "Score", "$"]},
+    {"part": "group", "cells": ["Task-level routing", "", "", "", "", "", ""]},
+    {"part": "body", "cells": ["GLM 5.2 alone", "71.8", "0.71", "70.2", "0.83", "70.7", "0.79"]},
+    {"part": "body", "cells": ["MiniMax M3 alone", "44.8", "0.19", "46.9", "0.20", "46.2", "0.20"]},
+    {"part": "body", "cells": ["Jev", "57.8", "0.47", "60.5", "0.72", "59.6", "0.64"]},
+    {"part": "body", "cells": ["Oracle (hindsight)", "74.4", "0.58", "71.0", "0.79", "72.1", "0.72"]},
+    {"part": "body", "cells": ["Ours, plan only", "59.7", "0.65", "68.9", "0.50", "65.8", "0.55"]},
+    {"part": "group", "cells": ["Subtask-level routing", "", "", "", "", "", ""]},
+    {"part": "body", "cells": ["Unguided", "70.3", "0.43", "75.6", "0.59", "73.8", "0.54"]},
+    {"part": "body", "cells": ["Ours, δ = 0.10", "82.5", "0.46", "65.4", "0.60", "71.1", "0.55"]},
+    {"part": "body", "cells": ["Ours, δ = 0.40", "86.0", "0.56", "72.9", "0.66", "77.3", "0.63"]},
+    {"part": "body", "cells": ["Ours, δ = 0.75", "85.5", "0.43", "78.5", "0.67", "80.8", "0.59"]}
+   ],
+   "flags": [
+    {"row": 1, "why": "'Profiling (5)' spans columns 2-3, 'Held-out (10)' 4-5, 'All (15)' 6-7; text in the leftmost column."},
+    {"row": null, "why": "Bold (86.0, 78.5, 80.8) and green fill on the last row ignored."}
+   ]
+  },
+  {
+   "label": "Table 10",
+   "pages": [15],
+   "header_rows": 2,
+   "header_lines": 2,
+   "body_rows": 6,
+   "columns": 8,
+   "spans": [{"row": 1, "column": 2, "columns": 2}, {"row": 1, "column": 6, "columns": 3}],
+   "notes_below": null,
+   "rows": [
+    {"part": "header", "cells": ["", "Quality", "", "Saving (%)", "", "Tier at δ =", "", ""]},
+    {"part": "header", "cells": ["Subtask", "q_{ℒ}", "q_{𝒲}", "", "Risk", ".10", ".40", ".75"]},
+    {"part": "body", "cells": ["Explore environment^{‡}", "7.1", "6.4", "85", ".23", "K", "K", "K"]},
+    {"part": "body", "cells": ["Baseline profiling", "6.8", "3.6", "69", ".45", "K", "c", "D"]},
+    {"part": "body", "cells": ["Write code & tests", "6.1", "3.3", "89", ".49", "K", "c", "D"]},
+    {"part": "body", "cells": ["Verification", "6.4", "3.9", "84", ".42", "K", "c", "D"]},
+    {"part": "body", "cells": ["Debugging", "5.9", "3.8", "60", ".46", "K", "c", "D"]},
+    {"part": "body", "cells": ["Finish^{‡}", "5.9", "3.7", "87", ".46", "K", "K", "K"]}
+   ],
+   "flags": [
+    {"row": 1, "why": "'Saving' is on the first header line and '(%)' on the second (no rule between): joined as 'Saving (%)' in the top row with '' below (same treatment as Table 2); judgment call, could also be 'Saving' / '(%)' in the two rows. 'Quality' spans columns 2-3, 'Tier at δ =' spans columns 6-8."},
+    {"row": 2, "why": "q with lowered calligraphic L / W, read on image."},
+    {"row": null, "why": "‡ raised after 'Explore environment' and 'Finish'. Tier cells coloured; colour ignored. Layout region lines 21-30 also hold Table 11 on the right half of the page, so check.py lists Table 11 numbers as differences. This table and Table 11 sit side by side but are separate tables, each recorded alone."}
+   ]
+  },
+  {
+   "label": "Table 11",
+   "pages": [15],
+   "header_rows": 2,
+   "header_lines": 2,
+   "body_rows": 8,
+   "columns": 5,
+   "spans": [{"row": 1, "column": 3, "columns": 3}],
+   "notes_below": null,
+   "rows": [
+    {"part": "header", "cells": ["", "", "Ours, δ =", "", ""]},
+    {"part": "header", "cells": ["Measure", "Unguided", ".10", ".40", ".75"]},
+    {"part": "body", "cells": ["Hand-offs", "199", "0", "175", "287"]},
+    {"part": "body", "cells": ["Tasks with worker", "46", "0", "46", "46"]},
+    {"part": "body", "cells": ["Worker turns", "4,405", "0", "4,349", "7,929"]},
+    {"part": "body", "cells": ["Turns/hand-off", "22.1", "–", "24.9", "27.6"]},
+    {"part": "body", "cells": ["Turn share (%)", "76.5", "0.0", "75.4", "86.1"]},
+    {"part": "body", "cells": ["Output share (%)", "84.6", "0.0", "84.3", "93.4"]},
+    {"part": "body", "cells": ["Cost share (%)", "19.9", "0.0", "20.1", "34.5"]},
+    {"part": "body", "cells": ["Median time (min)", "55", "15", "39", "69"]}
+   ],
+   "flags": [
+    {"row": 1, "why": "'Ours, δ =' spans columns 3-5; text in the leftmost column."},
+    {"row": 7, "why": "Dash '–' in Turns/hand-off at δ = .10 stands for no value (no hand-offs); recorded as printed (en dash)."},
+    {"row": null, "why": "Rules split the body into three blocks; no group labels. Layout region lines 21-34 also hold Table 10 on the left half (and its caption, with '0–10', '12'), so check.py lists those numbers as differences."}
+   ]
+  }
+ ]
+}

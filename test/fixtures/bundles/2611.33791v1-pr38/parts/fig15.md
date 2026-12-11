@@ -1,0 +1,48 @@
+Text printed inside the figure, machine-extracted from the PDF text layer in block order (positions and meaning not interpreted):
+
+- LE Max Effort
+- LE Agentic Plus
+- LE Agentic
+- LE Cost Effective
+- Datalab Accurate
+- Extend Operator
+- Pulse Effort
+- Reducto Deep
+- GPT-6 Astra
+- GPT-6.1 Sol
+- GPT-6 Luna
+- GPT-6.1 Terra
+- CC Opus 5.5
+- CC Sonnet 5.5
+- CC Haiku 5.5
+- Muse Ember 1.0
+- Gemini CLI Argon
+- Gemini CLI Hydrogen
+- LE Max Effort
+- LE Agentic Plus
+- LE Agentic
+- LE Cost Effective
+- Datalab Accurate
+- Extend Operator
+- Pulse Effort
+- Reducto Deep
+- GPT-6 Astra
+- GPT-6.1 Sol
+- GPT-6 Luna
+- GPT-6.1 Terra
+- CC Opus 5.5
+- CC Sonnet 5.5
+- CC Haiku 5.5
+- Muse Ember 1.0
+- Gemini CLI Argon
+- Gemini CLI Hydrogen
+- −1.00
+- −0.75
+- −0.50
+- −0.25
+- 0.00
+- 0.25
+- 0.50
+- 0.75
+- 1.00
+- Spearman ρ
