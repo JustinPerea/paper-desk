@@ -328,3 +328,37 @@ test("stage 5 stops when two floats share an id, instead of printing one in the 
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("\\paragraph runs into its text as the class prints it, and stays a heading where LaTeX sets it alone (2611.27139v1)", { skip }, () => {
+  const body =
+    "Intro.\n\\paragraph{Models.} We use two.\n\n\\paragraph{Data.}\n\nThe set.\n\n" +
+    "\\paragraph{Judge.}\n\\begin{quote}\nYou are the judge.\n\\end{quote}\n\\subparagraph*{Note}\\label{p:n} Last.";
+  const cases: [string, Record<string, string>, RegExp[], RegExp[]][] = [
+    ["article", { "main.tex": doc(body) },
+      [/Intro\.\n\n+\\textbf\{Models\.\} We use two\./, /\\textbf\{Data\.\} The set\./, /\\textbf\{Note\}\s*Last\./,
+        /\\paragraph\{Judge\.\}\n\\begin\{quote\}/], [/\\paragraph\{Models|\\paragraph\{Data/]],
+    ["a class whose \\paragraph is a display heading", {
+      "main.tex": doc(body).replace("{article}", "{disp}"),
+      "disp.cls": "\\LoadClass{article}\n\\renewcommand\\paragraph{\\@startsection{paragraph}{4}{\\z@}{3ex}{1.5ex}{\\bfseries}}\n",
+    }, [/\\paragraph\{Models\.\}/, /\\paragraph\{Data\.\}/, /\\textbf\{Note\}/], []],
+    ["titlesec runin after a display", {
+      "main.tex": doc(body, "\\usepackage{mysec}\n"),
+      "mysec.sty": "\\RequirePackage{titlesec}\n\\titleformat{\\paragraph}{\\bfseries}{}{0pt}{}\n" +
+        "\\titleformat{\\paragraph}[runin]{\\bfseries}{}{0pt}{}\n",
+    }, [/\\textbf\{Models\.\} We use two\./], [/\\paragraph\{Models/]],
+    ["titlesec with no shape (hang)", {
+      "main.tex": doc(body, "\\usepackage{titlesec}\n\\titleformat{\\paragraph}{\\bfseries}{}{0pt}{}\n"),
+    }, [/\\paragraph\{Models\.\}/], []],
+  ];
+  for (const [name, files, has, hasNot] of cases) {
+    const dir = paper(files);
+    try {
+      const r = prepare(dir);
+      assert.equal(r.status, 0, `${name}: ${r.stderr}`);
+      for (const re of has) assert.match(r.body, re, name);
+      for (const re of hasNot) assert.doesNotMatch(r.body, re, name);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }
+});

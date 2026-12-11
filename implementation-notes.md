@@ -1061,5 +1061,13 @@ The `table` family samples: a caption start and one distinct cell per table. `ta
   label, so the manifest held `fig1` and `fig2` twice and the assembler printed Figure 1 and Figure 2 again where the
   algorithms stand. Algorithms are now rendered before figures, and a figure with no caption and nothing drawn (no
   image, TikZ, picture or `\input`) gives its content as text. Stage 5 stops when two floats share an id.
+- **Run-in titles.** pandoc makes every `\paragraph` a heading; the standard classes, and the ACL, ICLR and the six
+  papers' own classes, print it run in, bold at the start of its paragraph. prepare_tex now reads the preamble with
+  each class and package file the source ships put in where it is loaded (before the paper's own definitions are
+  removed) and takes the last definition of `\paragraph` and `\subparagraph`: an `\@startsection` with a negative
+  after-skip or a titlesec `runin` shape runs in, anything else is a display heading, and no definition means run in.
+  A run-in title followed by a list, quote, verbatim block or display math is set by LaTeX on a line of its own, so it
+  stays a heading. The ground truth agrees on 27139 (four prompt titles before quotes are headings) and disagrees on
+  33402, whose three titles of the same shape it does not list; that is left to the acceptance lane.
 - **Joining branches.** When a kept branch ends in a control word and the text after it starts with a letter, a space goes between them (`\ifpre\hline\fi` then `cell` would read as `\hlinecell`). The line end after `\fi` is dropped as TeX drops it.
 - **Tests.** `test/tex-conditionals.test.ts`: the scan, the markers, the value read from log lines, the resolution, a probe that compiles differently, and a paper written for the test built with real pdflatex (skipped without it). A second paper sets the flag inside table cells from macros, globally and for one cell only; its three table conditionals stay as written. Mutations, each caught: no level check, no nonce filter, no space when joining, no construct detection, no check of the probe's compile, no branch check, no prefix check, no guard, settings inside definitions not marked.

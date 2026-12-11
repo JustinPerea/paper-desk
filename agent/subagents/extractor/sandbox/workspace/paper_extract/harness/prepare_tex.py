@@ -117,6 +117,34 @@ def load(name, depth=0):
 
 
 tex = texconds.drop_setters(load(main_name), COND_FLAGS)
+
+
+def _preamble_with_styles(preamble):
+    """The preamble with each class or package file the source ships put in at the line that loads it (once each),
+    comments removed: the definitions in the order TeX reads them."""
+    seen = set()
+
+    def style(name, ext, depth):
+        rel = name.strip() + ext
+        if not name.strip() or rel in seen or depth > 4:
+            return ""
+        seen.add(rel)
+        f = SRC_ROOT / rel
+        if not (f.is_file() and not f.is_symlink() and f.resolve().is_relative_to(SRC_ROOT)):
+            return ""
+        return expand(strip_comments(read_source(f, pathlib.PurePath(rel).as_posix()))[0], depth + 1)
+
+    def expand(t, depth):
+        return re.sub(r"\\(documentclass|usepackage|RequirePackage|LoadClass)\s*(?:\[[^\]]*\])?\s*\{([^{}]*)\}",
+                      lambda m: m.group(0) + "\n" + "\n".join(
+                          style(n, ".cls" if m.group(1) in ("documentclass", "LoadClass") else ".sty", depth)
+                          for n in m.group(2).split(",")), t)
+
+    return expand(strip_comments(preamble)[0], 0)
+
+
+# the preamble and the class and package files the source ships, before the paper's own definitions are removed below
+STYLE_DEFS = _preamble_with_styles(tex.split("\\begin{document}")[0])
 SUBSCRIPT_DIGITS = str.maketrans("0123456789", "₀₁₂₃₄₅₆₇₈₉")
 SUPERSCRIPT_CHARGE = str.maketrans("0123456789+-", "⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻")
 
@@ -1925,6 +1953,55 @@ for m in re.finditer(r"\\appendix\b|\\(section|subsection|subsubsection)(\*?)\{"
 out.append(doc[pos:])
 doc = "".join(out)
 
+
+# ---------- \paragraph and \subparagraph: run in, as the class prints them ----------
+def _runs_in(defs, cmd):
+    """True unless the last definition of \\<cmd> sets it as a display heading: an \\@startsection whose after-skip is
+    not negative, or a titlesec \\titleformat with a shape other than runin. The standard classes run it in."""
+    runin = True
+    for m in re.finditer(r"\\(?:def|gdef|(?:renew|new|provide)command\*?|DeclareRobustCommand\*?)\s*\{?\\" + cmd +
+                         r"\}?\s*\{\s*\\@startsection\s*\{" + cmd + r"\}|\\titleformat\s*\{\\" + cmd +
+                         r"\}\s*(?:\[([A-Za-z]*)\])?", defs):
+        if m.group(0).startswith("\\titleformat"):
+            runin = m.group(1) == "runin"
+            continue
+        i, groups = m.end(), []
+        while len(groups) < 4:
+            g = re.match(r"\s*\{", defs[i:])
+            if not g:
+                break
+            content, i = find_group(defs, i + g.end() - 1)
+            groups.append(content)
+        if len(groups) == 4:            # {level}{indent}{beforeskip}{afterskip}
+            runin = groups[3].strip().startswith("-")
+    return runin
+
+
+RUNS_IN = {c: _runs_in(STYLE_DEFS, c) for c in ("paragraph", "subparagraph")}
+# LaTeX sets a run-in title on a line of its own when a list or a display comes next: then it prints as a heading
+_DISPLAY_NEXT = re.compile(r"\s*(?:\\begin\{(?:itemize|enumerate|description|quote|quotation|verse|center|flushleft|"
+                           r"flushright|verbatim|Verbatim|lstlisting|minted|tabbing|trivlist|list|equation|align|"
+                           r"gather|multline|eqnarray|displaymath)\*?\}|\\\[|\$\$)")
+
+
+def run_in_titles(d):
+    out, pos = [], 0
+    for m in re.finditer(r"\\(subparagraph|paragraph)(?![A-Za-z@])\*?\s*(?:\[(?:[^\[\]]|\[[^\]]*\])*\])?\s*\{", d):
+        if m.start() < pos or not RUNS_IN[m.group(1)]:
+            continue
+        title, end = find_group(d, m.end() - 1)
+        lab = re.match(r"(?:\s*\\label\{[^{}]*\})*", d[end:])
+        after = end + lab.end()
+        if _DISPLAY_NEXT.match(d, after):
+            continue
+        out.append(d[pos:m.start()])
+        out.append(f"\n\n\\textbf{{{title.strip()}}}{lab.group(0).strip()} ")
+        pos = after + re.match(r"\s*", d[after:]).end()
+    out.append(d[pos:])
+    return "".join(out)
+
+
+doc = run_in_titles(doc)
 doc = re.sub(r"\\label\{[^}]*\}", "", doc)
 doc = re.sub(r"\\noindent\s*\$\\bullet\$\s*", "\n\nZZBULLETZZ ", doc)
 doc = re.sub(r"\\noindent\s*", "", doc)
