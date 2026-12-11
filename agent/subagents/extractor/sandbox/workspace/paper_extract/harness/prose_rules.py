@@ -120,6 +120,22 @@ def _attributes(m):
     return m.group(0)[1 + (m.group(0)[1] == "/") + len(m.group(1) or m.group(2)):-1].strip().rstrip("/").strip()
 
 
+# where a tag may begin, read more widely than any Markdown parser reads one: < or </, an ASCII letter, letters, digits
+# and hyphens, then white space of any kind (Unicode's, which takes in every line end), /, > or the end of the text.
+# A parser's tag name ends at a space, a tab, a line end, / or >, so every tag it reads starts here; text such as
+# "p<0.05" or "<b," does not. An autolink's scheme ends in ":", so no autolink starts here either.
+_TAG_START = re.compile(r"</?([A-Za-z][A-Za-z0-9-]*)(?=[\s/>]|\Z)")
+# the bare forms a tag start may complete on its line: <name>, </name>, <name/> and <name />
+_BARE_TAG = re.compile(r"</[A-Za-z][A-Za-z0-9-]*>|<[A-Za-z][A-Za-z0-9-]*(?: ?/)?>")
+
+
+def tag_starts(t):
+    """(name, bare) for each place in t where a tag may begin (_TAG_START): its name, and whether it is one of the bare
+    forms (_BARE_TAG). Attributes are never read: whatever follows a name that is not a bare form makes the tag
+    not bare, wherever a parser would end it."""
+    return [(m.group(1), _BARE_TAG.match(t, m.start()) is not None) for m in _TAG_START.finditer(t)]
+
+
 def declared_pair_spans(text, path):
     """The (start, end) spans of text, a file at path, that are markers the harness declares (harness/blocks.json):
     HTML comments that the hidden-markup rule (hidden_markup) and validate.py's leftover scan both let stand. None
@@ -160,18 +176,19 @@ def _raw(t):
 
 
 def shown_as_markdown(path):
-    """Whether a reader may put path's text into Markdown. agent/data (published as JSON, its strings compared with
-    the drawing) and agent/claims.json (read by claims_check only) are never; test/agent-text-route.test.ts fails if a
-    harness module starts to."""
-    return not (path.startswith("agent/data/") or path == "agent/claims.json")
+    """Whether a reader may put path's text into Markdown. A JSON file directly in agent/data (published as JSON, its
+    strings compared with the drawing) and agent/claims.json (read by claims_check only) are never; any other name,
+    agent/data/fig1.md included, is. test/agent-text-route.test.ts fails if a harness module starts to put their
+    strings into Markdown."""
+    return not (re.fullmatch(r"agent/data/[^/]+\.json", path) or path == "agent/claims.json")
 
 
 def hidden_markup(text, path=""):
     """The kinds of HTML in text, a file at path, that a Markdown viewer hides or shows as nothing, less the markers
     declared for path (declared_pair_spans): comments, processing instructions, declarations and CDATA sections, read
-    in the text as views reads it; tags with attributes, read that way and in the text as written (_raw); and, where
-    path may be shown as Markdown (shown_as_markdown), any other tag than BARE_TAGS and HTML first on a line. Agent
-    files may not hold them."""
+    in the text as views reads it; tags with attributes, read that way (_TAG) and, in the text as written (_raw), any
+    tag start that is not a bare form (tag_starts); and, where path may be shown as Markdown (shown_as_markdown), a bare
+    tag other than BARE_TAGS and HTML first on a line. Agent files may not hold them."""
     t0 = _line_ends(without_spans(text, declared_pair_spans(text, path)))
     t = _plain(t0)
     kinds = ["comment"] * len(_COMMENT.findall(t))
@@ -179,12 +196,12 @@ def hidden_markup(text, path=""):
     for m in _RAW_OTHER.finditer(t):
         kinds.append("processing instruction" if m.group(0).startswith("<?") else
                      "CDATA section" if m.group(0).startswith("<![") else "declaration")
+    kinds += ["tag with attributes" for m in _TAG.finditer(_RAW_OTHER.sub("", t)) if _attributes(m)]
     raw = _raw(t0)
-    raw_tags = list(_TAG.finditer(raw))
-    kinds += ["tag with attributes" for m in [*_TAG.finditer(_RAW_OTHER.sub("", t)), *raw_tags] if _attributes(m)]
+    starts = tag_starts(raw)
+    kinds += ["tag with attributes" for _, bare in starts if not bare]
     if shown_as_markdown(path):
-        kinds += ["other tag" for m in raw_tags
-                  if not _attributes(m) and (m.group(1) or m.group(2)).lower() not in BARE_TAGS]
+        kinds += ["other tag" for name, bare in starts if bare and name.lower() not in BARE_TAGS]
         if any(not AUTOLINK.match(raw, m.end()) for m in _LINE_START_HTML.finditer(raw)):
             kinds.append("HTML first on a line")
     return sorted(set(kinds))

@@ -11,10 +11,11 @@ import { hasPython, runPython } from "./support/python";
 /**
  * prose_rules.hidden_markup against a real CommonMark parser. micromark with GFM marks the raw HTML a viewer passes
  * to the browser: an htmlFlow token is an HTML block, whose lines go through as they stand, and an htmlText token is
- * a comment, processing instruction, declaration, CDATA section or tag inside a line. Over a grid of tag forms, line
- * starts and line ends, every text that holds an HTML block, or raw HTML other than a bare br, sub, sup, b, i, em or
- * strong tag, must fail the rule. The other direction is not tested: the rule fails some texts a viewer shows as
- * written (a tag in a code span, an e-mail autolink first on a line), which is the safe side.
+ * a comment, processing instruction, declaration, CDATA section or tag inside a line. Every text that holds an HTML
+ * block, or raw HTML other than a bare br, sub, sup, b, i, em or strong tag, must fail the rule: over a grid of tag
+ * forms, line starts and line ends, over every HTML element name, and over a seeded set of generated tags. The other
+ * direction is not tested: the rule fails some texts a viewer shows as written (a tag in a code span, "a<b and c"),
+ * which is the safe side.
  */
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const HARNESS = join(ROOT, "agent/subagents/extractor/sandbox/workspace/paper_extract/harness");
@@ -29,66 +30,187 @@ function rawHtml(text: string): [string, string][] {
   return out;
 }
 
-const ALLOWED = /^<\/?(?:br|sub|sup|b|i|em|strong)[ \t]*(?:\r\n|\r|\n)?[ \t]*\/?>$/i;
+// written out here rather than read from prose_rules.BARE_TAGS, so a name added there fails the element-name test
+const BARE = ["br", "sub", "sup", "b", "i", "em", "strong"];
+const ALLOWED = new RegExp(`^(?:</(?:${BARE.join("|")})>|<(?:${BARE.join("|")})(?: ?/)?>)$`, "i");
 const shown = (text: string) => rawHtml(text).filter(([type, src]) => type === "htmlFlow" || !ALLOWED.test(src));
+
+/** prose_rules.hidden_markup's kinds for each [path, text]. */
+function verdicts(cases: [string, string][]): string[][] {
+  const dir = mkdtempSync(join(tmpdir(), "paper-desk-hidden-markup-"));
+  try {
+    const file = join(dir, "cases.json");
+    writeFileSync(file, JSON.stringify(cases));
+    const r = runPython([join(ROOT, "test/support/hidden_markup_verdicts.py"), HARNESS, file]);
+    assert.equal(r.status, 0, r.stderr);
+    return JSON.parse(r.stdout) as string[][];
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+/** The texts a parser passes HTML through for that the rule lets stand. */
+function missed(texts: string[]): string[] {
+  const kinds = verdicts(texts.map((t) => ["agent/overview.md", t]));
+  return texts.filter((t, i) => shown(t).length && !kinds[i]!.length);
+}
 
 const PREFIXES = ["", "   ", "> ", ">", "- ", "* ", "+ ", "1. ", "2) ", "[^1]: ", "> - ", "- > ", "x "];
 const FORMS = [
   "<div>", "<DIV class=a>", "<x 1>", "<pre>", "<script>", "<video>", "<template>", "<EOS>", "<eos/>", "</s>", "<br/>",
   "<b>", "</strong>", "<sub>2</sub>", "<i a>", "<!-- c -->", "<!-- c", "<?p ?>", "<!X >", "<![CDATA[x]]>",
   "<a title=&quot;x>", "<x a=\\>", "\\<EOS>", "\\\\<EOS>", "&lt;EOS&gt;", "`<video>`", "<https://example.org>",
-  "<a@b.co>", "<br\n>", "<x\na=1>", "<x\ra=1>",
+  "<a@b.co>", "<br\n>", "<x\na=1>", "<x\ra=1>", "<x a=b\xa0c>", "<x a=b\u2028c>", "<b title=x\u3000y>", "<b >",
 ];
 const ENDS = ["\n", "\r", "\r\n"];
 
 test("every text a CommonMark parser passes HTML through for, other than the bare tags allowed, fails the rule", { skip: !hasPython }, () => {
   const texts: string[] = [];
   for (const end of ENDS)
-    for (const prefix of PREFIXES)
+    for (const prefix of PREFIXES) {
+      // a tag continued onto the next line of the same container: a parser takes the line's marker off first
+      texts.push(`Intro${end}${prefix}Note<b${end}${prefix}title="see the appendix">x</b> holds.${end}${end}end`);
       for (const form of FORMS) {
         texts.push(`Intro 0.9${end}${prefix}${form}3 tail${end}${end}end`);
         texts.push(`${prefix}<div>${end}0.9${form}3${end}${end}end`);
-        // a tag alone on a line opens an HTML block even when it is one of the allowed ones
+        // a tag alone on a line opens an HTML block even when it is one of the allowed ones, at the start of the text
+        // or after a line end of any kind
         texts.push(`${prefix}${form}${end}0.9<x 1>3${end}${end}end`);
+        texts.push(`Intro${end}${prefix}${form}${end}more${end}${end}end`);
       }
-  const dir = mkdtempSync(join(tmpdir(), "paper-desk-hidden-markup-"));
-  try {
-    const file = join(dir, "cases.json");
-    writeFileSync(file, JSON.stringify(texts.map((t) => ["agent/overview.md", t])));
-    const r = runPython([join(ROOT, "test/support/hidden_markup_verdicts.py"), HARNESS, file]);
-    assert.equal(r.status, 0, r.stderr);
-    const kinds = JSON.parse(r.stdout) as string[][];
-    const missed = texts.filter((t, i) => shown(t).length && !kinds[i]!.length);
-    assert.deepEqual(missed, []);
-    // the grid reaches HTML blocks, raw HTML inside lines only, only allowed tags, and no raw HTML at all
-    const found = texts.map((t) => ({ html: rawHtml(t), shown: shown(t).length > 0 }));
-    assert.ok(found.some((f) => f.html.some(([type]) => type === "htmlFlow")));
-    assert.ok(found.some((f) => f.shown && f.html.every(([type]) => type === "htmlText")));
-    assert.ok(found.some((f) => f.html.length && !f.shown));
-    assert.ok(found.some((f) => !f.html.length));
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
+    }
+  assert.deepEqual(missed(texts), []);
+  // the grid reaches HTML blocks, raw HTML inside lines only, only allowed tags, and no raw HTML at all
+  const found = texts.map((t) => ({ html: rawHtml(t), shown: shown(t).length > 0 }));
+  assert.ok(found.some((f) => f.html.some(([type]) => type === "htmlFlow")));
+  assert.ok(found.some((f) => f.shown && f.html.every(([type]) => type === "htmlText")));
+  assert.ok(found.some((f) => f.html.length && !f.shown));
+  assert.ok(found.some((f) => !f.html.length));
+  // and a tag a parser reads across a block-quote marker, which it leaves out of the tag
+  assert.ok(texts.some((t, i) => /<b(?:\r\n|\r|\n)> title/.test(t)
+    && found[i]!.html.some(([type, src]) => type === "htmlText" && /^<b\s+title=/.test(src))));
 });
 
-test("the forms a viewer shows as written, and the allowed bare tags, pass", { skip: !hasPython }, () => {
+// The HTML element names: the WHATWG index of elements (HTML Living Standard, read 2026-12-11), the obsolete
+// elements its "Obsolete features" chapter lists (frame, frameset and marquee from their own sections), and math and
+// svg, which open foreign content.
+const ELEMENTS = [
+  "a", "abbr", "address", "area", "article", "aside", "audio", "b", "base", "bdi", "bdo", "blockquote", "body", "br",
+  "button", "canvas", "caption", "cite", "code", "col", "colgroup", "data", "datalist", "dd", "del", "details", "dfn",
+  "dialog", "div", "dl", "dt", "em", "embed", "fieldset", "figcaption", "figure", "footer", "form", "h1", "h2", "h3",
+  "h4", "h5", "h6", "head", "header", "hgroup", "hr", "html", "i", "iframe", "img", "input", "ins", "kbd", "label",
+  "legend", "li", "link", "main", "map", "mark", "menu", "meta", "meter", "nav", "noscript", "object", "ol",
+  "optgroup", "option", "output", "p", "picture", "pre", "progress", "q", "rp", "rt", "ruby", "s", "samp", "script",
+  "search", "section", "select", "selectedcontent", "slot", "small", "source", "span", "strong", "style", "sub",
+  "summary", "sup", "table", "tbody", "td", "template", "textarea", "tfoot", "th", "thead", "time", "title", "tr",
+  "track", "u", "ul", "var", "video", "wbr",
+  "acronym", "applet", "basefont", "bgsound", "big", "blink", "center", "dir", "font", "isindex", "keygen", "listing",
+  "menuitem", "multicol", "nobr", "noembed", "noframes", "plaintext", "rb", "rtc", "spacer", "strike", "tt", "xmp",
+  "frame", "frameset", "marquee", "math", "svg",
+];
+
+test("every HTML element name other than the allowed ones fails as a bare tag, and the allowed ones pass", { skip: !hasPython }, () => {
+  const forms = (n: string) => [`x <${n}>y`, `x </${n}> y`, `x <${n}/> y`, `x <${n} /> y`, `x <${n.toUpperCase()}>y`];
+  const cases = ELEMENTS.flatMap((n) => forms(n).map((t) => [n, t] as const));
+  const kinds = verdicts(cases.map(([, t]) => ["agent/overview.md", t]));
+  const wrong = cases.filter(([n], i) => BARE.includes(n) === kinds[i]!.length > 0).map(([, t]) => t);
+  assert.deepEqual(wrong, []);
+  // each form is raw HTML to a parser, so the test is about the names
+  assert.ok(cases.every(([, t]) => rawHtml(t).some(([type]) => type === "htmlText")));
+  assert.equal(new Set(ELEMENTS).size, ELEMENTS.length);
+  assert.ok(BARE.every((n) => ELEMENTS.includes(n)));
+});
+
+/** A seeded generator (mulberry32), so a failure names a text that the next run makes again. */
+function generator(seed: number) {
+  let s = seed;
+  const rand = () => {
+    s = (s + 0x6d2b79f5) | 0;
+    let t = Math.imul(s ^ (s >>> 15), 1 | s);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+  const pick = <T>(xs: readonly T[]): T => xs[Math.floor(rand() * xs.length)]!;
+  return { rand, pick };
+}
+
+// white space a parser does and does not end an attribute value at: space, tab and line ends end one; the others,
+// all Unicode white space, are part of the value
+const SPACES = [
+  " ", "\t", "\xa0", "\u3000", "\u2028", "\u2029", "\u0085", "\f", "\v", "\x1c", "\x1d", "\x1e", "\x1f", "\u1680",
+  "\u2000", "\u200a", "\u202f", "\u205f",
+];
+const CONTAINERS = ["", "> ", ">", "- ", "1. ", "> - ", "   "];
+const NAMES = [...BARE, "B", "Br", "x", "x1", "h-1", "span", "div", "a", "img", "svg", "video", "EOS", "pad"];
+
+/** count texts: a tag (opening or closing, with up to three attributes, values quoted or not and white space of every
+ * kind inside and between them, continued onto the next line or not) inside a line of a container. */
+function generated(seed: number, count: number): string[] {
+  const { rand, pick } = generator(seed);
+  const word = () => {
+    let w = pick(["b", "c", "x1", "see", "0.9"]);
+    for (let n = Math.floor(rand() * 3); n > 0; n--) w += pick(SPACES) + pick(["b", "the", "appendix", "7"]);
+    return w;
+  };
+  const out: string[] = [];
+  for (let k = 0; k < count; k++) {
+    const prefix = pick(CONTAINERS);
+    const end = pick(ENDS);
+    // between attributes: mostly a space or tab, which a parser reads there; else other white space or a line end
+    const between = () => {
+      const r = rand();
+      return r < 0.5 ? pick([" ", "\t"]) : r < 0.75 ? pick(SPACES) : end + (rand() < 0.7 ? prefix : pick(CONTAINERS));
+    };
+    const close = rand() < 0.2;
+    let tag = (close ? "</" : "<") + pick(NAMES);
+    for (let n = close ? 0 : Math.floor(rand() * 4); n > 0; n--) {
+      const name = pick(["a", "title", "hidden", "data-x", "src", ":x", "_y"]);
+      const r = rand();
+      const value = r < 0.25 ? "" : `=${r < 0.45 ? `'${word()}'` : r < 0.6 ? `"${word()}"` : word()}`;
+      tag += between() + name + value;
+    }
+    tag += (rand() < 0.3 ? between() : "") + pick([">", ">", "/>", " />", ""]);
+    const before = pick(["", "0.9", "Note", "It used 300", "a "]);
+    const after = pick(["3 tail", "1 samples.", "x</b> holds.", ""]);
+    out.push(`${rand() < 0.3 ? `Intro${end}` : ""}${prefix}${before}${tag}${after}${end}${end}end`);
+  }
+  return out;
+}
+
+test("generated tags: every one a CommonMark parser passes through, other than the bare tags allowed, fails the rule", { skip: !hasPython }, () => {
+  const texts = generated(20261211, 4000);
+  assert.deepEqual(missed(texts), []);
+  const html = texts.map((t) => shown(t));
+  // the generator reaches raw HTML often, with values that hold Unicode white space, and across a quote's marker
+  assert.ok(html.filter((h) => h.length).length > 1000);
+  assert.ok(html.filter((h) => h.some(([type, src]) => type === "htmlText" && /[\xa0\u2028\u3000\x1c-\x1f]/.test(src))).length > 100);
+  assert.ok(texts.filter((t, i) => /[\r\n]>/.test(t)
+    && html[i]!.some(([type, src]) => type === "htmlText" && /[\r\n]/.test(src))).length > 50);
+});
+
+test("the forms a viewer shows as written, and the allowed bare tags, pass; a < before a letter starts a tag", { skip: !hasPython }, () => {
   const pass: [string, string][] = [
     ["agent/overview.md", "Each sequence ends with \\<EOS>, padded with \\<pad>."],
     ["agent/overview.md", "Each sequence ends with &lt;EOS&gt;."],
-    ["agent/overview.md", "Row one<br/>row two, H<sub>2</sub>O, x<sup>2</sup>, <b>bold</b> <i>it</i> <em>e</em> <strong>s</strong>."],
-    ["agent/overview.md", "<https://example.org/data> holds the code."],
-    ["agent/overview.md", "if a<b and c <d then"],
+    ["agent/overview.md", "Row one<br/>row two<br />, H<sub>2</sub>O, x<sup>2</sup>, <b>bold</b> <I>it</I> <em>e</em> <strong>s</strong>."],
+    ["agent/overview.md", "<https://example.org/data> holds the code; write to <a@b.co>."],
+    ["agent/overview.md", "if a < b and c < d, p<0.05, <b, and a\\<b then"],
     ["agent/data/fig3.json", "<EOS>\n\n<pad>"],
     ["agent/claims.json", "<EOS>"],
   ];
-  const dir = mkdtempSync(join(tmpdir(), "paper-desk-hidden-markup-"));
-  try {
-    const file = join(dir, "cases.json");
-    writeFileSync(file, JSON.stringify(pass));
-    const r = runPython([join(ROOT, "test/support/hidden_markup_verdicts.py"), HARNESS, file]);
-    assert.equal(r.status, 0, r.stderr);
-    assert.deepEqual(JSON.parse(r.stdout), pass.map(() => []));
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
+  assert.deepEqual(verdicts(pass), pass.map(() => []));
+  const fail: [string, string][] = [
+    ["agent/overview.md", "if a<b and c then"],
+    ["agent/overview.md", "x <b >y</b>"],
+    // no Markdown parser reads these as tags; a browser's ends a tag name at a form feed, and the rule ends one at
+    // every kind of white space
+    ["agent/overview.md", "x <b\fhidden>y</b>"],
+    ["agent/overview.md", "x <b\xa0title=z>y</b>"],
+    ["agent/data/fig3.md", "x <EOS>"],
+    ["agent/data/fig3.json", "<x a=1>"],
+  ];
+  assert.deepEqual(verdicts(fail), [
+    ["tag with attributes"], ["tag with attributes"], ["tag with attributes"], ["tag with attributes"], ["other tag"],
+    ["tag with attributes"],
+  ]);
 });

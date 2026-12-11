@@ -253,7 +253,8 @@ def run_pipeline(spec, out_root=None, paper_dir=None, route="auto", ocr="auto", 
 AGENT_TEXT_RULES = [
     "HTML: only these tags may stand, bare: " + ", ".join(f"<{t}>" for t in prose_rules.BARE_TAGS) + ". No comments, "
     "processing instructions, declarations or CDATA, and no Markdown line may begin with HTML, since a viewer hides "
-    "what those hold or shows them as nothing. Write a literal token such as <EOS> as \\<EOS>.",
+    "what those hold or shows them as nothing. A < right before a letter starts a tag: write a literal token such as "
+    "<EOS> as \\<EOS>, and a comparison with a space after the < (a < b).",
 ]
 
 

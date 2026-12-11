@@ -1658,15 +1658,21 @@ Rules beyond the limits: regular files and directories only (every other typefla
   complete for every viewer and every element to come.
 - The rule reads each file two ways. Comments, processing instructions, declarations and CDATA are looked for in the
   text as `views` reads it (entities decoded, escapes resolved, invisible characters and marks removed), so whatever
-  the rendered view drops is caught. Tags are looked for there and in the text as written (`_raw`), where an entity
-  stays an entity and only a backslash-escaped `<` (an odd run of backslashes before it) is text: that is how a viewer's
-  parser meets a tag. A lone carriage return counts as a line end, as in CommonMark.
+  the rendered view drops is caught, and so are tags with attributes. In the text as written (`_raw`), where an entity
+  stays an entity and only a backslash-escaped `<` (an odd run of backslashes before it) is text, the rule reads tag
+  starts (`tag_starts`), wider than any parser: `<` or `</`, an ASCII letter, letters, digits and hyphens, then white
+  space of any kind (Unicode's, line ends included), `/`, `>` or the end of the text. A tag start passes only as
+  `<name>`, `</name>`, `<name/>` or `<name />`, complete on its line, with a name in the allowlist. Attributes are never
+  read, so the rule does not depend on where a parser would end one, which is where a mirrored attribute grammar goes
+  wrong. `p<0.05`, `<b,` and `a < b` are text; `a<b and c` fails, and is written `a < b` or `a\<b`. A lone carriage
+  return counts as a line end, as in CommonMark.
 - HTML first on a line (after spaces, tabs and block-quote, list or footnote markers) fails whether or not CommonMark
   would open an HTML block there; autolinks are left out, since a line cannot start a block with one. Code fences, code
   spans and indented code are not modelled, so a tag inside them fails too. That is the safe side, and a literal token
   is written `\<EOS>` anyway.
-- `agent/data` and `agent/claims.json` are held to the comment, processing-instruction, declaration, CDATA and
-  attribute parts only (`shown_as_markdown`): their strings go into no Markdown file (agent/data is published as JSON
+- JSON files directly in `agent/data` and `agent/claims.json` are held to the comment, processing-instruction,
+  declaration, CDATA and tag-start parts only (`shown_as_markdown`, by exact name: `agent/data/fig1.md` gets the whole
+  rule, and fails as an unexpected file too): their strings go into no Markdown file (agent/data is published as JSON
   under `figures/` and named in the slim view; claims.json feeds claims_check). Two tests hold that: a real PDF-route
   bundle whose agent/data holds a sentinel has it in `figures/<fid>.json` and in no `.md` file, and a static check pins
   which harness modules name these files and that the assemblers only test, list and copy them and print
@@ -1679,7 +1685,7 @@ Rules beyond the limits: regular files and directories only (every other typefla
 - The rule does not try to match what each viewer hides. A file that fails it fails whatever its other readings find,
   so no view has to agree with a viewer about where such markup starts and ends.
 - The worklist (`cli.py worklist`, JSON and text) now carries `rules`, a list of what every agent file is held to; its
-  first line is this rule, built from `prose_rules.BARE_TAGS`.
+  first line is this rule, built from `prose_rules.BARE_TAGS`, and says how to write a token and a comparison.
 - Corpus: Of the 600 agent files of the 20 corpus papers that have them, five now fail, all for `other tag`:
   1706.03762's `agent/overview.md` and `agent/figures/fig3.md`, `fig4.md` and `fig5.md` write the `<EOS>` and `<pad>`
   tokens bare, and 2611.34867's `agent/figures/fig1.md` writes a bare `<H>`. A viewer shows each as nothing, so the
@@ -1688,13 +1694,23 @@ Rules beyond the limits: regular files and directories only (every other typefla
   change. No agent file begins a Markdown line with HTML or holds a comment, processing instruction, declaration,
   CDATA section or tag with attributes; the 55 line-start tokens are attention-map labels in agent/data.
 - Tests: `test/hidden-markup-oracle.test.ts` uses micromark with GFM (pinned on main for Markdown conformance) as the
-  parser: over a grid of 31 tag forms, 13 line starts (plain, indented, quoted, listed, footnoted, mid-line) and three
-  line ends, in three layouts, every text it passes HTML through for, other than an allowed bare tag, must fail the
-  rule; escaped and entity-written tokens, allowed tags, a line-start autolink, comparisons like `a<b` and tokens in
-  agent/data and claims.json pass. Nine mutants, one per part (tags only in the decoded text, no other-tag part, no
-  line-start part, a lone CR kept, an escaped `<` kept, escape parity ignored, every file as Markdown, no autolink
-  exception, a wider allowlist), each fail it. `test/agent-checks.test.ts` adds 19 attack cases and a control through
-  the whole of section 6; the h2-heading control fails now, and 18 older cases that hold a comment, a processing
-  instruction, CDATA, an attribute, a tag outside the allowlist or HTML first on a line fail this rule beside the rule
-  they test. The reader tests in `test/agent-text-route.test.ts` fail when an assembler prints agent/data strings or a
-  new module names these files (both checked with a mutant).
+  parser: every text it passes HTML through for, other than an allowed bare tag, must fail the rule. The texts are a
+  grid of 35 tag forms (attribute values holding a no-break space, an ideographic space or a line separator among
+  them), 13 line starts (plain, indented, quoted, listed, footnoted, mid-line) and three line ends, in four layouts,
+  with a tag continued onto its container's next line; every HTML element name (the WHATWG element index, its obsolete
+  elements, math and svg) in five bare forms, where every name outside the allowlist must fail and the allowed ones
+  pass, against an allowlist written into the test; and 4,000 tags from a seeded generator (mulberry32, seed
+  20261211): up to three attributes, values quoted or not, 18 kinds of white space inside and between them,
+  container prefixes and line ends. 1,310 of those are raw HTML to micromark, 284 with Unicode white space in a value
+  and 144 across a container's line; the generator and parser take about 0.2 s. Controls pass: escaped and
+  entity-written tokens, the allowed tags in each bare form, a line-start autolink, `p<0.05`, `a < b`, and tokens in
+  agent/data and claims.json. Twelve mutants, one per part, each fail these tests: a wider allowlist (span), only
+  ASCII white space ending a name, a space before `>` counted bare, attributes on one line counted bare, no tag-start
+  part, no other-tag part, the data skip by prefix, no line-start part, a lone CR kept, an escaped `<` kept, escape
+  parity ignored, no autolink exception. Two of them needed a test shape of their own: a name followed by a form feed
+  or a no-break space (no Markdown parser reads it as a tag; a browser ends a name at a form feed), and an allowed tag
+  alone on a line after a lone CR, which opens an HTML block. `test/agent-checks.test.ts` adds 24 attack cases and a
+  control through the whole of section 6; the h2-heading control fails now, and 20 older cases that hold a comment, a
+  processing instruction, CDATA, an attribute, a tag outside the allowlist, a tag start that is not bare or HTML first
+  on a line fail this rule beside the rule they test. The reader tests in `test/agent-text-route.test.ts` fail when an
+  assembler prints agent/data strings or a new module names these files (both checked with a mutant).
