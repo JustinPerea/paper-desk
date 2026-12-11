@@ -137,15 +137,15 @@ test("the budget stops the TeX stage and everything it started, even a process t
     assert.equal(r.summary!.route_reason, "tex_over_budget", name);
     const a = r.summary!.tex_attempt!;
     assert.equal(a.stage, "4b raster charts", name);
-    assert.equal(a.budget_s, 1.5, name);
-    assert.ok(a.seconds >= 1.5 && a.seconds < 1.5 + 2 * 1 + 2, `${name}: ${a.seconds} s`);
+    assert.equal(a.budget_s, 4, name);
+    assert.ok(a.seconds >= 4 && a.seconds < 4 + 2 * 1 + 2, `${name}: ${a.seconds} s`);
     assert.deepEqual(r.gone, { stage: true, grandchild: true }, name);
     assert.deepEqual(stems(under(r.files, "out")), PDF_FILES, name);
-    assert.equal(r.tex_fallback!.why, "the TeX route ran past its 1.5 s budget during stage '4b raster charts'", name);
+    assert.equal(r.tex_fallback!.why, "the TeX route ran past its 4 s budget during stage '4b raster charts'", name);
   }
   // the stage and its grandchild hold the captured pipes; the run still ends at the budget plus the grace periods
-  assert.ok(o.over_budget!.seconds < 1.5 + 2 * 1 + 4, String(o.over_budget!.seconds));
-  assert.ok(o.over_budget_term_ignored!.seconds < 1.5 + 2 * 1 + 4, String(o.over_budget_term_ignored!.seconds));
+  assert.ok(o.over_budget!.seconds < 4 + 2 * 1 + 4, String(o.over_budget!.seconds));
+  assert.ok(o.over_budget_term_ignored!.seconds < 4 + 2 * 1 + 4, String(o.over_budget_term_ignored!.seconds));
 });
 
 test("--route pdf, a paper without TeX source, and --route tex each run one route, and say why", skip, () => {

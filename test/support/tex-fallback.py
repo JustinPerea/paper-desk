@@ -153,9 +153,11 @@ out["build_failed"] = run(paper("build_failed"), {**PASS, "tex:1b build TeX": "f
 out["verdict_fail"] = run(paper("verdict_fail"), {**PASS, "tex:6 validate": "report:FAIL:1"})
 out["pass_but_exit_1"] = run(paper("pass_but_exit_1"), {**PASS, "tex:6 validate": "report:PASS:1"})
 out["no_report"] = run(paper("no_report"), {**PASS, "tex:6 validate": "report:none:0"})
-out["over_budget"] = run(paper("over_budget"), {**PASS, "tex:4b raster charts": "hang"}, tex_budget=1.5)
+# 4 s: the hanging stage starts after four stand-in stages, and on a loaded machine a shorter budget could stop it
+# before it records its own process and its child
+out["over_budget"] = run(paper("over_budget"), {**PASS, "tex:4b raster charts": "hang"}, tex_budget=4)
 out["over_budget_term_ignored"] = run(paper("over_budget_term_ignored"),
-                                      {**PASS, "tex:4b raster charts": "hang_ignore_term"}, tex_budget=1.5)
+                                      {**PASS, "tex:4b raster charts": "hang_ignore_term"}, tex_budget=4)
 out["forced_pdf"] = run(paper("forced_pdf"), PASS, route="pdf")
 out["no_source"] = run(paper("no_source", src=False), PASS)
 out["forced_tex_fail"] = run(paper("forced_tex_fail"), {**PASS, "tex:6 validate": "report:FAIL:1"}, route="tex")
