@@ -53,6 +53,9 @@ test("a piece of a data curve, or a line through a label, nearer than its tick, 
     assert.equal(out[k]!.snapped, 5, k);
     assert.deepEqual(out[k]!.pos, MARKS, k);
   }
+  // a step's vertical piece where the "2" label's missing tick would be, ending where the ticks end
+  assert.equal(out["a step of a data line"]!.snapped, 4);
+  assert.deepEqual(out["a step of a data line"]!.pos, [60, 110, 160.8, 210, 260]);
 });
 
 test("on a log axis each label snaps to its major tick, not a minor one, and the line goes through the snapped ticks", { skip }, () => {
@@ -88,7 +91,17 @@ test("a snap needs more than half the axis's labels, and a tie snaps none", { sk
   assert.deepEqual(out["3 of five"]!.pos, [60, 110, 160, 210.8, 260.8]);
   close(out["3 of five"]!.slope, 0.02, "slope");
   assert.equal(out["2 of five"]!.snapped, 0);
+  assert.equal(out["2 of four"]!.snapped, 0);
+  assert.equal(out["two and two"]!.snapped, 0);
+  // every label with a tick 1 pt either side: both offsets have every label, so neither wins
   assert.equal(out["a tie"]!.snapped, 0);
+  assert.deepEqual(out["a tie"]!.pos, MARKS);
+});
+
+test("a line at the agreed offset that does not end where the others' marks end is not the label's mark", { skip }, () => {
+  const f = run()["end elsewhere"]!;
+  assert.equal(f.snapped, 4);
+  assert.deepEqual(f.pos, [60, 110, 160.8, 210, 260]);
 });
 
 test("a stray number with no mark does not move the line through the snapped ticks", { skip }, () => {

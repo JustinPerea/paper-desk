@@ -93,6 +93,11 @@ out["filled ticks"] = fit(pg)
 doc, pg = page(); labels(pg); ticks(pg)
 stroke(pg, (80, 120), (XS[1] + DX + 0.2, 120), (XS[1] + DX + 0.2, Y0 + 1), (150, Y0 + 1), (170, 90))
 out["data curve"] = fit(pg)
+# the "2" label's tick missing, and a step of a data line where it would be: a vertical piece at the label's offset,
+# ending where the ticks end, joined at right angles to the step's flat pieces
+doc, pg = page(); labels(pg); ticks(pg, XS[:2] + XS[3:])
+stroke(pg, (150, Y0 + 3), (XS[2], Y0 + 3), (XS[2], 150), (170, 150))
+out["a step of a data line"] = fit(pg)
 # a line through the "0" label, 0.2 pt right of its centre (another panel's spine, a rule)
 doc, pg = page(); labels(pg); ticks(pg)
 stroke(pg, (XS[0] + DX + 0.2, Y0 + 0.5), (XS[0] + DX + 0.2, 236))
@@ -141,10 +146,23 @@ for k, d in (("0.4", 0.4), ("0.6", 0.6)):          # two labels' marks off the o
 for n in (3, 2):                                   # n of five labels with a mark: more than half needed
     doc, pg = page(); labels(pg); ticks(pg, XS[:n])
     out[f"{n} of five"] = fit(pg)
-# two labels a tick 1 pt left, two a tick 1 pt right: a tie snaps none
+doc, pg = page(); labels(pg, VALS[:4], XS[:4]); ticks(pg, XS[:2])        # half is not enough
+out["2 of four"] = fit(pg)
+# the "2" label's tick missing, and a line where it would be (0.8 pt left of the label) that ends 12 pt above the
+# label, not at the spine: the offset agrees and the end does not, so the label keeps its centre
+doc, pg = page(); labels(pg); ticks(pg, XS[:2] + XS[3:])
+stroke(pg, (XS[2], 150), (XS[2], TOP - 12))
+out["end elsewhere"] = fit(pg)
+# two labels a tick 1 pt left, two a tick 1 pt right: neither offset has more than half
 doc, pg = page(); labels(pg, VALS[:4], XS[:4], dx=0.0)
 for x, d in zip(XS, (-1, -1, 1, 1)):
     stroke(pg, (x + d, Y0), (x + d, Y0 + 3))
+out["two and two"] = fit(pg)
+# every label a tick 1 pt left and one 1 pt right: two offsets with all the labels, placing them differently, a tie
+doc, pg = page(); labels(pg, dx=0.0)
+for x in XS:
+    for d in (-1, 1):
+        stroke(pg, (x + d, Y0), (x + d, Y0 + 3))
 out["a tie"] = fit(pg)
 # a stray "5" in the row between 1 and 2, with no mark of its own
 doc, pg = page(); labels(pg); ticks(pg); label(pg, "5", 135)
