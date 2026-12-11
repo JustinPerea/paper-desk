@@ -858,7 +858,7 @@ recorded vertices.
 
 ## Acceptance checks for extraction bundles (2026-12-10, branch `extract/acceptance`)
 
-`lib/acceptance.ts` (`checkBundle(dir, truth)`) and `scripts/acceptance.ts` (CLI) compare a bundle with `test/fixtures/ground-truth/<id>.json`. `test/acceptance.test.ts` pins the verdicts on the PR #38 bundle (`test/fixtures/bundles/2611.33791v1-pr38/`) and runs mutants of it. Decisions the spec left open:
+`lib/acceptance.ts` (`checkBundle(dir, truth)`) and `scripts/acceptance.ts <paper id> <bundle dir>` (CLI) compare a bundle with `test/fixtures/ground-truth/<id>.json`. `test/acceptance.test.ts` pins the verdicts on the PR #38 bundle (`test/fixtures/bundles/2611.33791v1-pr38/`) and runs mutants of it. Decisions the spec left open:
 
 - A heading is "out of order" unless it lies on every longest in-order run. With 4.1 before 4, both end up on some longest run and not on all, so both fail; a plain "not on the LCS" would pick one by tie-break.
 - A period right after a section number ("1. Introduction") is dropped on both sides before comparing headings. The TeX route prints "1 Introduction".
@@ -870,3 +870,12 @@ recorded vertices.
 - On main's PDF-route bundles of the six papers, those two changes turn five FAILs into PASSes (26897 Table 1 and its p9 break, 27139 Table 4, 33402 Table 2), and no PASS becomes a FAIL.
 - Every quoted string in the truth files was checked against the PDF text layer by script, and each miss against the page image. Seven hyphen contexts were corrected (see `test/fixtures/README.md`).
 - The figure captions read for the same six papers go in with a figure family, in a later change.
+
+After an independent review of #46:
+
+- **No silent passes.** Every truth field is required, with `null` or `[]` for "none in the PDF". A missing or mistyped field is a `truth` FAIL, and then nothing else runs. Each family must give exactly as many verdicts as its truth entries call for (`expectedCounts`); otherwise there is a `coverage` FAIL, and a run with no verdicts at all fails too. The CLI prints every family's count, zeros included.
+- **The paper id is an argument.** The CLI no longer reads it from `index.json`, which the bundle writes. It prints the truth path it chose. It fails when the truth's `id` is another paper's, or when `index.json` names another paper.
+- **Table count.** `tables.count` is compared with the number of `kind: "table"` objects in `index.json`.
+- **Compounds where the truth samples them.** A kept compound ("multi-hop") is looked for between the words around it in the truth's context, as joined words already were. Before, any "multi-hop" in the paper passed it. On main's 2611.33896v1 bundle this turns MATH-500 into a FAIL. Its sampled place, p8 "GSM8K and MATH-/500. This outperforms", reads "MATH-tions in one drafting pass … 500. This" (paper.md line 357), with Table 3's wrapped text interleaved.
+- **Accents everywhere.** Accented names are looked for in `paper.md` and in every reference entry's printed text, on a skeleton with marks removed. A name fails when any occurrence is decomposed, has a detached or dropped accent, or has other accents, even if a right form appears elsewhere.
+- **Stacked scripts.** In 2611.33896v1's Eq. (1), each subscript sits at the x of its superscript, so the PDF fixes no order between them. The truth marks those three groups `unordered`, and only those. A swap anywhere else still fails. A Greek Σ for a sum and a detached macron stay FAILs: they are converter defects.

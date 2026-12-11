@@ -3,10 +3,12 @@
  * hand-read ground truth in test/fixtures/ground-truth/. Pure apart from reading the bundle's files.
  *
  * Every expected value comes from the truth. Nothing is derived from a bundle, and nothing is skipped: a missing
- * file, object or grid, or an unknown LaTeX command, is a FAIL with a reason. The one exception is a family whose
- * truth field is null or empty, which gives no verdicts. `url-split` needs no truth and gives one verdict.
+ * file, object or grid, or an unknown LaTeX command, is a FAIL with a reason. Every truth field is required; null or
+ * [] says the PDF has none, and that family then gives no verdicts (the table count still compares 0). A missing or
+ * malformed field FAILs (family `truth`), and so does a family that gives another number of verdicts than its truth
+ * entries call for (`coverage`). `url-split` needs no truth and gives one verdict.
  *
- * Families: table, heading, heading-body, references, hyphen, accent, equation1, break, url-split.
+ * Families: truth, table, heading, heading-body, references, hyphen, accent, equation1, break, url-split, coverage.
  */
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -29,8 +31,23 @@ export interface GroundTruth {
   line_end_hyphens?: Array<{ printed: string; word: string; context: string }> | null;
   accented_names?: Array<{ name: string }> | null;
   breaks?: Array<{ page?: number; sentence: string }> | null;
-  equation1?: { symbols: string } | null;
+  /**
+   * `unordered`: groups of runs that `symbols` holds side by side once and the PDF prints in no order (a subscript
+   * and a superscript at one x). Each run keeps its own order; the runs of a group may come in any order.
+   */
+  equation1?: { symbols: string; unordered?: string[][] } | null;
 }
+
+/** The truth fields every truth file must have, each explicitly null or [] when the PDF has none. */
+export const TRUTH_FIELDS = [
+  "id", "tables", "headings", "references", "line_end_hyphens", "accented_names", "breaks", "equation1",
+] as const;
+
+/** Every family, in the order checkBundle reports them. */
+export const FAMILIES = [
+  "truth", "table", "heading", "heading-body", "references", "hyphen", "accent", "equation1", "break", "url-split",
+  "coverage",
+] as const;
 
 // ---------------------------------------------------------------- normalization
 
@@ -45,6 +62,11 @@ const nfkc = (s: string): string => s.normalize("NFKC");
 /** NFKC, lower-cased, split on letter and digit runs. */
 export function tokens(s: string): string[] {
   return nfkc(s).toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+}
+
+/** NFKC, lower-cased, split on letter and digit runs joined by single hyphens ("multi-hop" is one token). */
+export function compoundTokens(s: string): string[] {
+  return nfkc(s).toLowerCase().match(/[\p{L}\p{N}]+(?:-[\p{L}\p{N}]+)*/gu) ?? [];
 }
 
 /**
@@ -359,17 +381,21 @@ function allFail(family: string, items: string[], reason: string): Verdict[] {
 }
 
 function checkTables(dir: string, truth: GroundTruth, paperLines: string[] | null, paperErr: string | null): Verdict[] {
-  const items = truth.tables?.items;
-  if (!items || items.length === 0) return [];
+  const items = truth.tables?.items ?? [];
+  const want = truth.tables?.count ?? 0;
   const idx = readJson(dir, "index.json");
   const objects: IndexObject[] =
     idx.value && typeof idx.value === "object" && Array.isArray((idx.value as { objects?: unknown }).objects)
       ? ((idx.value as { objects: IndexObject[] }).objects)
       : [];
-  if (idx.error || objects.length === 0) {
-    return allFail("table", items.map((t) => t.label), idx.error ?? "index.json has no objects[]");
+  if (idx.error || (objects.length === 0 && want > 0)) {
+    return allFail("table", ["count", ...items.map((t) => t.label)], idx.error ?? "index.json has no objects[]");
   }
   const tableObjs = objects.filter((o) => o.kind === "table");
+  const counted =
+    tableObjs.length === want
+      ? ok("table", "count", `${want} table objects in index.json`)
+      : fail("table", "count", `${tableObjs.length} table objects in index.json, printed ${want}`);
   const grids = new Map<string, string[][] | string>(); // number -> rows, or an error string
   for (const o of tableObjs) {
     const num = String(o.number);
@@ -386,7 +412,7 @@ function checkTables(dir: string, truth: GroundTruth, paperLines: string[] | nul
     grids.set(num, rows.length > 0 ? rows : `${o.part} holds no grid rows`);
   }
 
-  const out: Verdict[] = [];
+  const out: Verdict[] = [counted];
   for (const t of items) {
     const item = t.label;
     const num = /(\d+)\s*$/.exec(t.label)?.[1] ?? t.label;
@@ -559,20 +585,25 @@ function checkHyphens(truth: GroundTruth, paper: string | null, paperErr: string
   const hy = truth.line_end_hyphens;
   if (!hy || hy.length === 0) return [];
   if (paper === null) return allFail("hyphen", hy.map((h) => h.word), paperErr ?? "paper.md unavailable");
-  const collapsed = collapseWs(nfc(paper));
   const paperTokens = tokens(paper);
+  const paperCompounds = compoundTokens(paper);
   return hy.map((h): Verdict => {
-    if (h.word.includes("-")) {
-      const re = new RegExp(`(?<![\\p{L}\\p{N}_])${h.word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\p{L}\\p{N}_])`, "u");
-      const [before, after] = h.printed.split("/");
-      const split = `${before} ${after}`;
-      const hasWord = re.test(collapsed);
-      const hasSplit = collapsed.includes(split);
-      if (hasWord && !hasSplit) return ok("hyphen", h.word, "kept as a compound");
-      return fail("hyphen", h.word, hasSplit ? `split form "${split}" present` : `"${h.word}" not found as a whole word`);
-    }
     const at = h.context.indexOf(h.printed);
     if (at < 0) return fail("hyphen", h.word, `truth context does not contain "${h.printed}"`);
+    if (h.word.includes("-")) {
+      // a compound, read where the truth samples it: the words around it come from the context
+      const prev = compoundTokens(h.context.slice(0, at)).at(-1);
+      const next = compoundTokens(h.context.slice(at + h.printed.length))[0];
+      const around = (mid: string[]): string[] => [...(prev ? [prev] : []), ...mid, ...(next ? [next] : [])];
+      const [before = "", after = ""] = h.printed.split("/");
+      const kept = around(compoundTokens(h.word));
+      if (containsSeq(paperCompounds, kept)) return ok("hyphen", h.word, `kept as a compound: "${kept.join(" ")}"`);
+      const split = around([...compoundTokens(before), ...compoundTokens(after)]);
+      if (containsSeq(paperCompounds, split)) return fail("hyphen", h.word, `split form "${split.join(" ")}" at its printed place`);
+      const joined = around(compoundTokens(h.word.replace(/-/g, "")));
+      if (containsSeq(paperCompounds, joined)) return fail("hyphen", h.word, `hyphen dropped: "${joined.join(" ")}"`);
+      return fail("hyphen", h.word, `"${kept.join(" ")}" not found in paper.md`);
+    }
     const prev = tokens(h.context.slice(0, at)).at(-1);
     const next = tokens(h.context.slice(at + h.printed.length))[0];
     const want = [...(prev ? [prev] : []), ...tokens(h.word), ...(next ? [next] : [])];
@@ -584,25 +615,89 @@ function checkHyphens(truth: GroundTruth, paper: string | null, paperErr: string
 
 const stripAccents = (s: string): string => s.normalize("NFD").replace(/\p{M}/gu, "");
 /** Spacing accent characters that a PDF text layer can print beside a letter instead of combining with it. */
-const SPACING_ACCENTS = /[\u00A8\u00AF\u00B4\u0060\u02C6\u02C7\u02D8-\u02DD]/gu;
 
-function checkAccents(truth: GroundTruth, paper: string | null, paperErr: string | null): Verdict[] {
+const SPACING_ACCENT = /[\u00A8\u00AF\u00B4\u0060\u02C6\u02C7\u02D8-\u02DD]/u;
+const marks = (s: string): number => (s.normalize("NFD").match(/\p{M}/gu) ?? []).length;
+
+/**
+ * Every place `name` appears in `text` with its letters, whatever its accents: each as the raw span and where it
+ * starts. Matched on a skeleton of the text with marks and spacing accents removed and whitespace runs as one space,
+ * so a dropped, decomposed or detached accent is found as well as the right form.
+ */
+function nameSpans(text: string, name: string): Array<{ span: string; at: number }> {
+  const skel: string[] = [];
+  const map: number[] = [];
+  for (let i = 0; i < text.length; ) {
+    const c = String.fromCodePoint(text.codePointAt(i)!);
+    if (/\s/u.test(c)) {
+      if (skel.at(-1) !== " ") {
+        skel.push(" ");
+        map.push(i);
+      }
+    } else {
+      for (const ch of c.normalize("NFD")) {
+        if (/\p{M}/u.test(ch) || SPACING_ACCENT.test(ch)) continue;
+        skel.push(ch);
+        for (let u = 0; u < ch.length; u++) map.push(i); // one entry per UTF-16 unit, as indexOf counts
+      }
+    }
+    i += c.length;
+  }
+  const hay = skel.join("");
+  const want = collapseWs(stripAccents(name)).trim();
+  const out: Array<{ span: string; at: number }> = [];
+  for (let k = hay.indexOf(want); k >= 0; k = hay.indexOf(want, k + 1)) {
+    if (/\p{L}/u.test(hay[k - 1] ?? "") || /\p{L}/u.test(hay[k + want.length] ?? "")) continue;
+    let a = map[k]!;
+    let b = map[k + want.length - 1]!;
+    b += String.fromCodePoint(text.codePointAt(b)!).length;
+    while (a > 0 && SPACING_ACCENT.test(text[a - 1]!)) a--;
+    while (b < text.length && (/\p{M}/u.test(text[b]!) || SPACING_ACCENT.test(text[b]!))) b++;
+    out.push({ span: text.slice(a, b), at: a });
+  }
+  return out;
+}
+
+function checkAccents(dir: string, truth: GroundTruth, paper: string | null, paperErr: string | null): Verdict[] {
   const names = truth.accented_names;
   if (!names || names.length === 0) return [];
-  if (paper === null) return allFail("accent", names.map((n) => n.name), paperErr ?? "paper.md unavailable");
-  const raw = collapseWs(paper); // whitespace only: no Unicode normalization
-  const composed = collapseWs(nfc(paper));
-  const bare = collapseWs(stripAccents(paper));
-  const bareNoSpacing = bare.replace(SPACING_ACCENTS, "");
+  // paper.md and the printed text of each reference entry; a broken form anywhere fails, even beside a right one
+  const sources: Array<{ where: (at: number) => string; text: string }> = [];
+  const problems: string[] = [];
+  if (paper === null) problems.push(paperErr ?? "paper.md unavailable");
+  else sources.push({ where: (at) => `paper.md line ${paper.slice(0, at).split("\n").length}`, text: paper });
+  const r = readJson(dir, "references.json");
+  if (r.error) problems.push(r.error);
+  else if (!Array.isArray(r.value)) problems.push("references.json is not a list");
+  else {
+    (r.value as unknown[]).forEach((e, i) => {
+      const raw = e && typeof e === "object" ? (e as { printed?: unknown }).printed : undefined;
+      const text = typeof raw === "string" ? raw : Array.isArray(raw) ? raw.join(" ") : "";
+      sources.push({ where: () => `references.json entry ${i + 1}`, text });
+    });
+  }
+  if (problems.length > 0) return allFail("accent", names.map((n) => n.name), problems.join("; "));
   return names.map((n): Verdict => {
-    const name = nfc(n.name);
-    if (raw.includes(name)) return ok("accent", n.name, "present in composed form");
-    if (composed.includes(name)) return fail("accent", n.name, "present only in decomposed form (it is in NFC(paper.md))");
-    if (bare.includes(stripAccents(name))) return fail("accent", n.name, "accent dropped");
-    if (bareNoSpacing.includes(stripAccents(name))) {
-      return fail("accent", n.name, "accent printed as a separate spacing mark beside the letter, not combined with it");
+    const name = collapseWs(nfc(n.name)).trim();
+    let good = 0;
+    const bad: string[] = [];
+    for (const src of sources) {
+      for (const { span, at } of nameSpans(src.text, name)) {
+        const s = collapseWs(span);
+        if (s === name) good++;
+        else if (nfc(s) === name) bad.push(`decomposed form at ${src.where(at)}`);
+        else if (SPACING_ACCENT.test(s)) bad.push(`accent printed as a separate spacing mark beside the letter at ${src.where(at)} ("${s}")`);
+        else if (marks(s) < marks(name)) bad.push(`accent dropped at ${src.where(at)} ("${s}")`);
+        else bad.push(`other accents at ${src.where(at)} ("${s}")`);
+      }
     }
-    return fail("accent", n.name, "not found in paper.md");
+    if (bad.length > 0) {
+      const more = bad.length > 3 ? ` (and ${bad.length - 3} more)` : "";
+      return fail("accent", n.name, bad.slice(0, 3).join("; ") + more);
+    }
+    return good > 0
+      ? ok("accent", n.name, `composed form at ${good} place(s), no broken form`)
+      : fail("accent", n.name, "not found in paper.md or references.json");
   });
 }
 
@@ -633,11 +728,41 @@ function checkEquation(dir: string, truth: GroundTruth): Verdict[] {
   } else return [fail("equation1", item, "entry has neither glyphs nor latex")];
   const a = foldSymbols(got);
   const b = foldSymbols(eq.symbols);
+  const unordered = (eq.unordered ?? []).map((g) => g.map(foldSymbols));
+  for (const g of unordered) {
+    if (b.split(g.join("")).length !== 2) {
+      return [fail("equation1", item, `truth marks "${g.join(" | ")}" unordered, but "${g.join("")}" is not once in "${b}"`)];
+    }
+  }
+  const note = unordered.length > 0 ? ` (${unordered.map((g) => g.join(" | ")).join(", ")} in either order)` : "";
   return [
-    a === b
-      ? ok("equation1", item, `${source} reads "${a}"`)
-      : fail("equation1", item, `${source} reads "${a}", printed "${b}"`),
+    symbolsMatch(a, b, unordered)
+      ? ok("equation1", item, `${source} reads "${a}"${note}`)
+      : fail("equation1", item, `${source} reads "${a}", printed "${b}"${note}`),
   ];
+}
+
+function permutations<T>(xs: T[]): T[][] {
+  if (xs.length <= 1) return [xs];
+  return xs.flatMap((x, i) => permutations([...xs.slice(0, i), ...xs.slice(i + 1)]).map((p) => [x, ...p]));
+}
+
+/**
+ * Do the folded symbols `a` match `b`? Each group in `unordered` is runs that `b` holds side by side once (the truth
+ * marks them); in `a` that place may hold the runs in any order, each run in its own order. Every other symbol must
+ * be in place.
+ */
+export function symbolsMatch(a: string, b: string, unordered: string[][] = []): boolean {
+  let options = [a];
+  for (const g of unordered) {
+    const at = b.indexOf(g.join(""));
+    if (at < 0) return false;
+    const len = g.join("").length;
+    const orders = permutations(g).map((p) => p.join(""));
+    // a must hold one of the orders at the same place as b, since everything before it matches symbol for symbol
+    options = options.flatMap((o) => (orders.includes(o.slice(at, at + len)) ? [o.slice(0, at) + g.join("") + o.slice(at + len)] : []));
+  }
+  return options.includes(b);
 }
 
 function checkBreaks(truth: GroundTruth, paper: string | null, paperErr: string | null): Verdict[] {
@@ -687,19 +812,98 @@ function checkUrlSplit(dir: string, paper: string | null, paperErr: string | nul
   return [ok("url-split", item, "no split URL in paper.md or references.json")];
 }
 
+const isArrayOrNull = (v: unknown): boolean => v === null || Array.isArray(v);
+const isObjectOrNull = (v: unknown): boolean => v === null || (typeof v === "object" && !Array.isArray(v));
+
+/** Problems with the truth's own shape: a field missing, or of another type than the checks read. */
+export function truthProblems(truth: GroundTruth): Verdict[] {
+  const t = truth as Record<string, unknown>;
+  const out: Verdict[] = [];
+  for (const k of TRUTH_FIELDS) {
+    if (!(k in t)) out.push(fail("truth", k, "missing; write [] or null when the PDF has none"));
+  }
+  const bad = (k: string, why: string): void => void out.push(fail("truth", k, why));
+  if ("id" in t && (typeof t.id !== "string" || t.id === "")) bad("id", "not a non-empty string");
+  if ("tables" in t) {
+    const tb = t.tables as { count?: unknown; items?: unknown } | null;
+    if (!isObjectOrNull(tb)) bad("tables", "not an object or null");
+    else if (tb !== null && (typeof tb.count !== "number" || !isArrayOrNull(tb.items ?? null))) {
+      bad("tables", "needs a numeric count and items as a list or null");
+    }
+  }
+  for (const k of ["headings", "line_end_hyphens", "accented_names", "breaks"] as const) {
+    if (k in t && !isArrayOrNull(t[k])) bad(k, "not a list or null");
+  }
+  if ("references" in t) {
+    const r = t.references as { count?: unknown; first_entry_start?: unknown; last_entry_start?: unknown } | null;
+    if (!isObjectOrNull(r)) bad("references", "not an object or null");
+    else if (r !== null && (typeof r.count !== "number" || typeof r.first_entry_start !== "string" || typeof r.last_entry_start !== "string")) {
+      bad("references", "needs count, first_entry_start and last_entry_start");
+    }
+  }
+  if ("equation1" in t) {
+    const e = t.equation1 as { symbols?: unknown; unordered?: unknown } | null;
+    if (!isObjectOrNull(e)) bad("equation1", "not an object or null");
+    else if (e !== null && (typeof e.symbols !== "string" || !(e.unordered === undefined || (Array.isArray(e.unordered) && e.unordered.every((g) => Array.isArray(g) && g.length >= 2 && g.every((r) => typeof r === "string" && r !== "")))))) {
+      bad("equation1", "needs symbols as a string, and unordered (if any) as groups of two or more runs");
+    }
+  }
+  return out;
+}
+
+/** The number of verdicts each family must give for this truth. */
+export function expectedCounts(truth: GroundTruth): Record<string, number> {
+  const n = (v: unknown[] | null | undefined): number => v?.length ?? 0;
+  const heads = truth.headings ?? [];
+  return {
+    table: 1 + n(truth.tables?.items),
+    heading: heads.length > 0 ? heads.length + 1 : 0,
+    "heading-body": heads.filter((h) => h.text_directly_under).length,
+    references: truth.references ? 3 : 0,
+    hyphen: n(truth.line_end_hyphens),
+    accent: n(truth.accented_names),
+    equation1: truth.equation1 ? 1 : 0,
+    break: n(truth.breaks),
+    "url-split": 1,
+  };
+}
+
+/** Verdicts per family, every family listed. */
+export function familyCounts(verdicts: Verdict[]): Map<string, { pass: number; fail: number }> {
+  const fam = new Map<string, { pass: number; fail: number }>(FAMILIES.map((f) => [f, { pass: 0, fail: 0 }]));
+  for (const v of verdicts) {
+    const c = fam.get(v.family) ?? { pass: 0, fail: 0 };
+    if (v.pass) c.pass++;
+    else c.fail++;
+    fam.set(v.family, c);
+  }
+  return fam;
+}
+
 /** Runs every family against the bundle in `dir`. */
 export function checkBundle(dir: string, truth: GroundTruth): Verdict[] {
+  const shape = truthProblems(truth);
+  if (shape.length > 0) return shape;
   const paperRead = readText(dir, "paper.md");
   const paper = paperRead.value === null ? null : paperRead.value.replace(/\r\n/g, "\n");
   const lines = paper === null ? null : paper.split("\n");
-  return [
+  const vs = [
     ...checkTables(dir, truth, lines, paperRead.error),
     ...checkHeadings(truth, lines, paperRead.error),
     ...checkReferences(dir, truth),
     ...checkHyphens(truth, paper, paperRead.error),
-    ...checkAccents(truth, paper, paperRead.error),
+    ...checkAccents(dir, truth, paper, paperRead.error),
     ...checkEquation(dir, truth),
     ...checkBreaks(truth, paper, paperRead.error),
     ...checkUrlSplit(dir, paper, paperRead.error),
   ];
+  // every family gives one verdict per truth entry; fewer or more means a check skipped or doubled something
+  const counts = familyCounts(vs);
+  const cover: Verdict[] = [];
+  for (const [f, want] of Object.entries(expectedCounts(truth))) {
+    const c = counts.get(f)!;
+    if (c.pass + c.fail !== want) cover.push(fail("coverage", f, `${c.pass + c.fail} verdicts, the truth calls for ${want}`));
+  }
+  if (vs.length === 0) cover.push(fail("coverage", "all", "no verdicts"));
+  return [...vs, ...cover];
 }

@@ -500,7 +500,8 @@
   "equation1": {
     "page": 3,
     "symbols": "zrt=fθ(zr−1t;cr<t),r=1,…,R,",
-    "description": "\\mathbf{z}_r^t = f_\\theta\\big(\\mathbf{z}_{r-1}^t;\\, \\mathbf{c}_r^{<t}\\big), \\qquad r = 1,\\ldots,R,"
+    "description": "\\mathbf{z}_r^t = f_\\theta\\big(\\mathbf{z}_{r-1}^t;\\, \\mathbf{c}_r^{<t}\\big), \\qquad r = 1,\\ldots,R,",
+    "unordered": [["r", "t"], ["r−1", "t"], ["r", "<t"]]
   },
   "flags": [
     {
@@ -607,6 +608,11 @@
       "page": 21,
       "item": "Table 8 distinct_cell",
       "why": "Changed in review from 'E': Every header cell recurs (\"E\" is one letter); 3.75 (7.0) (Ouro 1.4B, E = 1, GSM8K) occurs once in the PDF text, while the first data value 5.04 (7.5) occurs three times."
+    },
+    {
+      "page": 3,
+      "item": "equation1 unordered",
+      "why": "Changed 2026-12-10: in Eq. (1) each subscript starts at the x of its superscript, so the PDF fixes no order between them: z_r^t has r and t at x 230.2, z_{r−1}^t has r and t at x 266.9, and c_r^{<t} has r and < at x 292.7 (PyMuPDF rawdict glyph origins). The three pairs are marked unordered; each script keeps its own order."
     }
   ]
 }

@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
-import { checkBundle, gridHasCell, latexToSymbols, foldSymbols, normCell, tokens, type GroundTruth, type Verdict } from "../lib/acceptance.ts";
+import { checkBundle, expectedCounts, familyCounts, gridHasCell, latexToSymbols, foldSymbols, normCell, symbolsMatch, tokens, TRUTH_FIELDS, truthProblems, type GroundTruth, type Verdict } from "../lib/acceptance.ts";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const FIXTURE = join(root, "test", "fixtures", "bundles", "2611.33791v1-pr38");
@@ -62,6 +62,7 @@ describe("acceptance checks on the PR #38 bundle (a record of known defects)", (
   // Every FAIL was checked by hand against the fixture and the truth; the comment on each line is the evidence.
   // Lines are in paper.md of test/fixtures/bundles/2611.33791v1-pr38, pages are the truth's.
   const PINNED: Array<[string, string, boolean]> = [
+    ["table", "count", true],
     ["table", "Table 1", true],
     ["table", "Table 2", true],
     ["table", "Table 3", true],
@@ -200,21 +201,42 @@ describe("acceptance checks on the PR #38 bundle (a record of known defects)", (
     for (const v of BASE) ok(v.reason.length > 0, `${v.family} ${v.item}`);
   });
 
-  it("the CLI prints one line per verdict, a count per family, and exits 1", () => {
-    const res = spawnSync(process.execPath, ["--import", "tsx", join(root, "scripts", "acceptance.ts"), FIXTURE], {
-      cwd: root,
-      encoding: "utf8",
-    });
+  it("gives each family as many verdicts as its truth entries call for", () => {
+    const counts = familyCounts(BASE);
+    for (const [f, want] of Object.entries(expectedCounts(TRUTH))) {
+      const c = counts.get(f)!;
+      equal(c.pass + c.fail, want, f);
+    }
+    equal(BASE.filter((v) => v.family === "coverage" || v.family === "truth").length, 0);
+  });
+
+  const cli = (...args: string[]) =>
+    spawnSync(process.execPath, ["--import", "tsx", join(root, "scripts", "acceptance.ts"), ...args], { cwd: root, encoding: "utf8" });
+
+  it("the CLI takes the paper id, prints the truth it chose, one line per verdict and every family's count, and exits 1", () => {
+    const res = cli("2611.33791v1", FIXTURE);
     equal(res.status, 1);
     const lines = res.stdout.split("\n");
+    equal(lines[0], `truth: ${truthFile("2611.33791v1")}`);
     equal(lines.filter((l) => /^(PASS|FAIL) /.test(l)).length, PINNED.length);
-    ok(lines.includes("table: 6 pass, 4 fail"));
-    ok(lines.includes("url-split: 0 pass, 1 fail"));
-    const j = spawnSync(process.execPath, ["--import", "tsx", join(root, "scripts", "acceptance.ts"), FIXTURE, "--json"], {
-      cwd: root,
-      encoding: "utf8",
-    });
+    ok(lines.includes("table: 11 verdicts, 7 pass, 4 fail"));
+    ok(lines.includes("url-split: 1 verdicts, 0 pass, 1 fail"));
+    ok(lines.includes("truth: 0 verdicts, 0 pass, 0 fail"));
+    ok(lines.includes("coverage: 0 verdicts, 0 pass, 0 fail"));
+    const j = cli("2611.33791v1", FIXTURE, "--json");
     equal((JSON.parse(j.stdout) as Verdict[]).length, PINNED.length);
+    equal(j.stderr.trim(), `truth: ${truthFile("2611.33791v1")}`);
+  });
+
+  it("the CLI fails a truth for another paper, and a bundle that names another paper", () => {
+    const wrongTruth = cli("2611.33791v1", FIXTURE, "--truth", truthFile("2611.27106v1"));
+    equal(wrongTruth.status, 1);
+    ok(wrongTruth.stdout.includes("FAIL run truth id: the truth is for 2611.27106v1, not 2611.33791v1"));
+    const wrongBundle = cli("2611.27106v1", FIXTURE);
+    equal(wrongBundle.status, 1);
+    ok(wrongBundle.stdout.includes("FAIL run bundle id: index.json names 2611.33791v1, not 2611.27106v1"));
+    equal(cli(FIXTURE).status, 2);
+    equal(cli("33791", FIXTURE).status, 2);
   });
 });
 
@@ -291,9 +313,10 @@ describe("repair mutants: a FAIL on #38 turns into a PASS when the one defect is
     }), "hyphen", "constitutes");
   });
 
-  it("accent: the detached caron replaced by the composed letter", () => {
+  it("accent: the detached caron replaced by the composed letter, in paper.md and references.json", () => {
     flips(mutant((d) => {
       edit(d, "paper.md", replaceOnce("Štˇepán Šimsa", "Štěpán Šimsa"));
+      edit(d, "references.json", replaceOnce("Štˇepán Šimsa", "Štěpán Šimsa"));
     }), "accent", "Štěpán Šimsa");
   });
 
@@ -337,6 +360,37 @@ describe("failing mutants: one change turns a PASS into a FAIL", () => {
       v[0].printed = v[0].printed.replace("Anthropic. Claude code.", "Anthropic. Claude design.");
     }));
     breaks(vs, "references", "first entry");
+  });
+
+  it("accent: a name repaired in paper.md still fails on its broken form in references.json", () => {
+    const v = pick(mutant((d) => edit(d, "paper.md", replaceOnce("Štˇepán Šimsa", "Štěpán Šimsa"))), "accent", "Štěpán Šimsa");
+    equal(v.pass, false);
+    ok(/^accent printed as a separate spacing mark beside the letter at references\.json entry 22/.test(v.reason), v.reason);
+  });
+
+  it("accent: a name broken only in references.json fails beside its right form in paper.md", () => {
+    const vs = mutant((d) => edit(d, "references.json", replaceOnce("Milan Šulc", "Milan Šulc".normalize("NFD"))));
+    breaks(vs, "accent", "Milan Šulc", /decomposed form at references\.json entry 22/);
+  });
+
+  it("table: a table object dropped from index.json fails the count", () => {
+    const vs = mutant((d) => json(d, "index.json", (v) => {
+      v.objects = v.objects.filter((o: { kind?: string; number?: unknown }) => !(o.kind === "table" && String(o.number) === "10"));
+    }));
+    breaks(vs, "table", "count", /9 table objects in index\.json, printed 10/);
+  });
+
+  it("hyphen: a kept compound broken only where the truth samples it", () => {
+    // paper.md keeps "multi-hop" at two other places; the truth samples "larger multi-/hop reasoning" (p24)
+    const dropped = mutant((d) => edit(d, "paper.md", replaceOnce("larger multi-hop reasoning", "larger multihop reasoning")));
+    breaks(dropped, "hyphen", "multi-hop", /hyphen dropped/);
+    const split = mutant((d) => edit(d, "paper.md", replaceOnce("larger multi-hop reasoning", "larger multi- hop reasoning")));
+    breaks(split, "hyphen", "multi-hop", /split form/);
+  });
+
+  it("accent: a character outside the BMP before a name moves no verdict", () => {
+    const vs = mutant((d) => edit(d, "paper.md", (t) => `|\u{1D445}| ${t}`));
+    deepEqual(vs.filter((v) => v.family === "accent"), BASE.filter((v) => v.family === "accent"));
   });
 
   it("accent: a composed name turned into NFD", () => {
@@ -506,9 +560,35 @@ describe("no silent passes", () => {
     }
   });
 
-  it("a family with a null or empty truth field gives no verdicts", () => {
+  it("a family whose truth is null or [] gives no verdicts, and the table count still compares", () => {
     const empty: GroundTruth = { id: "x", tables: { count: 0, items: [] }, headings: [], references: null, line_end_hyphens: [], accented_names: null, breaks: [], equation1: null };
-    deepEqual(checkBundle(FIXTURE, empty).map((v) => v.family), ["url-split"]);
+    const vs = checkBundle(FIXTURE, empty);
+    deepEqual(vs.map((v) => [v.family, v.item, v.pass]), [["table", "count", false], ["url-split", "urls", false]]);
+    equal(checkBundle(FIXTURE, { ...empty, tables: null })[0]?.reason, "10 table objects in index.json, printed 0");
+  });
+
+  it("a truth field left out fails, and nothing else runs", () => {
+    const { breaks: _left, ...partial } = TRUTH;
+    deepEqual(checkBundle(FIXTURE, partial).map((v) => [v.family, v.item, v.pass]), [["truth", "breaks", false]]);
+    deepEqual(checkBundle(FIXTURE, {}).map((v) => v.item), [...TRUTH_FIELDS]);
+    deepEqual(checkBundle(FIXTURE, { ...TRUTH, references: { count: 25 } as never }).map((v) => [v.family, v.item]), [["truth", "references"]]);
+  });
+
+  it("equation1: scripts the truth marks unordered match in either order; any other swap still fails", () => {
+    equal(symbolsMatch("ztr=f", "zrt=f", [["r", "t"]]), true);
+    equal(symbolsMatch("zrt=f", "zrt=f", [["r", "t"]]), true);
+    equal(symbolsMatch("z1−rt", "zr−1t", [["r−1", "t"]]), false); // a run keeps its own order
+    equal(symbolsMatch("ztr−1", "zr−1t", [["r−1", "t"]]), true);
+    equal(symbolsMatch("zrt=fθ", "zrt=θf", [["r", "t"]]), false);
+    equal(symbolsMatch("ztr=f", "zrt=f"), false);
+    const eq = (symbols: string, unordered?: string[][]): Verdict =>
+      pick(checkBundle(FIXTURE, { ...TRUTH, equation1: { symbols, ...(unordered ? { unordered } : {}) } }), "equation1", "Eq. (1)");
+    // the fixture's Eq. (1) reads "F1,d=2CdMd+Gd."
+    equal(eq("F1,d=2CdMd+dG.", [["d", "G"]]).pass, true);
+    equal(eq("F1,d=2CdMd+dG.").pass, false);
+    equal(eq("F1,d=C2dMd+dG.", [["d", "G"]]).pass, false);
+    ok(/is not once/.test(eq("F1,d=2CdCd+Gd.", [["C", "d"]]).reason));
+    deepEqual(truthProblems({ ...TRUTH, equation1: { symbols: "x", unordered: [["x"]] } }).map((v) => v.item), ["equation1"]);
   });
 
   it("an unparseable grid fails", () => {
@@ -545,9 +625,12 @@ describe("LaTeX reduction", () => {
 });
 
 describe("checks on the other truth files stay well-formed", () => {
-  it("every truth file loads and has the fields the checks read", () => {
+  it("every truth file loads, has every field of the right type, and is named for its id", () => {
     for (const f of readdirSync(join(root, "test", "fixtures", "ground-truth"))) {
       const t = JSON.parse(readFileSync(join(root, "test", "fixtures", "ground-truth", f), "utf8")) as GroundTruth;
+      deepEqual(truthProblems(t), [], f);
+      for (const k of TRUTH_FIELDS) ok(k in t, `${f}: ${k}`);
+      equal(`${t.id}.json`, f);
       ok(t.tables?.items && t.tables.items.length > 0, f);
       ok(t.headings && t.headings.length > 0, f);
       ok(t.references, f);

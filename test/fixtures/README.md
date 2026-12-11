@@ -29,15 +29,15 @@ One JSON file per paper above, recording what each PDF prints. The PDFs are the 
 
 On 2026-12-10 every quoted string in the records (caption starts, cells, headings, reference starts, hyphen contexts, accented names, break sentences) was looked for in its page's PDF text layer by a script, and each one not found was read on the page image. Seven hyphen contexts had been shortened or mistyped by hand, one of them dropping a number that sits between the break and the word before it; they were corrected and each change is in `flags[]`. The other misses come from how the page is printed: headings set in capitals or small capitals, accents that the text layer stores as separate glyphs, and sentences broken mid-word by a page or a table.
 
-Fields, each with the page it is printed on:
+Fields, each with the page it is printed on. Every field is required: `null` or `[]` says the PDF has none, and the checks fail a truth file that leaves one out.
 
-- `tables.items[]`: label, caption above or below the grid, the caption's first words, the first printed row, and `distinct_cell`. `distinct_cell` is a cell that appears in no other table of the paper. It comes from the first row where one qualifies and from a data row otherwise (`distinct_cell_row`), and it was checked as a whole cell against every table in the HTML and counted in the PDF text.
+- `tables.count`: the number of numbered tables printed. `tables.items[]`: label, caption above or below the grid, the caption's first words, the first printed row, and `distinct_cell`. `distinct_cell` is a cell that appears in no other table of the paper. It comes from the first row where one qualifies and from a data row otherwise (`distinct_cell_row`), and it was checked as a whole cell against every table in the HTML and counted in the PDF text.
 - `headings[]`: every heading printed on a line of its own, in reading order, with `text_directly_under` saying whether body text follows before the next heading. Run-in headings that start a paragraph are left out.
 - `references`: the number of printed entries, and the first words of the first and last.
 - `line_end_hyphens[]`: words the PDF splits across a line end with a hyphen, and the word as it reads joined.
 - `accented_names[]`: names printed with a diacritic, in composed form.
 - `breaks[]`: sentences that a column end, a page end, a footnote or a float interrupts.
-- `equation1`: the symbols of the display numbered (1) in reading order, and a LaTeX description.
+- `equation1`: the symbols of the display numbered (1) in reading order, and a LaTeX description. `unordered` lists groups of runs the PDF prints with no order between them, such as a subscript set at the x of its superscript. Each group is backed by glyph positions in `flags[]`, and the check takes a group's runs in either order and every other symbol in place.
 - `flags[]`: anything the reader was unsure of, and every later change with its reason.
 
 ## records/
