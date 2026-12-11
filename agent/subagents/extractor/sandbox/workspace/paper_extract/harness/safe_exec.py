@@ -79,6 +79,11 @@ def _apply_tex_limits():
         resource.setrlimit(res, (value, value))
 
 
+def _plain_stem(s):
+    """A file name in the working folder, as BibTeX and biber are given one: not empty, no folder, not an option."""
+    return bool(s) and "/" not in s and not s.startswith("-")
+
+
 def _tex_checked(name, args, kwargs):
     """PermissionError unless a TeX program's argv (without the program) and environment have the TeX route's shape."""
     env = kwargs.get("env")
@@ -92,10 +97,11 @@ def _tex_checked(name, args, kwargs):
         ok = (len(args) == len(ENGINE_FLAGS) + 3 and args[:-1] == engine_argv(name, "")[1:-1]
               and not args[-1].startswith("-"))
     elif name == "biber":
-        ok = (len(args) == 5 and tuple(args[:2]) == BIBER_FLAGS and args[2].startswith("--output-file=")
-              and args[3] == "--" and not args[4].startswith("-"))
+        # its output is the .bbl beside the .bcf it reads, both in the working folder
+        ok = (len(args) == 5 and tuple(args[:2]) == BIBER_FLAGS and args[3] == "--" and _plain_stem(args[4])
+              and args[2] == f"--output-file={args[4]}.bbl")
     else:  # bibtex
-        ok = len(args) == 1 and not args[0].startswith("-")
+        ok = len(args) == 1 and _plain_stem(args[0])
     if not ok:
         raise PermissionError(f"{name}: not the argv the TeX route runs it with")
 

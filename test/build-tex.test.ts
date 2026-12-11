@@ -284,6 +284,8 @@ test("safe_exec starts a TeX program only with the route's argv and an environme
     extra_key: /environment keys not allowed: \['TEXINPUTS'\]/,
     no_parse_first_line_missing: /not the argv/, shell_escape_added: /not the argv/, other_format: /not the argv/,
     file_like_flag: /not the argv/, biber_conf: /not the argv/, bibtex_flag: /not the argv/,
+    biber_out_elsewhere: /not the argv/, biber_other_stem: /not the argv/, biber_folder: /not the argv/,
+    bibtex_folder: /not the argv/,
     lualatex: /not an allowed tool: 'lualatex'/, latexmk: /not an allowed tool: 'latexmk'/,
     pandoc_no_rts: /\+RTS -M2g -RTS --sandbox/, pandoc_second_rts: /\+RTS -M2g -RTS --sandbox/,
     pandoc_no_sandbox: /\+RTS -M2g -RTS --sandbox/, pandoc_inherits: /explicit env=/, pandoc_data_dir: /explicit env=/,
