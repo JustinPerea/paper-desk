@@ -26,8 +26,8 @@
 204.3
 ],
 "grid_match": [
-0.985,
-0.971
+1.0,
+1.0
 ]
 },
 {
@@ -138,8 +138,8 @@
 415.9
 ],
 "grid_match": [
-0.974,
-0.949
+1.0,
+1.0
 ]
 },
 {
@@ -460,7 +460,7 @@
 {
 "p": 5,
 "c": "t",
-"t": "quality saving tier at δ subtask ql qw 10 40 75 planning 8 2 0 1 6 4 0 1 87 k k k project scaffold 7 6 0 1 6 0 0 2 84 c d d data model db 8 5 0 0 6 8 0 2 86 k d d backend logic 7 1 0 0 5 2 0 2 77 k c d markup styling 7 2 0 0 7 2 0 1 91 c d d client scripting 5 8 0 1 4 2 0 1 77 c c c environment 7 4 0 2 7 8 0 1 80 c d d verification 6 4 0 2 4 4 0 1 61 k c d wrap-up 7 4 0 3 5 4 0 2 75 k k k",
+"t": "quality saving tier at δ subtask q l q w 10 40 75 planning 8 2 0 1 6 4 0 1 87 k k k project scaffold 7 6 0 1 6 0 0 2 84 c d d data model db 8 5 0 0 6 8 0 2 86 k d d backend logic 7 1 0 0 5 2 0 2 77 k c d markup styling 7 2 0 0 7 2 0 1 91 c d d client scripting 5 8 0 1 4 2 0 1 77 c c c environment 7 4 0 2 7 8 0 1 80 c d d verification 6 4 0 2 4 4 0 1 61 k c d wrap-up 7 4 0 3 5 4 0 2 75 k k k",
 "in": "Table 2"
 },
 {
@@ -634,7 +634,7 @@
 {
 "p": 15,
 "c": "t",
-"t": "quality saving tier at δ subtask ql qw risk 10 40 75 explore environment 7 1 6 4 85 23 k k k baseline profiling 6 8 3 6 69 45 k c d write code tests 6 1 3 3 89 49 k c d verification 6 4 3 9 84 42 k c d debugging 5 9 3 8 60 46 k c d finish 5 9 3 7 87 46 k k k",
+"t": "quality saving tier at δ subtask q l q w risk 10 40 75 explore environment 7 1 6 4 85 23 k k k baseline profiling 6 8 3 6 69 45 k c d write code tests 6 1 3 3 89 49 k c d verification 6 4 3 9 84 42 k c d debugging 5 9 3 8 60 46 k c d finish 5 9 3 7 87 46 k k k",
 "in": "Table 10"
 },
 {

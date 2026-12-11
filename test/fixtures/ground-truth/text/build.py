@@ -17,14 +17,17 @@ the HTML is test/fixtures/<id>.html. Reads the grid truth ../tables/<id>.json, t
    overrides.json replaces a box a reader judged wrong on the page image, naming the builder's proposal and the reason.
    The script stops on a caption with no region, a region holding another float's caption or a table caption line,
    and a figure region overlapping a table region.
-3. Words. PyMuPDF's words, split where math meets text or a raised or lowered run starts (horizontal lines only), with
-   every line-end break joined as the hyphen truth classifies it. A letter or digit set in a math-extension font (CMEX,
+3. Words. PyMuPDF's words, split where math meets text or a raised or lowered run starts or ends (a baseline 0.15 of the
+   size away, or 0.03 into or out of a smaller size; horizontal lines only), with
+   every line-end break joined as the hyphen truth classifies it. A hyphen at such a split joins the two parts and stays
+   with the part before ("τ- bench", "j- th", "τ 2- bench"), where the check tokenizer keeps it. A letter or digit set in a math-extension font (CMEX,
    LMMathExtension) is left out: those fonts hold only big operators, delimiters, radicals and wide accents, and the
    text layer names them by the letters of their slots (a display sum is "X", a text sum "P", big brackets "h" and
    "i"); the script stops if one is left in a word it could not split by character. a break's continuation is moved next to its first
    half, and the words printed between them (a running head, a footnote, a float) follow at the end of the stream.
 4. Classes. x: page furniture (a margin line whose text, digits aside, recurs on three pages or more, a margin line
-   that is only a number, vertical text in the side margins). t: the word's centre is in a table region. f: the
+   that is only a number, a page's top or bottom line that is only a number at the same height on three pages or
+   more, vertical text in the side margins). t: the word's centre is in a table region. f: the
    word's centre is in a figure region and not in its caption. r: everything else, the running text.
 5. Equation numbers. A "(n)" word flush (within 3pt) with one of the paper's column right edges, with 15pt or more of
    space before it on its line and nothing after it, outside table and figure regions.
@@ -301,13 +304,23 @@ def words(doc, ws, hits):
             parts, cur = [], chars[0][0]
             for a, b in zip(chars, chars[1:]):
                 switch = bool(B.MATH_FONT.match(a[1])) != bool(B.MATH_FONT.match(b[1]))
-                shift = a[4][0] > 0.99 and abs(a[3] - b[3]) > 0.15 * max(a[2], b[2])
+                # raised or lowered: a baseline 0.15 of the size away, or any visible step (0.03) into or out of a
+                # smaller size, the way TeX sets a script (a subscript drops 0.15 em or less: f_θ in 2611.33896v1
+                # drops 1.2 to 1.5 pt at 10 pt and was split in some places and not others under the first rule)
+                dy, big = abs(a[3] - b[3]), max(a[2], b[2])
+                shift = a[4][0] > 0.99 and (dy > 0.15 * big or (min(a[2], b[2]) < 0.85 * big and dy > 0.03 * big))
                 if switch or shift:
                     parts.append(cur)
                     cur = b[0]
                 else:
                     cur += b[0]
             parts.append(cur)
+            # a hyphen at the switch joins the parts ("τ-bench"): it stays at the end of the part before, where the
+            # checker's tokenizer keeps it ("τ- bench", like "top- p"), not at the start of the next, where it is lost
+            for n in range(1, len(parts)):
+                if len(parts[n]) > 1 and parts[n][0] in "-\u2010" and parts[n - 1]:
+                    parts[n - 1] += parts[n][0]
+                    parts[n] = parts[n][1:]
             if " ".join(parts) != ws[k]["t"]:
                 split[k] = " ".join(parts)
     if stuck:
@@ -338,10 +351,26 @@ def classes(doc, ws, vertical, tables, figures, displays):
     shape = {key: re.sub(r"\d+", "#", " ".join(ws[k]["t"] for k in ks)).strip()
              for key, ks in by_line.items() if all(margin(ws[k]) for k in ks)}
     recurs = collections.Counter(shape.values())
+    # a page number: a line that is only a number, the top or bottom line of its page, at the same height on three pages
+    # or more, wherever it sits (2611.26897v1 sets its page numbers a little above the bottom band)
+    top, bottom = {}, {}
+    for key, ks in by_line.items():
+        y0, y1 = min(ws[k]["y0"] for k in ks), max(ws[k]["y1"] for k in ks)
+        top[key[0]] = min(top.get(key[0], y0), y0)
+        bottom[key[0]] = max(bottom.get(key[0], y1), y1)
+    placed = {}
+    for key, ks in by_line.items():
+        y0, y1 = min(ws[k]["y0"] for k in ks), max(ws[k]["y1"] for k in ks)
+        text = " ".join(ws[k]["t"] for k in ks).strip()
+        if (y0 == top[key[0]] or y1 == bottom[key[0]]) and re.fullmatch(r"\d+|[ivxlc]+", text):
+            placed[key] = round(y0)
+    pages_at = collections.defaultdict(set)
+    for key, v in placed.items():
+        pages_at[v].add(key[0])
     cls, where = ["r"] * len(ws), {}
     for key, ks in by_line.items():
         s = shape.get(key)
-        if s is not None and (recurs[s] >= 3 or re.fullmatch(r"[#ivxlc]+", s)):
+        if (s is not None and (recurs[s] >= 3 or re.fullmatch(r"[#ivxlc]+", s))) or (key in placed and len(pages_at[placed[key]]) >= 3):
             for k in ks:
                 cls[k] = "x"
     for k in vertical:

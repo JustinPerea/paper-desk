@@ -1678,3 +1678,64 @@ Rules beyond the limits: regular files and directories only (every other typefla
   27106 (1) and (2), from `\mathbb{1}` under amsfonts, and ":=" in 33896 (2) and (3), from mathtools' `\coloneqq`.
   The e-prints were fetched to confirm the source lines. Fractions: LaTeXML's `<mfrac>` count equals the rules drawn
   in the box on all seven displays that have one; a `\binom` counts on neither side.
+
+### The block registry and its loader (2026-12-11, branch `extract/acceptance-text`)
+
+- `blocks.json` in the harness folder lists every block the extractor writes that the paper doesn't print, with a
+  template, typed slots and the blocks that follow it (`then`). It is seeded from the rulings (a) to (h) of
+  2026-12-11. Two forms ask the writers for a change they haven't made yet: figure-text lists take "+" bullets, and a
+  vector figure's panel line is "Panel {k}:" with no file name. The registry is not relaxed for today's bundles; the
+  test pins the failures by count instead.
+- `lib/acceptance-registry.ts` loads it strictly: an unknown key or slot type, a capturing group in a slot type, a
+  declared slot no template uses, a then part with two kinds, and the rest in `conformance.json`'s `rejects`.
+- A pattern must stay in the regular-expression subset JavaScript (u flag) and Python read alike, because the writers
+  are Python and should be able to check their output with the same templates. JavaScript's `\b` is ASCII-only even
+  with the u flag, `\s` differs on U+001C to U+001F and U+FEFF, `.` differs on line terminators, and Python's `$`
+  also matches before a final newline (the Python reader uses `fullmatch`). `accent-hat` used `\b`, and
+  `footnote-mark` and the licence used `\s`; all three now spell their classes out.
+- A list slot is split at the leftmost separator where the part before it reads as one item and the rest still reads
+  as a list. A plain split cut a merged cell such as `"a; b"` in two. The index form "column N" comes before the
+  header-cell form in `merged-cells`, because the writer prints "column N" only when the header cell is empty.
+- A slot name used twice in one template (the arXiv id in the link text and the URL) must hold one value, and is
+  reported once.
+- Scope: a figure or table head opens its scope, and the next head with a scope or the next Markdown heading ends it.
+- Mutants run on the tests: a narrowed `reference-key` template fails the conformance case. It doesn't fail the
+  counts test on the PDF route, which writes no `- **[key]**` lines. With the TeX-route fixtures in, it fails the
+  counts test too. A second figure head fails the overlap and counts tests, and a naive list split in the Python
+  reader fails conformance.
+- Fixtures: `test/fixtures/bundles/paper-md/{pdf,tex}-route/` hold paper.md from main 8f048b9 on both routes. The TeX
+  route's six came from the TeX infra lane, made in a sandbox from 8f048b9's production template. Both routes fail
+  only on the two writer changes still to come: the PDF route on figure-text lists (9, 1, 2, 5, 15, 10 for the six),
+  and the TeX route on vector figure-text lists (9, 0, 2, 5, 11, 12). The same 11 forms match nothing in the twelve:
+  title-in-metadata, title-block-field, scanned-pdf, repaired-text-layer, unknown-glyphs, unreadable-font,
+  figure-legend-table, pgfplots-check, rendering-checked, rendering-unverifiable and crop-line. Only the conformance
+  cases cover them.
+- `prints`: a form may name the words of its block that the paper prints, over its own slots. Figure and table heads
+  print "Figure {number}" and "Table {number}", and the text family reads those words as running text. Without it, a
+  caption's label read as unread in the PDF on every float.
+
+### The text family, first reading (2026-12-11, branch `extract/acceptance-text`)
+
+- `lib/acceptance-text.ts` gives every block of paper.md one reader. Paper text and `text` slots go to the running
+  reader, `figure-text` under a numbered figure to that figure, an equation fence to its display, a pipe table to the
+  table families, and any other slot to its type's check. A declared block's own words are markup, apart from what
+  its form `prints`.
+- Alignment, strict: runs of four or more equal words seed, across block borders; the words between two seeds are
+  read as the longest common subsequence against the free PDF words between theirs. Glue reads a word paper.md writes
+  whole and the truth splits ("τ-bench" against "τ- bench"). The prototype's rules (seeds only inside a block, gaps
+  of up to three words filled, runs of extra or unread words shorter than four not reported) stay in the file as
+  `PROTOTYPE`, for measuring what they let through.
+- The block reader opened a pipe table on any line starting with "|". GFM needs a header row and a delimiter row with
+  the same number of cells, and 2611.27106v1's PDF route writes a directory listing as list items like `- |-- docs/`.
+  Those words were unread, as if in a table. The reader now opens a table the way GFM does.
+- The first reading found three defects in the text truth, all fixed in `build.py`:
+  - A hyphen where a word is split at a font change went to the start of the part after it, where the tokenizer
+    drops it. paper.md's "τ-bench" could not match "τ bench". It now stays with the part before ("τ- bench"), and the
+    text family moves a hyphen after a raised or lowered group the same way ("𝜏^{2}-Bench" reads "τ 2- bench").
+  - 2611.26897v1 prints its page numbers 0.925 of the page down, above the margin band, so they were running text. A
+    page's top or bottom line that is only a number, at the same height on three pages or more, is now furniture.
+    That moved those 28 words and none in the other papers.
+  - A subscript was split only when its baseline dropped more than 0.15 of the size. TeX drops a subscript by
+    0.15 em or less, so f_θ in 2611.33896v1 (1.2 to 1.5 pt at 10 pt) was split in some places and not in others. A
+    step of 0.03 into or out of a smaller size now splits too. It changed 39 words in five papers, all scripts. The
+    grid match of 2611.33402v1 Tables 2 and 10 went to 1.0, because the grid truth writes q_L as lowered text.

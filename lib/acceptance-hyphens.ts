@@ -105,7 +105,7 @@ export function hyphenTokens(s: string): string[] {
  * them, and never in a code block, fenced or indented, at any depth of quote and list item. So "**eval**uation" reads
  * "evaluation" and "MATH-*500*" "MATH-500", while `x**2` in code keeps its stars.
  */
-function unwrapBlocks(md: string): string {
+export function unwrapBlocks(md: string): string {
   const lines = md.split("\n");
   for (const b of mdBlocks(md)) {
     if (b.kind === "code") continue;

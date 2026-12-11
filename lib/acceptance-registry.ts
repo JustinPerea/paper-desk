@@ -1,0 +1,661 @@
+/**
+ * The extractor's declared blocks: blocks.json in the harness folder lists every block of paper.md that the extractor
+ * writes and the paper does not print. Acceptance reads it from the repo at check time. A block that matches one of its
+ * forms is dropped by every family, and its slots are checked by type; any other text in paper.md is paper text, which
+ * the PDF must print as often as paper.md prints it.
+ *
+ * Template syntax (blocks.json `syntax` says the same): `{name}` is a slot, whose type is in the form's `slots`;
+ * `{[ ... ]}` may be absent; `{{` and `}}` are literal braces. A slot is a type name, `{"enum": [...]}` (one of the
+ * alternatives, which may hold slots) or `{"list": <slot>, "separator": "..."}` (one or more). A template matches one
+ * whole Markdown block: its lines as paper.md writes them, container markers included, joined with "\n". `then` lists
+ * the blocks that belong to the form after the matched one.
+ *
+ * Loading is strict: an unknown key, an unknown slot type, a slot type with a capturing group, a pattern outside the
+ * subset JavaScript and Python read alike, a template that names an undeclared slot or a slot no template uses, a form
+ * id used twice, all fail to load. test/support/blocks_conformance.py reads the registry the same way in Python, and
+ * test/fixtures/ground-truth/blocks/conformance.json holds the cases both must agree on.
+ */
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { mdBlocks, type MdBlock } from "./acceptance-blocks.ts";
+
+/** Where the registry lives, from the repo root. */
+export const REGISTRY_PATH = "agent/subagents/extractor/sandbox/workspace/paper_extract/harness/blocks.json";
+export const REGISTRY_FILE = fileURLToPath(new URL(`../${REGISTRY_PATH}`, import.meta.url));
+
+/** Every slot type acceptance can check. A registry type outside this list fails to load: no slot is free. */
+export const SLOT_TYPES = [
+  "text", "figure-text", "int", "number", "version", "equation-id", "figure-source-id", "page", "page-list", "pages",
+  "arxiv-id", "submitted", "updated", "categories", "licence", "arxiv-comment", "authors", "arxiv-title", "source-file",
+  "bundle-path", "bundle-paths", "figure-number", "figure-label", "figure-page", "table-number", "table-label",
+  "table-page", "cell", "column", "equation-number", "cite-label",
+] as const;
+export type SlotType = (typeof SLOT_TYPES)[number];
+
+export type SlotDef = string | { enum: string[] } | { list: SlotDef; separator: string };
+
+export interface ThenPart {
+  list?: string;
+  template?: string;
+  slots?: Record<string, SlotDef>;
+  optional?: boolean;
+  repeat?: ThenPart[];
+  fence?: string;
+  pipe_table?: boolean;
+  header?: string;
+  cells?: string;
+}
+
+export interface FormDef {
+  id: string;
+  template: string;
+  slots: Record<string, SlotDef>;
+  /** The words of the block the paper prints, over the form's own slots ("Figure {number}"). */
+  prints?: string;
+  then?: ThenPart[];
+  scope?: "figure" | "table" | "unnumbered";
+  writers?: string[];
+  writer_change?: string;
+  note?: string;
+}
+
+export interface InlineForm {
+  id: string;
+  form: string;
+  reads: string;
+  means: string;
+}
+
+export interface RegistryFile {
+  format: 1;
+  about: string;
+  syntax: Record<string, string>;
+  inline: { about: string; forms: InlineForm[] };
+  slot_types: Record<string, { pattern: string; check: string }>;
+  model_text?: { open: string; close: string; rule?: string };
+  blocks: FormDef[];
+}
+
+/** One typed value a block holds. */
+export interface SlotValue {
+  name: string;
+  type: SlotType;
+  value: string;
+}
+
+interface Group {
+  name: string;
+  type?: SlotType;
+  list?: { item: Matcher; whole: RegExp; separator: string };
+}
+
+/** An anchored regular expression for one template, with the slot each capturing group holds. */
+export interface Matcher {
+  source: string;
+  re: RegExp;
+  groups: Group[];
+}
+
+export interface Registry {
+  file: RegistryFile;
+  forms: Array<{ def: FormDef; head: Matcher; then: CompiledPart[]; prints: Piece[] | null }>;
+  inline: Array<{ id: string; re: RegExp; reads: string }>;
+  /** Every template by address: a form's id for its head, "<id>/then/<k>" for a then part, "/repeat/<k>" inside. */
+  matchers: Map<string, Matcher>;
+}
+
+type CompiledPart =
+  | { kind: "list"; item: Matcher; optional: boolean }
+  | { kind: "template"; one: Matcher; optional: boolean }
+  | { kind: "repeat"; parts: CompiledPart[]; optional: boolean }
+  | { kind: "fence"; info: string; optional: boolean }
+  | { kind: "table"; header: SlotType; cells: SlotType; optional: boolean };
+
+export class RegistryError extends Error {}
+
+const TOP_KEYS = new Set(["format", "about", "syntax", "inline", "slot_types", "model_text", "blocks"]);
+const FORM_KEYS = new Set(["id", "template", "slots", "prints", "then", "scope", "writers", "writer_change", "note"]);
+const PART_KEYS = new Set(["list", "template", "slots", "optional", "repeat", "fence", "pipe_table", "header", "cells"]);
+
+const isObj = (x: unknown): x is Record<string, unknown> => typeof x === "object" && x !== null && !Array.isArray(x);
+const escapeRe = (s: string): string => s.replace(/[\\^$.*+?()[\]{}|/]/g, "\\$&");
+
+function unknownKeys(o: Record<string, unknown>, allowed: Set<string>, where: string): void {
+  for (const k of Object.keys(o)) if (!allowed.has(k)) throw new RegistryError(`${where}: unknown key "${k}"`);
+}
+
+/**
+ * Why a pattern is outside the subset JavaScript (u flag) and Python read alike, or null. \b \w \d \s and their
+ * capitals differ between the two (JavaScript's are ASCII or a different space set), "." differs on line terminators,
+ * Python's "$" also matches before a final newline, and \p and named groups are spelled differently or not at all.
+ */
+export function subsetProblem(p: string): string | null {
+  let inClass = false;
+  for (let i = 0; i < p.length; i++) {
+    const c = p[i] as string;
+    if (c === "\\") {
+      const n = p[i + 1] ?? "";
+      if ("bBwWdDsS".includes(n)) return `\\${n} (write the class out, or [\\s\\S] for any character)`;
+      if ("pPk".includes(n)) return `\\${n}`;
+      i++;
+      continue;
+    }
+    if (inClass) {
+      if (c === "]") inClass = false;
+      continue;
+    }
+    if (c === "[") {
+      if (p.startsWith("[\\s\\S]", i)) {
+        i += 5;
+        continue;
+      }
+      inClass = true;
+      if (p[i + 1] === "^") i++;
+      if (p[i + 1] === "]") return "a class that starts with ] (empty in JavaScript, a literal ] in Python)";
+      continue;
+    }
+    if (c === ".") return '"." outside a class';
+    if (c === "^" || c === "$") return `"${c}" outside a class`;
+    if (c === "(" && p.startsWith("(?<", i) && p[i + 3] !== "=" && p[i + 3] !== "!") return "a named group";
+    if (c === "(" && p.startsWith("(?P", i)) return "a named group";
+  }
+  return null;
+}
+
+/** The template's pieces: literal text, a slot name, or an optional part. */
+export type Piece = { lit: string } | { slot: string } | { opt: Piece[] };
+
+export function parseTemplate(t: string, where: string): Piece[] {
+  const out: Piece[] = [];
+  let lit = "";
+  const flush = (): void => {
+    if (lit) out.push({ lit });
+    lit = "";
+  };
+  let i = 0;
+  while (i < t.length) {
+    if (t.startsWith("{{", i)) {
+      lit += "{";
+      i += 2;
+    } else if (t.startsWith("}}", i)) {
+      lit += "}";
+      i += 2;
+    } else if (t.startsWith("{[", i)) {
+      let depth = 1;
+      let j = i + 2;
+      while (depth > 0) {
+        if (j >= t.length) throw new RegistryError(`${where}: "{[" without "]}"`);
+        if (t.startsWith("{{", j) || t.startsWith("}}", j)) j += 2;
+        else if (t.startsWith("{[", j)) {
+          depth++;
+          j += 2;
+        } else if (t.startsWith("]}", j)) {
+          depth--;
+          j += 2;
+        } else j++;
+      }
+      flush();
+      out.push({ opt: parseTemplate(t.slice(i + 2, j - 2), where) });
+      i = j;
+    } else if (t[i] === "{") {
+      const j = t.indexOf("}", i);
+      const name = j < 0 ? "" : t.slice(i + 1, j);
+      if (!/^[A-Za-z][A-Za-z0-9_]*$/.test(name)) throw new RegistryError(`${where}: bad slot at "${t.slice(i, i + 20)}"`);
+      flush();
+      out.push({ slot: name });
+      i = j + 1;
+    } else if (t[i] === "}" || t.startsWith("]}", i)) {
+      throw new RegistryError(`${where}: unmatched "${t[i]}" at ${i}`);
+    } else {
+      lit += t[i];
+      i++;
+    }
+  }
+  flush();
+  return out;
+}
+
+class Compiler {
+  groups: Group[] = [];
+  used = new Set<string>();
+  constructor(
+    private slots: Record<string, SlotDef>,
+    private types: Record<string, string>,
+    private where: string,
+  ) {}
+
+  template(t: string, capture: boolean): string {
+    return this.pieces(parseTemplate(t, this.where), capture);
+  }
+
+  private pieces(ps: Piece[], capture: boolean): string {
+    return ps
+      .map((p) => {
+        if ("lit" in p) return escapeRe(p.lit);
+        if ("opt" in p) return `(?:${this.pieces(p.opt, capture)})?`;
+        return this.slot(p.slot, capture);
+      })
+      .join("");
+  }
+
+  private slot(name: string, capture: boolean): string {
+    const def = this.slots[name];
+    if (def === undefined) throw new RegistryError(`${this.where}: slot {${name}} is not in slots`);
+    this.used.add(name);
+    if (typeof def === "string") {
+      const p = this.types[def];
+      if (p === undefined) throw new RegistryError(`${this.where}: slot {${name}} has type "${def}", which slot_types doesn't declare`);
+      if (!capture) return `(?:${p})`;
+      this.groups.push({ name, type: def as SlotType });
+      return `(${p})`;
+    }
+    if (isObj(def) && Array.isArray((def as { enum?: unknown }).enum)) {
+      const alts = (def as { enum: unknown[] }).enum;
+      if (alts.length === 0 || !alts.every((a) => typeof a === "string")) throw new RegistryError(`${this.where}: {${name}} enum must list strings`);
+      return `(?:${(alts as string[]).map((a) => `(?:${this.template(a, capture)})`).join("|")})`;
+    }
+    if (isObj(def) && "list" in def) {
+      const sep = (def as { separator?: unknown }).separator;
+      if (typeof sep !== "string" || sep === "") throw new RegistryError(`${this.where}: {${name}} list needs a separator`);
+      unknownKeys(def, new Set(["list", "separator"]), `${this.where}: {${name}}`);
+      // the item is matched again on its own to read its values: a repeated group keeps only its last match
+      const itemSlots = { ...this.slots, [`${name}__item`]: (def as { list: SlotDef }).list };
+      const inner = new Compiler(itemSlots, this.types, this.where);
+      const itemPlain = inner.template(`{${name}__item}`, false);
+      const itemCap = new Compiler(itemSlots, this.types, this.where);
+      const capSource = itemCap.template(`{${name}__item}`, true);
+      for (const u of [...inner.used, ...itemCap.used]) if (u !== `${name}__item`) this.used.add(u);
+      const body = `(?:${itemPlain})(?:${escapeRe(sep)}(?:${itemPlain}))*`;
+      if (!capture) return `(?:${body})`;
+      this.groups.push({ name, list: { item: matcher(capSource, itemCap.groups), whole: new RegExp(`^(?:${body})$`, "u"), separator: sep } });
+      return `(${body})`;
+    }
+    throw new RegistryError(`${this.where}: {${name}} is neither a type, an enum nor a list`);
+  }
+}
+
+function matcher(source: string, groups: Group[]): Matcher {
+  return { source, re: new RegExp(`^(?:${source})$`, "u"), groups };
+}
+
+function compileOne(t: unknown, slots: unknown, types: Record<string, string>, where: string): Matcher {
+  if (typeof t !== "string") throw new RegistryError(`${where}: template is not a string`);
+  if (slots !== undefined && !isObj(slots)) throw new RegistryError(`${where}: slots is not an object`);
+  const s = (slots ?? {}) as Record<string, SlotDef>;
+  const c = new Compiler(s, types, where);
+  const source = c.template(t, true);
+  for (const k of Object.keys(s)) if (!c.used.has(k)) throw new RegistryError(`${where}: slot "${k}" is declared and never used`);
+  return matcher(source, c.groups);
+}
+
+function compilePart(p: unknown, types: Record<string, string>, where: string, address: string, out: Map<string, Matcher>): CompiledPart {
+  if (!isObj(p)) throw new RegistryError(`${where}: not an object`);
+  unknownKeys(p, PART_KEYS, where);
+  const optional = p.optional === true;
+  if (p.optional !== undefined && typeof p.optional !== "boolean") throw new RegistryError(`${where}: optional is not a boolean`);
+  const kinds = ["list", "template", "repeat", "fence", "pipe_table"].filter((k) => p[k] !== undefined);
+  if (kinds.length !== 1) throw new RegistryError(`${where}: a then part needs exactly one of list, template, repeat, fence and pipe_table`);
+  if (p.slots !== undefined && p.list === undefined && p.template === undefined) throw new RegistryError(`${where}: slots without a template`);
+  if ((p.header !== undefined || p.cells !== undefined) && p.pipe_table === undefined) throw new RegistryError(`${where}: header or cells without pipe_table`);
+  if (typeof p.list === "string") {
+    const item = compileOne(p.list, p.slots, types, `${where} list`);
+    out.set(address, item);
+    return { kind: "list", item, optional };
+  }
+  if (typeof p.template === "string") {
+    const one = compileOne(p.template, p.slots, types, `${where} template`);
+    out.set(address, one);
+    return { kind: "template", one, optional };
+  }
+  if (Array.isArray(p.repeat)) {
+    if (p.repeat.length === 0) throw new RegistryError(`${where}: empty repeat`);
+    return { kind: "repeat", parts: p.repeat.map((q, i) => compilePart(q, types, `${where} repeat[${i}]`, `${address}/repeat/${i}`, out)), optional };
+  }
+  if (typeof p.fence === "string") return { kind: "fence", info: p.fence, optional };
+  if (p.pipe_table === true) {
+    const header = (p.header ?? "text") as string;
+    const cells = p.cells as string;
+    if (p.cells === undefined) throw new RegistryError(`${where}: pipe_table needs cells`);
+    for (const t of [header, cells])
+      if (typeof t !== "string" || !(t in types)) throw new RegistryError(`${where}: pipe_table slot type "${String(t)}" is not declared`);
+    return { kind: "table", header: header as SlotType, cells: cells as SlotType, optional };
+  }
+  throw new RegistryError(`${where}: a then part needs list, template, repeat, fence or pipe_table`);
+}
+
+/** Checks and compiles a registry: throws RegistryError on anything it can't read exactly. */
+export function compileRegistry(raw: unknown): Registry {
+  if (!isObj(raw)) throw new RegistryError("the registry is not an object");
+  unknownKeys(raw, TOP_KEYS, "registry");
+  if (raw.format !== 1) throw new RegistryError("registry: format must be 1");
+  for (const k of ["about", "syntax", "inline", "slot_types", "blocks"])
+    if (raw[k] === undefined) throw new RegistryError(`registry: "${k}" is missing`);
+  if (!isObj(raw.slot_types)) throw new RegistryError("registry: slot_types is not an object");
+  const types: Record<string, string> = {};
+  for (const [name, t] of Object.entries(raw.slot_types)) {
+    if (!(SLOT_TYPES as readonly string[]).includes(name)) throw new RegistryError(`slot type "${name}": acceptance has no check for it`);
+    if (!isObj(t) || typeof t.pattern !== "string" || typeof t.check !== "string")
+      throw new RegistryError(`slot type "${name}": needs a pattern and a check`);
+    unknownKeys(t, new Set(["pattern", "check"]), `slot type "${name}"`);
+    const outside = subsetProblem(t.pattern);
+    if (outside) throw new RegistryError(`slot type "${name}": ${outside} is outside the subset JavaScript and Python read alike`);
+    let re: RegExp;
+    try {
+      re = new RegExp(`(?:${t.pattern})|`, "u");
+    } catch (e) {
+      throw new RegistryError(`slot type "${name}": pattern doesn't compile (${(e as Error).message})`);
+    }
+    if ((re.exec("") as RegExpExecArray).length !== 1) throw new RegistryError(`slot type "${name}": pattern has a capturing group`);
+    types[name] = t.pattern;
+  }
+  if (!isObj(raw.inline) || !Array.isArray(raw.inline.forms)) throw new RegistryError("registry: inline.forms is missing");
+  unknownKeys(raw.inline, new Set(["about", "forms"]), "inline");
+  const inline = (raw.inline.forms as unknown[]).map((f, i) => {
+    if (!isObj(f) || typeof f.id !== "string" || typeof f.form !== "string" || typeof f.reads !== "string" || typeof f.means !== "string")
+      throw new RegistryError(`inline form ${i}: needs id, form, reads and means`);
+    unknownKeys(f, new Set(["id", "form", "reads", "means"]), `inline form "${f.id}"`);
+    const outside = subsetProblem(f.form);
+    if (outside) throw new RegistryError(`inline form "${f.id}": ${outside} is outside the subset JavaScript and Python read alike`);
+    let re: RegExp;
+    try {
+      re = new RegExp(f.form, "gu");
+    } catch (e) {
+      throw new RegistryError(`inline form "${f.id}": doesn't compile (${(e as Error).message})`);
+    }
+    if (new RegExp(`^(?:${f.form})$`, "u").test("")) throw new RegistryError(`inline form "${f.id}": matches the empty string`);
+    const groups = (new RegExp(`${f.form}|`, "u").exec("") as RegExpExecArray).length - 1;
+    for (const m of f.reads.matchAll(/\{(\d+)\}/g))
+      if (Number(m[1]) < 1 || Number(m[1]) > groups) throw new RegistryError(`inline form "${f.id}": reads {${m[1]}}, the form has ${groups} groups`);
+    return { id: f.id, re, reads: f.reads };
+  });
+  if (raw.model_text !== undefined) {
+    const m = raw.model_text;
+    if (!isObj(m) || typeof m.open !== "string" || typeof m.close !== "string" || !m.open || !m.close || m.open === m.close)
+      throw new RegistryError("model_text: needs two different, non-empty strings open and close");
+    unknownKeys(m, new Set(["open", "close", "rule"]), "model_text");
+  }
+  if (!Array.isArray(raw.blocks) || raw.blocks.length === 0) throw new RegistryError("registry: blocks is not a list");
+  const seen = new Set<string>();
+  const matchers = new Map<string, Matcher>();
+  const forms = (raw.blocks as unknown[]).map((b, i) => {
+    if (!isObj(b) || typeof b.id !== "string") throw new RegistryError(`block ${i}: needs an id`);
+    unknownKeys(b, FORM_KEYS, `block "${b.id}"`);
+    if (seen.has(b.id)) throw new RegistryError(`block "${b.id}": id used twice`);
+    seen.add(b.id);
+    if (b.scope !== undefined && !["figure", "table", "unnumbered"].includes(b.scope as string))
+      throw new RegistryError(`block "${b.id}": scope "${String(b.scope)}"`);
+    if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(b.id)) throw new RegistryError(`block "${b.id}": an id is lower-case words joined by "-"`);
+    const head = compileOne(b.template, b.slots ?? {}, types, `block "${b.id}"`);
+    matchers.set(b.id, head);
+    if (b.then !== undefined && !Array.isArray(b.then)) throw new RegistryError(`block "${b.id}": then is not a list`);
+    const then = ((b.then ?? []) as unknown[]).map((p, k) => compilePart(p, types, `block "${b.id}" then[${k}]`, `${b.id}/then/${k}`, matchers));
+    let prints: Piece[] | null = null;
+    if (b.prints !== undefined) {
+      if (typeof b.prints !== "string") throw new RegistryError(`block "${b.id}": prints is not a string`);
+      prints = parseTemplate(b.prints, `block "${b.id}" prints`);
+      const names = (ps: Piece[]): string[] => ps.flatMap((p) => ("slot" in p ? [p.slot] : "opt" in p ? names(p.opt) : []));
+      if (prints.some((p) => "opt" in p)) throw new RegistryError(`block "${b.id}": prints has an optional part`);
+      for (const n of names(prints))
+        if (typeof (b.slots as Record<string, unknown> | undefined)?.[n] !== "string")
+          throw new RegistryError(`block "${b.id}": prints names {${n}}, which is not a typed slot of the form`);
+    }
+    if (b.scope === "figure" && !head.groups.some((g) => g.type === "figure-number"))
+      throw new RegistryError(`block "${b.id}": a figure scope needs a figure-number slot`);
+    if (b.scope === "table" && !head.groups.some((g) => g.type === "table-number"))
+      throw new RegistryError(`block "${b.id}": a table scope needs a table-number slot`);
+    return { def: b as unknown as FormDef, head, then, prints };
+  });
+  return { file: raw as unknown as RegistryFile, forms, inline, matchers };
+}
+
+let cached: Registry | null = null;
+/** The repo's registry, read once per process. */
+export function loadRegistry(file: string = REGISTRY_FILE): Registry {
+  if (file === REGISTRY_FILE && cached) return cached;
+  const r = compileRegistry(JSON.parse(readFileSync(file, "utf8")));
+  if (file === REGISTRY_FILE) cached = r;
+  return r;
+}
+
+// ---------------------------------------------------------------- matching
+
+/** The values a matcher reads from a whole block, or null when it doesn't match. */
+export function readSlots(m: Matcher, text: string): SlotValue[] | null {
+  const hit = m.re.exec(text);
+  if (!hit) return null;
+  const out: SlotValue[] = [];
+  const firstValue = new Map<string, string>();
+  for (let i = 0; i < m.groups.length; i++) {
+    const v = hit[i + 1];
+    if (v === undefined) continue;
+    const g = m.groups[i] as Group;
+    if (g.list) {
+      const items = splitList(g.list, v);
+      if (items === null) return null;
+      for (const piece of items) out.push(...(readSlots(g.list.item, piece) as SlotValue[]));
+      continue;
+    }
+    // a name used twice in one template holds one value
+    const prev = firstValue.get(g.name);
+    if (prev !== undefined) {
+      if (prev !== v) return null;
+      continue;
+    }
+    firstValue.set(g.name, v);
+    out.push({ name: g.name, type: g.type as SlotType, value: v });
+  }
+  return out;
+}
+
+/**
+ * A list value cut into its items: the first item ends at the leftmost separator where what comes before is one item
+ * and what comes after is still a list, so a separator inside an item's text doesn't cut it.
+ */
+function splitList(list: NonNullable<Group["list"]>, v: string): string[] | null {
+  const out: string[] = [];
+  let rest = v;
+  for (;;) {
+    let cut = -1;
+    for (let at = rest.indexOf(list.separator); at >= 0; at = rest.indexOf(list.separator, at + 1)) {
+      const head = rest.slice(0, at);
+      const tail = rest.slice(at + list.separator.length);
+      if (readSlots(list.item, head) !== null && list.whole.test(tail)) {
+        cut = at;
+        break;
+      }
+    }
+    if (cut < 0) {
+      if (readSlots(list.item, rest) === null) return null;
+      out.push(rest);
+      return out;
+    }
+    out.push(rest.slice(0, cut));
+    rest = rest.slice(cut + list.separator.length);
+  }
+}
+
+/** The words a matched head prints, from its form's `prints`, or null when the form prints none. */
+export function printedWords(reg: Registry, form: string, slots: SlotValue[]): string | null {
+  const f = reg.forms.find((x) => x.def.id === form);
+  if (!f?.prints) return null;
+  return f.prints.map((p) => ("lit" in p ? p.lit : "slot" in p ? (slots.find((v) => v.name === p.slot)?.value ?? "") : "")).join("");
+}
+
+/** The text a block's template is matched against: its lines as written, container markers included. */
+export const blockText = (b: MdBlock): string => b.lines.join("\n");
+
+/** Every form whose head matches the block. More than one is a registry overlap. */
+export function headMatches(reg: Registry, b: MdBlock): Array<{ id: string; slots: SlotValue[] }> {
+  if (b.kind === "code" || b.kind === "table") return [];
+  const out: Array<{ id: string; slots: SlotValue[] }> = [];
+  const t = blockText(b);
+  for (const f of reg.forms) {
+    const s = readSlots(f.head, t);
+    if (s !== null) out.push({ id: f.def.id, slots: s });
+  }
+  return out;
+}
+
+/** Paper text with the extractor's inline notation read as the text it stands for, in the registry's order. */
+export function foldInline(reg: Registry, s: string): string {
+  for (const f of reg.inline) s = s.replace(f.re, (...m: unknown[]) => f.reads.replace(/\{(\d+)\}/g, (_, n: string) => (m[Number(n)] as string | undefined) ?? ""));
+  return s;
+}
+
+// ---------------------------------------------------------------- reading paper.md
+
+export type Scope = { kind: "figure"; number: string } | { kind: "table"; number: string } | { kind: "unnumbered" } | null;
+
+/** One block of paper.md and what it is. */
+export interface Segment {
+  block: MdBlock;
+  /** The form whose block this is, or null for paper text. */
+  form: string | null;
+  /** "head", or the then part that took the block: "list", "template", "fence", "table". */
+  part?: "head" | "list" | "template" | "fence" | "table";
+  slots: SlotValue[];
+  scope: Scope;
+  /** For a fence: its lines without the fence markers. For a pipe table: its header cells and body cells. */
+  fence?: string;
+  header?: string[];
+  cells?: string[];
+}
+
+export interface Reading {
+  segments: Segment[];
+  /** Blocks of a form that are missing or can't be read, each with its 1-based line. */
+  problems: Array<{ line: number; form: string; problem: string }>;
+}
+
+/** Cells of a pipe-table row, outer pipes trimmed, "\|" kept as a pipe. */
+export function pipeCells(row: string): string[] {
+  let r = row.trim();
+  if (r.startsWith("|")) r = r.slice(1);
+  if (r.endsWith("|") && !r.endsWith("\\|")) r = r.slice(0, -1);
+  return r.split(/(?<!\\)\|/).map((c) => c.replace(/\\\|/g, "|").trim());
+}
+
+function fenceBody(b: MdBlock): string {
+  const c = b.content.slice(1);
+  const open = /^ {0,3}(`{3,}|~{3,})/.exec(b.content[0] ?? "");
+  const last = c[c.length - 1];
+  if (open && last !== undefined) {
+    const f = open[1] as string;
+    if (new RegExp(`^ {0,3}${escapeRe(f[0] as string)}{${f.length},}\\s*$`).test(last)) c.pop();
+  }
+  return c.join("\n");
+}
+
+/** Drops the model-text spans, keeping every line break so line numbers stay put. */
+function dropModelText(reg: Registry, md: string): string {
+  const m = reg.file.model_text;
+  if (!m) return md;
+  let out = "";
+  let i = 0;
+  for (;;) {
+    const a = md.indexOf(m.open, i);
+    if (a < 0) return out + md.slice(i);
+    const b = md.indexOf(m.close, a + m.open.length);
+    const end = b < 0 ? md.length : b + m.close.length;
+    out += md.slice(i, a) + md.slice(a, end).replace(/[^\n]/g, "");
+    i = end;
+  }
+}
+
+/**
+ * paper.md cut into its blocks, each one paper text or a block of a declared form, with the form's typed slots and
+ * the figure or table it belongs to. A head with `scope` opens that scope; a heading or the next scoped head ends it.
+ */
+export function readPaper(reg: Registry, md: string): Reading {
+  const blocks = mdBlocks(dropModelText(reg, md));
+  const segments: Segment[] = [];
+  const problems: Reading["problems"] = [];
+  let scope: Scope = null;
+  let k = 0;
+
+  const take = (part: CompiledPart, form: string): boolean => {
+    const b = blocks[k];
+    switch (part.kind) {
+      case "list": {
+        let n = 0;
+        while (k < blocks.length) {
+          const c = blocks[k] as MdBlock;
+          if (!c.itemStart || c.kind !== "paragraph") break;
+          const s = readSlots(part.item, blockText(c));
+          if (s === null) break;
+          segments.push({ block: c, form, part: "list", slots: s, scope });
+          k++;
+          n++;
+        }
+        return n > 0;
+      }
+      case "template": {
+        if (!b || b.kind === "code" || b.kind === "table") return false;
+        const s = readSlots(part.one, blockText(b));
+        if (s === null) return false;
+        segments.push({ block: b, form, part: "template", slots: s, scope });
+        k++;
+        return true;
+      }
+      case "repeat": {
+        let any = false;
+        for (;;) {
+          let progressed = false;
+          for (const q of part.parts) if (take(q, form)) progressed = true;
+          if (!progressed) break;
+          any = true;
+        }
+        return any;
+      }
+      case "fence": {
+        if (!b || b.kind !== "code" || b.info !== part.info) return false;
+        segments.push({ block: b, form, part: "fence", slots: [], scope, fence: fenceBody(b) });
+        k++;
+        return true;
+      }
+      case "table": {
+        if (!b || b.kind !== "table") return false;
+        const rows = b.content.filter((r) => !/^\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)*\|?\s*$/.test(r));
+        const [head, ...body] = rows.map(pipeCells);
+        const slots: SlotValue[] = [
+          ...(head ?? []).map((v) => ({ name: "header", type: part.header, value: v })),
+          ...body.flat().map((v) => ({ name: "cell", type: part.cells, value: v })),
+        ];
+        segments.push({ block: b, form, part: "table", slots, scope, header: head ?? [], cells: body.flat() });
+        k++;
+        return true;
+      }
+    }
+  };
+
+  while (k < blocks.length) {
+    const b = blocks[k] as MdBlock;
+    const hits = headMatches(reg, b);
+    if (hits.length > 1) {
+      problems.push({ line: b.start + 1, form: hits.map((h) => h.id).join(" and "), problem: "the block matches two forms" });
+      segments.push({ block: b, form: null, slots: [], scope });
+      k++;
+      continue;
+    }
+    const hit = hits[0];
+    if (!hit) {
+      if (b.kind === "heading") scope = null;
+      segments.push({ block: b, form: null, slots: [], scope });
+      k++;
+      continue;
+    }
+    const f = reg.forms.find((x) => x.def.id === hit.id) as Registry["forms"][number];
+    if (f.def.scope === "figure") scope = { kind: "figure", number: (hit.slots.find((s) => s.type === "figure-number") as SlotValue).value };
+    else if (f.def.scope === "table") scope = { kind: "table", number: (hit.slots.find((s) => s.type === "table-number") as SlotValue).value };
+    else if (f.def.scope === "unnumbered") scope = { kind: "unnumbered" };
+    segments.push({ block: b, form: hit.id, part: "head", slots: hit.slots, scope });
+    k++;
+    for (const [i, part] of f.then.entries()) {
+      if (!take(part, hit.id) && !part.optional) {
+        problems.push({ line: b.start + 1, form: hit.id, problem: `then[${i}] (${part.kind}) is missing or doesn't match the next block` });
+        break;
+      }
+    }
+  }
+  return { segments, problems };
+}

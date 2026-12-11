@@ -54,10 +54,30 @@ const THEMATIC = /^ {0,3}([-*_])(?: *\1){2,} *$/;
 const QUOTE = /^ {0,3}> ?/;
 const ITEM = /^( {0,3})([-*+]|\d{1,9}[.)])( +|$)/;
 const TABLE = /^\s*\|/;
+const DELIMITER_CELL = /^ *:?-+:? *$/;
+
+/** A pipe-table row's cells: the outer pipes off, split at every pipe not escaped. */
+export function rowCells(row: string): string[] {
+  let r = row.trim();
+  if (r.startsWith("|")) r = r.slice(1);
+  if (r.endsWith("|") && !r.endsWith("\\|")) r = r.slice(0, -1);
+  return r.split(/(?<!\\)\|/);
+}
+
+/**
+ * Whether a row and the row under it open a pipe table, as GFM reads one: the row under it is a delimiter row (every
+ * cell hyphens, with a colon at either end or none) with as many cells as the header. A line that only starts with a
+ * pipe ("|-- docs/" in a directory listing) is text.
+ */
+export function opensTable(header: string, under: string | null): boolean {
+  if (!TABLE.test(header) || under === null || indentOf(under) >= 4 || !under.includes("-")) return false;
+  const d = rowCells(under);
+  return d.every((c) => DELIMITER_CELL.test(c)) && d.length === rowCells(header).length;
+}
 
 /** Whether a line (after its containers) starts a block of its own, so it can't continue a paragraph lazily. */
-function startsBlock(rest: string): boolean {
-  return rest.trim() === "" || FENCE.test(rest) || HEADING.test(rest) || THEMATIC.test(rest) || QUOTE.test(rest) || ITEM.test(rest) || TABLE.test(rest);
+function startsBlock(rest: string, under: string | null): boolean {
+  return rest.trim() === "" || FENCE.test(rest) || HEADING.test(rest) || THEMATIC.test(rest) || QUOTE.test(rest) || ITEM.test(rest) || opensTable(rest, under);
 }
 
 export function mdBlocks(md: string): MdBlock[] {
@@ -91,7 +111,23 @@ export function mdBlocks(md: string): MdBlock[] {
     (leaf as MdBlock).content.push(content);
   };
 
-  md.split("\n").forEach((line, n) => {
+  const all = md.split("\n");
+  /** Line n+1 with the first `depth` open containers taken off, or null when it doesn't continue them. */
+  const under = (n: number, depth: number): string | null => {
+    const next = all[n + 1];
+    if (next === undefined) return null;
+    let r = expandTabs(next);
+    for (const c of stack.slice(0, depth)) {
+      if (c.type === "quote") {
+        const m = QUOTE.exec(r);
+        if (!m) return null;
+        r = r.slice(m[0].length);
+      } else if (indentOf(r) >= c.col) r = r.slice(c.col);
+      else return null;
+    }
+    return r;
+  };
+  all.forEach((line, n) => {
     // 1. the open containers this line continues
     let rest = expandTabs(line);
     let matched = 0;
@@ -110,7 +146,7 @@ export function mdBlocks(md: string): MdBlock[] {
     }
     const inFence = fence !== null && matched === stack.length && fence.depth === stack.length;
     if (matched < stack.length) {
-      const lazy = leaf !== null && (leaf as MdBlock).kind === "paragraph" && fence === null && !startsBlock(rest);
+      const lazy = leaf !== null && (leaf as MdBlock).kind === "paragraph" && fence === null && !startsBlock(rest, under(n, matched));
       if (lazy) {
         add(line, rest.trimStart());
         return;
@@ -187,9 +223,12 @@ export function mdBlocks(md: string): MdBlock[] {
       close();
       return;
     }
-    if (TABLE.test(rest)) {
-      if (leaf !== null && (leaf as MdBlock).kind === "table") add(line, rest);
-      else open("table", n, line, rest);
+    if (leaf !== null && (leaf as MdBlock).kind === "table" && TABLE.test(rest)) {
+      add(line, rest);
+      return;
+    }
+    if (opensTable(rest, under(n, stack.length))) {
+      open("table", n, line, rest);
       return;
     }
     if (leaf !== null && (leaf as MdBlock).kind === "paragraph" && !pendingItem) add(line, rest.trimStart());
