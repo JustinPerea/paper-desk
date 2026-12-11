@@ -1,15 +1,18 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { mock, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import * as core from "../agent/lib/extract-core";
-import { NETWORK_PROBE } from "../agent/lib/video-config";
 import {
   EXTRACT_ENV,
   EXTRACT_HOME,
   FILTER_CONTROL,
+  NETWORK_PROBE,
+  NODE,
+  NODE_PATH_CHECK,
   INBOX_CHECK_BYTES,
   INBOX_CHECK_STAGE,
   INBOX_SEAL,
@@ -45,6 +48,7 @@ import {
   USERNS_OFF,
   UTIL_LINUX_VERSION,
 } from "../agent/subagents/extractor/sandbox/sandbox";
+import { hasPython, runPython } from "./support/python";
 
 /**
  * The extractor's sandbox: what its template installs, how it is pinned, and how sessions open it. eve's template key
@@ -138,9 +142,9 @@ test("the tiktoken vocabulary is prewarmed into the cache every harness command 
 
 test("prepare ends with an offline smoke run of the extractor's own command", () => {
   const prepare = sandboxSrc.slice(sandboxSrc.indexOf("export async function prepareTemplate("), sandboxSrc.indexOf("const DAY_MS"));
-  const order = ["for (const command of INSTALL_COMMANDS)", 'setNetworkPolicy("deny-all")', "must(sandbox, NETWORK_PROBE)", "must(sandbox, unprivileged(SMOKE_COMMAND, SMOKE_SECONDS), { ...EXTRACT_ENV })"].map((s) => prepare.indexOf(s));
+  const order = ["for (const command of INSTALL_COMMANDS)", "sandbox.run({ command: NETWORK_PROBE })", "if (open.exitCode !== 3) throw", 'setNetworkPolicy("deny-all")', "must(sandbox, NETWORK_PROBE)", "must(sandbox, unprivileged(SMOKE_COMMAND, SMOKE_SECONDS), { ...EXTRACT_ENV })"].map((s) => prepare.indexOf(s));
   assert.ok(order.every((i) => i >= 0), `prepare is missing a phase: ${order}`);
-  assert.deepEqual([...order].sort((a, b) => a - b), order, "installs, then deny-all, then the probe, then the smoke run");
+  assert.deepEqual([...order].sort((a, b) => a - b), order, "installs, then the probe with the network open, then deny-all, then the probe again, then the smoke run");
   assert.ok(SMOKE_COMMAND.includes(`${PAPER_EXTRACT_BIN} run "$S/smoke.pdf" --route pdf --out "$S/out"`));
   assert.match(SMOKE_COMMAND, /\["tokenizer"\]; sys\.exit\(0 if t == "o200k_base"/);
   assert.match(SMOKE_COMMAND, /Verdict: \(PASS\|FAIL\)/);
@@ -243,8 +247,9 @@ test("the template ends with the harness home and HOME root's, and its smoke run
  * prepare itself against a stand-in that records what it is sent: every command exits 0, and the read check's files
  * are made and read back as the sandbox would. `lose` cuts each read's stdout, as a transport that dropped bytes would.
  */
-async function recordPrepare(lose = 0, signalExit = 137, failText?: string, signalMs = 0): Promise<string[]> {
+async function recordPrepare(lose = 0, signalExit = 137, failText?: string, signalMs = 0, openProbeExit = 3): Promise<string[]> {
   const sent: string[] = [];
+  let denyAll = false;
   let clock = Date.now();
   const now = mock.method(Date, "now", () => clock);
   const content = (name: string) => Buffer.alloc(READ_CHECK_BATCHES.flat().find((f) => f.name === name)!.bytes, name);
@@ -253,6 +258,8 @@ async function recordPrepare(lose = 0, signalExit = 137, failText?: string, sign
       sent.push(command);
       const text = core.unprivilegedText(command);
       if (failText !== undefined && (text === failText || command === failText)) return { exitCode: 4, stdout: "", stderr: "" };
+      // the probe reaches the network until deny-all
+      if (command === NETWORK_PROBE) return { exitCode: denyAll ? 0 : openProbeExit, stdout: "", stderr: "" };
       if (text === SIGNAL_CHECK) {
         clock += signalMs;
         return { exitCode: signalExit, stdout: "", stderr: "" };
@@ -271,7 +278,10 @@ async function recordPrepare(lose = 0, signalExit = 137, failText?: string, sign
       }
       return { exitCode: 0, stdout: "ok\n", stderr: "" };
     },
-    setNetworkPolicy: async (policy: string) => void sent.push(`<network ${policy}>`),
+    setNetworkPolicy: async (policy: string) => {
+      sent.push(`<network ${policy}>`);
+      denyAll = policy === "deny-all";
+    },
     writeFiles: async ({ files }: { files: { path: string }[] }) => {
       sent.push(`<write ${files.map((f) => f.path).join(" ")}>`);
     },
@@ -292,11 +302,11 @@ test("after the lock-down, prepare sends every command through unprivileged() bu
   const lockdown = sent.indexOf(LOCKDOWN_COMMANDS.at(-1)!);
   assert.ok(lockdown > 0 && sent.slice(lockdown - LOCKDOWN_COMMANDS.length + 1, lockdown + 1).join("\n") === LOCKDOWN_COMMANDS.join("\n"));
   const after = sent.slice(lockdown + 1);
-  // the network probe runs its tools by name with full capabilities, so it has to come before any wrapped command
-  assert.ok(after.indexOf(NETWORK_PROBE) >= 0 && after.indexOf(NETWORK_PROBE) < after.findIndex((c) => core.unprivilegedParts(c) !== null));
-  // the inbox check's write goes through eve's writeFiles and the seal, as the server's does; the filter's control,
-  // the namespace list and the sweep's case run outside the wrapper on purpose
+  // the network probe, as the server sends it (no capabilities, the sandbox's own network namespace): once with the
+  // network open, then after deny-all; the inbox check's write goes through eve's writeFiles and the seal, as the
+  // server's does; the filter's control, the namespace list and the sweep's case run outside the wrapper on purpose
   assert.deepEqual(after.filter((c) => core.unprivilegedParts(c) === null), [
+    NETWORK_PROBE,
     "<network deny-all>",
     NETWORK_PROBE,
     FILTER_CONTROL,
@@ -464,4 +474,56 @@ test("the smoke run sends the extractor code's own commands, so the template bui
   // The listing check needs the files uploadBundle requires, and sizes that match the files.
   assert.match(SMOKE_COMMAND, /\{"paper\.md", "index\.json", "validation_report\.md"\} <= names/);
   assert.match(SMOKE_COMMAND, /int\(r\[1\]\) != os\.path\.getsize/);
+});
+
+test("prepare stops when the network probe, sent as the server sends it, doesn't reach the network before deny-all", async () => {
+  await assert.rejects(recordPrepare(0, 137, undefined, 0, 0), /the network probe did not reach the open network \(exit 0\)/);
+  await assert.rejects(recordPrepare(0, 137, undefined, 0, 1), /the network probe did not reach the open network \(exit 1\)/);
+  const sent = await recordPrepare();
+  assert.equal(sent.filter((c) => c === NETWORK_PROBE).length, 2);
+  assert.equal(sent.indexOf("<network deny-all>"), sent.indexOf(NETWORK_PROBE) + 1);
+});
+
+test("the smoke run checks the probe's node by its path: it and every folder above it root's, no symlink, writable by no one else", { skip: !hasPython && "no python3" }, () => {
+  assert.equal(NODE, core.NODE);
+  assert.ok(SMOKE_COMMAND.includes(`${EXTRACT_HOME}/venv/bin/python -I -c '${NODE_PATH_CHECK}' ${NODE}`));
+  assert.ok(!NODE_PATH_CHECK.includes("'"), "the check sits inside one single-quoted word");
+  const check = (path: string) => runPython(["-c", NODE_PATH_CHECK, path]);
+  // a root-owned program in root-owned folders, on this machine as on the template
+  const ok = check("/usr/bin/env");
+  assert.equal(ok.status, 0, ok.stderr);
+  assert.equal(ok.stdout.trim(), "node path ok: /usr/bin/env and every folder above it are owned by root, not symlinks, and writable by no other user");
+  // a file this user owns, in a folder this user can write
+  const dir = mkdtempSync(join(tmpdir(), "paper-desk-node-path-"));
+  try {
+    const mine = join(dir, "node");
+    writeFileSync(mine, "#!/bin/sh\n", { mode: 0o755 });
+    const own = check(mine);
+    assert.equal(own.status, 1);
+    assert.match(own.stderr, new RegExp(`${mine.replaceAll("/", "\\/")} is not owned by root`));
+    assert.match(own.stderr, new RegExp(`${dir.replaceAll("/", "\\/")} is writable by another user`));
+    // a root-owned symlink along the path: /etc on macOS, /bin on a merged-/usr Linux
+    const linked = process.platform === "darwin" ? "/etc/hosts" : "/bin/sh";
+    if (lstatSync(linked.split("/").slice(0, 2).join("/")).isSymbolicLink()) assert.match(check(linked).stderr, / is a symlink/);
+    // a folder, not a program
+    assert.match(check("/usr/bin").stderr, /\/usr\/bin is not an executable file/);
+    // folders this user can't write but its group or every other user can: only the mode's write bits show it
+    if (process.getuid?.() !== 0) {
+      for (const [name, mode] of [["group", 0o575], ["other", 0o557]] as const) {
+        const shared = join(dir, name);
+        mkdirSync(shared);
+        writeFileSync(join(shared, "node"), "#!/bin/sh\n", { mode: 0o755 });
+        chmodSync(shared, mode);
+        try {
+          const r = check(join(shared, "node"));
+          assert.equal(r.status, 1);
+          assert.match(r.stderr, new RegExp(`${shared.replaceAll("/", "\\/")} is writable by another user`), `${name}: ${r.stderr}`);
+        } finally {
+          chmodSync(shared, 0o700);
+        }
+      }
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

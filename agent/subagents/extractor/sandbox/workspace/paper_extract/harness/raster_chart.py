@@ -35,10 +35,12 @@ The agent can only judge positions in such a figure by eye. This tool measures t
 Every value is read off pixels with a calibration from the printed tick labels, so it is a measurement with the
 precision of the image (reported per axis as units per pixel), not data the paper states. Linear axes only.
 Writes work/charts/<fig>_raster.json and an overlay <fig>_raster.png (plot boxes, markers and bars found) to check.
+With --paper the images are measured in worker processes (see measure_paper); the files are the same as measuring
+them one after another.
 usage: raster_chart.py <paper_dir> <figure id> [--color '#rrggbb' ...]
        raster_chart.py --paper <paper_dir>   (every raster figure; writes only those whose axes it could read)
 """
-import json, os, pathlib, re, sys, tempfile
+import collections, concurrent.futures, json, os, pathlib, re, shutil, sys, tempfile
 import numpy as np
 import pymupdf
 import safe_exec
@@ -57,6 +59,7 @@ def figure_image(doc, page, bbox):
     if (pymupdf.Rect(best["bbox"]) & r).get_area() < 0.3 * r.get_area():
         return None
     xref = best["xref"]
+    too_large(best["width"], best["height"])
     pix = pymupdf.Pixmap(doc, xref)
     if pix.alpha:
         pix = pymupdf.Pixmap(pix, 0)
@@ -64,7 +67,8 @@ def figure_image(doc, page, bbox):
         pix = pymupdf.Pixmap(pymupdf.csRGB, pix)
     arr = np.frombuffer(pix.samples, np.uint8).reshape(pix.height, pix.width, pix.n)[:, :, :3].astype(float)
     sm = doc.xref_get_key(xref, "SMask")
-    if sm[0] == "xref":
+    # a soft mask is used only at the image's size, so one over the size limit is not decoded
+    if sm[0] == "xref" and _xref_pixels(doc, int(sm[1].split()[0])) <= MAX_IMAGE_PX:
         m = pymupdf.Pixmap(doc, int(sm[1].split()[0]))
         if (m.width, m.height) == (pix.width, pix.height):
             a = np.frombuffer(m.samples, np.uint8).reshape(m.height, m.width, m.n)[:, :, 0:1] / 255.0
@@ -1347,6 +1351,9 @@ def analyse(arr, tol, want=()):
 
 def image_file(path):
     """A figure source image as RGB on white."""
+    size = image_size(path)
+    if size:
+        too_large(*size)
     pix = pymupdf.Pixmap(str(path))
     if pix.colorspace is None or pix.colorspace.n != 3:
         pix = pymupdf.Pixmap(pymupdf.csRGB, pix)
@@ -1394,31 +1401,64 @@ def _render_pdf(path, dpi=300, max_dim=1800):
     return np.frombuffer(pix.samples, np.uint8).reshape(pix.height, pix.width, pix.n)[:, :, :3].copy()
 
 
-def figure_sources(P, man, fig, doc):
-    """[(name, image, colour tolerance, where)] for a raster figure: the embedded image on its page (PDF route) or its
+def figure_jobs(P, man, fig, doc):
+    """[(name, colour tolerance, where, source)] for a raster figure: the embedded image on its page (PDF route) or its
     PNG/JPEG source files (TeX route). Falls back to rendering an outlined-text vector PDF at 300 dpi when
-    chart_points.py found no axis fits and no/minimal text layer."""
+    chart_points.py found no axis fits and no/minimal text layer. A source is what load_source decodes:
+    ("array", image) for the embedded image (decoded here, since finding it takes the PDF), ("file", path) or
+    ("vector", path)."""
     if fig.get("page") and fig.get("bbox"):
         got = figure_image(doc, doc[int(fig["page"]) - 1], fig["bbox"])
         if got is not None:
             arr, xref, place = got
             # JPEG noise spreads one ink over a wide band of colours; lossless images keep near colours (red, orange) apart
             tol = 48 if "DCT" in doc.xref_get_key(xref, "Filter")[1] else 26
-            return [(fig["id"], arr, tol, {"xref": xref, "pdf_page": int(fig["page"]), "pdf_bbox": [round(v, 1) for v in place]})]
+            return [(fig["id"], tol, {"xref": xref, "pdf_page": int(fig["page"]), "pdf_bbox": [round(v, 1) for v in place]},
+                     ("array", arr))]
     srcs = [s for s in fig.get("sources") or [] if s.lower().endswith((".png", ".jpg", ".jpeg"))]
     root = P / man.get("src_root", "raw/src")
     out = []
     for k, s in enumerate(srcs, 1):
         if (root / s).exists():
             name = fig["id"] if len(srcs) == 1 else f"{fig['id']}-{k}"
-            out.append((name, image_file(root / s), 48 if s.lower().endswith((".jpg", ".jpeg")) else 26, {"source": s}))
+            out.append((name, 48 if s.lower().endswith((".jpg", ".jpeg")) else 26, {"source": s}, ("file", str(root / s))))
     if out:
         return out
     vpdfs = _vector_fallback_pdfs(P, man, fig)
     for k, (stem, path, rel) in enumerate(vpdfs, 1):
         name = fig["id"] if len(vpdfs) == 1 else f"{fig['id']}-{k}"
-        out.append((name, _render_pdf(path, 300), 26, {"vector_render": rel, "dpi": 300}))
+        out.append((name, 26, {"vector_render": rel, "dpi": 300}, ("vector", str(path))))
     return out
+
+
+def load_source(source):
+    """The RGB image a figure_jobs source names."""
+    kind, v = source
+    if kind == "array":
+        return v
+    return image_file(pathlib.Path(v)) if kind == "file" else _render_pdf(pathlib.Path(v), 300)
+
+
+def figure_sources(P, man, fig, doc):
+    """[(name, image, colour tolerance, where)] for a raster figure, every image decoded (see figure_jobs)."""
+    return [(name, load_source(src), tol, where) for name, tol, where, src in figure_jobs(P, man, fig, doc)]
+
+
+def write_image(P, fig, name, where, shape, out, overlay, keep_empty=True):
+    """Write one image's work/charts/<name>_raster.json and overlay; (name, panels, markers, bars), or None for an
+    image with no panel when keep_empty is off (its files from an earlier run are removed)."""
+    js, png = P / f"work/charts/{name}_raster.json", P / f"work/charts/{name}_raster.png"
+    if not out["panels"] and not keep_empty:
+        js.unlink(missing_ok=True)
+        png.unlink(missing_ok=True)
+        return None
+    out = {"figure": fig["id"], "image": dict(where, width=shape[1], height=shape[0]), **out}
+    js.parent.mkdir(parents=True, exist_ok=True)
+    js.write_text(json.dumps(out, indent=1, ensure_ascii=False))
+    h, w = overlay.shape[:2]
+    pymupdf.Pixmap(pymupdf.csRGB, w, h, np.ascontiguousarray(overlay).tobytes(), 0).save(png)
+    series = [s for p in out["panels"] for s in p["series"]]
+    return name, len(out["panels"]), sum(len(s["markers"]) for s in series), sum(len(s["bars"]) for s in series)
 
 
 def run_figure(P, man, fig, doc, want=(), keep_empty=True):
@@ -1426,39 +1466,431 @@ def run_figure(P, man, fig, doc, want=(), keep_empty=True):
     done = []
     for name, arr, tol, where in figure_sources(P, man, fig, doc):
         out, overlay = analyse(arr, tol, want)
-        js, png = P / f"work/charts/{name}_raster.json", P / f"work/charts/{name}_raster.png"
-        if not out["panels"] and not keep_empty:
-            js.unlink(missing_ok=True)
-            png.unlink(missing_ok=True)
-            continue
-        out = {"figure": fig["id"], "image": dict(where, width=arr.shape[1], height=arr.shape[0]), **out}
-        js.parent.mkdir(parents=True, exist_ok=True)
-        js.write_text(json.dumps(out, indent=1, ensure_ascii=False))
-        h, w = overlay.shape[:2]
-        pymupdf.Pixmap(pymupdf.csRGB, w, h, np.ascontiguousarray(overlay).tobytes(), 0).save(png)
-        series = [s for p in out["panels"] for s in p["series"]]
-        done.append((name, len(out["panels"]), sum(len(s["markers"]) for s in series), sum(len(s["bars"]) for s in series)))
+        row = write_image(P, fig, name, where, arr.shape, out, overlay, keep_empty)
+        if row:
+            done.append(row)
     return done
 
 
+# measure_paper measures each image in a worker process of its own: this script run with --measure on a job folder,
+# started through safe_exec like the harness's other stage scripts, with threads here that only wait for the workers
+# (PyMuPDF is not used from them). A worker decodes and measures its image and writes its files into the job folder
+# with write_image; they are copied into work/charts in the original order, so the files are those that measuring the
+# images one after another writes. Workers run tesseract on one thread (OMP_THREAD_LIMIT=1): the images share the CPUs
+# instead of OpenMP's threads. A worker's peak memory grows with its image's pixel count, so an image starts only while
+# the estimates of the images running fit the memory budget; an image whose estimate alone is over the budget runs by
+# itself. With one CPU the images are measured one after another in this process, as before; so are the figures not
+# yet written when a worker can't start or ends without a result (killed for memory, say), unless it was stopped by a
+# signal with no other worker running beside it: then its image fails its figure, as an exception would, since
+# measuring it again in this process would stop the stage. On the PDF route this process decodes each figure's
+# embedded image (figure_image) while workers run, so a figure is listed only once that decode fits the budget too.
+# A worker's estimate, fitted on Ubuntu 26.04 with the sandbox's tesseract to twelve images of 0.06 to 22.8 megapixels
+# from the corpus: the analysing process grew by at most 115 MB per megapixel on images of a megapixel or more, and
+# tesseract's peak rises with the image to about 660 MB from 2.5 megapixels on. The line is 1.25 times the larger
+# growth and clears 1.25 times (the process's peak + tesseract's peak) on every image; small images it overstates.
+WORKER_BASE_MB, WORKER_MB_PER_MPX = 950.0, 150.0
+# figure_image's copies: 23-29 MB per megapixel measured without a soft mask; compositing one takes about 110 bytes a pixel
+STAGE_MB_PER_MPX = 128.0
+# The largest image measured (figure_image and image_file refuse a larger one before decoding it, and its figure gets
+# no chart reading): one at the limit, measured alone, fits three quarters of the extract sandbox's memory beside this
+# process, both while this process decodes it (PDF route) and at a worker's peak. "Each vCPU includes 2 GB of memory"
+# (vercel.com/docs/sandbox/pricing, updated 2026-09-10) and sandbox.ts asks for 4 vCPUs (a test holds the two together).
+# This process measured 85 MB after its imports.
+SANDBOX_MB, STAGE_BASE_MB = 4 * 2048, 150.0
+MAX_IMAGE_PX = int((0.75 * SANDBOX_MB - STAGE_BASE_MB - WORKER_BASE_MB) / max(WORKER_MB_PER_MPX, STAGE_MB_PER_MPX) * 1e6)
+
+
+class ImageTooLarge(ValueError):
+    """An image over MAX_IMAGE_PX pixels: its figure gets no chart reading."""
+
+
+def too_large(w, h):
+    """Raise ImageTooLarge for a w x h image over the size limit."""
+    if w * h > MAX_IMAGE_PX:
+        raise ImageTooLarge(f"image too large to measure: {w}\u00d7{h}")
+
+
+def _xref_pixels(doc, xref):
+    """An image object's pixel count from its Width and Height, 0 when they can't be read."""
+    try:
+        w, h = (doc.xref_get_key(xref, k) for k in ("Width", "Height"))
+        return int(w[1]) * int(h[1]) if w[0] == h[0] == "int" else 0
+    except Exception:
+        return 0
+
+
+def _jpeg_size(f):
+    """(width, height) from a JPEG's frame header (SOFn), or None."""
+    f.seek(2)
+    while True:
+        c = f.read(1)
+        if c != b"\xff":
+            return None
+        while c == b"\xff":
+            c = f.read(1)
+        if not c or c[0] == 0xD9:
+            return None
+        m = c[0]
+        if m == 0x01 or 0xD0 <= m <= 0xD7:     # markers with no length
+            continue
+        n = f.read(2)
+        if len(n) < 2:
+            return None
+        if 0xC0 <= m <= 0xCF and m not in (0xC4, 0xC8, 0xCC):
+            d = f.read(5)
+            return (int.from_bytes(d[3:5], "big"), int.from_bytes(d[1:3], "big")) if len(d) == 5 else None
+        f.seek(int.from_bytes(n, "big") - 2, 1)
+
+
+def image_size(path):
+    """(width, height) of an image file without decoding it: from its PNG or JPEG header (the fields the decoder
+    uses), or else from PyMuPDF opening it as a one-page document; None when neither tells, or a side reads 0 (a JPEG
+    can give its height after the image data)."""
+    wh = None
+    try:
+        with open(path, "rb") as f:
+            head = f.read(24)
+            if head[:8] == b"\x89PNG\r\n\x1a\n" and head[12:16] == b"IHDR":
+                wh = (int.from_bytes(head[16:20], "big"), int.from_bytes(head[20:24], "big"))
+            elif head[:2] == b"\xff\xd8":
+                wh = _jpeg_size(f)
+    except OSError:
+        return None
+    if wh is None:
+        try:
+            with pymupdf.open(path) as d:
+                infos = d[0].get_image_info()
+            wh = (infos[0]["width"], infos[0]["height"]) if len(infos) == 1 else None
+        except Exception:
+            return None
+    return wh if wh and wh[0] > 0 and wh[1] > 0 else None
+
+
+def source_pixels(source):
+    """The pixel count of a figure_jobs source without decoding it (the array's size, the file's image_size, the
+    most _render_pdf draws), or None when it can't be told."""
+    kind, v = source
+    if kind == "array":
+        return int(v.shape[0] * v.shape[1])
+    if kind == "vector":
+        return 1800 * 1800
+    wh = image_size(v)
+    return wh[0] * wh[1] if wh else None
+
+
+def _words(path):
+    try:
+        with open(path) as f:
+            return f.read().split()
+    except OSError:
+        return []
+
+
+def memory_budget_mb():
+    """What the workers may use together: three quarters of the least of the memory Linux reports available
+    (MemAvailable) and what is left under this cgroup's limit; of physical memory where neither can be read."""
+    free = []
+    try:
+        with open("/proc/meminfo") as f:
+            free += [int(line.split()[1]) / 1024 for line in f if line.startswith("MemAvailable:")]
+    except (OSError, ValueError, IndexError):
+        pass
+    lim, cur = _words("/sys/fs/cgroup/memory.max"), _words("/sys/fs/cgroup/memory.current")
+    if lim and cur and lim[0].isdigit() and cur[0].isdigit():
+        free.append((int(lim[0]) - int(cur[0])) / 2 ** 20)
+    if not free:
+        try:
+            free.append(os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES") / 2 ** 20)
+        except (ValueError, OSError, AttributeError):
+            free.append(2048.0)
+    return max(0.0, min(free)) * 0.75
+
+
+def cpus():
+    """The CPUs this process may run on, capped by a cgroup CPU quota."""
+    try:
+        n = len(os.sched_getaffinity(0))
+    except AttributeError:
+        n = os.cpu_count() or 1
+    q = _words("/sys/fs/cgroup/cpu.max")
+    if len(q) == 2 and q[0].isdigit() and q[1].isdigit() and int(q[1]):
+        n = min(n, int(q[0]) // int(q[1]))
+    return max(1, n)
+
+
+def _decode_mb(doc, fig):
+    """What decoding fig's embedded image in this process may take (figure_image), from the sizes of the page's images
+    over its box, read without decoding them: 0 for a figure with no page box, infinite when it can't be told."""
+    if not (fig.get("page") and fig.get("bbox")):
+        return 0.0
+    try:
+        r = pymupdf.Rect(fig["bbox"])
+        infos = doc[int(fig["page"]) - 1].get_image_info(xrefs=True)
+        px = max((i["width"] * i["height"] for i in infos if i["xref"] and i["width"] * i["height"] <= MAX_IMAGE_PX
+                  and (pymupdf.Rect(i["bbox"]) & r).get_area() > 0), default=0)
+    except Exception:
+        return float("inf")
+    return STAGE_MB_PER_MPX * px / 1e6
+
+
+def measure_job(d):
+    """--measure: measure the image job folder d describes and write its files there with write_image; the outcome
+    goes to result.json: {"status": "ok", "row": write_image's row}, or "load" / "analyse" with the message of what
+    raised (main() prints only an exception's message)."""
+    # a worker stopped by a signal (out of memory, say) takes the programs it started (tesseract) with it, so none
+    # is left running beside the image's run alone, or beside the workers that start next
+    safe_exec.kill_children_on_exit()
+    d = pathlib.Path(d)
+    job = json.loads((d / "job.json").read_text())
+    kind, v = job["source"]
+    try:
+        if kind == "npy":     # kept until the figure is written, so a worker that dies can be run again on it
+            arr = np.load(d / v, allow_pickle=False)
+        else:
+            arr = load_source((kind, v))
+    except Exception as e:
+        res = {"status": "load", "message": str(e)}
+    else:
+        try:
+            out, overlay = analyse(arr, job["tol"], ())
+            row = write_image(d, {"id": job["figure"]}, job["name"], job["where"], arr.shape, out, overlay,
+                              job["keep_empty"])
+            res = {"status": "ok", "row": row}
+        except Exception as e:
+            res = {"status": "analyse", "message": str(e)}
+    (d / "result.part").write_text(json.dumps(res, ensure_ascii=False))
+    (d / "result.part").replace(d / "result.json")
+
+
+def _run_worker(command, d):
+    """Start a worker on job folder d and wait for it: (result, its stdout, its stderr, None, None), or (None, ...,
+    why there is no result, the signal that stopped the worker or None)."""
+    try:
+        cp = safe_exec.run([*command, str(d)], env=dict(os.environ, OMP_THREAD_LIMIT="1"), capture_output=True,
+                           text=True, errors="replace")
+    except OSError as e:
+        return None, "", "", f"could not start a worker process ({e})", None
+    try:
+        return json.loads((d / "result.json").read_text()), cp.stdout, cp.stderr, None, None
+    except (OSError, ValueError):
+        sig = -cp.returncode if cp.returncode < 0 else None
+        why = f"stopped by signal {sig}" if sig else f"exit {cp.returncode}"
+        return None, cp.stdout, cp.stderr, f"a worker process ended without a result ({why})", sig
+
+
+def _place(P, d, name, row):
+    """Copy a worker's files for one image into work/charts, or remove the image's files there when it wrote none
+    (an image with no panel when empty ones are not kept), as write_image does."""
+    for ext in ("json", "png"):
+        dst = P / f"work/charts/{name}_raster.{ext}"
+        if row is None:
+            dst.unlink(missing_ok=True)
+        else:
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            dst.write_bytes((d / f"work/charts/{name}_raster.{ext}").read_bytes())
+
+
+def _place_figure(P, jobs, results):
+    """run_figure's outcome for a figure from its workers' results: (rows, None), or ([], message) where run_figure
+    would raise. Every image is decoded before any is measured, so a figure with an image that would not decode writes
+    nothing; one whose measurement fails keeps the images written before it. Each image's output is printed as it is
+    placed, for the images run_figure would have measured."""
+    if any(r["status"] == "load" for r, *_ in results):
+        return [], next(r["message"] for r, *_ in results if r["status"] == "load")
+    rows = []
+    try:
+        for (d, name), (r, out, err) in zip(jobs, results):
+            sys.stdout.write(out)
+            sys.stderr.write(err)
+            if r["status"] != "ok":
+                return [], r["message"]
+            _place(P, d, name, r["row"])
+            if r["row"]:
+                rows.append(tuple(r["row"]))
+    except Exception as e:
+        return [], str(e)
+    return rows, None
+
+
+class _WorkerFailed(Exception):
+    pass
+
+
+def _pooled(P, man, doc, figs, keep_empty, workers, budget, command, tmp):
+    listing = iter(figs)
+    order = collections.deque()     # [fig, listing error, [(job folder, name)], futures] per figure not yet written
+    todo = collections.deque()      # (futures, index, job folder, estimate) per image not yet started
+    running = {}                    # future -> estimate for its worker (MB)
+    alone = set()                   # futures whose worker has had no other running beside it
+    failed = {}                     # future -> the result standing in for a lone worker stopped by a signal
+    job_of = {}                     # future -> (futures, index, job folder) of the image it measures
+    again = collections.deque()     # (futures, index, job folder) per image to measure again with no other worker
+    solo = set()                    # the future of such an image while it runs; nothing starts beside it
+    n = 0
+
+    def add(fig):
+        """List fig's images: a job folder each, queued with its memory estimate."""
+        nonlocal n
+        try:
+            listed, err = figure_jobs(P, man, fig, doc), None
+        except Exception as e:
+            listed, err = [], str(e)
+        jobs, futs = [], [None] * len(listed)
+        for k, (name, tol, where, src) in enumerate(listed):
+            d = tmp / str(n)
+            n += 1
+            d.mkdir()
+            px = source_pixels(src)
+            if src[0] == "array":      # the embedded image, decoded here from the PDF
+                np.save(d / "image.npy", src[1], allow_pickle=False)
+                src = ("npy", "image.npy")
+            (d / "job.json").write_text(json.dumps({"source": list(src), "tol": tol, "figure": fig["id"], "name": name,
+                                                    "where": where, "keep_empty": keep_empty}, ensure_ascii=False))
+            jobs.append((d, name))
+            todo.append((futs, k, d, budget if px is None else WORKER_BASE_MB + WORKER_MB_PER_MPX * px / 1e6))
+        order.append([fig, err, jobs, futs])
+
+    nxt = next(listing, None)
+    nxt_mb = None if nxt is None else _decode_mb(doc, nxt)
+    with concurrent.futures.ThreadPoolExecutor(workers) as ex:
+        while True:
+            moved = True
+            while moved:
+                moved = False
+                # the next figure is listed once the images before it have started and its decode fits the budget
+                if nxt is not None and not todo and not again and not solo and (not running or sum(running.values()) + nxt_mb <= budget):
+                    add(nxt)
+                    nxt = next(listing, None)
+                    nxt_mb = None if nxt is None else _decode_mb(doc, nxt)
+                    moved = True
+                if again and not running:     # an image to measure again starts alone, and nothing starts beside it
+                    futs, k, d = again.popleft()
+                    futs[k] = ex.submit(_run_worker, command, d)
+                    alone.add(futs[k])
+                    solo.add(futs[k])
+                    job_of[futs[k]] = (futs, k, d)
+                    running[futs[k]] = budget
+                    moved = True
+                elif not again and not solo and todo and (not running or (len(running) < workers and
+                                                             sum(running.values()) + todo[0][3] <= budget)):
+                    futs, k, d, est = todo.popleft()
+                    if running:
+                        alone.clear()
+                    futs[k] = ex.submit(_run_worker, command, d)
+                    if not running:
+                        alone.add(futs[k])
+                    job_of[futs[k]] = (futs, k, d)
+                    running[futs[k]] = est
+                    moved = True
+            while order and all(f is not None and f not in running for f in order[0][3]):   # all started and done
+                fig, err, jobs, futs = order.popleft()
+                got = ([], err) if err is not None else _place_figure(P, jobs, [(failed.get(f) or f.result())[:3]
+                                                                               for f in futs])
+                for d, _ in jobs:
+                    shutil.rmtree(d, ignore_errors=True)
+                yield (fig, *got)
+            if not order and not todo and not again and nxt is None:
+                return
+            done, _ = concurrent.futures.wait(list(running), return_when=concurrent.futures.FIRST_COMPLETED)
+            for f in done:
+                running.pop(f)
+                was_alone = f in alone
+                alone.discard(f)
+                solo.discard(f)
+                res, out, err, why, sig = f.result()
+                if why is None:
+                    continue
+                if sig and was_alone:
+                    # killed (for memory, say) or crashed with no other worker beside it: the image did that, and
+                    # measuring it again in this process would stop the stage, so it fails its figure instead
+                    failed[f] = ({"status": "analyse", "message": why}, out, err)
+                    continue
+                if sig:
+                    # stopped beside other workers, it may have been short of memory because of them: it is measured
+                    # again with none beside it, so whether its figure fails does not depend on which images ran with it
+                    futs, k, d = job_of[f]
+                    futs[k] = None
+                    again.append((futs, k, d))
+                    name = json.loads((d / "job.json").read_text())["name"]
+                    print(f"WARNING raster_chart: {why} beside other workers; measuring {name} again on its own")
+                    continue
+                raise _WorkerFailed(why)     # leaving the with block waits for the other workers to end
+
+
+def _one_by_one(P, man, doc, figs, keep_empty):
+    """main()'s loop without workers: run_figure for each figure, in this process."""
+    for fig in figs:
+        try:
+            rows = run_figure(P, man, fig, doc, (), keep_empty)
+        except Exception as e:
+            yield fig, [], str(e)
+        else:
+            yield fig, rows, None
+
+
+def clear_job_folders(P):
+    """Remove the job folders (work/raster-chart-*) a stage stopped before it could remove them left in the paper's
+    work folder. A link of that name is removed, not followed."""
+    for p in sorted((P / "work").glob("raster-chart-*")):
+        if p.is_dir() and not p.is_symlink():
+            shutil.rmtree(p)
+        else:
+            p.unlink()
+
+
+def measure_paper(P, man, doc, figs, keep_empty=False, workers=None, budget_mb=None, command=None):
+    """run_figure for each of figs, the images measured in worker processes. Yields (fig, rows, message) per figure, in
+    order, after writing its files: message is that of the exception run_figure would raise for the figure (rows are
+    then []), else None. command starts a worker with a job folder as its last argument (tests give their own)."""
+    figs = list(figs)
+    clear_job_folders(P)
+    workers = cpus() if workers is None else max(1, workers)
+    if figs:  # the run log says how the stage measured
+        how = f"in {workers} worker processes" if workers > 1 else "one after another in this process"
+        print(f"raster_chart: {len(figs)} figures, measured {how} ({cpus()} CPUs for this process)")
+    if workers == 1:
+        yield from _one_by_one(P, man, doc, figs, keep_empty)
+        return
+    budget = memory_budget_mb() if budget_mb is None else budget_mb
+    command = command or [sys.executable, os.path.abspath(__file__), "--measure"]
+    written = 0
+    try:
+        # the job folders go in the paper's work folder, so a stage stopped before it can remove them leaves them there,
+        # where the next run removes them (clear_job_folders) and validate fails a paper that still has one
+        with tempfile.TemporaryDirectory(prefix="raster-chart-", dir=P / "work") as tmp:
+            for row in _pooled(P, man, doc, figs, keep_empty, workers, budget, command, pathlib.Path(tmp)):
+                written += 1
+                yield row
+    except _WorkerFailed as e:
+        print(f"WARNING raster_chart: {e}; measuring the other figures one after another")
+        yield from _one_by_one(P, man, doc, figs[written:], keep_empty)
+
+
+def reads_figure(P, man, fig):
+    """Does --paper measure this figure? A raster figure, or a vector one with an outlined-text fallback render."""
+    is_vec = fig.get("drawn_in_tex") or any(s.lower().endswith(".pdf") for s in fig.get("sources") or [])
+    if is_vec:
+        return bool(_vector_fallback_pdfs(P, man, fig))
+    # no image file: a figure that only groups subfigures, or one whose source is missing
+    return bool(fig.get("page") and fig.get("bbox")) or any(
+        s.lower().endswith((".png", ".jpg", ".jpeg")) for s in fig.get("sources") or [])
+
+
 def main():
+    if sys.argv[1] == "--measure":
+        measure_job(sys.argv[2])
+        return
     if sys.argv[1] == "--paper":
         P = pathlib.Path(sys.argv[2]).resolve()
         man = json.loads((P / "work/manifest.json").read_text())
         doc = pymupdf.open(P / "raw/paper.pdf")
-        seen, measured = 0, []
-        for fig in man["figures"]:
-            is_vec = fig.get("drawn_in_tex") or any(s.lower().endswith(".pdf") for s in fig.get("sources") or [])
-            if is_vec and not _vector_fallback_pdfs(P, man, fig):
-                continue
-            if not is_vec and not (fig.get("page") and fig.get("bbox")) and not any(
-                    s.lower().endswith((".png", ".jpg", ".jpeg")) for s in fig.get("sources") or []):
-                continue   # no image file: a figure that only groups subfigures, or one whose source is missing
-            seen += 1
-            try:
-                measured += run_figure(P, man, fig, doc, keep_empty=False)
-            except Exception as e:   # one odd image must not stop the run
-                print(f"WARNING raster_chart {fig.get('id')}: {e}")
+        figs = [fig for fig in man["figures"] if reads_figure(P, man, fig)]
+        seen, measured = len(figs), []
+        for fig, rows, msg in measure_paper(P, man, doc, figs):
+            if msg is None:
+                measured += rows
+            else:   # one odd image must not stop the run
+                print(f"WARNING raster_chart {fig.get('id')}: {msg}")
         print(f"raster_chart: {seen} raster figures, axes read in {len(measured)}"
               + (": " + ", ".join(f"{n} ({p} panels, {m} markers, {b} bars)" for n, p, m, b in measured) if measured else ""))
         return
