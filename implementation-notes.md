@@ -988,3 +988,66 @@ After an independent review of #46:
   - Not fixed: in a paper whose captions have no separator after the number (2611.33896's style), a text block that
     starts "Figure 5 Results are …" with at least 10 drawings ending within 24 pt above it still counts as a caption;
     the first line alone cannot tell it from one.
+
+## Table grids on the PDF route (2026-12-10, branch `extract/table-cells`)
+
+- The grid builder moved from `assemble_pdf.py` into `harness/table_grid.py`: pure functions over the page's words
+  (`pdftext.script_words`), each PDF text line's font and direction (`line_info`, from `rawdict` with the same block
+  and line numbering as the words), the page's horizontal rules (`hrules`) and the layout model's table dict. It runs
+  without PyMuPDF, so `test/table-grid.test.ts` runs it on recorded cases. `assemble_pdf.py` keeps `rows_from_words`,
+  `apply_overrides` and `table_block`; `box.table` keeps its shape (the Figure lane splits a box by copying it).
+- A sweep of all 76 tables in the six papers against the page found 35 wrong on main, read from word boxes and the
+  PDF's content order rather than from `pdftotext -layout` alone. The causes, and what each fix reads:
+  - Column boundaries that contradict the words (a boundary through words, two in one gutter, a gutter with none):
+    the columns are fitted again from the gutters the body words leave ("rivers"), anchored on the header line whose
+    gaps meet the most of them. A gap counts once however many rivers it meets: counting rivers let a line with one
+    wide gap ("Benchmark … Grounding Cost", 2611.33791v1 Table 1) beat the line of column names, which collapsed the
+    table to three columns. A column empty in every data row keeps its own header and gutter; a group header over
+    sub-columns spans their gutters and is never the anchor.
+  - A header set wider than a word space ("Tier at δ =", "Ours, δ =") runs on across column boundaries. On a line
+    that fills fewer than all but one of the columns, a gap up to 1.5 times the line's own word space (and under 0.6
+    of the gutter) joins two cells; a full row joins only below 0.3 of a word height. A line whose cells are mostly
+    numbers is strict whatever it fills (the TinyLlama rows leave two columns empty): only a gap under 0.3 of a word
+    height and narrower than its own word space joins, since numbers can be set as tight as a word space
+    ("Floodgates" 3.3 pt before "6.73 (22.2)", word space 2.5 pt). The word-space bound matters because a box's
+    height is the font's ascender plus descender: 0.9 em in Latin Modern, 1.3 em in Times, so 0.3 of it is under a
+    word space in one and over it in the other. A full line that is not mostly numbers keeps the height rule alone: a
+    group header's labels can fill as many columns ("Minutes per document" in 2611.33791v1 Table 6). Both tests read
+    the printed line, not the PDF text line: a PDF may write one printed row as several text lines. A PDF text line
+    over two baselines (MuPDF joined a multirow label to the next cell: "Rec. TinyLlama" / "LoopSpec") never runs on.
+  - Rows: TeX writes a table row by row and a cell's lines together, so the content order splits a layout row that
+    holds two printed rows (2611.33402v1 Table 8's 300 | 300 and 35 | 120) and joins a printed row the layout model
+    spread over several rows (wrapped p-column cells, two-line header cells, "Ouro" / "1.4B" multirow labels). A
+    section label ("Baselines") written after the whole row above it stays a row of its own. Two-line headers written
+    line by line ("Saving" / "(%)") stay two header rows; the acceptance truth accepts either.
+  - Multirow cells go to the first row of their span, where TeX writes them (the convention on both routes; the
+    coordinator confirmed it, and the truth follows it): "Ouro 1.4B" beside seven method rows, "Recurrent" /
+    "TinyLlama", the note "prompts exceed max context length" under two columns of 2611.33896v1 Table 12 (the truth
+    had only "prompts exceed"; the acceptance lane fixed it after the PDF showed the next row's shading painted over
+    the rest). The layout model puts each line in the row it is level with. `_anchor_multirow` cuts the table's PDF
+    text lines into content rows (a new one where a line starts left of the one before, or at the same column when
+    either is a full row), and moves a part of a printed row that belongs to another content row to the printed row
+    it is written next to, only when the columns stay in order there and exactly one row qualifies.
+  - All of the content-order rules run only when the table is written row by row (`_row_major`): at least a third of
+    the steps from one cell to the next change column, and at most a quarter of the pairs of cells in one row come
+    right to left. Content order is TeX's habit, not a PDF rule. A table written column by column, or by a producer
+    that writes in another order, keeps the layout model's rows (synthetic guards `column-major` and
+    `shuffled-order`, the multirow page written in a shuffled order). The shuffled page also showed that a cell's
+    text was joined in write order; it now reads printed lines top to bottom and the PDF text lines on one baseline
+    left to right.
+  - Label rows: a top line in a font no other word of its layout row uses ("Subtask routing" in italic), or one that
+    runs on across columns with word spaces, is a row of its own with its text in the first column.
+  - Rotated column names are one cell per rotated line, and never span by their box width.
+  - Group headers go to the leftmost column of their span, as `\multicolumn` and colspan place them (the convention
+    for both routes and the truth). The span comes from the `\cmidrule` drawn under the label; with none, the label
+    moves only when one run of columns centres on it within 1 pt and no other run within 3 pt. Geometry alone was
+    ambiguous: in 2611.27139v1 Table 13 a run from the stub column to the next group centres on "Vanilla" as well as
+    its four sub-columns do. Segments that come in pairs with the same x-range (bar outlines in a chart read as a
+    table) are not rules.
+  - A cell's lines are joined by the paragraph join (`assemble_pdf.join_lines`, passed in), called on each pair of
+    lines: where it gives a plain space the lines stay two lines of the cell, which `table_block`'s repeated-header
+    check still splits on. The PDF Fixes lane's `hyphenation.join_lines` takes the same place when it lands (agreed
+    with that lane); its rule keeps the space after a spaced slash ("chair / written") since this change found the
+    case in 2611.27139v1 Table 6.
+- Region problems are the Figure lane's: 2611.27106v1 Tables 9 and 10 share one layout box, and 2611.33896v1 Table 3
+  has no grid.

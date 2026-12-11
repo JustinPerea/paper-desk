@@ -30,6 +30,17 @@ def _order(w):
     return (w[5], w[6], w[7])
 
 
+def line_info(rawdict):
+    """Each PDF text line's first font and direction, from page.get_text("rawdict"), keyed (block, line) as
+    pdftext.script_words numbers its words."""
+    info = {}
+    for bi, b in enumerate(rawdict["blocks"]):
+        for li, l in enumerate(b.get("lines", [])):
+            sp = [s for s in l["spans"] if "".join(c["c"] for c in s["chars"]).strip()]
+            info[(bi, li)] = {"font": sp[0]["font"] if sp else None, "rotated": l.get("dir", (1, 0))[1] != 0}
+    return info
+
+
 def _info(line_info, w):
     return (line_info or {}).get((w[5], w[6])) or {}
 
@@ -88,8 +99,8 @@ def fit_columns(words, cells):
 
     The table's lines split into a header line, the anchor, and the body below it. A gutter is a river, an interval
     no body word covers; label lines (one run starting at the table's left edge: "Task-level routing") are left out
-    of the rivers, since they run across gutters. The anchor is the one of the first five lines whose gaps (at least
-    half a word height) meet the most wide rivers below it, less the rivers one of its words spans: a group header
+    of the rivers, since they run across gutters. The anchor is the one of the first five lines with the most gaps (at least
+    half a word height) that meet a wide river below it, less the rivers one of its words spans: a group header
     ("Vanilla" over three columns) spans its sub-columns' gutters, so the line of sub-column names below it wins.
     On a tie, the line with more runs (words split at those gaps), then the upper one: a header wider than its
     values heads the rows below as well as the first row does.
@@ -128,12 +139,13 @@ def fit_columns(words, cells):
         return [(p[2], q[0]) for p, q in zip(line, line[1:]) if q[0] - p[2] >= wide]
 
     def fits(i):
-        """How well line i heads the lines below it: wide rivers below that meet one of its gaps, less those one of
-        its words spans (a group header over sub-columns)."""
+        """How well line i heads the lines below it: its gaps that meet a wide river below, less the wide rivers one
+        of its words spans (a group header over sub-columns). A gap counts once however many rivers it meets: a
+        line with one wide gap over six gutters ("Benchmark ... Grounding") heads them less well than the line of
+        column names that has a gap at each."""
         _, _, strong = below(i)
-        g = gaps_of(lines[i])
-        return sum(1 for r in strong if any(_overlap(x, r) > 0 for x in g)) - \
-            sum(1 for r in strong if any(w[0] < r[0] and w[2] > r[1] for w in lines[i]))
+        return sum(1 for g in gaps_of(lines[i]) if any(_overlap(g, r) > 0 for r in strong)) - \
+            sum(1 for r in strong if any(w[0] < r[0] + 1 and w[2] > r[1] - 1 for w in lines[i]))
 
     a = max(range(min(5, len(lines) - 2)), key=lambda i: (fits(i), len(runs(lines[i], wide)), -i))
     anchor = lines[a]
@@ -219,12 +231,19 @@ def _gutters(lines_home, ncol):
     return [median(g) if g else None for g in gaps]
 
 
-def _run_on(a, b, space, gutter):
+def _run_on(a, b, space, gutter, strict=False):
     """True when b follows a on one printed line with a word space across a column boundary: at most half again the
     line's own word space (math sets a relation with a wider space: "Tier at δ ="), and well under the gutter the
     other lines leave there ("Approx. MDE (quality)").
-    With no gutter or no word space to compare, only a space under 0.3 of the text height."""
+    With no gutter or no word space to compare, only a space under 0.3 of the text height. On a strict line (mostly
+    numbers, one cell per column), only a space under that and narrower than the line's word space: a word's box
+    height is a font's ascender and descender, 0.9 em in Latin Modern and 1.3 em in Times, so 0.3 of it can be
+    wider than a word space ("Floodgates" 3.3 pt before "6.73" in a row whose word space is 2.5 pt)."""
     gap = b[0] - a[2]
+    if abs(_yc(a) - _yc(b)) > 0.3 * max(a[3] - a[1], b[3] - b[1]):
+        return False        # one PDF text line, two baselines: a multirow label and the next cell ("Rec. TinyLlama")
+    if strict:
+        return 0 <= gap < min(0.3 * min(a[3] - a[1], b[3] - b[1]), space or float("inf"))
     if gutter is None or space is None:
         return 0 <= gap < 0.3 * min(a[3] - a[1], b[3] - b[1])
     return 0 <= gap <= 1.5 * space and gap < 0.6 * gutter
@@ -237,43 +256,60 @@ def _space(items, same=lambda i, j: i == j):
     return median(own) if own else None
 
 
-def _join(cell, ln, known):
-    """Append a text line to a cell's lines as assemble_pdf.join_lines joins a paragraph's lines: a line-end hyphen
-    is a word split when the joined word occurs elsewhere in the paper ("descrip- tions"); otherwise the hyphen stays
-    and the lines join without a space ("Model-card-" / "based", "Terminal-" / "Bench"), as after a slash set
-    against a word ("Informed/" / "tuned"). A slash standing alone ("truth /" / "silent") keeps its space."""
-    last = cell[-1] if cell else ""
-    m = re.search(r"([A-Za-z0-9]+)-$", last)
-    n = re.match(r"([a-z0-9]+|[A-Z][A-Za-z0-9]*)", ln)
-    if m and n and known(m.group(1) + n.group(1)) and (
-            n.group(1).islower() or m.group(1).isupper() or re.search(r"[a-z][A-Z]|[A-Za-z]\d", m.group(1) + n.group(1))):
-        cell[-1] = last[:-1] + ln
-    elif cell and re.search(r"\S[-/]$", last):
-        cell[-1] = last + ln
-    else:
-        cell.append(ln)
+def plain_join(lines):
+    """The default line join: a space between lines, none after a line-end hyphen or slash set against a word. The
+    harness passes its paragraph join (assemble_pdf.join_lines) in its place."""
+    text = ""
+    for ln in lines:
+        text = text + ln if not text or re.search(r"\S[-/]$", text) else text + " " + ln
+    return text
 
 
-def _merge(a, b, known):
+def _join(cell, ln, join):
+    """Append a text line to a cell's lines, joined as the paper's paragraphs are: join (the harness passes
+    assemble_pdf.join_lines) decides whether a line-end hyphen is a word split ("descrip-" / "tions") or stays
+    ("Model-card-" / "based"). Where it joins the two lines with a plain space they stay two lines of the cell, so
+    a header row printed again above a continuation page's first row can still be told apart."""
+    if cell:
+        j = join([cell[-1], ln])
+        if j != cell[-1] + " " + ln:
+            cell[-1] = j
+            return
+    cell.append(ln)
+
+
+def _merge(a, b, join):
     """Cell text b continuing cell text a on the next line."""
     cell = a.split("\n") if a else []
     for ln in b.split("\n"):
-        _join(cell, ln, known)
+        _join(cell, ln, join)
     return "\n".join(cell)
 
 
-def _text(ws, known):
-    """Words in content order, one line per PDF text line."""
+def _text(ws, join):
+    """A cell's text, one line per printed line, top to bottom. Each PDF text line keeps its words in content order;
+    PDF text lines on one baseline are one printed line, read left to right. A PDF that writes a printed line in
+    pieces, in any order, still reads as printed."""
     lines = {}
     for w in sorted(ws, key=_order):
-        lines.setdefault((w[5], w[6]), []).append(w[4])
+        lines.setdefault((w[5], w[6]), []).append(w)
+    printed = []
+    for ln in lines.values():
+        a = ln[0]
+        for p in printed:
+            b = p[0][0]
+            if abs(_yc(a) - _yc(b)) <= 0.3 * max(a[3] - a[1], b[3] - b[1]):
+                p.append(ln)
+                break
+        else:
+            printed.append([ln])
     cell = []
-    for ln in (" ".join(v) for v in lines.values()):
-        _join(cell, ln, known)
+    for p in sorted(printed, key=lambda p: _yc(p[0][0])):
+        _join(cell, " ".join(w[4] for ln in sorted(p, key=lambda ln: ln[0][0]) for w in ln), join)
     return "\n".join(cell)
 
 
-def _cells(ws, home, hits, ncol, known, gutters, line_info):
+def _cells(ws, home, hits, ncol, join, gutters, line_info):
     """One printed row's cells. A word that lies across a column boundary ("HoMe" centred over two columns) makes
     those cells one spanning cell, its text in the first; so does a PDF text line that runs on across a boundary
     with a word space (_run_on). Rotated words never span: their box is the line's height, not their own width."""
@@ -288,31 +324,41 @@ def _cells(ws, home, hits, ncol, known, gutters, line_info):
             for j in hit:
                 group[root(j)] = root(i)
     flat = [(w, i) for w, i in zip(ws, home) if not _info(line_info, w).get("rotated")]
-    filled = {}         # a word's printed line: how many columns it puts words in
+    # a printed line with words in every column, or all but one, holds one cell per column: only a space under 0.3
+    # of the text height joins two of them. So does a line whose cells are mostly numbers, with a space narrower
+    # than its own word space as well ("Floodgates 6.73 (22.2) 4.01 (8.1)" is set as tight as that, with the
+    # TinyLlama rows' last two columns empty). A label with numbers in it ("Sampling at temperature 1 and top-p
+    # 0.7") runs on, and so do a group header's labels, which can fill as many columns ("Minutes per document").
+    # Read on the printed line, which a PDF may write as one text line or several.
+    strict = {}
     if flat:
         h = median(w[3] - w[1] for w, _ in flat)
         col = {id(w): i for w, i in flat}
         for ln in lines_of([w for w, _ in flat], h):
-            n = len({col[id(w)] for w in ln})
-            filled.update((id(w), n) for w in ln)
+            texts = {}
+            for w in sorted(ln, key=lambda w: w[0]):
+                texts.setdefault(root(col[id(w)]), []).append(w[4])
+            numbers = sum(1 for t in texts.values() if NUMERIC_CELL.fullmatch(" ".join(t)))
+            kind = "numbers" if numbers >= 2 and 2 * numbers > len(texts) else \
+                "full" if len({col[id(w)] for w in ln}) >= max(2, ncol - 1) else None
+            strict.update((id(w), kind) for w in ln)
     on_line = {}
     for w, i in flat:
         on_line.setdefault((w[5], w[6]), []).append((w, i))
     for items in on_line.values():
         items.sort(key=lambda p: p[0][0])
-        # a printed line with words in every column, or all but one, holds one cell per column: only a space
-        # narrower than a word space joins two of them ("Floodgates 5.04 (20.4) 3.28 (7.6)" is set as tight as that)
-        space = _space(items, lambda i, j: root(i) == root(j)) \
-            if filled.get(id(items[0][0]), 0) < max(2, ncol - 1) else None
+        kind = strict.get(id(items[0][0]))
+        space = None if kind == "full" else _space(items, lambda i, j: root(i) == root(j))
         for (a, ia), (b, ib) in zip(items, items[1:]):
-            if root(ia) != root(ib) and _run_on(a, b, space, gutters[min(ia, ib)] if abs(ia - ib) == 1 else None):
+            if root(ia) != root(ib) and \
+                    _run_on(a, b, space, gutters[min(ia, ib)] if abs(ia - ib) == 1 else None, kind == "numbers"):
                 group[root(ib)] = root(ia)
     by = {}
     for w, i in zip(ws, home):
         by.setdefault(root(i), []).append(w)
     row = [""] * ncol
     for g, gw in by.items():
-        row[min(i for i in range(ncol) if root(i) == g)] = _text(gw, known)
+        row[min(i for i in range(ncol) if root(i) == g)] = _text(gw, join)
     return row
 
 
@@ -412,23 +458,195 @@ def _continues(prev, cur):
 
 
 def _row_major(rows):
-    """True when the PDF writes this table row by row: for most pairs of consecutive rows that fill two or more
-    columns, the lower row's first cell comes after the upper row's last cell in content order. A PDF that writes
-    it column by column puts each column's cells next to each other, which the row joins would misread."""
-    pairs = ok = 0
-    for a, b in zip(rows, rows[1:]):
-        if a is None or b is None:
-            continue
-        fa = sorted(c for c, ws in a.items() if ws)
-        fb = sorted(c for c, ws in b.items() if ws)
-        if len(fa) < 2 or len(fb) < 2:
-            continue
-        pairs += 1
-        ok += min(_order(w) for w in b[fb[0]]) > min(_order(w) for w in a[fa[-1]])
-    return pairs == 0 or ok >= 0.6 * pairs
+    """True when the PDF writes this table row by row, so its content order can split and join rows. Read in content
+    order, a table written row by row changes column from one cell (a PDF text line's words in one column) to the
+    next, except where a cell's text wraps onto its next line, and goes left to right within each row. One written
+    column by column stays in each column through all its rows; one written in another order (by font, shuffled,
+    right to left) goes back and forth within rows. Row by row when at least a third of the steps change column and
+    at most a quarter of the pairs of cells in one row come right to left (a multirow label written with the row
+    above its place is one such pair). Pairs of rows alone prove nothing: a wrapped row's second line interleaves
+    with its first as a column-major table does."""
+    first = {}
+    for n, by in enumerate(rows):
+        for c, ws in (by or {}).items():
+            for w in ws:
+                k = (w[5], w[6], c, n)
+                first[k] = min(first.get(k, _order(w)), _order(w))
+    seq = sorted(first, key=first.get)
+    steps = len(seq) - 1
+    if steps < 2:
+        return True
+    turns = sum(p[2] != q[2] for p, q in zip(seq, seq[1:]))
+    pairs = back = 0
+    for n in {k[3] for k in seq}:
+        cols = [k[2] for k in seq if k[3] == n]
+        for i, ci in enumerate(cols):
+            for cj in cols[i + 1:]:
+                if ci != cj:
+                    pairs += 1
+                    back += cj < ci
+    return 3 * turns >= steps and 4 * back <= pairs
 
 
-def regrid(t, words, known=lambda w: False, line_info=None):
+def _ext(ws):
+    return min(w[0] for w in ws), max(w[2] for w in ws)
+
+
+def hrules(drawings):
+    """Horizontal rules from page.get_drawings(): (x0, x1, y) for each horizontal line and each filled bar under
+    1.5 pt high."""
+    out = []
+    for d in drawings:
+        for it in d["items"]:
+            if it[0] == "l" and abs(it[1].y - it[2].y) < 0.5:
+                out.append((min(it[1].x, it[2].x), max(it[1].x, it[2].x), (it[1].y + it[2].y) / 2))
+            elif it[0] == "re" and it[1].height < 1.5 and it[1].width > 3 * it[1].height:
+                out.append((it[1].x0, it[1].x1, (it[1].y0 + it[1].y1) / 2))
+    return out
+
+
+def _anchor_spans(built, rules, h):
+    """A group label over several columns ("Vanilla" over "Ctrl", "Adv", "Shift") belongs to its span's leftmost
+    column, as \\multicolumn and colspan place it. The span is read from the rule drawn under the label (booktabs'
+    \\cmidrule): the columns whose names in the next row lie along it. With no rule there, the label moves only when
+    one run of those columns has its middle within 1 pt of the label's and no other run comes within 3 pt, while
+    its own column's middle is at least 3 pt away. A label over a single column, or one with a cell beside it
+    filled, stays."""
+    for (a, ac, al), (b, bc, bl) in zip(built, built[1:]):
+        if ac is None or bc is None or al or bl:
+            continue
+        for k in [c for c in range(len(a)) if a[c]]:
+            m = k + 1
+            while m < len(a) and not a[m]:
+                m += 1
+            # the cell's words: a word across a boundary or a run-on line puts them right of its text's column
+            lab = [w for c in range(k, m) for w in ac.get(c, [])]
+            if not lab or not any(bc.get(c) for c in range(k, m)) or not bc.get(k):
+                continue
+            x0, x1 = _ext(lab)
+            mid, y1 = (x0 + x1) / 2, max(w[3] for w in lab)
+            lo = k
+            while lo > 0 and not a[lo - 1] and bc.get(lo - 1):
+                lo -= 1
+            hi = k
+            while hi < len(a) - 1 and not a[hi + 1] and bc.get(hi + 1):
+                hi += 1
+            under = [r for r in rules if y1 - 1 <= r[2] <= y1 + 0.8 * h and r[0] - 1 <= mid <= r[1] + 1
+                     and r[1] - r[0] >= x1 - x0 - 2 and r[2] < min(_yc(w) for w in bc[k])
+                     and not any(q is not r and abs(q[0] - r[0]) < 0.5 and abs(q[1] - r[1]) < 0.5
+                                 and 0 < abs(q[2] - r[2]) < 3 * h for q in rules)]     # a box's edge, not a rule
+            every = [c for c in bc if bc[c]]
+            under = [r for r in under if not all(r[0] - 1 <= sum(_ext(bc[c])) / 2 <= r[1] + 1 for c in every)]
+            if under:
+                r = min(under, key=lambda r: r[2])
+                span = [c for c in range(lo, hi + 1) if r[0] - 1 <= sum(_ext(bc[c])) / 2 <= r[1] + 1]
+                i = min(span) if span and k in span else k
+            else:
+                spans = [(i, j) for i in range(lo, k + 1) for j in range(k, hi + 1)]
+                off = {s: abs(sum(_ext([w for c in range(s[0], s[1] + 1) for w in bc[c]])) / 2 - mid) for s in spans}
+                best = min(spans, key=lambda s: off[s])
+                near = [s for s in spans if s != best and s[0] != s[1] and off[s] <= 3]
+                i = best[0] if off[best] <= 1 and not near and off[(k, k)] >= 3 else k
+            if i < k:
+                a[i], a[k] = a[k], ""
+                for c in range(k, m):
+                    ac.setdefault(i, []).extend(ac.pop(c, []))
+
+
+def _content_rows(items, h):
+    """Each word's content row: the table's PDF text lines in content order, cut wherever a line starts left of the
+    line before it, or at the same column when either line holds more than one run of words (a full row). A cell's
+    lines start at one column ("Recurrent" / "TinyLlama"), so they stay in one content row, and a cell after the last
+    one of a row ("prompts exceed" after "4.38 (8.9)") stays in that row. items: (word, column) pairs."""
+    lines = {}
+    for w, c in items:
+        lines.setdefault((w[5], w[6]), []).append((w, c))
+    out, n, prev = {}, 0, None
+    for key in sorted(lines):
+        ln = sorted(lines[key], key=lambda p: p[0][0])
+        start, one = min(c for _, c in ln), len(runs([w for w, _ in ln], 0.5 * h)) == 1
+        if prev and not (start > prev[0] or start == prev[0] and one and prev[1]):
+            n += 1
+        prev = (start, one)
+        out.update((_order(w), n) for w, _ in ln)
+    return out
+
+
+def _anchor_multirow(segs, h, flat):
+    """A cell set across several rows (\\multirow, rowspan: "Ouro" / "1.4B" beside seven method rows, "prompts
+    exceed" / "max context length" under two columns) goes to the first row of its span, where the PDF writes it.
+    The layout model puts its lines in the rows they are level with. A part of a printed row that belongs to another
+    content row (_content_rows), and is not the biggest part of that one, moves to the printed row it is written
+    next to: the row holding the word just before or just after it in content order, when the columns stay in order
+    (that row's words written before it lie in its first column or left of it, those written after it in its last
+    column or right of it) and its columns there are empty or hold the cell it continues. Only parts cut off from the
+    rest of their printed row move: a row of its own ("Baselines", a wrapped cell's last line) stays.
+    segs: printed rows as [layout row, words, columns, hits, label row], changed in place; flat(word) is False for a
+    rotated word, which stays where it is."""
+    live = [s for s in segs if s[1] and not s[4]]
+    items = [(w, c) for s in segs if s[1] for w, c in zip(s[1], s[2]) if flat(w)]
+    if not live or not items:
+        return
+    cr = _content_rows(items, h)
+    rank = {o: n for n, o in enumerate(sorted(cr))}
+    order = {n: o for o, n in rank.items()}
+    where = {_order(w): n for n, s in enumerate(live) for w in s[1] if _order(w) in cr}
+    size, parts = {}, []
+    for n, s in enumerate(live):
+        by = {}
+        for w, c in zip(s[1], s[2]):
+            if _order(w) in cr:
+                by.setdefault(cr[_order(w)], []).append((w, c))
+        rs = sorted(rank[_order(w)] for wc in by.values() for w, _ in wc)
+        cut = len(by) > 1 or bool(rs) and rs[-1] - rs[0] + 1 != len(rs)
+        for row, wc in by.items():
+            key = (len({c for _, c in wc}), len(wc))
+            if row not in size or key > size[row][0]:
+                size[row] = (key, n)
+            parts.append((n, row, wc, cut))
+    pieces = []     # [content row, first rank, last rank, [(word, column, printed row)]], next to each other in order
+    for n, row, wc, cut in parts:
+        if cut and size[row][1] != n:
+            pieces += [[row, rank[_order(w)], rank[_order(w)], [(w, c, n)]] for w, c in wc]
+    pieces.sort(key=lambda p: p[1])
+    joined = []
+    for p in pieces:
+        if joined and joined[-1][0] == p[0] and joined[-1][2] == p[1] - 1:
+            joined[-1][2] = p[2]
+            joined[-1][3] += p[3]
+        else:
+            joined.append(p)
+    for row, lo, hi, wcs in joined:
+        own = {m for _, _, m in wcs}
+        lo_c, hi_c = min(c for _, c, _ in wcs), max(c for _, c, _ in wcs)
+        targets = set()
+        for r in (lo - 1, hi + 1):
+            o = order.get(r)
+            n = where.get(o)
+            if n is None or n in own or cr[o] != row:
+                continue
+            ts = [(rank[_order(w)], c) for w, c in zip(live[n][1], live[n][2]) if _order(w) in rank]
+            beside = {q for q, c in ts if lo_c <= c <= hi_c}
+            cell = set(range(lo, hi + 1))       # the cell it continues: that row's words in its columns, next to it
+            while min(cell) - 1 in beside:
+                cell.add(min(cell) - 1)
+            while max(cell) + 1 in beside:
+                cell.add(max(cell) + 1)
+            if all(q in cell or not (lo_c <= c <= hi_c or q < lo and c > lo_c or q > hi and c < hi_c)
+                   for q, c in ts):
+                targets.add(n)
+        if len(targets) != 1:
+            continue
+        t = targets.pop()
+        for w, c, n in wcs:
+            s = live[n]
+            k = next(i for i, x in enumerate(s[1]) if x is w)
+            for f in (1, 2, 3):
+                live[t][f].append(s[f].pop(k))
+            where[_order(w)] = t
+
+
+def regrid(t, words, join=plain_join, line_info=None, rules=()):
     """Rows of cell text for one layout table. Returns (rows, columns): columns are the fitted (x0, x1) extents, or
     None when the layout model's own geometry was used."""
     rows, cells = [list(r) for r in (t.get("extract") or [])], t.get("cells") or []
@@ -457,10 +675,10 @@ def regrid(t, words, known=lambda w: False, line_info=None):
         h = median(w[3] - w[1] for w in every)
         where = {id(w): i for k in full for w, i in zip(plan[k][1][0], homes[k][0])}
         gutters = _gutters([[(w, where[id(w)]) for w in ln] for ln in lines_of(every, h)], ncol)
-    built = []       # (row text, {column: words} or None, label row)
+    segs = []        # printed rows: [layout row, words, columns, hits, label row]; words None for no words
     for k, (r, p) in enumerate(plan):
         if not p:
-            built.append((r, None, False))
+            segs.append([k, None, None, None, False])
             continue
         ws, cols = p
         home, hits = homes[k]
@@ -468,16 +686,31 @@ def regrid(t, words, known=lambda w: False, line_info=None):
         h = median(w[3] - w[1] for w in flat_ws)
         g = gutters if len(cols) == ncol else [None] * (len(cols) - 1)
         for seg, label in printed_rows(ws, home, h, g, left if len(cols) == ncol else None, len(cols), line_info):
-            sw = [ws[i] for i in seg]
-            if label:
-                text = [_text(sw, known)] + [""] * (len(cols) - 1)
-                built.append((text, {0: sw}, True))
-                continue
-            sh, shit = [home[i] for i in seg], [hits[i] for i in seg]
-            by_col = {}
-            for w, i in zip(sw, sh):
-                by_col.setdefault(i, []).append(w)
-            built.append((_cells(sw, sh, shit, len(cols), known, g, line_info), by_col, False))
+            segs.append([k, [ws[i] for i in seg], [home[i] for i in seg], [hits[i] for i in seg], label])
+    wide = [s for s in segs if s[1] and len(plan[s[0]][1][1]) == ncol]
+
+    def by_cols(s):
+        by = {}
+        for w, i in zip(s[1], s[2]):
+            by.setdefault(i, []).append(w)
+        return by
+    if every and _row_major([by_cols(s) if not s[4] else None for s in wide]):
+        _anchor_multirow(wide, median(w[3] - w[1] for w in every), lambda w: not _info(line_info, w).get("rotated"))
+    built = []       # (row text, {column: words} or None, label row)
+    for k, sw, sh, shit, label in segs:
+        if sw is None:
+            built.append((plan[k][0], None, False))
+            continue
+        if not sw:
+            continue        # every word went to another printed row (_anchor_multirow)
+        cols = plan[k][1][1]
+        g = gutters if len(cols) == ncol else [None] * (len(cols) - 1)
+        if label:
+            built.append(([_text(sw, join)] + [""] * (len(cols) - 1), {0: sw}, True))
+            continue
+        built.append((_cells(sw, sh, shit, len(cols), join, g, line_info), by_cols([k, sw, sh]), False))
+    tw = [w for _, by, _ in built if by for ws in by.values() for w in ws if not _info(line_info, w).get("rotated")]
+    _anchor_spans(built, rules, median(w[3] - w[1] for w in tw) if tw else 0)
     joins = _row_major([b[1] if not b[2] else None for b in built])
     rank = {}
     if joins:
@@ -489,7 +722,7 @@ def regrid(t, words, known=lambda w: False, line_info=None):
         if joins and by_col is not None and prev is not None and not label:
             if _continues(prev, by_col):
                 for c in sorted(c for c, ws in by_col.items() if ws):
-                    out[-1][c] = _merge(out[-1][c], text[c], known)
+                    out[-1][c] = _merge(out[-1][c], text[c], join)
                     prev.setdefault(c, []).extend(by_col[c])
                 continue
             if sum(1 for ws in prev.values() if ws) >= 2:
@@ -498,7 +731,7 @@ def regrid(t, words, known=lambda w: False, line_info=None):
                             rank[max(_order(w) for w in prev[c])] + 1:
                         # a multirow label ("Ouro" / "1.4B") the layout model split between two rows: its next line
                         # comes right after its first in content order, before any other cell
-                        out[-1][c] = _merge(out[-1][c], text[c], known)
+                        out[-1][c] = _merge(out[-1][c], text[c], join)
                         prev[c] = prev[c] + by_col.pop(c)
                         text[c] = ""
                 if not any(by_col.values()):
@@ -540,17 +773,17 @@ def merged_geometry(t, cols):
     return t
 
 
-def grid(t, words, known=lambda w: False, line_info=None):
+def grid(t, words, join=plain_join, line_info=None, rules=()):
     """A layout table's rows of cell text and its column starts (for rows read from words below the table). The
     columns are the fitted ones when the layout's disagree with the words; otherwise the layout's, with a column that
     holds only the wrapped ends of the one on its left joined to it."""
-    raw, fit = regrid(t, words, known, line_info)
+    raw, fit = regrid(t, words, join, line_info, rules)
     if fit:
         return raw, [a for a, _ in fit]
     cols = split_columns(raw)
     if cols:
         t = merged_geometry(t, cols)
-        raw, fit = regrid(t, words, known, line_info)
+        raw, fit = regrid(t, words, join, line_info, rules)
         if fit:
             return raw, [a for a, _ in fit]
     geo = next((g for g in t.get("cells") or [] if g and all(g)), None)

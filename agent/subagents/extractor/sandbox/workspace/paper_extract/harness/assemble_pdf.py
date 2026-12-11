@@ -572,27 +572,19 @@ _page_text = {}
 
 
 def page_text(page):
-    """A page's words (pdftext.script_words) and each PDF text line's font and direction, keyed (block, line) as the
-    words number them, for the table grid (table_grid)."""
+    """What the table grid (table_grid) reads from a page: its words (pdftext.script_words), each PDF text line's
+    font and direction keyed (block, line) as the words number them, and its horizontal rules."""
     if page.number not in _page_text:
-        info = {}
-        for bi, b in enumerate(page.get_text("rawdict")["blocks"]):
-            for li, l in enumerate(b.get("lines", [])):
-                sp = [s for s in l["spans"] if "".join(c["c"] for c in s["chars"]).strip()]
-                info[(bi, li)] = {"font": sp[0]["font"] if sp else None, "rotated": l.get("dir", (1, 0))[1] != 0}
         _page_text.clear()
-        _page_text[page.number] = (script_words(page), info)
+        _page_text[page.number] = (script_words(page), table_grid.line_info(page.get_text("rawdict")),
+                                   table_grid.hrules(page.get_drawings()))
     return _page_text[page.number]
-
-
-def known_word(w):
-    return all_words[w.lower()] > 0
 
 
 def regrid(t, page):
     """Rows of cell text for a layout table, from the PDF's words (table_grid.regrid)."""
-    words, info = page_text(page)
-    return table_grid.regrid(t, words, known_word, info)[0]
+    words, info, rules = page_text(page)
+    return table_grid.regrid(t, words, join_lines, info, rules)[0]
 
 
 def rows_from_words(page, region, starts):
@@ -648,8 +640,8 @@ def table_block(cap, objs):
     for o in objs:
         t = o["box"].table or {}
         page = doc[o["page"] - 1]
-        words, info = page_text(page)
-        raw, starts = table_grid.grid(t, words, known_word, info)
+        words, info, rules = page_text(page)
+        raw, starts = table_grid.grid(t, words, join_lines, info, rules)
         repeat = None    # the header row printed again on a continuation page: given once, listed as excluded
         if rows and raw and len(raw[0]) == len(rows[0]) and any("\n" in (c or "") for c in raw[0]) and \
                 all(esc((c or "").split("\n")[0]) == h for c, h in zip(raw[0], rows[0])):
