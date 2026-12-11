@@ -150,6 +150,13 @@ PDF_ROUTE_WORST_S = 240
 STOP_S = 3 * safe_exec.GRACE_S
 MARGIN_S = 60
 TEX_BUDGET_S = float(HARNESS_LIMIT_S - PDF_ROUTE_WORST_S - STOP_S - MARGIN_S)
+
+
+def _tex_deadline(started, t0, budget):
+    """When the TeX route must stop (a time.monotonic() value): `budget` seconds after it starts at t0, and no later
+    than the run's own limit leaves for the PDF route after it. That limit counts from `started`, when the run began,
+    so fetch and everything else before the route use it up too."""
+    return min(t0 + budget, started + HARNESS_LIMIT_S - PDF_ROUTE_WORST_S - STOP_S - MARGIN_S)
 # What a run writes into the paper folder (fetch writes raw/; agent/ and anything else there is left alone). Every
 # run starts without them, so no file from an earlier run, on either route, ends up in this run's bundle.
 OUTPUTS = ("out", "work", "build")
@@ -223,16 +230,17 @@ def _run_pdf(stages, env, quiet, fallback):
     return val_rc
 
 
-def _run_tex(P, stages, env, quiet, budget):
+def _run_tex(P, stages, env, quiet, budget, started):
     """Runs the TeX route. Returns (route_reason, tex_attempt record, validate's exit code or None).
 
     budget None (--route tex): no deadline, a failing stage stops the run, and the bundle is kept whatever its verdict.
-    Otherwise the route has `budget` seconds of wall clock, and its result names why the PDF route takes over, if it
-    does: a stage that failed, the budget run out, or a verdict other than PASS from a validate that exited 0."""
+    Otherwise the route has `budget` seconds of wall clock, or less when the run's own limit leaves less (_tex_deadline;
+    the record's deadline_s), and its result names why the PDF route takes over, if it does: a stage that failed, the
+    time run out, or a verdict other than PASS from a validate that exited 0."""
     t0 = time.monotonic()
-    deadline = None if budget is None else t0 + budget
+    deadline = None if budget is None else _tex_deadline(started, t0, budget)
     attempt = {"stage": None, "exit_code": None, "verdict": None, "failures": [], "seconds": None, "budget_s": budget,
-               "log": None}
+               "deadline_s": None if deadline is None else round(max(0.0, deadline - t0), 1), "log": None}
     reason = val_rc = None
     for label, cmd in stages:
         if not quiet:
@@ -277,18 +285,21 @@ def _fallback_why(reason, a):
     if reason == "tex_stage_failed":
         return f"TeX stage {a['stage']!r} failed (exit {a['exit_code']})"
     if reason == "tex_over_budget":
-        return f"the TeX route ran past its {a['budget_s']:g} s budget during stage {a['stage']!r}"
+        return f"the TeX route ran past its {a['deadline_s']:g} s budget during stage {a['stage']!r}"
     return f"the TeX route's verdict was {a['verdict']}" + (f" and validate exited {a['exit_code']}" if a["exit_code"] else "")
 
 
-def run_pipeline(spec, out_root=None, paper_dir=None, route=None, ocr="auto", quiet=False, tex_budget=TEX_BUDGET_S):
+def run_pipeline(spec, out_root=None, paper_dir=None, route=None, ocr="auto", quiet=False, tex_budget=TEX_BUDGET_S,
+                 started=None):
     """Run all deterministic stages for <spec> (arXiv ID, URL, local PDF, or existing paper dir).
 
     route "auto" runs the TeX route when raw/src exists and keeps its bundle only when it passes within tex_budget
     seconds; otherwise the PDF route makes the bundle. "pdf" and "tex" run only that route ("tex" without a budget or a
     fallback). None takes PAPER_ROUTE (pdf or tex) from the environment, else auto; a route given here always wins, and
     under auto the stages do not see PAPER_ROUTE. The summary says which route made the bundle and why (route,
-    route_reason, tex_attempt); so does work/route.json."""
+    route_reason, tex_attempt); so does work/route.json. `started` is when the run began (time.monotonic(); main()
+    records it first), from which the run's limit counts; None means now."""
+    started = time.monotonic() if started is None else started
     spec_path = pathlib.Path(spec).expanduser()
     if paper_dir:
         P = pathlib.Path(paper_dir).expanduser().resolve()
@@ -326,7 +337,7 @@ def run_pipeline(spec, out_root=None, paper_dir=None, route=None, ocr="auto", qu
         route_used, reason = "pdf", ("route_forced_pdf" if mode == "pdf" else "no_tex_source")
         val_rc = _run_pdf(pdf_stages, env, quiet, fallback=False)
     else:
-        reason, tex_attempt, val_rc = _run_tex(P, tex_stages, env, quiet, None if mode == "tex" else tex_budget)
+        reason, tex_attempt, val_rc = _run_tex(P, tex_stages, env, quiet, None if mode == "tex" else tex_budget, started)
         route_used = "tex"
         if reason in FALLBACK_REASONS:
             why = _fallback_why(reason, tex_attempt)
@@ -526,7 +537,7 @@ def _omitted_plot_figures(P, man, warnings):
 
 def cmd_run(args):
     res = run_pipeline(args.input, out_root=args.out, paper_dir=args.dir, route=args.route, ocr=getattr(args, "ocr", "auto"),
-                       quiet=args.json, tex_budget=args.tex_budget)
+                       quiet=args.json, tex_budget=args.tex_budget, started=args.started)
     if args.json:
         print(json.dumps(res, indent=2, ensure_ascii=False))
     else:
@@ -713,6 +724,7 @@ def _seconds(text):
 
 
 def main(argv=None):
+    started = time.monotonic()   # the run's limit counts from here, fetch included (_tex_deadline)
     # run.log is a file: without line buffering, the lines printed before `timeout` stops this process are lost
     for stream in (sys.stdout, sys.stderr):
         if hasattr(stream, "reconfigure"):
@@ -755,6 +767,7 @@ def main(argv=None):
     p_rd.set_defaults(func=cmd_read)
 
     args = ap.parse_args(argv)
+    args.started = started
     raise SystemExit(args.func(args))
 
 

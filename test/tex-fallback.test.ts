@@ -17,7 +17,7 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const VENDOR = join(ROOT, "agent/subagents/extractor/sandbox/workspace/paper_extract");
 const HARNESS = join(VENDOR, "harness");
 
-type Attempt = { stage: string | null; exit_code: number | null; verdict: string | null; failures: string[]; seconds: number; budget_s: number | null; log: string | null };
+type Attempt = { stage: string | null; exit_code: number | null; verdict: string | null; failures: string[]; seconds: number; budget_s: number | null; deadline_s: number | null; log: string | null };
 type Summary = { route: string; route_reason: string; fallback_from_tex: boolean; tex_attempt: Attempt | null; exit_code: number | null; verdict: string };
 type Run = {
   summary: Summary | null;
@@ -63,7 +63,10 @@ test("a TeX route that passes in time keeps its bundle, and the run says so", sk
   assert.equal(r.summary!.route, "tex");
   assert.equal(r.summary!.route_reason, "tex_passed");
   assert.equal(r.summary!.fallback_from_tex, false);
-  assert.deepEqual({ ...r.summary!.tex_attempt!, seconds: 0 }, { stage: null, exit_code: 0, verdict: "PASS", failures: [], seconds: 0, budget_s: results().tex_budget_s, log: null });
+  assert.deepEqual({ ...r.summary!.tex_attempt!, seconds: 0, deadline_s: 0 }, { stage: null, exit_code: 0, verdict: "PASS", failures: [], seconds: 0, budget_s: results().tex_budget_s, deadline_s: 0, log: null });
+  // the default budget is what the run's limit leaves, counted from the run's start: a moment before the route starts
+  const d = r.summary!.tex_attempt!.deadline_s!;
+  assert.ok(d > results().tex_budget_s - 1 && d <= results().tex_budget_s, String(d));
   assert.deepEqual(r.route_json, { route: "tex", route_reason: "tex_passed", fallback_from_tex: false, tex_attempt: r.summary!.tex_attempt });
   assert.ok(stems(under(r.files, "out")).every((s) => s.startsWith("tex_")));
   assert.ok(!r.files.some((f) => f.startsWith("tex_attempt/")));
@@ -138,6 +141,7 @@ test("the budget stops the TeX stage and everything it started, even a process t
     const a = r.summary!.tex_attempt!;
     assert.equal(a.stage, "4b raster charts", name);
     assert.equal(a.budget_s, 4, name);
+    assert.equal(a.deadline_s, 4, name);
     assert.ok(a.seconds >= 4 && a.seconds < 4 + 2 * 1 + 2, `${name}: ${a.seconds} s`);
     assert.deepEqual(r.gone, { stage: true, grandchild: true }, name);
     assert.deepEqual(stems(under(r.files, "out")), PDF_FILES, name);
@@ -148,6 +152,20 @@ test("the budget stops the TeX stage and everything it started, even a process t
   assert.ok(o.over_budget_term_ignored!.seconds < 4 + 2 * 1 + 4, String(o.over_budget_term_ignored!.seconds));
 });
 
+test("a slow fetch uses up the run's limit too: the TeX route gets only what is left of it, whatever its own budget", skip, () => {
+  const r = results().slow_fetch!;
+  assert.equal(r.error, null);
+  assert.deepEqual([r.summary!.route, r.summary!.route_reason], ["pdf", "tex_over_budget"]);
+  const a = r.summary!.tex_attempt!;
+  assert.equal(a.budget_s, 100);
+  // the limit leaves 9 s from the run's start, and fetch took 4 of them
+  assert.ok(a.deadline_s! > 4 && a.deadline_s! <= 5, String(a.deadline_s));
+  assert.equal(a.stage, "4b raster charts");
+  assert.deepEqual(r.gone, { stage: true, grandchild: true });
+  assert.equal(r.tex_fallback!.why, `the TeX route ran past its ${a.deadline_s} s budget during stage '4b raster charts'`);
+  assert.ok(r.seconds < 9 + 2 * 1 + 4, String(r.seconds));
+});
+
 test("--route pdf, a paper without TeX source, and --route tex each run one route, and say why", skip, () => {
   const o = results();
   assert.deepEqual([o.forced_pdf!.summary!.route, o.forced_pdf!.summary!.route_reason, o.forced_pdf!.summary!.tex_attempt], ["pdf", "route_forced_pdf", null]);
@@ -155,7 +173,7 @@ test("--route pdf, a paper without TeX source, and --route tex each run one rout
   for (const name of ["forced_pdf", "no_source"]) assert.deepEqual(stems(under(o[name]!.files, "out")), PDF_FILES, name);
   // --route tex keeps the TeX bundle whatever its verdict, has no budget, and stops at a failed stage
   const t = o.forced_tex_fail!.summary!;
-  assert.deepEqual([t.route, t.route_reason, t.fallback_from_tex, t.verdict, t.exit_code, t.tex_attempt!.budget_s], ["tex", "route_forced_tex", false, "FAIL", 1, null]);
+  assert.deepEqual([t.route, t.route_reason, t.fallback_from_tex, t.verdict, t.exit_code, t.tex_attempt!.budget_s, t.tex_attempt!.deadline_s], ["tex", "route_forced_tex", false, "FAIL", 1, null, null]);
   assert.equal(o.forced_tex_no_budget!.summary!.route_reason, "route_forced_tex");
   assert.equal(o.forced_tex_stage!.summary, null);
   assert.equal(o.forced_tex_stage!.error, "stage '3 tables' failed (exit 3)");

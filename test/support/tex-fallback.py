@@ -119,12 +119,13 @@ def pids(P):
     return out
 
 
-def run(P, spec, **kw):
+def run(P, spec, source=None, **kw):
+    """source: what run_pipeline is given to fetch (with paper_dir=P), instead of the paper folder itself."""
     (P.parent / "spec.json").write_text(json.dumps(spec))
     t0 = time.monotonic()
     res = err = None
     try:
-        res = cli.run_pipeline(str(P), quiet=True, **kw)
+        res = cli.run_pipeline(source, paper_dir=str(P), quiet=True, **kw) if source else cli.run_pipeline(str(P), quiet=True, **kw)
     except SystemExit as e:
         err = str(e)
     secs = time.monotonic() - t0
@@ -158,6 +159,24 @@ out["no_report"] = run(paper("no_report"), {**PASS, "tex:6 validate": "report:no
 out["over_budget"] = run(paper("over_budget"), {**PASS, "tex:4b raster charts": "hang"}, tex_budget=4)
 out["over_budget_term_ignored"] = run(paper("over_budget_term_ignored"),
                                       {**PASS, "tex:4b raster charts": "hang_ignore_term"}, tex_budget=4)
+# a fetch that takes 4 s of a run whose limit leaves 9 s for fetch and the TeX route: the route gets what is left, not
+# its own 100 s
+real_stage, real_limit = cli._run_stage, cli.HARNESS_LIMIT_S
+
+
+def slow_fetch(cmd, *a, **kw):
+    if os.path.basename(str(cmd[1])) == "fetch.py":
+        time.sleep(4)
+        return 0, ""
+    return real_stage(cmd, *a, **kw)
+
+
+cli._run_stage, cli.HARNESS_LIMIT_S = slow_fetch, cli.PDF_ROUTE_WORST_S + cli.STOP_S + cli.MARGIN_S + 9
+try:
+    out["slow_fetch"] = run(paper("slow_fetch"), {**PASS, "tex:4b raster charts": "hang"}, source="2611.00001v1",
+                            tex_budget=100)
+finally:
+    cli._run_stage, cli.HARNESS_LIMIT_S = real_stage, real_limit
 out["forced_pdf"] = run(paper("forced_pdf"), PASS, route="pdf")
 out["no_source"] = run(paper("no_source", src=False), PASS)
 out["forced_tex_fail"] = run(paper("forced_tex_fail"), {**PASS, "tex:6 validate": "report:FAIL:1"}, route="tex")
