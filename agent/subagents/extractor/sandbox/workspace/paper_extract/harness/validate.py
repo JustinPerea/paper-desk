@@ -27,6 +27,7 @@ import claims_check
 import meaning
 import prose_rules
 import report_guard
+import route_reasons
 from pdftext import MATHFONT, footnote_marks, text_dict
 from texmath import tex_to_text
 from collections import Counter, defaultdict
@@ -36,6 +37,20 @@ O = P / "out"
 # a report an earlier run left must not outlive this run: if anything below stops with an error, there is no report
 (O / "validation_report.md").unlink(missing_ok=True)
 man = json.loads((P / "work/manifest.json").read_text())
+# The route comes only from the caller, through the environment (cli.py passes PAPER_ROUTE and PAPER_ROUTE_REASON to
+# every stage, and a validate run of its own gets them from the caller): never from the manifest or any file in the
+# paper folder. Anything but tex with no reason, or pdf with one of the five reasons, is a FAIL, and so is a bundle
+# whose manifest names another route than the one that was run.
+_route_env = route_reasons.route_from_env()
+_route_fail = (None if _route_env and man.get("route") == _route_env[0] else
+               "bundle is not from the route that was run" if _route_env else "route not given by the caller")
+if _route_fail:
+    _route_report = [f"**Verdict: FAIL** (failures: {_route_fail})", ""]
+    (O / "validation_report.md").write_text("\n".join(["# Validation report", ""] + _route_report) + "\n")
+    print("\n".join(_route_report))
+    print("failures:", [_route_fail])
+    sys.exit(1)
+ROUTE, ROUTE_REASON = _route_env
 md = (O / "paper.md").read_text()
 PDF = P / man.get("text_pdf", "raw/paper.pdf")   # PDF route on a scan: the OCRed copy
 EXCLUDE = [("arXiv identifier stamp in the page margin", r"arXiv:\d{4}\.\d{4,5}v\d+\s*\[[^\]\n]+\]\s*\d{1,2}\s+\w{3}\s+\d{4}")]
@@ -331,7 +346,7 @@ def running_heads(doc):
     return {k: cand[k][0] for k in heads}
 
 
-RUNNING = running_heads(_doc) if man.get("route") != "pdf" else {}
+RUNNING = running_heads(_doc) if ROUTE != "pdf" else {}
 running_words = sum(len(re.findall(r"[a-z0-9]+", plain(t).lower())) for t in RUNNING.values())
 def join_spans(spans):
     """A line's spans, with a space where the gap between two spans is a word space the PDF stores no
@@ -831,7 +846,7 @@ for t in man["tables"]:
         objects[tpg].append(("table", title, src, out))
 eq_blocks = re.findall(r"```text\n(.*?)```", md, re.S)
 header = md[:md.find("\n## ")]
-if man.get("route") == "pdf":
+if ROUTE == "pdf":
     front_bag = Counter(norm(man["title_block"].get("source_text", "")))
 else:
     tex_src = (P / "raw/src" / man.get("main_tex", "main.tex")).read_text()
@@ -1061,15 +1076,8 @@ for key, lab in labels_:
     report.append(f"| {lab} | {cnt[key]} | {cnt[key] / tot:.2%} |")
 for name, n in excluded.items():
     report.append(f"| excluded: {name} | {n} | {n / tot:.2%} |")
-if man.get("route") == "pdf":
-    _fb = P / "work/tex_fallback.json"
-    if _fb.exists():
-        _fbd = json.loads(_fb.read_text())
-        # "why" is written by cli.py from fixed stage names, numbers and verdict words; an older file has none
-        why = (f"automatic PDF-route fallback: {_fbd['why']}; see {_fbd.get('log')}" if _fbd.get("why") else
-               f"automatic PDF-route fallback after {_fbd.get('stage', 'TeX build')} failed (see {_fbd.get('log', 'build/l1.log')})")
-    else:
-        why = "no TeX source" if (P / "raw/no_tex_source").exists() else "PAPER_ROUTE=pdf"
+if ROUTE == "pdf":
+    why = route_reasons.SENTENCES[ROUTE_REASON]
     head = [f"Route: PDF text layer ({why}). {('Text layer: ' + man['ocr'] + '. ') if man.get('ocr') else ''}"
             f"Equation LaTeX engine: {man.get('equation_engine')}."]
     gr = man.get("glyph_repair") or {}
@@ -1332,13 +1340,8 @@ if (P / "work/ocr_prepass.json").exists():
                    else f"PDF had no embedded text layer ({_wb} words across {_ocd.get('pages', 0)} pages)")
         warnings.insert(0, f"{_prefix}; ran Tesseract OCR pre-pass ({_ocd.get('words_after', 0)} words; "
                            f"searchable copy at {_ocd.get('ocr_pdf', 'work/ocr.pdf')}, raw/paper.pdf untouched)")
-if man.get("route") == "pdf" and (P / "work/tex_fallback.json").exists():
-    _fbd = json.loads((P / "work/tex_fallback.json").read_text())
-    if _fbd.get("why"):
-        warnings.insert(0, f"{_fbd['why'][:1].upper()}{_fbd['why'][1:]}; fell back automatically to the PDF route (see {_fbd.get('log')})")
-    else:
-        warnings.insert(0, f"TeX stage {_fbd.get('stage', '1b build TeX')!r} failed; fell back automatically to the PDF route "
-                           f"(see {_fbd.get('log', 'build/l1.log')})")
+if ROUTE == "pdf" and ROUTE_REASON in route_reasons.FALLBACK_REASONS:
+    warnings.insert(0, f"{route_reasons.capitalised(route_reasons.SENTENCES[ROUTE_REASON])}; the PDF route made this bundle.")
 # ---------- 6. agent text ----------
 try:
     _prep_rep, _prep_fail = prose_rules.run(P, man, pdf, "\n".join(_page_raw[k] for k in sorted(_page_raw)), _page_sup)

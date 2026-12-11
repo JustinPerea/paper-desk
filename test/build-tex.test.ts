@@ -440,9 +440,8 @@ test("only build_tex (its page count) and prepare_tex (label pages) read the PDF
   assert.ok(others.includes("cli.py") && others.includes("assemble.py") && others.length > 20, others.join(" "));
   const elsewhere = others.flatMap((f) => lines(f).filter((l) => BUILD_RE.test(l)).map((l) => `${f}: ${l}`));
   // cli.py empties the folder (one of OUTPUTS) and does nothing else with it: no run keeps anything of the TeX build.
-  // Every line of cli.py that names the folder is listed, so a new one is read before it lands; validate.py's lines
-  // open nothing.
-  assert.deepEqual(elsewhere.map((l) => l.split(":")[0]).filter((f, i, a) => a.indexOf(f) === i).sort(), ["cli.py", "validate.py"]);
+  // Every line of cli.py that names the folder is listed, so a new one is read before it lands.
+  assert.deepEqual(elsewhere.map((l) => l.split(":")[0]).filter((f, i, a) => a.indexOf(f) === i).sort(), ["cli.py"]);
   assert.deepEqual(elsewhere.filter((l) => l.startsWith("cli.py: ")), ['cli.py: OUTPUTS = ("out", "work", "build")']);
   assert.deepEqual(elsewhere.filter((l) => !l.startsWith("cli.py: ") && /\.pdf\b|pymupdf|pdfinfo|pdftoppm|open\(|read_|glob|iterdir|walk|copy|move/.test(l)), []);
   // in build_tex and prepare_tex, the only PDF read from the build is {stem}.pdf: by pdfinfo for its page count, and by

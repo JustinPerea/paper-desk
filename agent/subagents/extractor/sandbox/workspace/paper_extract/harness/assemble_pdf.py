@@ -15,6 +15,7 @@ from collections import Counter
 import pymupdf
 import safe_exec
 import agent_files
+import route_reasons
 import pairing
 import table_grid
 from pymupdf4llm.helpers.document_layout import parse_document
@@ -25,6 +26,9 @@ import hyphenation
 from meaning import glyph_check, _letters as meaning_letters
 from glyphs import repair, UNKNOWN, engine_readings, glyph_at, same_letter, _fold as glyph_fold
 from eqlayout import CMEX_BIG_OPS, cmex_text, layout as eq_layout, layout_marked as eq_layout_marked
+# the caller's reason for the PDF route (PAPER_ROUTE_REASON; unset is route_forced_pdf); a value this program does not know
+# stops it here, before anything is written
+ROUTE_REASON = route_reasons.reason_or_exit()
 
 P = pathlib.Path(sys.argv[1]).resolve()
 W, A, O, R = P / "work", P / "agent", P / "out", P / "raw"
@@ -1268,18 +1272,7 @@ if un_glyphs:
 if glyph_fix.get("unknown"):
     missing.append("glyphs.json")
 header = agent_file("header.md") or auto_header(P, meta, man, author_source="page 1 of the PDF", venue=False)
-def _fallback_why():
-    """Why the TeX route's bundle was not kept, when this run fell back from it: the line cli.py wrote into
-    work/tex_fallback.json from fixed stage names, numbers and verdict words. None otherwise."""
-    try:
-        why = json.loads((W / "tex_fallback.json").read_text()).get("why")
-    except (OSError, ValueError, AttributeError):
-        return None
-    return why if isinstance(why, str) and why else None
-
-
-why = ("arXiv has no TeX source for this paper" if (R / "no_tex_source").exists()
-       else _fallback_why() or "the PDF route was requested (PAPER_ROUTE=pdf)")
+why = route_reasons.SENTENCES[ROUTE_REASON]
 n_status = lambda s: sum(1 for e in man["equations"] if (e["proposal_check"] or {}).get("status") == s)
 n_unver, n_partial = n_status("unverifiable"), n_status("partial")
 n_render = lambda s: sum(1 for e in man["equations"] if e.get("rendering") == s)
