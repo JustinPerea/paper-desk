@@ -1,7 +1,7 @@
 """For test/figure-output.test.ts: #47's link rules (prose_rules.scan_text with printed_tokens) over agent text.
 Reads JSON on stdin, a list of {"md": <text>, "pdf": <the PDF's text>}, and prints JSON: for each, the link, email and
 @handle hits scan_text finds in md when the PDF prints pdf (no own URLs, no manifest ids).
-Usage: python3 figure_links.py <harness dir>
+Usage: python3 -I -B figure_links.py <harness dir>
 """
 import json
 import sys
