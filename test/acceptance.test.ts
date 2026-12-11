@@ -952,8 +952,12 @@ describe("public wording in the acceptance files", () => {
   // The repo is public: a check, its tests and the truth's notes state each rule, and never cite it by who decided it
   // or by a label from a private thread. The pattern is spelled in pieces so that this file doesn't match itself.
   const label = new RegExp(["coordin" + "ator", "\\brul" + "ing\\b", "\\brul" + "ed\\b", "\\bQ[1-9] rul" + "ing"].join("|"), "i");
-  // nor by the working session that wrote it, in the code and tests (the fixtures README is read in its own change)
-  const session = new RegExp("\\bla" + "nes?\\b", "i");
+  // nor by the working session or the model that wrote or reviewed it, in the code, the tests and this branch's notes
+  // (the fixtures README is read in its own change)
+  const session = new RegExp(["\\bla" + "nes?\\b", "\\b(?:Son" + "net|Op" + "us|Fab" + "le|Hai" + "ku)\\b"].join("|"), "i");
+  // implementation-notes.md from this branch's heading to the next level-2 heading; the sections before it are read
+  // when the whole file is
+  const NOTES_HEAD = "## Text truth: every printed word with its class (2026-12-11, branch `extract/acceptance-text`)";
   const root = join(dirname(fileURLToPath(import.meta.url)), "..");
   const files = [
     ...readdirSync(join(root, "lib")).filter((f) => /^acceptance.*\.ts$/.test(f)).map((f) => join("lib", f)),
@@ -969,6 +973,16 @@ describe("public wording in the acceptance files", () => {
     const hit = (f: string, l: string): boolean => label.test(l) || (f.endsWith("README.md") ? false : session.test(l));
     const hits = files.flatMap((f) =>
       readFileSync(join(root, f), "utf8").split("\n").flatMap((l, i) => (hit(f, l) ? [`${f}:${i + 1}: ${l.trim().slice(0, 100)}`] : [])));
+    const notes = readFileSync(join(root, "implementation-notes.md"), "utf8").split("\n");
+    const from = notes.indexOf(NOTES_HEAD);
+    ok(from >= 0, `implementation-notes.md has no line ${NOTES_HEAD}`);
+    const after = notes.findIndex((l, i) => i > from && l.startsWith("## "));
+    const to = after < 0 ? notes.length : after;
+    ok(to - from > 400, `this branch's notes run ${to - from} lines, from L${from + 1}`);
+    for (let i = from; i < to; i++) {
+      const l = notes[i] as string;
+      if (hit("implementation-notes.md", l)) hits.push(`implementation-notes.md:${i + 1}: ${l.trim().slice(0, 100)}`);
+    }
     deepEqual(hits, []);
   });
 });

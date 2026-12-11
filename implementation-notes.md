@@ -1455,7 +1455,7 @@ The `table` family samples: a caption start and one distinct cell per table. `ta
 - **`table-shape` compares the header's letters with accents removed**, so a detached macron ("¯g" for "ḡ", 2611.33402v1 Table 6) fails `table-cells` and not the shape.
 - **What `cellKey` folds, and why each is safe.** Script markup: `^{…}`, `<sup>…</sup>` and Unicode superscripts are one form, likewise subscripts; adjacent runs of one kind merge; a run sits against the text before it. A raised run never merges with the text before it, so 0.811 still differs from 0.81 with a raised 1. NFC, plus a short list of compatibility folds: fullwidth ASCII, Latin ligatures, mathematical italic letters (the PDF route writes "𝑞" where the page sets an italic q) and mathematical digits. The first version used NFKC, which the #48 review caught folding too much: ℒ compared equal to L, so the PDF route's "q_{L}" passed for a printed "q_{ℒ}" (2611.33402v1 Tables 2, 5 and 10), and ℓ, ① and µ would have passed for l, 1 and μ. Case is kept. Spaces of every width count as one space. U+2010 and U+2011 count as "-". A sign before a number counts as U+2212, by the `numberTokens` rule ("GPT-5.6" is untouched). Kept as printed: dashes that stand for no value or join a range ("–" differs from "-", "0–100" from "0-100"), plus signs, and a space left inside a wrapped word ("inte- grations"). Each bundle cell is read as it renders first: paired emphasis (`**…**`, `*…*`, `__…__` and `_…_` outside a word) and code spans unwrapped, then backslash escapes undone (a backslash before ASCII punctuation, as CommonMark reads it), so "provider\_calls" reads "provider_calls". A lone asterisk ("419*") and an underscore inside a word stay, and any other backslash is text. The TeX route writes printed bold and monospace as markdown and the PDF route writes plain cells; the truth records words, not weight, so both pass (the TeX lane asked, 2026-12-10). A bare one-letter script ("q_ℒ") is not read as "q_{ℒ}": both routes write braces (the TeX lane asked, 2026-12-10).
 - **Tables the truth doesn't list are not graded here.** The three grid families give one verdict per table in the truth and ignore any other table object in the bundle. An extra table is caught by the `table` family's count verdict.
-- **One header convention for both routes**. A grouped header is two rows, with the spanning label in the leftmost column of its span. The PDF route centres a spanning label over its span ("Vanilla" in column 3 of 2611.27139v1 Table 1, printed over columns 2 to 4), so `table-cells` fails those tables. The TeX route's "Group / Column" flattening is a converter defect, assigned to the TeX lane; `table-shape` is not loosened for it. Row-wise, the same rule: a label spanning several rows goes in the first row of its span, with the cells below it empty (`latex_tables` does this on the TeX route).
+- **One header convention for both routes**. A grouped header is two rows, with the spanning label in the leftmost column of its span. The PDF route centres a spanning label over its span ("Vanilla" in column 3 of 2611.27139v1 Table 1, printed over columns 2 to 4), so `table-cells` fails those tables. The TeX route's "Group / Column" flattening is a converter defect, to be fixed in the converter; `table-shape` is not loosened for it. Row-wise, the same rule: a label spanning several rows goes in the first row of its span, with the cells below it empty (`latex_tables` does this on the TeX route).
 - **Text drawn over is still printed.** 2611.33896v1 Table 12's note "prompts exceed max context length" has its second line covered by the next row's shading, which the PDF draws after the text. The truth first recorded only the visible "prompts exceed". It now records the whole cell, since the text layer's content order makes it one cell and a converter reading the text layer can't be asked to detect fills.
 - **Bundles for a before/after run come from a clean environment.** The harness looks for `docling` on PATH (`safe_exec.which`), and a shell on a developer machine may have one (a conda install, say), while the sandbox doesn't. With it, Eq. (1) gets a Docling LaTeX proposal and paper.md, equations.json and index.json change. The runs behind the PR tables use `env -i` with PATH set to the venv, Homebrew and system bins, and `sandbox-exec` denying the network, as the PDF Fixes lane does. Offline, `views.py` needs tiktoken's o200k_base already cached, so `TIKTOKEN_CACHE_DIR` points at a prewarmed copy, as the sandbox does (`EXTRACT_ENV` in `agent/subagents/extractor/sandbox/sandbox.ts`).
 
@@ -2160,7 +2160,7 @@ Rules beyond the limits: regular files and directories only (every other typefla
 
 ### Second review of #63: seven fixes (2026-12-11)
 
-A Sonnet check of 6ae887a..ed606e3 confirmed two defects and found five gaps; each fix is its own commit.
+A review of 6ae887a..ed606e3 confirmed two defects and found five gaps; each fix is its own commit.
 
 - The list reader cut one merged-cells item whose quoted cell held many "; " in quadratic time (143 ms at 24 KB and
   543 ms at 48 KB in the check): its greedy pass read the text before every separator as a possible item. Each
@@ -2213,10 +2213,20 @@ A Sonnet check of 6ae887a..ed606e3 confirmed two defects and found five gaps; ea
   took no part matches empty in JavaScript and fails in Python. Both readers do the same, and the conformance fixture
   has three new refusals for lookaheads and one for a backreference. No registry pattern used either.
 - The public-wording check also refuses, in the acceptance code, tests and builders, the word for a working session,
-  and it now reads `test/support/blocks_conformance.py`. The fixtures README and these notes are left to a separate
-  docs change, which extends the check to them. Five lines this branch wrote here named a working session or who
+  and it now reads `test/support/blocks_conformance.py`. The fixtures README and the notes from main are left to a
+  separate docs change, which extends the check to them (this branch's notes are read since the third review). Five lines this branch wrote here named a working session or who
   decided a rule; they now state the fact. The scaling test's header named a helper on a branch that isn't merged; it
   now describes how it times.
+
+### Third review of #63 (2026-12-11)
+
+A review of ed606e3..7db4bd5 found the seven fixes met, one in part, and asked for three more; each is its own commit.
+
+- The public-wording check now reads this branch's part of these notes, from its heading to the next top-level
+  heading, and also refuses the names of the models that write or review code. Two lines this branch wrote named a
+  reviewer or a working session, one of them in an earlier section; they now state the fact. The check asserts that
+  the heading exists and that the part it reads runs over 400 lines, so a renamed heading fails instead of reading
+  nothing. The 44 lines from main that name a decider or a working session are left to the docs change.
 
 ## Prompt, output schema and agent files (figure step, piece 2, 2026-12-10, branch `figure/prompt`)
 
