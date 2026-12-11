@@ -101,7 +101,9 @@ the text layer into `work/text.pdf`; writes `work/manifest.json`, `work/figsrc/`
 detection both routes share.
 
 `texmath.py` is a shared module (`tex_to_text`, `cell_to_text`, `find_group`, `find_main`) for converting
-LaTeX into Unicode. `meaning.py` holds the meaning checks (below). `qa/` holds the agent reading test.
+LaTeX into Unicode. `md_escape.py` is a shared module (`escape`) that writes paper text into Markdown with no HTML,
+character reference or block of its own; no writer calls it yet. `meaning.py` holds the meaning checks (below).
+`qa/` holds the agent reading test.
 
 `out/figures/` and `out/tables/` are cleared and rebuilt on every run.
 
