@@ -52,9 +52,23 @@ test("how exact a number is comes from its printed digits, and the claim's tol i
 });
 
 test("the arithmetic is exact over fractions, round takes a half away from zero, and the functions round outward", { skip: !hasPython }, () => {
-  for (const name of ["exact comparison", "round half up", "round half down", "round places", "functions", "sqrt", "non-integer power", "exp and log"])
+  for (const name of ["exact comparison", "== within the printed precision", "round half up", "round half down", "round places", "functions", "sqrt", "non-integer power", "exp and log"])
     assert.equal(v(name), "OK", name);
-  assert.deepEqual(verdicts()["comparison left open"], { verdict: "ERROR", why: "a comparison the printed precision leaves open" });
+  assert.deepEqual(verdicts()["comparison undecided"], { verdict: "ERROR", why: "a comparison the evaluator cannot decide" });
+  assert.deepEqual(verdicts()["stated comparison undecided"], { verdict: "ERROR", why: "a comparison the evaluator cannot decide" });
+});
+
+test("== holds within the printed precision; <, >, <= and >= are decided at the printed values; an integer is exact, stated or not", { skip: !hasPython }, () => {
+  // each of these is false, and none may come out OK
+  for (const name of ["false: 0.4 == 0", "false: 0.5 == 1", "false: 0.4*3 == 1", "false: 99.6 == 100", "false: 1.44 < 1.4", "false: 7.5 < 7.5"])
+    assert.equal(v(name), "DIFF", name);
+  assert.deepEqual(verdicts()["false: 7.5 < 7.5"], { verdict: "DIFF", expr: ["7.5"], op: ["<"], gives: ["7.5"], prints: ["7.5"] });
+  assert.deepEqual(verdicts()["false: 99.6 == 100"], { verdict: "DIFF", expr: ["99.6"], op: ["=="], gives: ["99.55 to 99.65"], prints: ["100"] });
+  assert.equal(v("false: 7.5 > 7.5 inside expr"), "DIFF");
+  assert.equal(v("true: 1.44 > 1.4"), "OK");
+  assert.equal(v("true: 7.5 <= 7.5"), "OK");
+  // 1e2 stands for 100 alone, so 101 misses it
+  assert.deepEqual(verdicts()["stated power of ten exact"], { verdict: "DIFF", expr: ["100 + 1"], op: ["=="], gives: ["101"], prints: ["1e2"] });
 });
 
 test("every number is printed or measured; in expr a unit constant or a power of ten passes too", { skip: !hasPython }, () => {
@@ -122,7 +136,8 @@ test("section 4 gives counts; check/claim_verdicts.json holds each verdict, and 
   assert.match(text(4), /^Claim 4 has expect mismatch, but the printed values agree: /);
   assert.match(text(5), /: 86400\. Write each number in expr as the paper prints it /);
   assert.equal(text(6), "Claim 6 cannot be evaluated: an expression other than arithmetic over numbers.");
-  assert.match(text(7), /`2\.5` gives 2\.45 to 2\.55, the paper states < 0\.5\. /);
+  // < is decided at the printed value, so the line shows 2.5 itself
+  assert.match(text(7), /`2\.5` gives 2\.5, the paper states < 0\.5\. /);
   // with claims.json gone the file is written again, so the worklist shows no earlier verdict
   assert.deepEqual(f.after_removal, [[["- none (no `agent/claims.json`)"], false], { version: 1, claims: [] }, []]);
   // with no witness no claim passes

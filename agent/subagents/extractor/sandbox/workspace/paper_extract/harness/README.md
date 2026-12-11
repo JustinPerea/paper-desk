@@ -504,11 +504,13 @@ the claim's `where` cites by number ("Figure 3", "Fig. 3b", "Figs. 2 and 4"); a 
 not count. A number in `expr` may also be 0, 1, 2, 12, 24, 60, 365, 3600, 1024 or a power
 of ten, which convert a printed spelling inside `expr`: `61.7/100` for 61.7%, `43.9*1000` for 43.9K, `1 + 40/100`
 for +40%. Physical constants are not numbers the paper prints. How exact a number is comes from how it is printed:
-a number with a decimal point stands for every value that rounds to it (`0.50` is 0.495 to 0.505), an integer
-in `expr` and a bare power of ten (`1e9`) are exact, and a stated value stands for every value that rounds to it,
-an integer too. Round explicitly with `round()` (a half rounds away from zero). A `tol` key is not read.
+a number with a decimal point, in `expr` or stated, stands for every value that rounds to it (`0.50` is 0.495 to
+0.505; `3.3e9` is 3.25e9 to 3.35e9), and an integer, or a power of ten with an integer mantissa (`1e9`, `3e9`), is
+exact. Round explicitly with `round()` (a half rounds away from zero). A `tol` key is not read.
 
-A claim is `OK` when its relation can hold over those values and `DIFF` when it cannot. When the printed values
+`==` holds when the two sides can be equal within that precision; `<`, `>`, `<=` and `>=` are decided at the printed
+values themselves (`7.5 < 7.5` does not hold). A claim is `OK` when its relation holds and `DIFF` when it does not; a
+comparison the outward rounding of `sqrt`, `log`, `exp` or a power leaves undecided is `ERROR`. When the printed values
 themselves disagree (a total that is not the sum of its printed rows), set `"expect": "mismatch"`: the claim is
 `PAPER` when they disagree and `STALE` when they agree. `UNPRINTED` marks a number that passes none of the rules
 above, `ERROR` a claim that cannot be evaluated. `DIFF`, `STALE`, `UNPRINTED` and `ERROR` fail the run. The report

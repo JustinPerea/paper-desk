@@ -21,7 +21,7 @@ import prose_rules  # noqa: E402
 D = Path(sys.argv[2])
 PRINTED = ("Figure 1. Table 2. Accuracy 61.7 and 0.617, recall 43.9K of 43,900, 1.250 and 1.26 and 0.4 and 0.5, "
            "rows 100 and 200 and 300 and 301, a gain of 3.3e9, rate 2.5 and 7.5, sizes 30 10 40 41 50, scores 0.1 0.2 "
-           "0.3 0.6 1.4 3 4 5 7 8.")
+           "0.3 0.6 1.4 3 4 5 7 8, nothing at 0, a share of 1.44 and 99.6, a size of 1e2.")
 P0 = D / "witness"
 (P0 / "agent").mkdir(parents=True)
 W = prose_rules.Witness(P0, {}, PRINTED)
@@ -65,7 +65,22 @@ out = {"verdicts": {
     "e-notation decimal": raw('{"expr": "3.3e9", "stated": 3.3e9}'),
     # exact fractions: a sum of integers equals its printed total exactly
     "exact comparison": claim(expr="(100 + 200 == 300) * (30 + 10 == 40)", stated=1),
-    "comparison left open": claim(expr="0.5 == 0.5", stated=1),
+    "== within the printed precision": claim(expr="0.5 == 0.5", stated=1),
+    # <, >, <= and >= at the printed values; outward rounding can leave one undecided, which is ERROR
+    "comparison undecided": claim(expr="sqrt(2) ** 2 >= 2", stated=1),
+    "stated comparison undecided": claim(expr="sqrt(2) ** 2", stated=2, op=">="),
+    # false relations: an integer is exact, a stated one too, and an inequality reads no precision either side
+    "false: 0.4 == 0": claim(expr="0.4", stated=0),
+    "false: 0.5 == 1": claim(expr="0.5", stated=1),
+    "false: 0.4*3 == 1": claim(expr="0.4*3", stated=1),
+    "false: 99.6 == 100": claim(expr="99.6", stated=100),
+    "false: 1.44 < 1.4": claim(expr="1.44", stated=1.4, op="<"),
+    "false: 7.5 < 7.5": claim(expr="7.5", stated=7.5, op="<"),
+    "false: 7.5 > 7.5 inside expr": claim(expr="7.5 > 7.5", stated=1),
+    "true: 1.44 > 1.4": claim(expr="1.44", stated=1.4, op=">"),
+    "true: 7.5 <= 7.5": claim(expr="7.5", stated=7.5, op="<="),
+    # a stated power of ten is exact: 1e2 is 100, not 50 to 150
+    "stated power of ten exact": raw('{"expr": "100 + 1", "stated": 1e2}'),
     # round: a half away from zero (Python's round would give 2 and -2)
     "round half up": claim(expr="round(5/2)", stated=3),
     "round half down": claim(expr="-round(-5/2)", stated=3),

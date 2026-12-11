@@ -13,16 +13,20 @@ may also be one
 of CONSTANTS or a power of ten, which convert a printed spelling inside expr (61.7/100 for 61.7%, 43.9*1000 for
 43.9K, 1 + 40/100 for +40%). A stated value is printed or measured.
 
-How exact a number is comes from how it is printed, never from the claim: a number in expr with a decimal point, or
-with a mantissa other than 1 in e-notation, stands for every value that rounds to it, half a unit of its last digit
-either side (trailing zeros count: 0.50 is 0.495 to 0.505); an integer in expr and a bare power of ten (1e9) are
-exact. A stated value stands for every value that rounds to it, an integer too. The arithmetic is exact over
-fractions; sqrt, log, exp and a power whose exponent is not an exact integer round outward. A tol key is not read.
+How exact a number is comes from how it is printed, never from the claim: a number with a decimal point, in expr or
+stated, stands for every value that rounds to it, half a unit of its last digit either side (trailing zeros count:
+0.50 is 0.495 to 0.505; in e-notation the mantissa's digits set it, so 3.3e9 is 3.25e9 to 3.35e9). An integer, and
+an e-notation number whose mantissa is an integer (1e2, 3e9), is exact. The arithmetic is exact over fractions; sqrt,
+log, exp and a power whose exponent is not an exact integer round outward. A tol key is not read.
 
-Verdicts: OK, the stated relation can hold; DIFF, it cannot. A claim with expect "mismatch" is one where the printed
-values disagree (a total that is not the sum of its printed rows): PAPER when the relation cannot hold, STALE when it
-can. UNPRINTED when a number in the claim passes no rule above, ERROR when the claim cannot be evaluated. DIFF, STALE,
-UNPRINTED and ERROR fail the run.
+== holds when the two sides can be equal within that precision. <, >, <= and >= are decided at the printed values
+themselves, with no precision either side: 7.5 < 7.5 does not hold, and neither does 1.44 < 1.4. A comparison the
+outward rounding of a function leaves undecided is ERROR.
+
+Verdicts: OK, the stated relation holds; DIFF, it does not. A claim with expect "mismatch" is one where the printed
+values disagree (a total that is not the sum of its printed rows): PAPER when the relation does not hold for some
+stated value, STALE when it holds for all. UNPRINTED when a number in the claim passes no rule above, ERROR when the
+claim cannot be evaluated. DIFF, STALE, UNPRINTED and ERROR fail the run.
 
 expr is the agent's own, so a claim checks the agent's arithmetic and is evidence of nothing else: OK vouches for no
 number, and PAPER says the printed values disagree, not that the paper is wrong. No other check reads claims.json as
@@ -56,9 +60,18 @@ class Bad(ValueError):
     """A claim that cannot be evaluated. The reason is fixed harness text, never the claim's own."""
 
 
-def _number(text, exact):
-    """The interval a number written as text stands for: every value that rounds to it, or the value alone when
-    exact and the text is an integer or a bare power of ten (1e9)."""
+class Val:
+    """A value two ways: iv, the interval its numbers' printed precision allows (what == reads), and pt, the value at
+    the numbers as printed (what <, >, <= and >= read), an interval only as wide as outward rounding makes it."""
+    __slots__ = ("iv", "pt")
+
+    def __init__(self, iv, pt):
+        self.iv, self.pt = iv, pt
+
+
+def _number(text):
+    """Val of a number written as text: iv is every value that rounds to it (an integer, or an integer mantissa in
+    e-notation, is exact), pt is the value itself."""
     m = _LIT.fullmatch(text)
     if not m:
         raise Bad("a number written other than as digits, a point and an exponent")
@@ -67,18 +80,22 @@ def _number(text, exact):
         raise Bad("a number too long or with too large an exponent")
     unit = Fraction(10) ** (exp - len(frac))
     v = int(whole + frac) * unit
-    if exact and not m.group(2) and (not m.group(3) or whole == "1"):
-        return v, v
-    return v - unit / 2, v + unit / 2
+    if not frac:
+        return Val((v, v), (v, v))
+    return Val((v - unit / 2, v + unit / 2), (v, v))
+
+
+def _neg(r):
+    return -r[1], -r[0]
 
 
 def _stated(s):
-    """(interval, spelling) of a stated value, a JSON number kept as the file spells it."""
+    """(Val, spelling) of a stated value, a JSON number kept as the file spells it."""
     if not isinstance(s, agent_data.Spelled):
         raise Bad("a stated value that is not a JSON number")
     t = s.text
-    lo, hi = _number(t.lstrip("-"), False)
-    return ((-hi, -lo) if t.startswith("-") else (lo, hi)), t
+    v = _number(t.lstrip("-"))
+    return (Val(_neg(v.iv), _neg(v.pt)) if t.startswith("-") else v), t
 
 
 def _size(r):
@@ -133,11 +150,13 @@ def _round(q, n):
 
 
 def _rel(op, a, b):
-    """True when op holds for every value of a and of b, False when for none, None in between."""
+    """Does op hold between Vals a and b? == on the printed precision: True when the intervals meet, False when they
+    do not. The others at the printed values: True when op holds for every value of a.pt and of b.pt (they are wider
+    than one value only by outward rounding), False when for none, None in between."""
     if op == "==":
-        if a[1] < b[0] or b[1] < a[0]:
-            return False
-        return True if a[0] == a[1] == b[0] == b[1] else None
+        a, b = a.iv, b.iv
+        return not (a[1] < b[0] or b[1] < a[0])
+    a, b = a.pt, b.pt
     if op == "<":
         return True if a[1] < b[0] else False if a[0] >= b[1] else None
     if op == ">":
@@ -196,50 +215,59 @@ def _call(name, args):
     return _outward(math.exp(float(lo)), math.exp(float(hi)))
 
 
+def _binop(op, a, b):
+    if isinstance(op, ast.Add):
+        return _size((a[0] + b[0], a[1] + b[1]))
+    if isinstance(op, ast.Sub):
+        return _size((a[0] - b[1], a[1] - b[0]))
+    if isinstance(op, ast.Mult):
+        return _size(_corners(lambda x, y: x * y, a, b))
+    if isinstance(op, ast.Div):
+        if b[0] <= 0 <= b[1]:
+            raise Bad("a divisor that can be 0")
+        return _size(_corners(lambda x, y: x / y, a, b))
+    if isinstance(op, ast.Pow):
+        return _size(_pow(a, b))
+    raise Bad("an operator other than + - * / and **")
+
+
+def _side(args, k):
+    """The iv (k == "iv") or pt intervals of a call's arguments, a list argument as a list."""
+    return [[getattr(x, k) for x in a] if isinstance(a, list) else getattr(a, k) for a in args]
+
+
 def _ev(node, src, lits):
-    """The interval (or list of intervals) node stands for; the text of every number literal goes to lits."""
+    """The Val (or list of Vals) node stands for; the text of every number literal goes to lits."""
     if isinstance(node, ast.Expression):
         return _ev(node.body, src, lits)
     if isinstance(node, ast.Constant) and type(node.value) in (int, float):
         text = ast.get_source_segment(src, node) or ""
         lits.append(text)
-        return _number(text, True)
+        return _number(text)
     if isinstance(node, ast.UnaryOp) and isinstance(node.op, (ast.USub, ast.UAdd)):
         a = _one(_ev(node.operand, src, lits))
-        return (-a[1], -a[0]) if isinstance(node.op, ast.USub) else a
+        return Val(_neg(a.iv), _neg(a.pt)) if isinstance(node.op, ast.USub) else a
     if isinstance(node, ast.BinOp):
         a, b = _one(_ev(node.left, src, lits)), _one(_ev(node.right, src, lits))
-        if isinstance(node.op, ast.Add):
-            return _size((a[0] + b[0], a[1] + b[1]))
-        if isinstance(node.op, ast.Sub):
-            return _size((a[0] - b[1], a[1] - b[0]))
-        if isinstance(node.op, ast.Mult):
-            return _size(_corners(lambda x, y: x * y, a, b))
-        if isinstance(node.op, ast.Div):
-            if b[0] <= 0 <= b[1]:
-                raise Bad("a divisor that can be 0")
-            return _size(_corners(lambda x, y: x / y, a, b))
-        if isinstance(node.op, ast.Pow):
-            return _size(_pow(a, b))
-        raise Bad("an operator other than + - * / and **")
+        return Val(_binop(node.op, a.iv, b.iv), _binop(node.op, a.pt, b.pt))
     if isinstance(node, (ast.List, ast.Tuple)):
         return [_one(_ev(e, src, lits)) for e in node.elts]
     if (isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id in FUNCS
             and not node.keywords):
-        return _size(_call(node.func.id, [_ev(a, src, lits) for a in node.args]))
+        args = [_ev(a, src, lits) for a in node.args]
+        return Val(_size(_call(node.func.id, _side(args, "iv"))), _size(_call(node.func.id, _side(args, "pt"))))
     if isinstance(node, ast.Compare) and all(type(o) in _CMP for o in node.ops):
         vals = [_one(_ev(node.left, src, lits))] + [_one(_ev(c, src, lits)) for c in node.comparators]
         holds = [_rel(_CMP[type(o)], vals[i], vals[i + 1]) for i, o in enumerate(node.ops)]
-        if False in holds:
-            return Fraction(0), Fraction(0)
-        if all(holds):
-            return Fraction(1), Fraction(1)
-        raise Bad("a comparison the printed precision leaves open")
+        if None in holds:
+            raise Bad("a comparison the evaluator cannot decide")
+        z = Fraction(1 if all(holds) else 0)
+        return Val((z, z), (z, z))
     raise Bad("an expression other than arithmetic over numbers")
 
 
 def evaluate(expr):
-    """(interval or list of intervals, the text of every number literal) for one expression."""
+    """(Val or list of Vals, the text of every number literal) for one expression."""
     if not isinstance(expr, str) or not expr.strip():
         raise Bad("an expr that is not a string")
     if len(expr) > MAX_EXPR or not expr.isascii():
@@ -318,14 +346,16 @@ def verdict(c, W):
     if unprinted:
         return {"verdict": "UNPRINTED", "numbers": unprinted[:20]}
     holds = [_rel(o, v, s) for o, v, (s, _) in zip(ops, vals, st)]
+    if None in holds:
+        return {"verdict": "ERROR", "why": "a comparison the evaluator cannot decide"}
     if c.get("expect", "match") == "mismatch":
         tag = "PAPER" if False in holds else "STALE"
     else:
         tag = "DIFF" if False in holds else "OK"
     if tag == "OK":
         return {"verdict": "OK"}
-    return {"verdict": tag, "expr": exprs, "op": ops, "gives": [_show(v) for v in vals],
-            "prints": [t for _, t in st]}
+    return {"verdict": tag, "expr": exprs, "op": ops,
+            "gives": [_show(v.iv if o == "==" else v.pt) for o, v in zip(ops, vals)], "prints": [t for _, t in st]}
 
 
 def _records(P, W):

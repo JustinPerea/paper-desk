@@ -2127,15 +2127,20 @@ the coordinator's rulings.
 - **Claims** (`claims_check.py`). A claim is the agent's own arithmetic over the paper's numbers, so it checks that
   arithmetic and vouches for nothing else: an OK claim backs no number, and no other check reads `claims.json` for a
   number (a test seeds one only `claims.json` holds, and section 6 fails it the same with the file there or not).
-  - How exact a number is comes from its printed digits, never from the claim. A decimal in `expr` stands for every
-    value that rounds to it, half a unit of its last digit either side, with trailing zeros counted; an integer in
-    `expr` and a bare power of ten (`1e9`) are exact; a stated value stands for every value that rounds to it, an
-    integer too. Exact integers make OK harder to reach; a claim that needs rounding writes `round()`, which takes a
-    half away from zero. The arithmetic is exact over fractions, so a sum of integers equals its printed total
+  - How exact a number is comes from its printed digits, never from the claim. A decimal, in `expr` or stated,
+    stands for every value that rounds to it, half a unit of its last digit either side, with trailing zeros counted
+    (in e-notation the mantissa's digits); an integer, and a power of ten with an integer mantissa (`1e2`, `3e9`), is
+    exact. The Opus review of #71 (2026-12-11) found that a stated integer standing for ±0.5, together with OK for
+    "can hold", passed false relations: 0.4 == 0, 0.5 == 1, 0.4*3 == 1, 99.6 == 100, 1.44 < 1.4 and 7.5 < 7.5 all came
+    out OK, and a stated 1e2 stood for 50 to 150. Exact integers make OK harder to reach; a claim that needs rounding
+    writes `round()`, which takes a half away from zero. The arithmetic is exact over fractions, so a sum of integers equals its printed total
     exactly; `sqrt`, `log`, `exp` and a power whose exponent is not an exact integer round outward one float. The
     claim's `tol` is not read: how close is close enough comes from the printed digits on both sides.
-  - `op` stays the relation the claim states, decided over the two intervals: OK when it can hold, DIFF when it
-    cannot. With `expect: "mismatch"`, PAPER when it cannot hold and STALE when it can.
+  - `op` stays the relation the claim states. `==` is decided on the printed precision: OK when the two intervals
+    meet. `<`, `>`, `<=` and `>=` are decided at the printed values themselves (each value carries both: `Val.iv` for
+    the precision, `Val.pt` for the value, the second an interval only as wide as outward rounding makes it); a
+    comparison that rounding leaves undecided is ERROR rather than a guess either way. With `expect: "mismatch"`,
+    PAPER when the relation does not hold for some stated value and STALE when it holds for all.
   - Every number in `expr` and every stated value passes the numbers rule through `prose_rules.Witness`, which
     validation builds once and hands to sections 4 and 6: printed in the PDF's text, or a value code measured in a
     figure that the claim's `where` cites by number (`prose_rules.cited_figures`: "Figure 3", "Fig. 3b" and "Fig. 3B"
