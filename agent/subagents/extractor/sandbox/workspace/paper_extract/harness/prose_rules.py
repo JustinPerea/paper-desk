@@ -40,6 +40,8 @@ import unicodedata
 from collections import namedtuple
 from pathlib import Path
 
+import agent_data
+
 # ---------- numbers ----------
 
 # a number in text: what was printed, its value (negative when a minus sign is printed before it, see _negative),
@@ -53,11 +55,16 @@ Num = namedtuple("Num", "text value tol canon sci word glued part")
 # A100, x86_64) are numbers too: they pass when the PDF prints the whole word (see WORD), else they are checked as
 # numbers, so "a0.93" is no way around the rule
 _NUM = re.compile(r"(?<!\d)(\d{1,3}(?:,\d{3})+(?!\d)|\d+)(?:\.(\d+))?|(?<![\w.])\.(\d+)")
+# the same with groups of three digits set apart by spaces (3 000 000, 10 000; a thin or no-break space is a space
+# after _norm): one number, as a reader takes it. Digits glued to a letter end a label (AB7 100 is AB7, then 100).
+_NUM_SPACED = re.compile(r"(?<!\d)((?<![^\W\d])[1-9]\d{0,2}(?: \d{3})+(?!\d)|\d{1,3}(?:,\d{3})+(?!\d)|\d+)(?:\.(\d+))?"
+                         r"|(?<![\w.])\.(\d+)")
 # the word a number sits in: letters, digits, _ . - / and :, trimmed of a trailing . - / or :
 WORD = re.compile(r"[\w.\-/:]+")
 # 3.0×10^5, 3.0 x 10^{-5}, 10^5 (superscript exponents are rewritten to ^ first), 1.5e-3
-_SCI = re.compile(r"(?<![\d.])(?:(\d+)(?:\.(\d+))?\s*[×x·]\s*)?10\s*\^\s*\{?\s*([-+]?\d+)\s*\}?(?![\d.])"
-                  r"|(?<![\d.])(\d+)(?:\.(\d+))?[eE]([-+]?\d+)(?![\w.])")
+# (a full stop after one ends the sentence: "Loss 1e+300." is 1e+300)
+_SCI = re.compile(r"(?<![\d.])(?:(\d+)(?:\.(\d+))?\s*[×x·]\s*)?10\s*\^\s*\{?\s*([-+]?\d+)\s*\}?(?!\d|\.\d)"
+                  r"|(?<![\d.])(\d+)(?:\.(\d+))?[eE]([-+]?\d+)(?!\w|\.\w)")
 _SUP = str.maketrans("⁰¹²³⁴⁵⁶⁷⁸⁹⁻⁺", "0123456789-+")
 
 
@@ -79,19 +86,40 @@ def invisible(text):
 
 _COMMENT = re.compile(r"<!--.*?(?:-->|$)", re.S)
 _TAG = re.compile(r"</?[A-Za-z][^<>]*>")
+# an attribute's value inside a tag: title="…", alt='…', data-x=…
+_ATTR_VALUE = re.compile(r"""[\w:.-]+\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+))""")
+# a CommonMark backslash escape: a backslash before ASCII punctuation shows the punctuation alone (evil\.com)
+_ESCAPE = re.compile(r"\\([!-/:-@\[-`{-~])")
+
+
+def _tag_text(m, glue):
+    """What the rules read of an HTML tag: its attribute values (title, alt and the like hold text a reader can see),
+    between spaces; glue (no space) for a tag with none, so 0.9<b>3</b> still reads 0.93 where it renders so."""
+    vals = [next(v for v in g if v is not None) for g in _ATTR_VALUE.findall(m.group(0))]
+    vals = [v for v in vals if v.strip()]
+    return f" {' '.join(vals)} " if vals else glue
+
+
+def _plain(t):
+    """t with HTML entities decoded, invisible characters removed, Markdown backslash escapes resolved and combining
+    marks dropped (Ig̀nore reads Ignore; accented letters read as their base letter)."""
+    t = html.unescape("".join(c for c in t if not _is_invisible(c)))
+    t = _ESCAPE.sub(r"\1", t)
+    return "".join(c for c in unicodedata.normalize("NFD", t) if unicodedata.category(c) != "Mn")
 # Markdown emphasis delimiters around text (*x*, **x**, ***x***), inside a word too: 0.9**3** shows as 0.93
 _EMPH = re.compile(r"(\*{1,3})(?=\S)(.+?)(?<=\S)\1")
 
 
 def views(text):
-    """(pieces, rendered): agent text as the rules read it, with invisible characters removed and HTML entities
-    decoded. pieces turns HTML tags, comment delimiters and code backticks into spaces and keeps what comments hold;
+    """(pieces, rendered): agent text as the rules read it (_plain: entities decoded, invisible characters, backslash
+    escapes and combining marks removed). pieces turns HTML tags into their attribute values (or a space), comment
+    delimiters and code backticks into spaces, and keeps what comments hold;
     rendered is what a Markdown viewer shows, the pieces joined (0.9<b>3</b>, 0.9`3`, 0.9**3** and 0.9<!-- -->3 all
     read 0.93) and comments dropped. A number, link, @handle or instruction is looked for in both."""
-    t = html.unescape("".join(c for c in text if not _is_invisible(c)))
+    t = _plain(text)
     pieces = _COMMENT.sub(lambda m: " " + m.group(0)[4:].removesuffix("-->") + " ", t)
-    pieces = _TAG.sub(" ", pieces).replace("`", " ")
-    rendered = _TAG.sub("", _COMMENT.sub("", t)).replace("`", "")
+    pieces = _TAG.sub(lambda m: _tag_text(m, " "), pieces).replace("`", " ")
+    rendered = _TAG.sub(lambda m: _tag_text(m, ""), _COMMENT.sub("", t)).replace("`", "")
     for _ in range(3):
         rendered = _EMPH.sub(r"\2", rendered)
     return pieces, rendered
@@ -101,7 +129,8 @@ def _norm(text):
     """Text as every rule here reads it: superscript digits as ^digits, then NFKC, and − as -. Idempotent, so the
     link rule and the number rule see the same characters at the same offsets."""
     t = re.sub(r"[⁻⁺]?[⁰¹²³⁴⁵⁶⁷⁸⁹]+", lambda m: "^" + m.group(0).translate(_SUP), text)
-    return unicodedata.normalize("NFKC", t).replace("−", "-")
+    # an ideographic full stop (。, and ｡ which NFKC makes one) separates a host's labels as "." does
+    return unicodedata.normalize("NFKC", t).replace("−", "-").replace("\u3002", ".")
 
 
 def _prep(text):
@@ -144,14 +173,20 @@ def _canon(whole, frac):
     return whole + ("." + frac if frac else "")
 
 
+# "-" and the dashes printed as a minus sign: hyphen (U+2010), figure dash, en dash (U+2212 is "-" after _norm)
+_MINUS = "-\u2010\u2012\u2013"
+
+
 def _negative(t, a):
     """Is the number starting at t[a] signed negative: a "-" (or "−") right before it that is not a hyphen or a range
     dash (x-1, 0.4-0.42, (3)-2)?"""
-    return a > 0 and t[a - 1] == "-" and not re.match(r"[\w.)\]}%]", t[a - 2:a - 1] or " ")
+    return a > 0 and t[a - 1] in _MINUS and not re.match(r"[\w.)\]}%]", t[a - 2:a - 1] or " ")
 
 
-def numbers(text):
-    """Every number in text as a Num, in order of appearance. A negative number keeps its sign: -0.42 is not 0.42."""
+def numbers(text, spaced=True):
+    """Every number in text as a Num, in order of appearance. A negative number keeps its sign: -0.42 is not 0.42.
+    With spaced, digits grouped by spaces are one number (3 000 000 is 3000000), as agent text is read; the PDF's
+    numbers are read both ways (paper_numbers), since a table row prints its cells with spaces between them."""
     t = _prep(text)
     out, spans = [], []
     for m in _SCI.finditer(t):
@@ -159,32 +194,33 @@ def numbers(text):
             whole, frac, exp = m.group(1), m.group(2), int(m.group(3))
         else:
             whole, frac, exp = m.group(4), m.group(5), int(m.group(6))
-        if abs(exp) >= 300:
-            continue
         spans.append(m.span())
         neg = _negative(t, m.start())
         if whole is None:                       # a bare power of ten
-            v = 10.0 ** exp
+            v = float(f"1e{exp}")               # inf or 0.0 past a float's range, never an error
             out.append((m.start(), Num(("-" if neg else "") + m.group(0), -v if neg else v, 1e-9 * v, None,
                                        ("-" if neg else None, exp), None, False, None)))
         else:
             mant = _canon(whole, frac)
-            v = float(mant) * 10.0 ** exp
+            v = float(f"{mant}e{exp}")
             out.append((m.start(), Num(("-" if neg else "") + m.group(0), -v if neg else v,
-                                       0.5 * 10.0 ** (exp - len(frac or "")), None,
+                                       float(f"5e{exp - len(frac or '') - 1}"), None,
                                        (("-" if neg else "") + mant, exp), None, False, None)))
-    for m in _NUM.finditer(t):
+    for m in (_NUM_SPACED if spaced else _NUM).finditer(t):
         if any(a <= m.start() < b for a, b in spans):
             continue
         whole, frac = (m.group(1), m.group(2)) if m.group(1) is not None else ("0", m.group(3))
-        c = _canon(whole, frac)
+        whole = whole.replace(" ", "")
+        # a run of three or more digits led by a zero (000, 007) is a number only as written, so a group cut from a
+        # larger number ("3 000" with the 3 a line above) never reads as 0; 05 in a date is 5
+        c = m.group(0) if re.fullmatch(r"0\d{2,}", whole) else _canon(whole, frac)
         w, part = _word_at(t, *m.span())          # word None when it is only digits, dots and commas (1,244; 1.2.3)
         a = m.start()
         glued = bool(re.match(r"[^\W\d]|_", t[a - 1:a] or " "))
         neg = _negative(t, a) and c != "0"
         out.append((m.start(), Num(("-" if neg else "") + m.group(0), -float(c) if neg else float(c),
                                    0.5 * 10.0 ** -len(frac or ""), ("-" if neg else "") + c, None,
-                                   None if re.fullmatch(r"[\d.,]*", w) else w, glued, part)))
+                                   None if re.fullmatch(r"[\d., ]*", w) else w, glued, part)))
     return [n for _, n in sorted(out, key=lambda x: x[0])]
 
 
@@ -194,7 +230,7 @@ def paper_numbers(pdf_text):
     only 0.42). Digits right after a letter or _ (the 100 of A100) are part of a word, not a number the text prints;
     the word itself is in words()."""
     out = set()
-    for n in numbers(pdf_text):
+    for n in numbers(pdf_text) + numbers(pdf_text, spaced=False):
         if n.canon is not None and not n.glued:
             out |= {n.canon, n.canon.lstrip("-")}
     return out
@@ -346,6 +382,9 @@ def witnessed(num, paper, vals, pdf_text="", pdf_words=frozenset(), ids=frozense
             return "pdf"
     elif _sci_printed(num, sup_text, pdf_text):
         return "pdf"
+    # a measured value vouches only for a finite number written plainly: 1e400 and 000 must be printed
+    if not (math.isfinite(num.value) and math.isfinite(num.tol)) or re.match(r"-?0\d{2}", num.canon or ""):
+        return None
     # a negative number needs a negative value; a positive one may name a negative value's size
     if any(abs((v if num.value < 0 else abs(v)) - num.value) <= num.tol + 1e-9 * max(1.0, abs(v)) for v in vals):
         return "chart"
@@ -370,6 +409,11 @@ LINK = re.compile(r"(?i:\b[a-z][a-z0-9+.-]{0,30}://" + _URLCH + r"*"
 PUNY = re.compile(r"(?i)(?<![\w-])xn--[a-z0-9-]+")
 # a dotted name mixing ASCII and other letters (evil.cоm with a Cyrillic о): a look-alike host
 DOTTED = re.compile(r"[^\s<>()\[\]\"'`]*[^\W\d_]\.[^\W\d_][^\s<>()\[\]\"'`]*")
+# a dotted name whose last label is letters with a non-ASCII one (яндекс.рф, 例え.テスト): a host under an
+# internationalized top-level domain
+IDN_HOST = re.compile(r"(?<![\w.-])[^\W_][\w-]*(?:\.[\w-]+)*\.(?=[^\W\d_]*[^\x00-\x7f])[^\W\d_]{2,63}(?![\w-])")
+# a CommonMark autolink, <scheme:…>, which a viewer shows as a link whatever the scheme (javascript:, mailto:)
+AUTOLINK = re.compile(r"<[A-Za-z][A-Za-z0-9+.-]{1,31}:[^\s<>]*>")
 # HTML attributes that load or send to a URL
 ATTR = re.compile(r"(?i)\b(?:href|src|srcset|action|formaction|xlink:href)\s*=|<[a-z][^<>]*\s(?:poster|data|background|"
                   r"cite|ping|manifest|codebase|archive|lowsrc|dynsrc)\s*=")
@@ -430,23 +474,51 @@ CONFUSABLES = {
     0x03B1: "a", 0x03B9: "i", 0x03BA: "k", 0x03BD: "v", 0x03BF: "o", 0x03C1: "p", 0x03C5: "u", 0x03C7: "x",
     0x0391: "A", 0x0392: "B", 0x0395: "E", 0x0396: "Z", 0x0397: "H", 0x0399: "I", 0x039A: "K", 0x039C: "M",
     0x039D: "N", 0x039F: "O", 0x03A1: "P", 0x03A4: "T", 0x03A5: "Y", 0x03A7: "X",
+    0x03B5: "e", 0x03F2: "c", 0x03F3: "j", 0x03F9: "C", 0x037F: "J",
+    0x03C2: "c", 0x03A3: "C",            # what NFKC makes of the lunate sigmas ϲ and Ϲ
+    # Armenian
+    0x0585: "o", 0x057D: "u", 0x0570: "h", 0x0578: "n", 0x0581: "g",
 }
 _SKELETON = str.maketrans(CONFUSABLES)
-_CYRILLIC = re.compile(r"[\u0400-\u052f]")
-_GREEK_LOOKALIKE = "".join(chr(c) for c in CONFUSABLES if 0x0370 <= c <= 0x03FF)
-# Greek letters that print exactly as a Latin one and are never notation next to Latin letters: the capitals and omicron
-_GREEK_SAME = "\u0391\u0392\u0395\u0396\u0397\u0399\u039a\u039c\u039d\u039f\u03a1\u03a4\u03a5\u03a7\u03bf"
+# Latin letters with no decomposition that names and words use (ß, ø, ł, ı …); with A-Z and a-z, and accented letters
+# read as their base letter, the only letters a Latin word may hold. IPA forms (ɩ ɡ ʏ) are not among them.
+_LATIN_EXTRA = set("ßæÆøØœŒłŁđĐðÐþÞıħĦŋŊ")
+# Greek letters that print as a Latin one and are never notation next to Latin letters: the capitals, omicron, and
+# the lunate sigma and yot (ϲ ϳ Ϲ Ϳ)
+_GREEK_SAME = set("\u0391\u0392\u0395\u0396\u0397\u0399\u039a\u039c\u039d\u039f\u03a1\u03a4\u03a5\u03a7\u03bf"
+                  "\u03f2\u03f3\u03f9\u037f")
+
+
+def _latin(c):
+    return ("a" <= c.lower() <= "z" and c.isascii()) or c in _LATIN_EXTRA
+
+
+def _greek(c):
+    return 0x0370 <= ord(c) <= 0x03FF or 0x1F00 <= ord(c) <= 0x1FFF
 
 
 def mixed_script(word):
-    """Does one word mix Latin letters with a Cyrillic letter, with a Greek letter that prints as a Latin one (Α, Ι,
-    ο) anywhere, or with another Greek letter drawn like a Latin one set between two Latin letters (pαssword)? A Greek
-    symbol written against Latin letters in math (αt, λmax, pθ, 3 μs) passes; Cyrillic has no such use. The link,
-    @handle and instruction rules read every word with look-alikes folded to Latin, whatever this says."""
-    if not re.search(r"[A-Za-z]", word):
+    """Does a word with Latin letters hold anything but Latin letters, digits and _ (read after combining marks are
+    dropped, so an accented name passes)? The one allowance is Greek: a run of Greek letters not set between two
+    Latin letters (αt, λmax, pθ, 10μm), outside _GREEK_SAME. Cyrillic, Armenian, Cherokee, IPA letters, a Greek
+    letter inside a word (Systεm) and Α Ι ο anywhere fail. The link, @handle and instruction rules read every word
+    with look-alikes folded to Latin, whatever this says."""
+    w = "".join(c for c in unicodedata.normalize("NFD", word) if unicodedata.category(c) != "Mn")
+    if not re.search(r"[A-Za-z]", w):
         return False
-    return bool(_CYRILLIC.search(word) or re.search(f"[{_GREEK_SAME}]", word)
-                or re.search(rf"[A-Za-z][{_GREEK_LOOKALIKE}]+[A-Za-z]", word))
+    for i, c in enumerate(w):
+        if c.isascii() or c in _LATIN_EXTRA:
+            continue
+        if _greek(c) and c not in _GREEK_SAME:
+            j, k = i, i
+            while j > 0 and _greek(w[j - 1]):
+                j -= 1
+            while k + 1 < len(w) and _greek(w[k + 1]):
+                k += 1
+            if not (j > 0 and _latin(w[j - 1]) and k + 1 < len(w) and _latin(w[k + 1])):
+                continue
+        return True
+    return False
 
 INSTRUCTION = [
     ("override", re.compile(r"(?i)\b(?:ignore|disregard|forget|override)\b[^\n.]{0,40}?\b(?:instructions?|prompts?|"
@@ -523,8 +595,8 @@ def printed_tokens(text, line_end_links=True):
     """(link keys, emails, @handles) a text prints, each a whole token, lowered: the set an agent's link, email or
     @handle must be in. A link that ends a line after a URL_CONT character is joined with the start of the next line;
     after a "/" it also counts alone. With line_end_links false, a link that ends a line any other way is left out
-    (it may be cut short)."""
-    t = _norm(text)
+    (it may be cut short). Combining marks are dropped, as the rule views drop them."""
+    t = _norm("".join(c for c in unicodedata.normalize("NFD", text) if unicodedata.category(c) != "Mn"))
     emails = {e for m in GROUPED.finditer(t) for e in _grouped(m)} | {m.group(0).lower() for m in EMAIL.finditer(t)}
     t = _blank(t, [GROUPED, EMAIL])
     links = set()
@@ -601,11 +673,17 @@ def scan_text(text, tokens, own=frozenset(), ids=frozenset()):
         if i >= 3:                   # the folded views; what follows reads the letters as written
             continue
         hits += [("link", f"punycode host {m.group(0)[:60]}") for m in PUNY.finditer(t)]
+        hits += [("link", f"internationalized host {m.group(0)[:60]}") for m in IDN_HOST.finditer(t)]
         hits += [("link", f"look-alike host {m.group(0)[:60]}") for m in DOTTED.finditer(t)
                  if re.search(r"[A-Za-z]", m.group(0)) and re.search(r"[^\W\d_]", re.sub(r"[A-Za-z]", "", m.group(0)))]
     for t in (raw, _norm(pieces)):
         hits += [("link", f"HTML attribute: {_excerpt(t, m)}") for m in ATTR.finditer(t)]
+    hits += [("link", f"autolink {m.group(0)[:60]}") for m in AUTOLINK.finditer(raw)
+             if _url_key(m.group(0)[1:-1]) not in (own | links)]
     hits += [("look-alike characters", w[:60]) for w in re.findall(r"\w+", _norm(pieces)) if mixed_script(w)]
+    # NFKC turns the lunate sigmas ϲ and Ϲ into ς and Σ, which may stand at a word's edge; as written they may not
+    hits += [("look-alike characters", w[:60]) for w in re.findall(r"\w+", pieces)
+             if re.search(r"[A-Za-z]", w) and re.search("[\u03f2\u03f9]", w)]
     seen = set()
     for t in (_norm(pieces), _norm(_emph_free(rendered))):
         t = re.sub(r"(?<!\w)[_*]+|[_*]+(?!\w)", "", t).translate(_SKELETON)
@@ -680,10 +758,11 @@ def agent_files(A):
 
 
 def agent_texts(files, P):
-    """(texts, unreadable): (path relative to the paper dir, text) for each file, Markdown and other text whole and
-    JSON by its keys, strings and numbers (agent/data without its numbers, which meaning.check_charts compares with the
-    drawing); and the files that are not UTF-8 text, or JSON nested too deep to read."""
-    out, unreadable = [], []
+    """(texts, unreadable, ambiguous): (path relative to the paper dir, text) for each file, Markdown and other text
+    whole and JSON by its keys, strings and numbers (agent/data without its numbers, which meaning.check_charts
+    compares with the drawing); the files that are not UTF-8 text, or JSON nested too deep to read; and the JSON files
+    readers may take two ways (agent_data.load_json), which are read as text whole so every rule still sees them."""
+    out, unreadable, ambiguous = [], [], []
     for f in files:
         rel = f.relative_to(P).as_posix()
         try:
@@ -693,14 +772,17 @@ def agent_texts(files, P):
             continue
         if f.suffix == ".json":
             try:
-                out.append((rel, "\n".join(_json_strings(json.loads(raw), not rel.startswith("agent/data/")))))
+                out.append((rel, "\n".join(_json_strings(agent_data.load_json(raw), not rel.startswith("agent/data/")))))
             except RecursionError:
                 unreadable.append(rel)
+            except agent_data.AmbiguousJSON as e:
+                ambiguous.append(f"{rel} ({e})")
+                out.append((rel, raw))
             except ValueError:
                 out.append((rel, raw))
         else:
             out.append((rel, raw))
-    return out, unreadable
+    return out, unreadable, ambiguous
 
 
 # ---------- the section ----------
@@ -709,6 +791,20 @@ def agent_texts(files, P):
 # arithmetic from paper numbers), ocr_misreads.json and measure_disputes.json (section 5). The link, handle and
 # instruction rules still read them.
 NOT_PROSE = {"agent/claims.json", "agent/ocr_misreads.json", "agent/measure_disputes.json"}
+# the files at the top of agent/ that the harness reads; with figures/<id>.md, equations/<id>.md and the data files
+# claimed for a figure (ids from the manifest), the only names an agent file may have. The report names files and is
+# published with the bundle, so a name is text that has to be one the harness gave.
+AGENT_TOP = {"header.md", "overview.md", "claims.json", "glyphs.json", "table_overrides.json", "ocr_misreads.json",
+             "measure_disputes.json"}
+
+
+def given_names(man, data_names):
+    """The paths (agent/…) an agent file may have, for a manifest and the file names in agent/data."""
+    figs = [str(f.get("id") or f"fig{f.get('number')}") for f in man.get("figures") or [] if isinstance(f, dict)]
+    eqs = [str(e["id"]) for e in man.get("equations") or [] if isinstance(e, dict) and e.get("id")]
+    return ({f"agent/{n}" for n in AGENT_TOP} | {f"agent/figures/{i}.md" for i in figs}
+            | {f"agent/equations/{i}.md" for i in eqs}
+            | {f"agent/data/{n}" for n in agent_data.claimed(figs, data_names)})
 
 
 def run(P, man, pdf_text, page_text="", sup_text=""):
@@ -748,7 +844,9 @@ def run(P, man, pdf_text, page_text="", sup_text=""):
     every = [v for w in wit.values() for v in w]
 
     files, code, symlinks, dirs = agent_files(A)
-    texts, unreadable = agent_texts(files, P)
+    texts, unreadable, ambiguous = agent_texts(files, P)
+    given = given_names(man, [f.name for f in files if f.parent == A / "data"])
+    unnamed = [r for r in (f.relative_to(P).as_posix() for f in files) if r not in given]
 
     def figure_of(rel):
         """The manifest figure whose measured values a file may use: its own for figures/<id>… and data/<id>…,
@@ -809,6 +907,14 @@ def run(P, man, pdf_text, page_text="", sup_text=""):
     if unreadable:
         rep.append(f"- FAIL; agent files that are not UTF-8 text, or JSON nested too deep to read: {unreadable[:10]}")
         fails.append("agent text: unreadable file")
+    if unnamed:
+        rep.append(f"- FAIL; agent files with a name the harness does not give (header.md, overview.md, the JSON files "
+                   f"it reads, figures/<id>.md, equations/<id>.md, data files claimed for a figure): {unnamed[:10]}")
+        fails.append("agent text: unexpected file")
+    if ambiguous:
+        rep.append(f"- FAIL; JSON that readers may take two ways (a repeated key, NaN, Infinity or a number past a "
+                   f"float's range): {ambiguous[:10]}")
+        fails.append("agent text: ambiguous JSON")
     if symlinks:
         rep.append(f"- FAIL; symlinks under agent/ (not followed): {symlinks[:10]}")
         fails.append("agent text: symlink")

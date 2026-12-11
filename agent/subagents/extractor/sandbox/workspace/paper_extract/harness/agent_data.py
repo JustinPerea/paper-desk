@@ -6,6 +6,7 @@ nothing else, so any other key would be published without a check. schema_errors
 value of the wrong type and every shape meaning.py would skip; check_charts fails the file when the list is not
 empty. Standard library only, so npm test can run it without the harness's packages.
 """
+import json
 import math
 import re
 
@@ -190,11 +191,45 @@ def own_source(name, stems):
     return any(re.fullmatch(re.escape(st) + r"(?:_p\d+)?(?:_t[-+.\de]+)?", o) for o in stems)
 
 
+class AmbiguousJSON(ValueError):
+    """JSON that readers may take two ways: a repeated key (json.loads keeps the last, a byte-for-byte copy keeps
+    both), NaN or Infinity, or a number too large for a float."""
+
+
+def _unique_pairs(pairs):
+    keys = [k for k, _ in pairs]
+    if len(set(keys)) != len(keys):
+        raise AmbiguousJSON(f"repeated key {next(k for k in keys if keys.count(k) > 1)!r}")
+    return dict(pairs)
+
+
+def _no_constant(name):
+    raise AmbiguousJSON(f"{name} is not a JSON number")
+
+
+def _finite(text):
+    v = float(text)
+    if not math.isfinite(v):
+        raise AmbiguousJSON(f"{text} is too large for a float")
+    return v
+
+
+def load_json(text):
+    """json.loads for a file an agent wrote: AmbiguousJSON on a repeated key, NaN, Infinity or a number that is not
+    finite as a float, since the checks would read one thing and a published copy hold another."""
+    return json.loads(text, object_pairs_hook=_unique_pairs, parse_constant=_no_constant, parse_float=_finite)
+
+
+# the part of a data file's name after <fid>_: lowercase words, no digits, so a name carries no number
+DATA_PART = r"[a-z]{1,24}(?:[_-][a-z]{1,24}){0,3}"
+
+
 def claimed(fids, names):
-    """The file names in agent/data that belong to one of the figures: <fid>.json and <fid>_<anything>.json, as
-    meaning._data_files and the assemble steps find them. Anything else in agent/data is published unchecked."""
+    """The file names in agent/data that belong to one of the figures: <fid>.json and <fid>_<part>.json with part
+    lowercase words and no digits (fig1_curves.json), as meaning._data_files finds them. Anything else in agent/data
+    is claimed by no figure and fails, since the assemble steps publish every file there as figures/<name>."""
     own = set()
     for fid in fids:
-        pat = re.compile(re.escape(fid) + r"(?:_[A-Za-z0-9][\w.-]*)?\.json")
+        pat = re.compile(re.escape(fid) + rf"(?:_{DATA_PART})?\.json")
         own |= {n for n in names if pat.fullmatch(n)}
     return own

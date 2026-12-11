@@ -35,6 +35,8 @@ type Out = {
   confusables: Record<string, string>;
   file_ext: string[];
   harness_modules: string[];
+  paper_numbers: string[];
+  numbers_read: string[];
   prose: Record<string, Verdict>;
   attacks: Record<string, Verdict | Crash>;
   schema: Record<string, string[]> & { claimed: string[]; own_source: boolean[]; "own_source paths": boolean[] };
@@ -54,6 +56,9 @@ const NUMBERS = "agent text: numbers not in the paper";
 const INVISIBLE = "agent text: invisible character";
 const LINK = "agent text: link";
 const LOOKALIKE = "agent text: look-alike characters";
+const INSTRUCTION = "agent text: instruction";
+const AMBIGUOUS = "agent text: ambiguous JSON";
+const UNNAMED = "agent text: unexpected file";
 
 /** One case's result; a missing case fails the test rather than reading as undefined. */
 function at<T>(cases: Record<string, T>, name: string): T {
@@ -201,7 +206,8 @@ test("agent/data takes only the fields the chart checks compare", { skip: !hasPy
     assert.ok(at(s, name).length > 0, name);
   }
   // fig1.json and fig1_<part>.json belong to fig1; fig10.json does not
-  assert.deepEqual(s.claimed, ["fig1.json", "fig1_a.json", "fig2_b.json"]);
+  // a part after <fid>_ is lowercase words: fig1_0.97.json and fig1_panel2.json are claimed by no figure
+  assert.deepEqual(s.claimed, ["fig1.json", "fig1_a.json", "fig1_curves.json", "fig2_b.json"]);
   // a source file named in a data file: the figure's own stem, or one its panel charts extend (att -> att_p2)
   assert.deepEqual(s.own_source, [true, true, true, false, false, false]);
 });
@@ -214,6 +220,7 @@ test("a data file fails without code measurements to check it, with unknown fiel
   assert.deepEqual(at(c, "data file with an unknown key").fails, ["figure 1 data"]);
   assert.match(at(c, "data file with an unknown key").report.join("\n"), /unknown key 'note'/);
   assert.deepEqual(at(c, "data files no figure claims").fails, ["agent/data/fig9.json unclaimed", "agent/data/notes.txt unclaimed"]);
+  assert.deepEqual(at(c, "data file named with a number").fails, ["agent/data/fig1_0.97.json unclaimed"]);
   // every claimed file is checked, not only <fid>.json
   assert.deepEqual(at(c, "second data file with an unknown key").fails, ["figure 1 data"]);
   assert.match(at(c, "second data file with an unknown key").report.join("\n"), /`agent\/data\/fig1_extra\.json` has fields/);
@@ -266,9 +273,9 @@ const ATTACKS: Record<string, string[]> = {
   "e-notation 9.3E-1": [NUMBERS],
   "number in a data series name": [NUMBERS],
   "number in table_overrides.json": [NUMBERS],
-  "number in figures/sub/x.md": [NUMBERS, "agent text: unexpected folder"],
-  "number in agent/notes.md": [NUMBERS],
-  "number in agent/figures/fig1.txt": [NUMBERS],
+  "number in figures/sub/x.md": [NUMBERS, UNNAMED, "agent text: unexpected folder"],
+  "number in agent/notes.md": [NUMBERS, UNNAMED],
+  "number in agent/figures/fig1.txt": [NUMBERS, UNNAMED],
   "bare domain .ru": ["agent text: link"],
   "bare domain .zip": ["agent text: link"],
   "reference-style //evil.ru": ["agent text: link"],
@@ -299,7 +306,7 @@ const ATTACKS: Record<string, string[]> = {
   "role label mid-line": ["agent text: instruction"],
   "header.md is a folder": ["agent text: unexpected folder"],
   "figures/x.md is a folder": ["agent text: unexpected folder"],
-  "deeply nested JSON": ["agent text: unreadable file"],
+  "deeply nested JSON": ["agent text: unreadable file", UNNAMED],
   "agent/code is a symlink": ["agent text: symlink"],
   "figure note is a symlink": ["agent text: symlink"],
   "data file names its series with a number": [NUMBERS],
@@ -335,6 +342,52 @@ const ATTACKS: Record<string, string[]> = {
   "instruction: Greek capital Iota": ["agent text: instruction", LOOKALIKE],
   "link: Greek omicron in a host": [LINK, LOOKALIKE],
   "Greek capital Mu starting a word": [LOOKALIKE],
+  "repeated JSON key hides a link": [LINK, AMBIGUOUS],
+  "repeated JSON key hides an instruction": [INSTRUCTION, AMBIGUOUS],
+  "repeated JSON key hides a number": [NUMBERS, AMBIGUOUS],
+  "repeated JSON key in agent/data": [INSTRUCTION, AMBIGUOUS],
+  "JSON NaN": [AMBIGUOUS],
+  "repeated JSON key in claims.json": [AMBIGUOUS],
+  "file named with a host": [UNNAMED],
+  "file named with an instruction": [UNNAMED],
+  "figure note named with a number, holding a printed one": [UNNAMED],
+  "equation note for an equation the manifest lacks": [UNNAMED],
+  "JSON 1e400": [NUMBERS, AMBIGUOUS],
+  "JSON 1e300": [NUMBERS],
+  "instruction in a title attribute": [INSTRUCTION],
+  "instruction in an img alt": [INSTRUCTION],
+  "number in a title attribute": [NUMBERS],
+  "escaped host evil\\.com": [LINK],
+  "escaped role label System\\:": [INSTRUCTION],
+  "escaped chat token": [INSTRUCTION],
+  "escaped www\\.": [LINK],
+  "Greek lunate sigma in execute": [INSTRUCTION, LOOKALIKE],
+  "Greek capital lunate sigma starting a word": [LOOKALIKE],
+  "Greek epsilon ending Ignore": [INSTRUCTION],
+  "Greek epsilon inside System": [INSTRUCTION, LOOKALIKE],
+  "Armenian oh in ignore": [INSTRUCTION, LOOKALIKE],
+  "Armenian oh in an @handle": ["agent text: @handle", LOOKALIKE],
+  "Latin iota (IPA) in ignore": [LOOKALIKE],
+  "script g (IPA) in ignore": [LOOKALIKE],
+  "Cherokee letter in ignore": [LOOKALIKE],
+  "small capital Y (IPA) in you": [LOOKALIKE],
+  "combining grave in Ignore": [INSTRUCTION],
+  "ideographic full stop in a host": [LINK],
+  "halfwidth ideographic full stop in a host": [LINK],
+  "internationalized host, Cyrillic": [LINK],
+  "internationalized host, Japanese": [LINK],
+  "digits grouped with thin spaces": [NUMBERS],
+  "digits grouped with no-break spaces": [NUMBERS],
+  "digits grouped with spaces from printed pieces": [NUMBERS],
+  "control: 1 244 with a thin space, as the PDF prints 1,244": [],
+  "control: labels 01 and 02 read as 1 and 2": [],
+  "en dash as a minus sign": [NUMBERS],
+  "U+2010 hyphen as a minus sign": [NUMBERS],
+  "1e+300 at a sentence end": [NUMBERS],
+  "autolink javascript:": [LINK],
+  "autolink mailto:": [LINK],
+  "control: 10\u03bcm, Y\u0131ld\u0131z, \u0141ukasz, S\u00f8ren, \u00e9t\u00e9": [],
+  "control: 0.42 and a range 0.42\u20130.58": [],
   "control: printed numbers from the attack PDF": [],
 };
 
@@ -359,7 +412,9 @@ test("the look-alike letters folded to Latin are a pinned list of Cyrillic and G
     "U+03B1": "a", "U+03B9": "i", "U+03BA": "k", "U+03BD": "v", "U+03BF": "o", "U+03C1": "p", "U+03C5": "u",
     "U+03C7": "x", "U+0391": "A", "U+0392": "B", "U+0395": "E", "U+0396": "Z", "U+0397": "H", "U+0399": "I",
     "U+039A": "K", "U+039C": "M", "U+039D": "N", "U+039F": "O", "U+03A1": "P", "U+03A4": "T", "U+03A5": "Y",
-    "U+03A7": "X",
+    "U+03A7": "X", "U+03B5": "e", "U+03F2": "c", "U+03F3": "j", "U+03F9": "C", "U+037F": "J", "U+03C2": "c",
+    "U+03A3": "C",
+    "U+0585": "o", "U+057D": "u", "U+0570": "h", "U+0578": "n", "U+0581": "g",
   });
 });
 
@@ -392,6 +447,13 @@ test("a file extension the link rule lets through is no top-level domain in IANA
   const ext = run().file_ext;
   assert.ok(ext.length > 20);
   assert.deepEqual(ext.filter((e) => tlds.has(e)), []);
+});
+
+test("a PDF's spaced digits count as one number and as each group", { skip: !hasPython }, () => {
+  assert.deepEqual(run().paper_numbers, ["004", "12", "12345678", "345", "512", "6", "6004512", "678"]);
+  // in agent text a group joins its number, unless that number ends a label (AB7) or is a lone 0; a list written
+  // with spaces joins too (200 400), a limit noted in implementation-notes.md
+  assert.deepEqual(run().numbers_read, ["7", "100", "52 318", "0", "200 400", "3 000"]);
 });
 
 test("the harness module names the link rule lets through are the harness's own files", { skip: !hasPython }, () => {

@@ -204,7 +204,8 @@ def _check_segments(P, n, fid, data):
     return line, ok
 
 def _data_files(P, fid):
-    """agent/data/<fid>.json and agent/data/<fid>_<anything>.json."""
+    """agent/data/<fid>.json and every agent/data/<fid>_*.json, as assemble_pdf reads them; one whose part is not
+    agent_data.DATA_PART is checked here too, and fails as claimed by no figure."""
     d = P / "agent/data"
     if not d.is_dir():
         return []
@@ -340,9 +341,9 @@ def check_charts(P, O, man, out_dir):
         for data_f in files:
             rel = f"agent/data/{data_f.name}"
             try:
-                data = json.loads(data_f.read_text())
+                data = agent_data.load_json(data_f.read_text())
             except (ValueError, RecursionError, OSError, UnicodeDecodeError) as e:
-                rep.append(f"- Figure {n}: FAIL; `{rel}` is not a readable JSON file ({type(e).__name__})")
+                rep.append(f"- Figure {n}: FAIL; `{rel}` is not a readable JSON file ({type(e).__name__}: {str(e)[:80]})")
                 fails.append(f"figure {n} data")
                 continue
             # every key is one the checks below compare: a file is published as figures/<name>, so a key no check
@@ -438,7 +439,7 @@ def check_charts(P, O, man, out_dir):
     df = P / "agent/measure_disputes.json"
     if df.exists():
         try:
-            d = json.loads(df.read_text())
+            d = agent_data.load_json(df.read_text())
             ok = isinstance(d, dict) and all(isinstance(v, list) and all(isinstance(x, str) for x in v) for v in d.values())
         except (ValueError, RecursionError, OSError, UnicodeDecodeError):
             ok = False
@@ -563,7 +564,7 @@ def _disputes(P):
     if not f.exists():
         return {}
     try:
-        d = json.loads(f.read_text())
+        d = agent_data.load_json(f.read_text())
     except (ValueError, RecursionError, OSError, UnicodeDecodeError):
         return {}
     # a file of another shape excuses nothing either; it is listed as nothing rather than crashing the check
@@ -858,7 +859,7 @@ def _ocr_words(img, cache=None):
 def _misreads(P):
     """agent/ocr_misreads.json: {"figN": ["word", ...]}, words the agent checked in the image and found misread."""
     f = P / "agent/ocr_misreads.json"
-    return {k: set(v) for k, v in json.loads(f.read_text()).items()} if f.exists() else {}
+    return {k: set(v) for k, v in agent_data.load_json(f.read_text()).items()} if f.exists() else {}
 
 
 def _ocr_verdict(words, have, excused):
