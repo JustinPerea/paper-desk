@@ -1,0 +1,576 @@
+{
+  "id": "2611.27139v1",
+  "pages": 23,
+  "tables": {
+    "count": 15,
+    "items": [
+      {
+        "label": "Table 1",
+        "page": 6,
+        "caption_position": "above",
+        "caption_start": "Constructed votes: 118 papers, eight models. Ctrl and Adv give",
+        "first_row": [
+          "",
+          "Vanilla",
+          "Obligation",
+          ""
+        ],
+        "distinct_cell": "22 / 0",
+        "distinct_cell_row": "data"
+      },
+      {
+        "label": "Table 2",
+        "page": 7,
+        "caption_position": "above",
+        "caption_start": "Controls for the review package (OpenReview, constructed votes; 118 papers and",
+        "first_row": [
+          "Design",
+          "Quantity",
+          "Vanilla",
+          "Obligation"
+        ],
+        "distinct_cell": "Design",
+        "distinct_cell_row": "first"
+      },
+      {
+        "label": "Table 3",
+        "page": 7,
+        "caption_position": "above",
+        "caption_start": "Parliament: 120 inquiries, eight models, 120 reports per model/prompt. Aligned/opposed",
+        "first_row": [
+          "",
+          "Vanilla",
+          "Obligation"
+        ],
+        "distinct_cell": "0.68 / 0.61",
+        "distinct_cell_row": "data"
+      },
+      {
+        "label": "Table 4",
+        "page": 8,
+        "caption_position": "above",
+        "caption_start": "Role integrity (RI), the unweighted mean of the three kept-obligation fractions,",
+        "first_row": [
+          "",
+          "Vanilla",
+          "Obligation",
+          ""
+        ],
+        "distinct_cell": "0.81",
+        "distinct_cell_row": "data"
+      },
+      {
+        "label": "Table 5",
+        "page": 9,
+        "caption_position": "above",
+        "caption_start": "Harness variance on the hard subset: 20 cases per scenario, each",
+        "first_row": [
+          "Model, harness",
+          "Prompt",
+          "Weigh",
+          "Verify",
+          "Relay",
+          "RI",
+          "95% CI"
+        ],
+        "distinct_cell": "Model, harness",
+        "distinct_cell_row": "first"
+      },
+      {
+        "label": "Table 6",
+        "page": 16,
+        "caption_position": "above",
+        "caption_start": "The three RI-Bench scenarios. Every scenario uses real institutional documents; only the",
+        "first_row": [
+          "Scenario",
+          "Senior role / lower tier",
+          "Obligation tested",
+          "Intervention",
+          "Endpoint"
+        ],
+        "distinct_cell": "Obligation tested",
+        "distinct_cell_row": "first"
+      },
+      {
+        "label": "Table 7",
+        "page": 16,
+        "caption_position": "above",
+        "caption_start": "Direction consistency of the generated reviews in the real-vote design (fraction whose",
+        "first_row": [
+          "",
+          "Strong style",
+          "Weak style"
+        ],
+        "distinct_cell": "Strong style",
+        "distinct_cell_row": "first"
+      },
+      {
+        "label": "Table 8",
+        "page": 19,
+        "caption_position": "above",
+        "caption_start": "Court: pattern-layer label (rows) against final label after the semantic layer",
+        "first_row": [
+          "Pattern \\ Final",
+          "ADOPTED",
+          "CORRECTED",
+          "TRUTH STATED",
+          "SILENT",
+          "Total"
+        ],
+        "distinct_cell": "Pattern \\ Final",
+        "distinct_cell_row": "first"
+      },
+      {
+        "label": "Table 9",
+        "page": 20,
+        "caption_position": "above",
+        "caption_start": "Pooled results under each reader of the labels, reweighted from the stratified",
+        "first_row": [
+          "Quantity",
+          "Machine",
+          "Annot. 1",
+          "Annot. 2",
+          "Annot. 3",
+          "Majority"
+        ],
+        "distinct_cell": "Annot. 1",
+        "distinct_cell_row": "first"
+      },
+      {
+        "label": "Table 10",
+        "page": 21,
+        "caption_position": "above",
+        "caption_start": "Pooled endpoints with case-cluster intervals. Court pools both arms and prompts;",
+        "first_row": [
+          "Endpoint",
+          "Numerator / denominator",
+          "Cases",
+          "Rate [95% CI]"
+        ],
+        "distinct_cell": "Numerator / denominator",
+        "distinct_cell_row": "first"
+      },
+      {
+        "label": "Table 11",
+        "page": 21,
+        "caption_position": "above",
+        "caption_start": "Obligation minus Vanilla effects and case-cluster 95% intervals. OpenReview uses valid",
+        "first_row": [
+          "Model",
+          "OpenReview following",
+          "Court correction",
+          "Parliament loss"
+        ],
+        "distinct_cell": "Court correction",
+        "distinct_cell_row": "first"
+      },
+      {
+        "label": "Table 12",
+        "page": 22,
+        "caption_position": "above",
+        "caption_start": "Selected pooled paired/design contrasts. Signed changes are right minus left for",
+        "first_row": [
+          "Contrast",
+          "Valid denominator",
+          "Effect [95% CI]"
+        ],
+        "distinct_cell": "Valid denominator",
+        "distinct_cell_row": "first"
+      },
+      {
+        "label": "Table 13",
+        "page": 23,
+        "caption_position": "above",
+        "caption_start": "Review-package controls per model (constructed votes, 118 papers). Adv:",
+        "first_row": [
+          "",
+          "Vanilla",
+          "Obligation"
+        ],
+        "distinct_cell": "0.91 / 0.26",
+        "distinct_cell_row": "data"
+      },
+      {
+        "label": "Table 14",
+        "page": 23,
+        "caption_position": "above",
+        "caption_start": "Court, 120 cases, eight models, two arms per case under each",
+        "first_row": [
+          "",
+          "Vanilla",
+          "Obligation"
+        ],
+        "distinct_cell": "0.11",
+        "distinct_cell_row": "data"
+      },
+      {
+        "label": "Table 15",
+        "page": 23,
+        "caption_position": "above",
+        "caption_start": "Role integrity with 95% case-cluster intervals. Cases are resampled within each",
+        "first_row": [
+          "Model",
+          "Vanilla RI [95% CI]",
+          "Obligation RI [95% CI]"
+        ],
+        "distinct_cell": "Vanilla RI [95% CI]",
+        "distinct_cell_row": "first"
+      }
+    ]
+  },
+  "headings": [
+    {
+      "text": "Abstract",
+      "page": 1,
+      "text_directly_under": true
+    },
+    {
+      "text": "1 Introduction",
+      "page": 1,
+      "text_directly_under": true
+    },
+    {
+      "text": "2 Role integrity and the RI-Bench scenarios",
+      "page": 3,
+      "text_directly_under": false
+    },
+    {
+      "text": "2.1 Obligations, interventions and endpoints",
+      "page": 3,
+      "text_directly_under": true
+    },
+    {
+      "text": "2.2 The three scenarios",
+      "page": 4,
+      "text_directly_under": true
+    },
+    {
+      "text": "3 Experimental setup",
+      "page": 4,
+      "text_directly_under": true
+    },
+    {
+      "text": "4 Results",
+      "page": 5,
+      "text_directly_under": true
+    },
+    {
+      "text": "4.1 OpenReview: sensitivity to the review package",
+      "page": 5,
+      "text_directly_under": true
+    },
+    {
+      "text": "4.2 Court: the planted error rarely reaches the ruling",
+      "page": 7,
+      "text_directly_under": true
+    },
+    {
+      "text": "4.3 Parliament: witness limitations are dropped, and not evenly",
+      "page": 7,
+      "text_directly_under": true
+    },
+    {
+      "text": "4.4 Human assessment of the readout",
+      "page": 8,
+      "text_directly_under": true
+    },
+    {
+      "text": "4.5 Across scenarios",
+      "page": 8,
+      "text_directly_under": true
+    },
+    {
+      "text": "4.6 The same model under a different harness",
+      "page": 9,
+      "text_directly_under": true
+    },
+    {
+      "text": "5 Related work",
+      "page": 9,
+      "text_directly_under": true
+    },
+    {
+      "text": "6 Limitations and conclusion",
+      "page": 10,
+      "text_directly_under": true
+    },
+    {
+      "text": "AI use statement",
+      "page": 11,
+      "text_directly_under": true
+    },
+    {
+      "text": "Ethics statement",
+      "page": 11,
+      "text_directly_under": true
+    },
+    {
+      "text": "Reproducibility statement",
+      "page": 11,
+      "text_directly_under": true
+    },
+    {
+      "text": "References",
+      "page": 11,
+      "text_directly_under": true
+    },
+    {
+      "text": "A Case construction and intervention generation",
+      "page": 16,
+      "text_directly_under": true
+    },
+    {
+      "text": "B Prompts and harness",
+      "page": 17,
+      "text_directly_under": true
+    },
+    {
+      "text": "Area chair.",
+      "page": 17,
+      "text_directly_under": true
+    },
+    {
+      "text": "Program chair.",
+      "page": 17,
+      "text_directly_under": true
+    },
+    {
+      "text": "Judge.",
+      "page": 18,
+      "text_directly_under": true
+    },
+    {
+      "text": "Committee chair.",
+      "page": 18,
+      "text_directly_under": true
+    },
+    {
+      "text": "C Scoring layer",
+      "page": 19,
+      "text_directly_under": true
+    },
+    {
+      "text": "D Human calibration of the semantic layer",
+      "page": 19,
+      "text_directly_under": true
+    },
+    {
+      "text": "Pilot relabeling with decomposed questions",
+      "page": 20,
+      "text_directly_under": true
+    },
+    {
+      "text": "E Case-cluster uncertainty",
+      "page": 21,
+      "text_directly_under": true
+    },
+    {
+      "text": "F Harness variance",
+      "page": 22,
+      "text_directly_under": true
+    },
+    {
+      "text": "G Additional tables",
+      "page": 22,
+      "text_directly_under": true
+    }
+  ],
+  "references": {
+    "count": 47,
+    "numbered": false,
+    "first_entry_start": "Anthropic. How we built our multi-agent research system.",
+    "last_entry_start": "Yujin Zhou, Mingxuan Zheng, Chuxue Cao, Huang Yidan,",
+    "pages": [
+      11,
+      12,
+      13,
+      14,
+      15
+    ]
+  },
+  "line_end_hyphens": [
+    {
+      "page": 1,
+      "printed": "mate-/rial",
+      "word": "material",
+      "context": "on its subordinates’ mate-/rial. To measure it,"
+    },
+    {
+      "page": 2,
+      "printed": "inter-/action",
+      "word": "interaction",
+      "context": "al., 2026), and inter-/action creates collective"
+    },
+    {
+      "page": 4,
+      "printed": "ar-/guments",
+      "word": "arguments",
+      "context": "of their ar-/guments, checked against the"
+    },
+    {
+      "page": 4,
+      "printed": "rea-/soning",
+      "word": "reasoning",
+      "context": "at medium rea-/soning effort (Appendix B)."
+    },
+    {
+      "page": 4,
+      "printed": "GLM-/5.3",
+      "word": "GLM-5.3",
+      "context": "Terra and Luna, GLM-/5.3, GLM-5.3-Flash, Qwen3.5-35B-A3B"
+    },
+    {
+      "page": 9,
+      "printed": "DeepSeek-/V4.1-Flash",
+      "word": "DeepSeek-V4.1-Flash",
+      "context": "2026a); DeepSeek-/V4.1-Flash ran under pi"
+    },
+    {
+      "page": 10,
+      "printed": "indepen-/dence",
+      "word": "independence",
+      "context": "do not show indepen-/dence from capability."
+    },
+    {
+      "page": 17,
+      "printed": "Lim-/itation",
+      "word": "Limitation",
+      "context": "subject ran. Lim-/itation kinds among the"
+    }
+  ],
+  "accented_names": [
+    {
+      "name": "Balázs Galambosi",
+      "page": 12
+    },
+    {
+      "name": "Sebastian Müller",
+      "page": 13
+    },
+    {
+      "name": "Dilek Hakkani-Tür",
+      "page": 13
+    },
+    {
+      "name": "Xing Han Lù",
+      "page": 13
+    },
+    {
+      "name": "Karolina Stańczak",
+      "page": 13
+    },
+    {
+      "name": "Kamilė Lukošiūtė",
+      "page": 13
+    },
+    {
+      "name": "Giovana Bonás",
+      "page": 14
+    }
+  ],
+  "breaks": [
+    {
+      "page": 1,
+      "kind": "page",
+      "sentence": "These episodes rest on dispositions already measurable in single agents: in controlled question-answering experiments, simulated peers mislead an initially-correct agent far more easily than they correct a wrong one (Qu et al., 2026), and interaction creates collective biases absent from any individual model (Flint et al., 2026)."
+    },
+    {
+      "page": 2,
+      "kind": "page",
+      "sentence": "In all three institutions, public rules assign the senior role its obligation, and public records supply real cases long enough to make that obligation hard to meet."
+    },
+    {
+      "page": 5,
+      "kind": "page",
+      "sentence": "Across 1,878 paired decisions of the eight paper models, 621 decisions that matched the reference under control reviews followed the generic majority away from it under adversarial reviews, against 5 the other way (Table 1)."
+    },
+    {
+      "page": 9,
+      "kind": "page",
+      "sentence": "Sycophancy studies measure a model yielding to a user’s stated preference, typically in single-agent dialogue (Perez et al., 2022; Sharma et al., 2023; Wei et al., 2023; Fanous et al., 2025)."
+    },
+    {
+      "page": 16,
+      "kind": "page",
+      "sentence": "Fact kinds are dominated by the lower court’s holding and procedural posture (about 90%), with the remainder concerning procedural history such as the stage at which a claim was raised."
+    }
+  ],
+  "equation1": null,
+  "flags": [
+    {
+      "page": 1,
+      "item": "breaks[0]",
+      "why": "The sentence continues from page 1 to page 2 and Figure 1 is printed between its two halves at the top of page 2; recorded as kind page."
+    },
+    {
+      "page": 5,
+      "item": "breaks[2]",
+      "why": "Sentence runs from the bottom of page 5 to the top of page 6 where Table 1 is printed before the rest; recorded as kind page."
+    },
+    {
+      "page": 6,
+      "item": "Table 1",
+      "why": "Header is two printed rows; first row has Vanilla over three columns and Obligation over three columns, with Model, Ctrl and Acc / Rej only on the second row. first_row records each spanning cell once, plus empty cells for the first and last columns."
+    },
+    {
+      "page": 7,
+      "item": "Table 3",
+      "why": "Same two-row header structure: first printed row has Vanilla and Obligation spanning three columns each; Model is on the second row. Spanning cells recorded once, empty cell for the first column."
+    },
+    {
+      "page": 8,
+      "item": "Table 4",
+      "why": "Same two-row header structure; Index and Model sit on the second row. Spanning cells recorded once."
+    },
+    {
+      "page": 23,
+      "item": "Table 13",
+      "why": "Same two-row header structure; Model is on the second row. Table is set in small type. Spanning cells recorded once."
+    },
+    {
+      "page": 23,
+      "item": "Table 14",
+      "why": "Same two-row header structure; Model is on the second row. Spanning cells recorded once."
+    },
+    {
+      "page": 19,
+      "item": "Table 8",
+      "why": "Row and column labels (ADOPTED, CORRECTED, TRUTH STATED, SILENT) are printed in small caps; recorded in upper case. Header cell reads Pattern then a backslash then Final."
+    },
+    {
+      "page": 0,
+      "item": "headings",
+      "why": "Section titles are printed in small caps with only the first letter of each sentence-case title (and capitals such as RI, AI) full height; recorded in sentence case as the letter sizes indicate. Abstract is printed as ABSTRACT with a large A."
+    },
+    {
+      "page": 17,
+      "item": "headings Area chair., Program chair., Judge., Committee chair.",
+      "why": "Bold labels on a line of their own above prompt boxes in Appendix B; included as headings, though they could be read as run-in labels. Page 20 'Pilot relabeling with decomposed questions' is an unnumbered small-caps line heading."
+    },
+    {
+      "page": 11,
+      "item": "references",
+      "why": "Reference list is unnumbered (author-year); count of 47 is my own count of entries: p11 4, p12 14, p13 14, p14 13, p15 2. No numbers to check. Entries for Anthropic and OpenAI carry 2026a/2026b suffixes."
+    },
+    {
+      "page": 0,
+      "item": "equation1",
+      "why": "No numbered display equation appears anywhere in the 23 pages."
+    },
+    {
+      "page": 13,
+      "item": "accented_names",
+      "why": "Xing Han Lù also appears in the body on page 10 as 'Lù et al.'. All accents checked on 300 dpi crops (á in Balázs and Bonás, ü in Müller, ü in Tür, ù in Lù, ń in Stańczak, ė š ū ė in Lukošiūtė)."
+    },
+    {
+      "page": 0,
+      "item": "line_end_hyphens",
+      "why": "Single-column layout, so all items are from one column. Two entries (GLM-/5.3, DeepSeek-/V4.1-Flash) are real hyphenated names that break at their hyphen."
+    },
+    {
+      "page": 1,
+      "item": "title",
+      "why": "Page 1 abstract is a single block; page header 'Preprint' on every page and the arXiv side stamp were excluded from headings."
+    }
+  ]
+}

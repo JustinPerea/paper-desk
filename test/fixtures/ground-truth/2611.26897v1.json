@@ -1,0 +1,508 @@
+{
+  "id": "2611.26897v1",
+  "pages": 28,
+  "tables": {
+    "count": 8,
+    "items": [
+      {
+        "label": "Table 1",
+        "page": 7,
+        "caption_position": "above",
+        "caption_start": "Examples of induced claims, abridged for presentation. |R| is the",
+        "first_row": [
+          "Failure description",
+          "|R|",
+          "Models"
+        ],
+        "distinct_cell": "Failure description",
+        "distinct_cell_row": "first"
+      },
+      {
+        "label": "Table 2",
+        "page": 8,
+        "caption_position": "above",
+        "caption_start": "Failure discoveries by agent configuration. Shared groups contain failures from",
+        "first_row": [
+          "Model",
+          "Harness",
+          "Failures",
+          "Groups",
+          "Shared",
+          "Largest"
+        ],
+        "distinct_cell": "Largest",
+        "distinct_cell_row": "first"
+      },
+      {
+        "label": "Table 3",
+        "page": 10,
+        "caption_position": "above",
+        "caption_start": "Semantic-review findings over 1,451 build rounds. A round may receive",
+        "first_row": [
+          "Finding",
+          "Rounds"
+        ],
+        "distinct_cell": "Finding",
+        "distinct_cell_row": "first"
+      },
+      {
+        "label": "Table 4",
+        "page": 23,
+        "caption_position": "above",
+        "caption_start": "Hyperparameters used in the experiments. The density-margin sweep is reported",
+        "first_row": [
+          "Symbol",
+          "Stage",
+          "What it controls",
+          "Value"
+        ],
+        "distinct_cell": "What it controls",
+        "distinct_cell_row": "first"
+      },
+      {
+        "label": "Table 5",
+        "page": 24,
+        "caption_position": "above",
+        "caption_start": "Seed-level breakdown of the 16-configuration campaign set. Groups are counted",
+        "first_row": [
+          "Suite",
+          "Seed task",
+          "Groups",
+          "Records",
+          "Configs."
+        ],
+        "distinct_cell": "Seed task",
+        "distinct_cell_row": "first"
+      },
+      {
+        "label": "Table 6",
+        "page": 25,
+        "caption_position": "above",
+        "caption_start": "Evidence supporting the 565 induced groups. Breadth counts observed failures and",
+        "first_row": [
+          "Breadth of supporting failures",
+          "Groups",
+          "Share"
+        ],
+        "distinct_cell": "Breadth of supporting failures",
+        "distinct_cell_row": "first"
+      },
+      {
+        "label": "Table 7",
+        "page": 28,
+        "caption_position": "above",
+        "caption_start": "Admission rejections over 1,451 build rounds.",
+        "first_row": [
+          "Gate",
+          "Rounds rejected",
+          "Evaluation cost"
+        ],
+        "distinct_cell": "Evaluation cost",
+        "distinct_cell_row": "first"
+      },
+      {
+        "label": "Table 8",
+        "page": 28,
+        "caption_position": "above",
+        "caption_start": "Corpus quality audit. The manual sample contains 20 environments; failure classification",
+        "first_row": [
+          "Check",
+          "Method",
+          "Result"
+        ],
+        "distinct_cell": "Method",
+        "distinct_cell_row": "first"
+      }
+    ]
+  },
+  "headings": [
+    {
+      "text": "Abstract",
+      "page": 1,
+      "text_directly_under": true
+    },
+    {
+      "text": "1. Introduction",
+      "page": 1,
+      "text_directly_under": true
+    },
+    {
+      "text": "2. Preliminaries",
+      "page": 3,
+      "text_directly_under": true
+    },
+    {
+      "text": "3. The ProbeAgent Framework",
+      "page": 4,
+      "text_directly_under": true
+    },
+    {
+      "text": "3.1. Establish failures",
+      "page": 4,
+      "text_directly_under": true
+    },
+    {
+      "text": "3.2. Test failure recurrence",
+      "page": 5,
+      "text_directly_under": true
+    },
+    {
+      "text": "3.3. Discover failure modes",
+      "page": 6,
+      "text_directly_under": true
+    },
+    {
+      "text": "4. Experiments",
+      "page": 7,
+      "text_directly_under": false
+    },
+    {
+      "text": "4.1. Experimental setup",
+      "page": 7,
+      "text_directly_under": true
+    },
+    {
+      "text": "4.2. Failure discovery across agents and tasks",
+      "page": 7,
+      "text_directly_under": true
+    },
+    {
+      "text": "4.3. Accuracy of failure-mode induction",
+      "page": 9,
+      "text_directly_under": true
+    },
+    {
+      "text": "4.4. Effectiveness of probe validation",
+      "page": 10,
+      "text_directly_under": true
+    },
+    {
+      "text": "4.5. Sibling testing separates recurring and task-specific failures",
+      "page": 10,
+      "text_directly_under": true
+    },
+    {
+      "text": "4.6. Grouping components and efficiency",
+      "page": 12,
+      "text_directly_under": true
+    },
+    {
+      "text": "5. Related Work",
+      "page": 13,
+      "text_directly_under": true
+    },
+    {
+      "text": "6. Conclusion",
+      "page": 14,
+      "text_directly_under": true
+    },
+    {
+      "text": "AI use statement",
+      "page": 15,
+      "text_directly_under": true
+    },
+    {
+      "text": "References",
+      "page": 15,
+      "text_directly_under": false
+    },
+    {
+      "text": "A. Implementation and Detailed Protocols",
+      "page": 20,
+      "text_directly_under": true
+    },
+    {
+      "text": "A.1. Probe construction and search",
+      "page": 20,
+      "text_directly_under": true
+    },
+    {
+      "text": "A.2. Similarity calibration and induction",
+      "page": 21,
+      "text_directly_under": true
+    },
+    {
+      "text": "A.3. Hyperparameters",
+      "page": 22,
+      "text_directly_under": true
+    },
+    {
+      "text": "B. Corpus and Failure Evidence",
+      "page": 23,
+      "text_directly_under": false
+    },
+    {
+      "text": "B.1. Agent configurations",
+      "page": 23,
+      "text_directly_under": true
+    },
+    {
+      "text": "B.2. Seed coverage",
+      "page": 23,
+      "text_directly_under": true
+    },
+    {
+      "text": "B.3. Attribution and breadth",
+      "page": 24,
+      "text_directly_under": true
+    },
+    {
+      "text": "B.4. Example claims",
+      "page": 24,
+      "text_directly_under": true
+    },
+    {
+      "text": "C. Additional Induction Results",
+      "page": 25,
+      "text_directly_under": false
+    },
+    {
+      "text": "C.1. Granularity",
+      "page": 25,
+      "text_directly_under": true
+    },
+    {
+      "text": "C.2. Comparison with a fixed taxonomy",
+      "page": 25,
+      "text_directly_under": true
+    },
+    {
+      "text": "C.3. Centering and calibration",
+      "page": 25,
+      "text_directly_under": true
+    },
+    {
+      "text": "C.4. Pair selection and computational cost",
+      "page": 26,
+      "text_directly_under": true
+    },
+    {
+      "text": "C.5. Human evaluation of failure descriptions",
+      "page": 26,
+      "text_directly_under": true
+    },
+    {
+      "text": "D. Agent Comparison and Resource Use",
+      "page": 26,
+      "text_directly_under": false
+    },
+    {
+      "text": "D.1. Controlled replay",
+      "page": 26,
+      "text_directly_under": true
+    },
+    {
+      "text": "D.2. Configuration contrasts",
+      "page": 27,
+      "text_directly_under": true
+    },
+    {
+      "text": "D.3. Token use",
+      "page": 27,
+      "text_directly_under": true
+    },
+    {
+      "text": "E. Admission Analysis and Corpus Audit",
+      "page": 28,
+      "text_directly_under": false
+    },
+    {
+      "text": "E.1. Admission-gate findings",
+      "page": 28,
+      "text_directly_under": true
+    },
+    {
+      "text": "E.2. Task and failure quality",
+      "page": 28,
+      "text_directly_under": true
+    }
+  ],
+  "references": {
+    "count": 58,
+    "numbered": true,
+    "first_entry_start": "Arash Afkanpour, Omkar Dige, Fatemeh Tavakoli, Negin",
+    "last_entry_start": "Mingchen Zhuge, Changsheng Zhao, Dylan R. Ashley, Wenyi",
+    "pages": [
+      15,
+      16,
+      17,
+      18,
+      19
+    ]
+  },
+  "line_end_hyphens": [
+    {
+      "page": 1,
+      "printed": "en-/vironments",
+      "word": "environments",
+      "context": "work in terminal en-/vironments [28, 37, 55]"
+    },
+    {
+      "page": 2,
+      "printed": "se-/quences",
+      "word": "sequences",
+      "context": "analyze trajectories, the se-/quences of actions and"
+    },
+    {
+      "page": 5,
+      "printed": "con-/structing",
+      "word": "constructing",
+      "context": "explanation by con-/structing tasks in which"
+    },
+    {
+      "page": 7,
+      "printed": "failure-/mode",
+      "word": "failure-mode",
+      "context": "which we generate failure-/mode descriptions. Table 1"
+    },
+    {
+      "page": 10,
+      "printed": "exe-/cutable",
+      "word": "executable",
+      "context": "further 638 after exe-/cutable controls pass. The"
+    },
+    {
+      "page": 13,
+      "printed": "asyn-/chronous",
+      "word": "asynchronous",
+      "context": "evaluates dynamic, asyn-/chronous environments [9, 14, 34]"
+    },
+    {
+      "page": 14,
+      "printed": "attribute-/guided",
+      "word": "attribute-guided",
+      "context": "DataGen combines attribute-/guided generation with code-based"
+    },
+    {
+      "page": 20,
+      "printed": "construc-/tion",
+      "word": "construction",
+      "context": "sol to probe construc-/tion, semantic review, trajectory"
+    }
+  ],
+  "accented_names": [
+    {
+      "name": "Hugo Laurençon",
+      "page": 15
+    },
+    {
+      "name": "Pierre Ménard",
+      "page": 15
+    },
+    {
+      "name": "Grégoire Mialon",
+      "page": 15
+    },
+    {
+      "name": "Xing Han Lù",
+      "page": 17
+    },
+    {
+      "name": "Karolina Stańczak",
+      "page": 17
+    },
+    {
+      "name": "Jürgen Schmidhuber",
+      "page": 19
+    }
+  ],
+  "breaks": [
+    {
+      "page": 1,
+      "kind": "page",
+      "sentence": "Improving agents therefore requires not only measuring failures, but also systematically discovering them and diagnosing their causes."
+    },
+    {
+      "page": 4,
+      "kind": "page",
+      "sentence": "The reference solution succeeds and inaction fails, as specified by Equation (2)."
+    },
+    {
+      "page": 6,
+      "kind": "page",
+      "sentence": "These are failures that look similar but belong to other groups."
+    },
+    {
+      "page": 9,
+      "kind": "page",
+      "sentence": "With 25% of failures held out before induction, ProbeAgent achieves 88.5% agreement on the 1,244-failure corpus at μ = 0.02."
+    },
+    {
+      "page": 8,
+      "kind": "float",
+      "sentence": "Moving from GLM-5 to GLM-5.2 under Terminus 2 lowers the number of distinct groups from 35 to 6, while moving Sonnet 4.5 from Claude Code to Terminus 2 raises it from 16 to 52 (Figure 5)."
+    }
+  ],
+  "equation1": {
+    "page": 4,
+    "symbols": "maxη𝔼[|ℐθ(𝒟η)|]s.t.C(η)≤Btest.",
+    "description": "\\max_{\\eta}\\ \\mathbb{E}\\left[\\left|\\mathcal{I}_{\\theta}(\\mathcal{D}_{\\eta})\\right|\\right] \\quad \\text{s.t.} \\quad C(\\eta) \\le B_{\\text{test}}."
+  },
+  "flags": [
+    {
+      "page": 1,
+      "item": "Figure 1",
+      "why": "Single-column paper; no column breaks. The only break kinds are page and float."
+    },
+    {
+      "page": 8,
+      "item": "break on p.8-9",
+      "why": "The GLM-5 sentence starts at the bottom of p.8 and ends at the top of p.9 after Figures 3, 4 and 5 (page and float break at once); recorded as float."
+    },
+    {
+      "page": 9,
+      "item": "Figure 3(b) and Figure 8",
+      "why": "Both contain grid-like panels but are captioned as figures; not counted as tables. Table count is 8 (Tables 1-8)."
+    },
+    {
+      "page": 22,
+      "item": "Algorithm 1",
+      "why": "Boxed algorithm with a caption; not counted as a table."
+    },
+    {
+      "page": 8,
+      "item": "Table 2 first row",
+      "why": "Six columns; the first column holds a logo plus the model name, and the Harness column a logo plus name. Cells recorded as the printed header text only."
+    },
+    {
+      "page": 25,
+      "item": "Table 6",
+      "why": "Contains a second header row (Attribution from sibling tests) mid-grid. first_row is the first header only."
+    },
+    {
+      "page": 1,
+      "item": "heading numbering",
+      "why": "Headings print a period after the number (1. Introduction, 3.1. Establish failures, A. ...). Recorded as printed."
+    },
+    {
+      "page": 15,
+      "item": "AI use statement",
+      "why": "Bold standalone line without a number, treated as an unnumbered heading. Unclear whether the paper intends it as a heading."
+    },
+    {
+      "page": 15,
+      "item": "References text_directly_under",
+      "why": "Set false: reference entries follow the heading immediately, no body paragraph."
+    },
+    {
+      "page": 1,
+      "item": "Abstract",
+      "why": "Printed in a heading style on its own line; counted as a heading."
+    },
+    {
+      "page": 4,
+      "item": "equation1",
+      "why": "Eq. (1) printed on p.4. Letters are script/blackboard: 𝔼 (double-struck E), ℐ (script I), 𝒟 (script D). The subscript under max is η."
+    },
+    {
+      "page": 19,
+      "item": "references",
+      "why": "58 entries numbered [1]-[58]; no number skipped or repeated. List spans pp.15-19."
+    },
+    {
+      "page": 15,
+      "item": "accented_names",
+      "why": "Also printed: Ludwig-Maximilians-Universität München (affiliation, p.1), not a person; excluded."
+    }
+  ]
+}

@@ -23,6 +23,21 @@ arXiv LaTeXML HTML pages, fetched with curl from `https://arxiv.org/html/<id>` o
 
 Other parser cases (nested tables, listings, panel tables, swallowed sections, author blocks with affiliation text) use short synthetic snippets in `test/parser-coverage.test.ts`: class names and nesting copied from real pages, text invented.
 
+## ground-truth/
+
+One JSON file per paper above, recording what each PDF prints. The PDFs are the v1 files from arXiv, and their licences were checked again on the abstract pages on 2026-12-10 (CC BY 4.0 each). Each record was read from images of the printed pages (150 dpi, with 300 dpi crops for small print and accents) by a reader that saw no converter output. The reader copied ordinary spelling from `pdftotext`, but never accents, symbols, reading order or caption pairing. Each record was then compared with the LaTeXML HTML in this folder. Every disagreement was settled on the page image, because the HTML is built from the TeX source and can differ from the PDF: 2611.33896's appendix is lettered A to C in the PDF and numbered 7 to 9 in the HTML.
+
+Fields, each with the page it is printed on:
+
+- `tables.items[]`: label, caption above or below the grid, the caption's first words, the first printed row, and `distinct_cell`. `distinct_cell` is a cell that appears in no other table of the paper. It comes from the first row where one qualifies and from a data row otherwise (`distinct_cell_row`), and it was checked as a whole cell against every table in the HTML and counted in the PDF text.
+- `headings[]`: every heading printed on a line of its own, in reading order, with `text_directly_under` saying whether body text follows before the next heading. Run-in headings that start a paragraph are left out.
+- `references`: the number of printed entries, and the first words of the first and last.
+- `line_end_hyphens[]`: words the PDF splits across a line end with a hyphen, and the word as it reads joined.
+- `accented_names[]`: names printed with a diacritic, in composed form.
+- `breaks[]`: sentences that a column end, a page end, a footnote or a float interrupts.
+- `equation1`: the symbols of the display numbered (1) in reading order, and a LaTeX description.
+- `flags[]`: anything the reader was unsure of, and every later change with its reason.
+
 ## records/
 
 `records/2611.27139.record.json` is the reader's own output for 2611.27139 from the 2026-11-28 coverage run, with the critic pass on. It is unedited and is not a gold record: an accuracy audit found one misleading sentence and some loose wording in it (see `implementation-notes.md`, "Final measurement"). It is here so the tests and the script eval cover a record with `counter_evidence` at the size the new reader writes. The paper is CC BY 4.0.

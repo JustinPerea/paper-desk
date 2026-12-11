@@ -1,0 +1,739 @@
+{
+  "id": "2611.27106v1",
+  "pages": 28,
+  "tables": {
+    "count": 17,
+    "items": [
+      {
+        "label": "Table 1",
+        "page": 5,
+        "caption_position": "below",
+        "caption_start": "Related-work contrast. Structured-output benches emphasize decoding engines; validity–",
+        "first_row": [
+          "Benchmark family",
+          "Typical unit of analysis",
+          "Gap relative to this protocol"
+        ],
+        "distinct_cell": "Benchmark family",
+        "distinct_cell_row": "first"
+      },
+      {
+        "label": "Table 2",
+        "page": 6,
+        "caption_position": "below",
+        "caption_start": "Research-question and hypothesis evidence boundary for the confirmatory study.",
+        "first_row": [
+          "Question",
+          "Current evidence",
+          "Admissible claim"
+        ],
+        "distinct_cell": "Admissible claim",
+        "distinct_cell_row": "first"
+      },
+      {
+        "label": "Table 3",
+        "page": 7,
+        "caption_position": "below",
+        "caption_start": "Task families in the current artifact.",
+        "first_row": [
+          "Task",
+          "Input",
+          "Required output"
+        ],
+        "distinct_cell": "Required output",
+        "distinct_cell_row": "first"
+      },
+      {
+        "label": "Table 4",
+        "page": 7,
+        "caption_position": "below",
+        "caption_start": "Mechanisms exercised by the confirmatory lowest-common-denominator matrix.",
+        "first_row": [
+          "Condition",
+          "Confirmatory LCD mechanism",
+          "Interpretation limit"
+        ],
+        "distinct_cell": "Confirmatory LCD mechanism",
+        "distinct_cell_row": "first"
+      },
+      {
+        "label": "Table 5",
+        "page": 8,
+        "caption_position": "below",
+        "caption_start": "Task-specific confirmatory scorers and hardening implemented in the executable artifact.",
+        "first_row": [
+          "Task",
+          "Confirmatory primary score",
+          "Hardening in the artifact"
+        ],
+        "distinct_cell": "Hardening in the artifact",
+        "distinct_cell_row": "first"
+      },
+      {
+        "label": "Table 6",
+        "page": 10,
+        "caption_position": "below",
+        "caption_start": "Frozen instance-clustered power diagnostics from config/analysis_plan.json. MDEs",
+        "first_row": [
+          "Task",
+          "Instances",
+          "Approx. MDE (quality)",
+          "Equiv. power @ 0",
+          "Notes"
+        ],
+        "distinct_cell": "Approx. MDE (quality)",
+        "distinct_cell_row": "first"
+      },
+      {
+        "label": "Table 7",
+        "page": 11,
+        "caption_position": "below",
+        "caption_start": "Confirmatory schema-validity rates (%) by implementation condition and task. Overall",
+        "first_row": [
+          "Condition",
+          "Extract",
+          "SQL",
+          "Summary",
+          "Compliance",
+          "Workflow",
+          "Overall"
+        ],
+        "distinct_cell": "99.3",
+        "distinct_cell_row": "data"
+      },
+      {
+        "label": "Table 8",
+        "page": 11,
+        "caption_position": "below",
+        "caption_start": "Confirmatory mean automated quality by implementation condition and task. Quality",
+        "first_row": [
+          "Condition",
+          "Extract",
+          "SQL",
+          "Summary",
+          "Compliance",
+          "Workflow",
+          "Overall"
+        ],
+        "distinct_cell": "0.921",
+        "distinct_cell_row": "data"
+      },
+      {
+        "label": "Table 9",
+        "page": 12,
+        "caption_position": "below",
+        "caption_start": "RQ2 contingency: schema-valid rows versus metric-flagged task discrepancies, with",
+        "first_row": [
+          "Task",
+          "Rows",
+          "Designs",
+          "Schema-valid",
+          "Flagged (q < 0.99)",
+          "Mean q"
+        ],
+        "distinct_cell": "compliance_qa",
+        "distinct_cell_row": "data"
+      },
+      {
+        "label": "Table 10",
+        "page": 12,
+        "caption_position": "below",
+        "caption_start": "Condition×task interaction residuals for mean quality after removing additive condition",
+        "first_row": [
+          "Condition",
+          "Extract",
+          "SQL",
+          "Summary",
+          "Compliance",
+          "Workflow"
+        ],
+        "distinct_cell": "+0.017",
+        "distinct_cell_row": "data"
+      },
+      {
+        "label": "Table 11",
+        "page": 13,
+        "caption_position": "below",
+        "caption_start": "Updated zero-retry versus final-after-budget ablation (pilot matrix: 5 samples ×",
+        "first_row": [
+          "Condition",
+          "Metric",
+          "PydanticAI",
+          "LangGraph",
+          "DSPy",
+          "Plain SDK",
+          "Agno",
+          "CrewAI"
+        ],
+        "distinct_cell": "Metric",
+        "distinct_cell_row": "first"
+      },
+      {
+        "label": "Table 12",
+        "page": 13,
+        "caption_position": "below",
+        "caption_start": "PydanticAI domain-validator ablation (15 instances × 3 replicates per cell). Enabling",
+        "first_row": [
+          "Condition",
+          "Task",
+          "Schema%",
+          "Quality",
+          "Calls"
+        ],
+        "distinct_cell": "Validators off",
+        "distinct_cell_row": "data"
+      },
+      {
+        "label": "Table 13",
+        "page": 14,
+        "caption_position": "below",
+        "caption_start": "PydanticAI typed-dependency ablation (15 instances × 3 replicates). Typed deps",
+        "first_row": [
+          "Condition",
+          "Task",
+          "Schema%",
+          "Quality",
+          "Calls",
+          "Typed-deps trace"
+        ],
+        "distinct_cell": "Typed-deps trace",
+        "distinct_cell_row": "first"
+      },
+      {
+        "label": "Table 14",
+        "page": 16,
+        "caption_position": "below",
+        "caption_start": "Benchmark task families as business interfaces. Schema validity is an admission control",
+        "first_row": [
+          "Task family",
+          "Business process",
+          "What “good” must mean operationally"
+        ],
+        "distinct_cell": "Business process",
+        "distinct_cell_row": "first"
+      },
+      {
+        "label": "Table 15",
+        "page": 18,
+        "caption_position": "below",
+        "caption_start": "Primary validity threats, their effect on confirmatory claims, and mitigations.",
+        "first_row": [
+          "Threat",
+          "Consequence for this paper",
+          "Mitigation in the confirmatory design"
+        ],
+        "distinct_cell": "Consequence for this paper",
+        "distinct_cell_row": "first"
+      },
+      {
+        "label": "Table 16",
+        "page": 27,
+        "caption_position": "below",
+        "caption_start": "Evidence required to attribute an outcome to a concrete mechanism rather than a",
+        "first_row": [
+          "Mechanism",
+          "Minimum active condition",
+          "Required evidence"
+        ],
+        "distinct_cell": "Minimum active condition",
+        "distinct_cell_row": "first"
+      },
+      {
+        "label": "Table 17",
+        "page": 28,
+        "caption_position": "below",
+        "caption_start": "Static surface of the current implementation adapters. LOC and marker counts are",
+        "first_row": [
+          "Condition",
+          "Files",
+          "LOC",
+          "Markers",
+          "Optional dependencies"
+        ],
+        "distinct_cell": "Optional dependencies",
+        "distinct_cell_row": "first"
+      }
+    ]
+  },
+  "headings": [
+    {
+      "text": "Abstract",
+      "page": 1,
+      "text_directly_under": true
+    },
+    {
+      "text": "1 Introduction",
+      "page": 1,
+      "text_directly_under": true
+    },
+    {
+      "text": "2 Reliability Layers",
+      "page": 3,
+      "text_directly_under": true
+    },
+    {
+      "text": "3 Related Work",
+      "page": 4,
+      "text_directly_under": true
+    },
+    {
+      "text": "4 Research Questions and Hypotheses",
+      "page": 5,
+      "text_directly_under": true
+    },
+    {
+      "text": "5 Benchmark Design",
+      "page": 6,
+      "text_directly_under": false
+    },
+    {
+      "text": "5.1 Design Overview",
+      "page": 6,
+      "text_directly_under": true
+    },
+    {
+      "text": "5.2 Tasks",
+      "page": 7,
+      "text_directly_under": true
+    },
+    {
+      "text": "5.3 Implementation Conditions",
+      "page": 7,
+      "text_directly_under": true
+    },
+    {
+      "text": "5.4 Structural and Task-Specific Outcomes",
+      "page": 7,
+      "text_directly_under": true
+    },
+    {
+      "text": "5.5 Normalized Record and Scoring Boundary",
+      "page": 8,
+      "text_directly_under": true
+    },
+    {
+      "text": "5.6 Fairness Rules",
+      "page": 8,
+      "text_directly_under": true
+    },
+    {
+      "text": "6 Experimental Setup and Analysis Plan",
+      "page": 8,
+      "text_directly_under": false
+    },
+    {
+      "text": "6.1 Confirmatory Configuration",
+      "page": 8,
+      "text_directly_under": true
+    },
+    {
+      "text": "6.2 Estimands and Hypotheses",
+      "page": 9,
+      "text_directly_under": true
+    },
+    {
+      "text": "6.3 Engineering Outcomes",
+      "page": 9,
+      "text_directly_under": true
+    },
+    {
+      "text": "7 Failure Classification",
+      "page": 9,
+      "text_directly_under": true
+    },
+    {
+      "text": "8 Results",
+      "page": 10,
+      "text_directly_under": false
+    },
+    {
+      "text": "8.1 Confirmatory Primary Matrix (RQ1–RQ3)",
+      "page": 10,
+      "text_directly_under": true
+    },
+    {
+      "text": "8.2 Hypothesis Checks: Separability and Interactions",
+      "page": 11,
+      "text_directly_under": true
+    },
+    {
+      "text": "8.3 Paired Contrasts versus the SDK Reference",
+      "page": 12,
+      "text_directly_under": true
+    },
+    {
+      "text": "8.4 Ablations for Mechanism Evidence (RQ4)",
+      "page": 12,
+      "text_directly_under": true
+    },
+    {
+      "text": "9 Discussion",
+      "page": 13,
+      "text_directly_under": false
+    },
+    {
+      "text": "9.1 From Hypotheses to Discriminating Contrasts",
+      "page": 13,
+      "text_directly_under": true
+    },
+    {
+      "text": "9.2 What the Technology Stack Is Doing",
+      "page": 14,
+      "text_directly_under": true
+    },
+    {
+      "text": "9.3 What Lower Task Scores Still Show",
+      "page": 15,
+      "text_directly_under": true
+    },
+    {
+      "text": "9.4 Implications for Engineering Practice",
+      "page": 15,
+      "text_directly_under": true
+    },
+    {
+      "text": "10 Business Implications",
+      "page": 15,
+      "text_directly_under": true
+    },
+    {
+      "text": "10.1 Where Schema-Validated Workflows Show Up",
+      "page": 15,
+      "text_directly_under": true
+    },
+    {
+      "text": "10.2 What the Confirmatory Evidence Means for Buyers and Builders",
+      "page": 16,
+      "text_directly_under": true
+    },
+    {
+      "text": "10.3 Choosing a Stack Without Buying a Slogan",
+      "page": 16,
+      "text_directly_under": true
+    },
+    {
+      "text": "10.4 Operating Model: Controls, Cost, and Accountability",
+      "page": 17,
+      "text_directly_under": true
+    },
+    {
+      "text": "10.5 Limits of the Business Reading",
+      "page": 17,
+      "text_directly_under": true
+    },
+    {
+      "text": "11 Threats to Validity and Limitations",
+      "page": 17,
+      "text_directly_under": true
+    },
+    {
+      "text": "12 Artifact, Data, and Ethical Considerations",
+      "page": 18,
+      "text_directly_under": false
+    },
+    {
+      "text": "12.1 Availability and Provenance",
+      "page": 18,
+      "text_directly_under": true
+    },
+    {
+      "text": "12.2 Data and Privacy",
+      "page": 19,
+      "text_directly_under": true
+    },
+    {
+      "text": "12.3 Responsible Interpretation",
+      "page": 19,
+      "text_directly_under": true
+    },
+    {
+      "text": "13 Conclusion",
+      "page": 19,
+      "text_directly_under": true
+    },
+    {
+      "text": "References",
+      "page": 20,
+      "text_directly_under": true
+    },
+    {
+      "text": "A Reproducibility Appendix",
+      "page": 24,
+      "text_directly_under": false
+    },
+    {
+      "text": "A.1 Repository Layout",
+      "page": 24,
+      "text_directly_under": true
+    },
+    {
+      "text": "A.2 Environment and No-API Checks",
+      "page": 24,
+      "text_directly_under": true
+    },
+    {
+      "text": "A.3 Live Run Workflow",
+      "page": 24,
+      "text_directly_under": true
+    },
+    {
+      "text": "A.4 Result Bundle",
+      "page": 25,
+      "text_directly_under": true
+    },
+    {
+      "text": "A.5 Paper and Release Checks",
+      "page": 25,
+      "text_directly_under": true
+    },
+    {
+      "text": "B Implementation and Ablation Patterns",
+      "page": 26,
+      "text_directly_under": true
+    },
+    {
+      "text": "B.1 Independent Acceptance Boundary",
+      "page": 26,
+      "text_directly_under": true
+    },
+    {
+      "text": "B.2 Feature-Using PydanticAI Condition",
+      "page": 26,
+      "text_directly_under": true
+    },
+    {
+      "text": "B.3 Mechanism-Specific Conditions",
+      "page": 27,
+      "text_directly_under": true
+    },
+    {
+      "text": "B.4 Adapter Surface Diagnostics",
+      "page": 27,
+      "text_directly_under": true
+    },
+    {
+      "text": "B.5 Schema-Change Exercise",
+      "page": 27,
+      "text_directly_under": true
+    }
+  ],
+  "references": {
+    "count": 52,
+    "numbered": false,
+    "first_entry_start": "Agno. Structured Output for Agents. https://docs.agno.com/input-output/",
+    "last_entry_start": "Lianmin Zheng, Wei-Lin Chiang, Ying Sheng, Siyuan Zhuang,",
+    "pages": [
+      20,
+      21,
+      22,
+      23
+    ]
+  },
+  "line_end_hyphens": [
+    {
+      "page": 1,
+      "printed": "business-/workflow",
+      "word": "business-workflow",
+      "context": "five business-/workflow tasks and"
+    },
+    {
+      "page": 5,
+      "printed": "hypothe-/ses",
+      "word": "hypotheses",
+      "context": "and three pre-specified hypothe-/ses about schema-validated"
+    },
+    {
+      "page": 6,
+      "printed": "Con-/dition",
+      "word": "Condition",
+      "context": "uniform additive shifts. Con-/dition and task will"
+    },
+    {
+      "page": 9,
+      "printed": "attempt-/level",
+      "word": "attempt-level",
+      "context": "calls; (2) attempt-/level retry and validation"
+    },
+    {
+      "page": 12,
+      "printed": "un-/der",
+      "word": "under",
+      "context": "are archived un-/der inferential/"
+    },
+    {
+      "page": 15,
+      "printed": "extrac-/tion",
+      "word": "extraction",
+      "context": "especially in extrac-/tion and compliance QA"
+    },
+    {
+      "page": 17,
+      "printed": "unsuper-/vised",
+      "word": "unsupervised",
+      "context": "certify unsuper-/vised financial, compliance, or"
+    },
+    {
+      "page": 19,
+      "printed": "op-/erational",
+      "word": "operational",
+      "context": "financial, compliance, or op-/erational use. Schema-valid fields"
+    }
+  ],
+  "accented_names": [
+    {
+      "name": "Aurora Pinzón Arzola",
+      "page": 1
+    },
+    {
+      "name": "Šimsa",
+      "page": 4
+    },
+    {
+      "name": "Heinrich Küttler",
+      "page": 21
+    },
+    {
+      "name": "Tim Rocktäschel",
+      "page": 21
+    },
+    {
+      "name": "Štěpán Šimsa",
+      "page": 23
+    },
+    {
+      "name": "Milan Šulc",
+      "page": 23
+    },
+    {
+      "name": "Michal Uřičář",
+      "page": 23
+    },
+    {
+      "name": "Matěj Kocián",
+      "page": 23
+    },
+    {
+      "name": "Matyáš Skalický",
+      "page": 23
+    },
+    {
+      "name": "Jiří Matas",
+      "page": 23
+    },
+    {
+      "name": "Mickaël Coustaty",
+      "page": 23
+    },
+    {
+      "name": "Tegawendé F. Bissyandé",
+      "page": 23
+    },
+    {
+      "name": "Sönke Tenckhoff",
+      "page": 23
+    },
+    {
+      "name": "Rémi Louf",
+      "page": 23
+    }
+  ],
+  "breaks": [
+    {
+      "page": 3,
+      "kind": "page",
+      "sentence": "A fair protocol must therefore distinguish a matched lowest-common-denominator condition from feature-using ablations."
+    },
+    {
+      "page": 8,
+      "kind": "page",
+      "sentence": "The confirmatory run uses openai:gpt-4o-mini, six implementation conditions, five task families, and three nested replicates on distinct label-derivable instances (100 extraction and 50 per other task):"
+    },
+    {
+      "page": 6,
+      "kind": "float",
+      "sentence": "The primary matrix therefore compares integration paths under provider- or library-mediated schema enforcement; it does not compare typed output with unconstrained text."
+    },
+    {
+      "page": 10,
+      "kind": "float",
+      "sentence": "PydanticAI and LangGraph achieved ceiling schema validity (100%) with mean quality 0.935–0.940; DSPy was nearly identical (99.8% schema validity; quality 0.911)."
+    },
+    {
+      "page": 17,
+      "kind": "float",
+      "sentence": "Researcher familiarity may also make one adapter more idiomatic than another."
+    }
+  ],
+  "equation1": {
+    "page": 7,
+    "symbols": "FinalValid(f,t)=1|Df,t|∑i∈Df,t⊮[vi=1],",
+    "description": "\\mathrm{FinalValid}(f,t) = \\frac{1}{|D_{f,t}|} \\sum_{i \\in D_{f,t}} \\mathbb{1}[v_i = 1],"
+  },
+  "flags": [
+    {
+      "page": 7,
+      "item": "Equation (1)",
+      "why": "The indicator glyph before [v_i = 1] prints as a double vertical bar struck through by a slash (a font fallback for the blackboard-bold 1); recorded as ⊮. The same glyph appears in equation (2). Actual meaning is the indicator function."
+    },
+    {
+      "page": 11,
+      "item": "Table 7 distinct_cell",
+      "why": "Every first-row cell and every first-data-row cell of Table 7 (PydanticAI, 100.0, ...) also appears in another table; Table 7 and Table 8 share all labels. Used 99.3, which is in data row 3 (DSPy, Extract), not the first data row."
+    },
+    {
+      "page": 12,
+      "item": "Table 12 distinct_cell",
+      "why": "All first-row cells also occur in Table 13; used first-data-row cell Validators off."
+    },
+    {
+      "page": 12,
+      "item": "Table 9 first_row",
+      "why": "The header rule extends past the last printed header cell (Mean q) as if there were a seventh, empty column; recorded six cells."
+    },
+    {
+      "page": 10,
+      "item": "Table 6 first_row",
+      "why": "Last-but-one header reads Equiv. power @ 0 as printed (the cell is cut off with no closing text)."
+    },
+    {
+      "page": 18,
+      "item": "Table 15 first_row",
+      "why": "Third header cell wraps onto two lines (de-/sign) within one cell; recorded as one cell, Mitigation in the confirmatory design."
+    },
+    {
+      "page": 5,
+      "item": "Table 1 caption",
+      "why": "Caption begins Related-work contrast. and wraps; caption_start cut at validity– (en dash)."
+    },
+    {
+      "page": 20,
+      "item": "references",
+      "why": "Reference list is unnumbered (author-year style); count of 52 comes from counting entries by hand across pages 20 to 23 (14, 11, 15, 12)."
+    },
+    {
+      "page": 1,
+      "item": "pages",
+      "why": "Single-column layout; no column breaks exist. Breaks recorded are page and float breaks (kind float marks a page break with a table printed between the two halves, at the top of the next page)."
+    },
+    {
+      "page": 24,
+      "item": "Listings 1 to 7 and Table 17 continued code boxes",
+      "why": "Code listings (Listing 1 to 7) are boxed code, not counted as tables; Listing 3 continues from p24 to p25 and Listing 7 from p26 to p27."
+    },
+    {
+      "page": 1,
+      "item": "line_end_hyphens",
+      "why": "business-/workflow, attempt-/level are real compounds that break at their hyphen; the others are break-only hyphens. Abstract on page 1 treated as body text."
+    },
+    {
+      "page": 1,
+      "item": "Abstract heading",
+      "why": "Abstract heading is printed centered and smaller; recorded as heading."
+    },
+    {
+      "page": 12,
+      "item": "Table 9 distinct_cell",
+      "why": "Changed in review from 'Flagged (q < 0.99)': Header \"Flagged (q < 0.99)\" has math spacing that converters print either way; compliance_qa (first data row) occurs once in the PDF text."
+    }
+  ]
+}
