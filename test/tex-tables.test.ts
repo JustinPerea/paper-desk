@@ -10,6 +10,7 @@ import { hasPython, runPython } from "./support/python";
  * The TeX route's tables (latex_tables.py, stage 3) against the truth conventions the acceptance checks use: a
  * label over several columns sits in the leftmost column of its span with the rest of the span empty, a label over
  * several rows sits in the first row of its span with the cells below empty, and a grouped header is two rows.
+ * Where no rule closes a styled header, the header is the rows set like the first; row colours never reach a cell.
  * The tables are written from scratch for these cases; no paper text is copied.
  */
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -69,6 +70,86 @@ Beam & Min & Max \\
 \midrule
 Oak & 3 & 9 \\
 \bottomrule`,
+  // a style with no rule under its banded header row (the band and the header macro expanded, as prepare_tex
+  // passes them): the first rule comes four body rows down, and zebra and total rows carry colours of their own
+  banded: String.raw`\rowcolor{band}
+\smash{\raisebox{0pt}[\height][0pt]{\rmfamily\bfseries Name}} & \smash{\raisebox{0pt}[\height][0pt]{\rmfamily\bfseries Kind}} & \smash{\raisebox{0pt}[\height][0pt]{\rmfamily\bfseries Count}} \\
+\rowcolor{zebra}
+Alpha & first & 12 \\
+Beta & second & 7 \\
+\rowcolor{zebra}
+Gamma & third & 3 \\
+\addlinespace[3pt]\midrule[0.3pt]\addlinespace[2pt]
+Delta & fourth & 5 \\
+\midrule[0.3pt]
+\rowcolor{white}\textbf{All} & & \textbf{27} \\
+\arrayrulecolor{ink}\specialrule{0.5pt}{0pt}{0pt}`,
+  // a header of names, units and sub-labels, set alike and closed by a rule: three header rows
+  units: String.raw`\toprule
+Method & Time & Memory \\
+ & (s) & (GB) \\
+ & mean & peak \\
+\midrule
+Plain & 4.1 & 2.0 \\
+Cached & 1.3 & 2.6 \\
+\bottomrule`,
+  // a bold group label over plain column names, then a row of shares, all above the rule: three header rows
+  labelled: String.raw`\toprule
+ & \multicolumn{3}{c}{\textbf{Recall}} \\
+\cmidrule(l){2-4}
+\textbf{Model} & Short & Medium & Long \\
+Share (\%) & 40 & 35 & 25 \\
+\midrule
+Small & 0.61 & 0.52 & 0.40 \\
+Large & 0.74 & 0.66 & 0.58 \\
+\bottomrule`,
+  // a header block made only of group-label rows, set differently (a bold label, then plain ones): all header
+  grouponly: String.raw`\toprule
+ & \multicolumn{4}{c}{\textbf{Accuracy}} \\
+\cmidrule(lr){2-5}
+ & \multicolumn{2}{c}{Short} & \multicolumn{2}{c}{Long} \\
+\cmidrule(lr){2-3}\cmidrule(lr){4-5}
+Model & \multicolumn{2}{c}{n = 50} & \multicolumn{2}{c}{n = 20} \\
+\midrule
+Small & 0.6 & 0.5 & 0.4 & 0.3 \\
+Large & 0.7 & 0.6 & 0.5 & 0.4 \\
+\bottomrule`,
+  // spanning section labels below the rule that closes the header: body rows
+  bodyspan: String.raw`\toprule
+\textbf{Task} & \textbf{Score} & \textbf{Time} \\
+\midrule
+\multicolumn{3}{l}{Group A} \\
+Parse & 91 & 12 \\
+Sort & 88 & 9 \\
+\multicolumn{3}{l}{Group B} \\
+Merge & 79 & 15 \\
+\bottomrule`,
+  // a banded header with no rule under it and a spanning section label lower down: only rows at the top count
+  midspan: String.raw`\rowcolor{band}\textbf{Task} & \textbf{Score} & \textbf{Time} \\
+\multicolumn{3}{l}{Group A} \\
+Parse & 91 & 12 \\
+Sort & 88 & 9 \\
+\midrule
+Total & 179 & 21 \\`,
+  // no \midrule: rules only above and below give no header row; no rules at all, the first row is the header
+  toponly: String.raw`\toprule
+\textbf{Name} & \textbf{Value} \\
+Alpha & 1 \\
+Beta & 2 \\
+Gamma & 3 \\
+\bottomrule`,
+  bare: String.raw`\rowcolor{band}\textbf{Name} & \textbf{Value} \\
+\rowcolor{zebra}Alpha & 1 \\
+Beta & 2 \\
+\rowcolor{zebra}Gamma & 3 \\`,
+  // a two-row header in bold on a band, zebra body rows, and the first rule above the total row
+  zebra: String.raw`\rowcolor{head}\textbf{Region} & \multicolumn{2}{c}{\textbf{Sales}} \\
+\rowcolor{head} & \textbf{Q1} & \textbf{Q2} \\
+\rowcolor{zebra}North & 10 & 12 \\
+South & 8 & 9 \\
+\rowcolor{zebra}East & 7 & 11 \\
+\midrule
+Total & 25 & 32 \\`,
 };
 
 const dir = mkdtempSync(join(tmpdir(), "tex-tables-"));
@@ -81,11 +162,16 @@ interface TableJson {
   spans: Array<{ row: number; first_col: number; last_col: number }>;
 }
 let rendered: Record<string, string> = {};
+/** x, or a failed test naming what is missing: a missing row or cell never reads as an empty one. */
+function must<T>(x: T | undefined, what: string): T {
+  assert.ok(x !== undefined, `missing: ${what}`);
+  return x;
+}
 const json = (id: string): TableJson => JSON.parse(readFileSync(join(dir, "out/tables", `${id}.json`), "utf8"));
 
 /** The markdown table's rows as the acceptance check reads them: every `|` line but the separator. */
 function grid(id: string): string[][] {
-  return rendered[id]
+  return must(rendered[id], `stage 3's table ${id}`)
     .split("\n")
     .filter((l) => l.startsWith("|") && !/^\|(\s*:?-+:?\s*\|)+$/.test(l))
     .map((l) => l.slice(2, -2).split(" | ").map((c) => c.trim()));
@@ -151,7 +237,7 @@ test("tables: a data row's label across the table, and a value across two column
     ["Two", "none", ""],
   ]);
   assert.deepEqual(json("spanrow").spans, [{ row: 2, first_col: 1, last_col: 2 }]);
-  assert.match(rendered.spanrow, /row "Two": "none" spans First through Second/);
+  assert.match(must(rendered.spanrow, "stage 3's table spanrow"), /row "Two": "none" spans First through Second/);
 });
 
 test("tables: the agent's header_rows and columns overrides still decide the header", { skip }, () => {
@@ -166,4 +252,86 @@ test("tables: the agent's header_rows and columns overrides still decide the hea
     ["Beam", "Load min", "Load max"],
     ["Oak", "3", "9"],
   ]);
+});
+
+test("tables: with no rule under a banded header row, the header is the rows set like the first", { skip }, () => {
+  const g = grid("banded");
+  assert.equal(g.length, 6);
+  assert.deepEqual(must(g[0], "banded's header row").map((c) => /(Name|Kind|Count)$/.test(c)), [true, true, true]);
+  assert.deepEqual(g.slice(1), [
+    ["Alpha", "first", "12"],
+    ["Beta", "second", "7"],
+    ["Gamma", "third", "3"],
+    ["Delta", "fourth", "5"],
+    ["**All**", "", "**27**"],
+  ]);
+  assert.equal(json("banded").header_rows, 1);
+});
+
+test("tables: a header of three rows set alike and closed by a rule keeps its three rows", { skip }, () => {
+  assert.deepEqual(grid("units"), [
+    ["Method", "Time", "Memory"],
+    ["", "(s)", "(GB)"],
+    ["", "mean", "peak"],
+    ["Plain", "4.1", "2.0"],
+    ["Cached", "1.3", "2.6"],
+  ]);
+  assert.equal(json("units").header_rows, 3);
+});
+
+test("tables: a bold group label over plain column names does not end the header", { skip }, () => {
+  assert.deepEqual(grid("labelled"), [
+    ["", "**Recall**", "", ""],
+    ["**Model**", "Short", "Medium", "Long"],
+    ["Share (%)", "40", "35", "25"],
+    ["Small", "0.61", "0.52", "0.40"],
+    ["Large", "0.74", "0.66", "0.58"],
+  ]);
+  assert.equal(json("labelled").header_rows, 3);
+});
+
+test("tables: group-label rows at the top of the header stay header, however each is set", { skip }, () => {
+  assert.deepEqual(grid("grouponly"), [
+    ["", "**Accuracy**", "", "", ""],
+    ["", "Short", "", "Long", ""],
+    ["Model", "n = 50", "", "n = 20", ""],
+    ["Small", "0.6", "0.5", "0.4", "0.3"],
+    ["Large", "0.7", "0.6", "0.5", "0.4"],
+  ]);
+  assert.equal(json("grouponly").header_rows, 3);
+});
+
+test("tables: a spanning row below the header's rule, or lower in a rule-free block, is a body row", { skip }, () => {
+  const body = json("bodyspan");
+  assert.equal(body.header_rows, 1);
+  assert.deepEqual(body.columns, ["Task", "Score", "Time"]);
+  assert.deepEqual(body.rows, [["Group A", "", ""], ["Parse", "91", "12"], ["Sort", "88", "9"], ["Group B", "", ""], ["Merge", "79", "15"]]);
+  const mid = json("midspan");
+  assert.equal(mid.header_rows, 1);
+  assert.deepEqual(mid.columns, ["Task", "Score", "Time"]);
+  assert.deepEqual(mid.rows, [["Group A", "", ""], ["Parse", "91", "12"], ["Sort", "88", "9"], ["Total", "179", "21"]]);
+});
+
+test("tables: with no \\midrule, rules only above and below give no header row and no rules give one", { skip }, () => {
+  const top = json("toponly");
+  assert.equal(top.header_rows, 0);
+  assert.deepEqual(top.columns, ["", ""]);
+  assert.deepEqual(top.rows, [["Name", "Value"], ["Alpha", "1"], ["Beta", "2"], ["Gamma", "3"]]);
+  const bare = json("bare");
+  assert.equal(bare.header_rows, 1);
+  assert.deepEqual(bare.columns, ["Name", "Value"]);
+  assert.deepEqual(bare.rows, [["Alpha", "1"], ["Beta", "2"], ["Gamma", "3"]]);
+});
+
+test("tables: a bold header on a band keeps both its rows, and row colours never reach a cell", { skip }, () => {
+  assert.deepEqual(grid("zebra"), [
+    ["**Region**", "**Sales**", ""],
+    ["", "**Q1**", "**Q2**"],
+    ["North", "10", "12"],
+    ["South", "8", "9"],
+    ["East", "7", "11"],
+    ["Total", "25", "32"],
+  ]);
+  assert.equal(json("zebra").header_rows, 2);
+  for (const id of ["banded", "zebra"]) assert.doesNotMatch(grid(id).flat().join(" | "), /rowcolor|arrayrulecolor|zebra|band|head|ink/);
 });

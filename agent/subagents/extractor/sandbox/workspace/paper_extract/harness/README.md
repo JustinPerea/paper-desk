@@ -147,7 +147,11 @@ more TeX papers (revtex, A&A, econ and ML styles):
   counts them), so a grouped header (labels over a `\cmidrule`, column names under it) is two rows.
   `\specialrule` is a rule; `\boldmath` makes the rest of the cell bold. The first rule between rows ends the
   header, except a `\cmidrule` or `\cline` that only underlines the spanning labels of the row above it (none
-  when rules sit only above and below the rows); all-blank strut rows are dropped; `\tabularnewline` is a row
+  when rules sit only above and below the rows). When three or more rows sit above that rule, the header is the
+  leading run of rows set like the first (the same `\rowcolor`, every cell bold or `\thead`, or not); group-label
+  rows at the top (a cell spanning columns) stay header and the run starts under them. Row
+  colours (`\rowcolor`, `\rowcolors`, `\arrayrulecolor`) belong to the row and never reach a cell. All-blank
+  strut rows are dropped; `\tabularnewline` is a row
   break, and an optional `[0.5ex]` after a row break is spacing, not text.
 - **Math:** equation, align, multline, gather, eqnarray, flalign and `\[ \]`, with one number per row and `\tag`;
   mhchem `\ce{}` as printed (H₂O, OH⁺);

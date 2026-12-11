@@ -7,6 +7,11 @@
 - a \\multirow label sits in the first row of its span; the cells below it stay empty
 - each header row is a row of the grid: a grouped header (labels over a \\cmidrule, column names under it) is two
   rows, the first one the CSV's and the markdown's header line, the rest its first rows
+- the header is the rows above the first rule; when that is three rows or more, only the leading rows set like the
+  first one (the same \\rowcolor, every cell bold or not) are header, since a style with no rule under its header
+  row puts the first rule further down the body
+- row colours (\\rowcolor, \\rowcolors, \\arrayrulecolor) belong to the row, not a cell: they go before the row is
+  split into cells
 Writes <paper>/out/tables/tableNN.{csv,json} and returns markdown via render_markdown().
 Per-table overrides: <paper>/agent/table_overrides.json  {"<number>": {"header_rows": 3, "columns": [...], "notes": "..."}}
 """
@@ -14,7 +19,15 @@ import csv, json, re, shutil, sys, pathlib
 from texmath import find_group, cell_to_text
 
 RULES = re.compile(r"\\(hline|toprule|midrule|bottomrule|addlinespace)\b(?:\s*\[[^\]]*\])?|\\cline\{[^}]*\}|\\cmidrule(\([^)]*\))?\{[^}]*\}"
-                   r"|\\specialrule\{[^}]*\}\{[^}]*\}\{[^}]*\}|\\arrayrulecolor(?:\[[^\]]*\])?\{[^}]*\}")
+                   r"|\\specialrule\{[^}]*\}\{[^}]*\}\{[^}]*\}")
+# a row's background colour, and the colour commands that set no rule and no cell text: the colour of the rules
+# after them, alternating row colours, and switching those on and off
+ROW_COLOUR = re.compile(r"\\rowcolor\s*(?:\[[^\]]*\])?\s*\{([^{}]*)\}")
+COLOUR_SETTINGS = re.compile(r"\\arrayrulecolor\s*(?:\[[^\]]*\])?\s*\{[^{}]*\}"
+                             r"|\\rowcolors\*?\s*(?:\[[^\]]*\])?\s*\{[^{}]*\}\s*\{[^{}]*\}\s*\{[^{}]*\}"
+                             r"|\\(?:hiderowcolors|showrowcolors)\b")
+# a cell set as a header (bold, or makecell's \thead); a paper's own header macro reaches here expanded
+HEADER_FORMAT = re.compile(r"\\(?:thead|textbf|bfseries)\b|\\bf\b")
 # a rule under some columns only (booktabs' \cmidrule, \cline): {first-last}, counted from 1
 PARTIAL = re.compile(r"\\(?:cmidrule(?:\([^)]*\))?|cline)\{\s*(\d+)\s*-\s*(\d+)\s*\}")
 
@@ -76,8 +89,11 @@ def parse_tabular(body):
     # what follows a row break \\ may be its star and spacing argument (\\[0.5ex], \\*[-2mm]): not cell text
     raw_rows = raw_rows[:1] + [re.sub(r"^\*?\s*\[\s*-?[\d.]+\s*(?:ex|em|pt|mm|cm|in|bp|pc|sp|mu|\\[A-Za-z]+)\s*\]|^\*", "", r)
                                for r in raw_rows[1:]]
-    rows, rule_after, partial = [], [], {}
+    rows, rule_after, partial, styles = [], [], {}, []
     for r in raw_rows:
+        # the row's colour is the last \rowcolor before its cells (\totalrow then \headrow: the header band)
+        colour = (ROW_COLOUR.findall(r) or [None])[-1]
+        r = COLOUR_SETTINGS.sub("", ROW_COLOUR.sub("", r))
         found = [m.group(0) for m in RULES.finditer(r)]
         if found:
             rule_after.append(len(rows))
@@ -88,12 +104,15 @@ def parse_tabular(body):
         r = RULES.sub("", r)
         if not r.strip():
             continue
-        cells = []
+        cells, header_set = [], True
         for c in split_top(r, "&"):
             pc = parse_cell(c)
+            if pc["text"] and not HEADER_FORMAT.search(c):
+                header_set = False
             cells.append(pc)
             cells.extend({"text": None, "span": 0, "rows": 1, "cont": pc["text"]} for _ in range(pc["span"] - 1))
         rows.append(cells)
+        styles.append((colour, header_set))
     width = max((len(r) for r in rows), default=0)
     for r in rows:
         r.extend({"text": "", "span": 1, "rows": 1} for _ in range(width - len(r)))
@@ -110,7 +129,8 @@ def parse_tabular(body):
             moved.setdefault(at(k), []).extend(v)
         partial = moved
         rows = [rows[k] for k in keep]
-    return rows, sorted(set(rule_after)), partial
+        styles = [styles[k] for k in keep]
+    return rows, sorted(set(rule_after)), partial, styles
 
 
 def group_rule(rows, k, ranges):
@@ -127,7 +147,7 @@ def build(t, override):
     printed (a spanning label in the leftmost column of its span, the rest empty). Also sets t["header_rows"], the
     number of header rows in the grid, and t["column_names"], each column's header labels joined with " / " (for
     the merged-cell note)."""
-    rows, rules, partial = parse_tabular(t["tabular"])
+    rows, rules, partial, styles = parse_tabular(t["tabular"])
     hdr_n = override.get("header_rows")
     if hdr_n is None:
         # the first rule between rows ends the header, but not a \cmidrule that underlines the spanning labels of
@@ -137,12 +157,27 @@ def build(t, override):
         if hdr_n is None:
             ends = rules
             hdr_n = next((k for k in ends if 0 < k < len(rows)), 0 if ends and len(rows) > 1 else 1)
-        # grouped header: spanning group labels, then a rule, then the column names (no numbers yet)
-        nxt = next((k for k in ends if k > hdr_n), None)
-        numeric = re.compile(r"[\d.,%±+−\-–\s]+")
-        if (hdr_n and nxt and nxt < len(rows) and nxt - hdr_n <= 2 and any(c["text"] is None for c in rows[hdr_n - 1])
-                and not any(numeric.fullmatch(c["text"] or "x") for r in rows[hdr_n:nxt] for c in r)):
-            hdr_n = nxt
+        # three rows or more above that rule: the header is the leading run of rows set like the first (its
+        # \rowcolor, and whether every cell is bold); the first row set otherwise starts the body. A style that draws
+        # no rule under a banded header row puts the first rule several body rows down. A header of names, units and
+        # sub-labels set alike keeps all its rows. Group-label rows at the top (a cell spanning two or more columns;
+        # a \multirow stub spans rows and doesn't count) head the rows below them however they are set, so the run
+        # is measured from the first row under them: a bold group label over plain column names keeps its names.
+        start = 0
+        while start < hdr_n and any(c["span"] > 1 for c in rows[start]):
+            start += 1
+        run = start + 1
+        while hdr_n >= 3 and run < hdr_n and styles[run] == styles[start]:
+            run += 1
+        if hdr_n >= 3 and run < hdr_n:
+            hdr_n = run
+        else:
+            # grouped header: spanning group labels, then a rule, then the column names (no numbers yet)
+            nxt = next((k for k in ends if k > hdr_n), None)
+            numeric = re.compile(r"[\d.,%±+−\-–\s]+")
+            if (hdr_n and nxt and nxt < len(rows) and nxt - hdr_n <= 2 and any(c["text"] is None for c in rows[hdr_n - 1])
+                    and not any(numeric.fullmatch(c["text"] or "x") for r in rows[hdr_n:nxt] for c in r)):
+                hdr_n = nxt
     header, data = rows[:hdr_n], rows[hdr_n:]
     width = len(rows[0]) if rows else 0
     names = []      # each column's header labels top to bottom, " / " between: for notes and spans only
