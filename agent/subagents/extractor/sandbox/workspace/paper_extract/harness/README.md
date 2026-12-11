@@ -318,9 +318,31 @@ caption, table, picture, formula, page header/footer), and engines only *propose
   vector drawings sit right above it and it starts like the paper's other figure captions (the same separator after
   the number, and not a lowercase letter, comma or opening parenthesis straight after it, so "Figure 3, left,
   shows …" is prose). A figure caption printed above the
-  Abstract on page 1, under a picture, is a caption, not part of the author block.
-- **Tables:** cells are rebuilt from the PDF's words on the layout model's cell grid, so a word spanning two
-  cells merges them. The words carry their scripts (`pdftext.script_words`): `36^{+5}_{−4}M_{⊙}`, `Ca^{2+}`. A table continued on the next pages is one table (manifest `pages`), and the repeated
+  Abstract on page 1, under a picture, is a caption, not part of the author block. A table block with a table
+  caption printed inside it (over at least half the caption's width) is cut there before pairing, one table per
+  part, each with only its own rows of the layout model's grid; a row the caption overlaps is clipped to the part it
+  reaches into and kept only if at least 4 pt of it and some words lie in that clipped part. A ruled
+  table printed in the right-hand part of a text block, with body text wrapped round it on the left, is cut out of
+  the block before pairing: a span inset by at least a quarter of the block's width starts a table caption's label,
+  at least two rules at least 60% as wide as the column right of it lie below it in the block, and no word crosses
+  the gutter left of the label down to the last rule. The caption runs from the label to the first rule and the grid
+  from the first rule to the last, and the run of rules stops before another caption's label or a blank stretch
+  taller than a printed line; its cells are one row per printed line and one column per gap no word crosses. Each
+  caption label of the block is tried, so two such tables in one column both come out (at most 8 per block). The
+  rest of the block stays body text, where the block was, followed by each table's caption and grid.
+- **Tables:** cells are rebuilt from the PDF's words (`table_grid.py`), so a word spanning two cells merges
+  them. The layout model's columns are kept when they agree with the gutters the body words leave; otherwise the
+  columns are fitted from those gutters, anchored on the header line (its margins count as gaps). Lines of one
+  run at the left edge or centred on the table (labels, running text beside the table) are left out of the gutters,
+  and a layout boundary between narrow named columns comes back after a refit. A header set with word spaces runs
+  on across columns; a row of numbers splits at anything wider than its word space. A label row (its own font, or
+  one run from the left edge) is a row of its own, and takes its wrapped end at the left edge. Group headers go to
+  the leftmost column of their span (the `\cmidrule` under them, or a clear centre), and a cell set across several
+  rows to the first row of its span. A header the PDF writes line by line is one row when its names only wrap, and
+  two rows under a group header, a lone wrapped name joined in the lower one. Where the PDF
+  writes the table row by row (TeX does), the content order splits a layout row holding two printed rows and joins
+  a printed row spread over several; a table written in any other order keeps the layout model's rows. A cell's
+  lines are joined as paragraphs are (`join_lines`). The words carry their scripts (`pdftext.script_words`): `36^{+5}_{−4}M_{⊙}`, `Ca^{2+}`. A table continued on the next pages is one table (manifest `pages`), and the repeated
   header row is given once. The validator excludes the repeated copies and lists each one in the report.
   A table printed first on a page continues the previous page's table, or takes a caption printed at the foot
   of the previous page. A table printed between a picture and its figure caption is part of the figure (a
@@ -425,9 +447,9 @@ so agent files must keep it. Section 3 of the report counts both kinds.
 | `glyphs.json` (PDF route) | `{"<font xref>:<hex code>": "<character>"}` for glyphs listed in `work/glyphs/unmapped.json` | One character per key, read off `work/glyphs/sheetN.png` and the page around it (a stretched bracket is `(`, a summation sign `∑`, a hat accent `ˆ`). Only needed when `paper.md` has an **Unknown glyphs** note |
 | `table_overrides.json` | `{"N": {"header_rows": k, "columns": [...], "notes": "> **Extraction note:** ..."}}`; PDF route also `"merge_columns": [[a, b]]` and `"merge_rows": [[a, b]]` (0-based, inclusive, indices of the CSV written without overrides) | Use only when automatic headers or structure are wrong or need context. `header_rows` is how many tabular rows form the header (joined per column with " / "). `columns` on the TeX route replaces the whole header with one name per tabular column, empty spacer columns included (they are then kept); on the PDF route it renames the first `len(columns)` columns of the header row. Merges join cell text with spaces; cells cannot be edited; a wrong cell is a converter bug |
 | `ocr_misreads.json` (optional) | `{"figN": ["word", ...]}` | Only for a word the report says OCR reads in the image but the transcription lacks, after you have looked at the image and found that the word is not printed there (OCR misread). The report lists each excused word |
-| `measure_disputes.json` (optional) | `{"figN": ["<bar category, point id or series name>", ...]}` | Only after you have looked at the image and found that `raster_chart.py` measured that bar or marker wrongly (a label over the bar, a merged marker), or that the model reading of that series is wrong. The excused item is left out of the raster check and listed in the report; say in the transcription how you read it instead |
+| `measure_disputes.json` (optional) | `{"figN": ["<bar category, point id or series name>", ...]}` | Only after you have looked at the image and found that `raster_chart.py` measured that bar or marker wrongly (a label over the bar, a merged marker), or that the model reading of that series is wrong. The item is still checked: a dispute excuses nothing, and the report gives only how many values were disputed. Say in the transcription how you read it instead |
 | `claims.json` (optional) | `[{"claim", "where", "expr", "stated", "tol", "op", "expect"}]` | See "Claims" below |
-| `data/figN.json`, `data/figN_<name>.json` (optional) | Curated figure data (copied to `out/figures/` and linked from the figure). Checked shapes, see "Figure data JSON" below: `points` (markers), `panels[].series` or top-level `series` (lines), `panels[].segments` (word-link figures) | Record the method and the axis-fit residual. Values are published as the drawing places them (x where the vertex is drawn, even if a label says otherwise); a value at a `clipped_vertices` vertex is the axis limit, so say so and name `clipped_vertices` in the transcription (otherwise a warning lists those values). A file of none of these shapes fails, unless the figure has no chart JSON (a raster image), when it is listed as not checked |
+| `data/figN.json`, `data/figN_<part>.json` (optional) | `<part>` is one lowercase panel letter (`fig1_b.json`), one of the words `curves`, `lines`, `series`, `points`, `markers`, `segments`, `bars` (`fig1_points.json`), or a letter and one of those words (`fig1_b_points.json`); any other name fails. Curated figure data (copied to `out/figures/` and linked from the figure). Checked shapes, see "Figure data JSON" below: `points` (markers), `panels[].series` or top-level `series` (lines), `panels[].segments` (word-link figures) | Record the method and the axis-fit residual. Values are published as the drawing places them (x where the vertex is drawn, even if a label says otherwise); a value at a `clipped_vertices` vertex is the axis limit, so say so and name `clipped_vertices` in the transcription (otherwise a warning lists those values). A file of none of these shapes fails, unless the figure has no chart JSON (a raster image), when it is listed as not checked |
 | `code/*.py` (optional) | Executable versions of algorithms (copied to `out/code/`) | Mark every gap in the paper with `ASSUMPTION`; include a self-test |
 
 Skeletons (copy the examples for full layouts):
@@ -474,7 +496,8 @@ its `error_bars` (vertical strokes of the line's colour through a vertex, with `
 4.5 and 7.0") gives `stated` as a list, paired with a list of expressions (or one expression returning a
 list); `op` and `tol` are one value or one per stated value, and the claim holds only if every pair holds.
 The report marks each claim `OK`, `DIFF`, `PAPER`,
-`STALE` or `ERROR`. A `DIFF` (recomputed value disagrees) or `ERROR` (expression fails) fails the run. When
+`STALE` or `ERROR`, and names it only by its place in the list (`- DIFF claim 3`; an `ERROR` adds the exception's
+type), since the report is published and `claims.json` is not. A `DIFF` (recomputed value disagrees) or `ERROR` (expression fails) fails the run. When
 the paper itself is inconsistent, write it up in `overview.md` and set `"expect": "mismatch"`: the claim is
 then reported as `PAPER` and does not fail, and it fails as `STALE` if it ever matches.
 ## Output bundle (`<papers_root>/<id>/out/`)
@@ -506,7 +529,14 @@ then reported as `PAPER` and does not fail, and it fails as `STALE` if it ever m
   warning. On 37 such figures with finished transcriptions, all 679 words read at 80+ were in them, and the
   only missing words were read below 60. Words the paper prints nowhere else are not checked (on the same
   figures, every one missing at 80+ was an OCR fragment such as "marriag" or "hifla"). An excused misread goes in
-  `agent/ocr_misreads.json`. OCR results are cached in `work/ocr_cache/` by image hash. A Tesseract run
+  `agent/ocr_misreads.json`. In a vector figure, a word OCR reads that is a whole part of a word in the
+  figure's text layer counts as in the text layer, because OCR can split one printed word in two (2611.33791
+  Figure 4's label "LlamaExtract" is read as "Mama" and "Extract"). A part is a run of 4+ letters, cut at a
+  camelCase boundary as well as at hyphens, digits and other non-letters; a word that is only a piece of a printed word, such as
+  "tract" in "LlamaExtract", is still checked. OCR results are cached in `cache/ocr/`, beside `out/`, under a SHA-256 of the image, Tesseract's
+  `--version` text, its language data (`eng.traineddata` and `configs/tsv`, in the folder `--list-langs` names) and
+  `meaning.OCR_SETTINGS` (which pins `--oem 1` and one thread); when any of these can't be read nothing is cached, an
+  entry that isn't a word-to-confidence object is a miss and is written again, and a write that fails leaves no file. A Tesseract run
   that fails (exit code not 0) is a warning naming the image and the error, is not cached, and leaves that
   figure's OCR check unrun rather than passing it on an empty reading. Images are passed by resolved path: run
   from Python, Tesseract's image library could not open files under the `/tmp` symlink on macOS.

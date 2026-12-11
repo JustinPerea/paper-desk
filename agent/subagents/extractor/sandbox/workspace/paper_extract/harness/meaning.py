@@ -12,9 +12,10 @@ the same thing as the source:
   reads in the image that the paper prints elsewhere must be in it: missing at confidence 80 or more fails,
   below that warns, and agent/ocr_misreads.json excuses words the agent found misread. The same holds for
   words OCR reads in a vector figure that are in neither its text layer (text drawn as outlines) nor the
-  transcription.
+  transcription. OCR can split a printed word in two, so a word that is a whole part of a word in the text layer
+  (split at a camelCase boundary, a hyphen or a digit/letter edge, 4+ letters) counts as in the text layer.
 """
-import hashlib, json, math, re, statistics as st, tempfile, unicodedata
+import hashlib, json, math, os, re, secrets, stat, statistics as st, tempfile, unicodedata
 from collections import Counter
 from pathlib import Path
 
@@ -166,7 +167,67 @@ def _num_cells(row):
     return vals
 
 
-def _check_segments(P, n, fid, data):
+def _manifest_figure(P, fid):
+    """Figure fid's manifest entry, for a caller that has only the id; None without one."""
+    mf = P / "work/manifest.json"
+    figs = json.loads(mf.read_text()).get("figures", []) if mf.exists() else []
+    return next((f for f in figs if f.get("id", f"fig{f.get('number')}") == fid), None)
+
+
+# The one-page copies prepare_tex.image_source makes for \includegraphics[page=N] or [trim=..., clip], as it writes
+# them into the manifest (relative to raw/src): ../../work/pages/<figure file stem> with _p<n>, _t<l-b-r-t> or both.
+_TEX_COPY = re.compile(r"\.\./\.\./work/pages/([^/\\]+?(?:_p\d+(?:_t[-+.\de]+)?|_t[-+.\de]+)\.pdf)")
+
+
+def _own_name(P, name):
+    """May the chart lookup use a name from a figure's manifest entry? A plain relative name, yes. The only other shape
+    is a one-page TeX copy: the whole name matches _TEX_COPY, and read relative to raw/src as prepare_tex wrote it, it
+    is a regular file, not a symlink, whose real path is in this paper's own work/pages."""
+    if "\\" in name:
+        return False
+    if not (name.startswith("/") or ".." in name.split("/")):
+        return True
+    m = _TEX_COPY.fullmatch(name)
+    if not m:
+        return False
+    pages = P.resolve() / "work" / "pages"
+    try:
+        if (P / "work" / "pages").resolve(strict=True) != pages or (P / "work" / "pages" / m.group(1)).is_symlink():
+            return False
+        real = (P / "raw" / "src" / name).resolve()
+    except (OSError, RuntimeError):
+        return False
+    return real == pages / m.group(1) and real.is_file()
+
+
+def _panel_chart(P, f, source_file, from_manifest=False):
+    """The chart JSON for a figure file named in figure f's data (f: its manifest entry). Only the figure's own files
+    count (its manifest sources, its source_file and its drawn crop), so a name can't reach another figure's chart.
+    A page of a multi-page PDF or a trimmed part of one has its own chart, named after the one-page copy prepare_tex
+    makes (<stem>_p2, <stem>_t0-0-0-36). The figure's file of exactly that stem wins; otherwise None when no chart,
+    or more than one, matches.
+    from_manifest: source_file is the figure's own manifest entry or drawn crop, which the caller took from there.
+    Otherwise the agent wrote it, and a backslash, a ".." segment or a leading "/" gets None, as agent_data's gate
+    refuses it, even when the name equals a manifest entry. A manifest name counts only as _own_name allows."""
+    if not isinstance(source_file, str) or not isinstance(f, dict):
+        return None
+    names = {s for s in (f.get("sources") or []) + [f.get("source_file"), _drawn_src(P, f)]
+             if isinstance(s, str) and _own_name(P, s)}
+    if from_manifest:
+        if source_file not in names:
+            return None
+    elif "\\" in source_file or source_file.startswith("/") or ".." in source_file.split("/"):
+        return None
+    stem = re.sub(r"\.[A-Za-z0-9]{1,5}$", "", source_file.rsplit("/", 1)[-1])
+    part = re.compile(re.escape(stem) + r"(?:_p\d+)?(?:_t[-+.\de]+)?")
+    own = {Path(s).stem for s in names}
+    hits = sorted(P / "work/charts" / f"{o}.json" for o in own if part.fullmatch(o))
+    hits = [h for h in hits if h.exists()]
+    exact = [h for h in hits if h.stem == stem]
+    return exact[0] if exact else hits[0] if len(hits) == 1 else None
+
+
+def _check_segments(P, n, fid, data, fig=None):
     """Attention-style figures: every published line must be a vector segment in the source PDF (same end words
     and row positions, same colour, same opacity), every drawn segment must be published, the head number must
     be the position of the legend swatch drawn in the line's colour, and the transcription must have a row for it."""
@@ -175,7 +236,11 @@ def _check_segments(P, n, fid, data):
     row_keys = {tuple(cells(r)) for r in tr_rows}
     total, bad, unclaimed, rowmiss = 0, [], 0, []
     for k, panel in enumerate(data["panels"], 1):
-        ch = json.loads((P / "work/charts" / f"{Path(panel['source_file']).stem}.json").read_text())
+        cf = _panel_chart(P, fig or _manifest_figure(P, fid), panel["source_file"])
+        if cf is None:
+            bad.append(f"panel {k}: no chart JSON for its source_file")
+            continue
+        ch = json.loads(cf.read_text())
         segs = ch["segments"]
         # the legend's swatches: chart_points moves a legend column's markers to marker_legend
         swatches = sorted((m for m in ch["markers"] + ch.get("marker_legend", []) if m.get("fill")),
@@ -204,7 +269,8 @@ def _check_segments(P, n, fid, data):
     return line, ok
 
 def _data_files(P, fid):
-    """agent/data/<fid>.json and agent/data/<fid>_<anything>.json."""
+    """agent/data/<fid>.json and every agent/data/<fid>_*.json, as assemble_pdf reads them; one whose part is not
+    agent_data.DATA_PART is checked here too, and fails as claimed by no figure."""
     d = P / "agent/data"
     if not d.is_dir():
         return []
@@ -266,14 +332,15 @@ def _tol_pt(v, ax):
     return max(0.5, abs(dv / ax["slope"]))
 
 
-def _check_lines(P, n, fid, data, default_src, tr_text):
+def _check_lines(P, n, fid, data, default_src, tr_text, fig=None, default_from_manifest=False):
     """Line charts: every published vertex must lie on one drawn polyline of the named panel (after that panel's axis
     fits), and every series name must appear in the transcription."""
     total, far, nolines, names_missing, unpublished, on_cut = 0, [], [], [], 0, []
     for k, panel in enumerate(data["panels"]):
-        src = panel.get("source_file") or data.get("source_file") or default_src
-        cf = P / "work/charts" / f"{Path(src).stem}.json"
-        if not cf.exists():
+        named = panel.get("source_file") or data.get("source_file")     # written by the agent
+        src = named or default_src
+        cf = _panel_chart(P, fig or _manifest_figure(P, fid), src, not named and default_from_manifest) if src else None
+        if cf is None:
             nolines.append(f"panel {k}: no chart JSON for {src}")
             continue
         panels = json.loads(cf.read_text()).get("panels") or []
@@ -340,9 +407,10 @@ def check_charts(P, O, man, out_dir):
         for data_f in files:
             rel = f"agent/data/{data_f.name}"
             try:
-                data = json.loads(data_f.read_text())
-            except ValueError as e:
-                rep.append(f"- Figure {n}: FAIL; `{rel}` is not valid JSON ({e})")
+                data = agent_data.load_json(data_f.read_text())
+            except (ValueError, RecursionError, OSError, UnicodeDecodeError) as e:
+                rep.append(f"- Figure {n}: FAIL; `{rel}` is not a readable JSON file "
+                           f"({e.reason if isinstance(e, agent_data.AmbiguousJSON) else type(e).__name__})")
                 fails.append(f"figure {n} data")
                 continue
             # every key is one the checks below compare: a file is published as figures/<name>, so a key no check
@@ -369,15 +437,17 @@ def check_charts(P, O, man, out_dir):
             kind = ("segments" if any("segments" in p for p in panels) else
                     "lines" if any("series" in p for p in panels) else
                     "points" if isinstance(data, dict) and data.get("points") else None)
-            src = (data.get("source_file") if isinstance(data, dict) else None) or f.get("source_file") or _drawn_src(P, f)
+            named = data.get("source_file") if isinstance(data, dict) else None     # written by the agent
+            src = named or f.get("source_file") or _drawn_src(P, f)
             raster_f = P / "work/charts" / f"{fid}_raster.json"
-            if kind == "points" and raster_f.exists() and not (src and (P / "work/charts" / f"{Path(src).stem}.json").exists()):
+            chart = _panel_chart(P, f, src, not named) if src else None
+            if kind == "points" and raster_f.exists() and not chart:
                 line, ok = _check_points_raster(P, n, fid, data, json.loads(raster_f.read_text()))
                 rep.append(line.replace(f"- Figure {n}:", f"- Figure {n} (`{data_f.name}`):", 1) if len(files) > 1 else line)
                 if not ok:
                     fails.append(f"figure {n} data")
                 continue
-            if kind == "lines" and raster_f.exists() and not (src and (P / "work/charts" / f"{Path(src).stem}.json").exists()):
+            if kind == "lines" and raster_f.exists() and not chart:
                 rf = P / "work/charts" / f"{fid}_reading.json"
                 line, ok = _check_lines_raster(P, n, fid, data, json.loads(raster_f.read_text()),
                                                json.loads(rf.read_text()) if rf.exists() else None, tr_text)
@@ -385,7 +455,7 @@ def check_charts(P, O, man, out_dir):
                 if not ok:
                     fails.append(f"figure {n} data")
                 continue
-            if not (src and (P / "work/charts" / f"{Path(src).stem}.json").exists()):
+            if not chart:
                 # a data file is published as figures/<name>; one with nothing measured by code to compare it with
                 # would ship values nobody checked
                 rep.append(f"- Figure {n}: FAIL; `{rel}` has nothing measured by code to be checked against (no vector "
@@ -400,11 +470,11 @@ def check_charts(P, O, man, out_dir):
                 fails.append(f"figure {n} data")
                 continue
             if kind == "segments":
-                line, ok = _check_segments(P, n, fid, data)
+                line, ok = _check_segments(P, n, fid, data, f)
             elif kind == "lines":
-                line, ok = _check_lines(P, n, fid, data, src, tr_text)
+                line, ok = _check_lines(P, n, fid, data, src, tr_text, f, not named)
             else:
-                line, ok = _check_points(P, man, n, fid, data, src, out_dir)
+                line, ok = _check_points(P, man, n, fid, data, src, chart, out_dir)
             rep.append(line.replace(f"- Figure {n}:", f"- Figure {n} (`{data_f.name}`):", 1) if len(files) > 1 else line)
             if not ok:
                 fails.append(f"figure {n} data")
@@ -428,12 +498,23 @@ def check_charts(P, O, man, out_dir):
                     pg = {"panels": [{"panel": 0, "series": [
                         {"name": s.get("legend") or "", "points": [[float(x), float(y)] for x, y in s["points"]]}
                         for s in pgf["series"]]}]}
-                    line, ok = _check_lines(P, n, fid, pg, _drawn_src(P, f), tr_text if tr_text else None)
+                    line, ok = _check_lines(P, n, fid, pg, _drawn_src(P, f), tr_text if tr_text else None, f, True)
                 except ValueError as e:
                     line, ok = f"- Figure {n}: FAIL; pgfplots coordinates are not numbers ({e})", False
                 rep.append(line.replace(f"- Figure {n}:", f"- Figure {n} (pgfplots source vs `{_drawn_src(P, f)}`):", 1))
                 if not ok:
                     fails.append(f"figure {n} pgfplots")
+    # a disputes file of another shape is read as excusing nothing (_disputes); it still fails, since it is published
+    df = P / "agent/measure_disputes.json"
+    if df.exists():
+        try:
+            d = agent_data.load_json(df.read_text())
+            ok = isinstance(d, dict) and all(isinstance(v, list) and all(isinstance(x, str) for x in v) for v in d.values())
+        except (ValueError, RecursionError, OSError, UnicodeDecodeError):
+            ok = False
+        if not ok:
+            rep.append("- FAIL; `agent/measure_disputes.json` is not {\"<figure id>\": [\"<category or point id>\", ...]}")
+            fails.append("measure_disputes.json shape")
     # every file in agent/data is copied into the bundle; one that no figure claims is never checked
     if (P / "agent/data").is_dir():
         names = sorted(f.name for f in (P / "agent/data").iterdir())
@@ -445,8 +526,8 @@ def check_charts(P, O, man, out_dir):
     return rep, fails
 
 
-def _check_points(P, man, n, fid, data, src, out_dir):
-    ch = json.loads((P / "work/charts" / f"{Path(src).stem}.json").read_text())
+def _check_points(P, man, n, fid, data, src, chart, out_dir):
+    ch = json.loads(chart.read_text())
     # a figure with several axis pairs keeps its markers and fits per panel
     if "panel" in data or not ch.get("markers"):
         cp = (ch.get("panels") or [{}])[data.get("panel", 0)]
@@ -549,7 +630,15 @@ def _disputes(P):
     image and found the raster measurement wrong. The report lists them; they excuse nothing, since the agent that
     wrote the value would be vouching for it."""
     f = P / "agent/measure_disputes.json"
-    return {k: set(v) for k, v in json.loads(f.read_text()).items()} if f.exists() else {}
+    if not f.exists():
+        return {}
+    try:
+        d = agent_data.load_json(f.read_text())
+    except (ValueError, RecursionError, OSError, UnicodeDecodeError):
+        return {}
+    # a file of another shape excuses nothing either; it is listed as nothing rather than crashing the check
+    return {str(k): {str(x) for x in v if isinstance(x, (str, int, float))} for k, v in d.items()
+            if isinstance(v, list)} if isinstance(d, dict) else {}
 
 
 def _panel_sections(text):
@@ -564,6 +653,13 @@ def _panel_sections(text):
         if cur:
             out[cur] += l + "\n"
     return out
+
+
+def _disputed(excused):
+    """The report's note on a figure's measure disputes: a count, since the entries are the agent's own text and the
+    report is published."""
+    return (f"; {len(excused)} measured value{'s' if len(excused) != 1 else ''} disputed in agent/measure_disputes.json "
+            f"(excuses nothing)" if excused else "")
 
 
 def _check_raster_bars(P, n, fid, raster, tr_text):
@@ -602,7 +698,7 @@ def _check_raster_bars(P, n, fid, raster, tr_text):
             + (f"; FAIL: {far[:6]}" if far else "")
             + (f"; categories with no table value (not compared): {sorted(set(absent))[:8]}" if absent else "")
             + (f"; bars without a category label (not compared): {skipped}" if skipped else "")
-            + (f"; disputed in agent/measure_disputes.json (excuses nothing): {sorted(excused)}" if excused else ""))
+            + _disputed(excused))
     return line, ok
 
 
@@ -648,7 +744,7 @@ def _check_points_raster(P, n, fid, data, raster):
             f"(limit {RASTER_PT_TOL:.0%}); measured markers no point claims: {unclaimed} (not a failure: legend and "
             f"annotation dots are measured too); points far from every measured marker: {len(far)}"
             + (f" {far[:6]}" if far else "") + f"; table/JSON mismatches: {len(mism)}" + (f" {mism[:6]}" if mism else "")
-            + (f"; disputed in agent/measure_disputes.json (excuses nothing): {sorted(excused)}" if excused else ""))
+            + _disputed(excused))
     return line, ok
 
 
@@ -757,7 +853,7 @@ def _check_lines_raster(P, n, fid, data, raster, reading, tr_text):
             + f"{by_pixel} on a curve or marker measured in the image, {unchecked} with neither (FAIL: not checked)"
             + (f"; FAIL: {far[:6]}" if far else "") + (f"; series names missing from the transcription: {names_missing[:5]}" if names_missing else "")
             + (f"; no measured panel: {nopanel}" if nopanel else "")
-            + (f"; disputed in agent/measure_disputes.json (excuses nothing): {sorted(excused)}" if excused else ""))
+            + _disputed(excused))
     return line, ok
 
 
@@ -804,20 +900,130 @@ def _raster_image(P, man, f, vector=False):
 OCR_FAIL = 80     # confidence from which an OCR word the transcription lacks fails the run (warning from 60)
 
 
+# Tesseract's command line after the image, the environment variables set for it, and how its TSV is read. The OCR
+# cache key holds all of it, so a change here misses every old entry; format numbers the cache's own layout. --oem 1
+# pins the LSTM engine, which the default picks only when the language data has it, and OMP_THREAD_LIMIT=1 one thread,
+# so that neither the data nor the machine's core count changes the reading.
+OCR_SETTINGS = {"args": ["stdout", "-l", "eng", "--oem", "1", "--psm", "11", "tsv"], "env": {"OMP_THREAD_LIMIT": "1"},
+                "min_conf": 60, "words": "[a-z]{4,}", "normalize": "NFKC", "format": 1}
+_OCR_TOOL, _FILE_SHA = {}, {}
+
+
+def _stat_key(p):
+    s = Path(p).stat()
+    return (str(p), s.st_ino, s.st_size, s.st_mtime_ns)
+
+
+def _sha256_file(p):
+    k = _stat_key(p)
+    if k not in _FILE_SHA:
+        _FILE_SHA[k] = hashlib.sha256(Path(p).read_bytes()).hexdigest()
+    return _FILE_SHA[k]
+
+
+def _ocr_identity(exe):
+    """What decides Tesseract's reading besides the image and OCR_SETTINGS: its --version text (Tesseract, Leptonica
+    and the image libraries) and the SHA-256 of the language data it loads, eng.traineddata and configs/tsv in the
+    folder --list-langs names (TESSDATA_PREFIX moves it, and --list-langs follows). None when any of it can't be read."""
+    try:
+        k = _stat_key(exe)
+        if k not in _OCR_TOOL:
+            run = lambda *a: safe_exec.run([exe, *a], capture_output=True, stdin=safe_exec.DEVNULL)
+            v, l = run("--version"), run("--list-langs")
+            m = re.search(rb'List of available languages in "([^"\n]+)"', l.stdout + l.stderr)
+            _OCR_TOOL[k] = ((v.stdout + v.stderr).decode("utf-8", "replace").strip() if v.returncode == 0 else "",
+                            Path(m.group(1).decode("utf-8", "replace")) if l.returncode == 0 and m else None)
+        version, data = _OCR_TOOL[k]
+        if not version or data is None:
+            return None
+        return {"tesseract": version, "data": {n: _sha256_file(data / n) for n in ("eng.traineddata", "configs/tsv")}}
+    except OSError:
+        return None
+
+
+def _own(s, kind):
+    """True when s (an os.stat_result) is of kind (stat.S_ISDIR or stat.S_ISREG), owned by this process's user, and
+    writable by no group or other user."""
+    return kind(s.st_mode) and s.st_uid == os.geteuid() and not s.st_mode & 0o022
+
+
+def _cache_folder(cache):
+    """A descriptor for the OCR cache folder, made with mode 0700 when it is missing, or None when it is a symlink, not
+    a directory, or not this user's own (_own): the cache is then off, with no reads and no writes. Each entry is
+    opened through it, so the folder checked is the folder read."""
+    try:
+        Path(cache).parent.mkdir(parents=True, exist_ok=True)
+        try:
+            os.mkdir(cache, 0o700)
+        except FileExistsError:
+            pass
+        fd = os.open(cache, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    except OSError:
+        return None
+    if _own(os.fstat(fd), stat.S_ISDIR):
+        return fd
+    os.close(fd)
+    return None
+
+
+def _cached_words(folder, name):
+    """The {word: confidence} entry name holds in the cache folder (a descriptor), or None: a missing entry, a symlink,
+    anything that isn't a regular file of this user's own (_own), or anything that isn't such an object is a miss."""
+    try:
+        # O_NONBLOCK: opening a FIFO returns at once, and fstat then turns it away
+        fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=folder)
+    except OSError:
+        return None
+    try:
+        if not _own(os.fstat(fd), stat.S_ISREG):
+            return None
+        with os.fdopen(os.dup(fd), "rb") as f:
+            words = json.loads(f.read())
+    except (OSError, ValueError):
+        return None
+    finally:
+        os.close(fd)
+    if isinstance(words, dict) and all(isinstance(w, str) and type(c) in (int, float) and math.isfinite(c)
+                                       for w, c in words.items()):
+        return dict(sorted(words.items()))
+    return None
+
+
 def _ocr_words(img, cache=None):
-    """{word: best confidence} for the 4+ letter words Tesseract reads at confidence 60 or more. Results are kept in
-    cache/<hash of the image>.json, so a rerun on the same image costs nothing."""
+    """{word: best confidence}, sorted by word, for the words of OCR_SETTINGS["words"] that Tesseract reads at
+    confidence OCR_SETTINGS["min_conf"] or more. With a cache folder (<paper>/cache/ocr) a result is kept there under
+    a SHA-256 of the image, _ocr_identity and OCR_SETTINGS, so a rerun on the same image with the same Tesseract
+    costs nothing. Nothing is cached when any part of that key can't be read, and an entry that isn't a
+    {word: confidence} object is a miss and is written again. Every part of the key can be worked out from the paper
+    folder, so the cache reads only entries the validator itself wrote: the folder and each entry must be this user's
+    own and writable by no one else (_cache_folder, _cached_words). The folder is not published."""
     exe = _tesseract()
     if not exe or not img:
         return None
-    key = None
+    folder = None
     if cache:
-        key = Path(cache) / (hashlib.sha1(Path(img).read_bytes()).hexdigest() + ".json")
-        if key.exists():
-            return json.loads(key.read_text())
+        ident = _ocr_identity(exe)
+        if ident is not None:
+            folder = _cache_folder(cache)
+    try:
+        return _ocr_run(exe, img, ident if folder is not None else None, folder)
+    finally:
+        if folder is not None:
+            os.close(folder)
+
+
+def _ocr_run(exe, img, ident, folder):
+    """_ocr_words with the cache folder open (folder, a descriptor, or None for no cache)."""
+    name = None
+    if folder is not None:
+        key = {"image": hashlib.sha256(Path(img).read_bytes()).hexdigest(), **ident, "settings": OCR_SETTINGS}
+        name = hashlib.sha256(json.dumps(key, sort_keys=True).encode()).hexdigest() + ".json"
+        words = _cached_words(folder, name)
+        if words is not None:
+            return words
     # a resolved path: Leptonica cannot open some symlinked paths (/tmp on macOS) when Tesseract runs from Python
-    r = safe_exec.run([exe, str(Path(img).resolve()), "stdout", "--psm", "11", "tsv"], capture_output=True,
-                       stdin=safe_exec.DEVNULL)
+    r = safe_exec.run([exe, str(Path(img).resolve()), *OCR_SETTINGS["args"]], capture_output=True,
+                       stdin=safe_exec.DEVNULL, env={**os.environ, **OCR_SETTINGS["env"]})
     if r.returncode != 0:
         err = r.stderr.decode("utf-8", "replace").strip().splitlines()
         WARNINGS.append(f"OCR failed on `{img}` (tesseract exit {r.returncode}: {err[0][:160] if err else 'no message'}); "
@@ -827,19 +1033,57 @@ def _ocr_words(img, cache=None):
     for row in r.stdout.decode("utf-8", "replace").splitlines()[1:]:
         cols = row.split("\t")
         # plot marks and map tiles come back as words at low confidence ("green" at 7 in a hexagon map)
-        if len(cols) == 12 and float(cols[10] or -1) >= 60:
-            for w in re.findall(r"[a-z]{4,}", unicodedata.normalize("NFKC", cols[11]).lower()):
+        if len(cols) == 12 and float(cols[10] or -1) >= OCR_SETTINGS["min_conf"]:
+            text = unicodedata.normalize(OCR_SETTINGS["normalize"], cols[11]).lower()
+            for w in re.findall(OCR_SETTINGS["words"], text):
                 words[w] = max(words.get(w, 0), round(float(cols[10]), 1))
-    if key:
-        key.parent.mkdir(parents=True, exist_ok=True)
-        key.write_text(json.dumps(words, sort_keys=True))
+    words = dict(sorted(words.items()))
+    if name:
+        # Written whole or not at all: a run stopped mid-write leaves a .tmp file, never a short entry. A write that
+        # fails removes its .tmp file and leaves the result uncached; the words read this run still count. The .tmp
+        # file is new (O_EXCL), and the rename replaces whatever stood at the entry's name, a symlink included,
+        # without writing through it.
+        tmp = None
+        try:
+            tmp = f"tmp{secrets.token_hex(8)}.tmp"
+            fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600, dir_fd=folder)
+            with os.fdopen(fd, "w") as t:
+                t.write(json.dumps(words, sort_keys=True))
+            os.replace(tmp, name, src_dir_fd=folder, dst_dir_fd=folder)
+        except OSError:
+            if tmp:
+                try:
+                    os.unlink(tmp, dir_fd=folder)
+                except OSError:
+                    pass
     return words
 
 
 def _misreads(P):
     """agent/ocr_misreads.json: {"figN": ["word", ...]}, words the agent checked in the image and found misread."""
     f = P / "agent/ocr_misreads.json"
-    return {k: set(v) for k, v in json.loads(f.read_text()).items()} if f.exists() else {}
+    return {k: set(v) for k, v in agent_data.load_json(f.read_text()).items()} if f.exists() else {}
+
+
+# where a printed word's parts meet in a way lowercasing hides: a small letter before a capital (LlamaExtract) and a
+# capital before a capital and a small letter (LLaMAExtract). Hyphens, digits and every other non-letter split the
+# lowercased text by themselves, since the parts are read as runs of [a-z].
+_PART_EDGE = re.compile(r"(?<=[a-z])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])")
+
+
+def _printed_parts(lines):
+    """The 4+ letter parts of the words a figure's text layer prints, split where _PART_EDGE says, before lowercasing
+    (where the case changes is lost after it): "LlamaExtract" gives llama and extract, and "tract" is no part of it."""
+    return {w for l in lines for w in re.findall(r"[a-z]{4,}", _PART_EDGE.sub(" ", unicodedata.normalize("NFKC", l)).lower())}
+
+
+def _outlined_words(ocr, vocab, printed):
+    """{word: confidence} of the words OCR reads in a vector figure's render that the paper prints somewhere (vocab)
+    but the figure's text layer does not: candidates for text drawn as outlines. A word that is a whole part of a
+    printed word is in the text layer: OCR can split one word in two (LlamaExtract read as "Mama" and "Extract")."""
+    norm = lambda s: re.sub(r"\s+", " ", unicodedata.normalize("NFKC", s)).strip().lower()
+    layer = set(re.findall(r"[a-z]{4,}", norm(" ".join(printed)))) | _printed_parts(printed)
+    return {w: c for w, c in ocr.items() if w in vocab and w not in layer}
 
 
 def _ocr_verdict(words, have, excused):
@@ -873,7 +1117,7 @@ def check_figure_text(P, O, man):
     rep, fails = ["### Figure text (every printed line appears verbatim in the transcription)", ""], []
     norm = lambda s: re.sub(r"\s+", " ", unicodedata.normalize("NFKC", s)).strip().lower()
     vocab = None      # words of the paper's text layer: OCR words outside it are mostly misreads of plot marks
-    cache, misreads = P / "work/ocr_cache", _misreads(P)
+    cache, misreads = P / "cache/ocr", _misreads(P)
     for f in man["figures"]:
         n, fid = f["number"], f.get("id", f"fig{f['number']}")
         tf = P / "agent/figures" / f"{fid}.md"
@@ -963,10 +1207,9 @@ def check_figure_text(P, O, man):
             if vocab is None:
                 pdf = P / man.get("text_pdf", "work/text.pdf" if (P / "work/text.pdf").exists() else "raw/paper.pdf")
                 vocab = set(re.findall(r"[a-z]{4,}", norm(" ".join(p.get_text() for p in pymupdf.open(pdf)))))
-            layer = set(re.findall(r"[a-z]{4,}", norm(" ".join(printed))))
             have = set(re.findall(r"[a-z]{4,}", tr)) | set(re.findall(r"[a-z]{4,}", tr_j))
-            for w, c in ocr.items():
-                if w in vocab and w not in layer and c > outlined.get(w, 0):
+            for w, c in _outlined_words(ocr, vocab, printed).items():
+                if c > outlined.get(w, 0):
                     outlined[w] = c
         strong, weak, excused = _ocr_verdict(outlined, have if outlined else set(), misreads.get(fid, set()))
         if strong:
@@ -1091,19 +1334,34 @@ def check_figure_extrema(P, O, man):
             continue
         checked += len(claims)
         unmatched = [(snippet, v) for snippet, v in claims if not _extrema_match(v, ext)]
-        disputes = _disputes(P).get(fid, set())
-        unmatched = [(snippet, v) for snippet, v in unmatched if snippet not in disputes]
+        # a dispute excuses nothing here either: the claim and the dispute are both the agent's
+        disputed = _disputed(_disputes(P).get(fid, set()))
         if unmatched:
             rep.append(
                 f"- Figure {n or fid}: FAIL; {len(claims) - len(unmatched)}/{len(claims)} peak/extremum claims "
-                f"matched calibrated vector extrema; unmatched: {[u[0] for u in unmatched[:4]]}"
+                f"matched calibrated vector extrema; unmatched: {[u[0] for u in unmatched[:4]]}" + disputed
             )
             fails.append(f"figure {n or fid} extrema")
         else:
-            rep.append(f"- Figure {n or fid}: OK; {len(claims)}/{len(claims)} peak/extremum claims match calibrated vector extrema")
+            rep.append(f"- Figure {n or fid}: OK; {len(claims)}/{len(claims)} peak/extremum claims match calibrated "
+                       f"vector extrema" + disputed)
     if checked == 0:
         rep.append("- no peak/extremum prose claims on calibrated vector charts")
     return rep, fails
+
+
+def excuse_counts(P, man):
+    """How many entries agent/measure_disputes.json and agent/ocr_misreads.json hold, and how many are under a figure
+    of this paper (the others no check reads). Counts only: the entries are the agent's own words, and the report is
+    published."""
+    ids = {f.get("id", f"fig{f['number']}") for f in man["figures"]}
+    rep = ["### Agent excuse files (counts only)", ""]
+    for name, read in (("measure_disputes.json", _disputes), ("ocr_misreads.json", _misreads)):
+        if (P / "agent" / name).exists():
+            d = read(P)
+            n, k = sum(len(v) for v in d.values()), sum(len(v) for fid, v in d.items() if fid in ids)
+            rep.append(f"- `agent/{name}`: {n} entr{'y' if n == 1 else 'ies'}, {k} under a figure of this paper")
+    return rep, []
 
 
 def run(P, O, man):
@@ -1113,6 +1371,7 @@ def run(P, O, man):
         check_charts(P, O, man, P / "work/overlays"),
         check_figure_text(P, O, man),
         check_figure_extrema(P, O, man),
+        excuse_counts(P, man),
     ):
         rep += r + (["- none"] if len(r) == 2 else []) + [""]
         fails += f

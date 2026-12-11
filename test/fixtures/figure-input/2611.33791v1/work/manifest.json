@@ -1,0 +1,162 @@
+{
+"figures": [
+{
+"id": "unnumbered1",
+"number": null,
+"caption": "",
+"page": "1",
+"source_file": null,
+"sources": []
+},
+{
+"id": "fig1",
+"number": "1",
+"caption": "Selected page regions from ten generated ExtractBench Pro documents spanning all six challenge groups, illustrating their visual diversity and complexity.",
+"page": "2",
+"source_file": "fig1.pdf",
+"sources": [
+"fig1.pdf"
+]
+},
+{
+"id": "fig2",
+"number": "2",
+"caption": "Coding agents build configurable generators from real references and revise them using verifier feedback. Each generator produces a document, extraction schema, and ground truth from shared data, with controls over content and presentation. In the highlighted example, the generator draws 11 beats on an ECG strip and computes the expected rate band using the counting rule printed in the document.",
+"page": "4",
+"source_file": "fig2.pdf",
+"sources": [
+"fig2.pdf"
+]
+},
+{
+"id": "fig3",
+"number": "3",
+"caption": "The construction process for the ExtractBench Pro benchmark, starting with challenge mining followed by a feedback cycle to construct appropriately-difficult extraction tasks.",
+"page": "5",
+"source_file": "fig3.pdf",
+"sources": [
+"fig3.pdf"
+]
+},
+{
+"id": "fig4",
+"number": "4",
+"caption": "Perfect Value F1 and mean document-level cost per page. The dashed line joins the observed cost-quality frontier.",
+"page": "7",
+"source_file": "fig4.pdf",
+"sources": [
+"fig4.pdf"
+]
+},
+{
+"id": "fig5",
+"number": "5",
+"caption": "Pages from twenty documents of ExtractBench Pro, chosen to show the drawn and charted formats.",
+"page": "12",
+"source_file": "fig5.pdf",
+"sources": [
+"fig5.pdf"
+]
+},
+{
+"id": "fig6",
+"number": "6",
+"caption": "An example reasoning flow for extracting a value from a document in the Interpretation rules challenge group.",
+"page": "13",
+"source_file": "fig6.pdf",
+"sources": [
+"fig6.pdf"
+]
+},
+{
+"id": "fig7",
+"number": "7",
+"caption": "An example reasoning flow for extracting a value from a document in the Custom terminology challenge group.",
+"page": "15",
+"source_file": "fig7.pdf",
+"sources": [
+"fig7.pdf"
+]
+},
+{
+"id": "fig8",
+"number": "8",
+"caption": "An example reasoning flow for extracting a value from a document in the Conditional aggregation challenge group.",
+"page": "16",
+"source_file": "fig8.pdf",
+"sources": [
+"fig8.pdf"
+]
+},
+{
+"id": "fig9",
+"number": "9",
+"caption": "An example reasoning flow for extracting a value from a document in the Relational diagrams challenge group.",
+"page": "18",
+"source_file": "fig9.pdf",
+"sources": [
+"fig9.pdf"
+]
+},
+{
+"id": "fig10",
+"number": "10",
+"caption": "An example reasoning flow for extracting a value from a document in the Charts and maps challenge group.",
+"page": "20",
+"source_file": "fig10.pdf",
+"sources": [
+"fig10.pdf"
+]
+},
+{
+"id": "fig11",
+"number": "11",
+"caption": "An example reasoning flow for extracting a value from a document in the Long single pages challenge group.",
+"page": "22",
+"source_file": "fig11.pdf",
+"sources": [
+"fig11.pdf"
+]
+},
+{
+"id": "fig12",
+"number": "12",
+"caption": "Four stages in generating an ECG page for a titration packet. The program lays out the page, draws traces from the data model, adds text, and applies a capture transform. Expected values come from the underlying data. Evidence annotations are added where the task provides a localized source.",
+"page": "24",
+"source_file": "fig12.pdf",
+"sources": [
+"fig12.pdf"
+]
+},
+{
+"id": "fig13",
+"number": "13",
+"caption": "Per-document Value F1 under the three-hour budget across the 18 systems. Documents are grouped by challenge and ordered by mean score; systems are grouped with extraction APIs first, followed by coding agents. White dots mark documents with Value F1 equal to one.",
+"page": "29",
+"source_file": "fig13.pdf",
+"sources": [
+"fig13.pdf"
+]
+},
+{
+"id": "fig14",
+"number": "14",
+"caption": "Left: Percentage of documents meeting each Value F1 threshold; the remaining systems appear in gray. Right: Oracle scores as systems are added greedily to maximize additional perfect-document coverage, breaking ties by oracle mean Value F1. Both panels use all 100 documents under the three-hour budget.",
+"page": "32",
+"source_file": "fig14.pdf",
+"sources": [
+"fig14.pdf"
+]
+},
+{
+"id": "fig15",
+"number": "15",
+"caption": "Spearman correlation of per-document Value F1 across all 18 systems. Orange labels identify extraction APIs; teal labels identify coding agents. Lines separate the two groups.",
+"page": "33",
+"source_file": "fig15.pdf",
+"sources": [
+"fig15.pdf"
+]
+}
+]
+}

@@ -15,6 +15,7 @@ from collections import Counter
 import pymupdf
 import safe_exec
 import pairing
+import table_grid
 from pymupdf4llm.helpers.document_layout import parse_document
 from texmath import tex_to_text
 from views import Views, auto_header, count_tokens
@@ -197,14 +198,14 @@ def raw_spans(pno):
     return _raw[pno]
 
 
-_line_cache = {}
+_line_cache = {}      # id(line) -> (line, spans): the entry holds the line, so its id is not reused while cached
 
 
 def line_spans(l, pno):
     """The text of a layout line from the PDF's own spans: those whose centre lies in the line's box, used only when
     they hold exactly the line's characters (otherwise the layout model's spans)."""
-    if id(l) in _line_cache:
-        return _line_cache[id(l)]
+    if (c := _line_cache.get(id(l))) and c[0] is l:
+        return c[1]
     r = pymupdf.Rect(l["bbox"]) + (-0.5, -1.5, 0.5, 1.5)
     hit = [s for s in raw_spans(pno) if not s["used"]
            and r.contains(pymupdf.Point((s["bbox"][0] + s["bbox"][2]) / 2, (s["bbox"][1] + s["bbox"][3]) / 2))]
@@ -216,7 +217,7 @@ def line_spans(l, pno):
             s["used"] = True
     else:
         hit = l["spans"]
-    _line_cache[id(l)] = hit
+    _line_cache[id(l)] = (l, hit)
     return hit
 
 
@@ -395,6 +396,106 @@ for pg in layout.pages:
             continue
         items.append({"cls": cls, "page": pno + 1, "rect": r, "lines": lines, "box": b})
 
+
+class _PartBox:
+    """Part of a layout block (text cut out of a block, a grid found in one, a table block cut in two): what the code
+    after this reads from a layout box."""
+
+    def __init__(self, boxclass, rect, textlines=None, table=None):
+        self.boxclass, self.textlines, self.table = boxclass, textlines or [], table
+        self.x0, self.y0, self.x1, self.y1 = rect
+
+
+def _centre(bb):
+    return pymupdf.Point((bb[0] + bb[2]) / 2, (bb[1] + bb[3]) / 2)
+
+
+_drawn, _words = {}, {}
+
+
+def page_drawings(page):
+    """The boxes of a page's drawings and the page's width, read once per page (page numbered from 1)."""
+    if page not in _drawn:
+        _drawn[page] = ([d["rect"] for d in doc[page - 1].get_drawings()], doc[page - 1].rect.width)
+    return _drawn[page]
+
+
+def page_words(page):
+    """The (x0, y0, x1, y1) of a page's words from its text layer, read once per page (page numbered from 1)."""
+    if page not in _words:
+        _words[page] = [tuple(w[:4]) for w in doc[page - 1].get_text("words")]
+    return _words[page]
+
+
+def _text_part(it, keep, cls):
+    """A text item holding only the spans of it whose centres keep() accepts, line by line, read as box_lines reads a
+    layout block (the spans are the ones its lines already matched), or None when no text is left."""
+    pno, tl = it["page"] - 1, []
+    for l in it["box"].textlines or []:
+        sp = [x for x in line_spans(l, pno) if keep(_centre(x["bbox"]))]
+        if sp:
+            nl = dict(l, spans=sp, bbox=[min(x["bbox"][0] for x in sp), min(x["bbox"][1] for x in sp),
+                                         max(x["bbox"][2] for x in sp), max(x["bbox"][3] for x in sp)])
+            _line_cache[id(nl)] = (nl, sp)
+            tl.append(nl)
+    if not tl:
+        return None
+    r = pymupdf.Rect(min(l["bbox"][0] for l in tl), min(l["bbox"][1] for l in tl), max(l["bbox"][2] for l in tl), max(l["bbox"][3] for l in tl))
+    box = _PartBox(cls, r, tl)
+    lines = [x for x in (STAMP.sub("", x).strip() for x in box_lines(box, pno)) if x]
+    return {**it, "cls": cls, "rect": r, "lines": lines, "box": box} if lines else None
+
+
+def _wrap_split(it):
+    """A text block holding ruled tables set in its right-hand column, with body text wrapped round them on the left
+    (pairing.wrap_tables): the body text, then each table's caption and grid, as items, or None. Each span goes to
+    one part (pairing.wrap_part)."""
+    if it["cls"] not in ("text", "caption") or not it["box"].textlines or doc[it["page"] - 1].rotation:
+        return None      # a rotated page is left alone: its rules and gutter are not horizontal and vertical
+    pno, r = it["page"] - 1, it["rect"]
+    labels = []      # spans that start a table caption's label, read with the spans after them ("Table", "3", …)
+    for l in it["box"].textlines:
+        sp = [x for x in line_spans(l, pno) if x["text"].strip()]
+        for k, x in enumerate(sp):
+            t = " ".join(y["text"].strip() for y in sp[k:k + 4])
+            if (m := CAPTION.match(t)) and m.group("tn") and not re.match(r"[a-z]", t[m.end():]):
+                labels.append(tuple(x["bbox"]))
+    if not labels:
+        return None
+    page = doc[pno]
+    words = [w for w in page_words(it["page"]) if r.contains(_centre(w))]
+    # a rule: a drawing at most 1 pt high and at least 10 pt wide (shorter ones are underlines and marks)
+    rules = [tuple(d) for d in page_drawings(it["page"])[0] if d.height <= 1 and d.width >= 10]
+    # a reference inside a sentence ("(Table 3)") fails wrap_table's inset, gutter or rules test; the block's other
+    # caption labels end a table's run of rules, and a second table in the column is found from its own label
+    kept = pairing.wrap_tables(tuple(r), labels, words, rules)
+    sw = [w[:4] for w in script_words(page)]
+    while kept:
+        # a table whose caption does not read as a table caption, or whose grid has no cells, is dropped, and the
+        # parts are assigned again without it, so its words go back to the body
+        parts = []
+        for k, (cap_b, grid_b) in enumerate(kept):
+            cells = pairing.grid_cells(grid_b, sw)
+            cap = _text_part(it, lambda c, k=k: pairing.wrap_part(kept, (c.x, c.y)) == ("caption", k), "caption")
+            m = CAPTION.match(cap["lines"][0]) if cap else None
+            if not cells or not m or not m.group("tn") or re.match(r"[a-z]", cap["lines"][0][m.end():]):
+                break
+            grid_r = pymupdf.Rect(grid_b)
+            table = {"bbox": list(grid_r), "row_count": len(cells), "col_count": len(cells[0]), "cells": cells,
+                     "extract": [["" for _ in row] for row in cells], "markdown": None}
+            grid = {**it, "cls": "table", "rect": grid_r, "lines": [], "box": _PartBox("table", grid_r, table=table)}
+            parts += [cap, grid]
+        else:
+            body = _text_part(it, lambda c: pairing.wrap_part(kept, (c.x, c.y)) is None, it["cls"])
+            return [dict(x, split_from=it["box"]) for x in [body] + parts if x]
+        kept = kept[:k] + kept[k + 1:]
+    return None
+
+
+# a ruled table in the right-hand column of a text block, the body text wrapped round it, that the layout model read as
+# one text block (2611.33896 Table 3): the body text stays where the block was, then the caption and the grid
+items = [x for it in items for x in (_wrap_split(it) or [it])]
+
 # a caption the layout model split in two ("…Section 23" / "of WSJ)"): the unlabeled part joins the labeled one
 merged = []
 for it in items:
@@ -420,19 +521,31 @@ items = merged
 # without PyMuPDF)
 _front_blocks = []      # page-1 caption blocks the collection above put in the author block
 for b in (layout.pages[0].boxes if layout.pages and front else []):
-    if b.boxclass in ("caption", "text") and not any(it["box"] is b for it in items):
+    if b.boxclass in ("caption", "text") and not any(it["box"] is b or it.get("split_from") is b for it in items):
         _ls = [l for l in (STAMP.sub("", l).strip() for l in box_lines(b, 0)) if l]
         if _ls and CAPTION.match(_ls[0]):
             _front_blocks.append({"cls": b.boxclass, "page": 1, "rect": rect(b), "lines": _ls, "box": b})
-pairing.recover_front_captions(items, _front_blocks, front, CAPTION)
-_drawn = {}
+_front_skipped = []
+pairing.recover_front_captions(items, _front_blocks, front, CAPTION, skipped=_front_skipped)
+for _b in _front_skipped:
+    print(f"pairing: a caption on page {_b['page']} sits under its picture or table but its lines were not found in "
+          f"the author block, so it stays there: {_b['first_line'][:80]!r}")
+def _rows_of(it):
+    # a rotated page is left alone: its caption bands are not horizontal
+    return None if doc[it["page"] - 1].rotation else pairing.table_rows(it["box"].table)
 
 
-def page_drawings(page):
-    if page not in _drawn:
-        _drawn[page] = ([d["rect"] for d in doc[page - 1].get_drawings()], doc[page - 1].rect.width)
-    return _drawn[page]
+def _words_in(it):
+    r = it["rect"]
+    return [w for w in page_words(it["page"]) if r.x0 <= (w[0] + w[2]) / 2 <= r.x1 and r.y0 <= (w[1] + w[3]) / 2 <= r.y1]
 
+
+# a table block with a table caption inside it holds more than one table (pairing.cut_tables): each part gets only
+# its own rows of the layout model's grid (pairing.part_table)
+items = pairing.cut_tables(items, CAPTION, _rows_of, _words_in)
+for it in items:
+    if "cut" in it:
+        it["box"] = _PartBox("table", it["rect"], table=pairing.part_table(it["box"].table, it["cut"], it["rect"]))
 
 pairing.pair(items, CAPTION, drawn=page_drawings)
 
@@ -567,97 +680,23 @@ def figure_block(cap, objs):
             f"\n\n{body}{legend_md}")
 
 
+_page_text = {}
+
+
+def page_text(page):
+    """What the table grid (table_grid) reads from a page: its words (pdftext.script_words), each PDF text line's
+    font and direction keyed (block, line) as the words number them, and its horizontal rules."""
+    if page.number not in _page_text:
+        _page_text.clear()
+        _page_text[page.number] = (script_words(page), table_grid.line_info(page.get_text("rawdict")),
+                                   table_grid.hrules(page.get_drawings()))
+    return _page_text[page.number]
+
+
 def regrid(t, page):
-    """Cell text rebuilt from the PDF's own words on the layout model's cell geometry. A word that lies across a
-    column boundary ("HoMe" centred over two columns, "Hypothalamic MERFISH" across all of them) makes those cells
-    one spanning cell for that row, its text in the first; words inside a cell keep line order, and a line-end
-    hyphen is joined as in paragraphs ("descrip- tions")."""
-    rows, cells = [list(r) for r in (t.get("extract") or [])], t.get("cells") or []
-    if not cells or len(cells) != len(rows):
-        return rows
-    words = script_words(page)
-    out = []
-    for r, geo in zip(rows, cells):
-        cols = [c for c in geo if c]
-        if len(cols) != len(geo):
-            out.append(r)
-            continue
-        y0, y1 = min(c[1] for c in cols), max(c[3] for c in cols)
-        x0, x1 = cols[0][0], cols[-1][2]
-        ws = [w for w in words if y0 <= (w[1] + w[3]) / 2 <= y1 and x0 - 1 <= (w[0] + w[2]) / 2 <= x1 + 1]
-        group = list(range(len(cols)))       # union of columns a word lies across
-
-        def root(i):
-            while group[i] != i:
-                i = group[i]
-            return i
-        home = []
-        for w in ws:
-            wd = max(w[2] - w[0], 1e-6)
-            hit = [i for i, c in enumerate(cols) if min(w[2], c[2]) - max(w[0], c[0]) > 0.25 * wd]
-            mid = (w[0] + w[2]) / 2
-            own = next((i for i, c in enumerate(cols) if c[0] <= mid <= c[2]), hit[0] if hit else 0)
-            for i in hit:
-                group[root(i)] = root(own)
-            home.append(own)
-        # a line that runs on across a column boundary with an ordinary word space is one cell spanning those
-        # columns: a group label printed across the table ("Model 4: Telocentric % + genome size + chromosome number")
-        on_line = {}
-        for w, i in zip(ws, home):
-            on_line.setdefault((w[5], w[6]), []).append((w, i))
-        for items in on_line.values():
-            items.sort(key=lambda p: p[0][0])
-            for (a, ia), (b, ib) in zip(items, items[1:]):
-                if root(ia) != root(ib) and 0 <= b[0] - a[2] < 0.3 * min(a[3] - a[1], b[3] - b[1]):
-                    group[root(ib)] = root(ia)
-        texts = {}
-        for w, i in sorted(zip(ws, home), key=lambda p: (p[0][5], p[0][6], p[0][7])):
-            texts.setdefault(root(i), {}).setdefault((w[5], w[6]), []).append(w[4])
-        row = [""] * len(cols)
-        for g, lines in texts.items():
-            first = min(i for i in range(len(cols)) if root(i) == g)
-            cell = []
-            for ln in (" ".join(v) for v in lines.values()):
-                m, n = re.search(r"([A-Za-z]+)-$", cell[-1]) if cell else None, re.match(r"([a-z]+)", ln)
-                if m and n and all_words[(m.group(1) + n.group(1)).lower()] > 0:
-                    cell[-1] = cell[-1][:-1] + ln
-                else:
-                    cell.append(ln)
-            row[first] = "\n".join(cell)
-        out.append(row if ws else r)     # no words (text drawn as paths): the layout model's text
-    return out
-
-
-def split_columns(raw):
-    """Columns holding only the wrapped ends of the column to their left ("Unanswered callbacks in one | year"):
-    empty in the first row, and every filled cell lower case next to a filled cell."""
-    if not raw or len(raw[0]) < 3:
-        return []
-    out = []
-    for j in range(1, len(raw[0])):
-        col = [(r[j] if j < len(r) else "") or "" for r in raw]
-        left = [(r[j - 1] if j - 1 < len(r) else "") or "" for r in raw]
-        if col[0].strip() or not any(c.strip() for c in col):
-            continue
-        if all(not c.strip() or (re.match(r"^[a-z(]", c.strip()) and l.strip()) for c, l in zip(col, left)):
-            out.append(j)
-    return out
-
-
-def merged_geometry(t, cols):
-    """The layout model's table with each column in cols joined to the one on its left."""
-    t = dict(t)
-    ext, geo = [list(r) for r in t.get("extract") or []], [list(r) for r in t.get("cells") or []]
-    for j in sorted(cols, reverse=True):
-        for r in ext:
-            if j < len(r):
-                r[j - 1:j + 1] = [" ".join(x for x in r[j - 1:j + 1] if x)]
-        for r in geo:
-            if j < len(r):
-                a, b = r[j - 1], r[j]
-                r[j - 1:j + 1] = [[min(a[0], b[0]), min(a[1], b[1]), max(a[2], b[2]), max(a[3], b[3])] if a and b else a or b]
-    t["extract"], t["cells"] = ext, geo
-    return t
+    """Rows of cell text for a layout table, from the PDF's words (table_grid.regrid)."""
+    words, info, rules = page_text(page)
+    return table_grid.regrid(t, words, join_lines, info, rules)[0]
 
 
 def rows_from_words(page, region, starts):
@@ -679,31 +718,6 @@ def rows_from_words(page, region, starts):
             row[max([k for k, s in enumerate(starts) if s <= xc + 1] or [0])].append(w[4])
         rows.append([" ".join(c) for c in row])
     return rows
-
-
-NUMERIC_CELL = re.compile(r"[\d\s.,:/%€$£±+\-–−()]*\d[\d\s.,:/%€$£±+\-–−()]*")      # 0.670, 8:10, +94/ − 18
-
-
-def merge_wrapped(rows):
-    """A row that only continues text cells of the row above (a label wrapped onto a second line, its values left
-    blank) joins that row, never the first row. Lower case alone is no evidence (row labels like "baseline …" or
-    "ensemble"): the row above must hold at least two numeric values that this row leaves empty, and this row no
-    numbers, or the row above must end inside an open parenthesis."""
-    out = []
-    for r in rows:
-        prev = out[-1] if len(out) > 1 else None
-        filled = [i for i, c in enumerate(r) if c.strip()]
-        ok = prev and filled and re.match(r"^[a-z(]", r[filled[0]].strip()) and all(prev[i].strip() for i in filled)
-        if ok:
-            nums = [i for i, c in enumerate(prev) if NUMERIC_CELL.fullmatch(c.strip())]
-            values = len(nums) >= 2 and not set(nums) & set(filled) and \
-                not any(NUMERIC_CELL.fullmatch(r[i].strip()) for i in filled)
-            ok = values or any(prev[i].count("(") > prev[i].count(")") for i in filled)
-        if ok:
-            out[-1] = [p + (" " + c if c.strip() else "") for p, c in zip(prev, r)]
-        else:
-            out.append(list(r))
-    return out
 
 
 TABLE_OV = json.loads((A / "table_overrides.json").read_text()) if (A / "table_overrides.json").exists() else {}
@@ -738,11 +752,8 @@ def table_block(cap, objs):
     for o in objs:
         t = o["box"].table or {}
         page = doc[o["page"] - 1]
-        raw = regrid(t, page)
-        cols = split_columns(raw)
-        if cols:
-            t = merged_geometry(t, cols)
-            raw = regrid(t, page)
+        words, info, rules = page_text(page)
+        raw, starts = table_grid.grid(t, words, join_lines, info, rules)
         repeat = None    # the header row printed again on a continuation page: given once, listed as excluded
         if rows and raw and len(raw[0]) == len(rows[0]) and any("\n" in (c or "") for c in raw[0]) and \
                 all(esc((c or "").split("\n")[0]) == h for c, h in zip(raw[0], rows[0])):
@@ -757,12 +768,11 @@ def table_block(cap, objs):
                               "text": " ".join(" ".join((c or "").split()) for c in repeat)})
         rows += grid
         src += clip_lines(page, o["rect"])
-        geo = next((g for g in t.get("cells") or [] if g and all(g)), None)
-        if o.get("absorbed") and geo:
+        if o.get("absorbed") and starts:
             region = pymupdf.Rect()
             for x in o["absorbed"]:
                 region |= x["rect"]
-            rows += [[esc(c) for c in r] for r in rows_from_words(page, region, [g[0] for g in geo])]
+            rows += [[esc(c) for c in r] for r in rows_from_words(page, region, starts)]
             src += clip_lines(page, region)
     pages = sorted({cap["page"]} | {o["page"] for o in objs})
     man["tables"].append({"id": tid, "number": num, "caption": rest, "page": str(cap["page"]),
@@ -770,7 +780,7 @@ def table_block(cap, objs):
     if rows:
         rows = [[esc(x)] for x in cap.get("lead", [])] + rows
         width = max(len(r) for r in rows)
-        rows = merge_wrapped([r + [""] * (width - len(r)) for r in rows])
+        rows = table_grid.merge_wrapped([r + [""] * (width - len(r)) for r in rows])
         rows = apply_overrides(rows, ov) if ov else rows
         width = max(len(r) for r in rows)
         buf = io.StringIO()

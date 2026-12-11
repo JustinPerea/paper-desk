@@ -4,14 +4,15 @@
  *   node --import tsx scripts/acceptance.ts <paper id> <bundle dir> [--truth <file>] [--json]
  *
  * The paper id is an argument, never read from the bundle. The truth defaults to
- * test/fixtures/ground-truth/<paper id>.json, and its path is printed. The run FAILs when the truth's id is another
+ * test/fixtures/ground-truth/<paper id>.json, and its path is printed; the table grids are read from tables/<same name>
+ * beside it. The run FAILs when the truth's id is another
  * paper's, or when the bundle's index.json names another paper. Prints `PASS|FAIL <family> <item>: <reason>` per
  * verdict, then the count for every family, zero included. Exits 1 on any FAIL, 2 on bad arguments.
  */
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { checkBundle, familyCounts, type GroundTruth, type Verdict } from "../lib/acceptance.ts";
+import { checkBundle, familyCounts, loadTruth, type Verdict } from "../lib/acceptance.ts";
 
 const USAGE = "usage: node --import tsx scripts/acceptance.ts <paper id> <bundle dir> [--truth <file>] [--json]";
 const ID = /^\d{4}\.\d{4,5}v\d+$/;
@@ -60,7 +61,7 @@ function main(argv: string[]): number {
   }
   // with --json the path goes to stderr, so stdout stays one JSON document
   (json ? console.error : console.log)(`truth: ${file}`);
-  const truth = JSON.parse(readFileSync(file, "utf8")) as GroundTruth;
+  const truth = loadTruth(file);
   const run: Verdict[] = [];
   if (truth.id !== id) run.push({ family: "run", item: "truth id", pass: false, reason: `the truth is for ${String(truth.id)}, not ${id}` });
   const named = bundleId(dir);
