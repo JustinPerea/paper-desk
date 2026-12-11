@@ -1192,6 +1192,41 @@ def numbered_headings(items):
     return out
 
 
+NARROW_LETTERS, WIDE_LETTERS = frozenset("iljtfrI"), frozenset("mwMW")
+
+
+def letter_widths(it):
+    """The advance widths, as a share of the font size, of the narrow letters (i l j t f r I) and of the wide ones
+    (m w M W) a block prints, read from the PDF's own characters (none when its lines fell back to the layout
+    model's spans)."""
+    narrow, wide = [], []
+    for s in _spans(it):
+        for c in s.get("chars", []):
+            if c["c"] in NARROW_LETTERS or c["c"] in WIDE_LETTERS:
+                (narrow if c["c"] in NARROW_LETTERS else wide).append((c["bbox"][2] - c["bbox"][0]) / max(s["size"], 1e-6))
+    return narrow, wide
+
+
+def monospaced(narrow, wide):
+    """True when a block's letters are set in a fixed-width font: the narrow letters' median advance is at least 0.9
+    of the wide ones'. A proportional font gives 0.3 to 0.65, and so does a paragraph with code inline in it; under
+    0.75 is False. None, left unclassified, with fewer than 4 narrow or 2 wide letters or between the two bounds.
+    Only letters are read: digits have one width in most proportional fonts too, so a block of numbers never counts.
+    The font's name and its fixed-pitch flag are not read: LMMono10 reports flags 12 and Inconsolata 4."""
+    if len(narrow) < 4 or len(wide) < 2:
+        return None
+    r = sorted(narrow)[len(narrow) // 2] / sorted(wide)[len(wide) // 2]
+    return True if r >= 0.9 else False if r < 0.75 else None
+
+
+def code_block(lines):
+    """A block's lines as printed, one per line, in a fence with no info string (a ```text fence is an equation's,
+    eq_blocks in validate.py): # at a line's start is a comment, never a Markdown heading. The fence is longer than
+    any run of backticks inside."""
+    fence = "`" * max(3, 1 + max((len(m) for l in lines for m in re.findall(r"`+", l)), default=0))
+    return fence + "\n" + "\n".join(lines) + "\n" + fence
+
+
 def indented_headings(items):
     """Unnumbered section-header blocks that are lines of an indented passage, such as a quoted prompt: 2611.33402v1
     page 11 prints "Work the worker handles well — hand these off by default" inside the prompt excerpt under "Prose
@@ -1318,6 +1353,10 @@ for it in items:
         flush()
         refs.append(text)
         ref_src.setdefault(str(it["page"]), []).extend(lines)
+        continue
+    if cls in ("text", "list-item") and monospaced(*letter_widths(it)):
+        flush()
+        out.append(code_block(lines))     # a code listing printed in the text (2611.27106v1's Listings 2 to 5)
         continue
     if cls == "list-item":
         flush()
