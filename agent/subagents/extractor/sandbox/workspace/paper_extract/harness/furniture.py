@@ -17,9 +17,12 @@ reads itself. A line is in the top or bottom band when its whole box lies in the
    of a running line at the same height (a letter-spaced head the text layer cuts differently on each page).
 4. arXiv stamp: the arXiv identifier, version, category and date, alone on a line in the left or right SIDE margin.
 5. repeated table header: the topmost rows of a page, at least REPEAT_MIN lines with nothing above them but other
-   furniture, that the page before prints with the same text at the same x positions and the same spacing, below a
-   table caption ("Table 3", "Supplementary Table 5") or as a repeated header itself: a table that continues on the
-   next page and prints its header row again. The copy on the page before stays paper text.
+   furniture, that the page before prints with the same text (runs of whitespace as one space) at the same x
+   positions and the same spacing, every line matched, where the copy on the page before opens a table: the nearest
+   table caption above it ("Table 3", "Supplementary Table 5") with no row of two or more lines between them. Or the
+   copy is a repeated header itself, when a table runs on over several pages. That is a table that continues on the
+   next page and prints its header again; a body row printed again (a "Total" row) has the header row between it and
+   the caption. The copy on the page before stays paper text.
 
 A page number, running line or piece also has nothing wholly between it and the page edge but other furniture: no
 text line, drawn path or image (a table's top rule, a figure's frame). That keeps out a table header, or a figure
@@ -257,10 +260,37 @@ def read(pages):
     return out
 
 
+def _rows(lines):
+    """(y0, x0, ...) tuples sorted by y0, x0, grouped into rows: a line within ROW_TOL of its row's first line's y0
+    joins that row."""
+    rows = []
+    for line in lines:
+        if rows and line[0] - rows[-1][0][0] <= ROW_TOL:
+            rows[-1].append(line)
+        else:
+            rows.append([line])
+    return rows
+
+
+def _table_top(prev, prev_out, cy):
+    """Whether a line at height cy on prev opens a table: a table caption line on prev lies above it, and between the
+    nearest such caption and cy no row holds two lines or more (a caption's further lines, a one-line subtitle or a
+    lone header line may lie between; a table row may not)."""
+    caps = [box[1] for k, (text, box) in enumerate(prev["lines"])
+            if prev_out[k] is None and TABLE_CAPTION.match(text) and box[1] < cy - ROW_TOL]
+    if not caps:
+        return False
+    c = max(caps)
+    between = sorted((box[1], box[0]) for k, (text, box) in enumerate(prev["lines"])
+                     if prev_out[k] is None and text.strip() and c + ROW_TOL < box[1] < cy - ROW_TOL)
+    return all(len(row) == 1 for row in _rows(between))
+
+
 def _repeated_rows(prev, prev_out, cur, cur_out):
-    """Rule 5: the lines of cur's topmost rows (not furniture) that prev prints with the same text, x and spacing,
-    one block of at least REPEAT_MIN lines. The copies on prev must be paper text or a repeated header themselves,
-    and the block's first copy must sit below a table caption on prev or be a repeated header."""
+    """Rule 5: the lines of cur's topmost rows (not furniture) that prev prints with the same text (runs of whitespace
+    taken as one space), the same x and the same spacing: one block of at least REPEAT_MIN lines, every line of it
+    matched. The copies on prev must be paper text or a repeated header themselves, and the block's first copy must
+    open a table on prev (_table_top) or be a repeated header."""
     body = sorted((box[1], box[0], li, " ".join(text.split()))
                   for li, (text, box) in enumerate(cur["lines"]) if cur_out[li] is None and text.strip())
     if len(body) < REPEAT_MIN:
@@ -269,19 +299,12 @@ def _repeated_rows(prev, prev_out, cur, cur_out):
     for k, (text, box) in enumerate(prev["lines"]):
         if prev_out[k] in (None, REPEAT) and text.strip():
             copies[" ".join(text.split())].append((box[0], box[1]))
-    caption = min((box[1] for k, (text, box) in enumerate(prev["lines"])
-                   if prev_out[k] is None and TABLE_CAPTION.match(text)), default=None)
     repeated = {(round(box[0], 1), round(box[1], 1)) for k, (_, box) in enumerate(prev["lines"]) if prev_out[k] == REPEAT}
-    rows = []
-    for y0, x0, li, t in body:
-        if rows and y0 - rows[-1][0][0] <= ROW_TOL:
-            rows[-1].append((y0, x0, li, t))
-        else:
-            rows.append([(y0, x0, li, t)])
+    rows = _rows(body)
     y0, x0, _, t = rows[0][0]
     best = []
     for cx, cy in copies.get(t, ()):
-        if abs(cx - x0) > X_TOL or not ((caption is not None and cy > caption) or (round(cx, 1), round(cy, 1)) in repeated):
+        if abs(cx - x0) > X_TOL or not ((round(cx, 1), round(cy, 1)) in repeated or _table_top(prev, prev_out, cy)):
             continue
         dy, block = y0 - cy, []
         for row in rows:

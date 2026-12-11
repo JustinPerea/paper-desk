@@ -91,12 +91,15 @@ test("the arXiv stamp is furniture only alone in the side margin", { skip: !hasP
   ]);
 });
 
-test("a table header printed again: the copies on the following pages under a caption, at the same places, and not the first printing", { skip: !hasPython }, () => {
+test("a table header printed again: the copies on the following pages of rows that open a table under its caption, at the same places, and not the first printing", { skip: !hasPython }, () => {
   const r = rows("a table header repeated on the next two pages");
   assert.deepEqual([...new Set(r.filter(([p]) => p === 5).map(([, , x]) => x))], [null]);
   assert.deepEqual(r.filter(([p]) => p === 6 || p === 7).map(([, , x]) => x), Array(6).fill("repeated table header"));
   assert.deepEqual(reasons("the same rows without a table caption"), [null]);
   assert.deepEqual(reasons("the same rows with one cell moved"), [null]);
+  // a body row printed again has the table's header row between it and the caption; one line alone is too few
+  assert.deepEqual(reasons("a body row printed again at the next page's top"), [null]);
+  assert.deepEqual(reasons("one line printed again at the next page's top"), [null]);
 });
 
 test("known limit: a passage that opens 2 of 6 pages at one height, with nothing above it, is read as a running head", { skip: !hasPython }, () => {

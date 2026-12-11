@@ -80,12 +80,12 @@ C["a table row repeated on 6 pages above its table's rule"] = reasons(
           lambda p: [(190, 713, 420, 714)] if p % 2 else []), lambda t: t.startswith("0.91"))
 
 # 3. a letter-spaced head the text layer cuts differently on two pages
-HEAD = "W I D G E T S T U D Y L E T T E R S"
+HEAD = "W I D G E T S T U D I E S L E T T E R S"
 def prl(p):
     if p == 10:
-        return [ln("W I D G E T S T U D Y", 200, 40, x1=330), ln("L E T T E R S", 335, 40, x1=400)]
+        return [ln("W I D G E T S T U D I E S", 200, 40, x1=330), ln("L E T T E R S", 335, 40, x1=400)]
     if p == 11:
-        return [ln("W I D G E T", 200, 40, x1=270), ln("S T U D Y", 275, 40, x1=330),
+        return [ln("W I D G E T", 200, 40, x1=270), ln("S T U D I E S", 275, 40, x1=330),
                 ln("L E T T E R S", 335, 40, x1=400)]
     return [ln(HEAD, 200, 40, x1=400)]
 C["letter-spaced head cut into pieces"] = reasons(pages(12, prl))
@@ -145,6 +145,22 @@ C["the same rows without a table caption"] = reasons(pages(9, lambda p: [foot(p)
                                                      lambda t: t in ("Method", "Accuracy", "F1"))
 C["the same rows with one cell moved"] = reasons(pages(9, lambda p: [foot(p)] + table(p, shift_cell=True)),
                                                  lambda t: t in ("Method", "Accuracy", "F1"))
+
+# a body row printed again at the top of the next page: the table's header row lies between it and the caption
+def total(p):
+    if p == 5:
+        return ([ln("Table 2: Results on the widget benchmark.", 100, 480)] + [ln("Method", 100, 500), ln("Accuracy", 250, 500)]
+                + [ln("Base 0.81", 100, 515), ln("Total", 100, 530), ln("0.91", 250, 530)])
+    if p == 6:
+        return [ln("Total", 100, 90), ln("0.91", 250, 90), ln("Ours 0.95", 100, 105)]
+    return []
+C["a body row printed again at the next page's top"] = reasons(pages(9, lambda p: [foot(p)] + total(p)),
+                                                               lambda t: t in ("Total", "0.91"))
+# one value line at the top of the next page, printed right under the caption on the page before
+C["one line printed again at the next page's top"] = reasons(
+    pages(9, lambda p: [foot(p)] + ([ln("Table 2: Widget counts.", 100, 480), ln("0.91", 250, 500), ln("Base 0.81", 100, 515)] if p == 5 else
+                                     [ln("0.91", 250, 90), ln("Ours 0.95", 100, 105)] if p == 6 else [])),
+    lambda t: t == "0.91")
 
 # known limit: a short paper whose passage opens two pages at the same height, nothing above it
 C["known limit: a passage opening 2 of 6 pages"] = reasons(pages(6, lambda p: [foot(p)] + ([ln("We restate the main result here.", 72, 60)] if p in (3, 4) else [])),
