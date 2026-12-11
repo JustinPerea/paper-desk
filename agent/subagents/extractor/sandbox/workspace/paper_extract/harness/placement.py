@@ -9,7 +9,8 @@ second kind counts only when no page has the first (a list of supplementary item
 one before, repeats the captions' opening words). A few fixed conventions give more printed forms of one number: an arabic table number as
 a Roman numeral (revtex's "TABLE I"); a supplementary number Sk as "Supplementary Figure k", "Supplementary Figure Sk"
 or "Figure Sk", while a plain number never matches a caption that opens with "Supplementary"; a subfigure number (2a,
-B2a, S1a) as "Figure 2a" or "Figure 2(a)", and, only when neither is printed, its parent's caption, if that is on
+B2a, S1a) as "Figure 2a" or "Figure 2(a)", a supplementary one (S1a) in each supplementary form as well ("Supplementary
+Table S1a", "Supplementary Table 1(a)"), and, only when none of these is printed, its parent's caption, if that is on
 exactly one page.
 
 An equation is on the page that prints its tag "(N)" alone on a line whose right end is on a column edge of that page
@@ -30,7 +31,7 @@ FAMILY = {"Figure": "figure", "Table": "table", "Algorithm": None}
 ROMAN = ("I II III IV V VI VII VIII IX X XI XII XIII XIV XV XVI XVII XVIII XIX XX XXI XXII XXIII XXIV XXV XXVI XXVII "
          "XXVIII XXIX XXX").split()
 SUBFIGURE = re.compile(r"((?:S|[A-Z])?\d+)([a-z])")      # one trailing lowercase letter: 2a, B2a, S1a (not 12ab)
-SUPPLEMENTARY = re.compile(r"S(\d+)")
+SUPPLEMENTARY = re.compile(r"S(\d+[a-z]?)")      # S1, and a supplementary subfigure S1a
 SUPP = r"Supplementary\s+"
 AFTER_LABEL = r"(?:\s*(?:[:|\u2014]|\.(?!\w))|\s*$|\s+(?=[A-Z0-9]))"
 LABEL_START = re.compile(rf"(?:{SUPP})?(?:{'|'.join(LABELS.values())})")
@@ -92,9 +93,7 @@ class Paper:
         m = SUPPLEMENTARY.fullmatch(n)
         if m:
             forms += [(SUPP + lab, m.group(1)), (SUPP + lab, n)]
-        m = SUBFIGURE.fullmatch(n)
-        if m:
-            forms.append((lab, f"{m.group(1)}({m.group(2)})"))
+        forms += [(pat, SUBFIGURE.sub(r"\1(\2)", num)) for pat, num in forms if SUBFIGURE.fullmatch(num)]
         first, after = set(), set()
         for pat, num in forms:
             rx = re.compile(rf"{pat}\s*{re.escape(num)}{AFTER_LABEL}")

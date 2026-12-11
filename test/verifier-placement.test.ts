@@ -119,6 +119,8 @@ test("the fixed conventions: a Roman table number, a supplementary number, a sub
   assert.deepEqual(captions["a subfigure whose parent is on two pages"], []);
   assert.deepEqual(captions["B2a through B2"], [1]);
   assert.deepEqual(captions["S1a through Supplementary Figure 1"], [1]);
+  assert.deepEqual(captions["S2a as Supplementary Table S2a"], [2]);
+  assert.deepEqual(captions["S2a as Supplementary Table 2(a)"], [1]);
   assert.deepEqual(captions["12ab has no parent"], []);
 });
 

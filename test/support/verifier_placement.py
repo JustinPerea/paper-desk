@@ -84,6 +84,10 @@ CAPTIONS = {
     "a subfigure whose parent is on two pages": cap("Figure", "2a", [["Figure 2: Both panels"]], [["Figure 2: Again"]]),
     "B2a through B2": cap("Figure", "B2a", [["Figure B2: Appendix panels"]]),
     "S1a through Supplementary Figure 1": cap("Figure", "S1a", [["Supplementary Figure 1: Panels"]]),
+    # a supplementary subfigure's own caption, though a list of supplementary items prints its parent's on another page
+    "S2a as Supplementary Table S2a": cap("Table", "S2a", [["Supplementary Tables"], ["Supplementary Table S2. Models by group", "35"]],
+                                          [["Supplementary Table S2a. Models by group"]]),
+    "S2a as Supplementary Table 2(a)": cap("Table", "S2a", [["Supplementary Table 2(a): Models"]]),
     "12ab has no parent": cap("Figure", "12ab", [["Figure 12: Panels"]]),
 }
 
