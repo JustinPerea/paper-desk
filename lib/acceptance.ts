@@ -8,10 +8,13 @@
  * malformed field FAILs (family `truth`), and so does a family that gives another number of verdicts than its truth
  * entries call for (`coverage`). `url-split` needs no truth and gives one verdict.
  *
- * Families: truth, table, heading, heading-body, references, hyphen, accent, equation1, break, url-split, coverage.
+ * Families: truth, table, table-shape, table-numbers, heading, heading-body, references, hyphen, accent, equation1,
+ * break, url-split, coverage. table-shape and table-numbers are in lib/acceptance-tables.ts; their truth, every printed
+ * row of every table, is in ground-truth/tables/<id>.json, which `loadTruth` reads into `table_grids`.
  */
 import { existsSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { basename, dirname, join } from "node:path";
+import { checkTableGrids, gridTruthProblem, type TableGridTruth } from "./acceptance-tables.ts";
 
 export interface Verdict {
   family: string;
@@ -36,6 +39,8 @@ export interface GroundTruth {
    * and a superscript at one x). Each run keeps its own order; the runs of a group may come in any order.
    */
   equation1?: { symbols: string; unordered?: string[][] } | null;
+  /** Every printed row of every table, from ground-truth/tables/<id>.json; required when tables.items is not empty. */
+  table_grids?: TableGridTruth[] | null;
 }
 
 /** The truth fields every truth file must have, each explicitly null or [] when the PDF has none. */
@@ -45,7 +50,7 @@ export const TRUTH_FIELDS = [
 
 /** Every family, in the order checkBundle reports them. */
 export const FAMILIES = [
-  "truth", "table", "heading", "heading-body", "references", "hyphen", "accent", "equation1", "break", "url-split",
+  "truth", "table", "table-shape", "table-numbers", "heading", "heading-body", "references", "hyphen", "accent", "equation1", "break", "url-split",
   "coverage",
 ] as const;
 
@@ -841,6 +846,12 @@ export function truthProblems(truth: GroundTruth): Verdict[] {
       bad("references", "needs count, first_entry_start and last_entry_start");
     }
   }
+  if ("tables" in t) {
+    const items = (t.tables as { items?: unknown } | null)?.items;
+    const labels = Array.isArray(items) ? items.map((i) => String((i as { label?: unknown })?.label)) : [];
+    const why = gridTruthProblem(labels, t.table_grids);
+    if (why !== null) bad("table_grids", why);
+  }
   if ("equation1" in t) {
     const e = t.equation1 as { symbols?: unknown; unordered?: unknown } | null;
     if (!isObjectOrNull(e)) bad("equation1", "not an object or null");
@@ -857,6 +868,8 @@ export function expectedCounts(truth: GroundTruth): Record<string, number> {
   const heads = truth.headings ?? [];
   return {
     table: 1 + n(truth.tables?.items),
+    "table-shape": n(truth.tables?.items),
+    "table-numbers": n(truth.tables?.items),
     heading: heads.length > 0 ? heads.length + 1 : 0,
     "heading-body": heads.filter((h) => h.text_directly_under).length,
     references: truth.references ? 3 : 0,
@@ -880,6 +893,17 @@ export function familyCounts(verdicts: Verdict[]): Map<string, { pass: number; f
   return fam;
 }
 
+/**
+ * Reads a truth file and, when there is one, its table grids from tables/<same name> beside it. A paper with tables
+ * and no grid file fails the truth check, so a missing file is never a silent pass.
+ */
+export function loadTruth(file: string): GroundTruth {
+  const truth = JSON.parse(readFileSync(file, "utf8")) as GroundTruth;
+  const grids = join(dirname(file), "tables", basename(file));
+  if (existsSync(grids)) truth.table_grids = (JSON.parse(readFileSync(grids, "utf8")) as { tables: TableGridTruth[] }).tables;
+  return truth;
+}
+
 /** Runs every family against the bundle in `dir`. */
 export function checkBundle(dir: string, truth: GroundTruth): Verdict[] {
   const shape = truthProblems(truth);
@@ -889,6 +913,7 @@ export function checkBundle(dir: string, truth: GroundTruth): Verdict[] {
   const lines = paper === null ? null : paper.split("\n");
   const vs = [
     ...checkTables(dir, truth, lines, paperRead.error),
+    ...checkTableGrids(dir, (truth.tables?.items ?? []).map((t) => t.label), truth.table_grids),
     ...checkHeadings(truth, lines, paperRead.error),
     ...checkReferences(dir, truth),
     ...checkHyphens(truth, paper, paperRead.error),

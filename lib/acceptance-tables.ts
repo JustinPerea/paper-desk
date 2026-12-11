@@ -1,0 +1,306 @@
+/**
+ * Complete table checks: every printed row, column and number of every table, against the grid truth in
+ * test/fixtures/ground-truth/tables/<id>.json (read from page images, one record per printed row).
+ *
+ * Families:
+ * - `table-shape`: the bundle grid has the printed body rows and leaf columns, and a header of between `header_rows`
+ *   (wrapped labels joined) and `header_lines` (one row per printed line) rows whose letters and digits are exactly
+ *   the printed header's.
+ * - `table-numbers`: the multiset of numbers in the bundle grid equals the multiset printed in the table's grid.
+ *
+ * Numbers come from one tokenizer, `numberTokens`, used on the truth's cells and the bundle's alike. A raised or
+ * lowered run (`^{1}`, `_{2}`, `<sup>1</sup>`, a Unicode superscript digit) is a token of its own, so a footnote mark
+ * never joins the number before it: 0.81 with a raised 1 gives 0.81 and 1, and a bundle that prints 0.811 fails.
+ */
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+
+export interface GridRow {
+  part: "header" | "body" | "group";
+  cells: string[];
+}
+
+export interface TableGridTruth {
+  label: string;
+  pages: number[];
+  /** Header rows as logical rows: a label that wraps inside its cell is one row. */
+  header_rows: number;
+  /** Printed text lines in the header, at least header_rows: a wrapped label may also come out as a row per line. */
+  header_lines: number;
+  body_rows: number;
+  columns: number;
+  rows: GridRow[];
+  notes_below?: string | null;
+  flags?: Array<{ row: number | null; why: string }>;
+}
+
+export interface TableGridsFile {
+  id: string;
+  tables: TableGridTruth[];
+}
+
+interface Verdict {
+  family: string;
+  item: string;
+  pass: boolean;
+  reason: string;
+}
+
+// ---------------------------------------------------------------- number tokens
+
+const SUP: Record<string, string> = Object.fromEntries([..."⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻"].map((c, i) => [c, "0123456789+-"[i] as string]));
+const SUB: Record<string, string> = Object.fromEntries([..."₀₁₂₃₄₅₆₇₈₉₊₋"].map((c, i) => [c, "0123456789+-"[i] as string]));
+const SPACES = /[  -   　\t\n\r]/g;
+const ZERO_WIDTH = /[​-‍⁠﻿­]/g;
+const NUMBER = /[0-9]+(?:,[0-9]{3}(?![0-9]))*(?:\.[0-9]+)?/g;
+const SIGNS = new Set(["-", "−", "–", "+"]);
+
+/**
+ * Numbers in a cell or a line, in order. A sign belongs to a number only when nothing alphanumeric or closing comes
+ * before it ("GPT-5.6" gives 5.6, "(−0.5)" gives -0.5); U+2212 and an en dash count as minus. Thin and no-break spaces
+ * are spaces; NFKC folds mathematical and fullwidth digits after the scripts have been split off.
+ */
+export function numberTokens(s: string): string[] {
+  let t = s.normalize("NFC").replace(ZERO_WIDTH, "");
+  t = Array.from(t, (ch) => (SUP[ch] !== undefined ? ` ${SUP[ch]} ` : SUB[ch] !== undefined ? ` ${SUB[ch]} ` : ch)).join("");
+  t = t.replace(/<(sup|sub)>(.*?)<\/\1>/gi, " $2 ");
+  t = t.replace(/[\^_]\{([^{}]*)\}/g, " $1 ").replace(/[\^_]/g, " ");
+  t = t.normalize("NFKC").replace(SPACES, " ");
+  const out: string[] = [];
+  for (const m of t.matchAll(NUMBER)) {
+    const i = m.index ?? 0;
+    let sign = "";
+    const c = t[i - 1];
+    if (c !== undefined && SIGNS.has(c)) {
+      const before = t[i - 2] ?? " ";
+      if (!/[\p{L}\p{N})\].}]/u.test(before)) sign = c === "+" ? "+" : "-";
+    }
+    out.push(sign + m[0]);
+  }
+  return out;
+}
+
+const multiset = (xs: string[]): Map<string, number> => {
+  const m = new Map<string, number>();
+  for (const x of xs) m.set(x, (m.get(x) ?? 0) + 1);
+  return m;
+};
+
+/** What `a` holds beyond `b`, as "value" or "value ×n", in first-seen order. */
+function excess(a: string[], b: string[]): string[] {
+  const mb = multiset(b);
+  const ma = multiset(a);
+  const out: string[] = [];
+  for (const [k, n] of ma) {
+    const d = n - (mb.get(k) ?? 0);
+    if (d > 0) out.push(d > 1 ? `${k} ×${d}` : k);
+  }
+  return out;
+}
+
+/**
+ * The letters and digits of a text as a sorted multiset: NFKC after the script markup is unwrapped, lower-cased.
+ * Indifferent to how wrapped labels are split into lines or rows, to spans' placement and to hyphens at a wrap.
+ */
+export function alnumKey(s: string): string {
+  const t = s
+    .replace(/<\/?(?:sup|sub)>/gi, " ")
+    .replace(/[\^_]\{([^{}]*)\}/g, " $1 ")
+    .normalize("NFKC")
+    .toLowerCase();
+  return [...(t.match(/[\p{L}\p{N}]/gu) ?? [])].sort().join("");
+}
+
+const clip = (cells: string[]): string => {
+  const s = cells.filter((c) => c.trim() !== "").join(" | ");
+  return s.length > 90 ? `${s.slice(0, 90)}…` : s;
+};
+
+const list = (xs: string[], max = 12): string => (xs.length > max ? `${xs.slice(0, max).join(", ")} … (${xs.length} in all)` : xs.join(", "));
+
+// ---------------------------------------------------------------- bundle grids
+
+const SEPARATOR_ROW = /^\|?\s*:?-{1,}:?\s*(\|\s*:?-{1,}:?\s*)*\|?$/;
+
+/** Cells of one pipe row, raw: an escaped pipe is a pipe, nothing else is changed. */
+export function splitRowRaw(line: string): string[] {
+  const t = line.trim();
+  const cells: string[] = [];
+  let cur = "";
+  for (let i = 0; i < t.length; i++) {
+    const c = t[i] as string;
+    if (c === "\\" && t[i + 1] === "|") {
+      cur += "|";
+      i++;
+    } else if (c === "|") {
+      cells.push(cur);
+      cur = "";
+    } else cur += c;
+  }
+  cells.push(cur);
+  if (t.startsWith("|")) cells.shift();
+  if (t.endsWith("|") && !t.endsWith("\\|")) cells.pop();
+  return cells.map((c) => c.trim());
+}
+
+/** Rows of every pipe grid in a part file, raw cell text, separator rows and rows with no text left out. */
+export function rawGrid(text: string): string[][] {
+  const rows: string[][] = [];
+  for (const line of text.split("\n")) {
+    const t = line.trim();
+    if (!t.startsWith("|") || SEPARATOR_ROW.test(t)) continue;
+    const cells = splitRowRaw(t);
+    if (cells.every((c) => c.replace(/[*`\s]/g, "") === "")) continue;
+    rows.push(cells);
+  }
+  return rows;
+}
+
+interface IndexObject {
+  kind?: string;
+  number?: string | number;
+  part?: string | null;
+}
+
+function bundleGrids(dir: string): Map<string, string[][] | string> | string {
+  const p = join(dir, "index.json");
+  if (!existsSync(p)) return "index.json is missing";
+  let idx: unknown;
+  try {
+    idx = JSON.parse(readFileSync(p, "utf8"));
+  } catch (e) {
+    return `index.json is not valid JSON: ${(e as Error).message}`;
+  }
+  const objects = idx && typeof idx === "object" ? (idx as { objects?: unknown }).objects : undefined;
+  if (!Array.isArray(objects) || objects.length === 0) return "index.json has no objects[]";
+  const grids = new Map<string, string[][] | string>();
+  for (const o of objects as IndexObject[]) {
+    if (o.kind !== "table") continue;
+    const num = String(o.number);
+    if (grids.has(num)) {
+      grids.set(num, `index.json has more than one table object numbered ${num}`);
+      continue;
+    }
+    if (!o.part) {
+      grids.set(num, "the index entry has no part file");
+      continue;
+    }
+    const f = join(dir, o.part);
+    if (!existsSync(f)) {
+      grids.set(num, `${o.part} is missing`);
+      continue;
+    }
+    const rows = rawGrid(readFileSync(f, "utf8"));
+    grids.set(num, rows.length > 0 ? rows : `${o.part} holds no grid rows`);
+  }
+  return grids;
+}
+
+// ---------------------------------------------------------------- the checks
+
+const tableNumber = (label: string): string => /(\d+)\s*$/.exec(label)?.[1] ?? label;
+
+const isCount = (v: unknown, min: number): v is number => typeof v === "number" && Number.isInteger(v) && v >= min;
+
+/**
+ * What is wrong with the grid records for a truth whose tables.items carry `labels`, or null. One record per label, in
+ * the same order; each with counts that add up, and every row as wide as `columns`.
+ */
+export function gridTruthProblem(labels: string[], grids: unknown): string | null {
+  if (labels.length === 0) return grids === undefined || grids === null || (Array.isArray(grids) && grids.length === 0) ? null : "grid records for a paper with no tables";
+  if (!Array.isArray(grids)) return "missing: the grid records come from ground-truth/tables/<id>.json";
+  const have = grids.map((g) => (g && typeof g === "object" ? (g as { label?: unknown }).label : undefined));
+  if (have.length !== labels.length || have.some((l, i) => l !== labels[i])) {
+    return `labels ${JSON.stringify(have)} differ from tables.items ${JSON.stringify(labels)}`;
+  }
+  for (const g of grids as TableGridTruth[]) {
+    const where = `${g.label}:`;
+    if (!isCount(g.header_rows, 0) || !isCount(g.header_lines, g.header_rows) || !isCount(g.body_rows, 1) || !isCount(g.columns, 1)) {
+      return `${where} needs header_rows, header_lines (at least header_rows), body_rows and columns as counts`;
+    }
+    if (!Array.isArray(g.rows) || g.rows.length !== g.header_rows + g.body_rows) return `${where} rows must number header_rows + body_rows`;
+    for (const [i, r] of g.rows.entries()) {
+      const header = i < g.header_rows;
+      if (!r || (header ? r.part !== "header" : r.part !== "body" && r.part !== "group")) return `${where} row ${i + 1} has the wrong part`;
+      if (!Array.isArray(r.cells) || r.cells.length !== g.columns || !r.cells.every((c) => typeof c === "string")) {
+        return `${where} row ${i + 1} needs ${g.columns} string cells`;
+      }
+    }
+  }
+  return null;
+}
+
+/**
+ * `table-shape` and `table-numbers` verdicts for every table the truth lists. `labels` are the tables in the main
+ * truth file (tables.items); each must have a grid record, or both families FAIL for it.
+ */
+export function checkTableGrids(dir: string, labels: string[], grids: TableGridTruth[] | null | undefined): Verdict[] {
+  const out: Verdict[] = [];
+  const families = ["table-shape", "table-numbers"];
+  if (labels.length === 0 && (!grids || grids.length === 0)) return [];
+  if (!grids || grids.length === 0) {
+    for (const f of families) out.push({ family: f, item: "grid truth", pass: false, reason: "the truth lists tables but has no grid records" });
+    return out;
+  }
+  const byLabel = new Map(grids.map((g) => [g.label, g]));
+  const all = [...new Set([...labels, ...grids.map((g) => g.label)])];
+  const bundle = bundleGrids(dir);
+  for (const label of all) {
+    const g = byLabel.get(label);
+    if (!g) {
+      for (const f of families) out.push({ family: f, item: label, pass: false, reason: "no grid record in the truth for this table" });
+      continue;
+    }
+    const num = tableNumber(label);
+    const rows = typeof bundle === "string" ? bundle : (bundle.get(num) ?? `index.json has no table object numbered ${num}`);
+    if (typeof rows === "string") {
+      for (const f of families) out.push({ family: f, item: label, pass: false, reason: `grid unusable: ${rows}` });
+      continue;
+    }
+    // shape
+    const width = Math.max(...rows.map((r) => r.length));
+    const widths = [...new Set(rows.map((r) => r.length))];
+    const head = rows.length - g.body_rows;
+    const shape: string[] = [];
+    if (head < g.header_rows || head > g.header_lines) {
+      const printed = g.header_lines > g.header_rows ? `${g.header_rows}-${g.header_lines} header` : `${g.header_rows} header`;
+      shape.push(`${rows.length} rows, printed ${printed} + ${g.body_rows} body`);
+    } else {
+      // The header/body boundary is tied to content: the top `head` rows must hold exactly the printed header's
+      // letters and digits, so an extra header line cannot hide a dropped body row.
+      const want = g.rows.filter((r) => r.part === "header").flatMap((r) => r.cells);
+      const have = rows.slice(0, head).flat();
+      if (alnumKey(want.join(" ")) !== alnumKey(have.join(" "))) {
+        shape.push(`the top ${head} rows read "${clip(have)}", the printed header "${clip(want)}"`);
+      }
+    }
+    if (width !== g.columns) shape.push(`${width} columns, printed ${g.columns}`);
+    if (widths.length > 1) shape.push(`rows of unequal width (${widths.join(", ")} cells)`);
+    out.push(
+      shape.length === 0
+        ? { family: "table-shape", item: label, pass: true, reason: `${rows.length} rows (${head} header), ${width} columns, as printed` }
+        : { family: "table-shape", item: label, pass: false, reason: shape.join("; ") },
+    );
+    // numbers
+    const want = g.rows.flatMap((r) => r.cells.flatMap(numberTokens));
+    const have = rows.flatMap((r) => r.flatMap(numberTokens));
+    const missing = excess(want, have);
+    const extra = excess(have, want);
+    out.push(
+      missing.length === 0 && extra.length === 0
+        ? { family: "table-numbers", item: label, pass: true, reason: `the grid's ${have.length} numbers are the ${want.length} printed` }
+        : {
+            family: "table-numbers",
+            item: label,
+            pass: false,
+            reason: [
+              missing.length > 0 ? `printed but not in the grid: ${list(missing)}` : "",
+              extra.length > 0 ? `in the grid but not printed: ${list(extra)}` : "",
+            ]
+              .filter(Boolean)
+              .join("; "),
+          },
+    );
+  }
+  return out;
+}

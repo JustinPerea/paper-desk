@@ -5,12 +5,12 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
-import { checkBundle, expectedCounts, familyCounts, gridHasCell, latexToSymbols, foldSymbols, normCell, symbolsMatch, tokens, TRUTH_FIELDS, truthProblems, type GroundTruth, type Verdict } from "../lib/acceptance.ts";
+import { checkBundle, expectedCounts, familyCounts, gridHasCell, latexToSymbols, foldSymbols, normCell, symbolsMatch, tokens, TRUTH_FIELDS, truthProblems, type GroundTruth, type Verdict, loadTruth } from "../lib/acceptance.ts";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const FIXTURE = join(root, "test", "fixtures", "bundles", "2611.33791v1-pr38");
 const truthFile = (id: string): string => join(root, "test", "fixtures", "ground-truth", `${id}.json`);
-const TRUTH = JSON.parse(readFileSync(truthFile("2611.33791v1"), "utf8")) as GroundTruth;
+const TRUTH = loadTruth(truthFile("2611.33791v1"));
 
 const run = (dir: string): Verdict[] => checkBundle(dir, TRUTH);
 const pick = (vs: Verdict[], family: string, item: string): Verdict => {
@@ -73,6 +73,26 @@ describe("acceptance checks on the PR #38 bundle (a record of known defects)", (
     ["table", "Table 8", true],
     ["table", "Table 9", false], // parts/table09.md row 1 is 'Water loss audit' with '02' split onto row 2; truth p30 prints 'Water loss audit 02' in one cell
     ["table", "Table 10", true],
+    ["table-shape", "Table 1", true],
+    ["table-numbers", "Table 1", true],
+    ["table-shape", "Table 2", true],
+    ["table-numbers", "Table 2", true],
+    ["table-shape", "Table 3", false], // parts/table03.md holds Table 4's grid: 44 rows of 13 columns; truth p7 prints 1-2 header + 20 body rows of 5
+    ["table-numbers", "Table 3", false], // the same swap: its numbers are Table 4's (0.0 x31 among them)
+    ["table-shape", "Table 4", false], // parts/table04.md is an empty code fence; truth p8 prints 22 rows of 13
+    ["table-numbers", "Table 4", false], // the same empty part
+    ["table-shape", "Table 5", true],
+    ["table-numbers", "Table 5", true],
+    ["table-shape", "Table 6", false], // parts/table06.md holds Table 7's grid (22 rows); truth p27 prints 2-3 header + 21 body
+    ["table-numbers", "Table 6", false], // the same swap: Table 7's numbers in place of Table 6's
+    ["table-shape", "Table 7", false], // parts/table07.md is an empty code fence; truth p27 prints 22 rows of 7
+    ["table-numbers", "Table 7", false], // the same empty part
+    ["table-shape", "Table 8", true],
+    ["table-numbers", "Table 8", true],
+    ["table-shape", "Table 9", false], // parts/table09.md has 14 rows: '02' and two '01' split onto rows of their own; truth p30 prints 2 header + 10 body
+    ["table-numbers", "Table 9", true], // the split rows keep every number, only their place changes
+    ["table-shape", "Table 10", true],
+    ["table-numbers", "Table 10", true],
     ["heading", "Abstract", true],
     ["heading", "1 Introduction", true],
     ["heading", "2 Related Work", true],
@@ -601,7 +621,7 @@ describe("no silent passes", () => {
 describe("LaTeX reduction", () => {
   it("reduces each truth file's own LaTeX description to the symbols the truth records", () => {
     let n = 0;
-    for (const f of readdirSync(join(root, "test", "fixtures", "ground-truth"))) {
+    for (const f of readdirSync(join(root, "test", "fixtures", "ground-truth")).filter((n) => n.endsWith(".json"))) {
       const t = JSON.parse(readFileSync(join(root, "test", "fixtures", "ground-truth", f), "utf8")) as {
         id: string;
         equation1: { symbols: string; description: string } | null;
@@ -626,9 +646,12 @@ describe("LaTeX reduction", () => {
 
 describe("checks on the other truth files stay well-formed", () => {
   it("every truth file loads, has every field of the right type, and is named for its id", () => {
-    for (const f of readdirSync(join(root, "test", "fixtures", "ground-truth"))) {
-      const t = JSON.parse(readFileSync(join(root, "test", "fixtures", "ground-truth", f), "utf8")) as GroundTruth;
+    for (const f of readdirSync(join(root, "test", "fixtures", "ground-truth")).filter((n) => n.endsWith(".json"))) {
+      const t = loadTruth(join(root, "test", "fixtures", "ground-truth", f));
       deepEqual(truthProblems(t), [], f);
+      // without its grid file, a paper with tables fails the truth check
+      const bare = JSON.parse(readFileSync(join(root, "test", "fixtures", "ground-truth", f), "utf8")) as GroundTruth;
+      deepEqual(truthProblems(bare).map((v) => v.item), ["table_grids"], f);
       for (const k of TRUTH_FIELDS) ok(k in t, `${f}: ${k}`);
       equal(`${t.id}.json`, f);
       ok(t.tables?.items && t.tables.items.length > 0, f);

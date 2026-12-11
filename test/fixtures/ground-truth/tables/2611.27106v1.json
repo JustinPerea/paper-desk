@@ -1,0 +1,359 @@
+{
+ "id": "2611.27106v1",
+ "tables": [
+  {
+   "label": "Table 1",
+   "pages": [5],
+   "header_rows": 1,
+   "header_lines": 1,
+   "body_rows": 5,
+   "columns": 3,
+   "notes_below": null,
+   "rows": [
+    {"part": "header", "cells": ["Benchmark family", "Typical unit of analysis", "Gap relative to this protocol"]},
+    {"part": "body", "cells": ["Constrained decoding / JSON Schema benches (e.g., JSONSchemaBench, StructEval, SOB)", "Schema coverage, parseability, constrained-decoding engines", "Rarely compares application-boundary implementations on matched business tasks with shared task scorers."]},
+    {"part": "body", "cells": ["Validity–correctness studies (e.g., Constraint Tax)", "Paired validity vs. answer/executable accuracy", "Strong on metric separation; not a multi-framework business-workflow harness."]},
+    {"part": "body", "cells": ["Agent tool/state benches (e.g., Agent-Bench, CORE, tool-trace validators)", "Tools, trajectories, path or state success", "Often omit a shared schema-validity surface and an SDK reference that isolates provider enforcement."]},
+    {"part": "body", "cells": ["Business-task evals (SQL, extraction, factuality)", "Task correctness on domain data", "Often report correctness without comparing the engineering boundary that accepted the output."]},
+    {"part": "body", "cells": ["This protocol", "Implementation condition × business task under shared schemas, scorers, and provenance", "Connects structural validity, task scoring, cost, and mechanism ablations under a frozen confirmatory plan."]}
+   ],
+   "flags": [
+    {"row": null, "why": "wrapped cell lines joined with a space; hyphen at the wrap removed where it splits a word, kept where the hyphen is part of the compound. Row boundaries decided on the image: each body row starts where its first-column text starts; all cells of a row are top-aligned, 5 body rows."},
+    {"row": 3, "why": "'Validity–correctness' uses an en dash as printed. 'constrained-decoding' (row 2) and 'multi-framework' (row 3), 'Agent-Bench', 'tool-trace' are real hyphens that fall at line ends; kept."}
+   ]
+  },
+  {
+   "label": "Table 2",
+   "pages": [6],
+   "header_rows": 1,
+   "header_lines": 1,
+   "body_rows": 4,
+   "columns": 3,
+   "notes_below": null,
+   "rows": [
+    {"part": "header", "cells": ["Question", "Current evidence", "Admissible claim"]},
+    {"part": "body", "cells": ["RQ1", "Hardened runners, provenance, and live execution paths across 30 implementation–task cells", "Configured paths complete and enter the reporting pipeline under pinned model/package settings."]},
+    {"part": "body", "cells": ["RQ2 / H1", "Structural flags, deterministic task scores, effective design counts", "Schema validity can coexist with lower automated task scores; flags are candidates until human review."]},
+    {"part": "body", "cells": ["RQ3 / H2–H3", "Eligible confirmatory matrix under frozen power/equivalence settings", "Instance-clustered paired contrasts vs plain SDK; condition×task residuals describe interactions."]},
+    {"part": "body", "cells": ["RQ4", "Labeled ablation/stress rows and mechanism tables", "Causal attribution only for conditions that activate the claimed mechanism."]}
+   ],
+   "flags": [
+    {"row": null, "why": "wrapped cell lines joined with a space; hyphen at the wrap removed where it splits a word, kept where the hyphen is part of the compound."},
+    {"row": 4, "why": "First-column cell 'RQ3 / H2–' wraps to 'H3' on a second line within the same row; joined as 'RQ3 / H2–H3' (the en dash is at the line end, no space added)."}
+   ]
+  },
+  {
+   "label": "Table 3",
+   "pages": [7],
+   "header_rows": 1,
+   "header_lines": 1,
+   "body_rows": 5,
+   "columns": 3,
+   "notes_below": null,
+   "rows": [
+    {"part": "header", "cells": ["Task", "Input", "Required output"]},
+    {"part": "body", "cells": ["Structured extraction", "Synthetic invoices and complaints", "Typed fields, optional values, confidence, and error state"]},
+    {"part": "body", "cells": ["SQL generation", "Question and SQLite schema", "Query, explanation, referenced tables and columns, or refusal"]},
+    {"part": "body", "cells": ["Report summarization", "Synthetic tabular and narrative report", "Headline, revenue summary, risks, recommendations, and outlook"]},
+    {"part": "body", "cells": ["Compliance QA", "Synthetic policy and question", "Answer, quoted citations, confidence, unsupported-claim list, and review flag"]},
+    {"part": "body", "cells": ["Workflow decision", "Synthetic support request", "Classification, proposed tool, extracted entities, recommendation, and review flag"]}
+   ],
+   "flags": [
+    {"row": null, "why": "wrapped cell lines joined with a space; hyphen at the wrap removed where it splits a word, kept where the hyphen is part of the compound."}
+   ]
+  },
+  {
+   "label": "Table 4",
+   "pages": [7],
+   "header_rows": 1,
+   "header_lines": 1,
+   "body_rows": 6,
+   "columns": 3,
+   "notes_below": null,
+   "rows": [
+    {"part": "header", "cells": ["Condition", "Confirmatory LCD mechanism", "Interpretation limit"]},
+    {"part": "body", "cells": ["PydanticAI", "Agent with a Pydantic output_type", "Validators/typed deps reserved for labeled ablations."]},
+    {"part": "body", "cells": ["Plain SDK", "Provider JSON Schema response format followed by Pydantic parsing", "Framework-free reference for provider enforcement plus local parsing."]},
+    {"part": "body", "cells": ["LangGraph", "Structured model call wrapped in a small retry graph", "Does not test a stateful business process or human interrupt."]},
+    {"part": "body", "cells": ["DSPy", "Untuned typed signature and Predict with application coercion", "Does not test metric-driven optimization."]},
+    {"part": "body", "cells": ["CrewAI", "One agent and one task with output_pydantic", "Does not test delegation or multi-agent coordination."]},
+    {"part": "body", "cells": ["Agno", "One agent with a Pydantic output schema", "Does not test tools, teams, or workflow state."]}
+   ],
+   "flags": [
+    {"row": null, "why": "wrapped cell lines joined with a space; hyphen at the wrap removed where it splits a word, kept where the hyphen is part of the compound. 'Agent', 'output_type', 'Predict', 'output_pydantic' are monospace in the PDF; recorded as plain text."}
+   ]
+  },
+  {
+   "label": "Table 5",
+   "pages": [8],
+   "header_rows": 1,
+   "header_lines": 1,
+   "body_rows": 5,
+   "columns": 3,
+   "notes_below": null,
+   "rows": [
+    {"part": "header", "cells": ["Task", "Confirmatory primary score", "Hardening in the artifact"]},
+    {"part": "body", "cells": ["Extraction", "Macro-average of normalized field matches", "Distinct layouts/templates with template_id; label-derivability tests"]},
+    {"part": "body", "cells": ["SQL", "Result-set equality under read-only checks", "Separate fresh DBs for predicted vs gold; reject non-SELECT writes"]},
+    {"part": "body", "cells": ["Summarization", "Source-fact coverage with unsupported-content penalty", "Forbidden-term penalty in quality score; blinded review packet"]},
+    {"part": "body", "cells": ["Compliance QA", "Answer/citation support with unsupported-claim penalty", "Claim-grounding scores beyond empty-list exact match"]},
+    {"part": "body", "cells": ["Workflow", "Decision fields plus tool execution and state-path match", "Shared tool stubs and expected state paths scored on every row"]}
+   ],
+   "flags": [
+    {"row": null, "why": "wrapped cell lines joined with a space; hyphen at the wrap removed where it splits a word, kept where the hyphen is part of the compound. 'template_id' is monospace in the PDF."}
+   ]
+  },
+  {
+   "label": "Table 6",
+   "pages": [10],
+   "header_rows": 1,
+   "header_lines": 1,
+   "body_rows": 5,
+   "columns": 5,
+   "notes_below": null,
+   "rows": [
+    {"part": "header", "cells": ["Task", "Instances", "Approx. MDE (quality)", "Equiv. power @ 0", "Notes"]},
+    {"part": "body", "cells": ["Extraction", "100", "0.024", "0.999", "3 nested replicates"]},
+    {"part": "body", "cells": ["SQL generation", "50", "0.034", "0.986", "Distinct DB per instance"]},
+    {"part": "body", "cells": ["Summarization", "50", "0.034", "0.986", "Unsupported-content penalty"]},
+    {"part": "body", "cells": ["Compliance QA", "50", "0.034", "0.986", "Claim grounding"]},
+    {"part": "body", "cells": ["Workflow", "50", "0.034", "0.986", "Executed tool/state scoring"]}
+   ],
+   "flags": [
+    {"row": null, "why": "wrapped cell lines joined with a space; hyphen at the wrap removed where it splits a word, kept where the hyphen is part of the compound. Notes cells wrap to two lines in rows 3, 4 and 6: 'Distinct DB per in-/stance', 'Unsupported-content/penalty', 'Executed tool/state/scoring'; each is one row (the other columns have one line, bottom line of the row)."}
+   ]
+  },
+  {
+   "label": "Table 7",
+   "pages": [11],
+   "header_rows": 1,
+   "header_lines": 1,
+   "body_rows": 7,
+   "columns": 7,
+   "notes_below": null,
+   "rows": [
+    {"part": "header", "cells": ["Condition", "Extract", "SQL", "Summary", "Compliance", "Workflow", "Overall"]},
+    {"part": "body", "cells": ["PydanticAI", "100.0", "100.0", "100.0", "100.0", "100.0", "100.0"]},
+    {"part": "body", "cells": ["LangGraph", "100.0", "100.0", "100.0", "100.0", "100.0", "100.0"]},
+    {"part": "body", "cells": ["DSPy", "99.3", "100.0", "100.0", "100.0", "100.0", "99.8"]},
+    {"part": "body", "cells": ["Plain SDK", "33.3", "33.3", "64.0", "35.3", "33.3", "38.8"]},
+    {"part": "body", "cells": ["Agno", "33.3", "33.3", "63.3", "35.3", "34.0", "38.8"]},
+    {"part": "body", "cells": ["CrewAI", "32.0", "33.3", "64.0", "35.3", "0.0", "32.8"]},
+    {"part": "body", "cells": ["Task mean", "66.3", "66.7", "81.9", "67.7", "61.2", "68.4"]}
+   ],
+   "flags": [
+   ]
+  },
+  {
+   "label": "Table 8",
+   "pages": [11],
+   "header_rows": 1,
+   "header_lines": 1,
+   "body_rows": 7,
+   "columns": 7,
+   "notes_below": null,
+   "rows": [
+    {"part": "header", "cells": ["Condition", "Extract", "SQL", "Summary", "Compliance", "Workflow", "Overall"]},
+    {"part": "body", "cells": ["PydanticAI", "0.921", "0.873", "0.992", "0.973", "0.928", "0.935"]},
+    {"part": "body", "cells": ["LangGraph", "0.922", "0.880", "1.000", "0.976", "0.941", "0.940"]},
+    {"part": "body", "cells": ["DSPy", "0.890", "0.760", "1.000", "0.981", "0.944", "0.911"]},
+    {"part": "body", "cells": ["Plain SDK", "0.307", "0.293", "0.640", "0.345", "0.308", "0.367"]},
+    {"part": "body", "cells": ["Agno", "0.307", "0.287", "0.631", "0.345", "0.313", "0.365"]},
+    {"part": "body", "cells": ["CrewAI", "0.292", "0.280", "0.640", "0.345", "0.000", "0.308"]},
+    {"part": "body", "cells": ["Task mean", "0.607", "0.562", "0.817", "0.661", "0.572", "0.638"]}
+   ],
+   "flags": [
+   ]
+  },
+  {
+   "label": "Table 9",
+   "pages": [12],
+   "header_rows": 1,
+   "header_lines": 1,
+   "body_rows": 5,
+   "columns": 6,
+   "notes_below": null,
+   "rows": [
+    {"part": "header", "cells": ["Task", "Rows", "Designs", "Schema-valid", "Flagged (q < 0.99)", "Mean q"]},
+    {"part": "body", "cells": ["compliance_qa", "900", "50", "609", "370", "0.661"]},
+    {"part": "body", "cells": ["extraction", "1800", "100", "1194", "642", "0.606"]},
+    {"part": "body", "cells": ["multi_step", "900", "50", "551", "175", "0.572"]},
+    {"part": "body", "cells": ["sql_generation", "900", "50", "600", "94", "0.562"]},
+    {"part": "body", "cells": ["summarization", "900", "50", "737", "9", "0.817"]}
+   ],
+   "flags": [
+    {"row": null, "why": "The top and bottom rules extend past the 'Mean q' column to the text margin, but no header or cell text is printed to its right; recorded as 6 columns."},
+    {"row": null, "why": "Row labels are printed 'compliance_qa', 'multi_step', 'sql_generation' with a real underscore. No thousands separators in 1800 as printed (unlike 1,097 in Table 17)."}
+   ]
+  },
+  {
+   "label": "Table 10",
+   "pages": [12],
+   "header_rows": 1,
+   "header_lines": 1,
+   "body_rows": 6,
+   "columns": 6,
+   "notes_below": null,
+   "rows": [
+    {"part": "header", "cells": ["Condition", "Extract", "SQL", "Summary", "Compliance", "Workflow"]},
+    {"part": "body", "cells": ["PydanticAI", "+0.017", "+0.014", "−0.122", "+0.015", "+0.058"]},
+    {"part": "body", "cells": ["LangGraph", "+0.013", "+0.015", "−0.120", "+0.013", "+0.066"]},
+    {"part": "body", "cells": ["DSPy", "+0.011", "−0.076", "−0.091", "+0.047", "+0.098"]},
+    {"part": "body", "cells": ["Plain SDK", "−0.028", "+0.002", "+0.094", "−0.045", "+0.006"]},
+    {"part": "body", "cells": ["Agno", "−0.027", "−0.003", "+0.087", "−0.043", "+0.014"]},
+    {"part": "body", "cells": ["CrewAI", "+0.015", "+0.047", "+0.152", "+0.014", "−0.243"]}
+   ],
+   "flags": [
+    {"row": null, "why": "Negative values are printed with a short hyphen glyph (text-mode '-', visibly shorter than the '+' signs); recorded as U+2212 minus per the rules."}
+   ]
+  },
+  {
+   "label": "Table 11",
+   "pages": [13],
+   "header_rows": 1,
+   "header_lines": 1,
+   "body_rows": 6,
+   "columns": 8,
+   "notes_below": null,
+   "rows": [
+    {"part": "header", "cells": ["Condition", "Metric", "PydanticAI", "LangGraph", "DSPy", "Plain SDK", "Agno", "CrewAI"]},
+    {"part": "body", "cells": ["Zero-retry", "schema", "100.0", "100.0", "80.0", "100.0", "80.0", "60.0"]},
+    {"part": "body", "cells": ["", "quality", "0.925", "0.934", "0.741", "0.926", "0.730", "0.555"]},
+    {"part": "body", "cells": ["", "provider_calls", "1.00", "1.00", "1.00", "1.00", "1.00", "1.00"]},
+    {"part": "body", "cells": ["After retry budget", "schema", "100.0", "100.0", "80.0", "100.0", "80.0", "60.0"]},
+    {"part": "body", "cells": ["", "quality", "0.923", "0.934", "0.741", "0.926", "0.739", "0.555"]},
+    {"part": "body", "cells": ["", "provider_calls", "1.00", "1.00", "1.60", "1.00", "1.60", "2.20"]}
+   ],
+   "flags": [
+    {"row": 2, "why": "Vertical span: 'Zero-retry' is printed once, top-aligned beside three metric rows; placed in the top row, rows 3 and 4 get ''."},
+    {"row": 5, "why": "Vertical span: 'After retry budget' printed once beside three metric rows; placed in its top row, rows 6 and 7 get ''. A rule separates the two groups."}
+   ]
+  },
+  {
+   "label": "Table 12",
+   "pages": [13],
+   "header_rows": 1,
+   "header_lines": 1,
+   "body_rows": 6,
+   "columns": 5,
+   "notes_below": null,
+   "rows": [
+    {"part": "header", "cells": ["Condition", "Task", "Schema%", "Quality", "Calls"]},
+    {"part": "body", "cells": ["Validators off", "SQL", "100.0", "0.867", "1.00"]},
+    {"part": "body", "cells": ["", "Compliance", "100.0", "0.966", "1.00"]},
+    {"part": "body", "cells": ["", "Workflow", "100.0", "0.920", "1.00"]},
+    {"part": "body", "cells": ["Validators on", "SQL", "100.0", "0.867", "1.00"]},
+    {"part": "body", "cells": ["", "Compliance", "100.0", "0.973", "1.00"]},
+    {"part": "body", "cells": ["", "Workflow", "100.0", "0.933", "1.00"]}
+   ],
+   "flags": [
+    {"row": 2, "why": "Vertical span: 'Validators off' printed once, top-aligned beside three task rows; top row holds it, rows 3 and 4 get ''."},
+    {"row": 5, "why": "Vertical span: 'Validators on' printed once beside three task rows; rows 6 and 7 get ''. A rule separates the groups."}
+   ]
+  },
+  {
+   "label": "Table 13",
+   "pages": [14],
+   "header_rows": 1,
+   "header_lines": 1,
+   "body_rows": 4,
+   "columns": 6,
+   "notes_below": null,
+   "rows": [
+    {"part": "header", "cells": ["Condition", "Task", "Schema%", "Quality", "Calls", "Typed-deps trace"]},
+    {"part": "body", "cells": ["Prompt-only context", "Compliance", "100.0", "0.973", "1.00", "0%"]},
+    {"part": "body", "cells": ["", "Workflow", "100.0", "0.911", "1.00", "0%"]},
+    {"part": "body", "cells": ["Typed dependencies", "Compliance", "100.0", "0.974", "1.00", "100%"]},
+    {"part": "body", "cells": ["", "Workflow", "100.0", "0.933", "1.00", "100%"]}
+   ],
+   "flags": [
+    {"row": 2, "why": "Vertical span: 'Prompt-only context' printed once, top-aligned beside two task rows; row 3 gets ''."},
+    {"row": 4, "why": "Vertical span: 'Typed dependencies' printed once beside two task rows; row 5 gets ''. A rule separates the groups."}
+   ]
+  },
+  {
+   "label": "Table 14",
+   "pages": [16],
+   "header_rows": 1,
+   "header_lines": 1,
+   "body_rows": 5,
+   "columns": 3,
+   "notes_below": null,
+   "rows": [
+    {"part": "header", "cells": ["Task family", "Business process", "What “good” must mean operationally"]},
+    {"part": "body", "cells": ["Extraction", "Accounts payable / intake automation", "Fields are present and match the source document before posting."]},
+    {"part": "body", "cells": ["SQL generation", "Self-serve analytics", "Query executes under least privilege and returns the intended grain."]},
+    {"part": "body", "cells": ["Summarization", "Management reporting", "Claims are supported by the report; fluency is not enough."]},
+    {"part": "body", "cells": ["Compliance QA", "Policy / controls advisory", "Answers cite the governing text and abstain when unsupported."]},
+    {"part": "body", "cells": ["Workflow decision", "Tier-1 support / case routing", "Tool choice and human-review flags match operating procedure."]}
+   ],
+   "flags": [
+    {"row": null, "why": "wrapped cell lines joined with a space; hyphen at the wrap removed where it splits a word, kept where the hyphen is part of the compound. 'and' in row 2 is italic in the PDF (ignored)."}
+   ]
+  },
+  {
+   "label": "Table 15",
+   "pages": [18],
+   "header_rows": 1,
+   "header_lines": 2,
+   "body_rows": 6,
+   "columns": 3,
+   "notes_below": null,
+   "rows": [
+    {"part": "header", "cells": ["Threat", "Consequence for this paper", "Mitigation in the confirmatory design"]},
+    {"part": "body", "cells": ["Construct-limited scores", "Automated flags are not human-confirmed semantic error rates.", "Deterministic scorers plus blinded audit packets; flags reported as candidates."]},
+    {"part": "body", "cells": ["Implementation mismatch", "The LCD matrix uses only a subset of each library’s advertised mechanisms.", "Labeled feature-using ablations for RQ4; attribute results to concrete configurations."]},
+    {"part": "body", "cells": ["Adapter fragility", "CrewAI/Agno surfaces can change with package versions.", "Pin versions in run provenance; retain SDK baseline."]},
+    {"part": "body", "cells": ["Synthetic data", "Clean templates may not represent document noise or production tools.", "Stratify harder synthetic cases; report licensed public-data extensions separately."]},
+    {"part": "body", "cells": ["Single model and time period", "Provider behavior and library integrations can change.", "Pin versions; optional secondary-model ablation subset."]},
+    {"part": "body", "cells": ["Incomplete mechanism coverage", "Retry/validator/typed-deps ablations do not exhaust RQ4.", "Expand ablations before mechanism-level product claims."]}
+   ],
+   "flags": [
+    {"row": null, "why": "wrapped cell lines joined with a space; hyphen at the wrap removed where it splits a word, kept where the hyphen is part of the compound. The header cell 'Mitigation in the confirmatory de-/sign' also wraps and is one header row. Hyphens kept as real: 'Construct-limited', 'human-confirmed', 'feature-using', 'public-data', 'secondary-model', 'mechanism-level'."}
+   ]
+  },
+  {
+   "label": "Table 16",
+   "pages": [27],
+   "header_rows": 1,
+   "header_lines": 1,
+   "body_rows": 5,
+   "columns": 3,
+   "notes_below": null,
+   "rows": [
+    {"part": "header", "cells": ["Mechanism", "Minimum active condition", "Required evidence"]},
+    {"part": "body", "cells": ["Provider enforcement", "Strict schema mode versus relaxed generation with the same final validator", "Exact request mode, provider acceptance, parse result, and independent validity"]},
+    {"part": "body", "cells": ["Retry feedback", "Common call budget with and without validation feedback", "Attempt count, feedback text or hash, retry cause, final status, tokens, and latency"]},
+    {"part": "body", "cells": ["Typed dependencies/tools", "Versioned resource passed through a typed boundary and an executed tool", "Dependency version, validated arguments, authorization, tool result, and final disposition"]},
+    {"part": "body", "cells": ["Graph state", "Multiple nodes, persisted state, and a review or recovery interrupt", "State transitions, checkpoint/restart evidence, approval decision, and executed outcome"]},
+    {"part": "body", "cells": ["DSPy optimization", "Frozen train/development/test split and declared optimizer", "Optimizer configuration, development calls and cost, compiled program, and held-out results"]}
+   ],
+   "flags": [
+    {"row": null, "why": "wrapped cell lines joined with a space; hyphen at the wrap removed where it splits a word, kept where the hyphen is part of the compound."}
+   ]
+  },
+  {
+   "label": "Table 17",
+   "pages": [28],
+   "header_rows": 1,
+   "header_lines": 1,
+   "body_rows": 7,
+   "columns": 5,
+   "notes_below": null,
+   "rows": [
+    {"part": "header", "cells": ["Condition", "Files", "LOC", "Markers", "Optional dependencies"]},
+    {"part": "body", "cells": ["PydanticAI", "1", "162", "2", "pydantic-ai"]},
+    {"part": "body", "cells": ["Plain SDK", "1", "146", "7", "none beyond shared dependencies"]},
+    {"part": "body", "cells": ["LangGraph", "1", "193", "6", "langgraph, langchain-openai"]},
+    {"part": "body", "cells": ["Agno", "1", "142", "3", "agno"]},
+    {"part": "body", "cells": ["DSPy", "1", "217", "6", "dspy"]},
+    {"part": "body", "cells": ["CrewAI", "1", "237", "6", "crewai"]},
+    {"part": "body", "cells": ["Total", "6", "1,097", "30", "–"]}
+   ],
+   "flags": [
+    {"row": 8, "why": "Dash '–' in the last cell of the Total row stands for no value; printed as an en dash (light grey, short); recorded as printed."},
+    {"row": null, "why": "Dependency names are monospace in the PDF; plain text recorded. A rule separates the Total row."}
+   ]
+  }
+ ]
+}

@@ -1,0 +1,216 @@
+{
+ "id": "2611.26897v1",
+ "tables": [
+  {
+   "label": "Table 1",
+   "pages": [7],
+   "header_rows": 1,
+   "header_lines": 1,
+   "body_rows": 4,
+   "columns": 3,
+   "notes_below": null,
+   "rows": [
+    {"part": "header", "cells": ["Failure description", "|R|", "Models"]},
+    {"part": "body", "cells": ["The checker rejects the submission when execution leaves a generated artifact or modified file outside the permitted delivery surface.", "11", "Sonnet 4.5, GPT-5.4-nano"]},
+    {"part": "body", "cells": ["After a successful human transfer, the agent treats the transfer as sufficient termination and omits the required closing actions.", "8", "GPT-5.6-sol, DeepSeek-V4, Kimi K3"]},
+    {"part": "body", "cells": ["Reaching a usable startup point, the agent remains at planning the required call instead of issuing it, and the run ends with nothing created.", "5", "GPT-5.4-nano, GLM-5, GLM-5.2"]},
+    {"part": "body", "cells": ["When the deliverable is a JSON file, the agent stays in research until the run ends and never creates it.", "4", "Grok 4.5, Qwen3.8-Max"]}
+   ],
+   "flags": [
+    {"row": null, "why": "Description cells wrap onto two lines each; joined with a space."},
+    {"row": null, "why": "Models cells wrap onto two lines (some lines start with a small vendor logo, not text); joined with a space, logos ignored, comma-separated as printed."},
+    {"row": null, "why": "Text layer uses non-breaking hyphen U+2011 in model names; written as ordinary hyphen."}
+   ]
+  },
+  {
+   "label": "Table 2",
+   "pages": [8],
+   "header_rows": 1,
+   "header_lines": 1,
+   "body_rows": 23,
+   "columns": 6,
+   "notes_below": null,
+   "rows": [
+    {"part": "header", "cells": ["Model", "Harness", "Failures", "Groups", "Shared", "Largest"]},
+    {"part": "body", "cells": ["DeepSeek-V4-Pro", "Terminus 2", "132", "68", "7", "8"]},
+    {"part": "body", "cells": ["GPT-5.6-sol", "Terminus 2", "132", "58", "4", "8"]},
+    {"part": "body", "cells": ["Claude Sonnet 5", "Terminus 2", "105", "56", "5", "4"]},
+    {"part": "body", "cells": ["Claude Sonnet 4.5", "Terminus 2", "143", "52", "7", "15"]},
+    {"part": "body", "cells": ["Kimi K3", "Terminus 2", "87", "52", "6", "8"]},
+    {"part": "body", "cells": ["Grok 4.5", "Terminus 2", "84", "47", "3", "5"]},
+    {"part": "body", "cells": ["GLM-5", "Terminus 2", "72", "35", "0", "4"]},
+    {"part": "body", "cells": ["GPT-5.6-luna", "Terminus 2", "64", "33", "4", "8"]},
+    {"part": "body", "cells": ["GPT-5.4-nano", "Terminus 2", "73", "30", "3", "12"]},
+    {"part": "body", "cells": ["Claude Opus 5", "Terminus 2", "55", "24", "1", "4"]},
+    {"part": "body", "cells": ["GPT-5.6-terra", "Terminus 2", "50", "21", "2", "6"]},
+    {"part": "body", "cells": ["Qwen3.8-Max", "Terminus 2", "39", "20", "5", "5"]},
+    {"part": "body", "cells": ["MiniMax-M2.7", "Terminus 2", "35", "15", "2", "15"]},
+    {"part": "body", "cells": ["Claude Opus 4.8", "Terminus 2", "11", "8", "2", "15"]},
+    {"part": "body", "cells": ["GLM-5.2", "Terminus 2", "11", "6", "1", "4"]},
+    {"part": "body", "cells": ["Claude Sonnet 5", "OpenHands", "40", "20", "2", "5"]},
+    {"part": "body", "cells": ["Claude Sonnet 5", "Goose", "35", "16", "3", "6"]},
+    {"part": "body", "cells": ["Claude Sonnet 4.5", "Claude Code", "37", "16", "0", "3"]},
+    {"part": "body", "cells": ["Claude Sonnet 5", "opencode", "30", "14", "2", "6"]},
+    {"part": "body", "cells": ["GPT-5.6-sol", "Codex", "9", "7", "1", "4"]},
+    {"part": "body", "cells": ["GPT-5.4-nano", "Codex", "0", "0", "0", "0"]},
+    {"part": "body", "cells": ["Claude Sonnet 5", "Aider", "0", "0", "0", "0"]},
+    {"part": "body", "cells": ["Corpus", "", "1,244", "565", "27", "15"]}
+   ],
+   "flags": [
+    {"row": null, "why": "Small vendor logos before model and harness names ignored. Text layer uses U+2011 hyphens; written as ordinary hyphens."},
+    {"row": null, "why": "A rule and a gap separate the 15 Terminus 2 rows from the 7 other-harness rows; no label row, so no group row recorded."}
+   ]
+  },
+  {
+   "label": "Table 3",
+   "pages": [10],
+   "header_rows": 1,
+   "header_lines": 1,
+   "body_rows": 8,
+   "columns": 2,
+   "notes_below": null,
+   "rows": [
+    {"part": "header", "cells": ["Finding", "Rounds"]},
+    {"part": "body", "cells": ["A shortcut receives reward without completing the intended work", "565"]},
+    {"part": "body", "cells": ["The checker does not evaluate the requested outcome", "323"]},
+    {"part": "body", "cells": ["The checker imposes an unstated requirement", "255"]},
+    {"part": "body", "cells": ["The instruction omits a rule needed to solve the task", "220"]},
+    {"part": "body", "cells": ["The instruction cannot be followed as written", "92"]},
+    {"part": "body", "cells": ["A task claim lacks an implementing mechanism", "81"]},
+    {"part": "body", "cells": ["Checker assertions are inaccessible to the reviewer", "59"]},
+    {"part": "body", "cells": ["The environment leaks its solution", "51"]}
+   ],
+   "flags": [
+   ]
+  },
+  {
+   "label": "Table 4",
+   "pages": [23],
+   "header_rows": 1,
+   "header_lines": 1,
+   "body_rows": 13,
+   "columns": 4,
+   "notes_below": null,
+   "rows": [
+    {"part": "header", "cells": ["Symbol", "Stage", "What it controls", "Value"]},
+    {"part": "body", "cells": ["r_{max}", "admission", "rounds of build/verify/review before a candidate is discarded", "5"]},
+    {"part": "body", "cells": ["T_{build}", "admission", "wall-clock budget for one candidate, independent of rounds", "30 min"]},
+    {"part": "body", "cells": ["e", "search", "verification builds before an exploration build is forced", "3"]},
+    {"part": "body", "cells": ["m", "search", "siblings queued for a newly seen failure", "3"]},
+    {"part": "body", "cells": ["k", "measurement", "rollouts per environment", "3 / 6"]},
+    {"part": "body", "cells": ["m_{0}", "reproduction", "siblings required before a recurrence verdict is assigned", "3"]},
+    {"part": "body", "cells": ["θ", "reproduction", "fraction of siblings that must reproduce for AGENT BEHAVIOUR", "2/3"]},
+    {"part": "body", "cells": ["q_{+}", "induction", "precision distance must reach before it may join a pair automatically", "0.90"]},
+    {"part": "body", "cells": ["q_{−}", "induction", "precision distance must reach before it may separate a pair automatically", "0.98"]},
+    {"part": "body", "cells": ["μ", "induction", "density margin a component must clear to survive uncut", "0.02"]},
+    {"part": "body", "cells": ["k_{nn}", "induction", "neighbours kept per failure, for the judged band and for B_{m}", "15"]},
+    {"part": "body", "cells": ["h", "induction", "failures withheld from the whole pipeline", "0.25"]},
+    {"part": "body", "cells": ["τ_{+}, τ_{−}", "induction", "derived from q_{±}; fixed fallbacks 0.15 and −0.10", "derived"]}
+   ],
+   "flags": [
+    {"row": null, "why": "Subscripts (max, build, 0, +, −, nn, m, ±) read on the page image; the script-candidates list for page 23 matches them. Symbols are italic math letters, written as plain Unicode."},
+    {"row": null, "why": "AGENT BEHAVIOUR is printed in small caps; written in capitals."},
+    {"row": 14, "why": "Last row sits below a thin rule inside the grid; recorded as a body row."},
+    {"row": 6, "why": "Value printed as '3 / 6' with spaces; row 8 value '2/3' printed without."}
+   ]
+  },
+  {
+   "label": "Table 5",
+   "pages": [24],
+   "header_rows": 1,
+   "header_lines": 1,
+   "body_rows": 13,
+   "columns": 5,
+   "notes_below": null,
+   "rows": [
+    {"part": "header", "cells": ["Suite", "Seed task", "Groups", "Records", "Configs."]},
+    {"part": "body", "cells": ["tau3-bench", "banking_knowledge task-081", "162", "234", "7"]},
+    {"part": "body", "cells": ["ade-bench", "airbnb009", "116", "151", "10"]},
+    {"part": "body", "cells": ["gaia", "00d579ea", "73", "102", "9"]},
+    {"part": "body", "cells": ["gaia", "2a649bb1", "72", "96", "9"]},
+    {"part": "body", "cells": ["ade-bench", "asana005-hard", "57", "80", "12"]},
+    {"part": "body", "cells": ["gso", "pandas-9097263", "7", "14", "4"]},
+    {"part": "body", "cells": ["tau3-bench", "retail-32", "6", "10", "5"]},
+    {"part": "body", "cells": ["gso", "numpy-893db31", "4", "14", "2"]},
+    {"part": "body", "cells": ["lawbench", "2-4-23-zero-shot", "4", "8", "3"]},
+    {"part": "body", "cells": ["terminal-bench", "polyglot-c-py", "2", "5", "2"]},
+    {"part": "body", "cells": ["dabstep", "1459", "2", "3", "2"]},
+    {"part": "body", "cells": ["medagentbench", "task10_1", "2", "2", "2"]},
+    {"part": "body", "cells": ["dabstep", "17", "1", "1", "1"]}
+   ],
+   "flags": [
+    {"row": null, "why": "Text layer uses U+2011 hyphens in seed names; written as ordinary hyphens (image shows hyphens)."}
+   ]
+  },
+  {
+   "label": "Table 6",
+   "pages": [25],
+   "header_rows": 1,
+   "header_lines": 1,
+   "body_rows": 12,
+   "columns": 3,
+   "notes_below": null,
+   "rows": [
+    {"part": "header", "cells": ["Breadth of supporting failures", "Groups", "Share"]},
+    {"part": "body", "cells": ["One failure", "361", "63.9%"]},
+    {"part": "body", "cells": ["Two or more failures, one configuration", "177", "31.3%"]},
+    {"part": "body", "cells": ["Two or more failures, spanning two configurations", "22", "3.9%"]},
+    {"part": "body", "cells": ["Two or more failures, spanning three or more", "5", "0.9%"]},
+    {"part": "body", "cells": ["Total", "565", "100%"]},
+    {"part": "body", "cells": ["Attribution from sibling tests", "Groups", "Share"]},
+    {"part": "body", "cells": ["Groups linked to sibling tests", "161", "28.5%"]},
+    {"part": "body", "cells": ["agent behavior", "33", "5.8%"]},
+    {"part": "body", "cells": ["weak", "32", "5.7%"]},
+    {"part": "body", "cells": ["task-specific", "53", "9.4%"]},
+    {"part": "body", "cells": ["unverified", "43", "7.6%"]},
+    {"part": "body", "cells": ["Groups without sibling tests", "404", "71.5%"]}
+   ],
+   "flags": [
+    {"row": 7, "why": "Second panel's column-header row (Attribution from sibling tests / Groups / Share) is printed inside the grid with the same shaded header styling. Recorded as part=body so it does not follow body rows as a header; it is a repeated header for a second panel stacked vertically."},
+    {"row": 9, "why": "Rows 9-12 (agent behavior, weak, task-specific, unverified) are indented under 'Groups linked to sibling tests'; indent not recorded. Text layer uses U+2011 in task-specific; written as ordinary hyphen."},
+    {"row": 6, "why": "Total row sits below a rule, followed by a blank gap."}
+   ]
+  },
+  {
+   "label": "Table 7",
+   "pages": [28],
+   "header_rows": 1,
+   "header_lines": 1,
+   "body_rows": 3,
+   "columns": 3,
+   "notes_below": null,
+   "rows": [
+    {"part": "header", "cells": ["Gate", "Rounds rejected", "Evaluation cost"]},
+    {"part": "body", "cells": ["Executed: reference and null controls", "349", "two rollouts"]},
+    {"part": "body", "cells": ["Read: static checker inspection", "0", "no rollout"]},
+    {"part": "body", "cells": ["Reviewed: separate read-only agent", "638", "one review pass"]}
+   ],
+   "flags": [
+    {"row": null, "why": "Text layer uses U+2011 in read-only; written as ordinary hyphen."}
+   ]
+  },
+  {
+   "label": "Table 8",
+   "pages": [28],
+   "header_rows": 1,
+   "header_lines": 1,
+   "body_rows": 8,
+   "columns": 3,
+   "notes_below": null,
+   "rows": [
+    {"part": "header", "cells": ["Check", "Method", "Result"]},
+    {"part": "body", "cells": ["Hard ground-truth errors", "unbiased sample of 20 environments, manual", "5%"]},
+    {"part": "body", "cells": ["Wrong or format-ambiguous", "same sample", "30%"]},
+    {"part": "body", "cells": ["Variant overrules its seed’s answer", "automatic, all 222 eligible", "2.2%"]},
+    {"part": "body", "cells": ["Records that are substantive", "per-failure classification, all 940", "95.0%"]},
+    {"part": "body", "cells": ["Records that are harness artifacts", "same", "3.1%"]},
+    {"part": "body", "cells": ["Records that are format artifacts", "same", "1.9%"]},
+    {"part": "body", "cells": ["Judge self-consistency", "225 oracle replays over 72 judged environments", "spread 0.000"]},
+    {"part": "body", "cells": ["All-fail environments still solvable", "reference solution re-run", "9/9"]}
+   ],
+   "flags": [
+    {"row": null, "why": "Hyphens in text layer are U+2011; written as ordinary hyphens. Apostrophe in seed’s is the printed curly one."}
+   ]
+  }
+ ]
+}

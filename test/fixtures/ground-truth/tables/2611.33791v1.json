@@ -1,0 +1,333 @@
+{
+ "id": "2611.33791v1",
+ "tables": [
+  {
+   "label": "Table 1",
+   "pages": [3],
+   "header_rows": 2,
+   "header_lines": 3,
+   "body_rows": 8,
+   "columns": 8,
+   "notes_below": null,
+   "rows": [
+    {"part": "header", "cells": ["", "Extraction challenges", "", "", "", "", "Evaluation", ""]},
+    {"part": "header", "cells": ["Benchmark", "Long lists", "Degraded pages", "Cross-references", "Computed values", "Chart evidence", "Grounding", "Cost"]},
+    {"part": "body", "cells": ["Contextual ExtractBench [8]", "✓", "", "", "", "", "", ""]},
+    {"part": "body", "cells": ["ExStrucTiny [21]", "", "", "", "", "✓", "✓", ""]},
+    {"part": "body", "cells": ["VAREX [2]", "", "✓", "", "", "", "", ""]},
+    {"part": "body", "cells": ["UniKIE-Bench [12]", "", "✓", "", "", "", "", ""]},
+    {"part": "body", "cells": ["LongArray-Extract [6]", "✓", "", "✓", "", "", "", ""]},
+    {"part": "body", "cells": ["LongExtractionBench [17]", "✓", "", "", "", "", "", ""]},
+    {"part": "body", "cells": ["ExtractBench [25]", "✓", "✓", "✓", "", "", "✓", "✓"]},
+    {"part": "body", "cells": ["ExtractBench Pro (ours)", "✓", "✓", "✓", "✓", "✓", "✓", "✓"]}
+   ],
+   "flags": [
+    {"row": 2, "why": "Column labels Long lists, Degraded pages, Cross-references, Computed values, Chart evidence wrap onto two printed lines each; joined with a space (Cross-references joined as printed with its hyphen, which is part of the word). Benchmark, Grounding and Cost are single lines centred in the same band."},
+    {"row": 1, "why": "Extraction challenges spans columns 2-6 and Evaluation spans columns 7-8; each is placed in its leftmost column."},
+    {"row": null, "why": "Check marks sit in the column they are centred under; blank cells mean no mark."},
+    {"row": null, "why": "header_lines: 'Benchmark', 'Grounding' and 'Cost' are centred between the two printed lines of the wrapped column labels ('Long / lists' ...); a centred label is not counted as a line of its own (acceptance lane, on the page image)."}
+   ]
+  },
+  {
+   "label": "Table 2",
+   "pages": [6],
+   "header_rows": 1,
+   "header_lines": 1,
+   "body_rows": 7,
+   "columns": 6,
+   "notes_below": null,
+   "rows": [
+    {"part": "header", "cells": ["Challenge group", "Main elements", "Generators", "Docs", "Pages", "Values"]},
+    {"part": "body", "cells": ["Interpretation rules", "Rules, aggregation", "18", "22", "875", "121,287"]},
+    {"part": "body", "cells": ["Custom terminology", "Jargon, rules", "14", "14", "606", "15,242"]},
+    {"part": "body", "cells": ["Conditional aggregation", "Aggregation, rules", "12", "12", "225", "409"]},
+    {"part": "body", "cells": ["Relational diagrams", "Relational diagrams, rules, aggregation", "17", "20", "352", "2,349"]},
+    {"part": "body", "cells": ["Charts and maps", "Charts and maps, rules", "25", "25", "557", "1,347"]},
+    {"part": "body", "cells": ["Long single pages", "Extreme aspect ratios, charts and maps", "4", "7", "7", "3,507"]},
+    {"part": "body", "cells": ["All", "", "90", "100", "2,622", "144,141"]}
+   ],
+   "flags": [
+    {"row": 8, "why": "All row has an empty Main elements cell."}
+   ]
+  },
+  {
+   "label": "Table 3",
+   "pages": [7],
+   "header_rows": 1,
+   "header_lines": 2,
+   "body_rows": 20,
+   "columns": 5,
+   "notes_below": null,
+   "rows": [
+    {"part": "header", "cells": ["System", "Perfect Value F1", "Value F1", "Grounding F1", "¢/page"]},
+    {"part": "group", "cells": ["Coding agents", "", "", "", ""]},
+    {"part": "body", "cells": ["Codex GPT-6 Astra", "59.0", "96.3", "72.2", "95.2"]},
+    {"part": "body", "cells": ["Codex GPT-6.1 Sol", "13.0", "75.8", "65.0", "13.9"]},
+    {"part": "body", "cells": ["Codex GPT-6 Luna", "0.0", "53.1", "47.6", "1.1"]},
+    {"part": "body", "cells": ["Codex GPT-6.1 Terra", "27.0", "74.2", "60.2", "4.1"]},
+    {"part": "body", "cells": ["CC Opus 5.5", "61.0", "93.1", "60.3", "41.2"]},
+    {"part": "body", "cells": ["CC Sonnet 5.5", "34.0", "86.8", "47.3", "20.0"]},
+    {"part": "body", "cells": ["CC Haiku 5.5", "12.0", "60.2", "42.7", "4.7"]},
+    {"part": "body", "cells": ["Muse Code Ember 1.0", "37.0", "81.2", "49.4", "5.6"]},
+    {"part": "body", "cells": ["Gemini CLI Argon", "40.0", "61.8", "47.0", "36.2"]},
+    {"part": "body", "cells": ["Gemini CLI Hydrogen", "46.0", "80.3", "59.1", "43.9"]},
+    {"part": "group", "cells": ["Extraction APIs", "", "", "", ""]},
+    {"part": "body", "cells": ["LE Agentic Plus Max", "56.0", "92.7", "66.2", "36.6"]},
+    {"part": "body", "cells": ["LE Agentic Plus", "36.0", "81.2", "62.4", "7.5"]},
+    {"part": "body", "cells": ["LE Agentic", "38.0", "80.6", "61.4", "3.1"]},
+    {"part": "body", "cells": ["LE Cost Effective", "0.0", "47.2", "49.4", "1.0"]},
+    {"part": "body", "cells": ["Datalab Accurate", "42.0", "82.5", "46.5", "7.3"]},
+    {"part": "body", "cells": ["Extend Operator", "34.0", "73.9", "57.7", "9.9"]},
+    {"part": "body", "cells": ["Pulse Effort", "19.0", "72.1", "19.2", "10.5"]},
+    {"part": "body", "cells": ["Reducto Deep", "1.0", "58.4", "45.3", "6.2"]}
+   ],
+   "flags": [
+    {"row": 1, "why": "Perfect / Value F1, Value / F1 and Grounding / F1 are each printed on two lines within one header band with no rule between; joined with a space into one cell each (Perfect Value F1, Value F1, Grounding F1). System and ¢/page are single lines centred in that band."},
+    {"row": null, "why": "Layout lines 38-61 interleave body text from the left column, so check.py reports prose numbers (5.2, 61, 59, 56, 84, 91, 18, 3, 7 ...) that are not in the grid."},
+    {"row": 2, "why": "Coding agents and Extraction APIs are italic full-width group rows."},
+    {"row": null, "why": "header_lines: 'System' and '¢/page' are centred between the two printed lines of 'Perfect / Value F1', 'Value / F1' and 'Grounding / F1'; a centred label is not counted as a line of its own (acceptance lane, on the page image)."}
+   ]
+  },
+  {
+   "label": "Table 4",
+   "pages": [8],
+   "header_rows": 2,
+   "header_lines": 3,
+   "body_rows": 20,
+   "columns": 13,
+   "notes_below": null,
+   "rows": [
+    {"part": "header", "cells": ["System", "Interpretation rules", "", "Custom terminology", "", "Conditional aggregation", "", "Relational diagrams", "", "Charts and maps", "", "Long single pages", ""]},
+    {"part": "header", "cells": ["", "Perfect", "F1", "Perfect", "F1", "Perfect", "F1", "Perfect", "F1", "Perfect", "F1", "Perfect", "F1"]},
+    {"part": "group", "cells": ["Coding agents", "", "", "", "", "", "", "", "", "", "", "", ""]},
+    {"part": "body", "cells": ["Codex GPT-6 Astra", "27.3", "97.2", "64.3", "99.5", "66.7", "89.3", "80.0", "98.0", "64.0", "94.7", "57.1", "99.7"]},
+    {"part": "body", "cells": ["Codex GPT-6.1 Sol", "9.1", "91.4", "14.3", "86.6", "16.7", "46.6", "25.0", "75.1", "4.0", "65.6", "14.3", "93.6"]},
+    {"part": "body", "cells": ["Codex GPT-6 Luna", "0.0", "71.9", "0.0", "73.4", "0.0", "30.4", "0.0", "39.6", "0.0", "55.0", "0.0", "23.4"]},
+    {"part": "body", "cells": ["Codex GPT-6.1 Terra", "9.1", "67.5", "14.3", "89.2", "25.0", "63.6", "30.0", "74.4", "56.0", "87.7", "0.0", "34.6"]},
+    {"part": "body", "cells": ["CC Opus 5.5", "36.4", "97.5", "71.4", "98.5", "33.3", "60.9", "90.0", "98.2", "80.0", "97.8", "14.3", "92.1"]},
+    {"part": "body", "cells": ["CC Sonnet 5.5", "22.7", "91.0", "14.3", "96.0", "33.3", "65.3", "60.0", "89.5", "44.0", "88.0", "0.0", "80.4"]},
+    {"part": "body", "cells": ["CC Haiku 5.5", "9.1", "75.1", "0.0", "73.5", "25.0", "56.1", "25.0", "42.0", "8.0", "66.3", "0.0", "24.1"]},
+    {"part": "body", "cells": ["Muse Code Ember 1.0", "18.2", "90.6", "35.7", "93.1", "16.7", "54.3", "50.0", "69.5", "56.0", "89.2", "28.6", "79.4"]},
+    {"part": "body", "cells": ["Gemini CLI Argon", "9.1", "31.3", "78.6", "85.7", "16.7", "48.7", "55.0", "67.4", "56.0", "85.5", "0.0", "32.1"]},
+    {"part": "body", "cells": ["Gemini CLI Hydrogen", "36.4", "68.0", "64.3", "78.5", "41.7", "71.7", "60.0", "80.0", "44.0", "91.4", "14.3", "98.8"]},
+    {"part": "group", "cells": ["Extraction APIs", "", "", "", "", "", "", "", "", "", "", "", ""]},
+    {"part": "body", "cells": ["LE Agentic Plus Max Effort", "36.4", "99.7", "85.7", "99.5", "33.3", "60.1", "70.0", "96.0", "72.0", "95.7", "0.0", "92.8"]},
+    {"part": "body", "cells": ["LE Agentic Plus", "13.6", "97.1", "64.3", "98.4", "33.3", "61.2", "35.0", "65.9", "52.0", "88.7", "0.0", "48.4"]},
+    {"part": "body", "cells": ["LE Agentic", "18.2", "99.0", "78.6", "98.7", "50.0", "70.4", "15.0", "67.7", "56.0", "90.1", "0.0", "7.1"]},
+    {"part": "body", "cells": ["LE Cost Effective", "0.0", "75.0", "0.0", "80.8", "0.0", "33.4", "0.0", "29.8", "0.0", "37.6", "0.0", "0.1"]},
+    {"part": "body", "cells": ["Datalab Accurate", "18.2", "93.8", "78.6", "97.8", "66.7", "86.0", "20.0", "69.9", "60.0", "95.7", "0.0", "0.0"]},
+    {"part": "body", "cells": ["Extend Operator", "27.3", "99.6", "64.3", "97.6", "16.7", "59.6", "0.0", "41.2", "68.0", "91.6", "0.0", "0.0"]},
+    {"part": "body", "cells": ["Pulse Effort", "9.1", "93.8", "57.1", "89.3", "25.0", "61.0", "15.0", "65.0", "12.0", "65.0", "0.0", "34.1"]},
+    {"part": "body", "cells": ["Reducto Deep", "0.0", "79.5", "0.0", "85.1", "0.0", "51.4", "0.0", "38.3", "4.0", "56.1", "0.0", "17.1"]}
+   ],
+   "flags": [
+    {"row": 1, "why": "Group labels Interpretation rules, Custom terminology, Conditional aggregation, Relational diagrams, Charts and maps, Long single pages each wrap onto two printed lines above a short rule; joined with a space into one cell, placed in the left of its two columns. System is a single line centred in the band."},
+    {"row": 2, "why": "Second header row (Perfect, F1 repeated six times) sits under the short rules."},
+    {"row": null, "why": "header_lines: 'System' is centred beside the two printed lines of the wrapped group labels ('Interpretation / rules' ...); a centred label is not counted as a line of its own (acceptance lane, on the page image)."}
+   ]
+  },
+  {
+   "label": "Table 5",
+   "pages": [26],
+   "header_rows": 3,
+   "header_lines": 3,
+   "body_rows": 20,
+   "columns": 8,
+   "notes_below": null,
+   "rows": [
+    {"part": "header", "cells": ["", "Grounding F1", "", "", "", "", "", ""]},
+    {"part": "header", "cells": ["System", "All", "Interp.", "Terms", "Aggr.", "Diagr.", "Charts and maps", "Long pages"]},
+    {"part": "header", "cells": ["Boxed values (%)", "78", "77", "100", "66", "20", "7", "100"]},
+    {"part": "group", "cells": ["Coding agents", "", "", "", "", "", "", ""]},
+    {"part": "body", "cells": ["Codex GPT-6 Astra", "72.2", "92.2", "63.5", "33.3", "87.1", "87.8", "14.0"]},
+    {"part": "body", "cells": ["Codex GPT-6.1 Sol", "65.0", "82.0", "54.2", "32.2", "80.3", "75.7", "19.2"]},
+    {"part": "body", "cells": ["Codex GPT-6 Luna", "47.6", "52.7", "44.1", "18.2", "57.0", "83.0", "0.0"]},
+    {"part": "body", "cells": ["Codex GPT-6.1 Terra", "60.2", "63.6", "53.7", "29.6", "79.4", "94.1", "0.9"]},
+    {"part": "body", "cells": ["Claude Code Opus 5.5", "60.3", "75.1", "55.0", "25.9", "71.9", "76.2", "15.0"]},
+    {"part": "body", "cells": ["Claude Code Sonnet 5.5", "47.3", "63.8", "37.5", "25.4", "47.0", "64.9", "19.1"]},
+    {"part": "body", "cells": ["Claude Code Haiku 5.5", "42.7", "45.5", "35.1", "25.3", "55.2", "63.7", "7.2"]},
+    {"part": "body", "cells": ["Muse Code Ember 1.0", "49.4", "66.6", "35.8", "21.1", "58.7", "63.9", "12.7"]},
+    {"part": "body", "cells": ["Gemini CLI Argon", "47.0", "29.3", "59.1", "25.9", "60.0", "80.0", "23.4"]},
+    {"part": "body", "cells": ["Gemini CLI Hydrogen", "59.1", "63.5", "45.4", "33.3", "78.1", "77.8", "27.7"]},
+    {"part": "group", "cells": ["Extraction APIs", "", "", "", "", "", "", ""]},
+    {"part": "body", "cells": ["LlamaExtract Agentic Plus Max Effort", "66.2", "84.0", "60.1", "32.8", "80.3", "85.4", "0.0"]},
+    {"part": "body", "cells": ["LlamaExtract Agentic Plus", "62.4", "83.0", "61.4", "33.1", "74.7", "65.1", "0.0"]},
+    {"part": "body", "cells": ["LlamaExtract Agentic", "61.4", "85.6", "60.9", "33.1", "72.2", "56.9", "0.0"]},
+    {"part": "body", "cells": ["LlamaExtract Cost Effective", "49.4", "55.6", "46.8", "25.4", "62.4", "70.8", "0.0"]},
+    {"part": "body", "cells": ["Datalab Accurate", "46.5", "69.9", "49.6", "16.8", "55.9", "32.3", "0.0"]},
+    {"part": "body", "cells": ["Extend Operator", "57.7", "80.3", "78.2", "18.3", "61.2", "48.9", "0.0"]},
+    {"part": "body", "cells": ["Pulse Effort", "19.2", "26.8", "25.7", "14.5", "10.3", "27.6", "0.0"]},
+    {"part": "body", "cells": ["Reducto Deep", "45.3", "49.6", "40.3", "39.3", "59.5", "53.2", "0.0"]}
+   ],
+   "flags": [
+    {"row": 1, "why": "Grounding F1 spans columns 2-8; placed in column 2."},
+    {"row": 3, "why": "Boxed values (%) (78, 77, 100, 66, 20, 7, 100) is printed above the rule that closes the header block, in italics, and the caption calls it 'the second header row'. Recorded as a header row; a checker might equally treat it as a body row."}
+   ]
+  },
+  {
+   "label": "Table 6",
+   "pages": [27],
+   "header_rows": 2,
+   "header_lines": 3,
+   "body_rows": 21,
+   "columns": 7,
+   "notes_below": null,
+   "rows": [
+    {"part": "header", "cells": ["", "Minutes per document", "", "", "Runs scoring 0", "", ""]},
+    {"part": "header", "cells": ["System", "Mean", "Median", "Max", ">3 hours", "Failed", "Finished zero F1"]},
+    {"part": "group", "cells": ["Extraction APIs", "", "", "", "", "", ""]},
+    {"part": "body", "cells": ["LlamaExtract Agentic Plus Max Effort", "6.9", "5.3", "20", "0", "0", "0"]},
+    {"part": "body", "cells": ["LlamaExtract Agentic Plus", "3.5", "2.9", "21", "0", "0", "0"]},
+    {"part": "body", "cells": ["LlamaExtract Agentic", "3.2", "2.7", "11", "0", "0", "0"]},
+    {"part": "body", "cells": ["LlamaExtract Cost Effective", "5.6", "5.4", "13", "0", "0", "8"]},
+    {"part": "body", "cells": ["Datalab Accurate", "8.6", "6.0", "46", "0", "0", "7"]},
+    {"part": "body", "cells": ["Extend Operator", "5.3", "3.9", "22", "0", "0", "7"]},
+    {"part": "body", "cells": ["Pulse Effort", "8.2", "6.8", "25", "0", "1", "1"]},
+    {"part": "body", "cells": ["Reducto Deep", "5.1", "5.2", "9", "0", "0", "5"]},
+    {"part": "group", "cells": ["Coding agents", "", "", "", "", "", ""]},
+    {"part": "body", "cells": ["Codex GPT-6 Astra", "9.3", "7.4", "31", "0", "0", "0"]},
+    {"part": "body", "cells": ["Codex GPT-6.1 Sol", "6.8", "3.6", "46", "0", "0", "1"]},
+    {"part": "body", "cells": ["Codex GPT-6 Luna", "14.0", "11.9", "49", "0", "0", "2"]},
+    {"part": "body", "cells": ["Codex GPT-6.1 Terra", "4.3", "3.4", "14", "0", "0", "0"]},
+    {"part": "body", "cells": ["Claude Code Opus 5.5", "17.2", "11.8", "59", "0", "0", "0"]},
+    {"part": "body", "cells": ["Claude Code Sonnet 5.5", "14.9", "9.8", "57", "0", "0", "1"]},
+    {"part": "body", "cells": ["Claude Code Haiku 5.5", "15.5", "12.3", "62", "0", "17", "0"]},
+    {"part": "body", "cells": ["Muse Code Ember 1.0", "15.3", "11.2", "60", "0", "0", "1"]},
+    {"part": "body", "cells": ["Gemini CLI Argon", "28.7", "23.4", "154", "0", "30", "0"]},
+    {"part": "body", "cells": ["Gemini CLI Hydrogen", "20.9", "15.9", "75", "0", "0", "12"]},
+    {"part": "body", "cells": ["All", "", "", "", "0", "48", "45"]}
+   ],
+   "flags": [
+    {"row": 1, "why": "Minutes per document spans columns 2-4 and Runs scoring 0 spans columns 5-7; each placed in its leftmost column."},
+    {"row": 2, "why": "Finished zero F1 is printed on two lines (Finished / zero F1) in one cell; joined with a space. The other labels are single lines centred in the same band."},
+    {"row": null, "why": "The All row has empty Mean, Median and Max cells. Row 1 label cell is blank."},
+    {"row": null, "why": "header_lines: 'System' and the other labels of the column-label line sit between 'Finished' and 'zero F1'; a centred label is not counted as a line of its own (acceptance lane, on the page image)."}
+   ]
+  },
+  {
+   "label": "Table 7",
+   "pages": [27],
+   "header_rows": 2,
+   "header_lines": 2,
+   "body_rows": 20,
+   "columns": 7,
+   "notes_below": null,
+   "rows": [
+    {"part": "header", "cells": ["", "Perfect Value F1 (%)", "", "Value F1", "", "Grounding F1", ""]},
+    {"part": "header", "cells": ["System", "30 min", "3 hours", "30 min", "3 hours", "30 min", "3 hours"]},
+    {"part": "group", "cells": ["Extraction APIs", "", "", "", "", "", ""]},
+    {"part": "body", "cells": ["LlamaExtract Agentic Plus Max Effort", "56", "56", "92.7", "92.7", "66.2", "66.2"]},
+    {"part": "body", "cells": ["LlamaExtract Agentic Plus", "36", "36", "81.2", "81.2", "62.4", "62.4"]},
+    {"part": "body", "cells": ["LlamaExtract Agentic", "38", "38", "80.6", "80.6", "61.4", "61.4"]},
+    {"part": "body", "cells": ["LlamaExtract Cost Effective", "0", "0", "47.2", "47.2", "49.4", "49.4"]},
+    {"part": "body", "cells": ["Datalab Accurate", "42", "42", "80.3", "82.5", "44.0", "46.5"]},
+    {"part": "body", "cells": ["Extend Operator", "34", "34", "73.9", "73.9", "57.7", "57.7"]},
+    {"part": "body", "cells": ["Pulse Effort", "19", "19", "72.1", "72.1", "19.2", "19.2"]},
+    {"part": "body", "cells": ["Reducto Deep", "1", "1", "58.4", "58.4", "45.3", "45.3"]},
+    {"part": "group", "cells": ["Coding agents", "", "", "", "", "", ""]},
+    {"part": "body", "cells": ["Codex GPT-6 Astra", "59", "59", "95.3", "96.3", "71.0", "72.2"]},
+    {"part": "body", "cells": ["Codex GPT-6.1 Sol", "13", "13", "74.8", "75.8", "64.0", "65.0"]},
+    {"part": "body", "cells": ["Codex GPT-6 Luna", "0", "0", "48.8", "53.1", "44.3", "47.6"]},
+    {"part": "body", "cells": ["Codex GPT-6.1 Terra", "27", "27", "74.2", "74.2", "60.2", "60.2"]},
+    {"part": "body", "cells": ["Claude Code Opus 5.5", "51", "61", "75.4", "93.1", "45.3", "60.3"]},
+    {"part": "body", "cells": ["Claude Code Sonnet 5.5", "33", "34", "74.9", "86.8", "40.6", "47.3"]},
+    {"part": "body", "cells": ["Claude Code Haiku 5.5", "11", "12", "50.6", "60.2", "37.7", "42.7"]},
+    {"part": "body", "cells": ["Muse Code Ember 1.0", "35", "37", "73.4", "81.2", "43.1", "49.4"]},
+    {"part": "body", "cells": ["Gemini CLI Argon", "29", "40", "42.5", "61.8", "32.4", "47.0"]},
+    {"part": "body", "cells": ["Gemini CLI Hydrogen", "42", "46", "63.9", "80.3", "43.9", "59.1"]}
+   ],
+   "flags": [
+    {"row": 1, "why": "Perfect Value F1 (%) spans columns 2-3, Value F1 columns 4-5, Grounding F1 columns 6-7; each placed in its leftmost column."}
+   ]
+  },
+  {
+   "label": "Table 8",
+   "pages": [28],
+   "header_rows": 1,
+   "header_lines": 1,
+   "body_rows": 20,
+   "columns": 7,
+   "notes_below": null,
+   "rows": [
+    {"part": "header", "cells": ["System", "Interp.", "Terms", "Aggr.", "Diagr.", "Charts/maps", "Long"]},
+    {"part": "group", "cells": ["Extraction APIs", "", "", "", "", "", ""]},
+    {"part": "body", "cells": ["LlamaExtract Agentic Plus Max Effort", "10.8", "8.3", "8.0", "19.9", "19.5", "332.3"]},
+    {"part": "body", "cells": ["LlamaExtract Agentic Plus", "7.5", "7.5", "7.5", "7.5", "7.5", "7.5"]},
+    {"part": "body", "cells": ["LlamaExtract Agentic", "3.1", "3.1", "3.1", "3.1", "3.1", "3.1"]},
+    {"part": "body", "cells": ["LlamaExtract Cost Effective", "1.0", "1.0", "1.0", "1.0", "1.0", "1.0"]},
+    {"part": "body", "cells": ["Datalab Accurate", "3.4", "2.6", "3.9", "8.1", "5.2", "40.5"]},
+    {"part": "body", "cells": ["Extend Operator", "10.0", "8.8", "8.8", "12.5", "9.2", "8.8"]},
+    {"part": "body", "cells": ["Pulse Effort", "10.5", "10.5", "10.5", "10.5", "10.5", "10.5"]},
+    {"part": "body", "cells": ["Reducto Deep", "6.3", "5.6", "5.8", "6.0", "6.5", "7.0"]},
+    {"part": "group", "cells": ["Coding agents", "", "", "", "", "", ""]},
+    {"part": "body", "cells": ["Codex GPT-6 Astra", "17.0", "14.2", "17.6", "19.3", "15.1", "1139.0"]},
+    {"part": "body", "cells": ["Codex GPT-6.1 Sol", "2.5", "1.6", "1.4", "2.2", "1.5", "173.0"]},
+    {"part": "body", "cells": ["Codex GPT-6 Luna", "0.3", "0.3", "0.4", "0.4", "0.5", "11.1"]},
+    {"part": "body", "cells": ["Codex GPT-6.1 Terra", "0.9", "1.1", "1.0", "1.4", "1.0", "43.7"]},
+    {"part": "body", "cells": ["Claude Code Opus 5.5", "9.4", "7.0", "5.7", "12.7", "7.8", "466.5"]},
+    {"part": "body", "cells": ["Claude Code Sonnet 5.5", "4.3", "3.9", "2.7", "6.1", "4.8", "218.8"]},
+    {"part": "body", "cells": ["Claude Code Haiku 5.5", "2.5", "2.0", "1.3", "1.1", "1.3", "45.5"]},
+    {"part": "body", "cells": ["Muse Code Ember 1.0", "0.8", "0.7", "0.7", "1.9", "1.4", "65.0"]},
+    {"part": "body", "cells": ["Gemini CLI Argon", "15.5", "9.1", "10.4", "13.0", "22.5", "314.1"]},
+    {"part": "body", "cells": ["Gemini CLI Hydrogen", "7.2", "5.5", "5.3", "9.2", "8.0", "466.4"]}
+   ],
+   "flags": [
+    {"row": null, "why": "Long column values 1139.0, 173.0 etc. are printed without thousands separators, as in the layout."}
+   ]
+  },
+  {
+   "label": "Table 9",
+   "pages": [30],
+   "header_rows": 2,
+   "header_lines": 2,
+   "body_rows": 10,
+   "columns": 21,
+   "notes_below": null,
+   "rows": [
+    {"part": "header", "cells": ["", "", "Extraction APIs", "", "", "", "", "", "", "", "Coding agents", "", "", "", "", "", "", "", "", "", ""]},
+    {"part": "header", "cells": ["Document", "Challenge", "LlamaExtract Agentic Plus Max Effort", "LlamaExtract Agentic Plus", "LlamaExtract Agentic", "LlamaExtract Cost Effective", "Datalab Accurate", "Extend Operator", "Pulse Effort", "Reducto Deep", "Codex GPT-6 Astra", "Codex GPT-6.1 Sol", "Codex GPT-6 Luna", "Codex GPT-6.1 Terra", "Claude Code Opus 5.5", "Claude Code Sonnet 5.5", "Claude Code Haiku 5.5", "Muse Code Ember 1.0", "Gemini CLI Argon", "Gemini CLI Hydrogen", "Mean"]},
+    {"part": "body", "cells": ["Water loss audit 02", "Diagrams", "50", "20", "25", "17", "59", "14", "24", "18", "76", "100", "15", "25", "100", "14", "18", "23", "0", "0", "33"]},
+    {"part": "body", "cells": ["Time location chart 02", "Long pages", "57", "78", "2", "1", "0", "0", "17", "0", "99", "96", "0", "34", "99", "0", "0", "82", "0", "99", "37"]},
+    {"part": "body", "cells": ["TV post buy affidavit 01", "Aggregation", "17", "37", "37", "43", "40", "17", "37", "37", "100", "34", "37", "17", "37", "66", "40", "17", "40", "17", "37"]},
+    {"part": "body", "cells": ["Time location chart 01", "Long pages", "99", "62", "0", "0", "0", "0", "0", "0", "100", "86", "0", "9", "56", "98", "0", "81", "0", "96", "38"]},
+    {"part": "body", "cells": ["Wireline log 01", "Long pages", "98", "7", "2", "0", "0", "0", "9", "14", "99", "90", "12", "6", "95", "96", "36", "65", "28", "99", "42"]},
+    {"part": "body", "cells": ["HVAC balancing report 01", "Diagrams", "85", "22", "91", "30", "53", "19", "27", "21", "91", "72", "15", "18", "100", "100", "0", "25", "0", "0", "43"]},
+    {"part": "body", "cells": ["Wireline log 02", "Long pages", "99", "11", "16", "0", "0", "0", "16", "0", "99", "89", "0", "3", "97", "87", "0", "66", "98", "99", "43"]},
+    {"part": "body", "cells": ["Container demurrage claim 01", "Aggregation", "38", "35", "100", "35", "100", "100", "32", "38", "38", "35", "29", "38", "18", "18", "35", "32", "0", "100", "46"]},
+    {"part": "body", "cells": ["Insurance programme file 01", "Diagrams", "96", "44", "40", "19", "42", "52", "33", "33", "96", "33", "38", "33", "96", "96", "19", "33", "0", "33", "46"]},
+    {"part": "body", "cells": ["Probate court file 01", "Diagrams", "100", "57", "34", "30", "38", "35", "75", "27", "100", "34", "33", "34", "100", "38", "8", "30", "0", "63", "47"]}
+   ],
+   "flags": [
+    {"row": 1, "why": "Extraction APIs spans the 8 API columns (columns 3-10) and Coding agents the 10 agent columns (columns 11-20), each placed in its leftmost column; the Mean column and the first two columns have no group label."},
+    {"row": 2, "why": "System names are rotated 90 degrees (read bottom to top); each is one cell. Document, Challenge and Mean are bottom-aligned in this row."},
+    {"row": null, "why": "Document names wrap onto 2-3 printed lines inside the Document cell (e.g. Water loss audit / 02, HVAC / balancing report / 01); every case joined with a space into one cell. The wrapped lines carry no values of their own."},
+    {"row": 2, "why": "check.py difference: the numbers 6, 6.1, 5.5 (x3) and 1.0 in my rows come from the rotated system names (Codex GPT-6 ..., Claude Code Opus 5.5, Muse Code Ember 1.0), whose text is at layout lines 1-46, outside the region lines 49-70 that hold the grid rows."},
+    {"row": null, "why": "The layout text for this page is garbled for several rows (values run together, rotated labels in lines 1-46), so digits were read from a 250 dpi crop of the image. Bold marks (100, 99, 96 ...) are ignored."}
+   ]
+  },
+  {
+   "label": "Table 10",
+   "pages": [33],
+   "header_rows": 1,
+   "header_lines": 1,
+   "body_rows": 9,
+   "columns": 6,
+   "notes_below": null,
+   "rows": [
+    {"part": "header", "cells": ["System", "Effort", "Perfect (%)", "Value F1 [95% CI]", "Cost (¢/page)", "Median (min)"]},
+    {"part": "body", "cells": ["Codex GPT-6.1 Sol", "Low", "13", "75.8 [70.8, 80.7]", "13.9", "3.6"]},
+    {"part": "body", "cells": ["", "Medium", "28", "88.2 [84.3, 91.7]", "18.9", "5.2"]},
+    {"part": "body", "cells": ["", "Extra High", "48", "92.7 [89.4, 95.5]", "19.5", "8.8"]},
+    {"part": "body", "cells": ["Codex GPT-6.1 Terra", "Low", "11", "51.3 [44.7, 58.2]", "2.6", "1.8"]},
+    {"part": "body", "cells": ["", "Medium", "27", "74.2 [68.2, 80.0]", "4.1", "3.4"]},
+    {"part": "body", "cells": ["", "Extra High", "55", "89.3 [85.0, 93.1]", "12.3", "8.1"]},
+    {"part": "body", "cells": ["CC Sonnet 5.5", "Low", "32", "78.2 [71.8, 84.3]", "5.5", "6.9"]},
+    {"part": "body", "cells": ["", "Medium", "33", "84.8 [79.4, 89.7]", "20.0", "9.9"]},
+    {"part": "body", "cells": ["", "Extra High", "64", "92.4 [88.2, 96.0]", "43.0", "15.2"]}
+   ],
+   "flags": [
+    {"row": 3, "why": "System name is printed once at the first row of each three-row block (Low, Medium, Extra High); the following rows leave the System cell empty. Recorded as printed, empty cells, not as a vertical span; no rules separate the blocks except a small gap."}
+   ]
+  }
+ ]
+}

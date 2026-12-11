@@ -1,0 +1,436 @@
+{
+ "id": "2611.33896v1",
+ "tables": [
+  {
+   "label": "Table 1",
+   "pages": [6],
+   "header_rows": 2,
+   "header_lines": 2,
+   "body_rows": 38,
+   "columns": 12,
+   "notes_below": null,
+   "rows": [
+    {"part": "header", "cells": ["", "", "GSM8K", "", "MATH-500", "", "HumanEval+", "", "MBPP+", "", "BBH", ""]},
+    {"part": "header", "cells": ["Model", "Method", "Greedy", "Sampling", "Greedy", "Sampling", "Greedy", "Sampling", "Greedy", "Sampling", "Greedy", "Sampling"]},
+    {"part": "body", "cells": ["Ouro 1.4B", "LoopSpec^{∗}", "2.51 (3.1)", "2.10 (2.8)", "2.60 (3.2)", "2.34 (3.0)", "3.01 (3.7)", "2.67 (3.5)", "2.62 (3.3)", "2.23 (3.0)", "2.67 (3.3)", "2.25 (2.9)"]},
+    {"part": "body", "cells": ["", "LoopSpec", "2.77 (3.5)", "2.40 (3.3)", "2.81 (3.5)", "2.53 (3.4)", "3.10 (3.9)", "2.77 (3.8)", "2.83 (3.6)", "2.51 (3.5)", "2.86 (3.6)", "2.46 (3.4)"]},
+    {"part": "body", "cells": ["", "WaveFront", "2.34 (3.1)", "1.85 (2.4)", "2.47 (3.2)", "2.10 (2.7)", "2.77 (3.7)", "2.31 (3.0)", "2.38 (3.2)", "2.00 (2.6)", "2.52 (3.4)", "1.96 (2.5)"]},
+    {"part": "body", "cells": ["", "DAS", "1.91 (5.8)", "1.74 (5.3)", "2.07 (6.4)", "1.97 (6.0)", "2.59 (7.9)", "2.40 (7.3)", "2.06 (6.3)", "1.83 (5.6)", "2.16 (6.6)", "2.07 (6.3)"]},
+    {"part": "body", "cells": ["", "DAS-Wave", "0.44 (1.8)", "0.54 (1.9)", "0.44 (1.8)", "0.53 (1.9)", "0.43 (1.8)", "0.52 (1.8)", "0.44 (1.8)", "0.50 (1.8)", "0.42 (1.7)", "0.50 (1.8)"]},
+    {"part": "body", "cells": ["", "JD", "0.95 (3.3)", "0.83 (4.6)", "0.94 (5.3)", "0.87 (4.9)", "0.90 (5.1)", "0.87 (4.9)", "0.91 (3.2)", "0.78 (4.4)", "0.93 (5.3)", "0.90 (5.0)"]},
+    {"part": "body", "cells": ["", "PLD", "2.08 (2.0)", "1.97 (1.9)", "1.96 (2.0)", "1.86 (1.9)", "3.27 (3.3)", "2.91 (2.9)", "1.37 (1.4)", "1.33 (1.3)", "3.38 (3.4)", "3.23 (3.2)"]},
+    {"part": "body", "cells": ["", "Floodgates", "5.04 (7.5)", "4.16 (6.3)", "4.69 (7.0)", "4.41 (6.7)", "4.83 (7.2)", "4.49 (6.8)", "3.01 (4.6)", "2.75 (4.3)", "4.40 (6.6)", "4.11 (6.2)"]},
+    {"part": "body", "cells": ["Ouro 2.6B", "LoopSpec^{∗}", "2.86 (3.4)", "2.68 (3.3)", "2.90 (3.4)", "2.79 (3.4)", "3.28 (3.8)", "3.03 (3.6)", "2.94 (3.5)", "2.79 (3.3)", "2.95 (3.5)", "2.65 (3.2)"]},
+    {"part": "body", "cells": ["", "LoopSpec", "3.06 (3.6)", "2.89 (3.6)", "3.10 (3.7)", "2.96 (3.6)", "3.33 (3.9)", "3.14 (3.8)", "3.09 (3.7)", "2.95 (3.7)", "3.10 (3.7)", "2.86 (3.6)"]},
+    {"part": "body", "cells": ["", "WaveFront", "2.53 (3.3)", "2.01 (2.6)", "2.50 (3.3)", "2.20 (2.9)", "2.83 (3.8)", "2.32 (3.0)", "2.51 (3.3)", "2.18 (2.9)", "2.61 (3.5)", "2.13 (2.8)"]},
+    {"part": "body", "cells": ["", "DAS", "2.24 (6.7)", "2.04 (6.1)", "2.35 (7.1)", "2.22 (6.7)", "2.71 (8.2)", "2.47 (7.4)", "2.19 (6.6)", "1.96 (5.9)", "2.36 (7.1)", "2.28 (6.8)"]},
+    {"part": "body", "cells": ["", "DAS-Wave", "0.55 (2.2)", "0.66 (2.3)", "0.49 (2.0)", "0.56 (2.0)", "0.51 (2.0)", "0.59 (2.1)", "0.50 (2.1)", "0.58 (2.1)", "0.49 (2.0)", "0.59 (2.1)"]},
+    {"part": "body", "cells": ["", "JD", "0.95 (3.2)", "0.81 (4.5)", "0.94 (5.3)", "0.87 (4.9)", "0.90 (5.1)", "0.85 (4.8)", "0.86 (3.0)", "0.75 (4.3)", "0.91 (5.2)", "0.88 (5.0)"]},
+    {"part": "body", "cells": ["", "PLD", "2.04 (2.0)", "1.94 (1.9)", "2.79 (2.7)", "2.75 (2.7)", "3.17 (3.1)", "2.55 (2.5)", "1.31 (1.3)", "1.34 (1.3)", "3.40 (3.4)", "3.28 (3.3)"]},
+    {"part": "body", "cells": ["", "Floodgates", "5.56 (8.2)", "4.50 (6.7)", "6.04 (9.0)", "4.90 (7.3)", "5.57 (8.3)", "4.82 (7.2)", "3.39 (5.2)", "3.23 (4.9)", "5.07 (7.5)", "4.77 (7.1)"]},
+    {"part": "body", "cells": ["Recurrent Llama 3.2", "LoopSpec^{∗}", "3.27 (7.7)", "2.98 (7.5)", "5.03 (11.3)", "3.86 (9.3)", "5.14 (11.7)", "4.10 (10.0)", "3.91 (9.1)", "3.79 (9.2)", "4.27 (10.1)", "3.86 (9.6)"]},
+    {"part": "body", "cells": ["", "LoopSpec", "4.61 (12.2)", "3.80 (12.3)", "6.11 (14.5)", "4.73 (13.5)", "6.03 (14.5)", "4.81 (13.9)", "5.41 (13.5)", "4.63 (13.4)", "5.65 (13.8)", "4.77 (13.7)"]},
+    {"part": "body", "cells": ["", "DAS", "3.82 (7.5)", "2.77 (5.4)", "4.30 (8.4)", "3.45 (6.7)", "4.32 (8.4)", "3.58 (7.0)", "4.01 (7.8)", "3.38 (6.6)", "4.22 (8.2)", "3.83 (7.5)"]},
+    {"part": "body", "cells": ["", "DAS-Wave", "4.56 (17.9)", "2.78 (6.1)", "5.98 (23.6)", "3.71 (14.7)", "5.92 (23.1)", "3.95 (15.4)", "5.19 (20.3)", "3.52 (13.7)", "5.84 (23.1)", "4.63 (18.2)"]},
+    {"part": "body", "cells": ["", "JD", "0.76 (4.9)", "0.68 (2.6)", "0.80 (3.2)", "0.71 (2.8)", "0.80 (3.1)", "0.74 (2.9)", "0.78 (3.1)", "0.74 (2.9)", "0.81 (3.2)", "0.78 (3.1)"]},
+    {"part": "body", "cells": ["", "PLD", "1.83 (1.9)", "1.55 (1.6)", "3.74 (4.0)", "2.66 (2.8)", "3.54 (3.7)", "3.03 (3.2)", "2.23 (2.3)", "2.31 (2.4)", "3.48 (3.7)", "3.24 (3.5)"]},
+    {"part": "body", "cells": ["", "Floodgates", "5.04 (20.4)", "3.28 (7.6)", "6.97 (28.5)", "4.66 (11.0)", "6.91 (28.0)", "4.69 (10.9)", "5.84 (23.5)", "4.34 (10.1)", "6.62 (27.1)", "5.13 (12.1)"]},
+    {"part": "body", "cells": ["Huginn 3.5B", "LoopSpec^{∗}", "1.35 (2.4)", "1.14 (2.1)", "2.54 (5.3)", "1.44 (2.9)", "2.20 (3.9)", "1.76 (3.2)", "1.87 (3.2)", "1.69 (3.0)", "1.48 (3.0)", "1.20 (2.5)"]},
+    {"part": "body", "cells": ["", "LoopSpec", "2.20 (5.4)", "1.64 (4.7)", "3.07 (9.0)", "2.16 (7.4)", "3.87 (9.0)", "2.89 (7.8)", "3.21 (7.3)", "2.62 (6.7)", "2.02 (7.2)", "1.43 (6.3)"]},
+    {"part": "body", "cells": ["", "WaveFront", "2.29 (3.1)", "1.62 (2.5)", "2.99 (5.3)", "1.76 (3.0)", "3.53 (5.8)", "2.27 (3.6)", "2.85 (4.6)", "2.03 (3.2)", "2.55 (4.4)", "1.96 (3.3)"]},
+    {"part": "body", "cells": ["", "DAS", "2.74 (6.2)", "2.20 (5.0)", "3.47 (7.9)", "2.88 (6.6)", "3.59 (8.2)", "3.15 (7.2)", "3.05 (6.9)", "2.57 (5.9)", "3.38 (7.7)", "3.06 (7.0)"]},
+    {"part": "body", "cells": ["", "DAS-Wave", "4.23 (17.6)", "2.57 (5.7)", "5.38 (22.8)", "3.57 (15.0)", "5.45 (22.7)", "4.15 (17.3)", "4.57 (19.0)", "3.02 (6.7)", "5.20 (22.0)", "4.22 (17.8)"]},
+    {"part": "body", "cells": ["", "JD", "0.83 (3.1)", "0.74 (2.8)", "0.82 (3.1)", "0.77 (3.0)", "0.80 (3.1)", "0.80 (3.0)", "0.81 (3.1)", "0.74 (2.8)", "0.81 (3.1)", "0.78 (3.0)"]},
+    {"part": "body", "cells": ["", "PLD", "2.11 (2.2)", "1.88 (1.9)", "4.16 (4.3)", "3.51 (3.7)", "4.77 (4.9)", "3.51 (3.6)", "2.26 (2.3)", "2.08 (2.1)", "3.43 (3.6)", "3.28 (3.4)"]},
+    {"part": "body", "cells": ["", "Floodgates", "4.48 (19.0)", "3.16 (7.3)", "6.21 (26.6)", "4.60 (10.8)", "6.18 (26.2)", "4.70 (10.9)", "5.06 (21.4)", "3.52 (8.1)", "5.70 (24.6)", "4.48 (19.3)"]},
+    {"part": "body", "cells": ["Recurrent TinyLlama", "LoopSpec^{∗}", "3.92 (7.7)", "3.47 (7.2)", "5.39 (10.2)", "4.70 (9.2)", "6.25 (11.8)", "4.71 (9.5)", "4.97 (9.7)", "4.38 (8.9)", "prompts exceed max context length", ""]},
+    {"part": "body", "cells": ["", "LoopSpec", "5.79 (12.6)", "4.95 (12.4)", "6.92 (13.9)", "5.90 (13.3)", "7.35 (14.7)", "6.13 (13.9)", "6.48 (13.7)", "5.89 (13.6)", "", ""]},
+    {"part": "body", "cells": ["", "DAS", "4.20 (7.6)", "3.06 (5.5)", "4.53 (8.2)", "3.57 (6.4)", "4.66 (8.4)", "3.93 (7.1)", "4.46 (8.0)", "3.75 (6.8)", "", ""]},
+    {"part": "body", "cells": ["", "DAS-Wave", "6.07 (19.2)", "3.40 (6.5)", "6.86 (22.1)", "3.82 (12.2)", "7.10 (22.6)", "4.81 (15.2)", "6.43 (20.4)", "4.13 (13.1)", "", ""]},
+    {"part": "body", "cells": ["", "JD", "0.87 (3.2)", "0.77 (2.9)", "0.86 (3.3)", "0.77 (2.9)", "0.84 (3.1)", "0.79 (2.9)", "0.85 (3.2)", "0.80 (3.0)", "", ""]},
+    {"part": "body", "cells": ["", "PLD", "1.98 (2.1)", "1.77 (1.9)", "2.76 (2.9)", "2.34 (2.5)", "3.86 (4.1)", "2.85 (3.0)", "2.14 (2.2)", "2.29 (2.4)", "", ""]},
+    {"part": "body", "cells": ["", "Floodgates", "6.73 (22.2)", "4.01 (8.1)", "7.79 (26.0)", "4.83 (9.9)", "8.20 (27.0)", "5.61 (11.4)", "7.17 (23.5)", "5.25 (10.6)", "", ""]}
+   ],
+   "flags": [
+    {"row": null, "why": "Model names (Ouro 1.4B, Ouro 2.6B, Recurrent Llama 3.2, Huginn 3.5B, Recurrent TinyLlama) are vertically centred across their group rows: placed in the group's top row, rest ''. Names that wrap onto two lines ('Recurrent Llama 3.2', 'Recurrent TinyLlama', 'Ouro 1.4B', 'Ouro 2.6B', 'Huginn 3.5B') were joined with a space."},
+    {"row": null, "why": "'prompts exceed max context length' (two printed lines, one cell) spans BBH Greedy+Sampling and is vertically centred over the 7 Recurrent TinyLlama rows: put in the top row of that group, BBH Greedy column; BBH Sampling and the other rows are ''. Joined two lines."},
+    {"row": null, "why": "Raised asterisk in 'LoopSpec∗' written LoopSpec^{∗} (matches script-candidates). Fastest bold / second-fastest underline ignored."}
+   ]
+  },
+  {
+   "label": "Table 2",
+   "pages": [7],
+   "header_rows": 2,
+   "header_lines": 2,
+   "body_rows": 14,
+   "columns": 6,
+   "notes_below": null,
+   "rows": [
+    {"part": "header", "cells": ["", "", "GSM8K", "", "MATH-500", ""]},
+    {"part": "header", "cells": ["Model", "Method", "Greedy", "Sampling", "Greedy", "Sampling"]},
+    {"part": "body", "cells": ["Ouro 1.4B Thinking", "LoopSpec", "2.72 (3.3)", "2.40 (3.3)", "2.74 (3.5)", "2.47 (3.5)"]},
+    {"part": "body", "cells": ["", "WaveFront", "2.24 (2.9)", "2.13 (2.8)", "2.31 (3.2)", "2.18 (3.0)"]},
+    {"part": "body", "cells": ["", "DAS", "1.76 (5.5)", "1.65 (5.1)", "1.97 (6.0)", "1.80 (5.5)"]},
+    {"part": "body", "cells": ["", "DAS-Wave", "0.47 (1.8)", "0.47 (1.8)", "0.48 (1.9)", "0.46 (1.8)"]},
+    {"part": "body", "cells": ["", "JD", "0.86 (5.3)", "0.77 (4.7)", "0.85 (5.3)", "0.76 (4.8)"]},
+    {"part": "body", "cells": ["", "PLD", "1.65 (1.7)", "1.59 (1.6)", "2.29 (2.3)", "1.81 (1.9)"]},
+    {"part": "body", "cells": ["", "Floodgates", "3.70 (5.6)", "3.46 (5.2)", "3.68 (5.5)", "3.23 (4.9)"]},
+    {"part": "body", "cells": ["Ouro 2.6B Thinking", "LoopSpec", "3.09 (3.5)", "2.87 (3.6)", "2.98 (3.6)", "2.85 (3.6)"]},
+    {"part": "body", "cells": ["", "WaveFront", "2.42 (3.1)", "2.39 (3.1)", "2.42 (3.3)", "2.36 (3.2)"]},
+    {"part": "body", "cells": ["", "DAS", "2.05 (6.2)", "1.89 (5.8)", "2.23 (6.8)", "2.02 (6.1)"]},
+    {"part": "body", "cells": ["", "DAS-Wave", "0.57 (2.2)", "0.56 (2.1)", "0.51 (2.0)", "0.50 (2.0)"]},
+    {"part": "body", "cells": ["", "JD", "0.86 (5.3)", "0.76 (4.7)", "0.87 (5.5)", "0.77 (4.8)"]},
+    {"part": "body", "cells": ["", "PLD", "1.62 (1.7)", "1.60 (1.6)", "2.03 (2.1)", "1.84 (1.9)"]},
+    {"part": "body", "cells": ["", "Floodgates", "3.90 (5.9)", "3.71 (5.5)", "3.72 (5.5)", "3.41 (5.1)"]}
+   ],
+   "flags": [
+    {"row": null, "why": "Model names are vertically centred across 7 rows: placed in each group's top row."}
+   ]
+  },
+  {
+   "label": "Table 3",
+   "pages": [8],
+   "header_rows": 1,
+   "header_lines": 1,
+   "body_rows": 4,
+   "columns": 5,
+   "notes_below": null,
+   "rows": [
+    {"part": "header", "cells": ["Drafter", "Params.", "Depth", "GSM8K", "MATH-500"]},
+    {"part": "body", "cells": ["Separate, 1 layer", "56M", "1%", "2.55 (2.9)", "2.85 (2.9)"]},
+    {"part": "body", "cells": ["Separate, 4 layers", "210M", "4%", "3.70 (4.5)", "4.09 (4.4)"]},
+    {"part": "body", "cells": ["Separate, DFlash", "278M", "5%", "4.32 (5.1)", "4.05 (4.6)"]},
+    {"part": "body", "cells": ["Floodgates", "61M", "25%", "5.48 (7.6)", "5.54 (7.0)"]}
+   ],
+   "flags": [
+    {"row": null, "why": "Layout region lines 17-21 also hold the neighbouring prose column (numbers such as 278M, 61M, 25%, 4.5, 2.6-4.1 from the paragraph), so check.py differences there come from prose, not the grid."}
+   ]
+  },
+  {
+   "label": "Table 4",
+   "pages": [9],
+   "header_rows": 1,
+   "header_lines": 1,
+   "body_rows": 12,
+   "columns": 3,
+   "notes_below": null,
+   "rows": [
+    {"part": "header", "cells": ["Benchmark", "Final loop c^{<t}_{R}", "First loop c^{<t}_{1}"]},
+    {"part": "group", "cells": ["Recurrent Llama 3.2", "", ""]},
+    {"part": "body", "cells": ["GSM8K", "4.93 (5.9)", "4.35 (5.2)"]},
+    {"part": "body", "cells": ["MATH-500", "6.47 (7.8)", "5.89 (7.1)"]},
+    {"part": "body", "cells": ["HumanEval+", "5.37 (6.5)", "4.61 (5.5)"]},
+    {"part": "body", "cells": ["MBPP+", "4.53 (5.4)", "4.01 (4.8)"]},
+    {"part": "body", "cells": ["BBH", "4.47 (5.4)", "3.39 (4.1)"]},
+    {"part": "group", "cells": ["Ouro 1.4B", "", ""]},
+    {"part": "body", "cells": ["GSM8K", "5.04 (7.5)", "4.42 (6.6)"]},
+    {"part": "body", "cells": ["MATH-500", "4.69 (7.0)", "4.05 (6.1)"]},
+    {"part": "body", "cells": ["HumanEval+", "4.83 (7.2)", "4.33 (6.5)"]},
+    {"part": "body", "cells": ["MBPP+", "3.01 (4.6)", "2.70 (4.1)"]},
+    {"part": "body", "cells": ["BBH", "4.40 (6.6)", "3.62 (5.4)"]}
+   ],
+   "flags": [
+    {"row": null, "why": "Header 'c^{<t}_{R}' / 'c^{<t}_{1}': bold c with a raised '<t' and a lowered 'R' or '1' stacked at the same place (confirmed on 300 dpi crop). Written c^{<t}_{R}."},
+    {"row": null, "why": "Layout region lines 1-26 are shared with Figure 4 on the left, so check.py differences come from the figure's axis labels and values, not the grid. Group rows 'Recurrent Llama 3.2' and 'Ouro 1.4B' are italic label rows."}
+   ]
+  },
+  {
+   "label": "Table 5",
+   "pages": [18],
+   "header_rows": 1,
+   "header_lines": 1,
+   "body_rows": 5,
+   "columns": 5,
+   "notes_below": null,
+   "rows": [
+    {"part": "header", "cells": ["Model", "Block", "R", "Layers per token", "Width"]},
+    {"part": "body", "cells": ["Ouro 1.4B, Ouro 1.4B Thinking", "entire stack, 24 layers", "4", "96", "2048"]},
+    {"part": "body", "cells": ["Ouro 2.6B, Ouro 2.6B Thinking", "entire stack, 48 layers", "4", "192", "2048"]},
+    {"part": "body", "cells": ["Recurrent Llama 3.2", "prelude 4, core 6, coda 4", "32", "200", "2048"]},
+    {"part": "body", "cells": ["Recurrent TinyLlama", "prelude 4, core 8, coda 4", "32", "264", "2048"]},
+    {"part": "body", "cells": ["Huginn 3.5B", "prelude 2, core 4, coda 2", "32", "132", "5280"]}
+   ],
+   "flags": [
+   ]
+  },
+  {
+   "label": "Table 6",
+   "pages": [18],
+   "header_rows": 1,
+   "header_lines": 1,
+   "body_rows": 5,
+   "columns": 5,
+   "notes_below": null,
+   "rows": [
+    {"part": "header", "cells": ["Task", "Problems", "Shots", "Max. new tokens", "Stop strings"]},
+    {"part": "body", "cells": ["GSM8K", "first 100 of 1,319", "3", "512", "Q:, end of text"]},
+    {"part": "body", "cells": ["MATH-500", "first 100 of 500", "4", "2,048", "Problem:"]},
+    {"part": "body", "cells": ["HumanEval+", "all 164", "0", "1,024", "end of function"]},
+    {"part": "body", "cells": ["MBPP+", "all 378", "0", "1,024", "end of function"]},
+    {"part": "body", "cells": ["BBH", "20 per task, 540", "3", "1,024", "Q, blank line, end of text"]}
+   ],
+   "flags": [
+    {"row": null, "why": "'Q:' and 'Problem:' and 'Q' are set in monospace in the stop strings column; copied as plain text."}
+   ]
+  },
+  {
+   "label": "Table 7",
+   "pages": [19],
+   "header_rows": 1,
+   "header_lines": 1,
+   "body_rows": 9,
+   "columns": 8,
+   "notes_below": null,
+   "rows": [
+    {"part": "header", "cells": ["", "Ouro 1.4B", "Ouro 2.6B", "1.4B Thinking", "2.6B Thinking", "Rec. Llama", "Rec. TinyLlama", "Huginn"]},
+    {"part": "body", "cells": ["Training sequences", "21,973", "21,973", "9,505", "9,505", "21,973", "21,973", "21,973"]},
+    {"part": "body", "cells": ["Mask tokens k", "12", "12", "8", "8", "12", "12", "12"]},
+    {"part": "body", "cells": ["Drafts per pass", "12", "12", "8", "8", "13", "13", "13"]},
+    {"part": "body", "cells": ["Adapter rank", "64", "64", "64", "64", "64", "64", "64"]},
+    {"part": "body", "cells": ["Trained parameters", "60.6M", "121.1M", "60.6M", "121.1M", "34.3M", "30.8M", "50.2M"]},
+    {"part": "body", "cells": ["Training steps", "32K", "32K", "16K", "16K", "32K", "32K", "32K"]},
+    {"part": "body", "cells": ["Elastic passes E", "0", "0", "0", "0", "24", "24", "24"]},
+    {"part": "body", "cells": ["Training time", "6.3 h", "9.2 h", "3.8 h", "7.3 h", "8.4 h", "8.9 h", "14.7 h"]},
+    {"part": "body", "cells": ["GPU", "H200", "B300", "B300", "B300", "H100", "H100", "B300"]}
+   ],
+   "flags": [
+    {"row": null, "why": "'k' and 'E' in row labels are italic math letters on the baseline, not scripts."}
+   ]
+  },
+  {
+   "label": "Table 8",
+   "pages": [21],
+   "header_rows": 1,
+   "header_lines": 1,
+   "body_rows": 30,
+   "columns": 7,
+   "notes_below": null,
+   "rows": [
+    {"part": "header", "cells": ["Model", "E", "GSM8K", "MATH-500", "HumanEval+", "MBPP+", "BBH"]},
+    {"part": "group", "cells": ["Greedy decoding", "", "", "", "", "", ""]},
+    {"part": "body", "cells": ["Ouro 1.4B", "0", "5.04 (7.5)", "4.69 (7.0)", "4.83 (7.2)", "3.01 (4.6)", "4.40 (6.6)"]},
+    {"part": "body", "cells": ["", "1", "3.75 (7.0)", "2.89 (5.4)", "3.37 (6.3)", "2.27 (4.4)", "3.29 (6.2)"]},
+    {"part": "body", "cells": ["Ouro 2.6B", "0", "5.56 (8.2)", "6.04 (9.0)", "5.57 (8.3)", "3.39 (5.2)", "5.07 (7.5)"]},
+    {"part": "body", "cells": ["", "1", "3.43 (6.3)", "2.92 (5.4)", "3.14 (5.8)", "2.28 (4.4)", "3.15 (5.9)"]},
+    {"part": "body", "cells": ["Ouro 1.4B Thinking", "0", "3.70 (5.6)", "3.68 (5.5)", "–", "–", "–"]},
+    {"part": "body", "cells": ["", "1", "2.56 (4.9)", "2.39 (4.5)", "–", "–", "–"]},
+    {"part": "body", "cells": ["Ouro 2.6B Thinking", "0", "3.90 (5.9)", "3.72 (5.5)", "–", "–", "–"]},
+    {"part": "body", "cells": ["", "1", "2.19 (4.1)", "2.09 (3.9)", "–", "–", "–"]},
+    {"part": "body", "cells": ["Recurrent Llama 3.2", "0", "4.93 (5.9)", "6.47 (7.8)", "5.37 (6.5)", "4.53 (5.4)", "4.47 (5.4)"]},
+    {"part": "body", "cells": ["", "24", "5.04 (20.4)", "6.97 (28.5)", "6.91 (28.0)", "5.84 (23.5)", "6.62 (27.1)"]},
+    {"part": "body", "cells": ["Huginn 3.5B", "0", "4.50 (5.1)", "6.69 (7.5)", "4.77 (5.4)", "3.72 (4.2)", "3.66 (4.1)"]},
+    {"part": "body", "cells": ["", "24", "4.48 (19.0)", "6.21 (26.6)", "6.18 (26.2)", "5.06 (21.4)", "5.70 (24.6)"]},
+    {"part": "body", "cells": ["Recurrent TinyLlama", "0", "5.22 (6.2)", "6.07 (7.2)", "5.27 (6.2)", "4.72 (5.5)", "–"]},
+    {"part": "body", "cells": ["", "24", "6.73 (22.2)", "7.79 (26.0)", "8.20 (27.0)", "7.17 (23.5)", "–"]},
+    {"part": "group", "cells": ["Sampling at temperature 1 and top-p 0.7", "", "", "", "", "", ""]},
+    {"part": "body", "cells": ["Ouro 1.4B", "0", "4.16 (6.3)", "4.41 (6.7)", "4.49 (6.8)", "2.75 (4.3)", "4.11 (6.2)"]},
+    {"part": "body", "cells": ["", "1", "3.16 (6.0)", "2.63 (5.0)", "3.17 (6.0)", "2.09 (4.1)", "3.02 (5.7)"]},
+    {"part": "body", "cells": ["Ouro 2.6B", "0", "4.50 (6.7)", "4.90 (7.3)", "4.82 (7.2)", "3.23 (4.9)", "4.77 (7.1)"]},
+    {"part": "body", "cells": ["", "1", "3.05 (5.7)", "2.57 (4.8)", "2.79 (5.2)", "2.15 (4.1)", "3.01 (5.6)"]},
+    {"part": "body", "cells": ["Ouro 1.4B Thinking", "0", "3.46 (5.2)", "3.23 (4.9)", "–", "–", "–"]},
+    {"part": "body", "cells": ["", "1", "2.31 (4.5)", "2.14 (4.2)", "–", "–", "–"]},
+    {"part": "body", "cells": ["Ouro 2.6B Thinking", "0", "3.71 (5.5)", "3.41 (5.1)", "–", "–", "–"]},
+    {"part": "body", "cells": ["", "1", "2.06 (3.9)", "1.97 (3.8)", "–", "–", "–"]},
+    {"part": "body", "cells": ["Recurrent Llama 3.2", "0", "3.65 (4.4)", "4.47 (5.5)", "4.35 (5.3)", "4.23 (5.1)", "4.00 (4.9)"]},
+    {"part": "body", "cells": ["", "24", "3.28 (7.6)", "4.66 (11.0)", "4.69 (10.9)", "4.34 (10.1)", "5.13 (12.1)"]},
+    {"part": "body", "cells": ["Huginn 3.5B", "0", "3.24 (3.7)", "4.53 (5.1)", "3.91 (4.4)", "2.93 (3.3)", "3.34 (3.8)"]},
+    {"part": "body", "cells": ["", "24", "3.16 (7.3)", "4.60 (10.8)", "4.70 (10.9)", "3.52 (8.1)", "4.48 (19.3)"]},
+    {"part": "body", "cells": ["Recurrent TinyLlama", "0", "3.73 (4.4)", "4.54 (5.4)", "4.16 (5.0)", "4.00 (4.8)", "–"]},
+    {"part": "body", "cells": ["", "24", "4.01 (8.1)", "4.83 (9.9)", "5.61 (11.4)", "5.25 (10.6)", "–"]}
+   ],
+   "flags": [
+    {"row": null, "why": "Model names vertically centred across their two E rows: placed in the top row. Page-image check of two script candidates ('0' at TinyLlama E rows) shows ordinary E values, not raised."},
+    {"row": null, "why": "'–' (en dash) stands for no value (BBH/HumanEval+/MBPP+ for reasoning models and BBH for Recurrent TinyLlama); written as printed."}
+   ]
+  },
+  {
+   "label": "Table 9",
+   "pages": [21],
+   "header_rows": 1,
+   "header_lines": 1,
+   "body_rows": 10,
+   "columns": 7,
+   "notes_below": null,
+   "rows": [
+    {"part": "header", "cells": ["Model", "Method", "GSM8K", "MATH-500", "HumanEval+", "MBPP+", "BBH"]},
+    {"part": "body", "cells": ["Ouro 1.4B", "LoopSpec", "2.77 [2.73, 2.80]", "2.81 [2.78, 2.84]", "3.10 [3.08, 3.11]", "2.83 [2.79, 2.88]", "2.86 [2.84, 2.88]"]},
+    {"part": "body", "cells": ["", "Floodgates", "5.04 [4.84, 5.24]", "4.69 [4.49, 4.91]", "4.83 [4.69, 4.99]", "3.01 [2.85, 3.25]", "4.40 [4.28, 4.52]"]},
+    {"part": "body", "cells": ["Ouro 2.6B", "LoopSpec", "3.06 [3.03, 3.09]", "3.09 [3.02, 3.15]", "3.33 [3.31, 3.34]", "3.09 [3.07, 3.11]", "3.10 [3.08, 3.11]"]},
+    {"part": "body", "cells": ["", "Floodgates", "5.56 [5.36, 5.77]", "6.04 [5.59, 6.46]", "5.57 [5.43, 5.70]", "3.39 [3.30, 3.49]", "5.07 [4.93, 5.20]"]},
+    {"part": "body", "cells": ["Rec. Llama 3.2", "LoopSpec", "4.61 [4.45, 4.77]", "6.11 [5.88, 6.28]", "6.03 [5.90, 6.14]", "5.41 [5.21, 5.60]", "5.65 [5.57, 5.73]"]},
+    {"part": "body", "cells": ["", "Floodgates", "5.04 [4.75, 5.35]", "6.97 [6.68, 7.16]", "6.91 [6.75, 7.06]", "5.84 [5.54, 6.07]", "6.62 [6.54, 6.70]"]},
+    {"part": "body", "cells": ["Huginn 3.5B", "DAS-Wave", "4.23 [4.03, 4.43]", "5.38 [5.12, 5.55]", "5.45 [5.36, 5.53]", "4.57 [4.43, 4.72]", "5.20 [5.14, 5.26]"]},
+    {"part": "body", "cells": ["", "Floodgates", "4.48 [4.20, 4.76]", "6.21 [5.83, 6.47]", "6.18 [6.06, 6.30]", "5.06 [4.88, 5.25]", "5.70 [5.62, 5.78]"]},
+    {"part": "body", "cells": ["Rec. TinyLlama", "LoopSpec", "5.79 [5.58, 6.01]", "6.92 [6.65, 7.16]", "7.35 [7.16, 7.50]", "6.48 [6.20, 6.74]", "–"]},
+    {"part": "body", "cells": ["", "Floodgates", "6.73 [6.44, 7.01]", "7.79 [7.52, 8.04]", "8.20 [8.01, 8.37]", "7.17 [6.84, 7.47]", "–"]}
+   ],
+   "flags": [
+    {"row": null, "why": "Model names vertically centred across two rows: placed in top row."},
+    {"row": null, "why": "'–' for Rec. TinyLlama BBH appears once per row (two dashes, one in each row); written as printed."}
+   ]
+  },
+  {
+   "label": "Table 10",
+   "pages": [22],
+   "header_rows": 1,
+   "header_lines": 1,
+   "body_rows": 7,
+   "columns": 11,
+   "notes_below": null,
+   "rows": [
+    {"part": "header", "cells": ["Model", "GSM8K", "", "MATH-500", "", "HumanEval+", "", "MBPP+", "", "BBH", ""]},
+    {"part": "body", "cells": ["Ouro 1.4B", "75.0", "74.0", "76.0", "73.0", "64.6", "64.0", "65.1", "65.1", "70.9", "71.1"]},
+    {"part": "body", "cells": ["Ouro 2.6B", "85.0", "85.0", "57.0", "59.0", "74.4", "74.4", "69.3", "69.0", "78.9", "80.2"]},
+    {"part": "body", "cells": ["Recurrent Llama 3.2", "47.0", "45.0", "44.0", "41.0", "11.6", "11.0", "24.3", "23.8", "34.3", "34.1"]},
+    {"part": "body", "cells": ["Huginn 3.5B", "29.0", "29.0", "25.0", "26.0", "14.6", "14.6", "26.2", "26.5", "31.9", "32.0"]},
+    {"part": "body", "cells": ["Recurrent TinyLlama", "38.0", "40.0", "41.0", "42.0", "14.0", "13.4", "23.3", "23.0", "–", "–"]},
+    {"part": "body", "cells": ["Ouro 1.4B Thinking", "87.0", "85.0", "88.0", "85.0", "–", "–", "–", "–", "–", "–"]},
+    {"part": "body", "cells": ["Ouro 2.6B Thinking", "88.0", "87.0", "89.0", "91.0", "–", "–", "–", "–", "–", "–"]}
+   ],
+   "flags": [
+    {"row": null, "why": "Header has only task names spanning two columns (plain decoding / Floodgates columns are not labelled in the grid; the caption explains them): each name in the left column of its pair."},
+    {"row": null, "why": "'–' stands for no value; written as printed. A rule separates the Recurrent TinyLlama and Ouro 1.4B Thinking rows (not a row)."}
+   ]
+  },
+  {
+   "label": "Table 11",
+   "pages": [22],
+   "header_rows": 1,
+   "header_lines": 1,
+   "body_rows": 8,
+   "columns": 11,
+   "notes_below": null,
+   "rows": [
+    {"part": "header", "cells": ["Model", "GSM8K", "", "MATH-500", "", "HumanEval+", "", "MBPP+", "", "BBH", ""]},
+    {"part": "group", "cells": ["Greedy decoding", "", "", "", "", "", "", "", "", "", ""]},
+    {"part": "body", "cells": ["Recurrent Llama 3.2", "46.0", "47.0", "41.0", "39.0", "11.0", "8.5", "23.0", "23.0", "37.0", "38.5"]},
+    {"part": "body", "cells": ["Huginn 3.5B", "27.0", "23.0", "25.0", "16.0", "14.6", "12.2", "27.0", "25.4", "31.9", "31.1"]},
+    {"part": "body", "cells": ["Recurrent TinyLlama", "37.0", "40.0", "40.0", "39.0", "14.0", "14.0", "24.1", "24.1", "–", "–"]},
+    {"part": "group", "cells": ["Sampling at temperature 1 and top-p 0.7", "", "", "", "", "", "", "", "", "", ""]},
+    {"part": "body", "cells": ["Recurrent Llama 3.2", "52.0", "50.0", "39.0", "31.0", "13.4", "11.6", "16.9", "11.1", "38.5", "36.3"]},
+    {"part": "body", "cells": ["Huginn 3.5B", "19.0", "6.0", "18.0", "10.0", "7.3", "6.1", "22.0", "10.3", "30.4", "31.1"]},
+    {"part": "body", "cells": ["Recurrent TinyLlama", "39.0", "34.0", "34.0", "33.0", "7.9", "7.9", "16.9", "16.1", "–", "–"]}
+   ],
+   "flags": [
+    {"row": null, "why": "Same header as Table 10 (task names over two columns, left column of each pair). '–' stands for no value."}
+   ]
+  },
+  {
+   "label": "Table 12",
+   "pages": [23],
+   "header_rows": 2,
+   "header_lines": 2,
+   "body_rows": 6,
+   "columns": 12,
+   "notes_below": null,
+   "rows": [
+    {"part": "header", "cells": ["", "", "GSM8K", "", "MATH-500", "", "HumanEval+", "", "MBPP+", "", "BBH", ""]},
+    {"part": "header", "cells": ["Model", "Method", "Greedy", "Sampling", "Greedy", "Sampling", "Greedy", "Sampling", "Greedy", "Sampling", "Greedy", "Sampling"]},
+    {"part": "body", "cells": ["Recurrent Llama 3.2", "Parallel sampler^{†}", "5.38", "5.03", "5.68", "5.41", "5.67", "5.56", "5.54", "5.52", "5.44", "5.39"]},
+    {"part": "body", "cells": ["", "Floodgates", "5.04 (20.4)", "3.28 (7.6)", "6.97 (28.5)", "4.66 (11.0)", "6.91 (28.0)", "4.69 (10.9)", "5.84 (23.5)", "4.34 (10.1)", "6.62 (27.1)", "5.13 (12.1)"]},
+    {"part": "body", "cells": ["Huginn 3.5B", "Parallel sampler^{†}", "5.37", "5.38", "5.79", "5.79", "5.78", "5.73", "5.24", "5.38", "5.34", "5.13"]},
+    {"part": "body", "cells": ["", "Floodgates", "4.48 (19.0)", "3.16 (7.3)", "6.21 (26.6)", "4.60 (10.8)", "6.18 (26.2)", "4.70 (10.9)", "5.06 (21.4)", "3.52 (8.1)", "5.70 (24.6)", "4.48 (19.3)"]},
+    {"part": "body", "cells": ["Recurrent TinyLlama", "Parallel sampler^{†}", "5.72", "5.32", "6.01", "5.87", "6.03", "5.06", "5.86", "5.54", "prompts exceed", ""]},
+    {"part": "body", "cells": ["", "Floodgates", "6.73 (22.2)", "4.01 (8.1)", "7.79 (26.0)", "4.83 (9.9)", "8.20 (27.0)", "5.61 (11.4)", "7.17 (23.5)", "5.25 (10.6)", "", ""]}
+   ],
+   "flags": [
+    {"row": null, "why": "Model names wrap onto two lines (e.g. 'Recurrent' / 'Llama 3.2') with one line per method row; read as one wrapped label centred across the two rows: joined with a space and put in the top row, second row ''."},
+    {"row": 6, "why": "The page image shows only 'prompts exceed' in the BBH Greedy cell of this row and nothing in the next row. The text layer also has 'max context length' on the Floodgates row (layout line 14) that is not visible on the image (cropped at 300 dpi). Recorded what is visible; expect a check.py note that nothing numeric differs."},
+    {"row": null, "why": "Dagger after 'Parallel sampler' is raised (confirmed by script-candidates): written Parallel sampler^{†}."}
+   ]
+  },
+  {
+   "label": "Table 13",
+   "pages": [26],
+   "header_rows": 1,
+   "header_lines": 1,
+   "body_rows": 29,
+   "columns": 9,
+   "notes_below": null,
+   "rows": [
+    {"part": "header", "cells": ["Batch size", "1", "2", "4", "8", "16", "32", "Largest", "Best"]},
+    {"part": "group", "cells": ["Ouro 1.4B, GSM8K, largest batch size 80", "", "", "", "", "", "", "", ""]},
+    {"part": "body", "cells": ["Plain decoding", "105", "207", "394", "733", "1,252", "1,948", "2,708", "1.00×"]},
+    {"part": "body", "cells": ["LoopSpec", "229", "322", "384", "414", "–", "–", "419^{∗}", "0.15×"]},
+    {"part": "body", "cells": ["DAS", "193", "371", "674", "1,183", "1,832", "2,502", "3,302", "1.22×"]},
+    {"part": "body", "cells": ["Prompt lookup decoding", "206", "387", "662", "1,045", "1,460", "1,775", "2,079", "0.77×"]},
+    {"part": "body", "cells": ["Floodgates, fixed block", "588", "1,099", "1,865", "2,980", "3,787", "4,463", "4,859", "1.81×"]},
+    {"part": "body", "cells": ["Floodgates", "593", "1,111", "1,913", "3,037", "4,185", "5,559", "5,805", "2.14×"]},
+    {"part": "group", "cells": ["Ouro 2.6B, GSM8K, largest batch size 40", "", "", "", "", "", "", "", ""]},
+    {"part": "body", "cells": ["Plain decoding", "53", "104", "199", "370", "629", "985", "1,051", "1.00×"]},
+    {"part": "body", "cells": ["LoopSpec", "130", "177", "209", "–", "–", "–", "220^{∗}", "0.21×"]},
+    {"part": "body", "cells": ["DAS", "114", "219", "399", "699", "1,079", "1,458", "1,628", "1.55×"]},
+    {"part": "body", "cells": ["Prompt lookup decoding", "102", "192", "331", "523", "725", "886", "950", "0.90×"]},
+    {"part": "body", "cells": ["Floodgates, fixed block", "323", "603", "1,023", "1,636", "2,073", "2,456", "2,218", "2.34×"]},
+    {"part": "body", "cells": ["Floodgates", "327", "613", "1,055", "1,673", "2,283", "2,966", "2,827", "2.82×"]},
+    {"part": "group", "cells": ["Recurrent Llama 3.2, GSM8K, largest batch size 128", "", "", "", "", "", "", "", ""]},
+    {"part": "body", "cells": ["Plain decoding", "39", "78", "152", "290", "522", "850", "1,580", "1.00×"]},
+    {"part": "body", "cells": ["LoopSpec", "180", "264", "314", "320", "–", "–", "315^{∗}", "0.20×"]},
+    {"part": "body", "cells": ["DAS", "152", "291", "548", "937", "1,431", "1,843", "2,767", "1.75×"]},
+    {"part": "body", "cells": ["DAS-Wave", "178", "308", "425", "587", "704", "822", "866", "0.56×"]},
+    {"part": "body", "cells": ["Prompt lookup decoding", "73", "138", "256", "445", "671", "824", "1,033", "0.65×"]},
+    {"part": "body", "cells": ["Floodgates, fixed block", "190", "354", "631", "1,009", "1,271", "1,426", "1,697", "1.07×"]},
+    {"part": "body", "cells": ["Floodgates", "194", "365", "658", "1,143", "1,778", "2,176", "2,609", "1.65×"]},
+    {"part": "group", "cells": ["Ouro 1.4B Thinking, MATH-500, largest batch size 12", "", "", "", "", "", "", "", ""]},
+    {"part": "body", "cells": ["Plain decoding", "97", "175", "290", "439", "–", "–", "530", "1.00×"]},
+    {"part": "body", "cells": ["LoopSpec", "174", "232", "272", "292", "–", "–", "292^{∗}", "0.55×"]},
+    {"part": "body", "cells": ["DAS", "181", "321", "519", "760", "–", "–", "890", "1.68×"]},
+    {"part": "body", "cells": ["Prompt lookup decoding", "170", "302", "471", "642", "–", "–", "764", "1.44×"]},
+    {"part": "body", "cells": ["Floodgates, fixed block", "369", "636", "999", "1,406", "–", "–", "1,598", "3.02×"]},
+    {"part": "body", "cells": ["Floodgates", "367", "641", "1,054", "1,443", "–", "–", "1,705", "3.22×"]}
+   ],
+   "flags": [
+    {"row": null, "why": "Raised asterisk after the Largest value of LoopSpec rows written 419^{∗} etc. (script-candidates, 4 places). '–' means no value (batch size does not fit)."},
+    {"row": null, "why": "Group rows are italic labels over the full width (e.g. 'Ouro 1.4B, GSM8K, largest batch size 80')."}
+   ]
+  },
+  {
+   "label": "Table 14",
+   "pages": [27],
+   "header_rows": 2,
+   "header_lines": 2,
+   "body_rows": 9,
+   "columns": 7,
+   "notes_below": null,
+   "rows": [
+    {"part": "header", "cells": ["Model", "Decoding", "GSM8K", "MATH-500", "HumanEval+", "MBPP+", "BBH"]},
+    {"part": "header", "cells": ["", "", "(100)", "(100)", "(164)", "(378)", "(540)"]},
+    {"part": "body", "cells": ["Recurrent Llama 3.2", "Plain decoding, per-loop caches", "47.0", "44.0", "11.6", "24.3", "34.3"]},
+    {"part": "body", "cells": ["", "Plain decoding, single cache", "44.0", "39.0", "9.8", "24.6", "35.2"]},
+    {"part": "body", "cells": ["", "Floodgates, single cache", "44.0", "42.0", "10.4", "24.3", "35.0"]},
+    {"part": "body", "cells": ["Recurrent TinyLlama", "Plain decoding, per-loop caches", "38.0", "41.0", "14.0", "23.3", "–"]},
+    {"part": "body", "cells": ["", "Plain decoding, single cache", "38.0", "42.0", "13.4", "24.3", "–"]},
+    {"part": "body", "cells": ["", "Floodgates, single cache", "39.0", "42.0", "14.0", "23.8", "–"]},
+    {"part": "body", "cells": ["Huginn 3.5B", "Plain decoding, per-loop caches", "29.0", "25.0", "14.6", "26.2", "31.9"]},
+    {"part": "body", "cells": ["", "Plain decoding, single cache", "27.0", "23.0", "13.4", "26.7", "32.6"]},
+    {"part": "body", "cells": ["", "Floodgates, single cache", "28.0", "23.0", "14.0", "27.2", "32.2"]}
+   ],
+   "flags": [
+    {"row": null, "why": "Header: the problem counts '(100)' etc. sit on a second printed line under each task name; recorded as a second header row (they could also be read as wrapped header text)."},
+    {"row": null, "why": "Model names vertically centred across 3 rows: placed in top row. '–' means no value (BBH excluded for Recurrent TinyLlama)."}
+   ]
+  },
+  {
+   "label": "Table 15",
+   "pages": [28],
+   "header_rows": 1,
+   "header_lines": 1,
+   "body_rows": 7,
+   "columns": 4,
+   "notes_below": null,
+   "rows": [
+    {"part": "header", "cells": ["Configuration", "GSM8K", "MATH-500", "tok/s"]},
+    {"part": "body", "cells": ["Floodgates, 64 positions, k = 12, rank 64", "7.69", "6.46", "475"]},
+    {"part": "body", "cells": ["16 sampled positions per sequence", "7.30", "5.90", "449"]},
+    {"part": "body", "cells": ["k = 8", "6.58", "5.84", "410"]},
+    {"part": "body", "cells": ["k = 16", "8.26", "6.63", "477"]},
+    {"part": "body", "cells": ["rank 32", "7.50", "6.23", "465"]},
+    {"part": "body", "cells": ["noise input instead of mask tokens", "7.54", "6.21", "451"]},
+    {"part": "body", "cells": ["Markov head", "8.00", "6.98", "482"]}
+   ],
+   "flags": [
+    {"row": null, "why": "'k' is an italic math letter on the baseline, not a script."}
+   ]
+  }
+ ]
+}
