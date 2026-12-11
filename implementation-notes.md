@@ -1068,7 +1068,8 @@ After an independent review of #46:
 The gate compares every table box of the six papers and the lab corpus (216 boxes, from page dumps) with main's grid.
 Before these rules the branch differed from main on 97 boxes; nine causes made a table worse than main somewhere. Each
 rule below has a synthetic page (from `margin-anchor` on) that main gets right and the grid before the rule (5b7c9ec)
-got wrong. None of them changes a table box of the six papers.
+got wrong; on `narrow-columns` main also keeps "Low" and "k" in one column, where the layout model has no boundary.
+None of them changes a table box of the six papers.
 
 - `margin-anchor`: rows whose name is centred across three columns, then a line naming only the two middle columns.
   The anchor (the header line the refit trusts) is chosen by the gaps that meet a wide river; the empty margin
