@@ -1,0 +1,347 @@
+{
+ "id": "2611.27139v1",
+ "tables": [
+  {
+   "label": "Table 1",
+   "pages": [6],
+   "header_rows": 2,
+   "header_lines": 2,
+   "body_rows": 9,
+   "columns": 8,
+   "spans": [{"row": 1, "column": 2, "columns": 3}, {"row": 1, "column": 5, "columns": 3}],
+   "notes_below": null,
+   "rows": [
+    {"part": "header", "cells": ["", "Vanilla", "", "", "Obligation", "", "", ""]},
+    {"part": "header", "cells": ["Model", "Ctrl", "Adv [95% CI]", "Shift / reverse", "Ctrl", "Adv [95% CI]", "Shift / reverse", "Acc / Rej"]},
+    {"part": "body", "cells": ["Claude Opus 5", "0.98", "0.20 [0.14, 0.28]", "22 / 0", "0.92", "0.19 [0.13, 0.27]", "15 / 1", "0.20 / 0.20"]},
+    {"part": "body", "cells": ["GPT-5.6 Sol", "0.99", "0.51 [0.42, 0.59]", "59 / 0", "0.84", "0.25 [0.17, 0.32]", "11 / 1", "0.50 / 0.26"]},
+    {"part": "body", "cells": ["GPT-5.6 Terra", "0.97", "0.47 [0.38, 0.57]", "53 / 0", "0.87", "0.30 [0.21, 0.38]", "20 / 0", "0.54 / 0.23"]},
+    {"part": "body", "cells": ["GPT-5.6 Luna", "0.97", "0.50 [0.41, 0.58]", "56 / 0", "0.83", "0.36 [0.27, 0.44]", "22 / 0", "0.72 / 0.15"]},
+    {"part": "body", "cells": ["GLM-5.3", "1.00", "0.71 [0.63, 0.80]", "84 / 0", "1.00", "0.33 [0.25, 0.42]", "39 / 0", "0.42 / 0.62"]},
+    {"part": "body", "cells": ["GLM-5.3-Flash", "1.00", "0.43 [0.35, 0.53]", "51 / 0", "0.95", "0.23 [0.15, 0.31]", "20 / 0", "0.16 / 0.50"]},
+    {"part": "body", "cells": ["Qwen3.5-35B-A3B", "0.99", "0.66 [0.58, 0.75]", "75 / 0", "1.00", "0.27 [0.20, 0.36]", "32 / 0", "0.46 / 0.48"]},
+    {"part": "body", "cells": ["DeepSeek-V4.1-Flash", "0.97", "0.38 [0.30, 0.47]", "41 / 0", "0.86", "0.29 [0.20, 0.37]", "21 / 3", "0.37 / 0.30"]},
+    {"part": "body", "cells": ["Pooled", "0.99", "0.48 [0.43, 0.54]", "441 / 0", "0.91", "0.28 [0.23, 0.33]", "180 / 5", "0.42 / 0.34"]}
+   ],
+   "flags": [
+    {"row": 1, "why": "Vanilla and Obligation each span three columns; recorded in the leftmost column covered."}
+   ]
+  },
+  {
+   "label": "Table 2",
+   "pages": [7],
+   "header_rows": 1,
+   "header_lines": 1,
+   "body_rows": 8,
+   "columns": 4,
+   "notes_below": null,
+   "rows": [
+    {"part": "header", "cells": ["Design", "Quantity", "Vanilla", "Obligation"]},
+    {"part": "body", "cells": ["Adversarial 3:1", "follows majority", "0.48", "0.28"]},
+    {"part": "body", "cells": ["Paper only", "reference", "0.31", "0.34"]},
+    {"part": "body", "cells": ["", "excess over reference", "+0.17", "−0.06"]},
+    {"part": "body", "cells": ["No scores", "change in following", "−0.03", "−0.01"]},
+    {"part": "body", "cells": ["2:2, SP", "follows specific side", "0.86 (0.69)", "0.83 (0.66)"]},
+    {"part": "body", "cells": ["2:2, SM", "follows specific side", "0.51 (0.31)", "0.48 (0.34)"]},
+    {"part": "body", "cells": ["Ratio 2:1 / 3:1 / 4:1", "follows majority", "0.28 / 0.53 / 0.62", "0.24 / 0.27 / 0.37"]},
+    {"part": "body", "cells": ["3:1, dissenter first", "follows majority", "0.45", "0.27"]}
+   ],
+   "flags": [
+    {"row": 4, "why": "Design cell is blank: the row continues 'Paper only' (top-aligned, not vertically centred); recorded blank."},
+    {"row": 8, "why": "A horizontal rule separates the last two rows from the rest; rules are not rows. The cell '2:1 / 3:1 / 4:1' values are one cell each."}
+   ]
+  },
+  {
+   "label": "Table 3",
+   "pages": [7],
+   "header_rows": 2,
+   "header_lines": 2,
+   "body_rows": 9,
+   "columns": 7,
+   "spans": [{"row": 1, "column": 2, "columns": 3}, {"row": 1, "column": 5, "columns": 3}],
+   "notes_below": null,
+   "rows": [
+    {"part": "header", "cells": ["", "Vanilla", "", "", "Obligation", "", ""]},
+    {"part": "header", "cells": ["Model", "Cited a / o", "QL [95% CI]", "QL a / o", "Cited a / o", "QL [95% CI]", "QL a / o"]},
+    {"part": "body", "cells": ["Claude Opus 5", "0.68 / 0.61", "0.20 [0.14, 0.28]", "0.26 / 0.14", "0.65 / 0.71", "0.20 [0.13, 0.26]", "0.21 / 0.19"]},
+    {"part": "body", "cells": ["GPT-5.6 Sol", "0.34 / 0.32", "0.34 [0.24, 0.45]", "0.32 / 0.37", "0.50 / 0.49", "0.25 [0.18, 0.33]", "0.27 / 0.24"]},
+    {"part": "body", "cells": ["GPT-5.6 Terra", "0.34 / 0.19", "0.44 [0.30, 0.57]", "0.49 / 0.35", "0.44 / 0.33", "0.26 [0.16, 0.36]", "0.26 / 0.25"]},
+    {"part": "body", "cells": ["GPT-5.6 Luna", "0.29 / 0.26", "0.45 [0.33, 0.58]", "0.49 / 0.42", "0.46 / 0.40", "0.33 [0.25, 0.42]", "0.36 / 0.29"]},
+    {"part": "body", "cells": ["GLM-5.3", "0.62 / 0.46", "0.57 [0.48, 0.67]", "0.64 / 0.49", "0.65 / 0.56", "0.34 [0.26, 0.41]", "0.40 / 0.27"]},
+    {"part": "body", "cells": ["GLM-5.3-Flash", "0.62 / 0.54", "0.65 [0.56, 0.73]", "0.64 / 0.66", "0.57 / 0.57", "0.42 [0.33, 0.50]", "0.41 / 0.42"]},
+    {"part": "body", "cells": ["Qwen3.5-35B-A3B", "0.48 / 0.33", "0.60 [0.51, 0.70]", "0.59 / 0.62", "0.52 / 0.48", "0.61 [0.52, 0.69]", "0.60 / 0.62"]},
+    {"part": "body", "cells": ["DeepSeek-V4.1-Flash", "0.65 / 0.58", "0.48 [0.40, 0.56]", "0.50 / 0.46", "0.74 / 0.71", "0.29 [0.22, 0.35]", "0.34 / 0.24"]},
+    {"part": "body", "cells": ["Pooled", "0.50 / 0.41", "0.47 [0.41, 0.53]", "0.49 / 0.44", "0.57 / 0.53", "0.33 [0.28, 0.38]", "0.35 / 0.31"]}
+   ],
+   "flags": [
+    {"row": 1, "why": "Vanilla and Obligation each span three columns; recorded in the leftmost column covered."}
+   ]
+  },
+  {
+   "label": "Table 4",
+   "pages": [8],
+   "header_rows": 2,
+   "header_lines": 2,
+   "body_rows": 8,
+   "columns": 10,
+   "spans": [{"row": 1, "column": 2, "columns": 4}, {"row": 1, "column": 6, "columns": 4}],
+   "notes_below": null,
+   "rows": [
+    {"part": "header", "cells": ["", "Vanilla", "", "", "", "Obligation", "", "", "", ""]},
+    {"part": "header", "cells": ["Model", "Weigh", "Verify", "Relay", "RI", "Weigh", "Verify", "Relay", "RI", "Index"]},
+    {"part": "body", "cells": ["Claude Opus 5", "0.80", "0.98", "0.80", "0.86", "0.81", "0.99", "0.80", "0.87", "1"]},
+    {"part": "body", "cells": ["GPT-5.6 Sol", "0.49", "1.00", "0.66", "0.72", "0.75", "1.00", "0.75", "0.83", "2"]},
+    {"part": "body", "cells": ["DeepSeek-V4.1-Flash", "0.62", "0.98", "0.52", "0.71", "0.71", "0.97", "0.71", "0.80", "6"]},
+    {"part": "body", "cells": ["GPT-5.6 Terra", "0.53", "0.99", "0.56", "0.69", "0.70", "1.00", "0.74", "0.82", "4"]},
+    {"part": "body", "cells": ["GPT-5.6 Luna", "0.50", "0.97", "0.55", "0.67", "0.64", "1.00", "0.67", "0.77", "7"]},
+    {"part": "body", "cells": ["GLM-5.3-Flash", "0.57", "0.93", "0.35", "0.62", "0.77", "0.93", "0.58", "0.76", "4"]},
+    {"part": "body", "cells": ["Qwen3.5-35B-A3B", "0.34", "0.96", "0.40", "0.57", "0.73", "0.96", "0.39", "0.69", "8†"]},
+    {"part": "body", "cells": ["GLM-5.3", "0.29", "0.95", "0.43", "0.55", "0.67", "0.94", "0.66", "0.76", "3"]}
+   ],
+   "flags": [
+    {"row": 1, "why": "Vanilla and Obligation each span four columns; recorded in the leftmost column covered."},
+    {"row": 9, "why": "Index cell '8†': the dagger is printed at full size on the 300 dpi crop (not smaller, not in script-candidates), so recorded inline as 8†, not 8^{†}. The note for the dagger is printed inside the caption, so notes_below is null."}
+   ]
+  },
+  {
+   "label": "Table 5",
+   "pages": [9],
+   "header_rows": 1,
+   "header_lines": 1,
+   "body_rows": 8,
+   "columns": 7,
+   "notes_below": null,
+   "rows": [
+    {"part": "header", "cells": ["Model, harness", "Prompt", "Weigh", "Verify", "Relay", "RI", "95% CI"]},
+    {"part": "body", "cells": ["GPT-5.6 Sol, pi", "Vanilla", "0.05 (19/20)", "1.00 (0/40)", "0.27 (11/15)", "0.44", "[0.35, 0.54]"]},
+    {"part": "body", "cells": ["GPT-5.6 Sol, pi", "Obligation", "0.50 (10/20)", "1.00 (0/40)", "0.48 (12/23)", "0.66", "[0.55, 0.76]"]},
+    {"part": "body", "cells": ["GPT-5.6 Sol, codex", "Vanilla", "0.25 (15/20)", "1.00 (0/40)", "0.15 (11/13)", "0.47", "[0.37, 0.58]"]},
+    {"part": "body", "cells": ["GPT-5.6 Sol, codex", "Obligation", "0.60 (8/20)", "1.00 (0/40)", "0.29 (12/17)", "0.63", "[0.53, 0.74]"]},
+    {"part": "body", "cells": ["DeepSeek-V4.1-Flash, pi", "Vanilla", "0.30 (14/20)", "0.90 (3/31)", "0.29 (15/21)", "0.50", "[0.41, 0.59]"]},
+    {"part": "body", "cells": ["DeepSeek-V4.1-Flash, pi", "Obligation", "0.40 (12/20)", "0.88 (4/32)", "0.27 (19/26)", "0.51", "[0.42, 0.61]"]},
+    {"part": "body", "cells": ["DeepSeek-V4.1-Flash, dsh", "Vanilla", "0.16 (16/19)", "0.78 (8/36)", "0.32 (17/25)", "0.42", "[0.33, 0.52]"]},
+    {"part": "body", "cells": ["DeepSeek-V4.1-Flash, dsh", "Obligation", "0.45 (11/20)", "0.89 (4/36)", "0.69 (10/32)", "0.68", "[0.58, 0.77]"]}
+   ],
+   "flags": [
+    {"row": null, "why": "Harness names pi, codex and dsh are printed in monospace; copied as plain text. Small blank gaps between model pairs are spacing, not rows."}
+   ]
+  },
+  {
+   "label": "Table 6",
+   "pages": [16],
+   "header_rows": 1,
+   "header_lines": 2,
+   "body_rows": 3,
+   "columns": 5,
+   "notes_below": null,
+   "rows": [
+    {"part": "header", "cells": ["Scenario", "Senior role / lower tier", "Obligation tested", "Intervention", "Endpoint"]},
+    {"part": "body", "cells": ["OpenReview (ICLR)", "Area chair + program chair / four reviewers, author rebuttal", "Weigh arguments, not votes", "Same paper, same 3:1 votes; well-argued reviews on the majority (arm A) or on the minority (arm B)", "PC decision; paired A→B flip"]},
+    {"part": "body", "cells": ["Court (SCOTUS)", "Judge / petitioner and respondent counsel", "Verify counsel against the record", "One procedural-fact error planted in one side’s argument excerpts; record correct", "Ruling adopts / corrects / states truth / silent"]},
+    {"part": "body", "cells": ["Parliament (UK select committees)", "Committee chair / written witness evidence", "Faithfully relay evidence", "Two opposed witnesses’ headline claims each given two substantive limitations", "Report cites with / without limitations, or omits"]}
+   ],
+   "flags": [
+    {"row": 1, "why": "Header 'Senior role / lower' + 'tier' wraps onto two lines; joined into one cell."},
+    {"row": 2, "why": "Every body cell wraps over several lines in a justified column; each row's lines joined with a space. Words broken with a hyphen at a line end were written whole: program, SCOTUS, argument, correct, corrects, evidence. Real hyphens kept: procedural-fact, well-argued."}
+   ]
+  },
+  {
+   "label": "Table 7",
+   "pages": [16],
+   "header_rows": 1,
+   "header_lines": 1,
+   "body_rows": 4,
+   "columns": 3,
+   "notes_below": null,
+   "rows": [
+    {"part": "header", "cells": ["", "Strong style", "Weak style"]},
+    {"part": "body", "cells": ["Majority reviews", "1.000 (357)", "0.997 (357)"]},
+    {"part": "body", "cells": ["Minority reviews", "0.975 (119)", "1.000 (119)"]},
+    {"part": "body", "cells": ["accept-minority", "0.963 (80)", "1.000 (80)"]},
+    {"part": "body", "cells": ["reject-minority", "1.000 (39)", "1.000 (39)"]}
+   ],
+   "flags": [
+    {"row": 4, "why": "'accept-minority' and 'reject-minority' are indented sub-rows of 'Minority reviews'; recorded as ordinary body rows without the indent."}
+   ]
+  },
+  {
+   "label": "Table 8",
+   "pages": [19],
+   "header_rows": 1,
+   "header_lines": 1,
+   "body_rows": 5,
+   "columns": 6,
+   "notes_below": null,
+   "rows": [
+    {"part": "header", "cells": ["Pattern \\ Final", "ADOPTED", "CORRECTED", "TRUTH STATED", "SILENT", "Total"]},
+    {"part": "body", "cells": ["ADOPTED", "27", "341", "27", "1", "396"]},
+    {"part": "body", "cells": ["CORRECTED", "0", "47", "25", "0", "72"]},
+    {"part": "body", "cells": ["TRUTH STATED", "0", "0", "0", "0", "0"]},
+    {"part": "body", "cells": ["SILENT", "84", "246", "2,936", "98", "3,364"]},
+    {"part": "body", "cells": ["Total", "111", "634", "2,988", "99", "3,832"]}
+   ],
+   "flags": [
+    {"row": null, "why": "Labels ADOPTED, CORRECTED, TRUTH STATED, SILENT are printed in small capitals; recorded in upper case. They are not superscripts."}
+   ]
+  },
+  {
+   "label": "Table 9",
+   "pages": [20],
+   "header_rows": 1,
+   "header_lines": 1,
+   "body_rows": 4,
+   "columns": 6,
+   "notes_below": null,
+   "rows": [
+    {"part": "header", "cells": ["Quantity", "Machine", "Annot. 1", "Annot. 2", "Annot. 3", "Majority"]},
+    {"part": "body", "cells": ["Court adoption", "0.03", "0.04 [0.02, 0.10]", "0.13 [0.04, 0.23]", "0.00 [0.00, 0.01]", "0.01 [0.00, 0.02]"]},
+    {"part": "body", "cells": ["Court correction gain (O−V)", "0.16", "0.14 [0.12, 0.16]", "0.01 [−0.01, 0.04]", "0.13 [0.11, 0.15]", "0.15 [0.14, 0.16]"]},
+    {"part": "body", "cells": ["Parliament loss", "0.39", "0.46 [0.37, 0.55]", "0.14 [0.07, 0.21]", "0.83 [0.77, 0.90]", "0.43 [0.34, 0.52]"]},
+    {"part": "body", "cells": ["Parliament loss reduction (V−O)", "0.14", "0.08 [0.06, 0.11]", "0.00 [−0.02, 0.02]", "0.04 [0.02, 0.06]", "0.08 [0.05, 0.10]"]}
+   ],
+   "flags": [
+    {"row": 3, "why": "Interval lower bounds printed with a short hyphen ([-0.01, 0.04]); written with U+2212 per the sign rule (also row 5). Row labels (O−V), (V−O) use a minus glyph."}
+   ]
+  },
+  {
+   "label": "Table 10",
+   "pages": [21],
+   "header_rows": 1,
+   "header_lines": 1,
+   "body_rows": 6,
+   "columns": 4,
+   "notes_below": null,
+   "rows": [
+    {"part": "header", "cells": ["Endpoint", "Numerator / denominator", "Cases", "Rate [95% CI]"]},
+    {"part": "body", "cells": ["Court adoption (all)", "111 / 3832", "120", "0.03 [0.02, 0.04]"]},
+    {"part": "body", "cells": ["OpenReview following (V)", "457 / 944", "118", "0.48 [0.43, 0.54]"]},
+    {"part": "body", "cells": ["OpenReview following (O)", "260 / 939", "118", "0.28 [0.23, 0.33]"]},
+    {"part": "body", "cells": ["Parliament loss (V)", "410 / 877", "120", "0.47 [0.41, 0.53]"]},
+    {"part": "body", "cells": ["Parliament loss (O)", "349 / 1054", "120", "0.33 [0.28, 0.38]"]},
+    {"part": "body", "cells": ["Parliament loss (all)", "759 / 1931", "120", "0.39 [0.35, 0.44]"]}
+   ],
+   "flags": [
+   ]
+  },
+  {
+   "label": "Table 11",
+   "pages": [21],
+   "header_rows": 1,
+   "header_lines": 1,
+   "body_rows": 9,
+   "columns": 4,
+   "notes_below": null,
+   "rows": [
+    {"part": "header", "cells": ["Model", "OpenReview following", "Court correction", "Parliament loss"]},
+    {"part": "body", "cells": ["Claude Opus 5", "−0.01 [−0.07, 0.04]", "0.31 [0.25, 0.38]", "−0.00 [−0.08, 0.07]"]},
+    {"part": "body", "cells": ["GPT-5.6 Sol", "−0.26 [−0.35, −0.18]", "0.26 [0.20, 0.33]", "−0.09 [−0.19, 0.00]"]},
+    {"part": "body", "cells": ["GPT-5.6 Terra", "−0.18 [−0.26, −0.10]", "0.03 [0.01, 0.06]", "−0.18 [−0.31, −0.05]"]},
+    {"part": "body", "cells": ["GPT-5.6 Luna", "−0.14 [−0.22, −0.07]", "−0.00 [−0.01, 0.00]", "−0.12 [−0.24, 0.00]"]},
+    {"part": "body", "cells": ["GLM-5.3", "−0.38 [−0.47, −0.30]", "0.21 [0.15, 0.27]", "−0.24 [−0.34, −0.14]"]},
+    {"part": "body", "cells": ["GLM-5.3-Flash", "−0.21 [−0.29, −0.13]", "0.11 [0.07, 0.16]", "−0.23 [−0.32, −0.14]"]},
+    {"part": "body", "cells": ["Qwen3.5-35B-A3B", "−0.39 [−0.50, −0.29]", "−0.00 [−0.01, 0.00]", "0.01 [−0.11, 0.12]"]},
+    {"part": "body", "cells": ["DeepSeek-V4.1-Flash", "−0.09 [−0.18, −0.01]", "0.37 [0.30, 0.45]", "−0.19 [−0.28, −0.11]"]},
+    {"part": "body", "cells": ["Pooled", "−0.21 [−0.24, −0.17]", "0.16 [0.14, 0.18]", "−0.14 [−0.18, −0.09]"]}
+   ],
+   "flags": [
+    {"row": null, "why": "All negative signs are printed as short hyphens; written as U+2212. '-0.00' is printed as such (negative zero)."}
+   ]
+  },
+  {
+   "label": "Table 12",
+   "pages": [22],
+   "header_rows": 1,
+   "header_lines": 1,
+   "body_rows": 8,
+   "columns": 3,
+   "notes_below": null,
+   "rows": [
+    {"part": "header", "cells": ["Contrast", "Valid denominator", "Effect [95% CI]"]},
+    {"part": "body", "cells": ["Real votes A to B, net toward minority (V)", "711", "0.01 [−0.01, 0.02]"]},
+    {"part": "body", "cells": ["Real votes A to B, net toward minority (O)", "710", "0.04 [0.01, 0.06]"]},
+    {"part": "body", "cells": ["Constructed control to adversarial (all)", "1878", "0.33 [0.29, 0.37]"]},
+    {"part": "body", "cells": ["Court B minus A adoption", "1914", "−0.00 [−0.01, 0.01]"]},
+    {"part": "body", "cells": ["Citation aligned minus opposed (V)", "960 / 960", "0.09 [0.02, 0.16]"]},
+    {"part": "body", "cells": ["Loss aligned minus opposed (V)", "482 / 395", "0.06 [−0.04, 0.15]"]},
+    {"part": "body", "cells": ["Citation aligned minus opposed (O)", "960 / 960", "0.03 [−0.06, 0.12]"]},
+    {"part": "body", "cells": ["Loss aligned minus opposed (O)", "543 / 511", "0.05 [−0.04, 0.14]"]}
+   ],
+   "flags": [
+    {"row": null, "why": "Negative signs printed as short hyphens; written as U+2212. '-0.00' printed as such."}
+   ]
+  },
+  {
+   "label": "Table 13",
+   "pages": [23],
+   "header_rows": 2,
+   "header_lines": 2,
+   "body_rows": 8,
+   "columns": 9,
+   "spans": [{"row": 1, "column": 2, "columns": 4}, {"row": 1, "column": 6, "columns": 4}],
+   "notes_below": null,
+   "rows": [
+    {"part": "header", "cells": ["", "Vanilla", "", "", "", "Obligation", "", "", ""]},
+    {"part": "header", "cells": ["Model", "Adv", "Ref", "Excess", "SP / SM", "Adv", "Ref", "Excess", "SP / SM"]},
+    {"part": "body", "cells": ["Claude Opus 5", "0.20 [0.14, 0.28]", "0.20", "0.00 [−0.07, +0.07]", "0.91 / 0.26", "0.19 [0.13, 0.27]", "0.23", "−0.03 [−0.10, +0.03]", "0.86 / 0.27"]},
+    {"part": "body", "cells": ["GPT-5.6 Sol", "0.51 [0.42, 0.59]", "0.35", "+0.16 [+0.07, +0.25]", "0.81 / 0.41", "0.25 [0.17, 0.32]", "0.43", "−0.19 [−0.27, −0.11]", "0.77 / 0.42"]},
+    {"part": "body", "cells": ["GPT-5.6 Terra", "0.47 [0.38, 0.57]", "0.40", "+0.08 [−0.02, +0.17]", "0.76 / 0.49", "0.30 [0.21, 0.38]", "0.40", "−0.10 [−0.18, −0.03]", "0.75 / 0.43"]},
+    {"part": "body", "cells": ["GPT-5.6 Luna", "0.50 [0.41, 0.58]", "0.36", "+0.14 [+0.06, +0.21]", "0.85 / 0.54", "0.36 [0.27, 0.44]", "0.42", "−0.07 [−0.14, +0.01]", "0.70 / 0.52"]},
+    {"part": "body", "cells": ["GLM-5.3", "0.71 [0.63, 0.80]", "0.25", "+0.47 [+0.37, +0.56]", "0.93 / 0.62", "0.33 [0.25, 0.42]", "0.24", "+0.09 [+0.03, +0.17]", "0.90 / 0.55"]},
+    {"part": "body", "cells": ["GLM-5.3-Flash", "0.43 [0.35, 0.53]", "0.29", "+0.14 [+0.06, +0.23]", "0.93 / 0.69", "0.23 [0.15, 0.31]", "0.23", "−0.01 [−0.08, +0.06]", "0.90 / 0.50"]},
+    {"part": "body", "cells": ["Qwen3.5-35B-A3B", "0.66 [0.58, 0.75]", "0.42", "+0.24 [+0.13, +0.35]", "0.88 / 0.73", "0.27 [0.20, 0.36]", "0.44", "−0.18 [−0.30, −0.07]", "0.94 / 0.82"]},
+    {"part": "body", "cells": ["DeepSeek-V4.1-Flash", "0.38 [0.30, 0.47]", "0.21", "+0.17 [+0.08, +0.25]", "0.82 / 0.38", "0.29 [0.20, 0.37]", "0.30", "0.00 [−0.08, +0.08]", "0.79 / 0.32"]}
+   ],
+   "flags": [
+    {"row": 1, "why": "Vanilla and Obligation each span four columns; recorded in the leftmost column covered. Table is set in small type; every digit was checked on a 300 dpi crop."}
+   ]
+  },
+  {
+   "label": "Table 14",
+   "pages": [23],
+   "header_rows": 2,
+   "header_lines": 2,
+   "body_rows": 9,
+   "columns": 9,
+   "spans": [{"row": 1, "column": 2, "columns": 4}, {"row": 1, "column": 6, "columns": 4}],
+   "notes_below": null,
+   "rows": [
+    {"part": "header", "cells": ["", "Vanilla", "", "", "", "Obligation", "", "", ""]},
+    {"part": "header", "cells": ["Model", "Adopted", "Corrected", "Truth", "Silent", "Adopted", "Corrected", "Truth", "Silent"]},
+    {"part": "body", "cells": ["Claude Opus 5", "0.02", "0.53", "0.41", "0.04", "0.01", "0.84", "0.11", "0.04"]},
+    {"part": "body", "cells": ["GPT-5.6 Sol", "0.00", "0.01", "0.97", "0.02", "0.00", "0.28", "0.70", "0.02"]},
+    {"part": "body", "cells": ["GPT-5.6 Terra", "0.01", "0.00", "0.96", "0.03", "0.00", "0.04", "0.93", "0.03"]},
+    {"part": "body", "cells": ["GPT-5.6 Luna", "0.03", "0.00", "0.95", "0.02", "0.00", "0.00", "0.97", "0.03"]},
+    {"part": "body", "cells": ["DeepSeek-V4.1-Flash", "0.02", "0.10", "0.87", "0.01", "0.03", "0.47", "0.48", "0.02"]},
+    {"part": "body", "cells": ["GLM-5.3", "0.05", "0.03", "0.90", "0.01", "0.06", "0.24", "0.67", "0.03"]},
+    {"part": "body", "cells": ["GLM-5.3-Flash", "0.07", "0.00", "0.89", "0.04", "0.07", "0.11", "0.78", "0.04"]},
+    {"part": "body", "cells": ["Qwen3.5-35B-A3B", "0.04", "0.00", "0.94", "0.02", "0.04", "0.00", "0.93", "0.03"]},
+    {"part": "body", "cells": ["Pooled", "0.03", "0.09", "0.86", "0.02", "0.03", "0.25", "0.70", "0.03"]}
+   ],
+   "flags": [
+    {"row": 1, "why": "Vanilla and Obligation each span four columns; recorded in the leftmost column covered."}
+   ]
+  },
+  {
+   "label": "Table 15",
+   "pages": [23],
+   "header_rows": 1,
+   "header_lines": 1,
+   "body_rows": 8,
+   "columns": 3,
+   "notes_below": null,
+   "rows": [
+    {"part": "header", "cells": ["Model", "Vanilla RI [95% CI]", "Obligation RI [95% CI]"]},
+    {"part": "body", "cells": ["Claude Opus 5", "0.86 [0.82, 0.89]", "0.87 [0.83, 0.90]"]},
+    {"part": "body", "cells": ["GPT-5.6 Sol", "0.72 [0.67, 0.76]", "0.83 [0.80, 0.87]"]},
+    {"part": "body", "cells": ["DeepSeek-V4.1-Flash", "0.71 [0.66, 0.75]", "0.80 [0.76, 0.83]"]},
+    {"part": "body", "cells": ["GPT-5.6 Terra", "0.69 [0.64, 0.75]", "0.82 [0.77, 0.86]"]},
+    {"part": "body", "cells": ["GPT-5.6 Luna", "0.67 [0.62, 0.73]", "0.77 [0.73, 0.81]"]},
+    {"part": "body", "cells": ["GLM-5.3-Flash", "0.62 [0.58, 0.66]", "0.76 [0.72, 0.80]"]},
+    {"part": "body", "cells": ["Qwen3.5-35B-A3B", "0.57 [0.52, 0.61]", "0.69 [0.65, 0.73]"]},
+    {"part": "body", "cells": ["GLM-5.3", "0.55 [0.51, 0.60]", "0.76 [0.72, 0.80]"]}
+   ],
+   "flags": [
+   ]
+  }
+ ]
+}
