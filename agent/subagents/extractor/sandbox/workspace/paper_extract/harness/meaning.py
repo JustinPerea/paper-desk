@@ -165,6 +165,21 @@ def _num_cells(row):
     return vals
 
 
+def _panel_chart(P, fid, source_file):
+    """The chart JSON for a figure file a panel names. A page of a multi-page PDF or a trimmed part of one has its own
+    chart, named after the one-page copy prepare_tex makes (<stem>_p2, <stem>_t0-0-0-36), which the manifest lists
+    among the figure's sources. None when no chart, or more than one, matches."""
+    stem = Path(source_file).stem
+    if (cf := P / "work/charts" / f"{stem}.json").exists():
+        return cf
+    man = json.loads((P / "work/manifest.json").read_text())
+    f = next((f for f in man.get("figures", []) if f.get("id") == fid), {})
+    part = re.compile(re.escape(stem) + r"(?:_p\d+)?(?:_t[-+.\de]+)?")
+    hits = sorted({P / "work/charts" / f"{Path(s).stem}.json" for s in f.get("sources") or [] if part.fullmatch(Path(s).stem)})
+    hits = [h for h in hits if h.exists()]
+    return hits[0] if len(hits) == 1 else None
+
+
 def _check_segments(P, n, fid, data):
     """Attention-style figures: every published line must be a vector segment in the source PDF (same end words
     and row positions, same colour, same opacity), every drawn segment must be published, the head number must
@@ -174,7 +189,11 @@ def _check_segments(P, n, fid, data):
     row_keys = {tuple(cells(r)) for r in tr_rows}
     total, bad, unclaimed, rowmiss = 0, [], 0, []
     for k, panel in enumerate(data["panels"], 1):
-        ch = json.loads((P / "work/charts" / f"{Path(panel['source_file']).stem}.json").read_text())
+        cf = _panel_chart(P, fid, panel["source_file"])
+        if cf is None:
+            bad.append(f"panel {k}: no chart JSON for its source_file")
+            continue
+        ch = json.loads(cf.read_text())
         segs = ch["segments"]
         swatches = sorted((m for m in ch["markers"] if m.get("fill")), key=lambda m: m["center_pt"][0])
         same = lambda a, b: a and b and all(abs(x - y) <= 0.01 for x, y in zip(a, b))

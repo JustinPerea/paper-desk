@@ -107,8 +107,18 @@ def collect_macros(text, package=False):
     From .sty files only new user-level macros are taken: redefinitions and @-internals (\\maketitle and
     friends) are class/package machinery, not paper notation."""
     macros = {}
+
+    def body_at(m):
+        """The braced body that starts at the end of m, or None when its braces never close: a definition that
+        changes catcodes or opens a conditional (\\def\\x{\\iffalse}\\fi) is skipped, not fatal."""
+        try:
+            return find_group(text, m.end() - 1)[0]
+        except ValueError:
+            return None
+
     for m in re.finditer(r"\\(re|provide)?newcommand\*?\s*\{?\\([A-Za-z]+)\}?\s*(?:\[(\d)\])?\s*(\[[^\]]*\])?\s*\{", text):
-        body, _ = find_group(text, m.end() - 1)
+        if (body := body_at(m)) is None:
+            continue
         if package and (m.group(1) == "re" or "@" in body):
             continue
         if re.fullmatch(r"label(?:enum|item)i{1,4}", m.group(2)):   # list labels: explicit_items reads them
@@ -116,16 +126,16 @@ def collect_macros(text, package=False):
         body = body.replace("\\xspace", "")  # the source keeps its own spaces once the macro is substituted
         macros[m.group(2)] = (int(m.group(3) or 0), body, m.group(4)[1:-1] if m.group(4) else None)
     for m in re.finditer(r"\\DeclareRobustCommand\*?\s*\{?\\([A-Za-z]+)\}?\s*(?:\[(\d)\])?\s*\{", text):
-        body = find_group(text, m.end() - 1)[0]
-        if package and "@" in body:
+        if (body := body_at(m)) is None or (package and "@" in body):
             continue
         macros[m.group(1)] = (int(m.group(2) or 0), body, None)
     for m in re.finditer(r"\\def\\([A-Za-z]+)\s*\{", text):
-        if package and "@" in find_group(text, m.end() - 1)[0]:
+        if (body := body_at(m)) is None or (package and "@" in body):
             continue
-        macros.setdefault(m.group(1), (0, find_group(text, m.end() - 1)[0], None))
+        macros.setdefault(m.group(1), (0, body, None))
     for m in re.finditer(r"\\DeclareMathOperator(\*?)\s*\{\\([A-Za-z]+)\}\s*\{", text):
-        op = find_group(text, m.end() - 1)[0]
+        if (op := body_at(m)) is None:
+            continue
         macros[m.group(2)] = (0, "\\operatorname" + m.group(1) + "{" + op + "}", None)
     return macros
 
@@ -158,7 +168,9 @@ def remove_definitions(text):
 
 macros = {}
 for sty in SRC.glob("*.sty"):
-    macros.update(collect_macros(sty.read_text(errors="ignore"), package=True))
+    # comments first: a package's change log quotes code with unbalanced braces (fancyhdr's
+    # "\\renewcommand{\\headrulewidth}{\\iffloatpage...")
+    macros.update(collect_macros(strip_comments(sty.read_text(errors="ignore"))[0], package=True))
 PAPER_MACROS = collect_macros(tex)
 macros.update(PAPER_MACROS)
 # astronomy's plain-TeX "less/greater than about" macros (\halign boxes) print as ≲ and ≳
@@ -836,17 +848,37 @@ for _cmd in ("institute", "affiliations", "keywords", "date"):     # printed fro
         doc = doc[:_m.start()] + doc[find_group(doc, _m.end() - 1)[1]:]
 
 
+# Math as pandoc reads it: $$..$$, $..$, \\(..\\), \\[..\\] and the display environments. \\text{} inside stays.
+_MATH_ENVS = r"equation|align|alignat|flalign|xalignat|xxalignat|gather|multline|eqnarray|displaymath|math|dmath|dgroup|darray"
+_MATH_RX = re.compile(r"\$\$.*?\$\$|\$(?:\\.|[^$\\])+\$|\\\(.*?\\\)|\\\[.*?\\\]"
+                      r"|\\begin\{(" + _MATH_ENVS + r")(\*?)\}.*?\\end\{\1\2\}", re.S)
+_TEXT_RX = re.compile(r"\\text\s*\{")
+
+
 def _unwrap_prose_text(s):
-    """Pandoc drops \\text{...} when authors write it outside math mode (prose); unwrap it outside $...$/\\(...\\)."""
-    # Split on inline/display math so math-mode \text{...} stays untouched
-    parts = re.split(r"(\$\$.*?\$\$|\$(?:\\.|[^$\\])+\$|\\\(.*?\\\)|\\\[.*?\\\])", s, flags=re.S)
-    for k in range(0, len(parts), 2):
-        seg = parts[k]
-        while (tm := re.search(r"\\text\s*\{", seg)):
-            inner, end = find_group(seg, tm.end() - 1)
-            seg = seg[:tm.start()] + inner + seg[end:]
-        parts[k] = seg
-    return "".join(parts)
+    """Pandoc drops \\text{...} when authors write it outside math mode (prose); unwrap it there and keep it in math.
+    The group is read by its braces, so inline math inside it (\\text{some $x$ text}) stays whole, and a display
+    environment is skipped whole (\\text{if $v$ ...} in a cases block)."""
+    out, i = [], 0
+    tm, mm = _TEXT_RX.search(s), _MATH_RX.search(s)
+    while tm or mm:
+        if mm and (not tm or mm.start() <= tm.start()):
+            out.append(s[i:mm.end()])
+            i = mm.end()
+        else:
+            try:
+                inner, end = find_group(s, tm.end() - 1)
+                out.append(s[i:tm.start()] + _unwrap_prose_text(inner))
+            except ValueError:          # braces that never close: leave the rest for pandoc as written
+                end = tm.end()
+                out.append(s[i:end])
+            i = end
+        if tm and tm.start() < i:
+            tm = _TEXT_RX.search(s, i)
+        if mm and mm.start() < i:
+            mm = _MATH_RX.search(s, i)
+    out.append(s[i:])
+    return "".join(out)
 
 
 doc = _unwrap_prose_text(doc)
@@ -1041,6 +1073,53 @@ def image_source(im):
         one.save(out)
     return os.path.relpath(out, SRC)
 FLOAT_PARTS = ("subfigure", "subtable", "tikzpicture", "tabularx", "tabular*", "tabular", "longtable")
+# TikZ and PGF setup outside a tikzpicture: styles, keys, libraries, layers, macros computed for the drawing
+# (\\tikzset{every node/.style=...}, \\pgfplotsset{compat=..}, \\usetikzlibrary{..}). Their key names read as words,
+# but they print nothing. Commands that print (\\pgfmathprintnumber, \\pgfplotstabletypeset) are not in the list.
+_DRAWING_SETUP = re.compile(r"\\(?:tikz(?:set|style|externalize|setnextfilename)"
+                            r"|pgf(?:plotsset|keys|set[A-Za-z]*|declare[A-Za-z]*|math(?:set|truncate)[A-Za-z]*macro"
+                            r"|plotstableread|plotscreateplotcyclelist)"
+                            r"|use(?:tikz|pgf|pgfplots)library)(?![A-Za-z])")
+_ARG_START = re.compile(r"[ \t]*\n?[ \t]*(?=[\[{=])")
+_GROUP_BREAK = re.compile(r"\n(?:[ \t]*\n)+")
+
+
+def _drop_drawing_setup(t):
+    """Remove each TikZ/PGF setup command with the [..], {..} and =[..] arguments that follow it on its line."""
+    while (m := _DRAWING_SETUP.search(t)):
+        j = m.end()
+        while (a := _ARG_START.match(t, j)):
+            k = a.end()
+            if t[k] == "=":
+                j = k + 1
+                continue
+            close = "}" if t[k] == "{" else "]"
+            try:
+                j = find_group(t, k)[1] if close == "}" else t.index("]", k) + 1
+            except ValueError:
+                break
+        t = t[:m.start()] + " " + t[j:]
+    return t
+
+
+def _flatten_group_breaks(t):
+    """A paragraph break inside a brace group becomes a line break. pandoc 3.7 stops on one inside \\mbox{..},
+    \\textbf{..} or {\\begingroup ..}; in a float's leftover text it is where removed definitions stood."""
+    out, depth, i = [], 0, 0
+    while i < len(t):
+        c = t[i]
+        if c == "\\":
+            out.append(t[i:i + 2])
+            i += 2
+            continue
+        if c == "\n" and depth > 0 and (g := _GROUP_BREAK.match(t, i)):
+            out.append("\n")
+            i = g.end()
+            continue
+        depth += (c == "{") - (c == "}" and depth > 0)
+        out.append(c)
+        i += 1
+    return "".join(out)
 
 
 def float_notes(env, body):
@@ -1067,6 +1146,9 @@ def float_notes(env, body):
     t = re.sub(r"\\item\b", "\n\n", t)
     t = re.sub(r"\\(?:centering|raggedright|raggedleft|noindent|footnotesize|small|scriptsize|tiny|normalsize|vfill|hfill|par"
                r"|medskip|smallskip|bigskip|newline|hline|toprule|midrule|bottomrule)(?![A-Za-z])|\\\\(?:\[[^\]]*\])?", " ", t)
+    t = _drop_drawing_setup(t)
+    t = re.sub(r"\\(?:begingroup|endgroup|frenchspacing|nonfrenchspacing)(?![A-Za-z])", " ", t)
+    t = _flatten_group_breaks(t)
     words = re.sub(r"\\[A-Za-z]+\*?|[{}\[\]]", " ", t)
     return f"\n\n{t.strip()}\n\n" if re.search(r"[A-Za-z]{2,}|\d", words) else ""
 
