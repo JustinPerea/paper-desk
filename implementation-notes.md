@@ -1122,6 +1122,27 @@ After an independent review of #46:
     a part's table dict. Each rule was removed in turn in a copy of `pairing.py` (34 removals, the earlier ones
     included) and each removal failed a test, except the run's final two-rule test, for the reason given above for
     the two-rule test.
+- Second review of #49:
+  - With the run of rules stopping at the next caption, the second of two wrapped tables in one column came out as
+    body text: `_wrap_split` took only the first table a label gave, and its words were left in the body part. Now
+    `pairing.wrap_tables` tries every caption label of the block, each with the block's other labels as stops, on
+    the original block and words, and keeps each table whose caption and grid overlap no table kept before it, up to
+    `MAX_WRAP_TABLES` (8) per block. That is one pass, where splitting the leftover body part again would re-read a
+    stand-in box and see a shrunken block. A label inside a kept table gives a table that overlaps it, so it needs no
+    rule of its own.
+  - Every span and word of the block goes to one part through `pairing.wrap_part`: the first kept table whose grid,
+    then caption, holds its centre (edges included), else the body. A point on the rule between a caption and its grid
+    goes to the grid, where `grid_cells` counts it. When a kept table's caption does not read as a table caption or
+    its grid has no cells, `_wrap_split` drops it and assigns the parts again without it, so its words return to the
+    body. That loop runs only on a real PDF; the six-paper runs cover it.
+  - `table_cuts` now gives the caption band's top and bottom the same 1 pt it gives its sides: a word beside the
+    caption whose centre lies 0.5 pt below the band sits in a 3 pt sliver of a row the cut would drop, so the cut is
+    refused.
+  - Tests: two wrapped tables in one column, both found, with every word of the block in one part (checked against
+    the boxes); a cap of one table, which leaves the second in the body; a second label whose table overlaps the kept
+    one, skipped, its label word in the body; a word on the caption/grid rule, given to the grid; a word 0.5 pt and
+    1.5 pt below a caption's band. Each new rule (the band's 1 pt, the overlap skip, the cap, the other labels as
+    stops, grid before caption, edges included) was changed in turn and each change failed a test.
 
 ## Complete table checks (2026-12-10, branch `extract/acceptance-complete`)
 

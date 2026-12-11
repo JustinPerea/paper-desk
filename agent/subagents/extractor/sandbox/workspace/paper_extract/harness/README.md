@@ -326,8 +326,10 @@ caption, table, picture, formula, page header/footer), and engines only *propose
   the block before pairing: a span inset by at least a quarter of the block's width starts a table caption's label,
   at least two rules at least 60% as wide as the column right of it lie below it in the block, and no word crosses
   the gutter left of the label down to the last rule. The caption runs from the label to the first rule and the grid
-  from the first rule to the last; its cells are one row per printed line and one column per gap no word crosses.
-  The rest of the block stays body text, where the block was.
+  from the first rule to the last, and the run of rules stops before another caption's label or a blank stretch
+  taller than a printed line; its cells are one row per printed line and one column per gap no word crosses. Each
+  caption label of the block is tried, so two such tables in one column both come out (at most 8 per block). The
+  rest of the block stays body text, where the block was, followed by each table's caption and grid.
 - **Tables:** cells are rebuilt from the PDF's words on the layout model's cell grid, so a word spanning two
   cells merges them. The words carry their scripts (`pdftext.script_words`): `36^{+5}_{−4}M_{⊙}`, `Ca^{2+}`. A table continued on the next pages is one table (manifest `pages`), and the repeated
   header row is given once. The validator excludes the repeated copies and lists each one in the report.

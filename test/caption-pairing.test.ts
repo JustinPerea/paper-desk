@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -32,6 +33,8 @@ type Output = Record<string, Paper> & {
   grow: Record<string, number[]>;
   cuts: Record<string, Cut[]>;
   wraps: Record<string, [Box, Box] | null>;
+  /** pairing.wrap_tables, and pairing.wrap_part for each of the case's words */
+  wrap_tables: Record<string, { tables: [Box, Box][]; parts: (["caption" | "grid", number] | null)[] }>;
   grids: Record<string, Box[][]>;
   /** pairing.table_rows and pairing.part_table on a layout model's table dict */
   part_tables: Record<string, { rows: ([number, number] | null)[] | null; part: { cells: (Box | null)[][]; extract: string[][]; row_count: number; bbox: Box; markdown: null } }>;
@@ -247,6 +250,10 @@ test("a caption's band is cut out only when nothing else is printed beside it, a
     [120, 200, [[3, 120, 150], [4, 150, 200]]],
   ], "the same block with only the caption's own words in the band");
   assert.deepEqual(c["caption-word-at-edge"], c["caption-words-only"], "a caption word whose centre lies within 1 pt of its box");
+  // the band's top and bottom allow the same 1 pt: a word beside the caption 0.5 pt below it sits in a 3 pt sliver of
+  // row 118-123 that the cut would drop; 1.5 pt below, in a row the cut leaves whole, it does not stop the cut
+  assert.deepEqual(c["word-below-caption"], [], "a word beside the caption, its centre 0.5 pt below the band");
+  assert.deepEqual(c["word-past-band"], c["caption-words-only"], "a word beside the caption, 1.5 pt below the band");
   // captions at y 100-200 and 120-130: one band, 100-200, so rows 130-190 stay out of both parts
   assert.deepEqual(c["overlapping-captions"], [[50, 100, [[0, 50, 100]]], [200, 300, [[5, 200, 250], [6, 250, 300]]]]);
   // min_band applies to a row the caption clips; a 3 pt row the cut leaves whole is kept
@@ -315,6 +322,53 @@ test("a wrapped table's grid ends at its own last rule when another table follow
   })) {
     assert.deepEqual(w[name], one, `${name}: ${why}`);
   }
+});
+
+test("two wrapped tables in one column both come out, and every word of the block lands in exactly one part", { skip }, () => {
+  const fixture = JSON.parse(readFileSync(join(ROOT, "test/fixtures/caption-pairing.json"), "utf8"));
+  const wraps = fixture.wraps;
+  const wordsOf = (name: string): Box[] => {
+    const own = fixture.wrap_tables[name];
+    const from = own.from ? wraps.cases[own.from] : {};
+    const c = { ...wraps[{ ...from, ...own }.base ?? "base"], ...from, ...own };
+    return [...c.words, ...(c.extra_words ?? [])];
+  };
+  const inside = (b: Box, [x, y]: [number, number]) => b[0] <= x && x <= b[2] && b[1] <= y && y <= b[3];
+  // a word is given a kept table's grid when its centre lies in it, else that table's caption, else the body; the
+  // part it is given is one whose box holds it, and no other box holds it except a grid's caption on their shared rule
+  const onePart = (name: string) => {
+    const { tables, parts } = run().wrap_tables[name]!;
+    const words = wordsOf(name);
+    assert.equal(parts.length, words.length);
+    words.forEach((w, i) => {
+      const c: [number, number] = [(w[0] + w[2]) / 2, (w[1] + w[3]) / 2];
+      const hits = tables.flatMap(([cap, grid], k) => [
+        ...(inside(grid, c) ? [["grid", k]] : []),
+        ...(inside(cap, c) ? [["caption", k]] : []),
+      ]);
+      const sharedRule = hits.length === 2 && hits[0]![0] === "grid" && hits[1]![0] === "caption" && hits[0]![1] === hits[1]![1];
+      assert.ok(hits.length <= 1 || sharedRule, `${name}: word ${i} lies in ${JSON.stringify(hits)}`);
+      assert.deepEqual(parts[i], hits[0] ?? null, `${name}: word ${i}`);
+    });
+    const count = (p: string) => parts.filter((x) => (x ? `${x[0]} ${x[1]}` : "body") === p).length;
+    return Object.fromEntries(["body", "caption 0", "grid 0", "caption 1", "grid 1"].map((p) => [p, count(p)]));
+  };
+  // Table 3 (caption y 110-132, rules 140-200) and Table 4 below it (caption y 220-242, rules 250-310), right of the
+  // gutter, with body text on the left: each table is found from its own label, Table 4's no longer left as body text
+  const both: [Box, Box][] = [
+    [[299, 110, 550, 140], [299, 140, 550, 200.4]],
+    [[299, 220, 550, 250], [299, 250, 550, 310.4]],
+  ];
+  assert.deepEqual(run().wrap_tables["two-tables"]!.tables, both);
+  assert.deepEqual(onePart("two-tables"), { body: 3, "caption 0": 3, "grid 0": 8, "caption 1": 3, "grid 1": 8 });
+  // at most one table: Table 4's caption and grid stay in the body
+  assert.deepEqual(run().wrap_tables["two-tables-most-one"]!.tables, both.slice(0, 1));
+  assert.deepEqual(onePart("two-tables-most-one"), { body: 14, "caption 0": 3, "grid 0": 8, "caption 1": 0, "grid 1": 0 });
+  // a second label left of the first table's gutter, whose run of rules is the same: its boxes overlap the kept
+  // table's, so it is skipped, and its label word stays in the body
+  assert.deepEqual(run().wrap_tables["overlap"]!.tables, [[[109, 5, 400, 40], [109, 40, 400, 100.4]]]);
+  assert.deepEqual(onePart("overlap"), { body: 3, "caption 0": 2, "grid 0": 2, "caption 1": 0, "grid 1": 0 });
+  assert.deepEqual(run().wrap_tables["overlap"]!.parts.at(-1), ["grid", 0], "a word centred on the rule between caption and grid");
 });
 
 test("a grid the layout model missed gets one row per printed line and one column per gap no word crosses", { skip }, () => {

@@ -63,30 +63,30 @@ ADJ = 40      # pt, a heuristic: the widest caption-to-grid gap in the six test 
 
 
 def table_cuts(table, captions, rows, words=(), min_band=4.0):
-    """Where one table block is cut into several because table captions lie inside it (2611.27106v1 page 12: one
-    layout box round Tables 9 and 10, with "Table 9: …" printed inside it, between the two grids).
+    """Where one table block is cut into several because table captions lie inside it (2611.27106v1 page 12: one layout
+    box round Tables 9 and 10, with "Table 9: …" printed inside it, between the two grids).
 
     table: the block's (x0, y0, x1, y1); captions: the (x0, y0, x1, y1) of the table captions on its page; rows: each
     row's (y0, y1) from the layout model's cell geometry, or None for a row it gave no full geometry. A caption that
     overlaps the block (at least half the caption's width across) splits its rows at the caption's band, so a caption
-    reaching into the block's top or bottom edge takes its band out of the rows there. Captions whose bands overlap
-    take out one band. words: the (x0, y0, x1, y1) of the words whose centres lie in the block. Returns [] when nothing
-    is cut: fewer than two parts keep rows; a row has no geometry, since then the rows cannot be placed; or a word in a
+    reaching into the block's top or bottom edge takes its band out of the rows there. Captions whose bands overlap take
+    out one band. words: the (x0, y0, x1, y1) of the words whose centres lie in the block. Returns [] when nothing is
+    cut: fewer than two parts keep rows; a row has no geometry, since then the rows cannot be placed; or a word in a
     caption's band lies beside the caption, since the band is taken out across the block's whole width and that word
-    would land in no part. Else one (y0, y1, [(row index, y0, y1)]) per part from top to bottom. A row inside a part
-    is kept as it is. A row a caption overlaps is clipped to the part it reaches into, and kept there only if at least
-    min_band of it lies in the part, since a thinner band holds no printed line: the row that holds Table 9's caption
-    also holds Table 10's header below it. The caller drops a clipped row that holds no words. min_band and the 1 pt
-    allowed on each side of a caption are heuristics; the acceptance checks on the six test papers are the regression
-    gate."""
+    would land in no part (a word whose centre lies within 1 pt above or below the band counts as in it). Else one (y0,
+    y1, [(row index, y0, y1)]) per part from top to bottom. A row inside a part is kept as it is. A row a caption
+    overlaps is clipped to the part it reaches into, and kept there only if at least min_band of it lies in the part,
+    since a thinner band holds no printed line: the row that holds Table 9's caption also holds Table 10's header below
+    it. The caller drops a clipped row that holds no words. min_band and the 1 pt allowed on each side of a caption are
+    heuristics; the acceptance checks on the six test papers are the regression gate."""
     x0, y0, x1, y1 = table
     inner = sorted((c for c in captions if c[1] < y1 and c[3] > y0
                     and min(x1, c[2]) - max(x0, c[0]) >= 0.5 * (c[2] - c[0])), key=lambda c: c[1])
     if not inner or any(r is None for r in rows):
         return []
-    if any(c[1] <= (w[1] + w[3]) / 2 <= c[3] and not c[0] - 1 <= (w[0] + w[2]) / 2 <= c[2] + 1
+    if any(c[1] - 1 <= (w[1] + w[3]) / 2 <= c[3] + 1 and not c[0] - 1 <= (w[0] + w[2]) / 2 <= c[2] + 1
            for c in inner for w in words):
-        return []        # a word beside a caption, in its band: cutting the band out would drop it
+        return []        # a word beside a caption, in its band (1 pt allowed): cutting the band out would drop it
     bands = []
     for c in inner:      # top to bottom; a caption overlapping the band above widens it
         if bands and c[1] <= bands[-1][1]:
@@ -159,6 +159,43 @@ def wrap_table(block, label, words, rules, stops=()):
     if not any(w[0] >= g and top <= (w[1] + w[3]) / 2 <= bottom for w in words):
         return None
     return (g, label[1], x1, top), (g, top, x1, bottom)
+
+
+MAX_WRAP_TABLES = 8     # wrapped tables kept per text block; a heuristic bound, far above any page seen
+
+
+def _overlap(a, b):
+    """Whether two (x0, y0, x1, y1) boxes share area (touching edges do not)."""
+    return a[0] < b[2] and b[0] < a[2] and a[1] < b[3] and b[1] < a[3]
+
+
+def wrap_tables(block, labels, words, rules, most=MAX_WRAP_TABLES):
+    """Every ruled table wrapped in one text block (wrap_table), in label order. Each caption label is tried with the
+    block's other labels as stops, so the run of rules under one caption ends before the next caption, and the second
+    of two tables in a column is found from its own label. A table whose caption or grid overlaps a kept one is
+    skipped (a label inside a kept table gives such a table); its words stay with that table or the body (wrap_part).
+    At most `most` tables; later labels stay body text. Returns [(caption box, grid box)] as wrap_table gives them."""
+    kept = []
+    for lb in labels:
+        if len(kept) >= most:
+            break
+        t = wrap_table(block, lb, words, rules, [s for s in labels if s is not lb])
+        if t and not any(_overlap(a, b) for a in t for k in kept for b in k):
+            kept.append(t)
+    return kept
+
+
+def wrap_part(tables, point):
+    """The part of a block split by wrap_tables that holds a point (a span's or word's centre): ("grid", k) or
+    ("caption", k) for the first table k whose grid, then caption, contains it (edges included), else None for the
+    body text. Every span and word goes through this one rule, so each lands in exactly one part; a point on the
+    rule between a caption and its grid goes to the grid, as grid_cells counts it there."""
+    x, y = point
+    for k, (cap, grid) in enumerate(tables):
+        for kind, b in (("grid", grid), ("caption", cap)):
+            if b[0] <= x <= b[2] and b[1] <= y <= b[3]:
+                return kind, k
+    return None
 
 
 def grid_cells(region, words, gap=0.3):

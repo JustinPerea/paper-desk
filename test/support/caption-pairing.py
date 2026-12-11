@@ -18,7 +18,9 @@ The optional "wraps" holds cases for pairing.wrap_table: a recorded "base" ({"bl
 recorded one) and replacing some of those fields or adding "extra_words" or "stops". "grids" holds regions ({name:
 {"region"}}) for pairing.grid_cells on the base's words. Both are printed under the same keys. "part_tables" holds
 cases for pairing.table_rows and pairing.part_table ({"name", "table", "cut", "bbox"}), printed under the same key as
-{"rows", "part"}.
+{"rows", "part"}. "wrap_tables" holds cases for pairing.wrap_tables, each starting from a "wraps" base like a "wraps"
+case, or from the "wraps" case it names ("from"), with "labels" and an optional "most"; printed under the same key as
+{"tables", "parts"}, where "parts" gives pairing.wrap_part for the centre of each of the case's words, in order.
 """
 import ast, json, re, sys
 
@@ -70,6 +72,15 @@ if fixture.get("wraps"):
         out["wraps"][n] = pairing.wrap_table(tuple(c["block"]), tuple(c["label"]),
                                              [tuple(w) for w in c["words"] + c.get("extra_words", [])],
                                              [tuple(r) for r in c["rules"]], [tuple(x) for x in c.get("stops", [])])
+    out["wrap_tables"] = {}
+    for n, c in (fixture.get("wrap_tables") or {}).items():
+        c = {**fixture["wraps"]["cases"][c["from"]], **c} if "from" in c else c
+        c = {**fixture["wraps"][c.get("base", "base")], **c}
+        ws = [tuple(w) for w in c["words"] + c.get("extra_words", [])]
+        tables = pairing.wrap_tables(tuple(c["block"]), [tuple(x) for x in c["labels"]], ws,
+                                     [tuple(r) for r in c["rules"]], c.get("most", pairing.MAX_WRAP_TABLES))
+        centres = [((w[0] + w[2]) / 2, (w[1] + w[3]) / 2) for w in ws]
+        out["wrap_tables"][n] = {"tables": tables, "parts": [pairing.wrap_part(tables, c) for c in centres]}
     out["grids"] = {n: [[[round(v, 1) for v in cell] for cell in row]
                         for row in pairing.grid_cells(tuple(c["region"]), [tuple(w) for w in base["words"]])]
                     for n, c in (fixture.get("grids") or {}).items()}

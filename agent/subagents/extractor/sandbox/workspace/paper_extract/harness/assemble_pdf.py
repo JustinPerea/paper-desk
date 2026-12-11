@@ -446,8 +446,9 @@ def _text_part(it, keep, cls):
 
 
 def _wrap_split(it):
-    """A text block holding a ruled table set in its right-hand column, with body text wrapped round it on the left
-    (pairing.wrap_table): the body text, the caption and the grid as three items, or None."""
+    """A text block holding ruled tables set in its right-hand column, with body text wrapped round them on the left
+    (pairing.wrap_tables): the body text, then each table's caption and grid, as items, or None. Each span goes to
+    one part (pairing.wrap_part)."""
     if it["cls"] not in ("text", "caption") or not it["box"].textlines or doc[it["page"] - 1].rotation:
         return None      # a rotated page is left alone: its rules and gutter are not horizontal and vertical
     pno, r = it["page"] - 1, it["rect"]
@@ -465,22 +466,29 @@ def _wrap_split(it):
     # a rule: a drawing at most 1 pt high and at least 10 pt wide (shorter ones are underlines and marks)
     rules = [tuple(d) for d in page_drawings(it["page"])[0] if d.height <= 1 and d.width >= 10]
     # a reference inside a sentence ("(Table 3)") fails wrap_table's inset, gutter or rules test; the block's other
-    # caption labels end a table's run of rules
-    found = next((f for lb in labels
-                  if (f := pairing.wrap_table(tuple(r), lb, words, rules, [x for x in labels if x is not lb]))), None)
-    if not found:
-        return None
-    cap_r, grid_r = pymupdf.Rect(found[0]), pymupdf.Rect(found[1])
-    cells = pairing.grid_cells(tuple(grid_r), [w[:4] for w in script_words(page)])
-    cap = _text_part(it, cap_r.contains, "caption")
-    body = _text_part(it, lambda c: not cap_r.contains(c) and not grid_r.contains(c), it["cls"])
-    m = CAPTION.match(cap["lines"][0]) if cap else None
-    if not cells or not m or not m.group("tn") or re.match(r"[a-z]", cap["lines"][0][m.end():]):
-        return None
-    table = {"bbox": list(grid_r), "row_count": len(cells), "col_count": len(cells[0]), "cells": cells,
-             "extract": [["" for _ in row] for row in cells], "markdown": None}
-    grid = {**it, "cls": "table", "rect": grid_r, "lines": [], "box": _PartBox("table", grid_r, table=table)}
-    return [dict(x, split_from=it["box"]) for x in (body, cap, grid) if x]
+    # caption labels end a table's run of rules, and a second table in the column is found from its own label
+    kept = pairing.wrap_tables(tuple(r), labels, words, rules)
+    sw = [w[:4] for w in script_words(page)]
+    while kept:
+        # a table whose caption does not read as a table caption, or whose grid has no cells, is dropped, and the
+        # parts are assigned again without it, so its words go back to the body
+        parts = []
+        for k, (cap_b, grid_b) in enumerate(kept):
+            cells = pairing.grid_cells(grid_b, sw)
+            cap = _text_part(it, lambda c, k=k: pairing.wrap_part(kept, (c.x, c.y)) == ("caption", k), "caption")
+            m = CAPTION.match(cap["lines"][0]) if cap else None
+            if not cells or not m or not m.group("tn") or re.match(r"[a-z]", cap["lines"][0][m.end():]):
+                break
+            grid_r = pymupdf.Rect(grid_b)
+            table = {"bbox": list(grid_r), "row_count": len(cells), "col_count": len(cells[0]), "cells": cells,
+                     "extract": [["" for _ in row] for row in cells], "markdown": None}
+            grid = {**it, "cls": "table", "rect": grid_r, "lines": [], "box": _PartBox("table", grid_r, table=table)}
+            parts += [cap, grid]
+        else:
+            body = _text_part(it, lambda c: pairing.wrap_part(kept, (c.x, c.y)) is None, it["cls"])
+            return [dict(x, split_from=it["box"]) for x in [body] + parts if x]
+        kept = kept[:k] + kept[k + 1:]
+    return None
 
 
 # a ruled table in the right-hand column of a text block, the body text wrapped round it, that the layout model read as
