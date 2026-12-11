@@ -1,0 +1,252 @@
+import { deepEqual, equal, ok } from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { describe, it } from "node:test";
+import { fileURLToPath } from "node:url";
+import { checkDisplays, COMPARED, FOLD } from "../lib/acceptance-display.ts";
+import { loadRegistry, readPaper, REGISTRY_FILE, SLOT_TYPES } from "../lib/acceptance-registry.ts";
+import { BUNDLE_TYPES, checkSlots, citedInText, PATTERN_ONLY, READ_BY_FAMILY, SLOT_CHECKS, slotFamilyItems } from "../lib/acceptance-slots.ts";
+import { checkPipeTables, type MdPipeTable } from "../lib/acceptance-tables.ts";
+import { checkFigureText, checkRunningText, pieces, readPaperText, type TextTruth, truthWords } from "../lib/acceptance-text.ts";
+
+const reg = loadRegistry();
+const here = dirname(fileURLToPath(import.meta.url));
+const fixtures = join(here, "fixtures");
+const IDS = ["2611.26897v1", "2611.27106v1", "2611.27139v1", "2611.33402v1", "2611.33791v1", "2611.33896v1"];
+const ROUTES = ["pdf", "tex"];
+const textTruth = (id: string): TextTruth => JSON.parse(readFileSync(join(fixtures, "ground-truth", "text", `${id}.json`), "utf8")) as TextTruth;
+const paperMd = (route: string, id: string): string => readFileSync(join(fixtures, "bundles", "paper-md", `${route}-route`, `${id}.md`), "utf8");
+
+/**
+ * The figure-text lists of a paper.md written before the registry: their items as the registry's list writes them
+ * ("+ ", where today's writers write "- "). This stands in for the writers' change, so a family can be graded on
+ * text it reads as figure text.
+ */
+function plusFigureLists(md: string): string {
+  const L = md.split("\n");
+  let on = false;
+  for (let i = 0; i < L.length; i++) {
+    const l = L[i] as string;
+    if (/^Text printed inside the figure, machine-extracted/.test(l)) on = true;
+    else if (on && l.startsWith("- ")) L[i] = `+ ${l.slice(2)}`;
+    else if (on && l.trim() !== "") on = false;
+  }
+  return L.join("\n");
+}
+
+/** The text, figure-text and display verdicts of one paper.md, as item -> pass. */
+function grade(md: string, truth: TextTruth): Map<string, boolean> {
+  const r = readPaperText(reg, md, truth);
+  const vs = [...checkRunningText(truth, r), ...checkFigureText(truth, r), ...checkDisplays(reg, truth, r)];
+  return new Map(vs.map((v) => [`${v.family} ${v.item}`, v.pass]));
+}
+
+/** The verdicts a change turns from PASS to FAIL, and any it turns from FAIL to PASS (prefixed "+"). */
+function flips(before: Map<string, boolean>, after: Map<string, boolean>): string[] {
+  deepEqual([...after.keys()], [...before.keys()]);
+  const out: string[] = [];
+  for (const [k, v] of before) if (after.get(k) !== v) out.push(v ? k : `+${k}`);
+  return out;
+}
+
+/** paper.md with line n (1-based) replaced by what `f` makes of it; the line must be there and change. */
+function editLine(md: string, n: number, f: (l: string) => string): string {
+  const L = md.split("\n");
+  const was = L[n - 1] as string;
+  const now = f(was);
+  ok(now !== was, `line ${n} unchanged`);
+  L[n - 1] = now;
+  return L.join("\n");
+}
+
+describe("mutants on items that pass (2611.33896v1, PDF route, figure lists as the registry writes them)", () => {
+  const id = "2611.33896v1";
+  const truth = textTruth(id);
+  const md = plusFigureLists(paperMd("pdf", id));
+  const L = md.split("\n");
+  const base = grade(md, truth);
+  const line = (start: string, after = 0): number => {
+    const n = L.findIndex((l, i) => i >= after && l.startsWith(start));
+    ok(n >= 0, start);
+    return n + 1;
+  };
+
+  it("pass the items the mutants change", () => {
+    for (const k of ["text page 7", "text page 10", "text page 12", "figure-text Figure 3", "figure-text Figure 4", "figure-text strays", "display display 1", "display strays"]) equal(base.get(k), true, k);
+  });
+  it("a changed digit fails its page and nothing else", () => {
+    const n = line("Results. Tables 1 and 2 show the results.");
+    deepEqual(flips(base, grade(editLine(md, n, (l) => l.replace("Tables 1 and 2", "Tables 1 and 3")), truth)), ["text page 7"]);
+  });
+  it("a dropped word fails its page and nothing else", () => {
+    const n = line("Effect of model depth.");
+    deepEqual(flips(base, grade(editLine(md, n, (l) => l.replace("Choosing the elastic drafting budget", "Choosing the drafting budget")), truth)), ["text page 10"]);
+  });
+  it("two inserted words fail their page and nothing else", () => {
+    const n = line("Multi-token prediction and mask-token drafting.");
+    deepEqual(flips(base, grade(editLine(md, n, (l) => l.replace("To propose multiple tokens", "To propose many more multiple tokens")), truth)), ["text page 12"]);
+  });
+  it("a sentence written twice fails its page and nothing else", () => {
+    const n = line("Results. Tables 1 and 2 show the results.");
+    deepEqual(flips(base, grade(editLine(md, n, (l) => l.replace("Tables 1 and 2 show the results.", "Tables 1 and 2 show the results. Tables 1 and 2 show the results.")), truth)), ["text page 7"]);
+  });
+  it("a figure's line moved under another figure fails both figures and nothing else", () => {
+    // Figure 1 prints the same axis label; this one is Figure 3's
+    const from = line("+ Speedup over plain decoding", line("**Figure 3.**")) - 1;
+    const moved = L.slice();
+    const [item] = moved.splice(from, 1);
+    const f4 = moved.findIndex((l, i) => i > from && /^\*\*Figure 4\.\*\*/.test(l));
+    ok(f4 > 0);
+    const list = moved.findIndex((l, i) => i > f4 && l.startsWith("+ "));
+    moved.splice(list, 0, item as string);
+    deepEqual(flips(base, grade(moved.join("\n"), truth)).sort(), ["figure-text Figure 3", "figure-text Figure 4"]);
+  });
+  it("prose written into a display's fence fails that display and nothing else", () => {
+    const n = L.findIndex((l) => l.startsWith("z_r^t = f_θ(z_{r−1}^t; c_r^{<t})")) + 1;
+    ok(n > 0);
+    deepEqual(flips(base, grade(editLine(md, n, (l) => `${l} where the loop runs`), truth)), ["display display 1"]);
+  });
+  it("figure words with no figure-text list fail that figure, and nothing else", () => {
+    const head = line("**Figure 3.**");
+    const next = line("**Figure 4.**");
+    const cut = L.filter((l, i) => !(i + 1 > head && i + 1 < next && l.startsWith("+ ")));
+    deepEqual(flips(base, grade(cut.join("\n"), truth)), ["figure-text Figure 3"]);
+  });
+});
+
+describe("every piece and every truth word has one family", () => {
+  for (const route of ROUTES)
+    for (const id of IDS) {
+      it(`${route} ${id}: the pieces read every block of paper.md once, and the blocks every line that isn't blank`, () => {
+        const md = paperMd(route, id);
+        const { pieces: ps, reading } = pieces(reg, md);
+        deepEqual([...new Set(ps.map((p) => p.segment))], reading.segments.map((_, i) => i));
+        const owner = new Array<number>(md.split("\n").length).fill(-1);
+        reading.segments.forEach((s, i) => {
+          for (let k = s.block.start; k < s.block.start + s.block.lines.length; k++) {
+            equal(owner[k], -1, `line ${k + 1} in two blocks`);
+            owner[k] = i;
+          }
+        });
+        // a line in no block holds nothing but container markers: blank, an empty quote line (">"), an empty item ("- +")
+        md.split("\n").forEach((l, k) => ok(owner[k] !== -1 || /^(?:[ \t]*(?:>|[-+*]|[0-9]{1,9}[.)])(?=[ \t]|$))*[ \t]*$/.test(l), `line ${k + 1} in no block: ${l.slice(0, 60)}`));
+      });
+    }
+  for (const id of IDS) {
+    it(`${id}: every running word is a page's, every figure word one figure's, every display word one display's`, () => {
+      const t = textTruth(id);
+      const figures = t.figures.map((f) => f.label);
+      const displays = t.displays.map((d) => d.id);
+      equal(new Set(figures).size, figures.length);
+      equal(new Set(displays).size, displays.length);
+      for (const r of t.runs) {
+        ok(r.p >= 1 && r.p <= t.pages, `run on page ${r.p}`);
+        if (r.c === "r" || r.c === "x") equal(r.in, undefined);
+        if (r.c === "f") ok(figures.includes(r.in as string), `f run in ${r.in}`);
+        if (r.c === "e") ok(displays.includes(r.in as string), `e run in ${r.in}`);
+        if (r.c === "t") ok(t.tables.some((x) => x.label === r.in), `t run in ${r.in}`);
+      }
+      // the figure family's words, figure by figure, are all of the truth's figure words
+      const all = truthWords(t.runs, (r) => r.c === "f").words.length;
+      equal(figures.reduce((n, label) => n + truthWords(t.runs, (r) => r.c === "f" && r.in === label).words.length, 0), all);
+    });
+  }
+});
+
+describe("the display check's operator sets", () => {
+  const py = readFileSync(join(fixtures, "ground-truth", "text", "build.py"), "utf8");
+  const pySet = (name: string): string[] => {
+    const m = new RegExp(`^${name} = set\\("([^"]*)"\\)`, "m").exec(py);
+    ok(m, name);
+    return [...(JSON.parse(`"${m[1]}"`) as string)];
+  };
+  it("compare the operators the truth counts, and fold as the truth folds", () => {
+    deepEqual([...COMPARED].sort(), [...new Set(["RELATIONS", "BINARY", "LARGE", "PREFIX"].flatMap(pySet))].sort());
+    const fold = /^FOLD = (\{.*\})$/m.exec(py);
+    ok(fold);
+    deepEqual(FOLD, JSON.parse(fold[1] as string));
+  });
+});
+
+describe("slot checks", () => {
+  const declared = (JSON.parse(readFileSync(REGISTRY_FILE, "utf8")) as { slot_types: Record<string, { check: string }> }).slot_types;
+  it("cover every slot type the registry declares, each one way", () => {
+    deepEqual(Object.keys(declared).sort(), [...SLOT_TYPES].sort());
+    const ways = [...Object.keys(SLOT_CHECKS), ...PATTERN_ONLY, ...READ_BY_FAMILY, "cite-label"];
+    deepEqual(ways.slice().sort(), [...SLOT_TYPES].sort());
+    for (const t of PATTERN_ONLY) ok(declared[t]?.check.startsWith("pattern only"), t);
+    for (const t of Object.keys(SLOT_CHECKS)) ok(!declared[t]?.check.startsWith("pattern only"), t);
+    for (const t of BUNDLE_TYPES) ok(t in SLOT_CHECKS, t);
+    deepEqual(slotFamilyItems(false), slotFamilyItems(true).filter((t) => !BUNDLE_TYPES.includes(t)));
+  });
+  it("find an author-year key printed in a row or inside a compressed group", () => {
+    const w = "as li et al 2023 2024a b show and chen 2025".split(" ");
+    ok(citedInText(["li", "et", "al", "2023"], w));
+    ok(citedInText(["li", "et", "al", "2024a"], w));
+    ok(citedInText(["li", "et", "al", "2024b"], w));
+    ok(citedInText(["chen", "2025"], w));
+    ok(!citedInText(["li", "et", "al", "2024c"], w));
+    ok(!citedInText(["li", "et", "al", "2025"], w));
+    ok(!citedInText(["chen", "2024"], w));
+    ok(!citedInText(["li", "2023"], w));
+    ok(!citedInText([], w));
+    // a year with no letter inside a group (2611.27106v1 p3, 2611.27139v1 p1, 2611.33896v1 p12)
+    ok(citedInText(["openai", "2026"], "failures openai 2024 2026 anthropic 2026 because".split(" ")));
+    ok(citedInText(["anthropic", "2025"], "harnesses openai 2026b anthropic 2026a 2025 deepseek".split(" ")));
+    ok(citedInText(["li", "et", "al", "2025"], "features li et al 2024a b 2025 chen et al 2026a".split(" ")));
+    ok(!citedInText(["openai", "2025"], "failures openai 2024 2026 anthropic 2026 because".split(" ")));
+    ok(!citedInText(["openai", "2027"], "openai 2024 2026 because 2027".split(" ")));
+  });
+  it("read numbered keys 1 to N in order", () => {
+    const t = textTruth("2611.33896v1");
+    const ctx = (count: number) => ({ id: t.id, pages: t.pages, arxiv: null, references: { count, numbered: true }, grids: [], text: t, running: [], dir: null });
+    const keys = (ks: string[]) => readPaper(reg, ks.map((k) => `- **[${k}]** A. Author. A title, 2026.`).join("\n"));
+    const cite = (ks: string[], count: number) => checkSlots(keys(ks), ctx(count)).find((v) => v.item === "cite-label");
+    equal(cite(["1", "2", "3"], 3)?.pass, true);
+    equal(cite(["1", "3", "2"], 3)?.pass, false);
+    equal(cite(["1", "2"], 3)?.pass, false);
+    equal(cite(["1", "2", "3", "4"], 3)?.pass, false);
+  });
+});
+
+describe("pipe tables in paper.md (ruling D)", () => {
+  const dir = join(fixtures, "bundles", "2611.33791v1-pr38");
+  const md = readFileSync(join(dir, "paper.md"), "utf8");
+  const r = readPaperText(reg, md, textTruth("2611.33791v1"));
+  const pipes: MdPipeTable[] = r.pieces
+    .filter((p) => p.reader === "table")
+    .map((p) => {
+      const s = r.reading.segments[p.segment]?.scope ?? null;
+      return { line: p.line, text: p.text ?? "", table: s?.kind === "table" ? s.number : null };
+    });
+  const t1 = pipes.find((p) => p.table === "1") as MdPipeTable;
+  const verdict = (labels: string[], ts: MdPipeTable[], item: string) => checkPipeTables(dir, labels, ts).find((v) => v.item === item);
+
+  it("pass a table equal to its part file, cell for cell", () => {
+    equal(verdict(["Table 1"], [t1], "Table 1")?.pass, true);
+    equal(verdict(["Table 1"], [t1], "strays")?.pass, true);
+  });
+  it("fail a changed cell, and name it", () => {
+    const rows = t1.text.split("\n");
+    const k = rows.findIndex((l, i) => i > 1 && /\|\s*\S/.test(l));
+    const changed = rows.map((l, i) => (i === k ? l.replace(/\|\s*([^|\s][^|]*?)\s*\|/, "| X$1 |") : l)).join("\n");
+    const v = verdict(["Table 1"], [{ ...t1, text: changed }], "Table 1");
+    equal(v?.pass, false);
+    ok(/row \d+, column \d+/.test(v?.reason ?? ""), v?.reason);
+  });
+  it("fail a printed table paper.md leaves out, and a pipe table under no printed table's head", () => {
+    equal(verdict(["Table 1", "Table 2"], [t1], "Table 2")?.pass, false);
+    equal(verdict(["Table 1"], [t1, { ...t1, table: null, line: 1 }], "strays")?.pass, false);
+    equal(verdict(["Table 1"], [t1, { ...t1, table: "11", line: 1 }], "strays")?.pass, false);
+  });
+  it("read the pipe tables under one head together, rows in order", () => {
+    // a second block that repeats the header row holds a row the part file has once
+    const rows = t1.text.split("\n");
+    const first = rows.slice(0, 4).join("\n");
+    const second = [rows[0], rows[1], ...rows.slice(4)].join("\n");
+    ok(rows.length > 4);
+    const v = verdict(["Table 1"], [{ ...t1, text: first }, { ...t1, text: second, line: t1.line + 10 }], "Table 1");
+    equal(v?.pass, false);
+    ok(v?.reason.includes(`L${t1.line}, L${t1.line + 10}`), v?.reason);
+  });
+});

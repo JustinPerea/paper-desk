@@ -148,18 +148,20 @@ export const SLOT_CHECKS: Readonly<Record<Exclude<SlotType, "text" | "figure-tex
   "equation-number": (v, _s, c) => (c.text.equation_numbers.some((e) => e.number === v.value) ? null : `(${v.value}): the PDF prints no such equation number`),
 };
 
-/** Whether the key's words are printed in a row in `words`, or inside a compressed group ("Li et al., 2024a,b"). */
+/**
+ * Whether the key's words are printed in a row in `words`, or inside a compressed group after the names: years, each
+ * perhaps with a letter, and bare letters for the year before ("Li et al., 2024a,b, 2025"; "OpenAI, 2024, 2026").
+ */
 export function citedInText(key: string[], words: string[]): boolean {
   if (key.length === 0) return false;
   const last = key[key.length - 1] as string;
   const lead = key.slice(0, -1);
-  const year = /^([0-9]{4})([a-z])$/.exec(last);
+  const year = /^[0-9]{4}[a-z]?$/.test(last);
   for (let i = 0; i + lead.length <= words.length; i++) {
     if (!lead.every((w, k) => words[i + k] === w)) continue;
     const j = i + lead.length;
     if (words[j] === last) return true;
     if (!year) continue;
-    // a group after the names: years, each perhaps with a letter, and bare letters for the same year
     let base: string | null = null;
     for (let k = j; k < Math.min(words.length, j + 8); k++) {
       const w = words[k] as string;
