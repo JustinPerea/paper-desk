@@ -16,12 +16,25 @@ import {
   toPos,
   unprintedTicks,
 } from "../agent/lib/chart-math";
-import { bodyParagraphs, CAPS, chartInput, figureInputs, mentionsFigure, mentionsOf } from "../agent/lib/figure-input";
+import {
+  bodyParagraphs,
+  CAPS,
+  chartInput,
+  FIGURE_REFERENCE,
+  FIGURE_REFERENCE_MAX_CHARS,
+  figureInputs,
+  figureReference,
+  mentionsFigure,
+  mentionsOf,
+} from "../agent/lib/figure-input";
 
 // 2611.33791v1 (CC BY 4.0; see test/fixtures/README.md), as the main-branch harness wrote it with no agent files
 const DIR = resolve(dirname(fileURLToPath(import.meta.url)), "fixtures/figure-input/2611.33791v1");
 const chart = (n: string) => JSON.parse(readFileSync(join(DIR, `work/charts/${n}.json`), "utf8")) as ChartJson;
 const fig4 = chart("fig4").panels![0]!;
+/** The verifier's figure reference with these figures' OCR word counts, in the shape the validator writes. */
+const referenceOf = (words: Record<string, number | null>) =>
+  JSON.stringify({ version: 1, figures: Object.fromEntries(Object.entries(words).map(([id, w]) => [id, { printed_lines: 0, ocr_words: w }])) });
 const fig14 = chart("fig14").panels!;
 
 /** Table 3 of the paper: ¢/page and Perfect Value F1, as printed, by the legend group the figure draws it in. */
@@ -284,14 +297,20 @@ test("figure inputs come from body paragraphs only, never from the bundle's figu
   assert.ok(four.every((p) => mentionsFigure(p, "4")));
 });
 
-test("every figure of 2611.33791v1 gets an input; the charted ones carry their panels", async () => {
+test("every figure of 2611.33791v1 but the page-1 icon gets an input; the charted ones carry their panels", async () => {
+  // the fixture keeps the chart files of Figures 4, 13 and 14 only, so the others have no printed lines here; the
+  // reference gives them a word each to stand for their printed lines, and the icon (no caption, no source file) none
+  const charted = ["fig4", "fig13", "fig14"];
+  const manifest = JSON.parse(readFileSync(join(DIR, "work/manifest.json"), "utf8")) as { figures: { id?: string; number: string | null }[] };
+  const ids = manifest.figures.map((f) => f.id ?? `fig${f.number}`);
+  const reference = referenceOf(Object.fromEntries(ids.filter((id) => !charted.includes(id)).map((id) => [id, id === "unnumbered1" ? 0 : 1])));
   const { figures: inputs, refused } = await figureInputs({
-    text: async (p) => (existsSync(join(DIR, p)) ? readFileSync(join(DIR, p), "utf8") : null),
+    text: async (p) => (p === FIGURE_REFERENCE ? reference : existsSync(join(DIR, p)) ? readFileSync(join(DIR, p), "utf8") : null),
     // the crops are not in the fixture; Figure 4's stands for all of them
     exists: async (p) => p === "out/figures/fig4.png",
   });
-  assert.equal(inputs.length, 16);
-  assert.deepEqual(refused, []);
+  assert.equal(inputs.length, 15);
+  assert.deepEqual(refused, [{ id: "unnumbered1", reason: "it has no printed lines, and OCR reads no word in its image, so nothing would check a transcription of it" }]);
   const f4 = inputs.find((f) => f.id === "fig4")!;
   assert.equal(f4.number, "4");
   assert.equal(f4.image, "out/figures/fig4.png");
@@ -318,10 +337,8 @@ test("a figure whose id or number another figure shares gets no input", async ()
       { id: "fig9", number: "3", caption: "A second Figure 3.", source_file: "figures/other.pdf" },
     ],
   };
-  const { figures, refused } = await figureInputs({
-    text: async (p) => (p === "work/manifest.json" ? JSON.stringify(manifest) : p === "out/paper.md" ? "" : null),
-    exists: async () => true,
-  });
+  const files: Record<string, string> = { "work/manifest.json": JSON.stringify(manifest), "out/paper.md": "", [FIGURE_REFERENCE]: referenceOf({ fig2: 1 }) };
+  const { figures, refused } = await figureInputs({ text: async (p) => files[p] ?? null, exists: async () => true });
   assert.deepEqual(figures.map((f) => f.id), ["fig2"]);
   assert.deepEqual(refused, [
     { id: "fig1", reason: "the manifest lists 2 figures with id fig1" },
@@ -350,6 +367,7 @@ test("an id, number or chart file name outside the harness's patterns is refused
       "not an object",
     ]),
     "out/paper.md": "",
+    [FIGURE_REFERENCE]: referenceOf({ fig5: 1, figS2: 1, unnumbered1: 1 }),
   }));
   assert.deepEqual(figures.map((f) => f.id), ["fig5", "figS2", "unnumbered1"]);
   assert.deepEqual(refused, [
@@ -400,6 +418,7 @@ test("a figure over a size cap is refused with the cap and its size, and the oth
       text_blocks: [],
     }),
     "work/charts/f8.json": chartWith({ markers: [marker(1)] }),
+    [FIGURE_REFERENCE]: referenceOf({ fig7: 1 }),
   };
   const { figures, refused } = await figureInputs(reader(files));
   assert.deepEqual(figures.map((f) => f.id), ["fig7", "fig8"]);
@@ -431,6 +450,7 @@ test("a chart file that is not JSON, or not a chart file, refuses its figure onl
     // Python's json.dump writes NaN by default
     "work/charts/nan.json": '{"panels": [{"x_axis": {"slope": NaN}}]}',
     "work/charts/odd.json": '{"panels": "not a list", "text_blocks": 3}',
+    [FIGURE_REFERENCE]: referenceOf({ fig3: 1 }),
   }));
   assert.deepEqual(figures.map((f) => f.id), ["fig3"]);
   assert.deepEqual(refused, [
@@ -445,6 +465,7 @@ test("an entry with no id and no number is refused on its own, not as a duplicat
   const { figures, refused } = await figureInputs(reader({
     "work/manifest.json": manifestOf([{ number: null, caption: "a" }, { number: null, caption: "b" }, { id: "fig3", number: "3", caption: "c" }]),
     "out/paper.md": "",
+    [FIGURE_REFERENCE]: referenceOf({ fig3: 1 }),
   }));
   assert.deepEqual(figures.map((f) => f.id), ["fig3"]);
   assert.deepEqual(refused, [
@@ -504,4 +525,93 @@ test("each count is checked before the work it bounds: chart files, panels, tick
     ["fig9", "work/charts/f9.json has 301 printed lines (cap 300)"],
     ["fig11", "work/charts/f11.json is not a chart file this step can read"],
   ]);
+});
+
+// a page-1 icon as 2611.33791v1 and 2611.26897v1 have one: no caption, no source file, no printed lines, a small crop
+const iconBundle = (reference: string | null) => {
+  const files: Record<string, string> = {
+    "work/manifest.json": manifestOf([
+      { id: "unnumbered1", number: null, page: "1", caption: "", source_file: null, sources: [] },
+      { id: "fig1", number: "1", caption: "a", sources: ["f1.pdf"] },
+    ]),
+    "out/paper.md": "",
+    "work/charts/f1.json": JSON.stringify({ panels: [], text_blocks: [{ bbox: [0, 0, 1, 1], text: "Throughput" }] }),
+  };
+  if (reference !== null) files[FIGURE_REFERENCE] = reference;
+  return { text: async (p: string) => files[p] ?? null, exists: async (p: string) => p === "out/figures/unnumbered1.png" };
+};
+
+test("an icon-sized figure whose image OCR reads no word in gets no input, so no file", async () => {
+  const { figures, refused } = await figureInputs(iconBundle(referenceOf({ unnumbered1: 0 })));
+  assert.deepEqual(figures.map((f) => f.id), ["fig1"]);
+  assert.deepEqual(refused, [{ id: "unnumbered1", reason: "it has no printed lines, and OCR reads no word in its image, so nothing would check a transcription of it" }]);
+});
+
+test("the reference the verifier wrote for 2611.26897v1 reads as written, and its page-1 icon gets no input", async () => {
+  // check/figure_reference.json as the validator wrote it (#71's harness, a full PDF-route run with no agent files),
+  // and the icon's entry from the same run's work/manifest.json: the 0/0 case, no printed line and no word OCR reads
+  const dir = resolve(dirname(fileURLToPath(import.meta.url)), "fixtures/figure-input/2611.26897v1");
+  const real = readFileSync(join(dir, FIGURE_REFERENCE), "utf8");
+  assert.deepEqual([...figureReference(real)!], [["unnumbered1", 0]]);
+  const { figures, refused, error } = await figureInputs({
+    text: async (p) => (existsSync(join(dir, p)) ? readFileSync(join(dir, p), "utf8") : null),
+    exists: async (p) => p === "out/figures/unnumbered1.png",
+  });
+  assert.equal(error, undefined);
+  assert.deepEqual(figures, []);
+  assert.deepEqual(refused, [{ id: "unnumbered1", reason: "it has no printed lines, and OCR reads no word in its image, so nothing would check a transcription of it" }]);
+});
+
+test("the same figure gets an input when OCR reads words in its image; a figure with printed lines never needs an entry", async () => {
+  const { figures, refused } = await figureInputs(iconBundle(referenceOf({ unnumbered1: 2 })));
+  assert.deepEqual(refused, []);
+  const icon = figures.find((f) => f.id === "unnumbered1")!;
+  assert.deepEqual([icon.image, icon.charts, icon.caption], ["out/figures/unnumbered1.png", [], ""]);
+  // the reference is read in one direction only: an entry for a figure that has printed lines changes nothing
+  const both = await figureInputs(iconBundle(referenceOf({ unnumbered1: 2, fig1: 0 })));
+  assert.deepEqual(both.figures.map((f) => f.id), ["unnumbered1", "fig1"]);
+});
+
+test("a figure with no printed lines and no known reference gets no input: no file, no entry, OCR not run", async () => {
+  const reason = (r: { refused: { id: string; reason: string }[] }) => r.refused.find((x) => x.id === "unnumbered1")?.reason;
+  const cases: [string | null, string][] = [
+    [null, `it has no printed lines, and ${FIGURE_REFERENCE} is missing or unreadable, so nothing is known to check a transcription of it`],
+    [referenceOf({}), `it has no printed lines, and ${FIGURE_REFERENCE} has no entry for it, so nothing is known to check a transcription of it`],
+    [referenceOf({ unnumbered1: null }), "it has no printed lines, and the verifier's OCR did not run on it, so nothing would check a transcription of it"],
+  ];
+  for (const [file, why] of cases) {
+    const r = await figureInputs(iconBundle(file));
+    assert.deepEqual(r.figures.map((f) => f.id), ["fig1"], String(file));
+    assert.equal(reason(r), why, String(file));
+  }
+});
+
+test("a reference file that departs from the shape in any way counts as absent", () => {
+  const entry = (e: object) => JSON.stringify({ version: 1, figures: { unnumbered1: e } });
+  const good = referenceOf({ unnumbered1: 2, fig3: null, figS2: 0 });
+  assert.deepEqual([...figureReference(good)!], [["unnumbered1", 2], ["fig3", null], ["figS2", 0]]);
+  const bad = [
+    "", "null", "[]", "{", "1", `${good} x`,
+    '{"version": 1, "figures": {"unnumbered1": {"printed_lines": 0, "ocr_words": 2}, "unnumbered1": {"printed_lines": 0, "ocr_words": 0}}}',
+    '{"version": 1, "version": 1, "figures": {}}',
+    JSON.stringify({ version: 2, figures: {} }), JSON.stringify({ version: "1", figures: {} }), JSON.stringify({ figures: {} }),
+    JSON.stringify({ version: 1 }), JSON.stringify({ version: 1, figures: [] }), JSON.stringify({ version: 1, figures: {}, note: "x" }),
+    entry({ printed_lines: 1, ocr_words: 2 }), entry({ ocr_words: 2 }), entry({ printed_lines: 0 }), entry({ printed_lines: "0", ocr_words: 2 }),
+    entry({ printed_lines: 0, ocr_words: 2, why: "x" }), entry({ printed_lines: 0, ocr_words: -1 }), entry({ printed_lines: 0, ocr_words: 1.5 }),
+    entry({ printed_lines: 0, ocr_words: "2" }), entry({ printed_lines: 0, ocr_words: true }), entry({ printed_lines: 0, ocr_words: 2 ** 53 }),
+    '{"version": 1, "figures": {"unnumbered1": {"printed_lines": 0, "ocr_words": 1e999}}}', entry([]) , entry(null as unknown as object),
+    JSON.stringify({ version: 1, figures: { "Figure 1": { printed_lines: 0, ocr_words: 2 } } }),
+    JSON.stringify({ version: 1, figures: { "../agent/figures/x": { printed_lines: 0, ocr_words: 2 } } }),
+    '{"version": 1, "figures": {"__proto__": {"printed_lines": 0, "ocr_words": 2}}}',
+    JSON.stringify({ version: 1, figures: Object.fromEntries(Array.from({ length: 5_000 }, (_, k) => [`fig${k}`, { printed_lines: 0, ocr_words: 1 }])) }),
+  ];
+  assert.ok(bad.at(-1)!.length > FIGURE_REFERENCE_MAX_CHARS);
+  for (const text of bad) assert.equal(figureReference(text), null, text.slice(0, 120));
+});
+
+test("an unreadable reference never costs a figure with printed lines its input", async () => {
+  for (const file of ["{", JSON.stringify({ version: 2, figures: {} }), referenceOf({ fig1: null })]) {
+    const { figures } = await figureInputs(iconBundle(file));
+    assert.ok(figures.some((f) => f.id === "fig1"), file);
+  }
 });

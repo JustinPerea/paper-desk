@@ -9,5 +9,7 @@ export const BLOCKS = {
   model_text: {
     open: "<!-- model text -->",
     close: "<!-- end model text -->",
+    /** The line starts the figure step writes model text after: type, each image_text entry, reading, in that order. */
+    prefixes: ["Type: ", "- Read: ", "**Reading.** "],
   },
 } as const;

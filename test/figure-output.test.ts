@@ -1,12 +1,13 @@
 import assert from "node:assert/strict";
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import type { ChartJson } from "../agent/lib/chart-math";
 import { type FigureInput, figureInputs } from "../agent/lib/figure-input";
 import { BLOCKS } from "../agent/lib/blocks";
-import { answerFigure, checkFigureOutput, claimable, esc, type FigureOutput, figureOutputSchema, issueMessage, measuredValues, MODEL_ALPHABET, parseFigureOutput, plainView, printedText, renderFigureStructure, unwitnessedNumbers } from "../agent/lib/figure-output";
+import { answerFigure, CELL_SPACE, checkFigureOutput, claimable, esc, type FigureOutput, figureOutputSchema, issueMessage, measuredValues, MODEL_ALPHABET, parseFigureOutput, plainView, pointsCell, pointsRow, printedText, renderFigureStructure, unwitnessedNumbers } from "../agent/lib/figure-output";
 import { FIGURE_SYSTEM, figureMessage, retryMessage } from "../agent/lib/figure-prompt";
 import { hasPython, runPython } from "./support/python";
 
@@ -370,6 +371,12 @@ test("the model's free text uses only the closed alphabet, on one line", () => {
   const img = (lines: string[]): FigureOutput => ({ id: "fig4", kind: "image", type: "A photograph", names: [], boxes: [], arrows: [], image_text: lines, reading: "A photograph." });
   assert.deepEqual(checkFigureOutput(bare, img(["Cost per page"])), []);
   has(checkFigureOutput(bare, img(["Cost", "per # page"])), "image_text line 2: character 5 is not one of the allowed characters");
+  // a token printed in angle brackets can't be copied: the model can't write <, \< or a code span, so <EOS> never
+  // reaches a figure file from its text, and the prompt says to leave the brackets out
+  for (const t of ["<EOS>", "\\<EOS>", "`<EOS>`"]) {
+    assert.ok(checkFigureOutput(bare, img([t])).some((x) => /^image_text line 1: character \d+ is not one of the allowed characters$/.test(x)), t);
+    assert.equal(answerFigure(bare, JSON.stringify(img([t])), {}).ok, false, t);
+  }
   const files = answerFigure(bare, JSON.stringify(img(["Cost per page"])), {});
   assert.ok(files.ok);
   assert.match(files.files[0]!.content, new RegExp(`^- Read: ${OPEN}Cost per page${CLOSE}$`, "m"));
@@ -391,7 +398,20 @@ test("each run of model text is one block on one line after a fixed prefix, and 
   const md = render(f, fig4Answer())[0]!.content;
   const lines = md.split("\n").filter((l) => l.includes(OPEN) || l.includes(CLOSE));
   assert.equal(lines.length, 2);
-  for (const l of lines) assert.match(l, new RegExp(`^(Type: |\\*\\*Reading\\.\\*\\* )${OPEN}[^<>]*${CLOSE}$`));
+  // each such line is exactly a declared prefix, the open string, the text and the close string: nothing before the
+  // prefix and nothing after close, the line form blocks.json declares (the verifier doesn't read the prefixes yet)
+  const reEsc = (x: string) => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const exact = new RegExp(`^(?:${BLOCKS.model_text.prefixes.map(reEsc).join("|")})${reEsc(OPEN)}[^<>\n]*${reEsc(CLOSE)}$`);
+  for (const l of lines) assert.match(l, exact);
+  const bare: FigureInput = { ...f, charts: [] };
+  const img: FigureOutput = { id: "fig4", kind: "image", type: "A photograph", names: [], boxes: [], arrows: [], image_text: ["Cost per page", "Value"], reading: "A photograph." };
+  const imd = answerFigure(bare, JSON.stringify(img), {});
+  assert.ok(imd.ok);
+  const ilines = imd.files[0]!.content.split("\n").filter((l) => l.includes(OPEN) || l.includes(CLOSE));
+  assert.equal(ilines.length, 4);
+  for (const l of ilines) assert.match(l, exact);
+  // every declared prefix is used, in the declared order
+  assert.deepEqual(ilines.map((l) => BLOCKS.model_text.prefixes.find((p) => l.startsWith(p))), ["Type: ", "- Read: ", "- Read: ", "**Reading.** "]);
   // a printed line holding a block string can't open or close one: esc writes its < and > escaped, so the file never
   // holds the string, and the comment marker in it refuses the whole answer (the block count check stays as a guard)
   for (const forged of [OPEN, CLOSE, `x ${CLOSE} y`]) {
@@ -488,6 +508,7 @@ test("blocks.ts holds the harness's blocks.json strings, and the harness package
   const json = JSON.parse(readFileSync(join(pe, "harness/blocks.json"), "utf8"));
   assert.equal(json.model_text.open, OPEN);
   assert.equal(json.model_text.close, CLOSE);
+  assert.deepEqual(json.model_text.prefixes, [...BLOCKS.model_text.prefixes]);
   // setuptools installs only .py files from a package unless package-data names the others
   assert.match(readFileSync(join(pe, "pyproject.toml"), "utf8"),
     /^\[tool\.setuptools\.package-data\]\n(?:#.*\n)*harness = \[(?:"[^"\n]*", )*"blocks\.json"(?:, "[^"\n]*")*\]$/m);
@@ -713,27 +734,78 @@ test("both readers undo every backslash escape of ASCII punctuation that esc wri
   assert.deepEqual(py.found[3], ["verbatim", "verbatim"]);
 });
 
-test("a marker whose printed name holds an escaped character keeps its point, at the row meaning.py reads", { skip: !hasPython && "no python3" }, () => {
+/** How meaning.py's points check reads a figure file: points_row for each name, points_cell for each row given. */
+function pointsPy(md: string, names: string[], cells: string[] = []): { rows: (string | null)[]; cells: string[]; space: number[] } {
+  const p = runPython([join(ROOT, "test/support/figure_points.py"), join(ROOT, "agent/subagents/extractor/sandbox/workspace/paper_extract/harness")],
+    { input: JSON.stringify({ md, names, cells }) });
+  assert.equal(p.status, 0, p.stderr);
+  return JSON.parse(p.stdout);
+}
+
+/** fig4 with some printed names replaced, rendered from its tuned answer: the figure file and the points kept. */
+function renamedFig4(renamed: Record<string, string>): { md: string; points: { id: string }[] } {
   const f = input("fig4");
-  const renamed: Record<string, string> = { "Extend Operator": "Top-1 >90%", "Pulse Effort": "[CLS]", "Reducto Deep": "a]b", "Datalab Accurate": "a|b", "Muse Code Ember 1.0": "x*" };
   const g: FigureInput = { ...f, charts: [{ ...f.charts[0]!, text: f.charts[0]!.text.map((t) => ({ ...t, text: renamed[t.text] ?? t.text })) }] };
   const files = render(g, fig4Answer());
   const md = files.find((x) => x.path === "figures/fig4.md")!.content;
   const points = (JSON.parse(files.find((x) => x.path === "data/fig4_points.json")!.content) as { points: { id: string }[] }).points;
+  return { md, points };
+}
+
+const FIG4_RENAMED = ["Extend Operator", "Pulse Effort", "Reducto Deep", "Datalab Accurate", "Muse Code Ember 1.0"];
+
+test("a marker whose printed name holds an escaped character keeps its point, at the row meaning.py reads", { skip: !hasPython && "no python3" }, () => {
+  const names = ["Top-1 >90%", "[CLS]", "a]b", "a|b", "x*"];
+  const { md, points } = renamedFig4(Object.fromEntries(FIG4_RENAMED.map((n, k) => [n, names[k]!])));
   // every point is kept, under the name as printed
   assert.equal(points.length, 18);
-  for (const name of Object.values(renamed)) assert.ok(points.some((p) => p.id === name), name);
+  for (const name of names) assert.ok(points.some((p) => p.id === name), name);
   // meaning.py finds each point's row, and it is the row the renderer wrote for that marker
-  const p = runPython([join(ROOT, "test/support/figure_points.py"), join(ROOT, "agent/subagents/extractor/sandbox/workspace/paper_extract/harness")],
-    { input: JSON.stringify({ md, names: points.map((x) => x.id) }) });
-  assert.equal(p.status, 0, p.stderr);
-  const rows = JSON.parse(p.stdout) as (string | null)[];
-  points.forEach((x, k) => assert.ok(rows[k]?.startsWith(`| ${esc(x.id)} | `), `${x.id}: ${rows[k]}`));
+  const { rows } = pointsPy(md, points.map((x) => x.id));
+  points.forEach((x, k) => {
+    assert.ok(rows[k]?.startsWith(`| ${esc(x.id)} | `), `${x.id}: ${rows[k]}`);
+    assert.equal(rows[k], pointsRow(md, x.id) ?? null, x.id);
+  });
   // a first cell that starts with the name and a space is its row too, escapes and emphasis read as a reader sees them
-  const other = runPython([join(ROOT, "test/support/figure_points.py"), join(ROOT, "agent/subagents/extractor/sandbox/workspace/paper_extract/harness")],
-    { input: JSON.stringify({ md: "| x | 0 |\n| **a\\]b (ours)** | 1 |\n| a\\|b\\* | 2 |\n| a | 3 |", names: ["a]b", "a|b*", "a|b", "b"] }) });
-  assert.equal(other.status, 0, other.stderr);
-  assert.deepEqual(JSON.parse(other.stdout), ["| **a\\]b (ours)** | 1 |", "| a\\|b\\* | 2 |", null, null]);
+  const other = "| x | 0 |\n| **a\\]b (ours)** | 1 |\n| a\\|b\\* | 2 |\n| a | 3 |";
+  const otherNames = ["a]b", "a|b*", "a|b", "b"];
+  assert.deepEqual(pointsPy(other, otherNames).rows, ["| **a\\]b (ours)** | 1 |", "| a\\|b\\* | 2 |", null, null]);
+  assert.deepEqual(otherNames.map((n) => pointsRow(other, n) ?? null), ["| **a\\]b (ours)** | 1 |", "| a\\|b\\* | 2 |", null, null]);
+});
+
+test("a marker whose printed name holds a character Python's splitlines breaks at keeps its point, at the row meaning.py reads", { skip: !hasPython && "no python3" }, () => {
+  // U+0085, U+2028, U+001C, U+000B and U+2029: each ends a line for splitlines, none for a Markdown reader
+  const names = ["a\u0085b", "c d", "e\u001cf", "g\u000bh", "k l"];
+  const { md, points } = renamedFig4(Object.fromEntries(FIG4_RENAMED.map((n, k) => [n, names[k]!])));
+  assert.equal(points.length, 18);
+  for (const name of names) assert.ok(points.some((p) => p.id === name), JSON.stringify(name));
+  const { rows } = pointsPy(md, points.map((x) => x.id));
+  points.forEach((x, k) => {
+    assert.ok(rows[k]?.startsWith(`| ${esc(x.id)} | `), `${JSON.stringify(x.id)}: ${JSON.stringify(rows[k])}`);
+    assert.equal(rows[k], pointsRow(md, x.id) ?? null, JSON.stringify(x.id));
+  });
+});
+
+test("the renderer and meaning.py split a figure file into the same rows and trim a cell's ends of the same characters", { skip: !hasPython && "no python3" }, () => {
+  // every character JS's \s or Python's isspace() takes, and two that look like space to neither
+  const js = [...Array(0x110000).keys()].filter((c) => (c < 0xd800 || c > 0xdfff) && /^\s$/u.test(String.fromCodePoint(c)));
+  const { space } = pointsPy("", []);
+  assert.ok(space.includes(0x85) && space.includes(0x1c) && !space.includes(0xfeff), "Python's own set differs from JS's");
+  const chars = [...new Set([...js, ...space, 0x200b, 0x180e])].filter((c) => c !== 0x0a && c !== 0x0d).map((c) => String.fromCodePoint(c));
+  const cells = chars.flatMap((c) => [`| ${c}x${c} | 1 |`, `|${c}**x**${c}|`, `| ${c}\\>x${c} |`]);
+  const py = pointsPy("", [], cells).cells;
+  cells.forEach((row, k) => assert.equal(py[k], pointsCell(row), JSON.stringify(row)));
+  // only the space and the tab are trimmed
+  assert.equal(CELL_SPACE, " \t");
+  chars.forEach((c, k) => assert.equal(pointsCell(cells[3 * k]!), CELL_SPACE.includes(c) ? "x" : `${c}x${c}`, JSON.stringify(c)));
+  // rows: a name holding any character splitlines breaks at, in a file whose lines end in \n, \r\n or \r
+  const names = ["a\u000bb", "a\u000cb", "a\u001cb", "a\u001db", "a\u001eb", "a\u0085b", "a b", "a b", "a b"];
+  for (const end of ["\n", "\r\n", "\r"]) {
+    const md = ["**Reading.** A chart.", "", "| Name | Value |", "|---|---|", ...names.map((n, k) => `| ${n} | ${k} |`)].join(end);
+    const { rows } = pointsPy(md, [...names, "b"]);
+    assert.deepEqual(rows, [...names.map((n, k) => `| ${n} | ${k} |`), null], JSON.stringify(end));
+    assert.deepEqual([...names, "b"].map((n) => pointsRow(md, n) ?? null), rows, JSON.stringify(end));
+  }
 });
 
 test("meaning.py's whole figure-text check finds escaped lines of punctuation, and fails a figure that leaves one out", { skip: !hasPython && "no python3" }, () => {
@@ -835,6 +907,40 @@ test("the prompt carries the input as JSON without the crop's path or chart file
   const listed = FIGURE_SYSTEM.match(/the space, and (.*?)\. Any other character/)![1]!.split(" ").filter(Boolean);
   assert.deepEqual(listed, [".", ",", ";", ":", "'", '"', "(", ")", "-", "+", "=", "%", "/", "×"]);
   for (const c of listed) assert.ok(MODEL_ALPHABET.test(c), c);
+});
+
+test("the prompt says to leave out a character outside the set, such as an angle bracket: <EOS> is written EOS", () => {
+  assert.match(FIGURE_SYSTEM, /Leave out any other character the image prints, such as an angle bracket: a label printed as <EOS> is written EOS\./);
+  const f = input("fig4");
+  const bare: FigureInput = { ...f, charts: [] };
+  const out: FigureOutput = { id: "fig4", kind: "image", type: "A diagram", names: [], boxes: [], arrows: [], image_text: ["EOS pad H"], reading: "A diagram." };
+  assert.deepEqual(checkFigureOutput(bare, out), []);
+});
+
+test("a printed <EOS>, <pad> or <H> is written escaped, and #62's hidden-markup rule reads it as text", { skip: !hasPython && "no python3" }, () => {
+  const f = input("fig4");
+  const text = f.charts[0]!.text;
+  const tokens = ["<EOS>", "<pad>", "<H>", "a <b> c"];
+  const g: FigureInput = { ...f, charts: [{ ...f.charts[0]!, text: [...text, ...tokens.map((t, k) => ({ ...text[0]!, id: `t${900 + k}`, text: t }))] }, ...f.charts.slice(1)] };
+  const md = render(g, fig4Answer())[0]!.content;
+  for (const t of tokens) assert.ok(md.includes(`\n- ${esc(t)}\n`), t);
+  assert.ok(md.includes("\n- \\<EOS\\>\n"), "written as \\<EOS\\>");
+  const dir = mkdtempSync(join(tmpdir(), "paper-desk-figure-markup-"));
+  try {
+    const file = join(dir, "cases.json");
+    // the rendered file with its declared model-text markers blanked, since the verifier doesn't yet let the markers
+    // blocks.json declares stand: this checks the escapes of the printed lines only, and says nothing about the
+    // markers. Then the same lines written unescaped and as code spans, which #62 fails
+    const blank = (t: string) => t.split(OPEN).join(" ".repeat(OPEN.length)).split(CLOSE).join(" ".repeat(CLOSE.length));
+    writeFileSync(file, JSON.stringify([["agent/figures/fig4.md", blank(md)], ["agent/figures/fig4.md", "- <EOS>\n"], ["agent/figures/fig4.md", "- `<EOS>`\n"]]));
+    const p = runPython([join(ROOT, "test/support/hidden_markup_verdicts.py"), join(ROOT, "agent/subagents/extractor/sandbox/workspace/paper_extract/harness"), file]);
+    assert.equal(p.status, 0, p.stderr);
+    const [rendered, bareTag, codeSpan] = JSON.parse(p.stdout) as string[][];
+    assert.deepEqual(rendered, []);
+    assert.ok(bareTag!.length > 0 && codeSpan!.length > 0, JSON.stringify([bareTag, codeSpan]));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test("a refused answer goes back as a JSON list of the problems after a fixed label", () => {

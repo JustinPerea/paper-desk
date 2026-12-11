@@ -1994,6 +1994,16 @@ Rules beyond the limits: regular files and directories only (every other typefla
   point named `Top-1 >90%`, `[CLS]`, `a]b`, `a|b` or `x*` keeps its place in the data file. Before, both compared the
   name with the cell as written, escapes and all, so the renderer dropped such points (the table kept them). A test
   renders those five names and checks that `points_row` finds, for each, the row the renderer wrote.
+- The renderer and `meaning.py` read rows and cells with one rule each, written the same in both (`pointsRow` and
+  `pointsCell` in `figure-output.ts`, `points_row` and `points_cell` in `meaning.py`). Rows split at `\n` only, after
+  `\r\n` and `\r` become `\n` as `read_text` does: `splitlines` also ends a line at U+000B, U+000C, U+001C to
+  U+001E, U+0085, U+2028 and U+2029, which a printed name can hold and Markdown doesn't break at, so a point named with
+  one found no row in Python and failed. A cell's ends lose the space and the tab only (`CELL_SPACE`, `_CELL_SPACE`):
+  `strip()` also takes U+001C to U+001F and U+0085, and `trim()` takes U+FEFF, so the two readers disagreed on a name
+  with one at an end. Both differences failed closed (a point left out or failed, never one passed). A test renders
+  names holding U+0085, U+2028, U+001C, U+000B and U+2029; another compares the two readers on every character either
+  language counts as space (the list includes Python's own `isspace` set, read at run time) and on files whose lines
+  end in `\n`, `\r\n` or `\r`.
 - The figure-text check reads escapes too: `figure_line_finder` makes one pass from the left that resolves each
   escape of ASCII punctuation (prose_rules' `_ESCAPE`, imported, so there is one definition) and drops only an
   unescaped `**` or backtick. A line of punctuation only (`->`, `**`, `]`) is found only as a whole line or a
@@ -2097,3 +2107,49 @@ The PDF route's paragraph text had three defects, all listed in the PR #38 revie
 - **A bar over a letter in an equation.** 2611.33402v1's Eq. (1) prints `\bar{c}`. The text layer gives the bar (¯, CMR10) as its own span before the c (CMMI10), and the bar's box covers 81% of its width of the c. The bundle wrote "¯c" in the glyph string and "c¯" in the layout. Both are now c + U+0304, which Unicode has no single character for. Acceptance check: Eq. (1) goes from FAIL to PASS.
 - **Package data after merging #55.** #55 lists `harness/blocks.json` in `pyproject.toml`'s package data and this branch lists `harness/data/*` (the word list); the merge keeps both, `harness = ["blocks.json", "data/*"]`. #55's test matched the line `harness = ["blocks.json"]` exactly, so it now asks for blocks.json as a member of the list, and `test/vendored-harness.test.ts` asks the same for `data/*`.
 - **Sums and products on the TeX route, traced.** Only `texmath.SYMBOLS`' `sum` and `prod` entries changed (`Sigma` and `Pi` still give Σ and Π). Rerunning the TeX route's assemble step on the 18 bundles with those two entries written as marker characters put a marker at every changed position: 77 signs in `equations.json` (67 `\sum`, 10 `\prod`) and 101 in paper.md (90, 11), none from anything else.
+
+## No input for a figure the verifier has no reference for (figure step, 2026-12-11, branch `figure/empty-reference`)
+
+- A figure with no printed lines is checked only against OCR of its image. When OCR reads no word there that could
+  fail a transcription, the verifier has nothing to check one against and fails it as unchecked. The page-1 icons of
+  2611.33791v1 and 2611.26897v1 are the case: crops of 28×33 and 23×20 px, no caption, no source file, no printed
+  lines, and OCR reads no word. Before this change both got an input, so piece 3 would have sent them to the model
+  and written a file that fails.
+- The verifier states its reference; the figure step reads it. The validator writes `check/figure_reference.json`
+  into its own folder (`<paper folder>/check/`, beside `cache/`) on every pass, for the figures with 0 printed lines:
+  `{"version": 1, "figures": {"<id>": {"printed_lines": 0, "ocr_words": <integer or null>}}}`. `ocr_words` counts the
+  words that can fail a transcription (4+ letters, printed elsewhere in the paper, OCR confidence 80 or more); it is 0
+  when there is no image and null when OCR did not run. The same harness function feeds the verifier's unchecked rule,
+  so the two sides can't drift (shape agreed between the figure step and the harness, 2026-12-11).
+- `figureReference` reads the file with `parseStrictJson` and accepts only that shape: version 1, a figure id for each
+  key, each entry exactly `printed_lines` 0 and `ocr_words` a non-negative safe integer or null, at most 200,000
+  characters. Any departure makes the whole file count as absent. `figureInputs` then refuses a figure with no printed
+  lines unless its entry shows at least one word: no readable file, no entry, null and 0 each refuse it, with a
+  reason that says which.
+- The signal is read in one direction only. An entry never gives a figure an input it wouldn't otherwise get, and a
+  figure with printed lines never needs one, so a wrong or missing file can cost a figure its file but can't let an
+  unchecked transcription through. The verifier still checks every transcription against its own reference.
+- Ids: the harness names a figure `id` when it is a non-empty string, else `fig<number>`. The figure step refuses
+  an empty-string id outright (FIGURE_ID), which costs only that figure's file.
+- Tests: an icon-sized figure with a 0-word entry gets no input; the same figure with words gets one; no file, no
+  entry and a null count each refuse it; 31 malformed files each count as absent; and an unreadable file never costs
+  a figure with printed lines its input. Tests with figures that have no chart file now give those figures a
+  reference with a word each. The 2611.33791v1 fixture keeps three chart files, so its other figures stand in the
+  same way, and its icon is refused.
+- A reference file from a real run: `test/fixtures/figure-input/2611.26897v1/` holds `check/figure_reference.json`
+  byte for byte as the validator wrote it on a full PDF-route run of 2611.26897v1 (CC BY 4.0) with no agent files,
+  and its icon's entry from the same run's manifest. `figureReference` reads it as written (`unnumbered1`: 0), so the
+  TypeScript reader is also tested against the Python writer's own output.
+- `<EOS>` is written `EOS`. The model's free strings may use only `MODEL_ALPHABET`, which has no `<`, `>`, backslash
+  or backtick, so a label the image prints as `<EOS>` had no form the output check accepts: bare it would start an HTML
+  tag a viewer hides, and the escaped and code-span forms hold characters outside the set. A model that kept the
+  brackets had its whole answer refused. The prompt now says, after the sentence on Greek letters, to leave out any
+  other character the image prints, such as an angle bracket. The label's letters stay, and those are what OCR
+  checks. Printed lines from the text layer take a different path: the renderer escapes them (`\<EOS\>`), which #62's
+  hidden-markup check accepts.
+- Line prefixes for model text. `blocks.json`'s `model_text` block declares `prefixes`: `"Type: "`, `"- Read: "` and
+  `"**Reading.** "`, the only line starts the figure step writes model text after, and `blocks.ts` mirrors them (a test
+  holds the two equal and in order). The renderer takes its prefixes from `BLOCKS`, and writes every model-text line
+  as exactly a prefix, the open string, the text and the close string, with nothing before or after. The verifier
+  doesn't read the prefixes yet. Fixing the line form lets a checker accept the two markers only where the figure step
+  can have written them, so a marker anywhere else is still flagged.
