@@ -691,7 +691,7 @@ test("both readers undo every backslash escape of ASCII punctuation that esc wri
     // a line with no letter or digit that the transcription does not hold is missing
     { md: `**Reading.** A chart.\n\n- ${esc("Cost")}`, lines: ["->", "**", "]", ">"] },
     // nor is it found inside a word or as markup: "]" inside "[1]", "->" inside "a->b", "**" as bold
-    { md: ["[1]", "a->b", "x]"].map((l) => `- ${esc(l)}`).join("\n") + "\n\n**Reading.** A chart.", lines: ["]", "->", "**"] },
+    { md: ["[1]", "a->b", "x]", "->b", "]x"].map((l) => `- ${esc(l)}`).join("\n") + "\n\n**Reading.** A chart.", lines: ["]", "->", "**"] },
     // it is found as a whitespace-delimited token of a line
     { md: `- ${esc("a -> b ]")}`, lines: ["->", "]"] },
   ];
@@ -728,6 +728,11 @@ test("a marker whose printed name holds an escaped character keeps its point, at
   assert.equal(p.status, 0, p.stderr);
   const rows = JSON.parse(p.stdout) as (string | null)[];
   points.forEach((x, k) => assert.ok(rows[k]?.startsWith(`| ${esc(x.id)} | `), `${x.id}: ${rows[k]}`));
+  // a first cell that starts with the name and a space is its row too, escapes and emphasis read as a reader sees them
+  const other = runPython([join(ROOT, "test/support/figure_points.py"), join(ROOT, "agent/subagents/extractor/sandbox/workspace/paper_extract/harness")],
+    { input: JSON.stringify({ md: "| x | 0 |\n| **a\\]b (ours)** | 1 |\n| a\\|b\\* | 2 |\n| a | 3 |", names: ["a]b", "a|b*", "a|b", "b"] }) });
+  assert.equal(other.status, 0, other.stderr);
+  assert.deepEqual(JSON.parse(other.stdout), ["| **a\\]b (ours)** | 1 |", "| a\\|b\\* | 2 |", null, null]);
 });
 
 test("meaning.py's whole figure-text check finds escaped lines of punctuation, and fails a figure that leaves one out", { skip: !hasPython && "no python3" }, () => {
