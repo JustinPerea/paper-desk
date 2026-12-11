@@ -36,7 +36,21 @@ export const JUSTIN_AUTH = defaultGitHubAuth({
 } as unknown as GitHubInboundContext);
 
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
-const REPORT_PASS = "# Validation report\n\n**Verdict: PASS**\n\n- Exact 8-gram coverage (strictest view): **99.75%**\n- Accounted for: **100.00%**\n";
+/** The fixed head validate.py writes as the first lines of validation_report.md (lines 1 to 7, then line 8 on a FAIL). */
+export function reportHead(verdict: "PASS" | "FAIL" = "PASS", shares: { exact?: string; accounted?: string; words?: number } = {}): string {
+  return [
+    "# Validation report",
+    "",
+    `**Verdict: ${verdict}**`,
+    "Route: PDF text layer (the PDF route was requested).",
+    `Exact 8-gram coverage: ${shares.exact ?? "99.75"}%`,
+    `Accounted for: ${shares.accounted ?? "100.00"}%`,
+    `PDF words: ${shares.words ?? 12345}`,
+    verdict === "FAIL" ? "Failures: unaccounted text" : "",
+    "",
+  ].join("\n");
+}
+const REPORT_PASS = `${reportHead()}## 1. Text accounting\n\n- Exact 8-gram coverage (strictest view): **99.75%**\n- Accounted for: **100.00%**\n`;
 
 /** The files the harness's PDF route leaves in out/, small: text, data, an empty table part and two PNG crops. */
 export function syntheticBundle(stem: string): Record<string, string | Uint8Array> {

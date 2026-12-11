@@ -30,7 +30,35 @@ sys.path.insert(0, str(HARNESS))
 import agent_files  # noqa: E402
 import fetch as fetch_mod  # noqa: E402
 import prose_rules  # noqa: E402
+import route_reasons  # noqa: E402
 import safe_exec  # noqa: E402
+
+
+ROUTE_LINES = {route_reasons.TEX_ROUTE_LINE} | {route_reasons.route_line("pdf", r) for r in route_reasons.SENTENCES}
+_SHARE = r"([0-9]{1,3}\.[0-9]{2})%"
+
+
+def parse_report_head(txt):
+    """The verdict and shares from the first seven lines of validation_report.md, read by position and whole line, or None.
+
+    Line 1 is "# Validation report", line 2 is empty, lines 3 to 7 are the bold verdict, the route's fixed line, the
+    exact 8-gram share, the accounted-for share and the PDF word count, in that order. validate.py writes them from
+    numbers and fixed words only. Nothing else in the report is searched, so a line elsewhere that looks like one of
+    these (the report carries text from the paper in its warnings, bullets and quoted contexts) changes nothing; a
+    head that is missing, out of order, duplicated or malformed gives None, and every caller treats None as not PASS."""
+    lines = txt.split("\n")
+    if len(lines) < 7 or lines[0] != "# Validation report" or lines[1] != "":
+        return None
+    m_v = re.fullmatch(r"\*\*Verdict: (PASS|FAIL)\*\*", lines[2])
+    m_ex = re.fullmatch(r"Exact 8-gram coverage: " + _SHARE, lines[4])
+    m_acc = re.fullmatch(r"Accounted for: " + _SHARE, lines[5])
+    m_w = re.fullmatch(r"PDF words: (0|[1-9][0-9]*)", lines[6])
+    if not (m_v and lines[3] in ROUTE_LINES and m_ex and m_acc and m_w):
+        return None
+    exact, accounted = float(m_ex.group(1)), float(m_acc.group(1))
+    if exact > 100 or accounted > 100:
+        return None
+    return {"verdict": m_v.group(1), "exact": exact, "accounted": accounted, "pdf_words": int(m_w.group(1))}
 
 
 def _parse_report(P):
@@ -47,22 +75,18 @@ def _parse_report(P):
             "missing_agent_files": [],
         }
     txt = rep_path.read_text()
-    m_v = re.search(r"\*\*Verdict:\s*(\w+)\*\*", txt)
-    m_acc = re.search(r"Accounted for:\s*\*\*([\d.]+)%\*\*", txt)
-    m_ex = re.search(r"Exact 8-gram coverage[^*]*\*\*([\d.]+)%\*\*", txt)
-    m_w = re.search(r"PDF words:\s*(\d+)", txt)
-
+    head = parse_report_head(txt)
+    # a report whose head is not the fixed block is read as not PASS; the failure names sit on line 8, only to be printed
+    lines = txt.split("\n")
+    names = lambda line: [f.strip() for f in line[len("Failures: "):].split(",") if f.strip()]
     failures = []
-    m_vfail = re.search(r"\*\*Verdict:\s*FAIL\*\*\s*\(failures?:\s*([^)]+)\)", txt)
-    if m_vfail:
-        failures = [f.strip() for f in m_vfail.group(1).split(",") if f.strip()]
-    else:
-        m_fail = re.search(r"failures:\s*(\[.*?\])", txt)
-        if m_fail:
-            try:
-                failures = json.loads(m_fail.group(1).replace("'", '"'))
-            except Exception:
-                failures = [m_fail.group(1)]
+    if head is None:
+        # validate's short report for a route it was not given (no shares computed) names its failure on line 4; the
+        # verdict stays UNKNOWN either way
+        short = len(lines) > 3 and lines[2] == "**Verdict: FAIL**" and lines[3].startswith("Failures: ")
+        failures = names(lines[3]) if short else ["validation_report.md head malformed"]
+    elif head["verdict"] == "FAIL" and len(lines) > 7 and lines[7].startswith("Failures: "):
+        failures = names(lines[7])
 
     warnings = []
     in_warn = False
@@ -91,10 +115,10 @@ def _parse_report(P):
 
     missing_agent = _find_missing_agent_files(P)
     return {
-        "verdict": m_v.group(1) if m_v else "UNKNOWN",
-        "accounted": float(m_acc.group(1)) if m_acc else None,
-        "exact": float(m_ex.group(1)) if m_ex else None,
-        "pdf_words": int(m_w.group(1)) if m_w else None,
+        "verdict": head["verdict"] if head else "UNKNOWN",
+        "accounted": head["accounted"] if head else None,
+        "exact": head["exact"] if head else None,
+        "pdf_words": head["pdf_words"] if head else None,
         "failures": failures,
         "warnings": warnings,
         "missing_agent_files": missing_agent,

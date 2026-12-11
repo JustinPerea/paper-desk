@@ -51,6 +51,14 @@ test("texOutcome: 3 is a bundle, 124 and 137 the time limit, anything else no bu
   for (const [exit, want] of cases) assert.equal(texOutcome(exit), want, String(exit));
 });
 
+test("a TeX stage that hit the time limit (exit 124 or 137) becomes the PDF route with the reason tex_over_budget", () => {
+  for (const exit of EXIT_TIME_LIMIT) {
+    assert.deepEqual(decide({ ...base, tex: texOutcome(exit) }), run_pdf("tex_over_budget"), `exit ${exit}`);
+    // a kept TeX route has no fallback: it stops with the same reason
+    assert.deepEqual(decide({ ...base, requested: "tex", tex: texOutcome(exit) }), stop("tex_over_budget"), `exit ${exit}, tex asked for`);
+  }
+});
+
 test("decide: one table for pdf, tex and auto", () => {
   const cases: [string, Partial<RouteState>, Next][] = [
     ["pdf asked for", { requested: "pdf" }, run_pdf("route_forced_pdf")],

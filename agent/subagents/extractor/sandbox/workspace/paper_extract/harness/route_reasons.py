@@ -38,5 +38,13 @@ def route_from_env(environ=None):
     return None
 
 
+TEX_ROUTE_LINE = "Route: TeX source."
+
+
+def route_line(route, reason):
+    """Line 4 of validation_report.md: the route in fixed words. The PDF route names its reason's sentence."""
+    return TEX_ROUTE_LINE if route == "tex" else f"Route: PDF text layer ({SENTENCES[reason]})."
+
+
 def capitalised(sentence):
     return sentence[:1].upper() + sentence[1:]

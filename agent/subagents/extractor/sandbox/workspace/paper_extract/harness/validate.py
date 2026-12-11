@@ -45,7 +45,8 @@ _route_env = route_reasons.route_from_env()
 _route_fail = (None if _route_env and man.get("route") == _route_env[0] else
                "bundle is not from the route that was run" if _route_env else "route not given by the caller")
 if _route_fail:
-    _route_report = [f"**Verdict: FAIL** (failures: {_route_fail})", ""]
+    # no shares were computed, so this short report is not the full head: the parsers read it as not PASS
+    _route_report = ["**Verdict: FAIL**", f"Failures: {_route_fail}", ""]
     (O / "validation_report.md").write_text("\n".join(["# Validation report", ""] + _route_report) + "\n")
     print("\n".join(_route_report))
     print("failures:", [_route_fail])
@@ -1361,8 +1362,17 @@ _stray = [] if failures else report_guard.stray(report)
 if _stray:
     report += ["", "## Report guard", "", f"- FAIL; a passing report holds lines only a failing one may hold: {_stray}"]
     failures.append("report guard")
-head = [f"**Verdict: {'PASS' if not failures else 'FAIL'}**" + (f" (failures: {', '.join(failures)})" if failures else
-        " (every check below that can fail the run passed)"), ""]
+# The report opens with a fixed block (cli.py's _parse_report and extract-core.ts's parseReport read these seven lines by
+# position and nothing else): numbers, fixed words and the route's fixed sentence, never text from the paper. The
+# failure names follow on line 8, outside the block, folded to one line each; no reader takes a verdict from them.
+head = ["**Verdict: " + ("FAIL" if failures else "PASS") + "**",
+        route_reasons.route_line(ROUTE, ROUTE_REASON),
+        f"Exact 8-gram coverage: {exact_share:.2%}",
+        f"Accounted for: {acc:.2%}",
+        f"PDF words: {tot}"]
+if failures:
+    head.append("Failures: " + ", ".join(" ".join(f.split()) for f in failures))
+head.append("")
 if warnings:
     head += ["**Warnings** (do not fail the run):", ""] + [f"- {w}" for w in warnings] + [""]
 report[2:2] = head

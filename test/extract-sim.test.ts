@@ -7,7 +7,7 @@ import { gatePaper, openPaperPr } from "../agent/lib/extract-steps";
 import extractPdf from "../agent/subagents/extractor/tools/extract_pdf";
 import publishNight from "../agent/tools/publish_night";
 import { FakeGitHub } from "./support/fake-github";
-import { ABS_HTML, FAKE_PDF, FakeExtractSandbox, ID, JUSTIN_AUTH, runExtract, sha256, syntheticBundle, withFakeFetch } from "./support/extract-sim";
+import { ABS_HTML, FAKE_PDF, FakeExtractSandbox, ID, JUSTIN_AUTH, reportHead, runExtract, sha256, syntheticBundle, withFakeFetch } from "./support/extract-sim";
 import { APP_AUTH } from "./support/night-sim";
 
 /**
@@ -221,7 +221,7 @@ test("a PDF over the page cap, or one pdfinfo can't read, never reaches the harn
 
 test("only a PASS bundle from a run that exited 0 and finished in time, naming this paper, with nothing but allowed files, is uploaded", async () => {
   const cases: [string, (stem: string) => Record<string, string | Uint8Array | { symlink: string }>, RegExp][] = [
-    ["FAIL verdict", (s) => ({ ...syntheticBundle(s), "validation_report.md": "**Verdict: FAIL** (failures: unaccounted text)\n" }), /\(verdict_fail\)/],
+    ["FAIL verdict", (s) => ({ ...syntheticBundle(s), "validation_report.md": reportHead("FAIL") }), /\(verdict_fail\)/],
     ["no report", (s) => {
       const b: Record<string, string | Uint8Array> = syntheticBundle(s);
       delete b["validation_report.md"];
@@ -290,7 +290,7 @@ test("reads from the sandbox are bounded: a file that grows after the listing, a
 
   // A report over its cap is not read whole, and counts as no report.
   const report = sandbox();
-  report.bundle = (s) => ({ ...syntheticBundle(s), "validation_report.md": `**Verdict: PASS**\n${"x".repeat(MAX_REPORT_BYTES)}` });
+  report.bundle = (s) => ({ ...syntheticBundle(s), "validation_report.md": `${reportHead()}${"x".repeat(MAX_REPORT_BYTES)}` });
   const b = await runExtract({ sandbox: report });
   assert.match(b.result.summary, /\(extraction_failed\)/);
   assert.ok(report.chunksRead <= 1 + MAX_REPORT_BYTES / 65536, `read ${report.chunksRead} chunks`);

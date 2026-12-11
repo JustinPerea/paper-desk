@@ -89,7 +89,7 @@ test("an unknown PAPER_ROUTE_REASON stops each program without printing the valu
   const v = script("validate.py", paper, { PAPER_ROUTE: "pdf", PAPER_ROUTE_REASON: SENTINEL });
   assert.equal(v.status, 1);
   assert.ok(!(v.stdout + v.stderr + report(paper)).includes(SENTINEL));
-  assert.match(report(paper), /^\*\*Verdict: FAIL\*\* \(failures: route not given by the caller\)$/m);
+  assert.match(report(paper), /^\*\*Verdict: FAIL\*\*\nFailures: route not given by the caller$/m);
 });
 
 test("validate takes the route only from its environment: anything but tex with no reason, or pdf with a known reason, is a FAIL", skip, () => {
@@ -97,7 +97,7 @@ test("validate takes the route only from its environment: anything but tex with 
   const fail = (extra: Record<string, string>, line: string, why: string) => {
     const r = script("validate.py", paper, extra);
     assert.equal(r.status, 1, why);
-    assert.match(report(paper), new RegExp(`^# Validation report\\n\\n\\*\\*Verdict: FAIL\\*\\* \\(failures: ${re(line)}\\)\\n`), why);
+    assert.match(report(paper), new RegExp(`^# Validation report\\n\\n\\*\\*Verdict: FAIL\\*\\*\\nFailures: ${re(line)}\\n`), why);
     assert.ok(!(r.stdout + r.stderr + report(paper)).includes(SENTINEL), why);
   };
   const missing = "route not given by the caller";

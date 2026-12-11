@@ -23,6 +23,13 @@ safe_exec.GRACE_S = 1.0
 
 STAGE_SRC = r'''
 import json, os, pathlib, signal, subprocess, sys, time
+
+def report_head(verdict, failures=""):
+    """The fixed head validate.py writes: lines 1 to 7, then the failure names on line 8 of a FAIL."""
+    return "\n".join(["# Validation report", "", "**Verdict: " + verdict + "**", "Route: PDF text layer (the PDF route was requested).",
+                      "Exact 8-gram coverage: 99.75%", "Accounted for: 100.00%", "PDF words: 12345",
+                      ("Failures: " + failures) if failures else "", ""])
+
 route, label, P = sys.argv[1], sys.argv[2], pathlib.Path(sys.argv[3])
 spec = json.loads((P.parent / "spec.json").read_text())
 action = spec.get(route + ":" + label, "ok")
@@ -57,18 +64,18 @@ if action in ("plant_links", "plant_fifo"):  # a stage that plants a link or a F
     sys.exit(0)
 if action == "agentcheck":  # validate: PASS unless an agent file fails the agent-text check
     if bad_agent:
-        (P / "out/validation_report.md").write_text("**Verdict: FAIL** (failures: agent text: numbers not in the paper)\n")
+        (P / "out/validation_report.md").write_text(report_head("FAIL", "agent text: numbers not in the paper"))
         sys.exit(1)
-    (P / "out/validation_report.md").write_text("**Verdict: PASS**\n")
+    (P / "out/validation_report.md").write_text(report_head("PASS"))
     sys.exit(0)
 if action.startswith("report:"):
     _, verdict, rc = action.split(":")
     if verdict == "PASS":
-        (P / "out/validation_report.md").write_text("**Verdict: PASS**\n")
+        (P / "out/validation_report.md").write_text(report_head("PASS"))
     elif verdict == "FAIL":
-        (P / "out/validation_report.md").write_text("**Verdict: FAIL** (failures: unaccounted text)\n")
+        (P / "out/validation_report.md").write_text(report_head("FAIL", "unaccounted text"))
     elif verdict != "none":
-        (P / "out/validation_report.md").write_text("**Verdict: " + verdict + "**\n")
+        (P / "out/validation_report.md").write_text(report_head(verdict))
     sys.exit(int(rc))
 if action.startswith("hang"):
     (P.parent / "stage.pid").write_text(str(os.getpid()))
@@ -522,6 +529,13 @@ out["kept_pdf_agent_fail"] = run(with_agent("kept_pdf_agent_fail", BAD_AGENT), A
 out["kept_tex_stage_fails"] = run(with_agent("kept_tex_stage_fails"), {**PASS, "tex:3 tables": "fail_if_agent"}, route="tex")
 # Nothing in work/, out/ or agent/ chooses the route: a folder holding an earlier run's record, marker and bundle that
 # all say otherwise, and an agent file naming a route, runs the route it is given.
+def report_head(verdict, failures=""):
+    """The fixed head validate.py writes: lines 1 to 7, then the failure names on line 8 of a FAIL."""
+    return "\n".join(["# Validation report", "", "**Verdict: " + verdict + "**", "Route: PDF text layer (the PDF route was requested).",
+                      "Exact 8-gram coverage: 99.75%", "Accounted for: 100.00%", "PDF words: 12345",
+                      ("Failures: " + failures) if failures else "", ""])
+
+
 def seeded(name, claim):
     P = paper(name)
     (P / "work").mkdir()
@@ -529,7 +543,7 @@ def seeded(name, claim):
     (P / "work/route.json").write_text(json.dumps(rec))
     (P / cli.STOP_MARKER).write_text(json.dumps(rec))
     (P / "out").mkdir()
-    (P / "out/validation_report.md").write_text("**Verdict: PASS**\n")
+    (P / "out/validation_report.md").write_text(report_head("PASS"))
     (P / "agent").mkdir()
     (P / "agent/route.json").write_text(json.dumps({"route": claim[0]}))
     return P

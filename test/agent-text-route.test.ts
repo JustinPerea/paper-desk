@@ -121,7 +121,7 @@ test("every report line that may quote agent text is one report_guard knows, and
   assert.match(src("prose_rules.py"), /"- FAIL; JSON that readers may take two ways /);
   // validate.py runs the guard on the finished report, before it sets the verdict
   const v = src("validate.py");
-  assert.ok(v.indexOf("report_guard.stray(report)") > 0 && v.indexOf("report_guard.stray(report)") < v.indexOf('head = [f"**Verdict:'));
+  assert.ok(v.indexOf("report_guard.stray(report)") > 0 && v.indexOf("report_guard.stray(report)") < v.indexOf('head = ["**Verdict: "'));
 });
 
 test("agent files beside out/ are never published, and a file in out/code stops the upload", async () => {
