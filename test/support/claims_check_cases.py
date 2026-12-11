@@ -38,6 +38,14 @@ def claim(**c):
     return claims_check.verdict(agent_data.load_json_spelled(json.dumps(c)), W)
 
 
+W_ROUND = prose_rules.Witness(P0, {}, "Of 97 runs, 41 failed, 42% of them; an exponent of 1.25 on a base of 3 gives 4.")
+
+
+def claim_in(w, **c):
+    """The verdict record of one claim, read against the witness w."""
+    return claims_check.verdict(agent_data.load_json_spelled(json.dumps(c)), w)
+
+
 def raw(text):
     return claims_check.verdict(agent_data.load_json_spelled(text), W)
 
@@ -91,6 +99,11 @@ out = {"verdicts": {
     "round half up": claim(expr="round(5/2)", stated=3),
     "round half down": claim(expr="-round(-5/2)", stated=3),
     "round places": claim(expr="round(0.617, 1)", stated=0.6),
+    # the README's and the worklist's examples: a value the paper prints rounded is compared through round()
+    "printed rounded, percentage": claim_in(W_ROUND, expr="round(41/97*100)", stated=42),
+    "printed rounded, percentage without round": claim_in(W_ROUND, expr="41/97*100", stated=42),
+    "printed rounded, power": claim_in(W_ROUND, expr="round(3**1.25)", stated=4),
+    "printed rounded, power without round": claim_in(W_ROUND, expr="3**1.25", stated=4),
     "functions": claim(expr="max([0.1, 0.2]) + min(0.3, 0.4) + abs(-0.1) + sum([0.1, 0.1]) + len([0.1, 0.2])",
                        stated=3),
     "sqrt": claim(expr="sqrt(2)", stated=1.4),

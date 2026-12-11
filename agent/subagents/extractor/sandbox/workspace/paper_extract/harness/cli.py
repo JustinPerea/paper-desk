@@ -193,8 +193,10 @@ def claim_items(P):
                     "mention it, word it this way, as values the paper prints that disagree, without blaming the "
                     "authors.")
         elif v == "DIFF":
-            text = (f"Claim {i} does not check: {_claim_says(r)}. Correct expr or stated; if the printed values "
-                    "themselves disagree, set expect to mismatch.")
+            text = (f"Claim {i} does not check: {_claim_says(r)}. Correct expr or stated; a value the paper prints "
+                    "rounded is compared through round() (round(41/97*100) == 42 for a percentage printed as 42%, "
+                    "round(3**1.25) == 4 for a power printed as 4); if the printed values themselves disagree, set "
+                    "expect to mismatch.")
         elif v == "STALE":
             text = f"Claim {i} has expect mismatch, but the printed values agree: {_claim_says(r)}. Remove expect."
         elif v == "UNPRINTED":

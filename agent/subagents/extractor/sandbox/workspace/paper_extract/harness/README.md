@@ -509,7 +509,9 @@ it, not from how the claim writes it: a number printed with a decimal point stan
 mantissa (`1e9`, 3 × 10^9), is exact. A value printed more than one way takes its coarsest printing, and a number
 written with more digits than the paper prints (`0.750` where it prints `0.75`) does not count as printed. A value
 measured in a figure is never exact, and never counts in a claim with `"expect": "mismatch"`, whose numbers must all
-be printed. Round explicitly with `round()` (a half rounds away from zero). A `tol` key is not read.
+be printed. A value the paper prints rounded is compared through `round()`, which rounds a half away from zero:
+`round(41/97*100) == 42` for a percentage printed as 42%, `round(3**1.25) == 4` for a power printed as 4, where
+`41/97*100 == 42` and `3**1.25 == 4` are `DIFF`. A `tol` key is not read.
 
 `==` holds when the two sides can be equal within that precision; `<`, `>`, `<=` and `>=` are decided at the printed
 values themselves (`7.5 < 7.5` does not hold). A claim is `OK` when its relation holds and `DIFF` when it does not; a

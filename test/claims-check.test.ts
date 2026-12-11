@@ -54,6 +54,11 @@ test("how exact a number is comes from its printed digits, and the claim's tol i
 test("the arithmetic is exact over fractions, round takes a half away from zero, and the functions round outward", { skip: !hasPython }, () => {
   for (const name of ["exact comparison", "== within the printed precision", "round half up", "round half down", "round places", "functions", "sqrt", "non-integer power", "exp and log"])
     assert.equal(v(name), "OK", name);
+  // the README's and the worklist's examples: a value printed rounded checks through round(), and only through it
+  for (const kind of ["percentage", "power"]) {
+    assert.equal(v(`printed rounded, ${kind}`), "OK", kind);
+    assert.equal(v(`printed rounded, ${kind} without round`), "DIFF", kind);
+  }
   assert.deepEqual(verdicts()["comparison undecided"], { verdict: "ERROR", why: "a comparison the evaluator cannot decide" });
   // a printed mantissa with decimals stands for its rounding, in e-notation too; an integer mantissa is exact
   assert.equal(v("e-notation with decimals"), "OK");
@@ -188,6 +193,7 @@ test("section 4 gives counts; check/claim_verdicts.json holds each verdict, and 
   assert.match(text(1), /^Claim 1: the printed values disagree: `100 \+ 200` gives 300, the paper prints 301\. /);
   assert.match(text(1), /without blaming the authors\.$/);
   assert.match(text(3), /^Claim 3 does not check: `30 \+ 10` gives 40, the paper prints 41\. /);
+  assert.match(text(3), /a value the paper prints rounded is compared through round\(\) \(round\(41\/97\*100\) == 42 /);
   assert.match(text(4), /^Claim 4 has expect mismatch, but the printed values agree: /);
   assert.match(text(5), /: 86400\. Write each number in expr as the paper prints it, with no more digits than it prints, /);
   assert.equal(text(6), "Claim 6 cannot be evaluated: an expression other than arithmetic over numbers.");
