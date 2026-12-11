@@ -292,9 +292,18 @@ const LATEX_SYMBOL: Record<string, string> = {
   mid: "|",
   max: "max",
 };
-const LATEX_TEXT = new Set(["text", "mathrm", "operatorname", "mathbf", "mathit", "mathsf", "mathtt"]);
-/** Old-style font switches: they act from the switch to the end of the enclosing group. */
-const LATEX_FONT_SWITCH = new Set(["bf", "it", "rm", "sf", "tt"]);
+/**
+ * The face a typed letter or digit is set in: \mathcal's, bold or sans-serif, or "" for the letter itself (math italic,
+ * roman, and monospace, which the folds read as the letter). A bold or sans-serif letter is Unicode's mathematical
+ * one, which nfkcKeeping keeps (𝐳 is not z; lib/acceptance-alphabets.ts).
+ */
+type Face = "" | "cal" | "bf" | "sf";
+/** Commands that set their argument in a face. \text keeps the face around it. */
+const LATEX_FACE_COMMAND: Record<string, Face> = { mathrm: "", operatorname: "", mathit: "", mathtt: "", mathbf: "bf", mathsf: "sf" };
+/** Old-style font switches: they set the face from the switch to the end of the enclosing group. */
+const LATEX_FONT_SWITCH: Record<string, Face> = { bf: "bf", it: "", rm: "", sf: "sf", tt: "", cal: "cal" };
+/** Code points of the capital A, small a and digit zero of Unicode's mathematical bold and sans-serif letters. */
+const FACE_START: Record<"bf" | "sf", [number, number, number]> = { bf: [0x1d400, 0x1d41a, 0x1d7ce], sf: [0x1d5a0, 0x1d5ba, 0x1d7e2] };
 const MATHBB: Record<string, string> = { E: "𝔼", "1": "⊮" }; // the truth prints \mathbb{1} as U+22AE
 const MATHCAL: Record<string, string> = { I: "ℐ", D: "𝒟", W: "𝒲", L: "ℒ" };
 
@@ -303,9 +312,35 @@ class LatexError extends Error {}
 /** Reduces LaTeX to the symbols a reader sees, in reading order. Throws LatexError on a command it does not know. */
 export function latexToSymbols(src: string): string {
   let pos = 0;
-  /** Inside a \cal group: a typed letter is set in \mathcal's font. */
-  let cal = false;
+  /** The face typed letters are set in here; a command's own letters (\max, \theta) keep their font. */
+  let face: Face = "";
   const peek = (): string => src[pos] ?? "";
+
+  function inFace<T>(f: Face, read: () => T): T {
+    const outer = face;
+    face = f;
+    try {
+      return read();
+    } finally {
+      face = outer;
+    }
+  }
+
+  /** A typed character as the face sets it. */
+  function typed(c: string): string {
+    if (face === "cal" && /[A-Za-z]/.test(c)) {
+      const hit = MATHCAL[c];
+      if (hit === undefined) throw new LatexError(`unknown LaTeX command \\cal{${c}}`);
+      return hit;
+    }
+    if (face === "bf" || face === "sf") {
+      const [capital, small, zero] = FACE_START[face];
+      if (/[A-Z]/.test(c)) return String.fromCodePoint(capital + c.charCodeAt(0) - 65);
+      if (/[a-z]/.test(c)) return String.fromCodePoint(small + c.charCodeAt(0) - 97);
+      if (/[0-9]/.test(c)) return String.fromCodePoint(zero + c.charCodeAt(0) - 48);
+    }
+    return c === "-" ? "−" : c;
+  }
 
   function skipSpace(): void {
     while (/\s/.test(peek())) pos++;
@@ -323,7 +358,7 @@ export function latexToSymbols(src: string): string {
     if (peek() === "\\") return command();
     const c = peek();
     pos++;
-    return c === "-" ? "−" : c;
+    return typed(c);
   }
 
   function braced(): string {
@@ -355,19 +390,20 @@ export function latexToSymbols(src: string): string {
       const b = arg();
       return a + b;
     }
-    if (LATEX_TEXT.has(name)) return arg();
-    if (LATEX_FONT_SWITCH.has(name) || name === "cal") skipSpace(); // TeX skips the spaces after a control word
-    if (LATEX_FONT_SWITCH.has(name)) return seq("}", true);
-    if (name === "cal") {
-      // \cal sets the letters typed after it in its group in \mathcal's font; a command's own letters (\max, \mathrm{d})
-      // keep their font
-      cal = true;
+    if (name === "text") return arg();
+    const set = LATEX_FACE_COMMAND[name];
+    if (set !== undefined) return inFace(set, arg);
+    const sw = LATEX_FONT_SWITCH[name];
+    if (sw !== undefined) {
+      // the switch sets the letters typed after it in its group; TeX skips the spaces after a control word
+      skipSpace();
+      face = sw;
       return seq("}", true);
     }
     if (name === "bar") return arg() + "̄";
     if (name === "mathbb" || name === "mathcal") {
       const table = name === "mathbb" ? MATHBB : MATHCAL;
-      const raw = arg();
+      const raw = inFace("", arg);
       const hit = table[raw];
       if (hit === undefined) throw new LatexError(`unknown LaTeX command \\${name}{${raw}}`);
       return hit;
@@ -380,36 +416,27 @@ export function latexToSymbols(src: string): string {
   /** With `scope`, reads up to the enclosing group's closing brace (left unread) or the end of the input. */
   function seq(close: string | null, scope = false): string {
     let out = "";
-    const outer = cal;
+    const outer = face;
     while (pos < src.length) {
       const c = peek();
       if (close !== null && c === close) {
         if (!scope) pos++;
-        cal = outer;
+        face = outer;
         return out;
       }
-      if (c === "\\") {
-        const typed = cal;
-        cal = false;
-        out += command();
-        cal = typed;
-      } else if (c === "{") {
+      if (c === "\\") out += command();
+      else if (c === "{") {
         pos++;
         out += seq("}");
       } else if (c === "}") throw new LatexError("unbalanced }");
       else if (c === "_" || c === "^" || c === "&") pos++;
-      else if (cal && /[A-Za-z]/.test(c)) {
-        const hit = MATHCAL[c];
-        if (hit === undefined) throw new LatexError(`unknown LaTeX command \\cal{${c}}`);
-        out += hit;
-        pos++;
-      } else {
-        out += c === "-" ? "−" : c;
+      else {
+        out += typed(c);
         pos++;
       }
     }
     if (close !== null && !scope) throw new LatexError("unbalanced {");
-    cal = outer;
+    face = outer;
     return out;
   }
 

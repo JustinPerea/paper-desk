@@ -405,7 +405,7 @@
 },
 "fractions": 0,
 "alternates": [],
-"letters": "111cfrrrrrtttzzθ"
+"letters": "111frrrrrtttθ𝐜𝐳𝐳"
 },
 {
 "page": 3,
@@ -433,7 +433,7 @@
 "why": "The page prints \\coloneqq as a colon and an equals sign: mathtools.sty (v1.30) line 487 defines \\MATHT@coloneq as {\\vcentcolon\\mathrel{\\mkern-1.2mu}=}, and lines 506 and 531 make \\coloneqq that. The e-print loads mathtools at main.tex line 5 and writes \\coloneqq at line 133; LaTeXML writes ≔."
 }
 ],
-"letters": "112ceglooprrrrtttxxzθλℒ𝔼"
+"letters": "112grrrrtttθλℒ𝐱𝐱𝐳𝔼𝖢𝖤𝗅𝗈𝗈𝗉"
 },
 {
 "page": 3,
@@ -464,7 +464,7 @@
 "why": "As in equation (2): \\coloneqq at main.tex line 141 prints a colon and an equals sign (mathtools.sty lines 487, 506 and 531)."
 }
 ],
-"letters": "113aadgjjjjjkmppprtxxy"
+"letters": "113jjjjjkpt𝐝𝐩𝐩𝐱𝐲𝖺𝖺𝗀𝗆𝗋𝗑"
 },
 {
 "page": 4,
@@ -485,7 +485,7 @@
 },
 "fractions": 0,
 "alternates": [],
-"letters": "0114cfgjjjkkmmqrttttttzθẑẑẑẑ"
+"letters": "0114fgjjjkkrttttttθ𝐜𝐦𝐦𝐪𝐳𝐳̂𝐳̂𝐳̂𝐳̂"
 },
 {
 "page": 4,
@@ -506,7 +506,7 @@
 },
 "fractions": 0,
 "alternates": [],
-"letters": "15cegjjjjkmtttwxxφẑℒ𝔼"
+"letters": "15gjjjjktttwφℒ𝐦𝐱𝐱𝐳̂𝔼𝖢𝖤"
 },
 {
 "page": 5,
@@ -528,7 +528,7 @@
 },
 "fractions": 0,
 "alternates": [],
-"letters": "06aacddefggjjjjjmrrtttttwwxθẑẑẑẑ"
+"letters": "06fgjjjjjrtttttwwθ𝐄𝐜𝐝𝐝𝐳̂𝐳̂𝐳̂𝐳̂𝖺𝖺𝗀𝗆𝗋𝗑"
 },
 {
 "page": 5,
@@ -551,7 +551,7 @@
 },
 "fractions": 1,
 "alternates": [],
-"letters": "27aabbbbbbgjjkmmmmmrtxπ𝒮"
+"letters": "27bbbbbbjjkmmmmtπ𝒮𝖺𝖺𝗀𝗆𝗋𝗑"
 },
 {
 "page": 28,
@@ -573,7 +573,7 @@
 },
 "fractions": 0,
 "alternates": [],
-"letters": "018aaabdddeggjjjjjmpqqrttvvvxxxẑ"
+"letters": "018egjjjjjpttvvvx𝐁𝐚𝐝𝐝𝐝𝐪𝐪𝐱𝐳̂𝖺𝖺𝗀𝗆𝗋𝗑"
 }
 ],
 "equation_numbers": [

@@ -2032,6 +2032,22 @@ Rules beyond the limits: regular files and directories only (every other typefla
   word as "ˆPr", and it now reads p̂r. The rebuilt truths change only there: 2611.33896v1's 27 "ˆz" are ẑ in `runs[]`
   and displays 4, 5, 6 and 8 hold ẑ, and 2611.26897v1's display 12 holds p̂. The hyphen truths and the other four
   papers rebuild byte for byte.
+- Bold and sans-serif letters are kept as printed in a display's letters and Eq. (1)'s symbols (the coordinator's
+  ruling, 2026-12-11), as script, double-struck and fraktur letters were. `math-alphabets.json` now holds two sets:
+  `letterforms` (the old 306: script, double-struck and fraktur, bold read as the plain weight), for table cells,
+  where a whole cell is set bold for emphasis; and `styles` (882), which adds the bold and sans-serif letters and
+  digits, keeps weight (a bold script letter is itself) and reads italic as upright (𝒛 as 𝐳, as math italic reads as
+  the letter). Monospace is folded in both. The builder reads the face from the font only inside display boxes
+  (`DISPLAY_FACES`): headings and cells are set in the same LMRoman-Bold and LMSans fonts, and a bold heading isn't a
+  vector. It stops on a display letter in a font the list doesn't name or in a monospace font, and on a display
+  word whose bold letters it can't read character by character. The LaTeX reader sets `\bf`, `\mathbf`, `\sf` and
+  `\mathsf` letters and digits in their face, and a font command now passes its face into the groups and arguments
+  inside it (`{\cal \bar L}` reads ℒ̄); `\boldsymbol` and `\bm` stay unknown, a FAIL.
+  The rebuilt truths change in 2611.33896v1's displays 1 to 8 (its vectors and the bold E and B; argmax, CE and loop
+  in sans-serif) and its Eq. (1) (𝐳 and 𝐜), and in 2611.26897v1's display 3, whose indicator \mathbf{1} is 𝟏. The
+  other four papers have no bold or sans-serif letter in a display box.
+  The TeX route's Eq. (1) for 2611.33896v1 comes from its LaTeX, `{\bf z}`, which the reader now reads bold, so it
+  can keep its PASS where the coordinator's list expected a flip; its display fences drop the `\bf` and fail.
 
 ## Prompt, output schema and agent files (figure step, piece 2, 2026-12-10, branch `figure/prompt`)
 

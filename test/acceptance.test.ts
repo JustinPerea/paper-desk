@@ -827,21 +827,30 @@ describe("LaTeX reduction", () => {
     equal(msg, "unknown LaTeX command \\mathfrak");
   });
 
-  it("reads 2611.33896v1 Eq. (1), written with old-style font switches, as the truth's symbols", () => {
+  it("reads 2611.33896v1 Eq. (1), written with old-style font switches, as the truth's symbols, bold letters bold", () => {
     const latex = "{\\bf z}^t_r = f_\\theta\\bigl({\\bf z}^t_{r-1};\\,{\\bf c}^{<t}_r\\bigr), \\qquad r=1,\\dots,R,";
     const got = foldSymbols(latexToSymbols(latex));
-    const truth = foldSymbols("zrt=fθ(zr−1t;cr<t),r=1,…,R,");
+    const truth = foldSymbols("𝐳rt=fθ(𝐳r−1t;𝐜r<t),r=1,…,R,");
     // the source writes ^t_r where the truth reads the subscript first; the truth marks those pairs unordered
-    equal(got, "ztr=fθ(ztr−1;c<tr),r=1,...,R,");
+    equal(got, "𝐳tr=fθ(𝐳tr−1;𝐜<tr),r=1,...,R,");
     equal(symbolsMatch(got, truth, [["r", "t"], ["r−1", "t"], ["r", "<t"]]), true);
+    // the PDF prints the z and c in LMRoman10-Bold: plain letters are other symbols
+    equal(symbolsMatch(foldSymbols(latexToSymbols(latex.replace(/\\bf /g, ""))), truth, [["r", "t"], ["r−1", "t"], ["r", "<t"]]), false);
   });
 
   it("an old-style switch acts to the end of its group; \\cal maps letters through the \\mathcal table", () => {
-    for (const f of ["bf", "it", "rm", "sf", "tt"]) {
+    for (const f of ["it", "rm", "tt"]) {
       equal(latexToSymbols(`{\\${f} a} b`), latexToSymbols("a b"), f);
       equal(latexToSymbols(`\\${f} a b`), latexToSymbols("a b"), f);
     }
-    for (const f of ["mathit", "mathsf", "mathtt"]) equal(latexToSymbols(`\\${f}{a} b`), latexToSymbols("a b"), f);
+    for (const f of ["mathit", "mathtt", "mathrm", "operatorname"]) equal(latexToSymbols(`\\${f}{a} b`), latexToSymbols("a b"), f);
+    // bold and sans-serif letters and digits are Unicode's mathematical ones, kept by the folds
+    equal(latexToSymbols("{\\bf a1} b"), "𝐚𝟏 b");
+    equal(latexToSymbols("\\bf a \\sf b"), "𝐚 𝖻");
+    equal(latexToSymbols("\\mathbf{Zz9}\\mathsf{Ce}\\mathbf x"), "𝐙𝐳𝟗𝖢𝖾𝐱");
+    equal(latexToSymbols("{\\bf z \\mathrm{d} \\theta \\max} z"), "𝐳 d θ max z");
+    equal(latexToSymbols("{\\bf \\mathbb{E} \\bar z}"), "𝔼 𝐳̄");
+    equal(foldSymbols("𝐳𝖢"), "𝐳𝖢");
     equal(latexToSymbols("{\\cal L} x"), "ℒ x");
     equal(latexToSymbols("{\\cal L} x"), latexToSymbols("\\mathcal{L} x"));
     equal(latexToSymbols("{\\cal LD}x"), "ℒ𝒟x");

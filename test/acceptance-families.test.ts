@@ -59,7 +59,7 @@ describe("mutants on items that pass (2611.33896v1, PDF route)", () => {
   };
 
   it("pass the items the mutants change", () => {
-    for (const k of ["text page 7", "text page 10", "text page 12", "figure-text Figure 3", "figure-text Figure 4", "figure-text strays", "display display 1", "display strays"]) equal(base.get(k), true, k);
+    for (const k of ["text page 7", "text page 10", "text page 12", "figure-text Figure 3", "figure-text Figure 4", "figure-text strays", "display strays"]) equal(base.get(k), true, k);
   });
   it("a changed digit fails its page and nothing else", () => {
     const n = line("Results. Tables 1 and 2 show the results.");
@@ -88,20 +88,34 @@ describe("mutants on items that pass (2611.33896v1, PDF route)", () => {
     moved.splice(list, 0, item as string);
     deepEqual(flips(base, grade(moved.join("\n"), truth)).sort(), ["figure-text Figure 3", "figure-text Figure 4"]);
   });
-  it("prose written into a display's fence fails that display and nothing else", () => {
-    const n = L.findIndex((l) => l.startsWith("z_r^t = f_θ(z_{r−1}^t; c_r^{<t})")) + 1;
-    ok(n > 0);
-    deepEqual(flips(base, grade(editLine(md, n, (l) => `${l} where the loop runs`), truth)), ["display display 1"]);
+  // The PDF prints display 1's z and c in bold (LMRoman10-Bold), and display 8's q, ẑ, a, d, B and one x, with argmax
+  // in sans-serif (LMSans10-Regular); this paper.md writes them all plain. Each test writes the fence as printed first.
+  const D1 = "𝐳_r^t = f_θ(𝐳_{r−1}^t; 𝐜_r^{<t}), r = 1,...,R, (1)";
+  const d8 = (z: string) => `𝐪^j(v) ∝ g(${z}^{t+j})(v) exp((𝐚_{⊤ ; 𝐝^{j−1}}𝐁)_v), 𝐝^j = 𝖺𝗋𝗀𝗆𝖺𝗑(𝐪^j), 𝐝^0 = 𝐱^t, (8)`;
+  it("display 1 passes with its bold letters written bold, and only then", () => {
+    const n = line("z_r^t = f_θ(z_{r−1}^t; c_r^{<t})");
+    equal(base.get("display display 1"), false);
+    deepEqual(flips(base, grade(editLine(md, n, () => D1), truth)), ["+display display 1"]);
+    // one bold letter written plain fails it again, as does a plain letter written bold
+    deepEqual(flips(base, grade(editLine(md, n, () => D1.replace("𝐜_r", "c_r")), truth)), []);
+    deepEqual(flips(base, grade(editLine(md, n, () => D1.replace("f_θ", "𝐟_θ")), truth)), []);
   });
-  it("display 8 passes with its hat written any of the three ways, and fails on a bare z, and nothing else moves", () => {
-    // this paper.md writes display 8's hat after its letter ("zˆ"), which reads as no hat; the page prints ẑ
-    const d8 = line("q^j(v) ∝ g(zˆ^{t+j})");
-    for (const hat of ["ẑ^{t+j}", "z\u0302^{t+j}", "ˆz^{t+j}", "hat(z)^{t+j}"])
-      deepEqual(flips(base, grade(editLine(md, d8, (l) => l.replace("zˆ^{t+j}", hat)), truth)), ["+display display 8"], hat);
-    const bare = editLine(md, d8, (l) => l.replace("zˆ^{t+j}", "z^{t+j}"));
-    deepEqual(flips(base, grade(bare, truth)), []);
-    const v = checkDisplays(reg, truth, readPaperText(reg, bare, truth)).find((x) => x.item === "display 8");
-    equal(v?.reason, 'the fence at L1335 adds "z" and leaves out "ẑ"');
+  it("prose written into a display's fence fails that display and nothing else", () => {
+    const n = line("z_r^t = f_θ(z_{r−1}^t; c_r^{<t})");
+    const printed = editLine(md, n, () => D1);
+    deepEqual(flips(grade(printed, truth), grade(editLine(printed, n, (l) => `${l} where the loop runs`), truth)), ["display display 1"]);
+  });
+  it("display 8 passes with its hat written any of the three ways over a bold z, and fails on a bare or plain z, and nothing else moves", () => {
+    const n = line("q^j(v) ∝ g(zˆ^{t+j})");
+    const zhat = "\u{1d433}\u0302"; // 𝐳̂: Unicode composes no bold letter with its hat
+    for (const hat of [zhat, "ˆ\u{1d433}", "hat(\u{1d433})"])
+      deepEqual(flips(base, grade(editLine(md, n, () => d8(hat)), truth)), ["+display display 8"], hat);
+    for (const [z, why] of [["\u{1d433}", '"𝐳"'], ["ẑ", '"ẑ"'], ["ˆz", '"ẑ"']] as const) {
+      const bad = editLine(md, n, () => d8(z));
+      deepEqual(flips(base, grade(bad, truth)), [], z);
+      const v = checkDisplays(reg, truth, readPaperText(reg, bad, truth)).find((x) => x.item === "display 8");
+      equal(v?.reason, `the fence at L${n - 1} adds ${why} and leaves out "${zhat}"`);
+    }
   });
   it("figure words with no figure-text list fail that figure, and nothing else", () => {
     const head = line("**Figure 3.**");
@@ -210,25 +224,29 @@ describe("the display check's operator sets", () => {
   });
 });
 
-describe("math alphabets: a script, double-struck or fraktur letter is not its plain letter", () => {
+describe("math alphabets: a script, double-struck, fraktur, bold or sans letter is not its plain letter", () => {
   const gen = join(fixtures, "ground-truth", "text", "math_alphabets.py");
   it("keep the letters Unicode's data gives, as stored, in both readers", { skip: !hasPython }, () => {
     const run = runPython([gen]);
     equal(run.status, 0, run.stderr);
-    const made = JSON.parse(run.stdout) as { unicode: string; kept: Record<string, string> };
-    const stored = JSON.parse(readFileSync(MATH_ALPHABETS_FILE, "utf8")) as { unicode: string; kept: Record<string, string> };
-    // the stored file names the Unicode version it was written from; Python 3.12 (Unicode 15.0) gives the same 306
+    const made = JSON.parse(run.stdout) as { unicode: string; kept: Record<string, Record<string, string>> };
+    const stored = JSON.parse(readFileSync(MATH_ALPHABETS_FILE, "utf8")) as { unicode: string; kept: Record<string, Record<string, string>> };
+    // the stored file names the Unicode version it was written from; Python 3.12 (Unicode 15.0) gives the same sets
     deepEqual(made.kept, stored.kept, `Python's Unicode ${made.unicode}, stored ${stored.unicode}`);
-    // every kept letter, each alone and after an italic letter and before a combining mark, read alike by both folds
-    const cases = [...KEPT.keys()].flatMap((c) => [c, `𝑥${c}\u0302`]).concat(["𝐵𝑅 ﬁ ² ϕ", "ℒ_R(r_ϕ,𝒟)", "𝓓 𝕱 ⅆ"]);
-    const py = runPython([gen, "--fold"], { input: JSON.stringify(cases) });
-    equal(py.status, 0, py.stderr);
-    deepEqual(JSON.parse(py.stdout), cases.map(nfkcKeeping));
+    for (const which of ["letterforms", "styles"] as const) {
+      // every kept letter, each alone and after an italic letter and before a combining mark, read alike by both folds
+      const cases = [...KEPT.styles.keys()].flatMap((c) => [c, `𝑥${c}\u0302`]).concat(["𝐵𝑅 ﬁ ² ϕ", "ℒ_R(r_ϕ,𝒟)", "𝓓 𝕱 ⅆ 𝒛 𝙯 𝚝"]);
+      const py = runPython([gen, "--fold", which], { input: JSON.stringify(cases) });
+      equal(py.status, 0, py.stderr);
+      deepEqual(JSON.parse(py.stdout), cases.map((c) => nfkcKeeping(c, which)), which);
+    }
   });
   it("fold math italic to the letter and keep the other alphabets (2305.18290 Eq. (2): ℒ_R(r_ϕ,𝒟))", () => {
-    equal(KEPT.size, 306);
+    deepEqual([KEPT.letterforms.size, KEPT.styles.size], [306, 882]);
     equal(nfkcKeeping("𝐵𝑅𝜂"), "BRη");
-    equal(nfkcKeeping("𝓓"), "𝒟"); // bold script reads as script: bold isn't told apart yet
+    // styles keeps weight and the sans face and reads italic as upright; letterforms reads bold as the plain weight
+    equal(nfkcKeeping("𝓓 𝒛 𝐳 𝙯 𝗓 𝟏 𝚝"), "𝓓 𝐳 𝐳 𝘇 𝗓 𝟏 t");
+    equal(nfkcKeeping("𝓓 𝒛 𝐳 𝙯 𝗓 𝟏 𝚝", "letterforms"), "𝒟 z z z z 1 t");
     const printed = letterUnits("ℒ_R(r_ϕ,𝒟)").sort();
     deepEqual(printed, ["r", "r", "φ", "ℒ", "𝒟"].sort());
     ok(printed.join() !== letterUnits("L_R(r_ϕ,D)").sort().join());
@@ -286,8 +304,20 @@ describe("math alphabets: a script, double-struck or fraktur letter is not its p
     const t2 = textTruth("2611.33896v1");
     const pdf = paperMd("pdf", "2611.33896v1");
     const v = checkDisplays(reg, t2, readPaperText(reg, pdf, t2));
-    match(v.find((x) => x.item === "display 2")?.reason ?? "", /leaves out "ℒ", "∑" ×2, "𝔼"$/);
-    match(v.find((x) => x.item === "display 7")?.reason ?? "", /adds "s", "σ" and leaves out "∑", "𝒮"$/);
+    match(v.find((x) => x.item === "display 2")?.reason ?? "", /leaves out "ℒ", "∑" ×2, "𝐱" ×2, "𝐳", "𝔼", /);
+    match(v.find((x) => x.item === "display 7")?.reason ?? "", /adds "a" ×2, "g", "m", "r", "s", "x", "σ" and leaves out "∑", "𝒮", /);
+  });
+  it("fail a display written with plain letters where the PDF prints bold or sans-serif ones", () => {
+    // 2611.33896v1 sets vectors in bold (\bf z: LMRoman10-Bold) and argmax and CE in sans-serif (LMSans10-Regular);
+    // 2611.26897v1 display 3 sets the indicator \mathbf{1} in TeXGyrePagella-Bold. Both routes write them plain.
+    const t2 = textTruth("2611.33896v1");
+    for (const route of ROUTES) {
+      const v = checkDisplays(reg, t2, readPaperText(reg, paperMd(route, "2611.33896v1"), t2));
+      match(v.find((x) => x.item === "display 1")?.reason ?? "", /adds "c", "z" ×2 and leaves out "𝐜", "𝐳" ×2$/, route);
+    }
+    const t3 = textTruth("2611.26897v1");
+    ok(t3.displays.find((d) => d.id === "display 3")?.letters.includes("𝟏"));
+    deepEqual(letterUnits("𝟏{g(π^⋆)=1}"), ["𝟏", "g", "π", "1"]);
   });
 });
 

@@ -37,10 +37,14 @@ the HTML is test/fixtures/<id>.html. Reads the grid truth ../tables/<id>.json, t
    column or indented by 8% of the column. Display lines of one column less than 6pt apart form one display. A word
    whose centre is in a display is class e. The script stops unless the displays and their numbers match the LaTeXML
    HTML's display equations (its top-level ltx_equation and ltx_equationgroup tables) one for one, in order.
-7. Display contents. `letters`: the letters and digits of the display's words (NFKC keeping script, double-struck and
-   fraktur letters, ∆ U+2206 read as Δ as in the hyphen builder's LETTER_FOLD, lower case), each with the
-   combining marks after it in its word, sorted. A capital set in a font whose capitals are a math alphabet reads as
-   that alphabet's letter (ALPHABET_FONTS: \mathcal's cmsy capitals print script letters whose text layer says A to Z); modifier letters such as ˆ and a combining circumflex are left out. `operators`: the relations, binary, large and prefix operators of OPERATORS among its
+7. Display contents. `letters`: the letters and digits of the display's words (NFKC keeping script, double-struck,
+   fraktur, bold and sans-serif letters, ∆ U+2206 read as Δ as in the hyphen builder's LETTER_FOLD, lower case), each
+   with the combining marks after it in its word, sorted. A capital set in a font whose capitals are a math alphabet
+   reads as that alphabet's letter (ALPHABET_FONTS: \mathcal's cmsy capitals print script letters whose text layer says
+   A to Z), and a letter or digit set in a bold or sans-serif font as Unicode's mathematical bold or sans-serif one
+   (DISPLAY_FACES: \bf z prints LMRoman10-Bold "z", 𝐳); the script stops on a display letter in a font DISPLAY_FACES
+   doesn't name, or in a monospace one. A hat is read with its letter (math_alphabets.py `hats`); other modifier letters
+   are left out. `operators`: the relations, binary, large and prefix operators of OPERATORS among its
    characters, each folded by FOLD (one symbol at two code points), with a math-extension slot letter read as the large
    operator cmex10 puts there (fontmath.ltx lines 253-256: \sum "50, \prod "51, \int "52; the display sizes are their
    successors X, Y, Z) and a hyphen set in a text font counted apart as text. `fractions`: LaTeXML's <mfrac> without
@@ -98,6 +102,71 @@ def alphabet_letter(ch, font):
             sys.exit(f"no {alphabet} letter for {ch!r}")
     return ch
 
+
+# The face each font sets a display's letters and digits in, for `letters`: a bold or sans-serif letter or digit reads
+# as Unicode's mathematical bold or sans-serif one, which math_alphabets.py's `styles` set keeps (2611.33896v1 sets
+# \bf z in LMRoman10-Bold, whose text layer says "z": 𝐳; 2611.26897v1 sets \mathbf{1} in TeXGyrePagella-Bold: 𝟏), and
+# a font named with no face sets the letter as alphabet_letter reads it. These are the fonts of every letter and digit
+# in the six papers' display boxes, with their families' other sizes and their bold and sans-serif kin. The script
+# stops on a display letter in a font not named here, or in a monospace font, which no set keeps. TeX's names: cmbx
+# is Computer Modern bold extended, cmmib bold math italic, cmss sans-serif, cmssi its slanted and cmssbx its bold
+# face; Latin Modern says the face in the name (LMRoman10-Bold, LMSans10-Regular). PyMuPDF cuts a span's font name at
+# 24 characters ("TeXGyrePagellaMath-Regul"), so each pattern matches the start of a name.
+DISPLAY_FACES = [
+    (re.compile(r"CMBX\d|CMMIB\d|LMRoman\d+-Bold|LMMathItalic\d+-Bold|TeXGyrePagella-Bold"), "BOLD"),
+    (re.compile(r"CMSSBX\d|LMSans\d+-Bold"), "SANS-SERIF BOLD"),
+    (re.compile(r"CMSS\d|CMSSI\d|LMSans\d+-(?:Regular|Oblique)"), "SANS-SERIF"),
+    (re.compile(r"CMTT\d|LMMono"), "MONOSPACE"),
+    (re.compile(r"CMR\d|CMMI\d|CMSY\d|CMEX\d|MSBM\d|EUFM\d|LMRoman\d+-Regular|LMMathItalic\d+-Regular|LMMathSymbols\d"
+                r"|LMMathExtension\d|NimbusRomNo9L-Regu|TeXGyrePagella-Regular|TeXGyrePagellaMath-Regul"), ""),
+]
+
+
+def display_face(font):
+    """DISPLAY_FACES' face for `font`, or None when it names none."""
+    name = font.split("+")[-1]
+    return next((face for rx, face in DISPLAY_FACES if rx.match(name)), None)
+
+
+def _faced(ch, font):
+    """display_letter's reading of `ch`, and what it can't read: a letter or digit in a font DISPLAY_FACES doesn't name
+    or names monospace, or one in a bold or sans-serif face with no mathematical letter of that face named for it."""
+    face = display_face(font)
+    if not any(c.isalnum() for c in ch):
+        return ch, None
+    if face is None or face == "MONOSPACE":
+        return alphabet_letter(ch, font), f"{ch!r} in {font.split('+')[-1]}" + (" (monospace)" if face else "")
+    if not face:
+        return alphabet_letter(ch, font), None
+    out = []
+    # a ligature or other compatibility form is its letters (ﬀ is f f), each in the face; a mark stays after its letter
+    for c0 in ch:
+        keep = unicodedata.name(c0, "").startswith("MATHEMATICAL ") or not unicodedata.decomposition(c0).startswith("<")
+        for c in unicodedata.normalize("NFD" if keep else "NFKD", c0):
+            name = unicodedata.name(c, "")
+            if "A" <= c <= "Z" or "a" <= c <= "z":
+                want = f"MATHEMATICAL {face} {'CAPITAL' if c.isupper() else 'SMALL'} {c.upper()}"
+            elif "0" <= c <= "9":
+                want = f"MATHEMATICAL {face} {name}"
+            elif name.startswith("GREEK ") and unicodedata.category(c)[0] == "L":
+                want = f"MATHEMATICAL {face} " + name[len("GREEK "):].replace("LETTER ", "")
+            elif c.isalnum() and not name.startswith("MATHEMATICAL "):
+                return ch, f"{ch!r} in {font.split('+')[-1]} (no {face.lower()} letter named for {name})"
+            else:
+                out.append(c)
+                continue
+            try:
+                out.append(unicodedata.lookup(want))
+            except KeyError:
+                return ch, f"{ch!r} in {font.split('+')[-1]} (no {want})"
+    return unicodedata.normalize("NFC", "".join(out)), None
+
+
+def display_letter(ch, font):
+    """What `ch` prints in `font` in a display: in a bold or sans-serif face each Latin or Greek letter and digit in it
+    as Unicode's mathematical letter of that face, its marks kept after it; otherwise alphabet_letter's."""
+    return _faced(ch, font)[0]
+
 GAP, HGAP, GAP_CAP = 12, 40, 45
 CAP = re.compile(r"^(Supplementary\s+)?(Figure|Fig\.|FIGURE)\s*(S?\d+[a-z]?)\s*([.:|]|\n)")
 TABLE_CAP = re.compile(r"^(Table|TABLE)\s*S?\d+\s*[.:|]?")
@@ -145,7 +214,8 @@ def ctoks(s):
 
 
 def ctoks_keeping(s):
-    """ctoks, with NFKC keeping the script, double-struck and fraktur letters (MA.fold) and the rest of B.norm after it."""
+    """ctoks, with NFKC keeping the script, double-struck, fraktur, bold and sans-serif letters (MA.fold, its `styles`
+    set) and the rest of B.norm after it."""
     t = MA.hats(MA.fold(s)).translate(B.LETTER_FOLD).replace("\u2010", "-").replace("\u2011", "-").replace("\u00ad", "")
     return B.CHECK_TOK.findall(t.lower())
 
@@ -339,7 +409,7 @@ def words(doc, ws, hits):
     by_line = collections.defaultdict(list)
     for k, w in enumerate(ws):
         by_line[(w["page"], w["b"], w["l"])].append(k)
-    split, vertical, stuck, joins, logos, styled = {}, set(), [], {}, [], {}
+    split, vertical, stuck, joins, logos, styled, shown, faceless, unsplit = {}, set(), [], {}, [], {}, {}, {}, {}
     words.accents = words.marks = 0
     for key, ks in by_line.items():
         cw, cur = [], []
@@ -358,6 +428,9 @@ def words(doc, ws, hits):
                 stuck.append(f"p{key[0]}: {' '.join(ws[k]['t'] for k in ks)[:60]!r}")
             if any(alphabet_letter(c[0], c[1]) != c[0] for c in lines.get(key, [])):
                 stuck.append(f"p{key[0]}: a math-alphabet letter in {' '.join(ws[k]['t'] for k in ks)[:60]!r}")
+            # a bold or sans-serif letter is told only in a display, which isn't known yet: the display letters stop
+            if any(_faced(c[0], c[1]) != (alphabet_letter(c[0], c[1]), None) for c in lines.get(key, [])):
+                unsplit.update({k: ' '.join(ws[k]['t'] for k in ks)[:60] for k in ks})
             continue
         carry = None
         for n, k in enumerate(ks):
@@ -387,8 +460,13 @@ def words(doc, ws, hits):
                 split[k] = ""
                 continue
             parts, cur, kinds = [], chars[0][0], []
-            # the same parts with each letter as its font prints it (alphabet_letter), for the display letters
+            # the same parts with each letter as its font prints it (alphabet_letter), and as it prints in a display
+            # (display_letter), for the display letters
             sparts, scur = [], alphabet_letter(chars[0][0], chars[0][1])
+            dparts, dcur = [], display_letter(chars[0][0], chars[0][1])
+            odd = sorted({p for p in (_faced(c[0], c[1])[1] for c in chars) if p})
+            if odd:
+                faceless[k] = odd
             for a, b in zip(chars, chars[1:]):
                 switch = bool(B.MATH_FONT.match(a[1])) != bool(B.MATH_FONT.match(b[1]))
                 # raised or lowered: a baseline 0.15 of the size away, or any visible step (0.03) into or out of a
@@ -399,6 +477,7 @@ def words(doc, ws, hits):
                 if switch or shift:
                     parts.append(cur)
                     sparts.append(scur)
+                    dparts.append(dcur)
                     # a split at a font switch alone (same size, same baseline, no shift, the letters touching) is
                     # inside one printed word: the checker may read the word written whole ("τ-bench", "top-p"); a
                     # script split never. Touching, measured over every such switch in the six: top-p, top-k, 2B and
@@ -413,11 +492,14 @@ def words(doc, ws, hits):
                     kinds.append(not shift and level and -0.1 <= gap <= 0.15)
                     cur = b[0]
                     scur = alphabet_letter(b[0], b[1])
+                    dcur = display_letter(b[0], b[1])
                 else:
                     cur += b[0]
                     scur += alphabet_letter(b[0], b[1])
+                    dcur += display_letter(b[0], b[1])
             parts.append(cur)
             sparts.append(scur)
+            dparts.append(dcur)
             # a TeX logo is one word set with shifts (LaTeX's raised A, TeX's lowered E): every split in it joins
             if len(parts) > 1 and re.sub(r"[^a-z]", "", unicodedata.normalize("NFKC", "".join(parts)).lower()) in LOGOS:
                 kinds = [True] * len(kinds)
@@ -430,11 +512,15 @@ def words(doc, ws, hits):
                     parts[n] = parts[n][1:]
                     sparts[n - 1] += sparts[n][0]
                     sparts[n] = sparts[n][1:]
+                    dparts[n - 1] += dparts[n][0]
+                    dparts[n] = dparts[n][1:]
             if " ".join(parts) != ws[k]["t"]:
                 split[k] = " ".join(parts)
                 joins[k] = (parts, kinds)
             if sparts != parts:
                 styled[k] = " ".join(sparts)
+            if dparts != parts:
+                shown[k] = " ".join(dparts)
     if stuck:
         sys.exit("letters the script can't split or join by character:\n  " + "\n  ".join(stuck))
     res = [split.get(k, w["t"]) for k, w in enumerate(ws)]
@@ -448,6 +534,10 @@ def words(doc, ws, hits):
             sys.exit(f"line-end break {h['printed']!r} p{ws[i]['page']}: a spacing accent in a broken word")
         if i in styled or j in styled:
             sys.exit(f"line-end break {h['printed']!r} p{ws[i]['page']}: a math-alphabet letter in a broken word")
+        # a bold or sans-serif letter in a broken word: shown[] holds the word unbroken, so a display can't read it
+        for x in (i, j):
+            if x in shown:
+                unsplit[x] = f"line-end break {h['printed']!r}"
         lead = ws[i]["t"][: len(ws[i]["t"]) - 1 - len(h["a"])]
         rest = ws[j]["t"][len(h["b"]):]
         if h["kind"] == "suspended":
@@ -455,7 +545,7 @@ def words(doc, ws, hits):
         else:
             res[i], res[j] = lead + B.form(h["kind"], h["a"], h["b"]) + rest, ""
             sites[i] = (lead + h["a"], h["b"] + rest, h)
-    words.styled = styled
+    words.styled, words.shown, words.faceless, words.unsplit = styled, shown, faceless, unsplit
     return res, vertical, joins, sites
 
 
@@ -913,9 +1003,15 @@ def build(pid, pdf, html):
         if a != b:
             sys.exit(f"{pid}: the line-end breaks differ from the hyphen truth's {name}: here only "
                      f"{sorted((a - b).elements())}, there only {sorted((b - a).elements())}")
+    odd = [f"{d['id']}: {ws[k]['t']!r} in {', '.join(words.faceless[k])}" for d in displays for k in range(len(ws))
+           if where.get(k) == d["id"] and k in words.faceless]
+    odd += [f"{d['id']}: {ws[k]['t']!r}, whose bold or sans-serif letters can't be read by character ({words.unsplit[k]!r})"
+            for d in displays for k in range(len(ws)) if where.get(k) == d["id"] and k in words.unsplit]
+    if odd:
+        sys.exit(f"{pid}: display letters this script can't read:\n  " + "\n  ".join(odd))
     for d in displays:
         d["letters"] = display_letters([t for k in range(len(ws)) if where.get(k) == d["id"] and res[k]
-                                        for t in ctoks_keeping(words.styled.get(k, res[k]))])
+                                        for t in ctoks_keeping(words.shown.get(k, res[k]))])
     out = {"id": pid, "pages": len(doc), "tables": tables, "figures": figures, "displays": displays,
            "equation_numbers": eqnums, "runs": runs}
     return out, (doc, ws, cls, tables, figures, displays)

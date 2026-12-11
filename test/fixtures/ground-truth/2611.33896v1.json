@@ -499,7 +499,7 @@
   ],
   "equation1": {
     "page": 3,
-    "symbols": "zrt=fθ(zr−1t;cr<t),r=1,…,R,",
+    "symbols": "𝐳rt=fθ(𝐳r−1t;𝐜r<t),r=1,…,R,",
     "description": "\\mathbf{z}_r^t = f_\\theta\\big(\\mathbf{z}_{r-1}^t;\\, \\mathbf{c}_r^{<t}\\big), \\qquad r = 1,\\ldots,R,",
     "unordered": [["r", "t"], ["r−1", "t"], ["r", "<t"]]
   },
