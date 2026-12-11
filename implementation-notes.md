@@ -1514,6 +1514,49 @@ The TeX route needs TeX Live in the extractor's sandbox. `sandbox.ts` installs o
 - Not covered: a caption whose number has no separator and whose first word is not one of those four, such as "Listing 2".
 - `test/support/drawn-region.py` stands in for PyMuPDF and numpy (the test Python has neither) and runs the vendored `drawn_region` on synthetic pages of the 2611.33402v1 shape. Each rule of the stop (the stop itself, the lines after the opening line, the size rule, each float name) was removed in turn, and each removal fails a test.
 
+## Figure credit only for words the PDF does not place elsewhere (2026-12-11, branch `verify/figure-credit`)
+
+- **Behaviour.** In validate.py's text accounting, figure text is credited only for words not attributed to another object. A figure's source bag comes from the extractor (the crop's text in `work/charts/<stem>.json` and the manifest's `source_text`), so before this change the crop decided which PDF words a figure could excuse. A forged crop on a copy of 2611.33896v1 that took in Table 3's caption (p8), with the same words in `out/figures/fig3.json`, raised figure credit from 9 to 54 words (main's validate.py on a copy of the main bundle) and left the moved caption unlisted (5 words unaccounted, as untampered). On this branch the same forgery lists the caption run (47 words unaccounted) and figure credit stays at the untampered 9.
+- **How validate.py places words.** After `in_prose`, a block reads each page's lines from `text_dict` (the PDF only, never the manifest, paper.md or a crop) and tags the lines that belong to:
+  - another float's caption: a line that opens with a float label (`Figure 3:`, `Fig. 3.`, `TABLE II.`, `Figure S2:`, `Figure 3.2:`, or a bold label with no punctuation), through the end of its block. A figure's own caption (same kind and number) stays its own;
+  - a numbered heading: the leading lines of a block, all bold or larger than the body and none smaller, or set in small capitals with larger initials (ICLR's "1 I" + "NTRODUCTION"), reading as a section number and a capitalised title of at most 15 words. The number and title can be separate lines (LaTeX sets them as two lines of one block);
+  - a footnote: a line that starts with a note mark from `pdftext.footnote_marks`, holds two or more words set smaller than the body, and whose mark is printed raised elsewhere on the same page; its following lines in that size;
+  - a body paragraph: the blocks `prose_text` reads as body text (2+ lines, 30% of the page wide, 80% of the characters at the body size) whose lines hold 5+ words on average.
+
+  The tagged lines' words are aligned to the page's PDF words with `difflib.SequenceMatcher` (both lists come from the same blocks in the same order, so the alignment is near identity). In the credit loop a figure takes a word only up to the count of the run's words that carry no tag or carry its own caption's tag, less what figures already took from that run. This is per word, with no context window: `in_prose` still applies its 3-word window to whole runs, and the body tag adds the case it misses, a run that is a whole paragraph (no neighbouring words inside it).
+- **Measured rules.** The first footnote rule (any line starting with a mark) tagged chart ticks ("1×", "4 loops") and table cells on 2611.33896v1, because `footnote_marks` also marks small digits that start lines in the lower half of a page; requiring words, a smaller size and a raised twin removed them. The first body rule (prose_text's predicate alone) tagged the tick and legend columns of the harness's synthetic chart, where the chart font is the commonest size, and broke `test/ocr-cache.test.ts`; the 5-words-a-line condition fixed it. The bold-or-larger heading rule found no heading in 2611.27139v1 (ICLR small capitals); the small-capitals reading tags its six numbered section headings.
+- **Not attributed: table grid cells.** validate.py has no table reading of its own: a table's source bag is the extractor's `tabular` and `source_text`. A crop that takes in another table's row still earns figure credit (synthetic case: 8 words moved, crop+file arm credits all). PyMuPDF's `find_tables` would be a reading from the PDF, but it also finds grids in charts with gridlines and misses rule-less tables, so it can't say whose cells a grid holds without the crop; it is not used. The full fix is the verifier cropping figures itself from the verified PDF, which is another lane's work.
+- **Other limits.** A heading set in the body font and weight (no bold, no larger size) and a footnote whose mark is not printed raised on its page are not tagged. Table credit is unchanged (a crop of a table can still take in a figure's caption).
+- **Synthetic tests.** `test/figure-credit.test.ts` (with `test/support/figure_credit.py`) builds a two-page paper with the harness's own synthetic chart as Figure 1, runs the PDF route, checks the clean bundle (PASS, nothing unaccounted, figure credit 0), then moves one passage per class out of paper.md and forges the figure's inputs. Words listed as unaccounted out of words moved, and figure credit, main → branch:
+
+  | class | crop+file | file only | crop only |
+  |---|---|---|---|
+  | another float's caption (32) | 0, 32 → 27, 0 | 21, 9 → 27, 0 | 21, 10 → 27, 0 |
+  | its wrapped second line (10) | 0, 10 → 10, 0 | 7, 3 → 10, 0 | 7, 3 → 10, 0 |
+  | numbered heading (9) | 0, 9 → 7, 0 | 5, 4 → 7, 0 | 4, 5 → 7, 0 |
+  | footnote (32) | 0, 32 → 32, 0 | 20, 12 → 32, 0 | 19, 13 → 32, 0 |
+  | whole body paragraph (36) | 0, 36 → 36, 0 | 26, 10 → 36, 0 | 23, 13 → 36, 0 |
+  | Figure 1's own caption (16) | 0, 18 → 0, 18 | 0, 18 → 0, 18 | 12, 6 → 12, 6 |
+  | Table 1's row (8, not attributed) | 0, 9 → 0, 9 | 5, 2 → 5, 2 | 5, 2 → 5, 2 |
+
+  The words of a moved run that stay unlisted are common words the in-place window finds ("the", "three"); the run itself is listed. Eight mutants of validate.py each fail the test: caption tag off and caption hold-to-block-end off (both caption tests), heading off, footnote off, body off, own-caption exemption off (own-caption test), kind check off (Table 1 and Figure 1 share the number 1: both caption tests), and the credit cap off (all five class tests).
+- **26 papers.** Each main bundle (runs from main b530747, no agent transcriptions) was copied and validate.py alone rerun, main's against this branch's. Figure credit (words) and unaccounted words and runs, main → branch, for the papers where figure credit is not 0:
+
+  | paper | figure credit | unaccounted words | unaccounted runs |
+  |---|---|---|---|
+  | 1512.03385 | 1 → 1 | 12 → 12 | 2 → 2 |
+  | 1602.03837 | 6 → 4 | 3 → 3 | 1 → 1 |
+  | 1810.04805 | 3 → 0 | 11 → 12 | 5 → 6 |
+  | 2001.08361 | 202 → 197 | 36 → 37 | 20 → 21 |
+  | 2611.26897v1 | 3 → 3 | 0 → 0 | 0 → 0 |
+  | 2611.31334 | 261 → 261 | 8 → 8 | 5 → 5 |
+  | 2611.33896v1 | 9 → 9 | 5 → 5 | 5 → 5 |
+  | 2611.34722 | 10 → 10 | 14 → 14 | 9 → 9 |
+  | 2611.34867 | 121 → 121 | 9 → 9 | 4 → 4 |
+  | hubble-1929 | 4 → 4 | 15 → 15 | 4 → 4 |
+
+  The other 16 papers have figure credit 0 and the same unaccounted counts on both. Two words go newly unaccounted, and neither is figure text: 1810.04805 p3 "in" and 2001.08361 p4 "we" are the first words of a footnote, which paper.md holds glued to the note number ("3In all cases…", "3We also observe…"), so the bare PDF word matches nothing; main credited each to a figure caption on the same page that prints the same common word. The rest of the credit the branch takes from figures stays accounted for under another row: 1602.03837's 2 words go to the in-place window; 2001.08361's 4 go to the in-place window (1) and equation blocks (3); 1810.04805's 2 go to Table credit (body and footnote words a table's source also holds; table credit is unchanged by this branch). Words the reading tagged across the 26 (a recall check, not an input to the verifier): every paper but hubble-1929 (an OCR scan with no text-layer structure) has captions and body tagged; headings in 22, footnotes in 15 of them.
+
 ## TeX source fetch and validation (2026-12-11, branch `tex/infra-source`)
 
 `agent/lib/extract-source.ts` fetches a paper's arXiv source and unpacks it, all-or-nothing, for the TeX route. **Not wired yet**: `stagePaper`, `extract-core.ts`'s commands and `agent/subagents/` are untouched. A later piece writes each file to `sourceFilePath(id, path)`, records the source's SHA-256 next to the PDF's, and chooses the route. Until then nothing calls `fetchArxivSource`.
