@@ -60,7 +60,13 @@ test("the arithmetic is exact over fractions, round takes a half away from zero,
 test("every number is printed or measured; in expr a unit constant or a power of ten passes too", { skip: !hasPython }, () => {
   assert.equal(v("constant"), "OK");
   assert.equal(v("exponent power of ten"), "OK");
-  assert.equal(v("stated measured"), "OK");
+  // a value code measured in a figure is a witness only when the claim's where cites that figure
+  for (const name of ["stated measured", "fraction, cited figure measures it", "fraction, cited among others", "measured in expr, cited"])
+    assert.equal(v(name), "OK", name);
+  assert.deepEqual(verdicts()["measured, no figure cited"], { verdict: "UNPRINTED", numbers: ["0.55"] });
+  assert.deepEqual(verdicts()["measured, no where"], { verdict: "UNPRINTED", numbers: ["0.55"] });
+  assert.deepEqual(verdicts()["fraction, cited figure lacks it"], { verdict: "UNPRINTED", numbers: ["0.25"] });
+  assert.deepEqual(verdicts()["measured in expr, not cited"], { verdict: "UNPRINTED", numbers: ["0.8"] });
   assert.deepEqual(verdicts()["unprinted constant"], { verdict: "UNPRINTED", numbers: ["86400"] });
   assert.deepEqual(verdicts()["unprinted integer"], { verdict: "UNPRINTED", numbers: ["13"] });
   // a power of ten written as a decimal is a printed number like any other
@@ -194,4 +200,27 @@ test("the Extraction notes never word a disagreement as the authors' error; a ba
     "passes: spellings kept as printed": ok,
   };
   assert.deepEqual(b, expect);
+});
+
+test("a where cites a figure by its number, with a panel letter or in a list; a range cites its ends", { skip: !hasPython }, () => {
+  assert.deepEqual(run().cited, {
+    "Figure 1": ["fig1"],
+    "see Figure 1.": ["fig1"],
+    "Fig. 2b": ["fig2"],
+    "Fig. 2B": ["fig2"],
+    "Fig.3": ["fig3"],
+    "figure 3 caption vs Table 4": ["fig3"],
+    "Figs. 1 and 3": ["fig1", "fig3"],
+    "Figures 2-4": ["fig2", "fig4"],
+    "Figures 2\u20134": ["fig2", "fig4"],
+    "Figure 1a and 2": ["fig1", "fig2"],
+    "Figure S1 (measured)": ["figS1"],
+    "Fig. C.1": ["figC.1"],
+    "Figure 10": ["fig10"],
+    "Table 1": [],
+    "Figure": [],
+    "Eq. (2)": [],
+    "Section 3, Figure 22": [],
+    "not a string": [],
+  });
 });

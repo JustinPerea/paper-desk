@@ -7,7 +7,9 @@ states between them. A claim may state several values: stated is then a list, pa
 one expression giving a list, and op is one relation or one per value.
 
 Every number in expr and every stated value passes the numbers rule of section 6, through the same
-prose_rules.Witness: printed in the PDF's text, or a value code measured in a figure. A number in expr may also be one
+prose_rules.Witness: printed in the PDF's text, or a value code measured in a figure that the claim's where cites
+("Figure 3", "Fig. 3b": prose_rules.cited_figures); a value measured in another figure is not one. A number in expr
+may also be one
 of CONSTANTS or a power of ten, which convert a printed spelling inside expr (61.7/100 for 61.7%, 43.9*1000 for
 43.9K, 1 + 40/100 for +40%). A stated value is printed or measured.
 
@@ -253,16 +255,16 @@ def evaluate(expr):
     return _ev(tree, src, lits), lits
 
 
-def _unprinted(texts, W, constants):
-    """The numbers among these texts that pass no rule: printed or measured in a figure, or (with constants) one of
-    CONSTANTS or an exact power of ten (10, 1000, 1e9, 1e-3)."""
+def _unprinted(texts, W, constants, measured):
+    """The numbers among these texts that pass no rule: printed, or one of measured (the values of the figures the
+    claim cites), or (with constants) one of CONSTANTS or an exact power of ten (10, 1000, 1e9, 1e-3)."""
     bad = []
     for t in texts:
         if constants and (re.fullmatch(r"10*|1[eE][-+]?[0-9]{1,3}", t)
                           or (re.fullmatch(r"[0-9]+", t) and int(t) in CONSTANTS)):
             continue
         nums = prose_rules.numbers(t)
-        if len(nums) != 1 or W.where(nums[0], W.every) is None:
+        if len(nums) != 1 or W.where(nums[0], measured) is None:
             bad.append(t)
     return bad
 
@@ -309,7 +311,10 @@ def verdict(c, W):
         return {"verdict": "ERROR", "why": str(e)}
     except (ArithmeticError, ValueError, RecursionError, MemoryError):
         return {"verdict": "ERROR", "why": "arithmetic past the evaluator's range"}
-    unprinted = list(dict.fromkeys(_unprinted(lits, W, True) + _unprinted([t for _, t in st], W, False)))
+    wh = c.get("where")
+    measured = W.cited(" ".join(x for x in (wh if isinstance(wh, list) else [wh]) if isinstance(x, str)))
+    unprinted = list(dict.fromkeys(_unprinted(lits, W, True, measured) + _unprinted([t for _, t in st], W, False,
+                                                                                    measured)))
     if unprinted:
         return {"verdict": "UNPRINTED", "numbers": unprinted[:20]}
     holds = [_rel(o, v, s) for o, v, (s, _) in zip(ops, vals, st)]

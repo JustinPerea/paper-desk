@@ -25,7 +25,11 @@ PRINTED = ("Figure 1. Table 2. Accuracy 61.7 and 0.617, recall 43.9K of 43,900, 
 P0 = D / "witness"
 (P0 / "agent").mkdir(parents=True)
 W = prose_rules.Witness(P0, {}, PRINTED)
-W.every = [0.55]     # a value code measured in a figure
+# values code measured in three figures; a claim may draw on one only when its where cites that figure
+W.figs = {"fig1": {"id": "fig1", "number": "1"}, "fig2": {"id": "fig2", "number": "2"},
+          "figS1": {"id": "figS1", "number": "S1"}}
+W.measured = {"fig1": [0.55], "fig2": [0.25], "figS1": [0.8]}
+W.every = [v for vals in W.measured.values() for v in vals]
 
 
 def claim(**c):
@@ -71,8 +75,16 @@ out = {"verdicts": {
     "sqrt": claim(expr="sqrt(2)", stated=1.4),
     "non-integer power": claim(expr="2 ** 0.5", stated=1.4),
     "exp and log": claim(expr="log(exp(1))", stated=1),
-    # measured in a figure counts for a stated value as it does in overview.md
-    "stated measured": claim(expr="0.5", stated=0.55),
+    # a value code measured in a figure counts when where cites that figure, and only then
+    "stated measured": claim(where="Figure 1", expr="0.5", stated=0.55),
+    "measured, no figure cited": claim(where="Table 2", expr="0.5", stated=0.55),
+    "measured, no where": claim(expr="0.5", stated=0.55),
+    # 25% written as a fraction outside expr: a figure that measures 0.25 is a witness only when where cites it
+    "fraction, cited figure lacks it": claim(where="Figure 1", expr="10 / 40", stated=0.25),
+    "fraction, cited figure measures it": claim(where="Fig. 2b (measured)", expr="10 / 40", stated=0.25),
+    "fraction, cited among others": claim(where=["Table 2", "Figs. 1 and 2"], expr="10 / 40", stated=0.25),
+    "measured in expr, cited": claim(where="Figure S1 caption", expr="0.8 * 1", stated=0.8),
+    "measured in expr, not cited": claim(where="Figure 2", expr="0.8 * 1", stated=0.8),
     # the numbers rule
     "constant": claim(expr="7 * 3600", stated=0.4, op=">"),
     "unprinted constant": claim(expr="8 * 86400", stated=0.4, op=">"),
@@ -217,4 +229,11 @@ for name, text in blame.items():
     (B / "agent/overview.md").write_text(text)
     rep, fails = prose_rules.run(B, {}, PRINTED + " Figure 1, 100 + 200 gives 300, 0.3.")
     out["blame"][name] = [[l for l in rep if "Extraction notes" in l], [f for f in fails if "blame" in f]]
+# the figures a where cites, by number
+FIGS = {f"fig{n}": {"id": f"fig{n}", "number": n} for n in ("1", "2", "3", "4", "10", "S1", "C.1")}
+out["cited"] = {t: sorted(prose_rules.cited_figures(t, FIGS)) for t in (
+    "Figure 1", "see Figure 1.", "Fig. 2b", "Fig. 2B", "Fig.3", "figure 3 caption vs Table 4", "Figs. 1 and 3",
+    "Figures 2-4", "Figures 2\u20134", "Figure 1a and 2", "Figure S1 (measured)", "Fig. C.1", "Figure 10",
+    "Table 1", "Figure", "Eq. (2)", "Section 3, Figure 22")}
+out["cited"]["not a string"] = sorted(prose_rules.cited_figures(5, FIGS))
 print(json.dumps(out, default=str))

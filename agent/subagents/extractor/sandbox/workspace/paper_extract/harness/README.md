@@ -499,8 +499,9 @@ the claim states. A claim that states several values ("improve by 4.5 and 7.0") 
 with a list of expressions (or one expression returning a list); `op` is one value or one per stated value, and
 the claim holds only if every pair holds.
 
-Every number in `expr`, and every stated value, must be printed in the paper or measured by code in a figure, the
-same rule as numbers in your text. A number in `expr` may also be 0, 1, 2, 12, 24, 60, 365, 3600, 1024 or a power
+Every number in `expr`, and every stated value, must be printed in the paper, or measured by code in a figure that
+the claim's `where` cites by number ("Figure 3", "Fig. 3b", "Figs. 2 and 4"); a value measured in another figure does
+not count. A number in `expr` may also be 0, 1, 2, 12, 24, 60, 365, 3600, 1024 or a power
 of ten, which convert a printed spelling inside `expr`: `61.7/100` for 61.7%, `43.9*1000` for 43.9K, `1 + 40/100`
 for +40%. Physical constants are not numbers the paper prints. How exact a number is comes from how it is printed:
 a number with a decimal point stands for every value that rounds to it (`0.50` is 0.495 to 0.505), an integer

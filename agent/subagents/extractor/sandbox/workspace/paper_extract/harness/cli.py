@@ -197,10 +197,11 @@ def claim_items(P):
         elif v == "STALE":
             text = f"Claim {i} has expect mismatch, but the printed values agree: {_claim_says(r)}. Remove expect."
         elif v == "UNPRINTED":
-            text = (f"Claim {i} uses numbers the paper does not print and code did not measure in a figure: "
-                    f"{', '.join(r['numbers'])}. Write each number in expr as the paper prints it and convert there "
-                    "with 0, 1, 2, 12, 24, 60, 365, 3600, 1024 or a power of ten (61.7/100 for 61.7%, 43.9*1000 for "
-                    "43.9K); a stated value must be printed or measured.")
+            text = (f"Claim {i} uses numbers the paper does not print and code did not measure in a figure its where "
+                    f"cites: {', '.join(r['numbers'])}. Write each number in expr as the paper prints it and convert "
+                    "there with 0, 1, 2, 12, 24, 60, 365, 3600, 1024 or a power of ten (61.7/100 for 61.7%, 43.9*1000 "
+                    "for 43.9K); a stated value must be printed or measured. A value read from a figure counts only "
+                    "when where names that figure (\"Figure 3\", \"Fig. 3b\").")
         else:
             text = f"Claim {i} cannot be evaluated: {r['why']}."
         out.append({"claim": i, "verdict": v, "instructions": text})

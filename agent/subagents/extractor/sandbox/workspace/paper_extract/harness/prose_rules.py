@@ -958,6 +958,25 @@ def given_names(man, data_names):
             | {f"agent/data/{n}" for n in agent_data.claimed(figs, data_names)})
 
 
+# a figure cited in text: "Figure 3", "Fig. 3b", "Figs. 2 and 4", "Figures 2-4" (its two ends), "Figure S1", "Fig. C.1"
+_FIG_LABEL = r"(?:[a-z]\.?)?\d+(?:\.\d+)?[a-z]?"
+FIG_CITE = re.compile(rf"(?i)\b(?:figures?|figs?\.?)\s*({_FIG_LABEL}(?:\s*(?:,|and|&|or|-|\u2013|to)\s*{_FIG_LABEL})*)\b")
+
+
+def cited_figures(text, figs):
+    """The ids of figs ({id: manifest figure}) that text cites by number (FIG_CITE): a figure whose number is a label
+    cited, or a label with a panel letter after a digit (Fig. 3b, Fig. 3B cite Figure 3). A range cites its two
+    ends."""
+    labels = set()
+    for m in FIG_CITE.finditer(text if isinstance(text, str) else ""):
+        for lab in re.findall(_FIG_LABEL, m.group(1), re.I):
+            lab = lab.lower()
+            labels.add(lab)
+            if lab[-1].isalpha() and lab[-2:-1].isdigit():
+                labels.add(lab[:-1])
+    return {fid for fid, f in figs.items() if str(f.get("number", "")).strip().lower() in labels}
+
+
 class Witness:
     """Where a number in agent text comes from, for one paper: printed in the PDF's text (or in the paper's own arXiv
     id), or measured by code in a figure. Section 6 reads the numbers of every agent file through one of these and
@@ -993,6 +1012,10 @@ class Witness:
         self.ids = ids | {Path(str(src)).stem.lower().strip("_") for f in self.figs.values()
                           for src in (f.get("sources") or []) + [f.get("source_file")] if src}
         self.every = [v for w in self.measured.values() for v in w]
+
+    def cited(self, text):
+        """The values code measured in the figures text cites (cited_figures): what a claim's where may draw on."""
+        return [v for fid in sorted(cited_figures(text, self.figs)) for v in self.measured.get(fid, [])]
 
     def where(self, num, vals):
         """'pdf', 'chart' or None for a Num (see witnessed), with vals the measured values it may match."""

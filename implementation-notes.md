@@ -2030,8 +2030,11 @@ the coordinator's rulings.
   - `op` stays the relation the claim states, decided over the two intervals: OK when it can hold, DIFF when it
     cannot. With `expect: "mismatch"`, PAPER when it cannot hold and STALE when it can.
   - Every number in `expr` and every stated value passes the numbers rule through `prose_rules.Witness`, which
-    validation builds once and hands to sections 4 and 6: printed in the PDF's text, or a value code measured in any
-    figure (as for `overview.md`). Measured values come only through `prose_rules.chart_witnesses`, the one function
+    validation builds once and hands to sections 4 and 6: printed in the PDF's text, or a value code measured in a
+    figure that the claim's `where` cites by number (`prose_rules.cited_figures`: "Figure 3", "Fig. 3b" and "Fig. 3B"
+    for Figure 3, "Figs. 2 and 4", "Figure S1", "Fig. C.1"; a range cites its two ends; `Witness.cited` gives those
+    figures' values). A value measured in a figure the claim doesn't cite is not a witness for it (the coordinator's
+    ruling, 2026-12-11). Measured values come only through `prose_rules.chart_witnesses`, the one function
     to repoint when the measure stage's references replace the chart files. In `expr` a number may also be 0, 1, 2,
     12, 24, 60, 365, 3600, 1024 or a power of ten written as an integer or `1eN`, which is how a claim converts a
     printed spelling (`61.7/100`, `43.9*1000`, `1 + 40/100`); a power of ten written as a decimal (`0.01`) has to be
