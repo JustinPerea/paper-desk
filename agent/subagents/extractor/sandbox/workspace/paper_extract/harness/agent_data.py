@@ -170,6 +170,22 @@ def schema_errors(data):
     return errs
 
 
+def source_files(data):
+    """The source_file values a data file names, at the top level and on its panels."""
+    if not isinstance(data, dict):
+        return []
+    out = [data.get("source_file")] + [p.get("source_file") for p in data.get("panels") or [] if isinstance(p, dict)]
+    return [s for s in out if isinstance(s, str)]
+
+
+def own_source(name, stems):
+    """Does a source_file a data file names belong to the figure whose source stems are given? It may be one of them, or
+    a stem one of them extends with a panel or threshold suffix (<stem>_p<n>, <stem>_t<value>), as the chart lookup
+    allows."""
+    st = re.sub(r"\.[A-Za-z0-9]{1,5}$", "", name.replace("\\", "/").rsplit("/", 1)[-1])
+    return any(re.fullmatch(re.escape(st) + r"(?:_p\d+)?(?:_t[-+.\de]+)?", o) for o in stems)
+
+
 def claimed(fids, names):
     """The file names in agent/data that belong to one of the figures: <fid>.json and <fid>_<anything>.json, as
     meaning._data_files and the assemble steps find them. Anything else in agent/data is published unchecked."""

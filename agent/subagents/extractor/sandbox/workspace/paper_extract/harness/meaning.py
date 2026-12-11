@@ -351,6 +351,15 @@ def check_charts(P, O, man, out_dir):
                            f"published unchecked ({len(bad)}): {bad[:6]}")
                 fails.append(f"figure {n} data")
                 continue
+            # the chart a file is checked against is chosen by the source_file it names, so a name must be this
+            # figure's own; otherwise the file could be checked against another figure's chart
+            stems = {Path(s).stem for s in (f.get("sources") or []) + [f.get("source_file"), _drawn_src(P, f)] if s}
+            foreign = [s for s in agent_data.source_files(data) if not agent_data.own_source(s, stems)]
+            if foreign:
+                rep.append(f"- Figure {n}: FAIL; `{rel}` names source files that are not this figure's, so it would be "
+                           f"checked against another chart: {foreign[:4]}")
+                fails.append(f"figure {n} data")
+                continue
             panels = data.get("panels") if isinstance(data, dict) and isinstance(data.get("panels"), list) else []
             if not panels and isinstance(data, dict) and isinstance(data.get("series"), list):
                 data = {**data, "panels": [{"panel": 0, "series": data["series"]}]}       # one panel, series at the top

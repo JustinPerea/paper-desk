@@ -38,11 +38,17 @@ Apart from the removals and settings above, every change is behaviour-neutral on
 - `README.md`: the docling line says it is found on `PATH` only, and the stage 4c notes keep how readings are compared and drop the reader runs and their model-comparison figures.
 - `eqlayout.py`, `assemble_pdf.py`, `meaning.py`, `validate.py` (changes output): TeX's extension font (cmex10, LM Math Extension) prints each big operator in a text size and a display size, and the text layer gives the glyph's code as an ASCII character. The harness mapped only the text-size ∑ and ∏ (`P`, `Q`) and the display-size ∫ (`Z`), so a display ∑ came out as a lone `X` line with its limit attached to the term before it. `eqlayout.CMEX_BIG_OPS` now maps all 28 codes from `F` to `a` (0x46-0x61, the OMX encoding in the AMS `cmex10.afm`), for those fonts only. `CMEX_CODES` also maps the \Big brackets, floors, ceilings and braces (`h` to `o`, 0x68-0x6F), which were left as letters and split a display such as 2611.33896v1's (2) into two rows. `eqlayout.cmex_text` maps a span's text character by character, for those fonts only. `cmex_clean`, `span_text` and the glyphs an equation is checked against (`clean_text` with `big_ops`) use it, so `meaning.glyph_check` gets Σ for a cmex `X` and no longer equates Σ, Π or ∫ with a letter in any font. Text printed inside a figure or algorithm region (`clip_lines`) keeps the letter, as before, because the validator matches a sum there glued to what follows it ("Pk"). `meaning._GLYPH` compares ⋃ ⋂ ⨁ ⨂ ⨀ ⨄ ⨆ ⋀ ⋁ ∮ ∐ as well as Σ Π ∫, so a rendering that drops one fails, and `texmath` renders `\bigodot`, `\biguplus`, `\bigsqcup`, `\bigwedge` and `\bigvee` as those symbols rather than as their names. `BIG_OPS` gains ⨄ and ⨆, and `validate.py`'s `CMEX_UNI` and `CMEX_TEX` add the letters for ⨄, ⋀, ⋁ and ⨆. `test/cmex-big-operators.test.ts` covers it.
 - `agent_data.py` and `prose_rules.py` (new), `meaning.py`, `validate.py` (changes verdicts): stricter checks on what the extraction agent writes. Upstream lets an agent file vouch for itself in a few places, and Paper Desk publishes these files without a person reading them first.
-  - `validate.py` gains section 6, `prose_rules.run`. Every number in `agent/overview.md`, `agent/figures/*.md` and `agent/equations/*.md` must be printed in the PDF text layer, or be a value code measured in the figure (`work/charts`, within half a unit of its last printed digit; not for equation notes). `agent/data`, a model reading (`*_reading.json`) and drawing positions never count.
-  - No file under `agent/` may hold a link, email or @handle the PDF does not print. The exceptions are the paper's own arXiv page, arXiv DOI and Creative Commons or arXiv licence.
-  - No file under `agent/` may hold a line addressed to an agent: an override phrase, a role label, a chat-template token, "you must …", or a command to run.
-  - `agent/code` must be empty.
-  - `meaning.check_charts` fails a file in `agent/data` that has fields the chart checks do not compare (`agent_data.schema_errors`), one with no code measurement to compare it with, and one no figure claims. Upstream reported the second as "not checked".
+  - `validate.py` gains section 6, `prose_rules.run`.
+    - Every number in `agent/header.md`, `overview.md`, `figures/*.md` and `equations/*.md` must be printed in the PDF text layer, or be a value code measured in that figure (`work/charts`, within half a unit of its last printed digit; not for the header or equation notes).
+    - `agent/data`, a model reading (`*_reading.json`) and drawing positions never count.
+    - No file under `agent/` may hold a link, email or @handle the PDF does not print as a whole token. The exceptions are the paper's own arXiv page, arXiv DOI and Creative Commons or arXiv licence.
+    - No file under `agent/` may hold a line addressed to an agent: an override phrase, a role label, a chat-template token, "you must …", or a command to run.
+    - `agent/code` must be empty.
+  - `meaning.check_charts` fails a file in `agent/data` that:
+    - has fields the chart checks do not compare (`agent_data.schema_errors`);
+    - names a `source_file` that is not its figure's;
+    - has no code measurement to compare it with (upstream reported this as "not checked");
+    - is claimed by no figure.
   - A raster value counts only when the pixel measurement confirms it.
   - `agent/measure_disputes.json` is listed in the report but excuses nothing.
   - `test/agent-checks.test.ts` covers it.

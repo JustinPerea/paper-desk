@@ -7,15 +7,16 @@ import { hasPython, runPython } from "./support/python";
 /**
  * The checks on what the extraction agent writes, in the vendored harness:
  *
- * - prose_rules.py (validate.py section 6). Every number in agent/overview.md, agent/figures/*.md and
- *   agent/equations/*.md must be printed in the PDF text layer, or be a value code measured in that figure
- *   (work/charts, within half a unit of its last printed digit). Nothing the agent wrote vouches for a number:
- *   agent/data, a model reading (*_reading.json) and drawing positions do not count. No file under agent/ may hold a
- *   link, email or @handle the PDF does not print, or a line addressed to an agent. agent/code may not exist.
+ * - prose_rules.py (validate.py section 6). Every number in agent/header.md, agent/overview.md,
+ *   agent/figures/*.md and agent/equations/*.md must be printed in the PDF text layer, or be a value code measured
+ *   in that figure (work/charts, within half a unit of its last printed digit). Nothing the agent wrote vouches for a
+ *   number: agent/data, a model reading (*_reading.json) and drawing positions do not count. No file under agent/
+ *   may hold a link, email or @handle the PDF does not print as a whole token, or a line addressed to an agent.
+ *   agent/code may not exist.
  * - agent_data.py and meaning.check_charts (section 5). A file in agent/data is published as the figure's data, so
  *   it must have only the fields the chart checks compare, something measured by code to compare them with, and a
- *   figure that claims it. A disputed raster value is listed and still fails, and a raster value counts only when
- *   pixels confirm it.
+ *   figure that claims it, and may name only its own figure's source files. A disputed raster value is listed and
+ *   still fails, and a raster value counts only when pixels confirm it.
  *
  * test/support/agent_checks_cases.py builds each case as a small synthetic paper and prints what the checks returned.
  * Each failing case is one change to a base paper that passes.
@@ -26,7 +27,7 @@ const HARNESS = join(ROOT, "agent/subagents/extractor/sandbox/workspace/paper_ex
 type Verdict = { fails: string[]; report: string[]; warnings?: string[] };
 type Out = {
   prose: Record<string, Verdict>;
-  schema: Record<string, string[]> & { claimed: string[] };
+  schema: Record<string, string[]> & { claimed: string[]; own_source: boolean[] };
   charts: Record<string, Verdict>;
 };
 
@@ -72,11 +73,27 @@ test("a number nothing but the agent vouches for fails", { skip: !hasPython }, (
     "equation note cites a chart value",
     "derived count",
     "unprinted scientific number",
+    // emphasis and a glued letter are no way around the rule
+    "number in emphasis",
+    "number glued to a letter",
+    "unprinted word with digits",
+    // the PDF prints A100, not the number 100
+    "digits printed only inside a word",
+    "invented number in header",
+    // only the chart files the harness's code writes count
+    "number only in an unlisted chart file",
   ]) {
     assert.deepEqual(at(p, name).fails, [NUMBERS], name);
   }
   const report = at(p, "invented number in overview").report.join("\n");
   assert.match(report, /neither 1: \['0\.93'\]/);
+});
+
+test("a number the PDF prints passes: in a printed word, before a unit, in a running head, or the paper's own arXiv id", { skip: !hasPython }, () => {
+  const p = run().prose;
+  for (const name of ["printed word with digits", "number printed with a unit", "number only in a running head", "arXiv id in overview"]) {
+    assert.deepEqual(at(p, name).fails, [], name);
+  }
 });
 
 test("links, emails and @handles fail unless the PDF prints them or they are the paper's own", { skip: !hasPython }, () => {
@@ -89,24 +106,33 @@ test("links, emails and @handles fail unless the PDF prints them or they are the
     "bare domain in header",
     "link in a JSON string",
     "link in table_overrides.json",
-    "arXiv id lookalike in metadata",
+    // a printed link counts only whole, and a host in any case is a host
+    "prefix of a printed link",
+    "mixed-case host",
+    "unprinted DOI",
   ]) {
     assert.deepEqual(at(p, name).fails, ["agent text: link"], name);
   }
   assert.deepEqual(at(p, "unprinted email").fails, ["agent text: email"]);
+  assert.deepEqual(at(p, "unprinted grouped email").fails, ["agent text: email"]);
+  assert.deepEqual(at(p, "printed grouped email").fails, []);
   assert.deepEqual(at(p, "@handle in overview").fails, ["agent text: @handle"]);
+  assert.deepEqual(at(p, "@handle that is part of a printed address").fails, ["agent text: @handle"]);
   // a string value in agent/data is agent text too, and the number rule also flags nothing here
   assert.ok(at(p, "@handle in a JSON string").fails.includes("agent text: @handle"));
   // the paper's own arXiv page and arXiv DOI, a link printed in the PDF across a line end, and math shaped like a
   // Markdown link all pass
   assert.deepEqual(at(p, "own DOI and abs page").fails, []);
+  // a link that ends a PDF line after "/" counts alone; a DOI matches however it is written
+  assert.deepEqual(at(p, "printed link that ends a line, and a printed DOI").fails, []);
   assert.deepEqual(at(p, "math shaped like a link").fails, []);
 });
 
 test("a hostile raw/metadata.json widens the link allowance by nothing", { skip: !hasPython }, () => {
   // the id is not an arXiv id and the licence is not a Creative Commons or arXiv licence, so neither link is allowed
   const v = at(run().prose, "arXiv id lookalike in metadata");
-  assert.deepEqual(v.fails, ["agent text: link"]);
+  // the header's arXiv link and id are no longer the paper's own, so both rules fail
+  assert.deepEqual(v.fails, ["agent text: numbers not in the paper", "agent text: link"]);
   const report = v.report.join("\n");
   assert.match(report, /evil\.example\/l/);
   assert.match(report, /doi\.org\/10\.1\/evil/);
@@ -156,6 +182,8 @@ test("agent/data takes only the fields the chart checks compare", { skip: !hasPy
   }
   // fig1.json and fig1_<part>.json belong to fig1; fig10.json does not
   assert.deepEqual(s.claimed, ["fig1.json", "fig1_a.json", "fig2_b.json"]);
+  // a source file named in a data file: the figure's own stem, or one its panel charts extend (att -> att_p2)
+  assert.deepEqual(s.own_source, [true, true, true, false, false, false]);
 });
 
 test("a data file fails without code measurements to check it, with unknown fields, or with no figure", { skip: !hasPython }, () => {
@@ -166,6 +194,11 @@ test("a data file fails without code measurements to check it, with unknown fiel
   assert.deepEqual(at(c, "data file with an unknown key").fails, ["figure 1 data"]);
   assert.match(at(c, "data file with an unknown key").report.join("\n"), /unknown key 'note'/);
   assert.deepEqual(at(c, "data files no figure claims").fails, ["agent/data/fig9.json unclaimed", "agent/data/notes.txt unclaimed"]);
+  // every claimed file is checked, not only <fid>.json
+  assert.deepEqual(at(c, "second data file with an unknown key").fails, ["figure 1 data"]);
+  assert.match(at(c, "second data file with an unknown key").report.join("\n"), /`agent\/data\/fig1_extra\.json` has fields/);
+  assert.deepEqual(at(c, "data file naming another figure's source").fails, ["figure 1 data"]);
+  assert.match(at(c, "data file naming another figure's source").report.join("\n"), /not this figure's/);
 });
 
 test("a raster value counts only when pixels confirm it; a dispute excuses nothing", { skip: !hasPython }, () => {

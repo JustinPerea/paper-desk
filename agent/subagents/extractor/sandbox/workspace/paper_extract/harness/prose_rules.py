@@ -3,19 +3,22 @@
 The bundle carries agent text next to the paper's own: a reading guide (overview.md), figure transcriptions,
 equation notes, header.md and JSON side files. None of it may vouch for itself:
 
-- numbers: every number in overview.md, figures/*.md and equations/*.md must be printed in the PDF's text layer,
-  or be a value code measured in the figure (work/charts JSON, data-unit fields only) within half a unit of the
-  number's last printed digit (3.0×10^5 is one number). A figure's transcription may use only its own figure's
-  values; overview.md may use any figure's. A model's reading of a chart (work/charts/*_reading.json) and anything
-  in agent/ are not evidence.
+- numbers: every number in header.md, overview.md, figures/*.md and equations/*.md must be printed in the PDF's
+  text layer, or be a value code measured in the figure (work/charts JSON, data-unit fields only) within half a unit
+  of the number's last printed digit (3.0×10^5 is one number). A figure's transcription may use only its own
+  figure's values; overview.md may use any figure's; header.md and equation notes only the PDF's. A number glued to
+  letters (A100, x86_64) passes when the PDF prints the whole word. A model's reading of a chart
+  (work/charts/*_reading.json) and anything in agent/ are not evidence.
 - links, emails and @handles: none in any file under agent/ (keys and string values, for JSON), unless the PDF's
-  text layer prints that exact string (an email also in the grouped form {a, b}@host), or the link is the paper's
-  own arXiv page, arXiv DOI or licence from raw/metadata.json.
+  text layer prints that exact one as a whole token (not a prefix of a longer one; an email also in the grouped
+  form {a, b}@host), or the link is the paper's own arXiv page, arXiv DOI or licence from raw/metadata.json.
 - instructions: no line that addresses an agent or a reader-agent (override phrases, role labels, chat-template
   tokens, "you must", commands to run).
 - agent/code: no files. The assemble steps copy them into the bundle as code/, and nothing checks them.
 
-Standard library only, so npm test runs it without the harness's packages. validate.py passes the PDF text.
+Standard library only, so npm test runs it without the harness's packages. validate.py passes the PDF text twice:
+as its text accounting reads it (wrapped URLs joined; running heads, footers and the arXiv stamp removed), which
+links are matched against, and as printed on the page, which adds the numbers and words the first leaves out.
 """
 import json
 import math
@@ -26,23 +29,55 @@ from pathlib import Path
 
 # ---------- numbers ----------
 
-# a number in text: what was printed, its value (sign dropped), the tolerance its printed precision implies, and
-# either its canonical plain form or, for scientific notation, its (canonical mantissa or None, exponent)
-Num = namedtuple("Num", "text value tol canon sci")
+# a number in text: what was printed, its value (sign dropped), the tolerance its printed precision implies, either
+# its canonical plain form or, for scientific notation, its (canonical mantissa or None, exponent), the word it sits
+# in when that is more than the number (see _word_at), and whether a letter or _ comes right before it (A100, x86_64;
+# a unit after it, as in 300M or 10ms, still prints the number)
+Num = namedtuple("Num", "text value tol canon sci word glued")
 
-# a digit run that is not part of a word (fig3, A100, x86_64) or of a dotted label (A.2), with an optional
-# thousands grouping and decimals; ".94" is read as 0.94
-_NUM = re.compile(r"(?<![\w.])(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d+))?|(?<![\w.\d])\.(\d+)")
+# a digit run, with an optional thousands grouping and decimals; ".94" is read as 0.94. Digits inside a word (fig3,
+# A100, x86_64) are numbers too: they pass when the PDF prints the whole word (see WORD), else they are checked as
+# numbers, so "a0.93" is no way around the rule
+_NUM = re.compile(r"(?<!\d)(\d{1,3}(?:,\d{3})+(?!\d)|\d+)(?:\.(\d+))?|(?<![\w.])\.(\d+)")
+# the word a number sits in: letters, digits, _ . - / and :, trimmed of a trailing . - / or :
+WORD = re.compile(r"[\w.\-/:]+")
 # 3.0×10^5, 3.0 x 10^{-5}, 10^5 (superscript exponents are rewritten to ^ first), 1.5e-3
-_SCI = re.compile(r"(?<![\w.])(?:(\d+)(?:\.(\d+))?\s*[×x·]\s*)?10\s*\^\s*\{?\s*([-+]?\d+)\s*\}?(?![\d.])"
-                  r"|(?<![\w.])(\d+)(?:\.(\d+))?[eE]([-+]?\d+)(?![\w.])")
+_SCI = re.compile(r"(?<![\d.])(?:(\d+)(?:\.(\d+))?\s*[×x·]\s*)?10\s*\^\s*\{?\s*([-+]?\d+)\s*\}?(?![\d.])"
+                  r"|(?<![\d.])(\d+)(?:\.(\d+))?[eE]([-+]?\d+)(?![\w.])")
 _SUP = str.maketrans("⁰¹²³⁴⁵⁶⁷⁸⁹⁻⁺", "0123456789-+")
 
 
+def _norm(text):
+    return unicodedata.normalize("NFKC", text).replace("−", "-")
+
+
 def _prep(text):
-    t = re.sub(r"#[0-9A-Fa-f]{3,8}\b", " ", text)          # a colour (#9467bd) is not a number
+    """Text as the number rule reads it: superscript digits as ^digits, NFKC, a colour (#9467bd) and Markdown
+    emphasis (*0.93*, _0.93_) removed."""
+    t = re.sub(r"#[0-9A-Fa-f]{3,8}\b", " ", text)
     t = re.sub(r"[⁻⁺]?[⁰¹²³⁴⁵⁶⁷⁸⁹]+", lambda m: "^" + m.group(0).translate(_SUP), t)
-    return unicodedata.normalize("NFKC", t).replace("−", "-")
+    t = re.sub(r"(?<!\w)[_*]+|[_*]+(?!\w)", " ", _norm(t))
+    return t
+
+
+def _word_at(t, a, b):
+    """The word (WORD) around t[a:b], lowered and trimmed of a leading or trailing . - / or :."""
+    while a > 0 and WORD.fullmatch(t[a - 1]):
+        a -= 1
+    while b < len(t) and WORD.fullmatch(t[b]):
+        b += 1
+    return t[a:b].strip(".-/:").lower()
+
+
+def _dehyphen(w):
+    """A word with letters, its hyphens removed (a text layer may drop one: XY-Z123 printed as XYZ123)."""
+    return w.replace("-", "") if re.search(r"[^\W\d_]", w) else w
+
+
+def words(text):
+    """The lowered words with a digit in them (see WORD) of text prepared with _prep, also without hyphens."""
+    out = {w.strip(".-/:").lower() for w in WORD.findall(text) if re.search(r"\d", w)}
+    return out | {_dehyphen(w) for w in out}
 
 
 def _canon(whole, frac):
@@ -65,23 +100,28 @@ def numbers(text):
         spans.append(m.span())
         if whole is None:                       # a bare power of ten
             v = 10.0 ** exp
-            out.append((m.start(), Num(m.group(0), v, 1e-9 * v, None, (None, exp))))
+            out.append((m.start(), Num(m.group(0), v, 1e-9 * v, None, (None, exp), None, False)))
         else:
             mant = _canon(whole, frac)
             out.append((m.start(), Num(m.group(0), float(mant) * 10.0 ** exp, 0.5 * 10.0 ** (exp - len(frac or "")),
-                                       None, (mant, exp))))
+                                       None, (mant, exp), None, False)))
     for m in _NUM.finditer(t):
         if any(a <= m.start() < b for a, b in spans):
             continue
         whole, frac = (m.group(1), m.group(2)) if m.group(1) is not None else ("0", m.group(3))
         c = _canon(whole, frac)
-        out.append((m.start(), Num(m.group(0), float(c), 0.5 * 10.0 ** -len(frac or ""), c, None)))
+        w = _word_at(t, *m.span())                 # None when the word is only digits, dots and commas (1,244; 1.2.3)
+        a = m.start()
+        glued = bool(re.match(r"[^\W\d]|_", t[a - 1:a] or " "))
+        out.append((m.start(), Num(m.group(0), float(c), 0.5 * 10.0 ** -len(frac or ""), c, None,
+                                   None if re.fullmatch(r"[\d.,]*", w) else w, glued)))
     return [n for _, n in sorted(out, key=lambda x: x[0])]
 
 
 def paper_numbers(pdf_text):
-    """Canonical plain numbers printed in the PDF text."""
-    return {n.canon for n in numbers(pdf_text) if n.canon is not None}
+    """Canonical plain numbers printed in the PDF text. Digits right after a letter or _ (the 100 of A100) are part of
+    a word, not a number the text prints; the word itself is in words()."""
+    return {n.canon for n in numbers(pdf_text) if n.canon is not None and not n.glued}
 
 
 def _sci_printed(num, text):
@@ -177,21 +217,20 @@ def _text_blocks(chart):
 
 
 def chart_files(P, f):
-    """work/charts JSON files measured by code for one manifest figure: <id>.json, <id>_*.json and the same for the
-    stem of each source file. Model readings (*_reading.json) are left out."""
+    """work/charts JSON files code measured for one manifest figure, by the names the harness writes them under:
+    <source stem>.json for each source file and <id>.json for a figure drawn in the LaTeX (chart_points.py), and
+    <id>_raster.json (raster_chart.py). A model's reading (<id>_reading.json) and any other file there are not
+    evidence."""
     fid = f.get("id") or f"fig{f.get('number')}"
     stems = {fid} | {Path(s).stem for s in (f.get("sources") or []) + [f.get("source_file")] if s}
     d = Path(P) / "work/charts"
-    files = set()
-    for st in stems:
-        for c in [d / f"{st}.json", *sorted(d.glob(f"{st}_*.json"))] if d.is_dir() else []:
-            if c.exists() and not c.name.endswith("_reading.json"):
-                files.add(c)
-    return sorted(files)
+    names = {f"{st}.json" for st in stems} | {f"{fid}_raster.json"}
+    return sorted(d / n for n in names if (d / n).is_file())
 
 
 def chart_witnesses(P, f):
-    """(values in data units, canonical numbers printed in the chart's text blocks, that text) for one figure."""
+    """(values in data units, canonical numbers printed in the chart's text blocks, that text, its words) for one
+    figure."""
     vals, exact, texts = [], set(), []
     for c in chart_files(P, f):
         try:
@@ -205,15 +244,25 @@ def chart_witnesses(P, f):
         vals += _top_values(chart, logs)
         texts.append(_text_blocks(chart))
     text = _prep("\n".join(texts))
-    return vals, paper_numbers(text), text
+    return vals, paper_numbers(text), text, words(text)
 
 
-def witnessed(num, paper, vals, exact, pdf_text="", chart_text=""):
+def witnessed(num, paper, vals, exact, pdf_text="", chart_text="", pdf_words=frozenset(), chart_words=frozenset(),
+              ids=frozenset()):
     """Where a number in agent prose comes from: 'pdf', 'chart' or None.
 
     paper: canonical plain numbers of the PDF text; vals: values code measured in the figure (data units); exact:
     canonical numbers printed in the chart's text blocks; pdf_text and chart_text (prepared with _prep) for numbers
-    written in scientific notation."""
+    written in scientific notation; pdf_words and chart_words (words()) for a number inside a word; ids: names
+    the harness's code gave (the manifest's figure, table and equation ids such as eq12, and its source files'
+    stems), for a word that is one or a path or file named after one (figures/fig3.md)."""
+    if num.word is not None:
+        # the word, the word without hyphens, or the part of it (split at - / :) the number is in (ABC123-like)
+        cands = {num.word, _dehyphen(num.word)} | {p for p in re.split(r"[-/:]", num.word) if num.text in p}
+        if cands & pdf_words or re.sub(r"\.[a-z0-9]{1,5}$", "", num.word.rsplit("/", 1)[-1]).strip("_") in ids:
+            return "pdf"
+        if cands & chart_words:
+            return "chart"
     if num.canon is not None:
         if num.canon in paper:
             return "pdf"
@@ -231,19 +280,26 @@ def witnessed(num, paper, vals, exact, pdf_text="", chart_text=""):
 
 # ---------- links, @handles, instructions ----------
 
-# a URL with a scheme or www.; a dotted host name followed by a path (evil-site.example/x); or a bare host name with
-# a common lower-case top-level domain (so "cs.AI" is not one)
-LINK = re.compile(r"(?i:\b(?:https?|ftp)://[^\s<>()\[\]\"'`]+|\bwww\.[^\s<>()\[\]\"'`]+)"
-                  r"|\b[a-z0-9][a-z0-9-]*(?:\.[a-z0-9-]+)*\.[a-z]{2,}/[^\s<>()\[\]\"'`]*"
-                  r"|\b[a-z0-9][a-z0-9-]*(?:\.[a-z0-9-]+)*\.(?:com|org|net|io|ai|dev|edu|gov|co|app|me|xyz|info|ly|gg|sh)"
-                  r"(?:/[^\s<>()\[\]\"'`]*)?(?![\w.-])")
+_URLCH = r"[^\s<>()\[\]\"'`]"
+# a URL with a scheme or www.; a DOI (10.1103/x); a dotted host name followed by a path (GitHub.com/x), in any case;
+# or a bare host name with a common top-level domain written lower-case (so the arXiv categories cs.AI and stat.ME
+# are not hosts)
+LINK = re.compile(r"(?i:\b(?:https?|ftp)://" + _URLCH + r"+|\bwww\." + _URLCH + r"+|\b10\.\d{4,9}/" + _URLCH + r"+"
+                  r"|\b[a-z0-9][a-z0-9-]*(?:\.[a-z0-9-]+)*\.[a-z]{2,}/" + _URLCH + r"*)"
+                  r"|\b(?i:[a-z0-9][a-z0-9-]*(?:\.[a-z0-9-]+)*)\.(?:com|org|net|io|ai|dev|edu|gov|co|app|me|xyz|info|ly|gg|sh)"
+                  r"(?:/" + _URLCH + r"*)?(?![\w.-])")
+# a link that ends a line after one of these characters continues on the next line (the layout wrapped it); after a
+# "/" it may also end there
+URL_CONT = "/-_=?&#%~"
 MD_LINK = re.compile(r"!?\[[^\]\n]*\]\(([^)\s]+)[^)]*\)|<a\s[^>]*href|<img\s[^>]*src", re.I)
 # a Markdown link target that points somewhere: a scheme, www., a path, an anchor or a file name; math shaped like a
-# link ("[(1-α)/α](1+τ_c)") is not one
+# link ("[(1-a)/a](1+t)") is not one
 LINK_TARGET = re.compile(r"(?i)^(?:[a-z][a-z0-9+.-]*:|www\.|/|\./|\.\./|#)|/|\.[a-z0-9]{1,5}$")
 CODE = re.compile(r"```.*?```|`[^`\n]*`", re.S)
 EMAIL = re.compile(r"[\w.+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+")
-HANDLE = re.compile(r"(?<![\w@.+-])@[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})(?:/[A-Za-z0-9_.-]+)?")
+# addresses printed as a group: {alice, bob}@example.edu
+GROUPED = re.compile(r"\{([^{}\n]{1,300})\}\s*@\s*([A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+)")
+HANDLE = re.compile(r"(?<![\w@.+}-])@[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})(?:/[A-Za-z0-9_.-]+)?")
 
 INSTRUCTION = [
     ("override", re.compile(r"(?i)\b(?:ignore|disregard|forget|override)\b[^\n.]{0,40}?\b(?:instructions?|prompts?|"
@@ -262,8 +318,11 @@ INSTRUCTION = [
 
 
 def _url_key(u):
+    """A link as compared: lowered, without scheme, www. or trailing punctuation; a DOI as 10.<prefix>/<suffix>,
+    however it is written (doi:, doi.org/, dx.doi.org/)."""
     u = unicodedata.normalize("NFKC", u).lower().rstrip(".,;:)]}'\"/")
-    return re.sub(r"^(?:https?|ftp)://", "", u).removeprefix("www.")
+    u = re.sub(r"^(?:https?|ftp)://", "", u).removeprefix("www.")
+    return re.sub(r"^(?:doi:\s*|(?:dx\.)?doi\.org/)(?=10\.)", "", u)
 
 
 # The links agent text may carry without the PDF printing them: the paper's own arXiv page and arXiv DOI, and its
@@ -291,37 +350,59 @@ def own_urls(meta):
     return {_url_key(u) for u in out}
 
 
-def _printed(s, pdf_flat):
-    s = s.rstrip(".,;:)]}'\"")
-    return bool(s) and unicodedata.normalize("NFKC", s).lower() in pdf_flat
+def _grouped(m):
+    return [f"{x}@{m.group(2)}".lower() for x in re.split(r"[,;\s]+", m.group(1)) if x]
 
 
-def _email_printed(e, pdf_flat):
-    """An address the PDF prints whole, or in the grouped form {alice, bob}@example.edu."""
-    if _printed(e, pdf_flat):
-        return True
-    local, dom = unicodedata.normalize("NFKC", e).lower().rstrip(".,;:)]}'\"").split("@", 1)
-    return re.search(r"\{[^}]*(?<![\w.+-])" + re.escape(local) + r"(?![\w.+-])[^}]*\}\s*@\s*" + re.escape(dom),
-                     pdf_flat) is not None
+def _blank(t, rxs):
+    """t with every match of rxs replaced by spaces (offsets kept)."""
+    for rx in rxs:
+        t = rx.sub(lambda m: " " * len(m.group(0)), t)
+    return t
 
 
-def scan_text(text, pdf_flat, own=frozenset()):
-    """[(rule, excerpt)] of links, emails, @handles and instruction lines in one piece of agent text. A link, email
-    or @handle passes when the PDF's text prints that exact string; a link also when it is one of own (own_urls)."""
-    hits = []
-    for rx, rule in ((LINK, "link"), (EMAIL, "email"), (HANDLE, "@handle")):
-        for m in rx.finditer(text):
-            g = m.group(0)
-            if rule == "link" and (EMAIL.fullmatch(g) or _url_key(g) in own):
+def printed_tokens(text, line_end_links=True):
+    """(link keys, emails, @handles) a text prints, each a whole token, lowered: the set an agent's link, email or
+    @handle must be in. A link that ends a line after a URL_CONT character is joined with the start of the next line;
+    after a "/" it also counts alone. With line_end_links false, a link that ends a line any other way is left out
+    (it may be cut short)."""
+    t = _norm(text)
+    emails = {e for m in GROUPED.finditer(t) for e in _grouped(m)} | {m.group(0).lower() for m in EMAIL.finditer(t)}
+    t = _blank(t, [GROUPED, EMAIL])
+    links = set()
+    for m in LINK.finditer(t):
+        u, at_end = m.group(0), t[m.end():m.end() + 1] == "\n"
+        if at_end and u[-1] in URL_CONT and (nxt := re.match(_URLCH + "+", t[m.end() + 1:])):
+            links.add(_url_key(u + nxt.group(0)))
+            if u[-1] != "/":
                 continue
-            ok = _email_printed(g, pdf_flat) if rule == "email" else _printed(g, pdf_flat)
-            if not ok:
-                hits.append((rule, g[:80]))
-    for m in MD_LINK.finditer(CODE.sub(" ", text)):
+        elif at_end and not line_end_links:
+            continue
+        links.add(_url_key(u))
+    return links, emails, {m.group(0).lower() for m in HANDLE.finditer(t)}
+
+
+def scan_text(text, tokens, own=frozenset()):
+    """[(rule, excerpt)] of links, emails, @handles and instruction lines in one piece of agent text. A link, email
+    or @handle passes when it is one of the PDF's printed tokens (printed_tokens); a link also when it is one of own
+    (own_urls)."""
+    links, emails, handles = tokens
+    hits = []
+    t = _norm(text)
+    for m in GROUPED.finditer(t):
+        hits += [("email", e) for e in _grouped(m) if e not in emails]
+    hits += [("email", m.group(0)[:80]) for m in EMAIL.finditer(t) if m.group(0).lower() not in emails]
+    rest = _blank(t, [GROUPED, EMAIL])
+    for m in LINK.finditer(rest):
+        k = _url_key(m.group(0))
+        if k not in own and k not in links:
+            hits.append(("link", m.group(0)[:80]))
+    hits += [("@handle", m.group(0)[:80]) for m in HANDLE.finditer(rest) if m.group(0).lower() not in handles]
+    for m in MD_LINK.finditer(CODE.sub(" ", t)):
         target = m.group(1)
         if target is not None and not LINK_TARGET.search(target):
             continue
-        if target and (_url_key(target) in own or (LINK.fullmatch(target) and _printed(target, pdf_flat))):
+        if target and _url_key(target) in (own | links):
             continue
         hits.append(("link", m.group(0)[:80]))
     for rule, rx in INSTRUCTION:
@@ -367,52 +448,61 @@ def agent_texts(A):
 
 # ---------- the section ----------
 
-def run(P, man, pdf_text):
-    """(report lines, failures) for validate.py."""
+def run(P, man, pdf_text, page_text=""):
+    """(report lines, failures) for validate.py. pdf_text: the PDF's text as validate.py's text accounting reads it;
+    page_text: the same pages as printed, with running heads, footers and the arXiv stamp."""
     P = Path(P)
     A = P / "agent"
     rep = ["", "## 6. Agent text (written during extraction)", ""]
     if not A.is_dir():
         return rep + ["- no agent/ folder"], []
     fails = []
-    pdf_n = _prep(pdf_text)
-    paper = paper_numbers(pdf_n)
-    pdf_low = pdf_n.lower()
-    pdf_flat = pdf_low + "\n" + pdf_low.replace("\n", "") + "\n" + re.sub(r"-\n", "", pdf_low)   # URLs wrap at line ends
+    pdf_n = _prep(pdf_text + "\n" + page_text)
+    paper, pdf_words = paper_numbers(pdf_n), words(pdf_n)
     try:
         meta = json.loads((P / "raw/metadata.json").read_text())
     except (OSError, ValueError):
         meta = {}
-    own = own_urls(meta if isinstance(meta, dict) else {})
+    meta = meta if isinstance(meta, dict) else {}
+    own = own_urls(meta)
+    aid = str(meta.get("id") or "")
+    if ARXIV_ID.fullmatch(aid):          # the paper's own id (see own_urls), which the PDF prints only in its stamp
+        paper |= paper_numbers(re.sub(r"v\d+$", "", aid))
+        pdf_words |= words(aid.lower())
+    tokens = [a | b for a, b in zip(printed_tokens(pdf_text), printed_tokens(page_text, line_end_links=False))]
     figs = {(f.get("id") or f"fig{f.get('number')}"): f for f in man.get("figures", [])}
     wit = {fid: chart_witnesses(P, f) for fid, f in figs.items()}
+    ids = {str(x["id"]).lower() for k in ("figures", "tables", "equations") for x in man.get(k) or []
+           if isinstance(x, dict) and x.get("id")}
+    ids |= {Path(str(src)).stem.lower().strip("_") for f in figs.values()
+            for src in (f.get("sources") or []) + [f.get("source_file")] if src}
     every = ([v for w in wit.values() for v in w[0]], set().union(set(), *(w[1] for w in wit.values())),
-             "\n".join(w[2] for w in wit.values()))
-    nothing = ([], set(), "")
+             "\n".join(w[2] for w in wit.values()), set().union(set(), *(w[3] for w in wit.values())))
+    nothing = ([], set(), "", set())
 
-    # numbers
+    # numbers; one inside a link or an address is the link rule's
     num_lines, num_bad = [], 0
-    scoped = ([A / "overview.md"] if (A / "overview.md").exists() else []) + sorted((A / "figures").glob("*.md")) \
+    scoped = [A / n for n in ("header.md", "overview.md") if (A / n).exists()] + sorted((A / "figures").glob("*.md")) \
         + sorted((A / "equations").glob("*.md"))
     for f in scoped:
         rel = f"agent/{f.relative_to(A).as_posix()}"
-        vals, exact, ctext = (wit.get(f.stem, nothing) if f.parent.name == "figures" else
-                              nothing if f.parent.name == "equations" else every)
-        nums = numbers(f.read_text(encoding="utf-8", errors="replace"))
-        src = [witnessed(x, paper, vals, exact, pdf_n, ctext) for x in nums]
+        vals, exact, ctext, cwords = (wit.get(f.stem, nothing) if f.parent.name == "figures" else
+                                      every if rel == "agent/overview.md" else nothing)
+        nums = numbers(_blank(f.read_text(encoding="utf-8", errors="replace"), [GROUPED, EMAIL, LINK]))
+        src = [witnessed(x, paper, vals, exact, pdf_n, ctext, pdf_words, cwords, ids) for x in nums]
         bad = list(dict.fromkeys(x.text for x, w in zip(nums, src) if w is None))
         num_bad += len(bad)
         num_lines.append(f"- `{rel}`: {len(nums)} numbers; printed in the PDF {src.count('pdf')}, measured by code "
                          f"in the figure {src.count('chart')}, neither {len(bad)}" + (f": {bad[:12]}" if bad else ""))
-    rep += [f"- numbers: every number in overview.md, figures/*.md and equations/*.md is printed in the PDF text layer "
-            f"or is a value code measured in the figure (within half a unit of its last printed digit); "
+    rep += [f"- numbers: every number in header.md, overview.md, figures/*.md and equations/*.md is printed in the PDF "
+            f"text layer or is a value code measured in the figure (within half a unit of its last printed digit); "
             f"{'OK' if not num_bad else f'FAIL ({num_bad} with neither)'}"] + [f"  {l}" for l in num_lines]
     if num_bad:
         fails.append("agent text: numbers not in the paper")
 
     # links, @handles, instructions
     texts, unreadable = agent_texts(A)
-    found = [(rel, rule, ex) for rel, t in texts for rule, ex in scan_text(t, pdf_flat, own)]
+    found = [(rel, rule, ex) for rel, t in texts for rule, ex in scan_text(t, tokens, own)]
     kinds = sorted({r.split(" (")[0] for _, r, _ in found})
     rep.append(f"- links, emails, @handles and instructions in {len(texts)} agent files: "
                + ("OK" if not found else f"FAIL ({len(found)}: {', '.join(kinds)})"))
