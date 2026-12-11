@@ -25,6 +25,7 @@ import bisect, functools, itertools, json, operator, pathlib, re, sys, unicodeda
 import pymupdf
 import claims_check
 import meaning
+import placement
 import prose_rules
 import report_guard
 from pdftext import MATHFONT, footnote_marks, text_dict
@@ -764,11 +765,13 @@ def eq_output(text):
     sw = SUB_SUP_SWAP.sub(r"\2\1", text)
     eq_joined[id(bag)] = "".join(norm(strip_md(text))) + " " + "".join(norm(strip_md(sw)))
     return bag
-def float_page(obj, bag):
-    """Labelled floats have an .aux page; otherwise use the PDF page that shares the most words with the object."""
-    if obj.get("page"):
-        return int(obj["page"])
-    return max(range(1, len(pages) + 1), key=lambda k: sum((Counter(norm(pages[k - 1])) & bag).values()))
+# The page each figure, table and equation is printed on, found from the PDF itself (placement.py): a caption's start
+# or an equation's tag in its text layer, or, for an unnumbered display, the glyphs printed in the box stated for it.
+# An object it finds no page for is credited on no page: its words count only where paper.md matches the PDF.
+_dict_pages = [text_dict(page)["blocks"] for page in _doc]
+place_pages, place_counts = placement.place(md, man, O, _doc, placement.page_lines(
+    [page.rect.width for page in _doc], _dict_pages, lambda l: join_spans(l["spans"])))
+stated_bad = placement.stated_pages(md, man, O, place_pages)
 
 
 def split_alnum(t):
@@ -777,7 +780,7 @@ def split_alnum(t):
     return re.sub(r"(?<=[^\W\d_])(?=\d)|(?<=\d)(?=[^\W\d_])", " ", t)
 
 
-for f in man["figures"]:
+for fi, f in enumerate(man["figures"]):
     src = Counter()
     drawn = [f"{f['id']}.pdf"] if f.get("drawn_in_tex") and f.get("id") and not f.get("sources") else []
     for s in (f.get("sources") or ([f["source_file"]] if f.get("source_file") else [])) + drawn:
@@ -800,7 +803,8 @@ for f in man["figures"]:
                | Counter(norm(re.sub(r"[_^]", " ", out))))
     if out_bag["figure"]:          # revtex and others print the label as "FIG. 1"
         src["fig"] += 1; out_bag["fig"] += 1
-    objects[float_page(f, src)].append(("figure", title, src, out_bag))
+    if place_pages[("figures", fi)]:
+        objects[place_pages[("figures", fi)]].append(("figure", title, src, out_bag))
 # paper.md words that an exact 8-gram of PDF text covers
 md_cov = [False] * len(mw)
 for _s in range(len(mw) - N + 1):
@@ -820,15 +824,15 @@ def section_tokens(start, stops):
     return range(bisect.bisect_left(ml, a), bisect.bisect_left(ml, b))
 
 
-for t in man["tables"]:
+for ti, t in enumerate(man["tables"]):
     title = (f"Table {t['number']}" + (f", part {t['part']}" if t.get("part") else "")) if t["number"] else "Table (unnumbered)"
     # paper.md's own table, not the CSV (a row deleted from paper.md is still in the CSV), and only its words that no
     # exact 8-gram covers, each credited once: the copy of a number in the next row cannot stand in for a deleted cell
     out = Counter(mw[k] for k in section_tokens(f"**{title}.**", ["## ", "**Figure ", "**Table ", "*Data:"]) if not md_cov[k])
     src = (tex_tokens(t.get("tabular", "")) + tex_tokens(f"{title}: " + t.get("caption", ""))
            + Counter(norm(t.get("source_text", ""))))
-    for tpg in ([int(p) for p in t["pages"]] if t.get("pages") else [float_page(t, src)]):   # PDF route: continued tables
-        objects[tpg].append(("table", title, src, out))
+    if place_pages[("tables", ti)]:
+        objects[place_pages[("tables", ti)]].append(("table", title, src, out))
 eq_blocks = re.findall(r"```text\n(.*?)```", md, re.S)
 header = md[:md.find("\n## ")]
 if man.get("route") == "pdf":
@@ -861,34 +865,29 @@ if man.get("references_source"):
 # \underbrace/\overbrace draw their brace with cmex pieces, and the middle piece extracts as the letter "z"
 brace_glyphs = Counter()   # page -> stray "z" tokens its displays print
 BRACE = re.compile(r"\\(?:under|over)brace\b")
-for e in man["equations"]:
-    lab = man.get("labels", {}).get(e.get("label") or "", {}) or ({"page": e["page"]} if e.get("page") else {})
+for ei, e in enumerate(man["equations"]):
+    pgno = place_pages[("equations", ei)]
     # PDF route: the source of a display is the glyphs the PDF prints for it
-    nums = [re.escape(n) for n in (e.get("numbers") or ([e["number"]] if e["number"] else []))]
-    if not nums:  # unnumbered display: no tag to find, so use the page that shares the most words with it
-        hm = re.search(r"(?m)^\*\*Unnumbered equation \(" + e["id"] + r"\)[^\n]*\n+```text\n(.*?)```", md, re.S)
+    nums = [re.escape(n) for n in placement.numbers(e)]
+    if not nums:
+        hm = re.search(r"(?m)^\*\*Unnumbered equation \(" + re.escape(str(e["id"])) + r"\)[^\n]*\n+```text\n(.*?)```", md, re.S)
         block = hm.group(1) if hm else ""
         bag = tex_tokens(e["latex"]) if e.get("latex") else both(e.get("glyphs", ""))
-        if block and bag:
-            objects[float_page({}, bag)].append(("equation", "unnumbered equation", bag, eq_output(block)))
-            brace_glyphs[float_page({}, bag)] += len(BRACE.findall(e.get("latex") or ""))
+        if block and bag and pgno:
+            objects[pgno].append(("equation", "unnumbered equation", bag, eq_output(block)))
+            brace_glyphs[pgno] += len(BRACE.findall(e.get("latex") or ""))
         continue
     tag = "(?:" + "|".join(nums) + ")"
-    # unlabeled equations have no .aux page: use the pages that print their "(N)" tag
-    eq_pages = sorted({int(lab["page"])} if lab.get("page") else
-                      {k for k, t in enumerate(pages, 1) if re.search(rf"(?m)^\({tag}\)$", t)})
     eq_out = eq_output("\n".join(b for b in eq_blocks if re.search(rf"\({tag}\)\s*$", b, re.M)))
-    for pgno in eq_pages:
-        tagged = " " + " ".join(f"({n})" for n in (e.get("numbers") or [e["number"]]))
+    if pgno:
+        tagged = " " + " ".join(f"({n})" for n in placement.numbers(e))
         esrc = tex_tokens(e["latex"] + tagged) if e.get("latex") else both(e.get("glyphs", "") + tagged)
         objects[pgno].append(("equation", f"Eq. {e['number']}", esrc, eq_out))
-    if eq_pages:
-        brace_glyphs[eq_pages[0]] += len(BRACE.findall(e.get("latex") or ""))
+        brace_glyphs[pgno] += len(BRACE.findall(e.get("latex") or ""))
 
 # Body paragraphs: blocks of 2+ lines, mostly in the body font size, at least 30% of the page wide. A run found there
 # with its neighbouring words is prose the PDF prints in a paragraph: a figure or table cannot account for it.
 _sizes = Counter()
-_dict_pages = [text_dict(page)["blocks"] for page in _doc]
 for _bl in _dict_pages:
     for b in _bl:
         if b["type"] == 0:
@@ -1239,6 +1238,20 @@ for k, (got, want) in checks.items():
     report.append(f"- {k}: {got}/{want} {'OK' if ok else 'MISMATCH'}")
     if not ok:
         failures.append(k)
+# where each figure, table and equation is printed (placement.py); the counts and reasons are fixed words
+_no_page = {"tie": "a tie", "not found": "no caption or tag found", "title": "a title shown or claimed other than once",
+            "overlapping box": "a box overlapping another display's", "numbers on different pages": "numbers on different pages"}
+_numbered = place_counts["placed"] + sum(place_counts[k] for k in _no_page)
+report.append(f"- numbered figures, tables and equations on the one page that prints their caption or tag: "
+              f"{place_counts['placed']}/{_numbered}" + ("" if place_counts["placed"] == _numbered else " (no page: " + "; ".join(
+                  f"{w} {place_counts[k]}" for k, w in _no_page.items() if place_counts[k]) + ")"))
+report.append(f"- unnumbered equations whose display is the glyphs printed in the box stated for them: "
+              f"{place_counts['unnumbered equations placed']}/{place_counts['unnumbered equations']}")
+_stated = sum(stated_bad.values())
+report.append(f"- pages stated for a figure, table or equation that are not the page it is printed on: {_stated}"
+              + (" FAIL" if _stated else " OK"))
+if _stated:
+    failures.append("stated pages")
 if man.get("citations") and not man["bibliography"]:
     # 0 = 0 above: a bibliography format the parser does not know yields no entries at all
     report.append(f"- bibliography: the text cites {len(man['citations'])} keys but no reference entry was parsed: FAIL")

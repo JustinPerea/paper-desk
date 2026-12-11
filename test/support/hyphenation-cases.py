@@ -27,6 +27,7 @@ import hyphenation as hy
 import pdftext
 from pdftext import compose_accents
 from eqlayout import cmex_text
+from meaning import span_chars      # assemble_pdf.py imports it as clean_text
 
 req = json.load(sys.stdin)
 out = {}
@@ -74,9 +75,9 @@ out["long"] = longs
 
 # the functions of assemble_pdf.py these cases run, and what they call
 src = open(sys.argv[1] + "/assemble_pdf.py", encoding="utf-8").read()
-WANT = {"join_lines", "carry_on", "join_split_refs", "fold_accents", "clean_text", "clip_lines", "box_lines"}
+WANT = {"join_lines", "carry_on", "join_split_refs", "fold_accents", "clip_lines", "box_lines"}
 A = {"re": re, "unicodedata": unicodedata, "hyphenation": hy, "ACCENTS": pdftext.ACCENTS,
-     "text_dict": pdftext.text_dict, "cmex_text": cmex_text, "EVIDENCE": hy.Evidence(),
+     "text_dict": pdftext.text_dict, "cmex_text": cmex_text, "clean_text": span_chars, "EVIDENCE": hy.Evidence(),
      "line_spans": lambda l, pno: l["spans"], "span_text": lambda s, pno, k, sp: s["text"],
      "merge_scripts": lambda t: t, "radical_groups": lambda t, lbox, pno: t}
 exec(compile(ast.Module(body=[n for n in ast.parse(src).body if isinstance(n, ast.FunctionDef) and n.name in WANT],

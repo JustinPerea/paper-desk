@@ -22,6 +22,8 @@ from pathlib import Path
 import pymupdf
 import agent_data
 import safe_exec
+from eqlayout import cmex_text
+from pdftext import text_dict
 from texmath import tex_to_text
 from prose_rules import _ESCAPE
 
@@ -78,6 +80,7 @@ def atoms(text):
 # the big operators are compared too: the PDF's cmex codes reach the check already mapped (⨁, not "L" or "M")
 _GLYPH = re.compile(r"[^\W_]|[=+\-<>≤≥≠≈≡∼~∈∉⊂⊆⊃⊇∪∩→←↦⇒⇔∞∂∇∀∃¬∧∨∝≻≺⪰⪯±×·*⋆⊤'ΣΠ∫√⋃⋂⨁⨂⨀⨄⨆⋀⋁∮∐]")
 # spacing accents (a hat or tilde printed as its own glyph after the letter) are accents, like combining marks
+UNKNOWN = "\u2370"      # ⍰: a glyph the PDF text layer maps to no character (glyphs.UNKNOWN)
 _SPACING_ACCENTS = re.compile("[\u02c6\u02dc\u02c7\u02d8\u02d9\u00a8\u00af\u00b4\u02ca\u02cb\u203e]")
 
 
@@ -112,7 +115,7 @@ def glyph_check(rendering, glyphs, tags=(), unmapped=0):
     rendering that the PDF does not print in that letter order are listed in missing as "word «w»".
     unmapped: glyphs the text layer gives no usable character for (already removed from glyphs); the rendering
     may have that many extra characters, which are then unchecked."""
-    # glyphs arrive with TeX's extension-font codes already mapped by font (assemble_pdf.clean_text): a cmex "X" is Σ
+    # glyphs arrive with TeX's extension-font codes already mapped by font (span_chars): a cmex "X" is Σ
     # there, and a letter X in any other font stays X, so Σ never stands in for a printed letter
     a, g = glyph_chars(rendering, tags), glyph_chars(glyphs, tags)
     missing, extra = g - a, a - g
@@ -121,6 +124,36 @@ def glyph_check(rendering, glyphs, tags=(), unmapped=0):
         for w in unprinted_words(rendering, glyphs):
             missing[f"word «{w}»"] = 1
     return not missing and sum(extra.values()) <= unmapped, dict(missing), dict(extra)
+
+
+def span_chars(t, font="", big_ops=False):
+    """A span's text without control codes or private-use glyphs (fonts with no usable character map), with
+    extension-font codes mapped. TeX's big operators are mapped only with big_ops, for the glyphs an equation is
+    checked against (Σ, not X); region text keeps the letter, which the validator matches glued (Σ_k → "Pk")."""
+    t = cmex_text(t, font, big_ops)
+    return re.sub(r"[\x00-\x08\x0b-\x1f\x7f\ue000-\uf8ff]", "", t)
+
+
+def box_glyphs(page, rect):
+    """The glyphs a page prints for a display in rect: its text lines more than half inside rect grown by 1 pt, read
+    with spacing accents attached and no added spaces, extension-font codes mapped (big operators included), spaces
+    collapsed. The PDF route's equation writer and the verifier both read a display here."""
+    box = pymupdf.Rect(rect) + (-1, -1, 1, 1)
+    lines = [l for blk in text_dict(page, accents=True, respace=False)["blocks"] for l in blk.get("lines", [])
+             if pymupdf.Rect(l["bbox"]).intersect(box).get_area() > 0.5 * pymupdf.Rect(l["bbox"]).get_area()]
+    return " ".join(" ".join("".join(span_chars(s["text"], s["font"], big_ops=True) for s in l["spans"])
+                             for l in lines).split())
+
+
+def display_in_box(display, page, rect):
+    """Whether a display shows exactly the glyphs page prints in rect (box_glyphs, glyph_check with no tag): the same
+    letters, digits and operators, none missing and none extra, its words in the printed letter order. A glyph the
+    text layer maps to no character (UNKNOWN) is left out, and the display may have that many characters more."""
+    glyphs = box_glyphs(page, rect)
+    unmapped = glyphs.count(UNKNOWN)
+    checked = " ".join(glyphs.replace(UNKNOWN, " ").split())
+    return bool(checked) and glyph_check(display, checked, (), unmapped)[0]
+
 
 def check_equations(P, O, man):
     rep, fails = ["### Equations (Unicode block vs LaTeX)", ""], []

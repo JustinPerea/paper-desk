@@ -21,7 +21,8 @@ from texmath import tex_to_text
 from views import Views, auto_header, count_tokens
 from pdftext import ACCENTS, footnote_marks, mark_boxes, script_words, text_dict
 import hyphenation
-from meaning import glyph_check, _letters as meaning_letters
+# a span's text, and the glyphs printed for a display, are read by the verifier's own functions
+from meaning import box_glyphs, glyph_check, span_chars as clean_text, _letters as meaning_letters
 from glyphs import repair, UNKNOWN, engine_readings, glyph_at, same_letter, _fold as glyph_fold
 from eqlayout import CMEX_BIG_OPS, cmex_text, layout as eq_layout, layout_marked as eq_layout_marked
 
@@ -157,14 +158,6 @@ proposals, engine = docling_formulas()
 # ---------- boxes → text ----------
 def rect(b):
     return pymupdf.Rect(b.x0, b.y0, b.x1, b.y1)
-
-
-def clean_text(t, font="", big_ops=False):
-    """A span's text without control codes or private-use glyphs (fonts with no usable character map), with
-    extension-font codes mapped. TeX's big operators are mapped only with big_ops, for the glyphs an equation is
-    checked against (Σ, not X); region text keeps the letter, which the validator matches glued (Σ_k → "Pk")."""
-    t = cmex_text(t, font, big_ops)
-    return re.sub(r"[\x00-\x08\x0b-\x1f\x7f\ue000-\uf8ff]", "", t)
 
 
 def span_text(s, pno, k, spans):
@@ -966,12 +959,7 @@ def equation_block(it):
     # split a subscript from its base: "𝐼 𝜎 median" where the page text has "𝐼median")
     box = r + (-1, -1, 1, 1)
     # a spacing accent drawn over its glyph (¯ before c) is attached to it as a combining mark (c + U+0304)
-    lines = [l for blk in text_dict(doc[pno], accents=True, respace=False)["blocks"] for l in blk.get("lines", [])
-             if pymupdf.Rect(l["bbox"]).intersect(box).get_area() > 0.5 * pymupdf.Rect(l["bbox"]).get_area()]
-    for l in lines:
-        for s in l["spans"]:
-            s["text"] = clean_text(s["text"], s["font"], big_ops=True)
-    glyphs = " ".join(" ".join("".join(s["text"] for s in l["spans"]) for l in lines).split())
+    glyphs = box_glyphs(doc[pno], r)
     # glyphs the text layer maps to no character (⍰, see glyphs.py) are left out of the check and counted; a
     # proposal that fails on such a display cannot be told apart from a wrong one, so it is reported as unverifiable
     unmapped = glyphs.count(UNKNOWN)

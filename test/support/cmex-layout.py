@@ -55,7 +55,7 @@ for e in fixture["equations"]:
     raw = " ".join(a["t"] for a in eqlayout.atoms_of(page, rect))
     out["equations"].append({"number": e["number"], "layout": eqlayout.group(atoms, [tuple(b) for b in e["bars"]]),
                              "raw": raw})
-# glyph text as assemble_pdf.clean_text gives it: a cmex code mapped by font, a letter in any other font left alone
+# glyph text as meaning.span_chars gives it: a cmex code mapped by font, a letter in any other font left alone
 cmex = (("Σ_{i} x_i", ("X", "CMEX10"), " i x i"), ("Σ_{i} x_i", ("P", "CMEX10"), " i x i"),
         ("∫ f", ("R", "LMMathExtension10-Regular"), " f"), ("Π_{k} a", ("Y", "CMEX10"), " k a"))
 out["glyph_check_cmex"] = [meaning.glyph_check(r, cmex_text(*g) + rest) for r, g, rest in cmex]
