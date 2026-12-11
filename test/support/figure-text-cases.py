@@ -73,7 +73,7 @@ class Rect:
 req = json.load(sys.stdin)
 src = open(sys.argv[1] + "/assemble_pdf.py", encoding="utf-8").read()
 WANT = {"join_lines", "sec_number", "_spans", "_style", "span_style", "body_style", "inside", "_centre",
-        "in_prose_block", "claim_figure_text", "fixed_width_block", "font_pitch", "_pitch", "monospaced", "code_block", "SECNUM",
+        "in_prose_block", "claim_figure_text", "fixed_width_block", "font_pitch", "_pitch", "ADDRESS", "monospaced", "code_block", "SECNUM",
         "prose_line_boxes", "clip_growth", "crop_growth", "crop_with_claims",
         "NARROW_LETTERS", "WIDE_LETTERS"}
 A = {"re": re, "Counter": Counter, "hyphenation": hy, "EVIDENCE": hy.Evidence(),

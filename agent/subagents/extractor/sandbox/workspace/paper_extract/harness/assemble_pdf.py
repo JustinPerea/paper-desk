@@ -1251,28 +1251,40 @@ def font_pitch(font):
     return _pitch.get(font)
 
 
+# an address, which a paper sets in a fixed-width font in running text and reference lists alike: a URL (scheme://,
+# //, www.) or an email (name@domain)
+ADDRESS = re.compile(r"[A-Za-z][A-Za-z0-9+.-]*://|^//|www\.|[^@\s]@[^@\s]+\.[A-Za-z]")
+
+
 def fixed_width_block(it):
     """True when a block is printed in a fixed-width font: each of its lines with 8 or more letters has 90% of them in
-    fonts font_pitch measures as fixed-width, and at least one line has 8. A paragraph with code or a URL inline in it
-    has a line mostly in its text font, and so has an author's name above a typewriter address. Letters are the PDF's
-    own characters (page_chars) whose centre is on one of the block's lines, each line's box padded as line_spans pads
-    it; a short line (a brace, x = f(y) in the math font) says too little and is not judged."""
+    fonts font_pitch measures as fixed-width, and at least one line has 8. The letters of an address (ADDRESS) are not
+    counted, since an address is set that way wherever it is printed. A paragraph with code inline in it has a line
+    mostly in its text font, and so has an author's name above a typewriter address. Letters are the PDF's own
+    characters (page_chars) whose centre is on one of the block's lines, each line's box padded as line_spans pads it,
+    read in the page's order; a short line (a brace, x = f(y) in the math font) says too little and is not judged.
+    On the 26 corpus papers, prose lines with code or an identifier inline reach 0.88 and listing lines 1.00 (with
+    addresses counted, reference lines that are mostly a URL fill 0.5 to 1.0)."""
     boxes = [pymupdf.Rect(l["bbox"]) + (-0.5, -1.5, 0.5, 1.5) for l in it["box"].textlines or []]
     if not boxes:
         return False
     whole = pymupdf.Rect(boxes[0])
     for r in boxes[1:]:
         whole |= r
-    lines = [[0, 0] for _ in boxes]          # [letters, letters in a fixed-width font]
+    lines = [[] for _ in boxes]          # each line's characters, (character, set in a fixed-width font)
     for ch, bb, size, font in page_chars(it["page"] - 1):
-        if ch.isascii() and ch.isalpha():
-            p = pymupdf.Point((bb[0] + bb[2]) / 2, (bb[1] + bb[3]) / 2)
-            if whole.contains(p):
-                k = next((k for k, r in enumerate(boxes) if r.contains(p)), None)
-                if k is not None:
-                    lines[k][0] += 1
-                    lines[k][1] += font_pitch(font) is True
-    judged = [(n, m) for n, m in lines if n >= 8]
+        p = pymupdf.Point((bb[0] + bb[2]) / 2, (bb[1] + bb[3]) / 2)
+        if whole.contains(p):
+            k = next((k for k, r in enumerate(boxes) if r.contains(p)), None)
+            if k is not None:
+                lines[k].append((ch, font_pitch(font) is True))
+    judged = []
+    for chars in lines:
+        text = "".join(c for c, _ in chars)
+        kept = [chars[i] for m in re.finditer(r"\S+", text) if not ADDRESS.search(m.group())
+                for i in range(m.start(), m.end()) if chars[i][0].isascii() and chars[i][0].isalpha()]
+        if len(kept) >= 8:
+            judged.append((len(kept), sum(f for _, f in kept)))
     return bool(judged) and all(m >= 0.9 * n for n, m in judged)
 
 

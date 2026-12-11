@@ -42,13 +42,14 @@ test("a block is code when each of its lines is set in a fixed-width font, measu
   // Advances measured on 2611.27106v1 page 25: LMMono10 gives the narrow and wide letters one width (1.00), the
   // paper's LMRoman10 paragraphs 0.33 to 0.63. Each font is classified once, on every narrow and wide letter the
   // document prints in it; a block is code when each of its lines with 8 or more letters has 90% of them in a
-  // fixed-width font. Mutants caught: deciding a font's pitch at 0.75 (the in-between font); no minimum count of a
-  // font's letters (the font that prints two narrow letters); measuring a font on the block's page only (the listing
-  // whose font prints its narrow letters on page 2); judging short lines (the listing with x = f(y) in the math
-  // font); no line judged counting as code (id: tl); taking a line at half its letters fixed-width (the reference
-  // with a URL); pooling the letters of the block's lines (the author's name over two addresses); counting a font
-  // left unclassified as fixed-width; reading the page's characters off the block's lines (the paragraph line
-  // printed under each block,
+  // fixed-width font, an address's letters left out. Mutants caught: deciding a font's pitch at 0.75 (the in-between
+  // font); no minimum count of a font's letters (the font that prints two narrow letters); measuring a font on the
+  // block's page only (the listing whose font prints its narrow letters on page 2); judging short lines (the listing
+  // with x = f(y) in the math font); no line judged counting as code (id: tl); taking a line at half its letters
+  // fixed-width (the identifier in a sentence); counting an address's letters (the URL line and the email line); counting signs as letters (the listing
+  // line whose operators are set in the math font);
+  // pooling the letters of the block's lines (the listing with a sentence in it); counting a font left unclassified
+  // as fixed-width; reading the page's characters off the block's lines (the paragraph line printed under each block,
   // counted in the listing's line).
   const out = run({
     mono_below: rm("The runner writes each completed row before the next call, mostly with new ids."),
@@ -60,13 +61,26 @@ test("a block is code when each of its lines is set in a fixed-width font, measu
       [tt("id: tl")],
       [chars("run with --resume to continue it", (c) => (c === "m" || c === "w" ? 0.6 : 0.48), "Between")],
       [tt("for row in completed_rows:"), tt("    pass"), chars("x = f(y)", PROPORTIONAL, "CMMI10")],
-      [[...rm("[12] Survey Office, "), ...tt("https://www.example.org/explore/regions")]],
+      [[...rm("calls "), ...tt("propose_rule_change_with_memo")]],
       [rm("Ada Byron"), tt("ada.lovelace@analytical-engine-society.example.org"), tt("babbage@analytical-engine-society.example.org")],
       [tt("cd bench && python -m venv venv", "Inconsolata")],
       [tt("swim wing", "Sparse")],
+      [tt("see https://www.example.org/explore/regions")],
+      [tt("ada.lovelace@mathematical-engine-works.example.org")],
+      [
+        [...tt("total_loss "), ...chars("=", PROPORTIONAL, "CMSY10"), ...tt(" alpha "), ...chars("*", PROPORTIONAL, "CMSY10"),
+          ...tt(" beta "), ...chars("+", PROPORTIONAL, "CMSY10"), ...tt(" gamma")],
+      ],
+      [
+        tt("def accept_candidate(task, native_result, schema):"),
+        tt("candidate = native_result.candidate"),
+        tt("accepted = check_schema_types(candidate)"),
+        tt("return validate_output(candidate, schema)"),
+        rm("then it returns"),
+      ],
     ],
   });
-  assert.deepEqual(out.mono, [true, false, false, false, false, true, false, false, true, false]);
+  assert.deepEqual(out.mono, [true, false, false, false, false, true, false, false, true, false, false, false, true, false]);
 });
 
 /**
@@ -81,7 +95,12 @@ test("a listing in Courier is code, and a paragraph in Helvetica or invisible Co
   // not code); reading invisible text (the third line is code).
   const r = runPython([join(ROOT, "test/support/listing-chars.py"), HARNESS], { python: EXTRACT_PY });
   assert.equal(r.status, 0, r.stderr);
-  assert.deepEqual(JSON.parse(r.stdout).mono, [true, false, false]);
+  const out = JSON.parse(r.stdout) as { mono: boolean[]; text: string[] };
+  assert.deepEqual(out.mono, [true, false, false]);
+  // only the listing rule leaves invisible text out: the route still reads it as the page's text (a scan's OCR layer
+  // is its only text)
+  assert.deepEqual(out.text, ["make bench MODE=warm --all --pilot --wait",
+    "The runner writes each completed row before the next call, with new ids.", "make check MODE=cold --all --wait --resume"]);
 });
 
 test("a code block keeps its lines, and its fence is longer than any backticks inside", { skip }, () => {
