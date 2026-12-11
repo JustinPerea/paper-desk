@@ -1068,8 +1068,10 @@ def unchecked_fonts(gr):
     draws that the text layer maps to no character extracts as a control code, a private-use character or the code's
     own letter; paper.md is built from that same text layer, so the text accounting above cannot see it, and the run
     fails instead."""
-    lines = [f"- glyph check skipped font {f['xref']} ({f['font']}): {f['reason']}. Glyphs it draws that the text "
-             f"layer maps to no character are not found or counted." for f in gr.get("fonts_unchecked", [])]
+    safe = lambda s: re.sub(r"[^A-Za-z0-9+._ -]", "_", str(s))[:80]      # written by the harness; kept plain anyway
+    lines = [f"- glyph check skipped font {safe(f.get('xref'))} ({safe(f.get('font'))}): {safe(f.get('reason'))}. Glyphs "
+             f"it draws that the text layer maps to no character are not found or counted."
+             for f in gr.get("fonts_unchecked", [])]
     return lines, ["fonts not checked for unmapped glyphs"] if lines else []
 
 

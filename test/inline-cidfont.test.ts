@@ -31,7 +31,10 @@ interface Form {
     "input unchanged": boolean;
   };
 }
-type Out = Record<string, Form> & { report: Record<"one skipped" | "none", [string[], string[]]> };
+type Out = Record<string, Form> & {
+  report: Record<"one skipped" | "none" | "hostile", [string[], string[]]>;
+  "safe names": string[];
+};
 
 let cached: Out | undefined;
 function run(): Out {
@@ -82,12 +85,12 @@ test("a DescendantFonts that is not one CIDFont is recorded and warned about, an
     assert.equal(f.extracted, "ABC\u0004", form);
     assert.deepEqual(f.ref, { xref: null, subtype: null }, `${form}: _ref takes neither entry`);
     assert.deepEqual(f.gaps, [], form);
-    assert.deepEqual(f.unchecked, [{ xref: 5, font: "PaperDeskTest Regular", reason: REASON, "is the font": true }], form);
+    assert.deepEqual(f.unchecked, [{ xref: 5, font: "PaperDeskTest_Regular", reason: REASON, "is the font": true }], form);
     assert.equal(f.repair.text, null, `${form}: no work/text.pdf`);
     assert.equal(f.repair.unmapped, 0, form);
-    assert.deepEqual(f.repair.fonts_unchecked, [{ xref: 5, font: "PaperDeskTest Regular", reason: REASON }], form);
+    assert.deepEqual(f.repair.fonts_unchecked, [{ xref: 5, font: "PaperDeskTest_Regular", reason: REASON }], form);
     assert.deepEqual(f.repair.warnings, [
-      `WARNING glyphs: font 5 (PaperDeskTest Regular) not checked for glyphs without a character: ${REASON}`,
+      `WARNING glyphs: font 5 (PaperDeskTest_Regular) not checked for glyphs without a character: ${REASON}`,
     ], form);
     assert.equal(f.repair["input unchanged"], true, form);
   }
@@ -96,4 +99,13 @@ test("a DescendantFonts that is not one CIDFont is recorded and warned about, an
     ["fonts not checked for unmapped glyphs"],
   ]);
   assert.deepEqual(out.report.none, [[], []]);
+});
+
+test("a font's name reaches the run log and the report only as letters, digits and + . _ -", { skip }, () => {
+  const out = run();
+  assert.deepEqual(out["safe names"], ["CMR10", "PaperDeskTest_Regular", "x__l__h__" + "y".repeat(39)]);
+  assert.deepEqual(out.report.hostile, [
+    [`- glyph check skipped font 7_ _x__https___e.example_ (A_B___b_): ${REASON}. Glyphs it draws that the text layer maps to no character are not found or counted.`],
+    ["fonts not checked for unmapped glyphs"],
+  ]);
 });

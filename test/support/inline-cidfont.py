@@ -15,7 +15,8 @@ Prints JSON, per PDF: what extraction gives today; what _ref returns for Descend
 the Subtype of that object; fonts_with_gaps' unmapped and mapped codes and the fonts it could not check; and repair's
 summary, the text of the work/text.pdf it writes with agent/glyphs.json labelling the fourth glyph Ω, its WARNING
 lines, and whether the input file is unchanged. "report" holds validate.unchecked_fonts (report lines, failures) for
-one skipped font and for none; validate.py is a script that opens a paper when imported, so the function is loaded from its
+one skipped font, for none, and for an entry whose fields hold Markdown and a line break; "safe names" holds
+glyphs.safe_font_name for three names; validate.py is a script that opens a paper when imported, so the function is loaded from its
 source on its own (ast).
 """
 import ast, contextlib, hashlib, io, json, pathlib, re, sys, tempfile
@@ -139,7 +140,7 @@ def check(path, x):
 def validate_fn(name):
     src = (H / "validate.py").read_text(encoding="utf-8")
     keep = [n for n in ast.parse(src).body if isinstance(n, ast.FunctionDef) and n.name == name]
-    v = {}
+    v = {"re": re}
     exec(compile(ast.Module(body=keep, type_ignores=[]), "validate.py", "exec"), v)
     return v[name]
 
@@ -154,8 +155,11 @@ with tempfile.TemporaryDirectory() as tmp:
         (d / "in.pdf").write_bytes(variant(data, x, cid, form))
         out[form] = check(d / "in.pdf", x)
 unchecked_fonts = validate_fn("unchecked_fonts")
+out["safe names"] = [glyphs.safe_font_name(n) for n in ("ABCDEF+CMR10", "PaperDeskTest Regular", "x`[l](h)\n" + "y" * 60)]
 out["report"] = {
     "one skipped": unchecked_fonts({"fonts_unchecked": [{"xref": 7, "font": "F1", "reason": "its DescendantFonts is not one CIDFont"}]}),
     "none": unchecked_fonts({"unmapped": 0}),
+    "hostile": unchecked_fonts({"fonts_unchecked": [{"xref": "7) [x](https://e.example)", "font": "A\nB`*<b>",
+                                                      "reason": "its DescendantFonts is not one CIDFont"}]}),
 }
 print(json.dumps(out, ensure_ascii=False, indent=1))

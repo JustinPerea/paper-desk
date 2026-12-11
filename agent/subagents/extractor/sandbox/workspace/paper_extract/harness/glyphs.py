@@ -85,6 +85,12 @@ def usable(t):
 
 
 # ---------- fonts and the codes they draw ----------
+def safe_font_name(name):
+    """A font's name, subset prefix removed, for the run log and the validation report: the PDF chooses it, so only
+    letters, digits and + . _ - are kept (others become _), and at most 48 characters."""
+    return re.sub(r"[^A-Za-z0-9+._-]", "_", re.sub(r"^[A-Z]{6}\+", "", str(name)))[:48]
+
+
 _ONE_REF = re.compile(r"\s*\[\s*(\d+) 0 R\s*\]\s*")
 
 
@@ -339,7 +345,7 @@ def _candidates(doc, unchecked=None):
                     # neither one reference nor one CIDFont written inline (_lift_inline_descendants): which glyph a
                     # code draws cannot be read, so the font's unmapped glyphs cannot be found
                     if unchecked is not None:
-                        unchecked.append({"xref": xref, "font": re.sub(r"^[A-Z]{6}\+", "", base),
+                        unchecked.append({"xref": xref, "font": safe_font_name(base),
                                           "reason": "its DescendantFonts is not one CIDFont"})
                     continue
                 c2g = doc.xref_get_key(cid, "CIDToGIDMap")
