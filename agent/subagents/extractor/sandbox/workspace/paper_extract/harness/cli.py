@@ -128,18 +128,18 @@ def _STRS(v):
     return isinstance(v, list) and all(isinstance(x, str) for x in v)
 
 
-# each verdict's record in check/claim_verdicts.json, as claims_check.verdict writes it: its keys and their test
 # The worklist's instructions for agent/overview.md. Section 6 fails Extraction notes that word a disagreement as the
 # authors' error (prose_rules.BLAME), so these say how to word both things the notes hold, and pass that check
 # themselves (test/claims-check.test.ts).
 OVERVIEW_INSTRUCTIONS = (
     "Write a concise reading guide: paper map, 1-paragraph summary, key numbers table with exact locations, "
     "notation/abbreviations, and Extraction notes: where the printed values disagree, say so in those words (\"the "
-    "printed values disagree: <expr> gives X, the paper prints Y\"), never as an error by the authors. List spellings "
+    "printed values disagree: <expr> gives X, the paper prints Y\"), without blaming the authors. List spellings "
     "the paper prints as kept as printed, without calling them errors."
 )
 
 
+# each verdict's record in check/claim_verdicts.json, as claims_check.verdict writes it: its keys and their test
 _CLAIM_RECORDS = {
     "OK": {},
     "ERROR": {"why": lambda v: isinstance(v, str)},
@@ -190,19 +190,20 @@ def claim_items(P):
             continue
         if v == "PAPER":
             text = (f"Claim {i}: the printed values disagree: {_claim_says(r)}. Where overview.md's Extraction notes "
-                    "mention it, word it this way, as values the paper prints that disagree, never as an error by "
-                    "the authors.")
+                    "mention it, word it this way, as values the paper prints that disagree, without blaming the "
+                    "authors.")
         elif v == "DIFF":
             text = (f"Claim {i} does not check: {_claim_says(r)}. Correct expr or stated; if the printed values "
                     "themselves disagree, set expect to mismatch.")
         elif v == "STALE":
             text = f"Claim {i} has expect mismatch, but the printed values agree: {_claim_says(r)}. Remove expect."
         elif v == "UNPRINTED":
-            text = (f"Claim {i} uses numbers the paper does not print and code did not measure in a figure its where "
-                    f"cites: {', '.join(r['numbers'])}. Write each number in expr as the paper prints it and convert "
-                    "there with 0, 1, 2, 12, 24, 60, 365, 3600, 1024 or a power of ten (61.7/100 for 61.7%, 43.9*1000 "
-                    "for 43.9K); a stated value must be printed or measured. A value read from a figure counts only "
-                    "when where names that figure (\"Figure 3\", \"Fig. 3b\").")
+            text = (f"Claim {i} uses numbers the paper does not print as written and code did not measure in a figure "
+                    f"its where cites: {', '.join(r['numbers'])}. Write each number in expr as the paper prints it, "
+                    "with no more digits than it prints, and convert there with 0, 1, 2, 12, 24, 60, 365, 3600, 1024 "
+                    "or a power of ten (61.7/100 for 61.7%, 43.9*1000 for 43.9K); a stated value must be printed or "
+                    "measured. A value read from a figure counts only when where names that figure (\"Figure 3\", "
+                    "\"Fig. 3b\"), and never in a claim with expect mismatch, whose numbers must all be printed.")
         else:
             text = f"Claim {i} cannot be evaluated: {r['why']}."
         out.append({"claim": i, "verdict": v, "instructions": text})

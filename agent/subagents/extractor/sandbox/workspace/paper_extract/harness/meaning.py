@@ -10,7 +10,8 @@ the same thing as the source:
 - figure text: every line of text printed inside a figure must appear verbatim in its transcription. A raster
   figure has no text layer: its transcription must say the labels were read off the image, and the words OCR
   reads in the image that the paper prints elsewhere must be in it: missing at confidence 80 or more fails,
-  below that warns, and agent/ocr_misreads.json excuses words the agent found misread. The same holds for
+  below that warns. agent/ocr_misreads.json, the words the agent says OCR misread, is counted in the report and
+  excuses nothing, since the agent that wrote the transcription would be vouching for it. The same holds for
   words OCR reads in a vector figure that are in neither its text layer (text drawn as outlines) nor the
   transcription. OCR can split a printed word in two, so a word that is a whole part of a word in the text layer
   (split at a camelCase boundary, a hyphen or a digit/letter edge, 4+ letters) counts as in the text layer.

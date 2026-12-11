@@ -52,9 +52,78 @@ test("how exact a number is comes from its printed digits, and the claim's tol i
 });
 
 test("the arithmetic is exact over fractions, round takes a half away from zero, and the functions round outward", { skip: !hasPython }, () => {
-  for (const name of ["exact comparison", "round half up", "round half down", "round places", "functions", "sqrt", "non-integer power", "exp and log"])
+  for (const name of ["exact comparison", "== within the printed precision", "round half up", "round half down", "round places", "functions", "sqrt", "non-integer power", "exp and log"])
     assert.equal(v(name), "OK", name);
-  assert.deepEqual(verdicts()["comparison left open"], { verdict: "ERROR", why: "a comparison the printed precision leaves open" });
+  assert.deepEqual(verdicts()["comparison undecided"], { verdict: "ERROR", why: "a comparison the evaluator cannot decide" });
+  // a printed mantissa with decimals stands for its rounding, in e-notation too; an integer mantissa is exact
+  assert.equal(v("e-notation with decimals"), "OK");
+  assert.equal(v("e-notation, exact mantissa"), "DIFF");
+  // a mismatch claim is PAPER when one stated value of several disagrees
+  assert.equal(v("mismatch, one of two disagrees"), "PAPER");
+  // the bounds hold the true value: arguments go outward to floats first, results one float outward after
+  assert.equal(v("log of a value near 1"), "OK");
+  assert.equal(v("square of a root"), "OK");
+  assert.deepEqual(run()["cube root holds 1e100"], [true, true]);
+  assert.equal(run()["log near 1 holds the true value"], true);
+  // 1e300 ** (1/3) is 1e100 exactly: >= is true, and no float evaluation may call it false
+  assert.deepEqual(verdicts()["cube root, at its bound"], { verdict: "ERROR", why: "a comparison the evaluator cannot decide" });
+  assert.deepEqual(verdicts()["stated comparison undecided"], { verdict: "ERROR", why: "a comparison the evaluator cannot decide" });
+});
+
+test("how exact a number is comes from the paper's printing of it; a measured value is never exact, and never a witness for PAPER", { skip: !hasPython }, () => {
+  const p = run().precision as Record<string, Rec>;
+  assert.deepEqual(p["finer than printed"], { verdict: "UNPRINTED", numbers: ["0.330"] });
+  // the same claim reaches the same verdict however it spells the paper's 1.000
+  assert.equal(p["as printed"]!.verdict, "STALE");
+  assert.equal(p["as printed, written 1"]!.verdict, "STALE");
+  assert.deepEqual(p["precision from the paper"], { verdict: "DIFF", expr: ["0.75"], op: ["=="], gives: ["0.7495 to 0.7505"], prints: ["0.7531"] });
+  assert.equal(p["coarsest printing"]!.verdict, "OK");
+  assert.equal(p["measured integer"]!.verdict, "OK");
+  assert.deepEqual(p["measured, inequality"], { verdict: "ERROR", why: "a comparison the evaluator cannot decide" });
+  assert.deepEqual(p["mismatch on a measured value"], { verdict: "UNPRINTED", numbers: ["17"] });
+});
+
+test("claims cost little: measured values are bisected, each number is looked up once, and the file has caps", { skip: !hasPython }, () => {
+  const c = run().cost;
+  // the bisection gives what a scan of every value gives, for values either side, sizes and the tolerance's edge
+  assert.equal(c["bisect agrees"], true);
+  assert.ok(c.near > 0 && c.near < c.probes, String(c.near));
+  // 1,950 numbers against 300,000 measured values: a scan took minutes; a second is far above the bisection
+  assert.equal(c["many numbers, many measured values"][0], "UNPRINTED");
+  assert.ok(c["many numbers, many measured values"][1] < 1, String(c["many numbers, many measured values"][1]));
+  // the stated 0.123 is a second lookup: a stated value may not be a unit constant, so it is looked up apart
+  assert.equal(c["lookups for one number, 300 times in three claims"], 2);
+  const caps = run().caps;
+  assert.deepEqual(caps["over 256 KB"], [["- FAIL; `agent/claims.json` is over 256 KB"], true]);
+  assert.deepEqual(caps["201 claims"], [["- FAIL; `agent/claims.json` lists more than 200 claims"], true]);
+  assert.equal(caps["200 claims"][1], false);
+  assert.deepEqual(caps["4001 numbers"], [["- FAIL; `agent/claims.json` holds more than 4000 distinct numbers"], true]);
+});
+
+test("a claim may use 0, 1, 2, 12, 24, 60, 365, 3600, 1024 and powers of ten unprinted, and no other number; each size cap refuses on its own", { skip: !hasPython }, () => {
+  const r = run();
+  const ok = ["0", "1", "2", "12", "24", "60", "365", "1024", "3600", "10", "1000", "1e5", "1E-3", "1e300"];
+  const not = ["3", "7", "20", "300", "1001", "2e3", "1.0e3", "10.0", "01", "1e1000"];
+  assert.deepEqual(r.constants, Object.fromEntries([...ok.map((k) => [k, "OK"]), ...not.map((k) => [k, k === "01" || k === "1e1000" ? "ERROR" : "UNPRINTED"])]));
+  assert.deepEqual(r["size caps"], {
+    "2 ** 5000": { verdict: "ERROR", why: "a power past the size limit" },
+    "1e300 * 1e300 * 1e300 * 1e300 * 1e300": { verdict: "ERROR", why: "a value past the size limit" },
+    "1e300 * 1e300 * 1e300 * 1e300": r["size caps"]["1e300 * 1e300 * 1e300 * 1e300"],
+  });
+  assert.equal(r["size caps"]["1e300 * 1e300 * 1e300 * 1e300"].verdict, "DIFF");
+});
+
+test("== holds within the printed precision; <, >, <= and >= are decided at the printed values; an integer is exact, stated or not", { skip: !hasPython }, () => {
+  // each of these is false, and none may come out OK
+  for (const name of ["false: 0.4 == 0", "false: 0.5 == 1", "false: 0.4*3 == 1", "false: 99.6 == 100", "false: 1.44 < 1.4", "false: 7.5 < 7.5"])
+    assert.equal(v(name), "DIFF", name);
+  assert.deepEqual(verdicts()["false: 7.5 < 7.5"], { verdict: "DIFF", expr: ["7.5"], op: ["<"], gives: ["7.5"], prints: ["7.5"] });
+  assert.deepEqual(verdicts()["false: 99.6 == 100"], { verdict: "DIFF", expr: ["99.6"], op: ["=="], gives: ["99.55 to 99.65"], prints: ["100"] });
+  assert.equal(v("false: 7.5 > 7.5 inside expr"), "DIFF");
+  assert.equal(v("true: 1.44 > 1.4"), "OK");
+  assert.equal(v("true: 7.5 <= 7.5"), "OK");
+  // 1e2 stands for 100 alone, so 101 misses it
+  assert.deepEqual(verdicts()["stated power of ten exact"], { verdict: "DIFF", expr: ["100 + 1"], op: ["=="], gives: ["101"], prints: ["1e2"] });
 });
 
 test("every number is printed or measured; in expr a unit constant or a power of ten passes too", { skip: !hasPython }, () => {
@@ -97,7 +166,7 @@ test("what the evaluator does not support is ERROR, with a reason of its own wor
     "not ASCII": "an expr too long or with a character outside ASCII",
     "too long": "an expr too long or with a character outside ASCII",
     "too many parts": "an expr with too many parts",
-    "power past the size limit": "a value past the size limit",
+    "power past the size limit": "a power past the size limit",
     "exp past a float": "arithmetic past the evaluator's range",
   };
   for (const [name, why] of Object.entries(errors)) assert.deepEqual(verdicts()[name], { verdict: "ERROR", why }, name);
@@ -115,14 +184,15 @@ test("section 4 gives counts; check/claim_verdicts.json holds each verdict, and 
   assert.equal(f.in_worklist, true);
   assert.deepEqual(f.worklist.map((w: { claim: number; verdict: string }) => [w.claim, w.verdict]), [[1, "PAPER"], [3, "DIFF"], [4, "STALE"], [5, "UNPRINTED"], [6, "ERROR"], [7, "DIFF"]]);
   const text = (i: number) => f.worklist.find((w: { claim: number }) => w.claim === i).instructions as string;
-  // the printed values disagree: never an error by the authors
+  // the printed values disagree, without blaming the authors
   assert.match(text(1), /^Claim 1: the printed values disagree: `100 \+ 200` gives 300, the paper prints 301\. /);
-  assert.match(text(1), /never as an error by the authors\.$/);
+  assert.match(text(1), /without blaming the authors\.$/);
   assert.match(text(3), /^Claim 3 does not check: `30 \+ 10` gives 40, the paper prints 41\. /);
   assert.match(text(4), /^Claim 4 has expect mismatch, but the printed values agree: /);
-  assert.match(text(5), /: 86400\. Write each number in expr as the paper prints it /);
+  assert.match(text(5), /: 86400\. Write each number in expr as the paper prints it, with no more digits than it prints, /);
   assert.equal(text(6), "Claim 6 cannot be evaluated: an expression other than arithmetic over numbers.");
-  assert.match(text(7), /`2\.5` gives 2\.45 to 2\.55, the paper states < 0\.5\. /);
+  // < is decided at the printed value, so the line shows 2.5 itself
+  assert.match(text(7), /`2\.5` gives 2\.5, the paper states < 0\.5\. /);
   // with claims.json gone the file is written again, so the worklist shows no earlier verdict
   assert.deepEqual(f.after_removal, [[["- none (no `agent/claims.json`)"], false], { version: 1, claims: [] }, []]);
   // with no witness no claim passes
@@ -136,6 +206,9 @@ test("check/claim_verdicts.json is written only into a folder of the validator's
     assert.deepEqual(c[name].worklist, [], name);
   }
   assert.deepEqual(c.symlink.target, []);
+  // a verdicts file in the shape the validator writes, which it did not write: read only from a folder and file of
+  // its own (the last, as a control, is read)
+  assert.deepEqual(c.forged, { "symlinked folder": 0, "shared folder": 0, "symlinked file": 0, "shared file": 0, "own folder and file": 1 });
   assert.deepEqual(c.shapes, {
     "as written": 1,
     "another version": 0,
@@ -171,9 +244,9 @@ test("no other check takes a number from claims.json", { skip: !hasPython }, () 
   assert.deepEqual([...new Set(readers["claims_check.py"]!.map(([name]) => name))].sort(), ["SIDECAR", "_records"]);
 });
 
-test("the Extraction notes never word a disagreement as the authors' error; a bare error passes, and so does text outside the notes", { skip: !hasPython }, () => {
+test("the Extraction notes, under any heading form and to the next heading at their level, never word a disagreement as the authors' error; a bare error passes, and so does text outside the notes", { skip: !hasPython }, () => {
   const b = run().blame as Record<string, [string[], string[]]>;
-  const line = (words: string) => `- wording of the Extraction notes in \`agent/overview.md\`: FAIL (${words}): where the printed values disagree, say so, never as an error by the authors; a spelling kept from the paper is "as printed"`;
+  const line = (words: string) => `- wording of the Extraction notes in \`agent/overview.md\`: FAIL (${words}): where the printed values disagree, say so, without blaming the authors; a spelling kept from the paper is "as printed"`;
   const fails = (words: string) => [[line(words)], ["agent text: blame wording"]];
   const ok = [["- wording of the Extraction notes in `agent/overview.md`: OK"], []];
   const expect: Record<string, unknown> = {
@@ -196,6 +269,37 @@ test("the Extraction notes never word a disagreement as the authors' error; a ba
     "passes: a bold note inside": ok,
     "fails: after a bold note inside": fails("mistake"),
     "fails: as a heading": fails("the authors got"),
+    "fails: misprint": fails("misprint"),
+    "fails: misprinted": fails("misprint"),
+    "fails: wrong": fails("wrong"),
+    "fails: wrongly": fails("wrong"),
+    "fails: erratum": fails("erratum"),
+    "fails: errata": fails("erratum"),
+    "fails: erred": fails("erred"),
+    "fails: typographical error": fails("typographical error"),
+    "fails: authors' error": fails("error"),
+    "fails: error by the authors": fails("error"),
+    "fails: printing error": fails("error"),
+    "fails: error in the table": fails("error"),
+    "fails: in error": fails("error"),
+    "passes: rounding error": ok,
+    "passes: test error": ok,
+    "fails: setext heading": fails("mistake"),
+    "fails: setext heading, dashes": fails("mistake"),
+    "fails: notes on extraction": fails("mistake"),
+    "fails: a plain label line": fails("mistake"),
+    "fails: a plain label line, then text": fails("mistake"),
+    "fails: an html heading": fails("mistake"),
+    "fails: after a subheading": fails("mistake"),
+    "fails: after a setext subheading": fails("mistake"),
+    "fails: after an html subheading": fails("mistake"),
+    "passes: after a heading at the same level": ok,
+    "passes: after a setext heading": ok,
+    "passes: after an html heading at the same level": ok,
+    "passes: after another part's plain label": ok,
+    "passes: after another part's subheading": ok,
+    "passes: a list item over a rule": ok,
+    "passes: a sentence that only starts with the title": [[], []],
     "no notes": [[], []],
     "passes: the worklist's instructions": ok,
     "passes: spellings kept as printed": ok,
@@ -203,7 +307,7 @@ test("the Extraction notes never word a disagreement as the authors' error; a ba
   assert.deepEqual(b, expect);
 });
 
-test("a where cites a figure by its number, with a panel letter or in a list; a range cites its ends", { skip: !hasPython }, () => {
+test("a where cites a figure by its number, with a panel letter or in a list of any length; a range cites its ends; a supplementary or Extended Data figure is never the main one", { skip: !hasPython }, () => {
   assert.deepEqual(run().cited, {
     "Figure 1": ["fig1"],
     "see Figure 1.": ["fig1"],
@@ -222,6 +326,23 @@ test("a where cites a figure by its number, with a panel letter or in a list; a 
     "Figure": [],
     "Eq. (2)": [],
     "Section 3, Figure 22": [],
+    "Figs. 1, 2, and 3": ["fig1", "fig2", "fig3"],
+    "Figures 1, 2, 3 and 4": ["fig1", "fig2", "fig3", "fig4"],
+    "Figs. 1, 3, or 5": ["fig1", "fig3", "fig5"],
+    "Figures 1, 2 & 4": ["fig1", "fig2", "fig4"],
+    "Supplementary Figure 2": ["figS2"],
+    "Supplementary Fig. S2b": ["figS2"],
+    "Supplemental Figs. 1 and 2": ["figS1", "figS2"],
+    "Supp. Fig. 1": ["figS1"],
+    "Extended Data Fig. 5": ["figED5"],
+    "Extended Data Figures 2 and 5": ["figED5"],
+    "Figure 2 and Supplementary Figure 1": ["fig2", "figS1"],
+    "Figure 2 ordering": ["fig2"],
+    "Figure 3 and Table 1": ["fig3"],
     "not a string": [],
   });
+  // the third of three figures is cited, and a supplementary figure's values count for it and not the main one's
+  assert.equal(v("third figure cited"), "OK");
+  assert.equal(v("supplementary figure"), "OK");
+  assert.deepEqual(verdicts()["supplementary figure, not the main one"], { verdict: "UNPRINTED", numbers: ["0.55"] });
 });

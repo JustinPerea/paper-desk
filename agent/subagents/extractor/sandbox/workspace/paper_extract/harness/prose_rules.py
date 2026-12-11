@@ -418,34 +418,53 @@ def numbers(text, spaced=True):
     return [n for _, n in sorted(out, key=lambda x: x[0])]
 
 
-def paper_numbers(pdf_text):
-    """Canonical plain numbers printed in the PDF text, each with its sign, and a printed negative's magnitude too
-    (the text may speak of a drop of 0.42 where the table prints -0.42; it may not write -0.42 where the PDF prints
-    only 0.42). Digits right after a letter or _ (the 100 of A100) are part of a word, not a number the text prints;
-    the word itself is in words()."""
-    out = set()
+def _places(text):
+    """Decimal places of a plain number as printed: 0.750 has 3, 1,000 and 3 000 have 0."""
+    m = re.search(r"\.([0-9]+)$", re.sub(r"\s+", "", text))
+    return len(m.group(1)) if m else 0
+
+
+def printed_places(pdf_text):
+    """{canonical plain number printed in the PDF text: the decimal places it is printed with}, each with its sign,
+    and a printed negative's magnitude too (the text may speak of a drop of 0.42 where the table prints -0.42; it may
+    not write -0.42 where the PDF prints only 0.42). 0.75 printed as 0.75 and as 0.750 gives {"0.75": {2, 3}}.
+    Digits right after a letter or _ (the 100 of A100) are part of a word, not a number the text prints; the word
+    itself is in words()."""
+    out = {}
     for n in numbers(pdf_text, spaced="line") + numbers(pdf_text, spaced=False):
         if n.canon is not None and not n.glued:
-            out |= {n.canon, n.canon.lstrip("-")}
+            k = _places(n.text)
+            for c in (n.canon, n.canon.lstrip("-")):
+                out.setdefault(c, set()).add(k)
     return out
 
 
-def _sci_printed(num, sup_text, text):
-    """Is this scientific-notation number printed: as mantissa × 10 with a raised exponent in sup_text (the PDF text
-    with each superscript span marked by ^, which validate.py builds from the span flags; the plain text layer
-    reads 3.0 × 10^5 as "3.0 × 105", and "Page 107" is no 10^7), or in e-notation in text? A bare power of ten must
-    be printed bare, not as the tail of a mantissa's."""
+def paper_numbers(pdf_text):
+    """Canonical plain numbers printed in the PDF text (printed_places' keys)."""
+    return set(printed_places(pdf_text))
+
+
+def _sci_mantissas(num, sup_text, text):
+    """The mantissas, as printed, of this scientific-notation number's printings: as mantissa × 10 with a raised
+    exponent in sup_text (the PDF text with each superscript span marked by ^, which validate.py builds from the span
+    flags; the plain text layer reads 3.0 × 10^5 as "3.0 × 105", and "Page 107" is no 10^7), or in e-notation in
+    text. A bare power of ten must be printed bare, not as the tail of a mantissa's; its mantissa is ""."""
     mant, exp = num.sci
     sign = mant[0] if mant and mant[0] == "-" else ""
     mant = mant.lstrip("-") if mant else None
     lead = r"(?<![\w.-])" + re.escape(sign) if sign else r"(?<![\w.-])"
-    m = "" if mant is None else (re.escape(mant) + (r"0*" if "." in mant else r"(?:\.0+)?"))
+    m = "" if mant is None else ("(" + re.escape(mant) + (r"0*" if "." in mant else r"(?:\.0+)?") + ")")
     e = ("-" if exp < 0 else r"\+?") + str(abs(exp))
-    pats = [(lead + m + r"\s*[×x·]\s*" if m else lead + r"(?<![×x·]\s)(?<![×x·])") + r"10\s*\^\s*\{?\s*" + e
-            + r"(?!\d)"]
+    pats = [((lead + m + r"\s*[×x·]\s*" if m else lead + r"(?<![×x·]\s)(?<![×x·])") + r"10\s*\^\s*\{?\s*" + e
+             + r"(?!\d)", sup_text)]
     if m:
-        pats.append(lead + m + r"[eE]" + e + r"(?!\d)")
-    return bool(re.search(pats[0], sup_text)) or any(re.search(p, text) for p in pats[1:])
+        pats.append((lead + m + r"[eE]" + e + r"(?!\d)", text))
+    return [x.group(1) if m else "" for p, t in pats for x in re.finditer(p, t)]
+
+
+def _sci_printed(num, sup_text, text):
+    """Is this scientific-notation number printed (_sci_mantissas)?"""
+    return bool(_sci_mantissas(num, sup_text, text))
 
 
 # Where values in data units sit in a work/charts JSON (chart_points.py, raster_chart.py), read through explicit
@@ -580,9 +599,38 @@ def witnessed(num, paper, vals, pdf_text="", pdf_words=frozenset(), ids=frozense
     if not (math.isfinite(num.value) and math.isfinite(num.tol)) or re.match(r"-?0\d{2}", num.canon or ""):
         return None
     # a negative number needs a negative value; a positive one may name a negative value's size
-    if any(abs((v if num.value < 0 else abs(v)) - num.value) <= num.tol + 1e-9 * max(1.0, abs(v)) for v in vals):
+    if isinstance(vals, Measured):
+        return "chart" if vals.near(num.value, num.tol) else None
+    if any(_close(v if num.value < 0 else abs(v), num.value, num.tol) for v in vals):
         return "chart"
     return None
+
+
+def _close(w, x, tol):
+    """Is a measured value w (or its size) within tol of x, with a relative 1e-9 for float noise? A value that is not
+    finite is close to nothing (chart_witnesses keeps only finite ones; inf would otherwise pass, as inf <= inf)."""
+    return math.isfinite(w) and abs(w - x) <= tol + 1e-9 * max(1.0, abs(w))
+
+
+class Measured:
+    """Measured values sorted for bisection, signed and as sizes, so witnessed asks only the nearest few whether
+    they are close (_close): its slack grows with the distance from x on each side, so a farther value is never
+    closer. Values that are not finite are left out; none of them is ever close."""
+
+    def __init__(self, vals):
+        fin = [float(v) for v in vals if isinstance(v, (int, float)) and math.isfinite(v)]
+        self.signed, self.sizes = sorted(fin), sorted(abs(v) for v in fin)
+
+    def __iter__(self):
+        return iter(self.signed)
+
+    def __len__(self):
+        return len(self.signed)
+
+    def near(self, x, tol):
+        a = self.signed if x < 0 else self.sizes
+        i = bisect.bisect_left(a, x)
+        return any(_close(w, x, tol) for w in a[max(0, i - 2):i + 2])
 
 
 # ---------- links, @handles, instructions ----------
@@ -1077,28 +1125,81 @@ def agent_texts(files, P):
 
 # The Extraction notes in overview.md say where the printed values disagree (section 4's PAPER claims). That the
 # printed values disagree is what the check shows, not that the authors erred, so the notes may not word it as
-# their error. A bare "error" passes: papers use it for what they measure (test error, error bars).
+# their error. A bare "error" passes: papers use it for what they measure (test error, error bars, rounding error);
+# "error" fails only with the authors or the paper's text as its author or place.
 BLAME = [(w, re.compile(rf"(?i)\b{rx}\b")) for w, rx in (
-    ("typo", r"typos?"), ("mistake", r"mistakes?"), ("erroneous", r"erroneous(?:ly)?"),
-    ("incorrect", r"incorrect(?:ly)?"), ("the authors made", r"the\s+authors\s+made"),
-    ("the authors got", r"the\s+authors\s+got"))]
-# the line that opens the notes, as a heading or a bold label, and the line that opens the next part: a heading, or
-# the bold label of another part of overview.md (README: overview structure)
-_NOTES = re.compile(r"(?im)^[ \t]*(?:#{1,6}[ \t]+|\*\*|__)[ \t]*extraction notes\b")
-_NEXT_PART = re.compile(r"(?im)^[ \t]*(?:#{1,6}[ \t]+\S|(?:\*\*|__)[ \t]*(?:about this file|map of the paper|"
-                        r"paper in one paragraph|key numbers|setup at a glance|notation|abbreviations)\b)")
+    ("typo", r"typos?"), ("typographical error", r"typographical\s+errors?"), ("misprint", r"misprint(?:s|ed)?"),
+    ("mistake", r"mistakes?"), ("erroneous", r"erroneous(?:ly)?"), ("incorrect", r"incorrect(?:ly)?"),
+    ("wrong", r"wrong(?:ly)?"), ("erratum", r"errat(?:um|a)"), ("erred", r"erred"),
+    ("error", r"(?:authors?(?:'s?|\u2019s?)?\s+(?:own\s+)?errors?|errors?\s+(?:by|of|from|on\s+the\s+part\s+of)\s+the"
+              r"\s+authors?|(?:printing|reporting|copying|calculation|arithmetic(?:al)?|transcription)\s+errors?"
+              r"|(?:an?|the)\s+errors?\s+in\s+the\s+(?:paper|text|table|caption|sum|total|arithmetic|calculation)|in\s+error)"),
+    ("the authors made", r"the\s+authors\s+made"), ("the authors got", r"the\s+authors\s+got"))]
+# the notes' title, and the other parts of overview.md (README: overview structure), as a line names them
+_NOTES_TITLE = r"(?:extraction\s+notes?|notes?\s+on\s+(?:the\s+)?extraction)\b"
+_PART_TITLE = (r"(?:about\s+this\s+file|map\s+of\s+the\s+paper|paper\s+in\s+one\s+paragraph|key\s+numbers|"
+               r"setup\s+at\s+a\s+glance|notation|abbreviations)\b")
+_ATX = re.compile(r"[ \t]{0,3}(#{1,6})[ \t]+(.*)")
+_HTML_H = re.compile(r"(?i)[ \t]*<h([1-6])\b[^>]*>[ \t]*(.*)")
+_UNDERLINE = re.compile(r"[ \t]{0,3}(=+|-+)[ \t]*")
+_LIST_ITEM = re.compile(r"[ \t]*(?:[-*+]|\d+[.)])(?:[ \t]|$)")
+# a label that opens a part without a heading: bold (**Notation**, __Notation:__) or plain at the start of a line
+# (Notation: ...)
+_LABEL = re.compile(r"[ \t]*(?:\*\*|__)?[ \t]*")
+
+
+def _opens(lines, i):
+    """(level, title text, lines the opener takes) when line i opens a part: a heading, ATX (#), setext (a line
+    underlined with = or -) or HTML (<h2>), at its level; or a bold or plain label, below every heading (7)."""
+    l = lines[i]
+    m = _ATX.match(l) or _HTML_H.match(l)
+    if m:
+        return (len(m.group(1)) if m.re is _ATX else int(m.group(1))), m.group(2), 1
+    if (i + 1 < len(lines) and l.strip() and _UNDERLINE.fullmatch(lines[i + 1]) and not _LIST_ITEM.match(l)
+            and not _UNDERLINE.fullmatch(l)):
+        return (1 if lines[i + 1].strip()[0] == "=" else 2), l, 2
+    return 7, l, 1
+
+
+def _titled(text, title, label):
+    """Does a part's title text start with title? As a label (level 7), only bold, or plain with a colon after."""
+    t = re.sub(r"(?i)</?[a-z][^>]*>", "", text)
+    if not label:
+        return re.match(r"[ \t]*(?:\*\*|__|\*|_)?[ \t]*" + title, t, re.I) is not None
+    return re.match(r"[ \t]*(?:\*\*|__)[ \t]*" + title, t, re.I) is not None or re.match(
+        r"[ \t]*" + title + r"[^\n:]{0,40}:", t, re.I) is not None
+
+
+def notes_spans(overview):
+    """The Extraction notes of overview.md, each from its opening line (a heading, setext or HTML heading, or a bold
+    or plain label, titled "Extraction notes" or "Notes on extraction") to the next heading at its level or above, or
+    the next line that opens another part of overview.md. A subheading inside the notes does not end them, nor does
+    a bold label that opens no part (**Note:**)."""
+    lines = overview.split("\n")
+    out, i = [], 0
+    while i < len(lines):
+        lev, text, take = _opens(lines, i)
+        if not _titled(text, _NOTES_TITLE, lev == 7):
+            i += 1
+            continue
+        body, j = [text], i + take
+        while j < len(lines):
+            lv, tx, tk = _opens(lines, j)
+            if (lv < 7 and lv <= lev) or _titled(tx, _PART_TITLE, lv == 7) or _titled(tx, _NOTES_TITLE, lv == 7):
+                break
+            body.append("\n".join(lines[j:j + tk]))
+            j += tk
+        out.append("\n".join(body))
+        i = j
+    return out
 
 
 def blame_words(overview):
     """The BLAME words the Extraction notes of overview.md use, in either view of the text; None when it has none."""
-    starts = list(_NOTES.finditer(overview))
-    if not starts:
+    spans = notes_spans(overview)
+    if not spans:
         return None
-    found = set()
-    for m in starts:
-        nxt = _NEXT_PART.search(overview, m.end())
-        notes = overview[m.end():nxt.start() if nxt else len(overview)]
-        found |= {w for v in views(notes) for w, rx in BLAME if rx.search(v)}
+    found = {w for notes in spans for v in views(notes) for w, rx in BLAME if rx.search(v)}
     return [w for w, _ in BLAME if w in found]
 
 
@@ -1126,20 +1227,32 @@ def given_names(man, data_names):
 
 # a figure cited in text: "Figure 3", "Fig. 3b", "Figs. 2 and 4", "Figures 2-4" (its two ends), "Figure S1", "Fig. C.1"
 _FIG_LABEL = r"(?:[a-z]\.?)?\d+(?:\.\d+)?[a-z]?"
-FIG_CITE = re.compile(rf"(?i)\b(?:figures?|figs?\.?)\s*({_FIG_LABEL}(?:\s*(?:,|and|&|or|-|\u2013|to)\s*{_FIG_LABEL})*)\b")
+# a list of labels: "1, 2, and 3", "2 and 4", "2-4" (a range cites its two ends), "S1 or S2"
+_FIG_SEP = r"\s*(?:,(?:\s*(?:and|or|&)(?![a-z]))?|and(?![a-z])|or(?![a-z])|&|-|\u2013|to(?![a-z]))\s*"
+# what may stand before Figure: a supplementary figure is not the main figure of the same number, nor is one of the
+# Extended Data
+FIG_CITE = re.compile(rf"(?i)(?:\b(supplementary|supplemental|supp\.|extended\s+data)\s+)?\b(?:figures?|figs?\.?)\s*"
+                      rf"({_FIG_LABEL}(?:{_FIG_SEP}{_FIG_LABEL})*)\b")
 
 
 def cited_figures(text, figs):
     """The ids of figs ({id: manifest figure}) that text cites by number (FIG_CITE): a figure whose number is a label
     cited, or a label with a panel letter after a digit (Fig. 3b, Fig. 3B cite Figure 3). A range cites its two
-    ends."""
+    ends. "Supplementary Figure 2" cites the figure numbered S2 (and "Supplementary Figure S2" too), never Figure 2;
+    "Extended Data Fig. 5" cites one numbered ED5 or E5, never Figure 5."""
     labels = set()
     for m in FIG_CITE.finditer(text if isinstance(text, str) else ""):
-        for lab in re.findall(_FIG_LABEL, m.group(1), re.I):
+        pre = (m.group(1) or "").lower()
+        for lab in re.findall(_FIG_LABEL, m.group(2), re.I):
             lab = lab.lower()
-            labels.add(lab)
+            got = [lab]
             if lab[-1].isalpha() and lab[-2:-1].isdigit():
-                labels.add(lab[:-1])
+                got.append(lab[:-1])
+            if pre.startswith("supp"):
+                got = [x if x[0].isalpha() else "s" + x for x in got]
+            elif pre:
+                got = [p + x for x in got for p in ("ed", "e")] if not got[0][0].isalpha() else got
+            labels.update(got)
     return {fid for fid, f in figs.items() if str(f.get("number", "")).strip().lower() in labels}
 
 
@@ -1160,7 +1273,7 @@ class Witness:
         while re.search(r"\^([-+]?\d*)\^", sup_n):  # a sign and its digits set as separate superscript spans: 10^-^9
             sup_n = re.sub(r"\^([-+]?\d*)\^", r"^\1", sup_n)
         self.sup_n = sup_n
-        self.paper, self.pdf_words = paper_numbers(self.pdf_n), words(self.pdf_n)
+        self.places, self.pdf_words = printed_places(self.pdf_n), words(self.pdf_n)
         try:
             meta = json.loads((P / "raw/metadata.json").read_text())
         except (OSError, ValueError, RecursionError):
@@ -1168,8 +1281,10 @@ class Witness:
         self.meta = meta if isinstance(meta, dict) else {}
         aid = str(self.meta.get("id") or "")
         if ARXIV_ID.fullmatch(aid):      # the paper's own id (see own_urls), which the PDF prints only in its stamp
-            self.paper |= paper_numbers(re.sub(r"v\d+$", "", aid))
+            for c, k in printed_places(re.sub(r"v\d+$", "", aid)).items():
+                self.places.setdefault(c, set()).update(k)
             self.pdf_words |= words(aid.lower())
+        self.paper = set(self.places)
         figures = man.get("figures") if isinstance(man.get("figures"), list) else []
         self.figs = {(f.get("id") or f"fig{f.get('number')}"): f for f in figures if isinstance(f, dict)}
         self.measured = {fid: chart_witnesses(P, f) for fid, f in self.figs.items()}
@@ -1180,12 +1295,26 @@ class Witness:
         self.every = [v for w in self.measured.values() for v in w]
 
     def cited(self, text):
-        """The values code measured in the figures text cites (cited_figures): what a claim's where may draw on."""
-        return [v for fid in sorted(cited_figures(text, self.figs)) for v in self.measured.get(fid, [])]
+        """The values code measured in the figures text cites (cited_figures): what a claim's where may draw on, as
+        Measured, one per set of figures."""
+        key = tuple(sorted(cited_figures(text, self.figs)))
+        held = self.__dict__.get("_cited")
+        if held is None or held[0] is not self.measured:     # measured replaced: the cache is of the old values
+            held = self._cited = (self.measured, {})
+        if key not in held[1]:
+            held[1][key] = Measured([v for fid in key for v in self.measured.get(fid, [])])
+        return held[1][key]
 
     def where(self, num, vals):
         """'pdf', 'chart' or None for a Num (see witnessed), with vals the measured values it may match."""
         return witnessed(num, self.paper, vals, self.pdf_n, self.pdf_words, self.ids, self.sup_n)
+
+    def places_of(self, num):
+        """The decimal places the PDF prints a Num with (the mantissa's in scientific notation); empty when it does
+        not print it that way."""
+        if num.canon is not None:
+            return set(self.places.get(num.canon, ()))
+        return {len(m.partition(".")[2]) for m in _sci_mantissas(num, self.sup_n, self.pdf_n)}
 
 
 def run(P, man, pdf_text, page_text="", sup_text="", witness=None):
@@ -1250,12 +1379,12 @@ def run(P, man, pdf_text, page_text="", sup_text="", witness=None):
     if num_bad:
         fails.append("agent text: numbers not in the paper")
 
-    # the Extraction notes word a disagreement of printed values as what it is, not as the authors' error
+    # the Extraction notes word a disagreement of printed values as what it is, without blaming the authors
     blame = blame_words(dict(texts).get("agent/overview.md", ""))
     if blame is not None:
         rep.append("- wording of the Extraction notes in `agent/overview.md`: " + (
-            "OK" if not blame else f"FAIL ({', '.join(blame)}): where the printed values disagree, say so, never as "
-                                   "an error by the authors; a spelling kept from the paper is \"as printed\""))
+            "OK" if not blame else f"FAIL ({', '.join(blame)}): where the printed values disagree, say so, without "
+                                   "blaming the authors; a spelling kept from the paper is \"as printed\""))
         if blame:
             fails.append("agent text: blame wording")
 

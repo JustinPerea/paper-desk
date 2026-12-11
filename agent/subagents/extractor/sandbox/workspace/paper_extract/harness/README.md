@@ -500,25 +500,35 @@ with a list of expressions (or one expression returning a list); `op` is one val
 the claim holds only if every pair holds.
 
 Every number in `expr`, and every stated value, must be printed in the paper, or measured by code in a figure that
-the claim's `where` cites by number ("Figure 3", "Fig. 3b", "Figs. 2 and 4"); a value measured in another figure does
-not count. A number in `expr` may also be 0, 1, 2, 12, 24, 60, 365, 3600, 1024 or a power
+the claim's `where` cites by number ("Figure 3", "Fig. 3b", "Figs. 2, 3, and 4"; "Supplementary Figure 2" is figure
+S2, never Figure 2); a value measured in another figure does not count. A number in `expr` may also be 0, 1, 2, 12, 24, 60, 365, 3600, 1024 or a power
 of ten, which convert a printed spelling inside `expr`: `61.7/100` for 61.7%, `43.9*1000` for 43.9K, `1 + 40/100`
-for +40%. Physical constants are not numbers the paper prints. How exact a number is comes from how it is printed:
-a number with a decimal point stands for every value that rounds to it (`0.50` is 0.495 to 0.505), an integer
-in `expr` and a bare power of ten (`1e9`) are exact, and a stated value stands for every value that rounds to it,
-an integer too. Round explicitly with `round()` (a half rounds away from zero). A `tol` key is not read.
+for +40%. Physical constants are not numbers the paper prints. How exact a number is comes from how the paper prints
+it, not from how the claim writes it: a number printed with a decimal point stands for every value that rounds to it
+(`0.50` is 0.495 to 0.505; 3.3 × 10^9 is 3.25e9 to 3.35e9), and one printed as an integer, or with an integer
+mantissa (`1e9`, 3 × 10^9), is exact. A value printed more than one way takes its coarsest printing, and a number
+written with more digits than the paper prints (`0.750` where it prints `0.75`) does not count as printed. A value
+measured in a figure is never exact, and never counts in a claim with `"expect": "mismatch"`, whose numbers must all
+be printed. Round explicitly with `round()` (a half rounds away from zero). A `tol` key is not read.
 
-A claim is `OK` when its relation can hold over those values and `DIFF` when it cannot. When the printed values
+`==` holds when the two sides can be equal within that precision; `<`, `>`, `<=` and `>=` are decided at the printed
+values themselves (`7.5 < 7.5` does not hold). A claim is `OK` when its relation holds and `DIFF` when it does not; a
+comparison the outward rounding of `sqrt`, `log`, `exp` or a power leaves undecided is `ERROR`. When the printed values
 themselves disagree (a total that is not the sum of its printed rows), set `"expect": "mismatch"`: the claim is
 `PAPER` when they disagree and `STALE` when they agree. `UNPRINTED` marks a number that passes none of the rules
 above, `ERROR` a claim that cannot be evaluated. `DIFF`, `STALE`, `UNPRINTED` and `ERROR` fail the run. The report
-is published and `claims.json` is not, so the report counts the claims and the ones that do not check; each
+is published and `claims.json` is not, so the report counts the claims and the ones that do not check (a file of
+more than 200 claims, over 256 KB or with more than 4,000 distinct numbers fails whole); each
 claim's verdict, with what its `expr` gives and what the paper prints, is on the worklist (from
 `check/claim_verdicts.json`). Where `overview.md`'s Extraction notes mention a `PAPER` claim, word it as the
-worklist does: "the printed values disagree: <expr> gives X, the paper prints Y", never as an error by the
-authors. List spellings the paper prints as kept as printed, without calling them errors. Section 6 fails
-Extraction notes that use "typo", "mistake", "erroneous", "incorrect", "the authors made" or "the authors got" (a
-bare "error" passes, as in test error or error bars).
+worklist does: "the printed values disagree: <expr> gives X, the paper prints Y", without blaming the authors.
+List spellings the paper prints as kept as printed, without calling them errors. Section 6 fails Extraction notes
+that use "typo", "typographical error", "misprint", "mistake", "erroneous", "incorrect", "wrong", "erratum",
+"erred", "the authors made" or "the authors got", or "error" with the authors or the paper's text as its author or
+place ("the authors' error", "an error in the table", "a printing error"); a bare "error" passes, as in test error,
+error bars or rounding error. The notes run from their heading or label ("Extraction notes" or "Notes on
+extraction", as a `#`, underlined or `<h2>` heading, a bold label or a plain "Extraction notes:" line) to the next
+heading at their level or above, or the next part of `overview.md`; a subheading inside them does not end them.
 ## Output bundle (`<papers_root>/<id>/out/`)
 
 - `paper.md`: the full paper, in reading order, with labeled extraction notes
