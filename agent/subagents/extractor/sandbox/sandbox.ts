@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { defineSandbox } from "eve/sandbox";
 import { VercelSandbox, type VercelSandboxSession } from "eve/sandbox/vercel";
 import { NETWORK_PROBE } from "../../../lib/video-config";
+import { measure } from "./measure";
 
 /**
  * The extractor's own sandbox. Like the renderer's, it doesn't share the parent's sandbox, so it carries none of the
@@ -605,6 +606,8 @@ export async function prepareTemplate(sandbox: VercelSandboxSession): Promise<vo
   // From here on the template has the firewall every session gets, so the smoke run proves the offline path.
   await sandbox.setNetworkPolicy("deny-all");
   await must(sandbox, NETWORK_PROBE);
+  // Print-only measurements for the next wrapper change; measure.ts and this call are removed before the branch merges.
+  await measure(sandbox, unprivileged, `${VENV}/bin/python`);
   // Both smoke runs are sent as the server sends every command: with no capabilities and no_new_privs.
   const smoke = await must(sandbox, unprivileged(SMOKE_COMMAND, SMOKE_SECONDS), { ...EXTRACT_ENV });
   console.log(`extract sandbox smoke run: ${smoke.stdout.trim()}`);
