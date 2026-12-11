@@ -8,10 +8,16 @@
  * malformed field FAILs (family `truth`), and so does a family that gives another number of verdicts than its truth
  * entries call for (`coverage`). `url-split` needs no truth and gives one verdict.
  *
- * Families: truth, table, heading, heading-body, references, hyphen, accent, equation1, break, url-split, coverage.
+ * Families: truth, table, table-shape, table-numbers, table-cells, heading, heading-body, references, hyphen, accent,
+ * equation1, break, url-split, coverage. The three table-* families are in lib/acceptance-tables.ts; their truth, every printed
+ * row of every table, is in ground-truth/tables/<id>.json, which `loadTruth` reads into `table_grids`. The hyphen family is
+ * in lib/acceptance-hyphens.ts; its truth, every line-end hyphen of the PDF, is in ground-truth/hyphens/<id>.json, which
+ * `loadTruth` reads into `hyphens`.
  */
 import { existsSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { basename, dirname, join } from "node:path";
+import { checkHyphenTruth, hyphenTruthProblem, type HyphenTruth } from "./acceptance-hyphens.ts";
+import { checkTableGrids, gridTruthProblem, type TableGridTruth } from "./acceptance-tables.ts";
 
 export interface Verdict {
   family: string;
@@ -22,13 +28,16 @@ export interface Verdict {
 
 export interface GroundTruth {
   id?: string;
+  /** The PDF's page count; every page a truth file names must be one of these. */
+  pages?: number;
   tables?: {
     count?: number;
     items?: Array<{ label: string; caption_start: string; distinct_cell: string }> | null;
   } | null;
   headings?: Array<{ text: string; text_directly_under?: boolean }> | null;
   references?: { count: number; first_entry_start: string; last_entry_start: string } | null;
-  line_end_hyphens?: Array<{ printed: string; word: string; context: string }> | null;
+  /** The hand-read sample of line-end hyphens; `hyphens` must hold each of them as it is. */
+  line_end_hyphens?: Array<{ page: number; printed: string; word: string; context: string }> | null;
   accented_names?: Array<{ name: string }> | null;
   breaks?: Array<{ page?: number; sentence: string }> | null;
   /**
@@ -36,16 +45,23 @@ export interface GroundTruth {
    * and a superscript at one x). Each run keeps its own order; the runs of a group may come in any order.
    */
   equation1?: { symbols: string; unordered?: string[][] } | null;
+  /** Every printed row of every table, from ground-truth/tables/<id>.json; required when tables.items is not empty. */
+  table_grids?: TableGridTruth[] | null;
+  /**
+   * Every line-end hyphen of the PDF, from ground-truth/hyphens/<id>.json; required when line_end_hyphens is not empty.
+   * Absent when there is no such file; null only when the file reads null, which the truth check fails.
+   */
+  hyphens?: HyphenTruth | null;
 }
 
 /** The truth fields every truth file must have, each explicitly null or [] when the PDF has none. */
 export const TRUTH_FIELDS = [
-  "id", "tables", "headings", "references", "line_end_hyphens", "accented_names", "breaks", "equation1",
+  "id", "pages", "tables", "headings", "references", "line_end_hyphens", "accented_names", "breaks", "equation1",
 ] as const;
 
 /** Every family, in the order checkBundle reports them. */
 export const FAMILIES = [
-  "truth", "table", "heading", "heading-body", "references", "hyphen", "accent", "equation1", "break", "url-split",
+  "truth", "table", "table-shape", "table-numbers", "table-cells", "heading", "heading-body", "references", "hyphen", "accent", "equation1", "break", "url-split",
   "coverage",
 ] as const;
 
@@ -64,10 +80,6 @@ export function tokens(s: string): string[] {
   return nfkc(s).toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
 }
 
-/** NFKC, lower-cased, split on letter and digit runs joined by single hyphens ("multi-hop" is one token). */
-export function compoundTokens(s: string): string[] {
-  return nfkc(s).toLowerCase().match(/[\p{L}\p{N}]+(?:-[\p{L}\p{N}]+)*/gu) ?? [];
-}
 
 /**
  * NFKC, whitespace collapsed, `**`, `*` and backticks removed, the PDF route's script markup unwrapped (`^{‡}` is a
@@ -150,7 +162,7 @@ interface Heading {
   raw: string;
 }
 
-function normHeading(s: string): string {
+export function normHeading(s: string): string {
   return (
     nfkc(s)
       .replace(/\*/g, "")
@@ -158,6 +170,8 @@ function normHeading(s: string): string {
       .trim()
       // a period right after the section number ("1. Introduction") is typography: some routes print it, some do not
       .replace(/^(\d+(?:\.\d+)*|[A-Z](?:\.\d+)*)\.(?=\s)/, "$1")
+      // TeX sets a relation in math with space around it ("δ = 0.75"); a route that copies the source writes "δ=0.75"
+      .replace(/ ?([=<>≤≥≈≠∈]) ?/g, "$1")
       .toLowerCase()
   );
 }
@@ -581,38 +595,6 @@ function checkReferences(dir: string, truth: GroundTruth): Verdict[] {
   return out;
 }
 
-function checkHyphens(truth: GroundTruth, paper: string | null, paperErr: string | null): Verdict[] {
-  const hy = truth.line_end_hyphens;
-  if (!hy || hy.length === 0) return [];
-  if (paper === null) return allFail("hyphen", hy.map((h) => h.word), paperErr ?? "paper.md unavailable");
-  const paperTokens = tokens(paper);
-  const paperCompounds = compoundTokens(paper);
-  return hy.map((h): Verdict => {
-    const at = h.context.indexOf(h.printed);
-    if (at < 0) return fail("hyphen", h.word, `truth context does not contain "${h.printed}"`);
-    if (h.word.includes("-")) {
-      // a compound, read where the truth samples it: the words around it come from the context
-      const prev = compoundTokens(h.context.slice(0, at)).at(-1);
-      const next = compoundTokens(h.context.slice(at + h.printed.length))[0];
-      const around = (mid: string[]): string[] => [...(prev ? [prev] : []), ...mid, ...(next ? [next] : [])];
-      const [before = "", after = ""] = h.printed.split("/");
-      const kept = around(compoundTokens(h.word));
-      if (containsSeq(paperCompounds, kept)) return ok("hyphen", h.word, `kept as a compound: "${kept.join(" ")}"`);
-      const split = around([...compoundTokens(before), ...compoundTokens(after)]);
-      if (containsSeq(paperCompounds, split)) return fail("hyphen", h.word, `split form "${split.join(" ")}" at its printed place`);
-      const joined = around(compoundTokens(h.word.replace(/-/g, "")));
-      if (containsSeq(paperCompounds, joined)) return fail("hyphen", h.word, `hyphen dropped: "${joined.join(" ")}"`);
-      return fail("hyphen", h.word, `"${kept.join(" ")}" not found in paper.md`);
-    }
-    const prev = tokens(h.context.slice(0, at)).at(-1);
-    const next = tokens(h.context.slice(at + h.printed.length))[0];
-    const want = [...(prev ? [prev] : []), ...tokens(h.word), ...(next ? [next] : [])];
-    return containsSeq(paperTokens, want)
-      ? ok("hyphen", h.word, `joined: "${want.join(" ")}"`)
-      : fail("hyphen", h.word, `"${want.join(" ")}" not found in paper.md`);
-  });
-}
-
 const stripAccents = (s: string): string => s.normalize("NFD").replace(/\p{M}/gu, "");
 /** Spacing accent characters that a PDF text layer can print beside a letter instead of combining with it. */
 
@@ -824,6 +806,7 @@ export function truthProblems(truth: GroundTruth): Verdict[] {
   }
   const bad = (k: string, why: string): void => void out.push(fail("truth", k, why));
   if ("id" in t && (typeof t.id !== "string" || t.id === "")) bad("id", "not a non-empty string");
+  if ("pages" in t && !(Number.isInteger(t.pages) && (t.pages as number) >= 1)) bad("pages", "not a page count");
   if ("tables" in t) {
     const tb = t.tables as { count?: unknown; items?: unknown } | null;
     if (!isObjectOrNull(tb)) bad("tables", "not an object or null");
@@ -841,6 +824,17 @@ export function truthProblems(truth: GroundTruth): Verdict[] {
       bad("references", "needs count, first_entry_start and last_entry_start");
     }
   }
+  if ("tables" in t) {
+    const items = (t.tables as { items?: unknown } | null)?.items;
+    const labels = Array.isArray(items) ? items.map((i) => String((i as { label?: unknown })?.label)) : [];
+    const why = gridTruthProblem(labels, t.table_grids);
+    if (why !== null) bad("table_grids", why);
+  }
+  // whenever hyphens/<id>.json was read, whatever the main truth samples; loadTruth sets `hyphens` only then
+  if ("line_end_hyphens" in t || "hyphens" in t) {
+    const why = hyphenTruthProblem(t.id, t.line_end_hyphens, t.hyphens, t.pages);
+    if (why !== null) bad("hyphens", why);
+  }
   if ("equation1" in t) {
     const e = t.equation1 as { symbols?: unknown; unordered?: unknown } | null;
     if (!isObjectOrNull(e)) bad("equation1", "not an object or null");
@@ -857,10 +851,13 @@ export function expectedCounts(truth: GroundTruth): Record<string, number> {
   const heads = truth.headings ?? [];
   return {
     table: 1 + n(truth.tables?.items),
+    "table-shape": n(truth.tables?.items),
+    "table-numbers": n(truth.tables?.items),
+    "table-cells": n(truth.tables?.items),
     heading: heads.length > 0 ? heads.length + 1 : 0,
     "heading-body": heads.filter((h) => h.text_directly_under).length,
     references: truth.references ? 3 : 0,
-    hyphen: n(truth.line_end_hyphens),
+    hyphen: n(truth.hyphens?.entries),
     accent: n(truth.accented_names),
     equation1: truth.equation1 ? 1 : 0,
     break: n(truth.breaks),
@@ -880,6 +877,20 @@ export function familyCounts(verdicts: Verdict[]): Map<string, { pass: number; f
   return fam;
 }
 
+/**
+ * Reads a truth file and, when there are any, its table grids from tables/<same name> and its line-end hyphens from
+ * hyphens/<same name> beside it. A paper with tables or hand-read hyphens and no such file fails the truth check, so a
+ * missing file is never a silent pass.
+ */
+export function loadTruth(file: string): GroundTruth {
+  const truth = JSON.parse(readFileSync(file, "utf8")) as GroundTruth;
+  const grids = join(dirname(file), "tables", basename(file));
+  if (existsSync(grids)) truth.table_grids = (JSON.parse(readFileSync(grids, "utf8")) as { tables: TableGridTruth[] }).tables;
+  const hyphens = join(dirname(file), "hyphens", basename(file));
+  if (existsSync(hyphens)) truth.hyphens = JSON.parse(readFileSync(hyphens, "utf8")) as HyphenTruth;
+  return truth;
+}
+
 /** Runs every family against the bundle in `dir`. */
 export function checkBundle(dir: string, truth: GroundTruth): Verdict[] {
   const shape = truthProblems(truth);
@@ -889,15 +900,23 @@ export function checkBundle(dir: string, truth: GroundTruth): Verdict[] {
   const lines = paper === null ? null : paper.split("\n");
   const vs = [
     ...checkTables(dir, truth, lines, paperRead.error),
+    ...checkTableGrids(dir, (truth.tables?.items ?? []).map((t) => t.label), truth.table_grids),
     ...checkHeadings(truth, lines, paperRead.error),
     ...checkReferences(dir, truth),
-    ...checkHyphens(truth, paper, paperRead.error),
+    ...checkHyphenTruth(truth.hyphens, paper, paperRead.error),
     ...checkAccents(dir, truth, paper, paperRead.error),
     ...checkEquation(dir, truth),
     ...checkBreaks(truth, paper, paperRead.error),
     ...checkUrlSplit(dir, paper, paperRead.error),
   ];
-  // every family gives one verdict per truth entry; fewer or more means a check skipped or doubled something
+  return [...vs, ...coverageVerdicts(truth, vs)];
+}
+
+/**
+ * The `coverage` FAILs for a run's verdicts: every family gives one verdict per truth entry, and fewer or more means a
+ * check skipped or doubled something.
+ */
+export function coverageVerdicts(truth: GroundTruth, vs: Verdict[]): Verdict[] {
   const counts = familyCounts(vs);
   const cover: Verdict[] = [];
   for (const [f, want] of Object.entries(expectedCounts(truth))) {
@@ -905,5 +924,5 @@ export function checkBundle(dir: string, truth: GroundTruth): Verdict[] {
     if (c.pass + c.fail !== want) cover.push(fail("coverage", f, `${c.pass + c.fail} verdicts, the truth calls for ${want}`));
   }
   if (vs.length === 0) cover.push(fail("coverage", "all", "no verdicts"));
-  return [...vs, ...cover];
+  return cover;
 }
