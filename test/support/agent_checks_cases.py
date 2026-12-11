@@ -260,6 +260,10 @@ CHARTS = {
         "work/charts/plot_t0-0-0-36.json": VECTOR,
         "agent/data/fig1.json": {"source_file": "figs/plot.pdf", "panels": [{"panel": 0, "series": [{"name": "A", "points": [[1, 1]]}]}]},
         "agent/figures/fig1.md": "Series A.\n"}),
+    "trimmed single-page figure, data naming no source": ({"../../work/pages/plot_t0-0-0-36.pdf"}, {
+        "work/charts/plot_t0-0-0-36.json": VECTOR,
+        "agent/data/fig1.json": {"panels": [{"panel": 0, "series": [{"name": "A", "points": [[1, 1]]}]}]},
+        "agent/figures/fig1.md": "Series A.\n"}),
     "raster line on a measured curve": (set(), {
         "work/charts/fig1_raster.json": raster([{"color": "red", "curves": [[[0.95, 0.495], [1.05, 0.505]]]}]),
         "agent/data/fig1.json": LINE_A, "agent/figures/fig1.md": "Series A.\n"}),
