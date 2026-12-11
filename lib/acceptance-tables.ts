@@ -204,7 +204,8 @@ const MD_PUNCT = /[\p{P}\p{S}]/u;
  * Removes the emphasis delimiter runs of `s` that CommonMark pairs: a run of `*` or `_` opens when it is
  * left-flanking and closes when it is right-flanking (for `_`, not inside a word), and an opener pairs with the next
  * closer of the same character and length. So "5.1*–6.2*" and "419*" keep their stars: a star after a digit and
- * before punctuation or the end can't open.
+ * before punctuation or the end can't open. Runs pair only at equal length, so "**a*" keeps every star where
+ * CommonMark renders "*" and an emphasised "a": a false FAIL, never a false PASS.
  */
 function unwrapEmphasis(s: string): string {
   const runs: Array<{ at: number; len: number; ch: string; open: boolean; close: boolean }> = [];
@@ -216,8 +217,11 @@ function unwrapEmphasis(s: string): string {
     }
     let n = 1;
     while (s[i + n] === ch) n++;
-    const before = i > 0 ? (s[i - 1] as string) : " ";
-    const after = i + n < s.length ? (s[i + n] as string) : " ";
+    // whole code points either side, so an astral symbol counts as punctuation
+    const lo = i > 1 && /[\uDC00-\uDFFF]/.test(s[i - 1] as string) ? 2 : 1;
+    const hi = i + n + 1 < s.length && /[\uD800-\uDBFF]/.test(s[i + n] as string) ? 2 : 1;
+    const before = i > 0 ? s.slice(i - lo, i) : " ";
+    const after = i + n < s.length ? s.slice(i + n, i + n + hi) : " ";
     const left = !MD_SPACE.test(after) && (!MD_PUNCT.test(after) || MD_SPACE.test(before) || MD_PUNCT.test(before));
     const right = !MD_SPACE.test(before) && (!MD_PUNCT.test(before) || MD_SPACE.test(after) || MD_PUNCT.test(after));
     const open = ch === "*" ? left : left && (!right || MD_PUNCT.test(before));
@@ -237,7 +241,9 @@ function unwrapEmphasis(s: string): string {
       openers.splice(k);
     } else if (r.open) openers.push(r);
   }
-  return Array.from(s, (c, i) => (drop.has(i) ? "" : c)).join("");
+  let out = "";
+  for (let i = 0; i < s.length; i++) if (!drop.has(i)) out += s[i];
+  return out;
 }
 
 /**

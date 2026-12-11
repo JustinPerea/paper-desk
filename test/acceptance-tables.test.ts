@@ -425,6 +425,11 @@ describe("bundle cells are read as they render", () => {
     equal(renderedCell("0.5**/0.6**"), "0.5**/0.6**");
     equal(renderedCell("**0.5**/**0.6**"), "0.5/0.6");
     equal(renderedCell("*a* b *c*"), "a b c");
+    equal(renderedCell("𝒲 *a*"), "𝒲 a");
+    equal(renderedCell("**q_{𝒲}**"), "q_{𝒲}");
+    equal(renderedCell("𝟙*x*"), "𝟙x");
+    equal(renderedCell("a*🜂*b"), "a*🜂*b"); // 🜂 is a symbol: the first star can't open, the second can't close
+    equal(renderedCell("🜂*x*🜂"), "🜂x🜂");
   });
   it("table-cells passes a bold or monospace cell and still fails a lost asterisk", () => {
     const truth: TableGridTruth = {
