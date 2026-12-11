@@ -55,6 +55,13 @@ test("the arithmetic is exact over fractions, round takes a half away from zero,
   for (const name of ["exact comparison", "== within the printed precision", "round half up", "round half down", "round places", "functions", "sqrt", "non-integer power", "exp and log"])
     assert.equal(v(name), "OK", name);
   assert.deepEqual(verdicts()["comparison undecided"], { verdict: "ERROR", why: "a comparison the evaluator cannot decide" });
+  // the bounds hold the true value: arguments go outward to floats first, results one float outward after
+  assert.equal(v("log of a value near 1"), "OK");
+  assert.equal(v("square of a root"), "OK");
+  assert.deepEqual(run()["cube root holds 1e100"], [true, true]);
+  assert.equal(run()["log near 1 holds the true value"], true);
+  // 1e300 ** (1/3) is 1e100 exactly: >= is true, and no float evaluation may call it false
+  assert.deepEqual(verdicts()["cube root, at its bound"], { verdict: "ERROR", why: "a comparison the evaluator cannot decide" });
   assert.deepEqual(verdicts()["stated comparison undecided"], { verdict: "ERROR", why: "a comparison the evaluator cannot decide" });
 });
 

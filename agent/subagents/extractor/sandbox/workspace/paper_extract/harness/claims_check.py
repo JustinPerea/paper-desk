@@ -21,7 +21,8 @@ prints more than one way takes its coarsest printing (0.75 and 0.750: 0.745 to 0
 1.0005). A number the claim writes with more digits than the paper prints (0.750 where it prints only 0.75) is not
 printed. A value code measured in a figure is never exact: it stands for every value that rounds to it as the claim
 writes it, an integer too. CONSTANTS and powers of ten are exact. The arithmetic is exact over fractions; sqrt, log,
-exp and a power whose exponent is not an exact integer round outward. A tol key is not read.
+exp and a power whose exponent is not an exact integer round outward: the argument's bounds outward to floats first,
+then the result one float outward. A tol key is not read.
 
 == holds when the two sides can be equal within that precision. <, >, <= and >= are decided at the printed values
 themselves, with no precision either side: 7.5 < 7.5 does not hold, and neither does 1.44 < 1.4. A comparison the
@@ -161,6 +162,25 @@ def _outward(lo, hi):
     return Fraction(math.nextafter(lo, -math.inf)), Fraction(math.nextafter(hi, math.inf))
 
 
+def _down(q):
+    """The largest float at or below the fraction q (float() rounds to the nearest, which may be above it)."""
+    f = float(q)
+    return f if Fraction(f) <= q else math.nextafter(f, -math.inf)
+
+
+def _up(q):
+    """The smallest float at or above the fraction q."""
+    f = float(q)
+    return f if Fraction(f) >= q else math.nextafter(f, math.inf)
+
+
+def _rising(f, lo, hi):
+    """Bounds of an increasing function f over [lo, hi]: the argument's bounds rounded outward to floats first, then
+    f's results moved one float outward for f's own rounding (sqrt, log and exp are within a float of the true
+    value). log(1 + 1e-15) needs the first: float(1 + 1e-15) is above it, and its log is 11% too large."""
+    return _outward(f(_down(lo)), f(_up(hi)))
+
+
 def _corners(f, a, b):
     vals = [f(x, y) for x in a for y in b]
     return min(vals), max(vals)
@@ -182,7 +202,8 @@ def _pow(a, b):
     # (y, log x), so the extremes over the box are at its corners
     if a[0] <= 0:
         raise Bad("a power, with an exponent that is not an exact integer, of a value that can be 0 or less")
-    return _outward(*_corners(lambda x, y: float(x) ** float(y), a, b))
+    # the box rounded outward to floats, so its corners hold every value of a and b; then pow's own rounding
+    return _outward(*_corners(lambda x, y: x ** y, (_down(a[0]), _up(a[1])), (_down(b[0]), _up(b[1]))))
 
 
 def _round(q, n):
@@ -249,13 +270,13 @@ def _call(name, args):
     if name == "sqrt":
         if lo < 0:
             raise Bad("sqrt of a value that can be negative")
-        r = _outward(math.sqrt(float(lo)), math.sqrt(float(hi)))
+        r = _rising(math.sqrt, lo, hi)
         return max(r[0], Fraction(0)), r[1]
     if name == "log":
         if lo <= 0:
             raise Bad("log of a value that can be 0 or less")
-        return _outward(math.log(float(lo)), math.log(float(hi)))
-    return _outward(math.exp(float(lo)), math.exp(float(hi)))
+        return _rising(math.log, lo, hi)
+    return _rising(math.exp, lo, hi)
 
 
 def _binop(op, a, b):

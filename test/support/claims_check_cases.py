@@ -21,7 +21,7 @@ import prose_rules  # noqa: E402
 D = Path(sys.argv[2])
 PRINTED = ("Figure 1. Table 2. Accuracy 61.7 and 0.617, recall 43.9K of 43,900, 1.250 and 1.26 and 0.4 and 0.5, "
            "rows 100 and 200 and 300 and 301, a gain of 3.3e9, rate 2.5 and 7.5, sizes 30 10 40 41 50, scores 0.1 0.2 "
-           "0.3 0.6 1.4 3 4 5 7 8, nothing at 0, a share of 1.44 and 99.6, a size of 1e2.")
+           "0.3 0.6 1.4 3 4 5 7 8, nothing at 0, a share of 1.44 and 99.6, a size of 1e2, a bound of 1e100.")
 P0 = D / "witness"
 (P0 / "agent").mkdir(parents=True)
 W = prose_rules.Witness(P0, {}, PRINTED)
@@ -90,6 +90,12 @@ out = {"verdicts": {
     "sqrt": claim(expr="sqrt(2)", stated=1.4),
     "non-integer power": claim(expr="2 ** 0.5", stated=1.4),
     "exp and log": claim(expr="log(exp(1))", stated=1),
+    # outward rounding: the argument's bounds go outward to floats before the function, the result one float after.
+    # float(1 + 1e-15) is above 1 + 1e-15, and its log is 11% too large; sqrt(2) rounds above the root, so its square
+    # misses 2 unless the result steps outward; 1e300 ** (1/3) is 1e100 exactly, so >= cannot be decided either way
+    "log of a value near 1": claim(expr="log(1 + 1e-15) * 1e15", stated=1),
+    "square of a root": claim(expr="sqrt(2) ** 2", stated=2),
+    "cube root, at its bound": claim(expr="1e300 ** (1/3)", stated=1e100, op=">="),
     # a value code measured in a figure counts when where cites that figure, and only then
     "stated measured": claim(where="Figure 1", expr="0.5", stated=0.55),
     "measured, no figure cited": claim(where="Table 2", expr="0.5", stated=0.55),
@@ -164,6 +170,11 @@ out["precision"] = {
     "mismatch on a measured value": claim2('{"where": "Figure 3", "expr": "17", "stated": 17.4, '
                                            '"expect": "mismatch"}'),
 }
+
+v = claims_check.evaluate("1e300 ** (1/3)")
+out["cube root holds 1e100"] = [v.iv[0] <= 10 ** 100 <= v.iv[1], v.pt[0] <= 10 ** 100 <= v.pt[1]]
+v = claims_check.evaluate("log(1 + 1e-15)")
+out["log near 1 holds the true value"] = v.iv[0] <= claims_check.Fraction(999999999999999500, 10 ** 33) <= v.iv[1]
 
 # hostile expressions: each is refused by a cap, so the whole set is cheap; the test bounds the total loosely
 hostile = ["7 ** 4096", "(((((((((((((((((((((((((((((((0.1)))))))))))))))))))))))))))))))", "1" + "*1" * 199,

@@ -2141,8 +2141,13 @@ the coordinator's rulings.
     "can hold", passed false relations: 0.4 == 0, 0.5 == 1, 0.4*3 == 1, 99.6 == 100, 1.44 < 1.4 and 7.5 < 7.5 all came
     out OK, and a stated 1e2 stood for 50 to 150. Exact integers make OK harder to reach; a claim that needs rounding
     writes `round()`, which takes a half away from zero. The arithmetic is exact over fractions, so a sum of integers equals its printed total
-    exactly; `sqrt`, `log`, `exp` and a power whose exponent is not an exact integer round outward one float. The
-    claim's `tol` is not read: how close is close enough comes from the printed digits on both sides.
+    exactly; `sqrt`, `log`, `exp` and a power whose exponent is not an exact integer round outward: the argument's
+    bounds go outward to floats first (`_down`, `_up`; for a power, the whole box of base and exponent), then the
+    result moves one float outward for the function's own rounding. The review found the first step missing:
+    float(1 + 1e-15) is above 1 + 1e-15, so `log(1 + 1e-15) * 1e15` gave 1.110223 to 1.110223 against a true value
+    of about 1.0, and `1e300 ** (1/3)` gave bounds below 1e100, so `>= 1e100` could come out false. The tests kill
+    a mutant without each of the three steps. The claim's `tol` is not read: how close is close enough comes from
+    the printed digits on both sides.
   - `op` stays the relation the claim states. `==` is decided on the printed precision: OK when the two intervals
     meet. `<`, `>`, `<=` and `>=` are decided at the printed values themselves (each value carries both: `Val.iv` for
     the precision, `Val.pt` for the value, the second an interval only as wide as outward rounding makes it); a
