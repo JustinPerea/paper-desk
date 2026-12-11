@@ -2309,3 +2309,90 @@ The PDF route's paragraph text had three defects, all listed in the PR #38 revie
 - The template build sends the same command twice: after the lock-down while the network is still open, where it must exit 3, and after deny-all, where it must exit 0. The smoke run checks `/usr/local/bin/node` with `NODE_PATH_CHECK`: it and every folder above it owned by root, no symlink, no group or other write bit and not writable by the smoke run's user, and a plain executable file.
 - `runFull` sends only the commands in `FULL_COMMANDS` (the probe, the sweep and the inbox seal), each from `/` (`workingDirectory: "/"`, which eve passes to the Vercel sandbox as the command's `cwd`), so none starts in a working folder that commands can write. It returns the result; `mustFull` stops the step when the sweep or the seal fails, as before.
 - Tests. `test/extract.test.ts` pins the probe's text and namespaces, that sandbox.ts and extract-core.ts hold the same text, that the wrapper's parser doesn't take it for a wrapped command, and that none of the three commands names a program PATH would find (`barePrograms` in `test/support/extract-sim.ts`; the probe with a bare `node` gives `["node"]`). The stand-in sandbox takes each of the three only from `/`, with no bare program name and no network namespace of its own; a wrapped probe exits 0, as the wrapper's empty network namespace gives, and is a violation. `test/extract-sim.test.ts` loads a copy of `extract-steps.ts` with the probe sent through `unprivileged()`: with the session's network open, the real step returns `network_open` and writes nothing, and the copy writes the PDF in. `test/extractor-sandbox.test.ts` holds prepare's order (probe with the network open, deny-all, probe, smoke run), fails prepare when the open-network probe exits 0 or 1, and runs `NODE_PATH_CHECK` on this machine against `/usr/bin/env` (passes), a file of this user's (not root's, writable), a path through a symlink and a folder.
+
+## Paper text escaped for Markdown (2026-12-11, branch `extract/md-escape`)
+
+- `harness/md_escape.py` (new) has one function, `escape(text, line_start=False, before=None)`, for the writers (the
+  functions on both routes that put text the paper prints into paper.md); its docstring states each rule. `line_start`
+  says the text starts a line; `before` is the text already on its line, and with none the worst case is assumed. No
+  writer calls it yet. A second change wires the call sites: `ref_block`, the text loop's list items and
+  `figure_block` on the PDF route, and `fig_block` and `vector_text_block` on the TeX route.
+- `prose_rules.HARNESS_MODULES` gains `md_escape.py`, the only change to `prose_rules.py`: the link rule lets the
+  harness's own file names through, and a test checks the list against the folder.
+- What it gives, read by micromark 4.0.3 with GFM: placed where a writer puts paper text, the escaped text adds no
+  block, raw HTML, definition, footnote or `<...>` autolink, and shows the printed characters. Emphasis,
+  strikethrough, links and footnote calls (`[^1]` mid-line) are out of its scope.
+- `<` before ASCII punctuation is written `<` with that character escaped, so the output never holds `<!` or `<?`.
+  #76's paper.md scan reads raw text and fails on `<!` even when it is escaped as `\<!--`. Before another `<` it stays
+  as it is. Elsewhere `<` is `\<`, except in a run that may hold a literal autolink.
+- Such a run is the text since the last ASCII whitespace character, when it holds `://`, `www.`, `mailto:` or `xmpp:`
+  in any case. micromark-extension-gfm-autolink-literal 2.1.0 ends an address's domain and path at any character
+  JavaScript's `\s` matches (micromark-util-character's `unicodeWhitespace`), NBSP and U+3000 included, while
+  prose_rules' address runs (`_RUN`) end only at ASCII whitespace; splitting at ASCII whitespace only gives a run that
+  contains both. `mailto:` and `xmpp:` are not address protocols in 2.1.0 (it reads the address after them as an
+  email), and they count because prose_rules' `_ADDRESS` counts them. In such a run a `<` is written as it is, with an
+  ASCII letter or digit after it as a numeric reference (`<b>` becomes `<&#98;>`), and a `<` that ends the text as
+  `&#60;`, so whatever a writer puts next makes no tag of it. With no `before`, text is taken to continue such a run.
+- A reference-shaped `&` (`&name;`, `&#digits;`, `&#xhex;`) is `\&` everywhere outside code spans; a plain `&` stays.
+  Inside a real address a viewer shows references as written, so the backslash shows there. Following micromark's
+  address grammar exactly would avoid that in micromark only: other viewers (cmark-gfm) end addresses at other
+  characters, and where a run only looks like an address to one viewer, that viewer would show the reference decoded.
+  Every backslash is doubled, inside such runs too.
+- Code spans follow CommonMark's backtick-run rule with three limits: a span never pairs across a line that gets a
+  block escape (its content would show the backslash), nor across a line that starts with `<` (an HTML block start
+  ends the paragraph before spans are read, and inside a span the `<` would be copied as written; found in review),
+  and a backtick run inside a run that may hold an address never opens one (the address may take it). Every backtick
+  run that opens no span is escaped, so a viewer pairs the spans this function kept and no others.
+- Line starts: `#`, `>`, the list markers and the delimiter after a list number, `|` and a setext `=`; and `[` (a link
+  reference or footnote definition would hide the printed line), a table delimiter row with no leading pipe, every
+  character of a fence's leading run, thematic breaks (`***`, `___`, `- - -`), and leading blanks dropped. The block
+  patterns read a line without its trailing blanks, so no two blank runs in a pattern meet at its end (found in
+  review: `:-`, a long blank run and a letter took time quadratic in the run). Text that may be a heading's has the
+  first `#` of a trailing `#` run escaped, which a heading would drop as its closing sequence.
+- Rendering limits: inside a real URL, a backslash, a reference-shaped `&…;` or a backtick shows an extra backslash. A
+  `<` that ends the text right after an address shows as `&#60;` in the link, and a reference-shaped run that ends an
+  address is decoded. The numeric reference after a `<` appears only in a run that may hold an address, and reaches
+  validate.py's `strip_md` (paper.md text turned into the words the PDF prints, for comparison), which decodes no
+  references, so the comparison sees the reference's characters where the PDF prints `b`. It appears 0 times in the
+  files measured below.
+- Brackets are out of scope. Mid-line, `[^label]` in a writer's text becomes a footnote call when the document defines
+  that label, and `[text]` becomes a link when a `[text]: url` definition exists; a `[` that starts a line is escaped,
+  so escaped text never makes a definition itself. In the 1,102 files measured below, every footnote call and footnote
+  definition has a numeric label, the shape of the pipeline's own marks (598 calls, 566 definitions); the only other
+  `[^` runs are 6 `[^N]` in validation_report.md's own wording, with no definition; no line starts with `[label]:`
+  other than the pipeline's `[^N]:` footnote definitions; and there is no link reference definition and no reference
+  link. A paper that prints a numeric `[^3]` itself would look like one of the pipeline's marks to this count.
+- Printed HTML in a paper-text code span stays as written. #76's paper.md scan reads code as text, so `<!` or `<?`
+  printed in a code span still fails it, a cost this change accepts.
+- Measured with micromark on 1,102 Markdown files the pipeline wrote (paper.md, its parts, the agent's files) for 26
+  papers (each on the PDF route, 12 also with agent text, 18 on the TeX route; the six fixtures among them): 1,796
+  http(s) and 232 email literal autolinks, none followed by `<`, none holding a reference-shaped run, a backslash, a
+  backtick or `-->`. 18 hold `&` as a query separator (`&name=`), and all 18 come out of `escape` unchanged.
+- Tests (`test/md-escape.test.ts`, through `test/support/md_escape_run.py`):
+  - Hostile probes and 1,500 seeded strings in 11 places writers use (document start, after a paragraph line, list
+    items, a nested item, an ordered item, a quote, an author-block footnote, a bold label, mid-line, after an
+    address, a heading). The probes: each HTML block type's opener, inline HTML and autolinks, every line-start shape,
+    references, backslashes, NBSP and the other JavaScript-whitespace characters after an address and before a scheme,
+    `(`, `*`, `_`, `~` and a letter before a scheme, backticks inside and around addresses, and code spans across
+    escaped lines. Against micromark, each document has the same block, HTML, definition, footnote and autolink tokens
+    as the place with a plain word, no element other than a, code, em, strong, del and br, and the printed characters
+    as its text (outside the rendering limits); prose_rules' raw-text scans find nothing outside code spans: comments
+    (`_COMMENT`), processing instructions, declarations and CDATA (`raw_other`), unclosed openers (`_RAW_OPEN`), tag
+    starts and HTML first on a line (`tag_starts`, `line_starts` on `_raw`), and `paper_hidden_html` once #76 adds it.
+  - Each rule's exact output; addresses with query separators unchanged and linked; `<BUILD_PLAN>`, `<BUILD-PLAN>`,
+    `<!-- plan`, `<script>` and `<div class=a>` as text over a fence two lines below (unescaped, the last four open an
+    HTML block that takes in the fence); the rendering limits; code spans kept; time linear in the text's length on 14
+    inputs that a scan per character or an ambiguous pattern would make quadratic.
+- Mutants: 32 changes to `md_escape.py`, each run against `test/md-escape.test.ts`, and each fails it.
+  - `<`: written raw where `\<` belongs, no escape before punctuation, no `<<` case, no numeric reference, no `&#60;`
+    at the end.
+  - Address runs: split at every JavaScript space; `mailto:` and `xmpp:` not markers; no `before` read as no address;
+    a marker tail of 1 (too short for a marker split across writes) and of 0 (keeps the whole text, so only the timing
+    test fails it).
+  - `&` references left raw, backslashes not doubled, `-->` left raw.
+  - Code spans paired in an address run, across an escaped line or across a line that starts with `<`; unpaired
+    backticks left raw.
+  - Line starts: `>`, `|`, `[`, ATX, bullet, ordered, thematic break, setext and delimiter rows each left unescaped;
+    fences unescaped or escaped at their first character only; leading blanks kept; a heading's trailing `#` run
+    unescaped; code-span barriers at blank lines only; block patterns that read a line's trailing blanks (only the
+    timing test fails it).
