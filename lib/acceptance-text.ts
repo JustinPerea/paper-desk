@@ -122,9 +122,9 @@ export function foldForText(reg: Registry, s: string): string {
 export const textTokens = (reg: Registry, s: string): string[] => hyphenTokens(foldForText(reg, s));
 
 /**
- * A citation key the paper prints: a key of digits only is the "[n]" a numbered list prints before its entry, so it
- * also reads as running text. An author-year key isn't printed and stays unread. Nor are
- * alpha-style keys ("[Smi20]") read yet, though the PDF prints them: a list of them fails the text family on its keys.
+ * A citation key is the "[n]" a numbered list prints before its entry, so it also reads as running text. A line with
+ * any other key matches no form and is paper text: an author-year key's words are words the PDF doesn't print there,
+ * and an alpha-style key ("[Smi20]") reads as the key the PDF prints.
  */
 const printedKey = (v: SlotValue): boolean => v.type === "cite-label" && /^[0-9]+$/.test(v.value);
 

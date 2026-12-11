@@ -203,8 +203,8 @@
       "check": "a number the truth's equation_numbers lists; the fence after the head is read against that display"
     },
     "cite-label": {
-      "pattern": "[^\\]\\n]+",
-      "check": "numbered references: the keys read 1 to N in order, N the truth's reference count, and each reads as the printed \"[n]\" (reference-key's note); author-year: printed in the running text as a run or inside a compressed group, and never consumed"
+      "pattern": "[0-9]+",
+      "check": "the keys read 1 to N in order, N the truth's reference count, each the \"[n]\" a numbered list prints before its entry (reference-key's note). Only a numbered list has keys: a list that prints none (author-year) is written with none, so any key over it fails"
     }
   },
   "model_text": {
@@ -925,7 +925,7 @@
       "writers": [
         "assemble.py:245-255"
       ],
-      "note": "a key of digits only is the \"[n]\" a numbered list prints before its entry, and reads as running text as well as a slot; an author-year key isn't printed and stays unread; alpha-style keys (\"[Smi20]\") are printed but not covered yet: they stay unread, so a list of them fails the text family on its keys"
+      "note": "the key is the \"[n]\" a numbered list prints before its entry, and reads as running text as well as a slot. A list that prints no key before its entries (author-year) is written without one: a key the PDF doesn't print is never written. A line with any other key (author-year, or alpha-style such as \"[Smi20]\") matches no form and reads as paper text"
     }
   ]
 }

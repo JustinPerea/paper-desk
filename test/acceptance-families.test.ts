@@ -8,7 +8,7 @@ import { checkDisplays, COMPARED, FOLD, letterUnits } from "../lib/acceptance-di
 import { foldSymbols } from "../lib/acceptance.ts";
 import { foldLetters } from "../lib/acceptance-hyphens.ts";
 import { loadRegistry, readPaper, REGISTRY_FILE, SLOT_TYPES } from "../lib/acceptance-registry.ts";
-import { BUNDLE_TYPES, checkSlots, citedInText, headerPaths, PATTERN_ONLY, READ_BY_FAMILY, SLOT_CHECKS, type SlotContext, slotFamilyItems } from "../lib/acceptance-slots.ts";
+import { BUNDLE_TYPES, checkSlots, headerPaths, PATTERN_ONLY, READ_BY_FAMILY, SLOT_CHECKS, type SlotContext, slotFamilyItems } from "../lib/acceptance-slots.ts";
 import { checkPipeTables, type MdPipeTable, type TableGridTruth } from "../lib/acceptance-tables.ts";
 import { checkFigureText, checkRunningText, pieces, readPaperText, type TextTruth, truthWords } from "../lib/acceptance-text.ts";
 import { hasPython, runPython } from "./support/python.ts";
@@ -279,24 +279,6 @@ describe("slot checks", () => {
     for (const t of BUNDLE_TYPES) ok(t in SLOT_CHECKS, t);
     deepEqual(slotFamilyItems(false), slotFamilyItems(true).filter((t) => !BUNDLE_TYPES.includes(t)));
   });
-  it("find an author-year key printed in a row or inside a compressed group", () => {
-    const w = "as li et al 2023 2024a b show and chen 2025".split(" ");
-    ok(citedInText(["li", "et", "al", "2023"], w));
-    ok(citedInText(["li", "et", "al", "2024a"], w));
-    ok(citedInText(["li", "et", "al", "2024b"], w));
-    ok(citedInText(["chen", "2025"], w));
-    ok(!citedInText(["li", "et", "al", "2024c"], w));
-    ok(!citedInText(["li", "et", "al", "2025"], w));
-    ok(!citedInText(["chen", "2024"], w));
-    ok(!citedInText(["li", "2023"], w));
-    ok(!citedInText([], w));
-    // a year with no letter inside a group (2611.27106v1 p3, 2611.27139v1 p1, 2611.33896v1 p12)
-    ok(citedInText(["openai", "2026"], "failures openai 2024 2026 anthropic 2026 because".split(" ")));
-    ok(citedInText(["anthropic", "2025"], "harnesses openai 2026b anthropic 2026a 2025 deepseek".split(" ")));
-    ok(citedInText(["li", "et", "al", "2025"], "features li et al 2024a b 2025 chen et al 2026a".split(" ")));
-    ok(!citedInText(["openai", "2025"], "failures openai 2024 2026 anthropic 2026 because".split(" ")));
-    ok(!citedInText(["openai", "2027"], "openai 2024 2026 because 2027".split(" ")));
-  });
   it("name a column by its header path, a spanning head over each column it spans, and only by a path one column has", () => {
     const grids = (JSON.parse(readFileSync(join(fixtures, "ground-truth", "tables", "2611.33896v1.json"), "utf8")) as { tables: TableGridTruth[] }).tables;
     const t = textTruth("2611.33896v1");
@@ -405,13 +387,15 @@ describe("slot items the truth expects: an item with no slot passes only when th
 
   it("fail each fact the truth has when paper.md declares no block", () => {
     const v = items("Plain text and nothing else.\n");
-    for (const k of ["pages", "authors", "arxiv-id", "submitted", "categories", "licence", "arxiv-comment", "figure-number", "figure-label", "figure-page", "table-number", "table-label", "equation-number", "cite-label"]) {
+    for (const k of ["pages", "authors", "arxiv-id", "submitted", "categories", "licence", "arxiv-comment", "figure-number", "figure-label", "figure-page", "table-number", "table-label", "equation-number"]) {
       equal(v.get(k)?.pass, false, k);
       match(v.get(k)?.reason ?? "", /^expected block missing: /, k);
     }
     equal(v.get("submitted")?.reason, "expected block missing: the truth has its submission date 2026-11-24");
     equal(v.get("figure-number")?.reason, "expected block missing: 5 of 5 with no slot (Figure 1, Figure 2, Figure 3, Figure 4, Figure 5)");
-    equal(v.get("cite-label")?.reason, "expected block missing: the truth has its list of 28 references");
+    // the PDF's 28 references are author-year: it prints no key, so paper.md writes none
+    equal(v.get("cite-label")?.pass, true);
+    equal(v.get("cite-label")?.reason, "none in paper.md, and the PDF's list is author-year: it prints no key");
   });
   it("pass an item with no slot where the truth has none, and say so", () => {
     const v = items("Plain text and nothing else.\n");
@@ -444,16 +428,18 @@ describe("slot items the truth expects: an item with no slot passes only when th
     const four = items(md.split("\n\n").slice(0, 8).join("\n\n"));
     equal(four.get("figure-label")?.reason, "expected block missing: 1 of 5 with no slot (Figure 5)");
   });
-  it("fail an author-year list whose keys don't number its references", () => {
-    const keys = (n: number) => Array.from({ length: n }, (_, i) => `- **[Byron, 1843]** Entry ${i + 1}.`).join("\n");
-    const run = { ...ctx, running: ["byron", "1843"] };
-    const cite = (n: number) => checkSlots(readPaper(reg, `## References\n\n${keys(n)}\n`), run).find((x) => x.item === "cite-label");
-    equal(cite(28)?.pass, true, cite(28)?.reason);
-    equal(cite(27)?.reason, "1 of 27 wrong: 27 keys, the PDF lists 28 references");
+  it("read no key over an author-year list: an author-year key matches no form, and a number fails", () => {
+    const list = (key: (i: number) => string) => `## References\n\n${Array.from({ length: 28 }, (_, i) => `- **[${key(i)}]** Entry ${i + 1}.`).join("\n")}\n`;
+    const cite = (md: string) => checkSlots(readPaper(reg, md), ctx).find((x) => x.item === "cite-label");
+    // "[Byron, 1843]" is no cite-label, so the line is a plain list item: the text family reads its words
+    equal(readPaper(reg, list(() => "Byron, 1843")).segments.filter((x) => x.form === "reference-key").length, 0);
+    equal(cite(list(() => "Byron, 1843"))?.reason, "none in paper.md, and the PDF's list is author-year: it prints no key");
+    equal(cite(list((i) => String(i + 1)))?.pass, false);
+    equal(cite(list((i) => String(i + 1)))?.reason, "1 of 28 wrong: 28 keys from L3, and the PDF's list is author-year: it prints no key");
   });
 });
 
-describe("reference keys in running text: a numbered key is printed, an author-year key is not", () => {
+describe("reference keys in running text: a numbered list prints its keys, an author-year list prints none", () => {
   // one page that prints its reference list; paper.md writes it with the reference-key form
   const truth = (words: string): TextTruth => ({ id: "test", pages: 1, tables: [], figures: [], displays: [], equation_numbers: [], runs: [{ p: 1, c: "r", t: words }] });
   const md = (keys: string[]): string => `## References\n\n${keys.map((k, i) => `- **[${k}]** ${["Ada Byron. Notes, 1843.", "Alan Turing. Machines, 1950."][i]}`).join("\n")}\n`;
@@ -469,28 +455,27 @@ describe("reference keys in running text: a numbered key is printed, an author-y
     equal(v?.pass, false);
     ok(v?.reason.includes('L3 "1"') && v.reason.includes('L4 "2"'), v?.reason);
   });
-  it("numbered keys over an author-year list fail the text family even where the page prints 1 and 2 elsewhere", () => {
-    // the slot family's limit: over an author-year list a key is checked only for being printed in the running text,
-    // and "Table 1" and "Figure 2" print both numbers, so the slot family passes these keys
+  it("numbered keys over an author-year list fail both families, even where the page prints 1 and 2 elsewhere", () => {
     const words = "we follow table 1 and figure 2 references ada byron notes 1843 alan turing machines 1950";
     const t = truth(words);
     const m = `We follow Table 1 and Figure 2.\n\n${md(["1", "2"])}`;
     const ctx = { id: t.id, pages: 1, arxiv: null, references: { count: 2, numbered: false }, grids: [], text: t, running: words.split(" "), dir: null };
     const slot = checkSlots(readPaper(reg, m), ctx).find((x) => x.item === "cite-label");
-    equal(slot?.pass, true);
-    equal(slot?.reason, "all 2 read as the truth says");
+    equal(slot?.pass, false);
+    equal(slot?.reason, "1 of 2 wrong: 2 keys from L5, and the PDF's list is author-year: it prints no key");
     // the text family reads each word where it stands: the keys sit in the list, where the page prints no number
     const v = page(t, m);
     equal(v?.pass, false);
     ok(v?.reason.includes('L5 "1"') && v.reason.includes('L6 "2"'), v?.reason);
   });
-  it("an author-year key isn't printed, and stays unread", () => {
-    equal(page(authorYear, md(["Byron, 1843", "Turing, 1950"]))?.pass, true);
-  });
-  it("an alpha-style key stays unread, so a list of them fails (not covered yet)", () => {
-    const v = page(truth("references byr43 ada byron notes 1843 tur50 alan turing machines 1950"), md(["Byr43", "Tur50"]));
+  it("an author-year key is paper text the PDF doesn't print there", () => {
+    const v = page(authorYear, md(["Byron, 1843", "Turing, 1950"]));
     equal(v?.pass, false);
-    ok(v?.reason.includes('"byr43"') && v.reason.includes("leaves out"), v?.reason);
+    ok(v?.reason.includes('L3 "byron 1843"') && v.reason.includes('L4 "turing 1950"'), v?.reason);
+  });
+  it("an alpha-style key is paper text, and reads as the key the PDF prints", () => {
+    const v = page(truth("references byr43 ada byron notes 1843 tur50 alan turing machines 1950"), md(["Byr43", "Tur50"]));
+    equal(v?.pass, true, v?.reason);
   });
 });
 

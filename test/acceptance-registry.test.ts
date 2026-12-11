@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, it } from "node:test";
 import { micromark } from "micromark";
-import { mdBlocks } from "../lib/acceptance-blocks.ts";
+import { type MdBlock, mdBlocks } from "../lib/acceptance-blocks.ts";
 import {
   blockText,
   compileRegistry,
@@ -317,11 +317,19 @@ describe("the registry's forms", () => {
     [/^\*\*Unnumbered equation /, ["equation-unnumbered-head"]],
     [/^\*Automatic rendering/, ["rendering-checked", "rendering-unverifiable", "rendering-unchecked"]],
     [/^\*Crop of the printed display/, ["crop-line"]],
-    [/^- \*\*\[/, ["reference-key"]],
+    // only a numbered list has keys; an author-year key the TeX route writes ("**[Agno, 2026]**") is paper text
+    [/^- \*\*\[[0-9]+\]\*\* /, ["reference-key"]],
   ];
 
   it("puts every form in exactly one line-pattern family", () => {
     deepEqual(FAMILIES.flatMap(([, ids]) => ids).sort(), reg.forms.map((f) => f.def.id).sort());
+  });
+
+  it("read an author-year key as no form: 52 of them in 2611.27106v1's TeX bundle, none in its PDF bundle", () => {
+    const keyed = (name: string) => (BUNDLES.find((x) => x.name === name) as { md: string }).md.split("\n").filter((l) => /^- \*\*\[[^\]0-9][^\]]*\]\*\* /.test(l));
+    equal(keyed("tex-route/2611.27106v1").length, 52);
+    equal(keyed("pdf-route/2611.27106v1").length, 0);
+    for (const l of keyed("tex-route/2611.27106v1")) equal(headMatches(reg, mdBlocks(l)[0] as MdBlock).length, 0, l);
   });
 
   it("match as many blocks of each fixture bundle as their line patterns find", () => {

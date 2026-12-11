@@ -60,7 +60,7 @@ export interface SlotContext {
   references: { count: number; numbered?: boolean } | null;
   grids: TableGridTruth[];
   text: TextTruth;
-  /** The PDF's running words, for author-year citation keys. */
+  /** The PDF's running words, for phrases restated under an unnumbered head. */
   running: string[];
   /** The bundle folder, or null when only paper.md is read (bundle-path slots are then not checked here). */
   dir: string | null;
@@ -254,48 +254,19 @@ export function headerPaths(g: TableGridTruth): string[] {
 }
 
 /**
- * Whether the key's words are printed in a row in `words`, or inside a compressed group after the names: years, each
- * perhaps with a letter, and bare letters for the year before ("Li et al., 2024a,b, 2025"; "OpenAI, 2024, 2026").
+ * Problems with the citation keys of the reference list: one list, since keys are read as a sequence. Only a numbered
+ * list has keys; over a list that prints none (author-year) every key is one the PDF doesn't print.
  */
-export function citedInText(key: string[], words: string[]): boolean {
-  if (key.length === 0) return false;
-  const last = key[key.length - 1] as string;
-  const lead = key.slice(0, -1);
-  const year = /^[0-9]{4}[a-z]?$/.test(last);
-  for (let i = 0; i + lead.length <= words.length; i++) {
-    if (!lead.every((w, k) => words[i + k] === w)) continue;
-    const j = i + lead.length;
-    if (words[j] === last) return true;
-    if (!year) continue;
-    let base: string | null = null;
-    for (let k = j; k < Math.min(words.length, j + 8); k++) {
-      const w = words[k] as string;
-      const y = /^([0-9]{4})([a-z]?)$/.exec(w);
-      if (y) {
-        base = y[1] as string;
-        if (w === last) return true;
-      } else if (/^[a-z]$/.test(w) && base !== null) {
-        if (`${base}${w}` === last) return true;
-      } else break;
-    }
-  }
-  return false;
-}
-
-/** Problems with the citation keys of the reference list: one list, since numbered keys are read as a sequence. */
 function citeProblems(values: Array<{ v: SlotValue; line: number }>, c: SlotContext): string[] {
   if (values.length === 0) return [];
   if (!c.references) return [`${values.length} keys, and the truth lists no references`];
-  if (c.references.numbered) {
-    const want = Array.from({ length: c.references.count }, (_, i) => String(i + 1));
-    const have = values.map((x) => x.v.value);
-    const first = want.findIndex((w, i) => have[i] !== w);
-    if (have.length === want.length && first < 0) return [];
-    if (first < 0) return [`keys 1 to ${have.length}, the PDF numbers ${want.length} references`];
-    return [`key ${first + 1} reads "${have[first] ?? "(none)"}" at L${values[first]?.line ?? values[values.length - 1]?.line}; numbered keys read 1 to ${want.length} in order`];
-  }
-  const count = values.length === c.references.count ? [] : [`${values.length} keys, the PDF lists ${c.references.count} references`];
-  return [...count, ...values.filter((x) => !citedInText(hyphenTokens(x.v.value), c.running)).map((x) => `L${x.line} "${x.v.value}" is not printed in the running text`)];
+  if (!c.references.numbered) return [`${values.length} keys from L${values[0]?.line}, and the PDF's list is author-year: it prints no key`];
+  const want = Array.from({ length: c.references.count }, (_, i) => String(i + 1));
+  const have = values.map((x) => x.v.value);
+  const first = want.findIndex((w, i) => have[i] !== w);
+  if (have.length === want.length && first < 0) return [];
+  if (first < 0) return [`keys 1 to ${have.length}, the PDF numbers ${want.length} references`];
+  return [`key ${first + 1} reads "${have[first] ?? "(none)"}" at L${values[first]?.line ?? values[values.length - 1]?.line}; numbered keys read 1 to ${want.length} in order`];
 }
 
 // ---------------------------------------------------------------- what the truth says paper.md holds
@@ -403,7 +374,8 @@ function expected(type: SlotType, mine: Placed[], all: Placed[], reading: Readin
       return ns.length === 0 ? { kind: "none", why: "the PDF numbers no equation" } : each(ns.map((n) => [`(${n})`, equationCovers(reading, n)]));
     }
     case "cite-label":
-      return c.references && c.references.count > 0 ? one(`its list of ${c.references.count} references`, mine) : { kind: "none", why: "the PDF prints no reference list" };
+      if (!c.references || c.references.count === 0) return { kind: "none", why: "the PDF prints no reference list" };
+      return c.references.numbered ? one(`its list of ${c.references.count} references`, mine) : { kind: "none", why: "the PDF's list is author-year: it prints no key" };
     default:
       void all;
       throw new Error(`slot type "${type}" has no expectation`);

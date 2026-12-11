@@ -1989,6 +1989,13 @@ Rules beyond the limits: regular files and directories only (every other typefla
   that aren't defects: the starts_word sweep compared code points that Unicode 16 and 17 added, and the alphabet test
   compared the version string. The sweep now compares the code points both versions assign (286,719 under 15.0, none
   read differently), and the alphabet test compares the kept letters, which are the same 306 under 15.0 and 17.0.
+- Only a numbered list has reference keys. The PDF prints "[n]" before each entry of a numbered list and nothing
+  before an author-year entry, and a key the PDF doesn't print is never written. `cite-label` is digits only, so a line
+  with an author-year key ("**[Agno, 2026]**", which the TeX route writes) matches no form and reads as paper text:
+  its words fail the text family where the PDF doesn't print them. An alpha-style key ("[Smi20]") reads as paper text
+  too, as the key the PDF prints. Over an author-year list the `cite-label` item passes when paper.md writes no key
+  and fails on any number written as one; it stays an item, so a numbered key over an author-year list still has a
+  verdict that fails. `citedInText`, which looked for an author-year key in the running text, is gone.
 
 ## Prompt, output schema and agent files (figure step, piece 2, 2026-12-10, branch `figure/prompt`)
 

@@ -385,6 +385,16 @@
    ]
   },
   {
+   "matcher": "reference-key",
+   "text": "- **[Agno, 2026]** Agno. Structured Output for Agents.",
+   "expect": null
+  },
+  {
+   "matcher": "reference-key",
+   "text": "- **[Smi20]** J. Smith. A paper. 2020.",
+   "expect": null
+  },
+  {
    "matcher": "header-arxiv",
    "text": "**Authors:** Yue Huang, Yuchen Ma, Shuhang Lin, Yuyang Wu, Zixuan Weng, Zixiang Xu, Xiangqi Wang, Yuexing Hao, Yujun Zhou, Yue Zhao, Olexandr Isayev, Stefan Feuerriegel, Xiangliang Zhang\n**arXiv:** [2611.26897v1](https://arxiv.org/abs/2611.26897v2) · submitted 2026-11-19 · cs.CL; cs.AI · 28 PDF pages · licence: <http://creativecommons.org/licenses/by/4.0/>",
    "expect": null
