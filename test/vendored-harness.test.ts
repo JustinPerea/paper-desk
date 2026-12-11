@@ -45,8 +45,12 @@ test("removed modules and settings stay removed", () => {
   ];
   const found = TEXT_FILES.flatMap((p) => removedNames.filter((n) => read(p).includes(n)).map((n) => `${rel(p)}: ${n}`));
   assert.deepEqual(found, []);
-  // VENDORED.md names the removed subcommand; no code or other doc does.
-  const decompose = TEXT_FILES.filter((p) => basename(p) !== "VENDORED.md" && /decompose/i.test(read(p))).map(rel);
+  // VENDORED.md names the removed subcommand; no code or other doc does. The hyphenation word list
+  // (harness/data/en_US.txt, SCOWL) lists "decompose" as an English word, and is not code or a doc.
+  const WORD_LIST = "harness/data/en_US.txt";
+  const decompose = TEXT_FILES.filter(
+    (p) => basename(p) !== "VENDORED.md" && rel(p) !== WORD_LIST && /decompose/i.test(read(p)),
+  ).map(rel);
   assert.deepEqual(decompose, []);
 });
 

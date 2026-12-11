@@ -26,3 +26,6 @@ paper-extract = "harness.cli:main"
 [tool.setuptools.packages.find]
 include = ["harness", "harness.*"]
 exclude = ["harness.tests*", "harness.qa*"]
+
+[tool.setuptools.package-data]
+harness = ["data/*"]

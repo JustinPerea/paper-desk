@@ -77,8 +77,10 @@ def strip_md(t, stack_sep=" ", stack_lead=""):
     # raised marks; after a one-letter base (n^{2}) it is math and stays
     t = re.sub(r"(?<=[A-Za-z]{3})\^\{[\d,–\-*†‡ ]+\}", "", t)
     t = re.sub(r"\b10\.\d{4,9}/\S+|https?://\S+", lambda m: m.group(0).replace("_", " "), t)  # DOIs/URLs: _ is not a subscript
-    t = re.sub(r"Σ(?=(?:_(?:\{[^{}]*\}|\w+))?\^)", "P", t)     # an upper limit prints glued to the sum: Σ_{i=1}^{d_k} → "Pdk i 1"
-    t = re.sub(r"Σ", " P ", t)                                  # cmex summation glyph extracts as "P"
+    t = re.sub(r"[Σ∑](?=(?:_(?:\{[^{}]*\}|\w+))?\^)", "P", t)  # an upper limit prints glued to the sum: Σ_{i=1}^{d_k} → "Pdk i 1"
+    t = re.sub(r"[Σ∑]", " P ", t)                               # cmex summation glyph extracts as "P"
+    t = re.sub(r"[Π∏](?=(?:_(?:\{[^{}]*\}|\w+))?\^)", "Q", t)  # and the product as "Q": ∏_{i=1}^j α → "Qj i=1 α"
+    t = re.sub(r"[Π∏]", " Q ", t)
     # a script inside a braced script prints with it: σ_i^{C_{sw}} → σ_i^{Csw}, so the stacked rule below sees it
     while (t2 := re.sub(r"(\{[^{}]*?)[_^]\{([^{}]*)\}", r"\1\2", t)) != t:
         t = t2
