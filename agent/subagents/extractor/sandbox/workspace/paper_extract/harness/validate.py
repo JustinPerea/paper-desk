@@ -24,6 +24,7 @@ usage: validate.py <paper_dir>
 import bisect, functools, itertools, json, operator, pathlib, re, sys, unicodedata
 import pymupdf
 import claims_check
+import fixed_notes
 import meaning
 import prose_rules
 import report_guard
@@ -1163,6 +1164,7 @@ for _ln in md_lines:
         _past_hdr and not _in_code and not _in_refs and bool(_s)
         and not _s.startswith(("#", "|", ">", "![", "[^", "---"))
         and not _BOILER_RE.match(_s)
+        and not fixed_notes.excused(_s, O)
     )
 _pw_vocab = set(pw)
 _prose_toks = [k for k in range(len(mw)) if _prose_line[ml[k]]]

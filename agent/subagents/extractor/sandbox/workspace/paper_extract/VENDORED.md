@@ -111,6 +111,7 @@ Apart from the removals and settings above, every change is behaviour-neutral on
 - `assemble_pdf.py` imports `pymupdf4llm`, which `pyproject.toml` does not list. `../extract-requirements.in` adds it.
 - `bibtexparser` is listed in `pyproject.toml` but no module imports it, so the 2.x version in the lock does no harm.
 - The default User-Agent in `fetch.py` carries a GitHub noreply address. It is unchanged.
+- `fixed_notes.py` (new), `assemble_pdf.py`, `validate.py`, `prose_rules.py` (changes verdicts): the note the PDF route writes under a display that no engine proposed LaTeX for (``*Automatic rendering: … Not engine LaTeX: there is no LaTeX proposal for this display. Crop: `equations/eqN.png`.*``, one form for a display rebuilt from glyph positions and one for text-layer order) is defined once, in `fixed_notes.py`. `assemble_pdf.py` writes it from there, and `validate.py`'s inserted-text check skips a line only when the line is one of the two notes whole, naming a crop the bundle holds; the display number in the crop's name (`eq` and one to four digits) is the only part that varies. Upstream counts the note as prose, so the run fails on any paper whose own words cover less than half of the note's. Docling's other notes carry the engine's name and what differed, and are still counted. `prose_rules.HARNESS_MODULES` lists the new module.
 
 ## Lock
 
