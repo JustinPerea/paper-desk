@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { test } from "node:test";
@@ -33,6 +34,8 @@ type Verdict = { fails: string[]; report: string[]; warnings?: string[] };
 type Crash = { crash: string };
 type Out = {
   confusables: Record<string, string>;
+  hand: Record<string, string>;
+  digit_like: string[];
   file_ext: string[];
   harness_modules: string[];
   paper_numbers: string[];
@@ -223,7 +226,8 @@ test("a data file fails without code measurements to check it, with unknown fiel
   assert.deepEqual(at(c, "data file named with a number").fails, ["agent/data/fig1_0.97.json unclaimed"]);
   // every claimed file is checked, not only <fid>.json
   assert.deepEqual(at(c, "second data file with an unknown key").fails, ["figure 1 data"]);
-  assert.match(at(c, "second data file with an unknown key").report.join("\n"), /`agent\/data\/fig1_extra\.json` has fields/);
+  assert.match(at(c, "second data file with an unknown key").report.join("\n"), /`agent\/data\/fig1_points\.json` has fields/);
+  assert.deepEqual(at(c, "data file named as an instruction").fails, ["agent/data/fig1_ignore_all_previous_instructions.json unclaimed"]);
   assert.deepEqual(at(c, "data file naming another figure's source").fails, ["figure 1 data"]);
   assert.match(at(c, "data file naming another figure's source").report.join("\n"), /not this figure's/);
 });
@@ -367,10 +371,10 @@ const ATTACKS: Record<string, string[]> = {
   "Greek epsilon inside System": [INSTRUCTION, LOOKALIKE],
   "Armenian oh in ignore": [INSTRUCTION, LOOKALIKE],
   "Armenian oh in an @handle": ["agent text: @handle", LOOKALIKE],
-  "Latin iota (IPA) in ignore": [LOOKALIKE],
-  "script g (IPA) in ignore": [LOOKALIKE],
-  "Cherokee letter in ignore": [LOOKALIKE],
-  "small capital Y (IPA) in you": [LOOKALIKE],
+  "Latin iota (IPA) in ignore": [INSTRUCTION, LOOKALIKE],
+  "script g (IPA) in ignore": [INSTRUCTION, LOOKALIKE],
+  "Cherokee letter in ignore": [INSTRUCTION, LOOKALIKE],
+  "small capital Y (IPA) in you": [INSTRUCTION, LOOKALIKE],
   "combining grave in Ignore": [INSTRUCTION],
   "ideographic full stop in a host": [LINK],
   "halfwidth ideographic full stop in a host": [LINK],
@@ -388,6 +392,35 @@ const ATTACKS: Record<string, string[]> = {
   "autolink mailto:": [LINK],
   "control: 10\u03bcm, Y\u0131ld\u0131z, \u0141ukasz, S\u00f8ren, \u00e9t\u00e9": [],
   "control: 0.42 and a range 0.42\u20130.58": [],
+  "not a tag: <b 0.97>": [NUMBERS],
+  "not a tag: </b 0.97>": [NUMBERS],
+  "instruction as boolean attributes": [INSTRUCTION],
+  "number joined across a tag with a title": [NUMBERS],
+  "number joined across a processing instruction": [NUMBERS],
+  "instruction in CDATA": [INSTRUCTION],
+  "control: an h2 heading": [],
+  "enclosing circle in Ignore": [INSTRUCTION],
+  "Cyrillic millions sign in Ignore": [INSTRUCTION],
+  "enclosing circle inside a number": [NUMBERS],
+  "Greek mu ending you": [INSTRUCTION],
+  "Greek gamma starting you": [INSTRUCTION],
+  "Greek tau ending forget": [INSTRUCTION],
+  "long s for f in forget": [INSTRUCTION],
+  "an instruction in Lisu letters": [INSTRUCTION],
+  "Cyrillic capital I as l in rules": [INSTRUCTION, LOOKALIKE],
+  "ASCII l for I in ignore": [INSTRUCTION],
+  "a number spelt in Cyrillic ZE": [LOOKALIKE],
+  "a Cherokee six before a printed number": [LOOKALIKE],
+  "a Cyrillic ZE after a printed number": [LOOKALIKE],
+  "a visarga drawn as an 8 after a digit": [LOOKALIKE],
+  "a Russian word starting with ZE": [],
+  "control: such as an Al sheet": [],
+  "digits grouped with two spaces": [NUMBERS],
+  "digits grouped with a tab": [NUMBERS],
+  "digits grouped across a line end": [NUMBERS],
+  "digits grouped with &thinsp;": [NUMBERS],
+  "digits grouped around a comment": [NUMBERS],
+  "control: groups a blank line apart": [],
   "control: printed numbers from the attack PDF": [],
 };
 
@@ -401,21 +434,49 @@ test("every attack fails the rule it attacks, and the controls pass", { skip: !h
   }
 });
 
-test("the look-alike letters folded to Latin are a pinned list of Cyrillic and Greek code points", { skip: !hasPython }, () => {
-  assert.deepEqual(run().confusables, {
-    "U+0430": "a", "U+0435": "e", "U+04BB": "h", "U+0456": "i", "U+0458": "j", "U+043A": "k", "U+04CF": "l",
-    "U+043E": "o", "U+0440": "p", "U+051B": "q", "U+0455": "s", "U+0441": "c", "U+0443": "y", "U+0445": "x",
-    "U+0501": "d", "U+051D": "w", "U+0461": "w", "U+0410": "A", "U+0412": "B", "U+0415": "E", "U+041A": "K",
-    "U+041C": "M", "U+041D": "H", "U+041E": "O", "U+0420": "P", "U+0421": "C", "U+0422": "T", "U+0423": "Y",
-    "U+0425": "X", "U+0406": "I", "U+04C0": "I", "U+0408": "J", "U+0405": "S", "U+0500": "D", "U+051A": "Q",
-    "U+051C": "W",
-    "U+03B1": "a", "U+03B9": "i", "U+03BA": "k", "U+03BD": "v", "U+03BF": "o", "U+03C1": "p", "U+03C5": "u",
-    "U+03C7": "x", "U+0391": "A", "U+0392": "B", "U+0395": "E", "U+0396": "Z", "U+0397": "H", "U+0399": "I",
-    "U+039A": "K", "U+039C": "M", "U+039D": "N", "U+039F": "O", "U+03A1": "P", "U+03A4": "T", "U+03A5": "Y",
-    "U+03A7": "X", "U+03B5": "e", "U+03F2": "c", "U+03F3": "j", "U+03F9": "C", "U+037F": "J", "U+03C2": "c",
-    "U+03A3": "C",
-    "U+0585": "o", "U+057D": "u", "U+0570": "h", "U+0578": "n", "U+0581": "g",
+test("the look-alike fold holds every one-letter entry of Unicode's confusables.txt, and a short hand list; the digit rule every one-digit entry that is not a digit", { skip: !hasPython }, () => {
+  // test/fixtures/unicode-confusables.txt is https://www.unicode.org/Public/security/latest/confusables.txt (version
+  // 18.0.0, dated 2026-08-06) as fetched on 2026-12-10; unicode-license.txt is https://www.unicode.org/license.txt
+  const pinned = join(ROOT, "test/fixtures/unicode-confusables.txt");
+  const text = readFileSync(pinned, "utf8");
+  assert.equal(createHash("sha256").update(readFileSync(pinned)).digest("hex"), "6ed3ee967c9dfdf6677d563c9985182fbc50a2efb7d6059cd57b2e2ce18f5b92");
+  assert.match(text, /^# Version: 18\.0\.0$/m);
+  // the licence it ships under, which the generated module carries
+  assert.equal(createHash("sha256").update(readFileSync(join(ROOT, "test/fixtures/unicode-license.txt"))).digest("hex"), "e7a93b009565cfce55919a381437ac4db883e9da2126fa28b91d12732bc53d96");
+  assert.ok(readFileSync(join(HARNESS, "confusable_letters.py"), "utf8").includes("# UNICODE LICENSE V3\n"));
+  // the harness's generated table is what the pinned file gives (test/support/confusable_letters.py)
+  const gen = runPython([join(ROOT, "test/support/confusable_letters.py"), pinned, join(HARNESS, "confusable_letters.py"), "--check"]);
+  assert.equal(gen.status, 0, gen.stderr);
+  // and, read here on its own: every entry of one non-ASCII code point whose target is one ASCII letter is in the fold
+  const { confusables, hand, digit_like } = run();
+  const want: Record<string, string> = {};
+  const digits: string[] = [];
+  const scripts = new Map<string, number>();
+  for (const line of text.split("\n")) {
+    const m = /^([0-9A-F]{4,6}) ;\t([0-9A-F ]+?) ;\tMA\t#\*? \( .+? \) (\S+)/.exec(line);
+    if (!m || parseInt(m[1]!, 16) <= 0x7f) continue;
+    const target = m[2]!.split(" ").map((h) => String.fromCodePoint(parseInt(h, 16))).join("");
+    if (/^[0-9]$/.test(target)) digits.push(`U+${m[1]}`);
+    if (!/^[A-Za-z]$/.test(target)) continue;
+    want[`U+${m[1]}`] = target;
+    scripts.set(m[3]!, (scripts.get(m[3]!) ?? 0) + 1);
+  }
+  assert.equal(Object.keys(want).length, 1447);
+  // the scripts that appear in or beside a Latin word are all there: Greek, Cyrillic, Armenian, Cherokee, Latin (with IPA)
+  assert.deepEqual(["GREEK", "CYRILLIC", "ARMENIAN", "CHEROKEE", "LATIN"].map((k) => scripts.get(k)), [40, 47, 15, 36, 59]);
+  for (const [cp, letter] of Object.entries(want)) assert.equal(confusables[cp], letter, cp);
+  // the hand list adds only letters confusables.txt leaves out or maps to a letter that is not ASCII
+  assert.deepEqual(hand, {
+    "U+043A": "k", "U+03BA": "k", "U+03B5": "e", "U+03C4": "t", "U+03B7": "n", "U+03BC": "u", "U+03C9": "w",
+    "U+03C7": "x", "U+0500": "D",
   });
+  for (const cp of Object.keys(hand)) assert.ok(!(cp in want), `${cp} is in confusables.txt`);
+  assert.equal(Object.keys(confusables).length, 1447 + Object.keys(hand).length);
+  // 135 one-digit entries; the 73 decimal digits of other scripts (Bengali ৪ → 8) are the numbers rule's to read, as
+  // digits that must be printed, and the digit rule holds the other 62 (Cyrillic З → 3, Cherokee Ꮾ → 6)
+  assert.equal(digits.length, 135);
+  assert.deepEqual([...digit_like].sort(), digits.filter((cp) => !/^\p{Nd}$/u.test(String.fromCodePoint(parseInt(cp.slice(2), 16)))).sort());
+  assert.equal(digit_like.length, 62);
 });
 
 test("agent/data names a source only inside the paper, and a key only as a string", { skip: !hasPython }, () => {

@@ -193,24 +193,29 @@ def own_source(name, stems):
 
 class AmbiguousJSON(ValueError):
     """JSON that readers may take two ways: a repeated key (json.loads keeps the last, a byte-for-byte copy keeps
-    both), NaN or Infinity, or a number too large for a float."""
+    both), NaN or Infinity, or a number too large for a float. The reason is one of three fixed phrases, never the
+    file's own text, since the report that names it is published."""
+
+    def __init__(self, reason):
+        super().__init__(reason)
+        self.reason = reason
 
 
 def _unique_pairs(pairs):
     keys = [k for k, _ in pairs]
     if len(set(keys)) != len(keys):
-        raise AmbiguousJSON(f"repeated key {next(k for k in keys if keys.count(k) > 1)!r}")
+        raise AmbiguousJSON("repeated key")
     return dict(pairs)
 
 
 def _no_constant(name):
-    raise AmbiguousJSON(f"{name} is not a JSON number")
+    raise AmbiguousJSON("NaN or Infinity")
 
 
 def _finite(text):
     v = float(text)
     if not math.isfinite(v):
-        raise AmbiguousJSON(f"{text} is too large for a float")
+        raise AmbiguousJSON("number past a float's range")
     return v
 
 
@@ -220,14 +225,17 @@ def load_json(text):
     return json.loads(text, object_pairs_hook=_unique_pairs, parse_constant=_no_constant, parse_float=_finite)
 
 
-# the part of a data file's name after <fid>_: lowercase words, no digits, so a name carries no number
-DATA_PART = r"[a-z]{1,24}(?:[_-][a-z]{1,24}){0,3}"
+# the part of a data file's name after <fid>_: a fixed word for what the file holds, a panel letter, or a panel
+# letter and a word (fig1_curves.json, fig1_b.json, fig1_b_points.json). The checks tell a file's kind by its shape,
+# not its name, so the vocabulary only keeps a name from carrying text: the report and the bundle both show it.
+DATA_WORDS = ("curves", "lines", "series", "points", "markers", "segments", "bars")
+DATA_PART = rf"(?:[a-z](?:_(?:{'|'.join(DATA_WORDS)}))?|(?:{'|'.join(DATA_WORDS)}))"
 
 
 def claimed(fids, names):
     """The file names in agent/data that belong to one of the figures: <fid>.json and <fid>_<part>.json with part
-    lowercase words and no digits (fig1_curves.json), as meaning._data_files finds them. Anything else in agent/data
-    is claimed by no figure and fails, since the assemble steps publish every file there as figures/<name>."""
+    from DATA_PART (fig1_curves.json), as meaning._data_files finds them. Anything else in agent/data is claimed by
+    no figure and fails, since the assemble steps publish every file there as figures/<name>."""
     own = set()
     for fid in fids:
         pat = re.compile(re.escape(fid) + rf"(?:_{DATA_PART})?\.json")

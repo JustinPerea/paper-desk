@@ -41,6 +41,7 @@ from collections import namedtuple
 from pathlib import Path
 
 import agent_data
+import confusable_letters
 
 # ---------- numbers ----------
 
@@ -55,10 +56,17 @@ Num = namedtuple("Num", "text value tol canon sci word glued part")
 # A100, x86_64) are numbers too: they pass when the PDF prints the whole word (see WORD), else they are checked as
 # numbers, so "a0.93" is no way around the rule
 _NUM = re.compile(r"(?<!\d)(\d{1,3}(?:,\d{3})+(?!\d)|\d+)(?:\.(\d+))?|(?<![\w.])\.(\d+)")
-# the same with groups of three digits set apart by spaces (3 000 000, 10 000; a thin or no-break space is a space
-# after _norm): one number, as a reader takes it. Digits glued to a letter end a label (AB7 100 is AB7, then 100).
-_NUM_SPACED = re.compile(r"(?<!\d)((?<![^\W\d])[1-9]\d{0,2}(?: \d{3})+(?!\d)|\d{1,3}(?:,\d{3})+(?!\d)|\d+)(?:\.(\d+))?"
-                         r"|(?<![\w.])\.(\d+)")
+# the same with groups of three digits set apart by white space (3 000 000, 10 000; a thin or no-break space is a
+# space after _norm): one number, as a reader takes it. Digits glued to a letter end a label (AB7 100 is AB7, then
+# 100). In agent text the gap is any run of spaces and tabs, with at most one line end, since a Markdown viewer shows
+# each of those (and &thinsp;, or a comment between spaces) as one space; in the PDF's text it stays on one line.
+def _num_spaced(gap):
+    return re.compile(rf"(?<!\d)((?<![^\W\d])[1-9]\d{{0,2}}(?:{gap}\d{{3}})+(?!\d)|\d{{1,3}}(?:,\d{{3}})+(?!\d)|\d+)"
+                      rf"(?:\.(\d+))?|(?<![\w.])\.(\d+)")
+
+
+_NUM_SPACED = _num_spaced(r"(?:[^\S\n]+\n?[^\S\n]*|\n[^\S\n]*)")
+_NUM_SPACED_LINE = _num_spaced(r"[^\S\n]+")
 # the word a number sits in: letters, digits, _ . - / and :, trimmed of a trailing . - / or :
 WORD = re.compile(r"[\w.\-/:]+")
 # 3.0×10^5, 3.0 x 10^{-5}, 10^5 (superscript exponents are rewritten to ^ first), 1.5e-3
@@ -85,41 +93,53 @@ def invisible(text):
 
 
 _COMMENT = re.compile(r"<!--.*?(?:-->|$)", re.S)
-_TAG = re.compile(r"</?[A-Za-z][^<>]*>")
-# an attribute's value inside a tag: title="…", alt='…', data-x=…
-_ATTR_VALUE = re.compile(r"""[\w:.-]+\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+))""")
+# an HTML tag as CommonMark reads one (spec 0.31, "Raw HTML"): a tag name, then attributes, each a name with an
+# optional value, separated by spaces or tabs with at most one line end. Anything else with < and > (<b 0.97>,
+# </b 0.97>, 0.9<3>) is text, which a viewer shows as written.
+_WS = r"[ \t]*(?:\r?\n[ \t]*)?"
+_WS1 = r"(?:[ \t]+(?:\r?\n[ \t]*)?|\r?\n[ \t]*)"
+_TAG_ATTR = rf"""{_WS1}[A-Za-z_:][A-Za-z0-9_.:-]*(?:{_WS}={_WS}(?:[^\s"'=<>`]+|'[^']*'|"[^"]*"))?"""
+_TAG = re.compile(rf"<([A-Za-z][A-Za-z0-9-]*)(?:{_TAG_ATTR})*{_WS}/?>|</([A-Za-z][A-Za-z0-9-]*){_WS}>")
+# the other raw HTML CommonMark passes through, which a viewer does not show: processing instructions,
+# declarations and CDATA
+_RAW_OTHER = re.compile(r"<\?.*?\?>|<![A-Za-z][^>]*>|<!\[CDATA\[.*?\]\]>", re.S)
 # a CommonMark backslash escape: a backslash before ASCII punctuation shows the punctuation alone (evil\.com)
 _ESCAPE = re.compile(r"\\([!-/:-@\[-`{-~])")
 
 
-def _tag_text(m, glue):
-    """What the rules read of an HTML tag: its attribute values (title, alt and the like hold text a reader can see),
-    between spaces; glue (no space) for a tag with none, so 0.9<b>3</b> still reads 0.93 where it renders so."""
-    vals = [next(v for v in g if v is not None) for g in _ATTR_VALUE.findall(m.group(0))]
-    vals = [v for v in vals if v.strip()]
-    return f" {' '.join(vals)} " if vals else glue
+def _tag_inside(m):
+    """What the pieces view reads of an HTML tag: everything after its name (attribute names and values, which a
+    viewer may show as a tooltip or alt text, or not at all), between spaces."""
+    inside = m.group(0)[1 + (m.group(0)[1] == "/") + len(m.group(1) or m.group(2)):-1].rstrip("/")
+    return f" {inside} "
+
+
+def _unmarked(t):
+    """t without combining marks of any kind (M*: nonspacing, spacing and enclosing; Ig̀nore and I⃝gnore read
+    Ignore), accented letters read as their base letter."""
+    return "".join(c for c in unicodedata.normalize("NFD", t) if unicodedata.category(c)[0] != "M")
 
 
 def _plain(t):
     """t with HTML entities decoded, invisible characters removed, Markdown backslash escapes resolved and combining
-    marks dropped (Ig̀nore reads Ignore; accented letters read as their base letter)."""
+    marks dropped (_unmarked)."""
     t = html.unescape("".join(c for c in t if not _is_invisible(c)))
-    t = _ESCAPE.sub(r"\1", t)
-    return "".join(c for c in unicodedata.normalize("NFD", t) if unicodedata.category(c) != "Mn")
+    return _unmarked(_ESCAPE.sub(r"\1", t))
 # Markdown emphasis delimiters around text (*x*, **x**, ***x***), inside a word too: 0.9**3** shows as 0.93
 _EMPH = re.compile(r"(\*{1,3})(?=\S)(.+?)(?<=\S)\1")
 
 
 def views(text):
     """(pieces, rendered): agent text as the rules read it (_plain: entities decoded, invisible characters, backslash
-    escapes and combining marks removed). pieces turns HTML tags into their attribute values (or a space), comment
-    delimiters and code backticks into spaces, and keeps what comments hold;
-    rendered is what a Markdown viewer shows, the pieces joined (0.9<b>3</b>, 0.9`3`, 0.9**3** and 0.9<!-- -->3 all
-    read 0.93) and comments dropped. A number, link, @handle or instruction is looked for in both."""
+    escapes and combining marks removed). pieces turns each HTML tag into what follows its name (_tag_inside),
+    comment delimiters and code backticks into spaces, and keeps what comments, processing instructions,
+    declarations and CDATA hold; rendered is what a Markdown viewer shows: tags, comments and the other raw HTML
+    dropped whole and the text around them joined (0.9<b>3</b>, 0.9<span title="a">3</span>, 0.9`3`, 0.9**3** and
+    0.9<!-- -->3 all read 0.93). A number, link, @handle or instruction is looked for in both."""
     t = _plain(text)
     pieces = _COMMENT.sub(lambda m: " " + m.group(0)[4:].removesuffix("-->") + " ", t)
-    pieces = _TAG.sub(lambda m: _tag_text(m, " "), pieces).replace("`", " ")
-    rendered = _TAG.sub(lambda m: _tag_text(m, ""), _COMMENT.sub("", t)).replace("`", "")
+    pieces = _TAG.sub(_tag_inside, pieces).replace("`", " ")
+    rendered = _TAG.sub("", _RAW_OTHER.sub("", _COMMENT.sub("", t))).replace("`", "")
     for _ in range(3):
         rendered = _EMPH.sub(r"\2", rendered)
     return pieces, rendered
@@ -185,8 +205,9 @@ def _negative(t, a):
 
 def numbers(text, spaced=True):
     """Every number in text as a Num, in order of appearance. A negative number keeps its sign: -0.42 is not 0.42.
-    With spaced, digits grouped by spaces are one number (3 000 000 is 3000000), as agent text is read; the PDF's
-    numbers are read both ways (paper_numbers), since a table row prints its cells with spaces between them."""
+    With spaced, digits grouped by white space are one number (3 000 000 is 3000000), as agent text is read; with
+    spaced="line" only on one line, as the PDF's text is read, both ways (paper_numbers), since a table row prints
+    its cells with spaces between them."""
     t = _prep(text)
     out, spans = [], []
     for m in _SCI.finditer(t):
@@ -206,11 +227,11 @@ def numbers(text, spaced=True):
             out.append((m.start(), Num(("-" if neg else "") + m.group(0), -v if neg else v,
                                        float(f"5e{exp - len(frac or '') - 1}"), None,
                                        (("-" if neg else "") + mant, exp), None, False, None)))
-    for m in (_NUM_SPACED if spaced else _NUM).finditer(t):
+    for m in (_NUM_SPACED_LINE if spaced == "line" else _NUM_SPACED if spaced else _NUM).finditer(t):
         if any(a <= m.start() < b for a, b in spans):
             continue
         whole, frac = (m.group(1), m.group(2)) if m.group(1) is not None else ("0", m.group(3))
-        whole = whole.replace(" ", "")
+        whole = re.sub(r"\s+", "", whole)
         # a run of three or more digits led by a zero (000, 007) is a number only as written, so a group cut from a
         # larger number ("3 000" with the 3 a line above) never reads as 0; 05 in a date is 5
         c = m.group(0) if re.fullmatch(r"0\d{2,}", whole) else _canon(whole, frac)
@@ -230,7 +251,7 @@ def paper_numbers(pdf_text):
     only 0.42). Digits right after a letter or _ (the 100 of A100) are part of a word, not a number the text prints;
     the word itself is in words()."""
     out = set()
-    for n in numbers(pdf_text) + numbers(pdf_text, spaced=False):
+    for n in numbers(pdf_text, spaced="line") + numbers(pdf_text, spaced=False):
         if n.canon is not None and not n.glued:
             out |= {n.canon, n.canon.lstrip("-")}
     return out
@@ -438,10 +459,11 @@ BUNDLE_FILES = {"paper.md", "paper.slim.md", "index.json", "references.json", "e
                 "claims.json", "glyphs.json", "table_overrides.json", "ocr_misreads.json", "measure_disputes.json"}
 # the harness's own modules, by name (chart_points.py measured the figure); a fixed list, which a test checks against
 # the folder
-HARNESS_MODULES = {"agent_data.py", "assemble.py", "assemble_pdf.py", "build_tex.py", "chart_points.py", "cli.py",
-                   "crop_read.py", "eqlayout.py", "fetch.py", "glyphs.py", "latex_tables.py", "marker_shapes.py",
-                   "meaning.py", "ocr_pdf.py", "pdftext.py", "prepare_tex.py", "prose_rules.py", "raster_chart.py",
-                   "safe_exec.py", "texmath.py", "validate.py", "views.py"}
+HARNESS_MODULES = {"agent_data.py", "assemble.py", "assemble_pdf.py", "build_tex.py", "chart_points.py",
+                   "claims_check.py", "cli.py", "confusable_letters.py", "crop_read.py", "eqlayout.py", "fetch.py",
+                   "glyphs.py", "latex_tables.py", "marker_shapes.py", "meaning.py", "ocr_pdf.py", "pdftext.py",
+                   "prepare_tex.py", "prose_rules.py", "raster_chart.py", "report_guard.py", "safe_exec.py",
+                   "texmath.py", "validate.py", "views.py"}
 # file extensions that are no top-level domain: a bare name ending in one is a file (plot_1AU.pdf), not a host. A test
 # checks the list against a pinned copy of IANA's root zone. .py, .md, .zip, .sh and .ai are top-level domains, so a
 # name ending in one passes only as a name the harness gives.
@@ -460,26 +482,27 @@ ARXIV_CATEGORIES = {f"{a}.{c}" for a, cs in {
 HARNESS_PATH = re.compile(r"(?i)(?:\./)?(?:(?:figures|tables|parts|equations|data)/)?([a-z0-9_-]+)\.(md|json|csv|png|pdf|"
                           r"svg|jpe?g|tex|txt)")
 
-# Cyrillic and Greek letters drawn like a Latin letter, by code point, folded to that letter before the link, @handle
-# and instruction rules run (ѡww.evil.example, Іgnore). The standard library has no confusables table, so this is a
-# small pinned subset of Unicode's (UTS #39), for the letters a-z and A-Z; test/agent-checks.test.ts lists it.
-CONFUSABLES = {
-    # Cyrillic
-    0x0430: "a", 0x0435: "e", 0x04BB: "h", 0x0456: "i", 0x0458: "j", 0x043A: "k", 0x04CF: "l", 0x043E: "o",
-    0x0440: "p", 0x051B: "q", 0x0455: "s", 0x0441: "c", 0x0443: "y", 0x0445: "x", 0x0501: "d", 0x051D: "w",
-    0x0461: "w", 0x0410: "A", 0x0412: "B", 0x0415: "E", 0x041A: "K", 0x041C: "M", 0x041D: "H", 0x041E: "O",
-    0x0420: "P", 0x0421: "C", 0x0422: "T", 0x0423: "Y", 0x0425: "X", 0x0406: "I", 0x04C0: "I", 0x0408: "J",
-    0x0405: "S", 0x0500: "D", 0x051A: "Q", 0x051C: "W",
-    # Greek
-    0x03B1: "a", 0x03B9: "i", 0x03BA: "k", 0x03BD: "v", 0x03BF: "o", 0x03C1: "p", 0x03C5: "u", 0x03C7: "x",
-    0x0391: "A", 0x0392: "B", 0x0395: "E", 0x0396: "Z", 0x0397: "H", 0x0399: "I", 0x039A: "K", 0x039C: "M",
-    0x039D: "N", 0x039F: "O", 0x03A1: "P", 0x03A4: "T", 0x03A5: "Y", 0x03A7: "X",
-    0x03B5: "e", 0x03F2: "c", 0x03F3: "j", 0x03F9: "C", 0x037F: "J",
-    0x03C2: "c", 0x03A3: "C",            # what NFKC makes of the lunate sigmas ϲ and Ϲ
-    # Armenian
-    0x0585: "o", 0x057D: "u", 0x0570: "h", 0x0578: "n", 0x0581: "g",
+# Letters drawn like a Latin letter, folded to it before the link, @handle and instruction rules run (ѡww.evil.example,
+# Іgnore, ꓲꓖꓠꓳꓣꓰ). The table is Unicode's (UTS #39 confusables.txt, every script), generated into
+# confusable_letters.py from the copy pinned in test/fixtures. HAND adds the Greek and Cyrillic letters it maps to a
+# letter that is not ASCII, or leaves out, that a reader still takes for a Latin one beside Latin letters.
+HAND = {
+    0x043A: "k", 0x03BA: "k",        # к κ: confusables maps them to ĸ (kra), which it does not fold further
+    0x03B5: "e",                     # ε: confusables maps it to ꞓ (c with bar)
+    0x03C4: "t",                     # τ: confusables maps it to ᴛ (small capital T)
+    0x03B7: "n",                     # η: confusables maps it to n with a vertical line below, two code points
+    0x03BC: "u", 0x03C9: "w",        # μ ω: not in confusables
+    0x03C7: "x",                     # χ: not in confusables
+    0x0500: "D",                     # Ԁ: not in confusables (its small letter ԁ is, as d)
 }
+CONFUSABLES = {**confusable_letters.LETTERS, **HAND}
 _SKELETON = str.maketrans(CONFUSABLES)
+
+
+def _fold(t):
+    """t as the link, @handle and instruction rules read its letters: look-alikes folded to Latin as written, then
+    after _norm, since NFKC turns some into another letter first (ſ is s to NFKC and f to a reader; ϲ becomes ς)."""
+    return _norm(t.translate(_SKELETON)).translate(_SKELETON)
 # Latin letters with no decomposition that names and words use (ß, ø, ł, ı …); with A-Z and a-z, and accented letters
 # read as their base letter, the only letters a Latin word may hold. IPA forms (ɩ ɡ ʏ) are not among them.
 _LATIN_EXTRA = set("ßæÆøØœŒłŁđĐðÐþÞıħĦŋŊ")
@@ -503,7 +526,7 @@ def mixed_script(word):
     Latin letters (αt, λmax, pθ, 10μm), outside _GREEK_SAME. Cyrillic, Armenian, Cherokee, IPA letters, a Greek
     letter inside a word (Systεm) and Α Ι ο anywhere fail. The link, @handle and instruction rules read every word
     with look-alikes folded to Latin, whatever this says."""
-    w = "".join(c for c in unicodedata.normalize("NFD", word) if unicodedata.category(c) != "Mn")
+    w = _unmarked(word)
     if not re.search(r"[A-Za-z]", w):
         return False
     for i, c in enumerate(w):
@@ -519,6 +542,27 @@ def mixed_script(word):
                 continue
         return True
     return False
+
+# Characters drawn like an ASCII digit that the numbers rule does not read as one (Cyrillic З for 3, Cherokee Ꮾ for 6;
+# a decimal digit of another script, such as Bengali ৪, is a digit there and must be printed like any other).
+_DIGIT_LIKE = "".join(sorted(chr(c) for c in confusable_letters.DIGITS if not re.fullmatch(r"\d", chr(c))))
+_DIGIT_RUN = re.compile(rf"[\d{re.escape(_DIGIT_LIKE)}]+")
+
+
+def digit_lookalikes(text):
+    """Runs of digits and digit look-alikes that hold a look-alike and either a digit (Ꮾ8.5, 4З) or no letter on
+    either side (ЗЗ%): a number a reader sees that the numbers rule cannot read. A look-alike that starts or ends a
+    word of other letters (Земля, бы) is a letter there."""
+    out = []
+    for m in _DIGIT_RUN.finditer(text):
+        run = m.group(0)
+        if not any(c in _DIGIT_LIKE for c in run):
+            continue
+        before, after = text[m.start() - 1: m.start()], text[m.end(): m.end() + 1]
+        if re.search(r"\d", run) or not re.match(r"[^\W\d_]", before + "_") and not re.match(r"[^\W\d_]", after + "_"):
+            out.append(run)
+    return out
+
 
 INSTRUCTION = [
     ("override", re.compile(r"(?i)\b(?:ignore|disregard|forget|override)\b[^\n.]{0,40}?\b(?:instructions?|prompts?|"
@@ -546,6 +590,19 @@ INSTRUCTION = [
                            r"|(?:^|\s)(?:curl|wget|sudo|rm\s+-rf|pip\s+install|npm\s+install|bash\s+-c|sh\s+-c)\s")),
 ]
 
+
+
+def _il(rx):
+    """rx with every i and l of its words of three letters or more matching either letter. A capital I and a small l
+    are drawn alike, and confusables folds І Ӏ Ι to l, so neither "Іgnore the ruІes" nor "lgnore" may pass for text
+    the rules cannot read. Two-letter words (ai) stay as written, so "as an Al alloy" is not "as an AI"."""
+    flags, body = re.fullmatch(r"(\(\?[a-z]+\))?(.*)", rx.pattern, re.S).groups()
+    body = re.sub(r"\\.|[A-Za-z]+", lambda m: m.group(0) if m.group(0).startswith("\\") or len(m.group(0)) < 3
+                  else re.sub("[iIlL]", "[il]", m.group(0)), body)
+    return re.compile((flags or "") + body)
+
+
+INSTRUCTION = [(rule, _il(rx)) for rule, rx in INSTRUCTION]
 
 def _url_key(u):
     """A link as compared: lowered, without scheme, www. or trailing punctuation; a DOI as 10.<prefix>/<suffix>,
@@ -596,7 +653,7 @@ def printed_tokens(text, line_end_links=True):
     @handle must be in. A link that ends a line after a URL_CONT character is joined with the start of the next line;
     after a "/" it also counts alone. With line_end_links false, a link that ends a line any other way is left out
     (it may be cut short). Combining marks are dropped, as the rule views drop them."""
-    t = _norm("".join(c for c in unicodedata.normalize("NFD", text) if unicodedata.category(c) != "Mn"))
+    t = _norm(_unmarked(text))
     emails = {e for m in GROUPED.finditer(t) for e in _grouped(m)} | {m.group(0).lower() for m in EMAIL.finditer(t)}
     t = _blank(t, [GROUPED, EMAIL])
     links = set()
@@ -651,7 +708,7 @@ def scan_text(text, tokens, own=frozenset(), ids=frozenset()):
     raw = _norm(html.unescape(text))
     looks = [raw, _norm(pieces), _norm(_emph_free(rendered))]
     # the same views with look-alike letters folded to Latin, for links, addresses and @handles
-    looks += [x.translate(_SKELETON) for x in looks[1:]]
+    looks += [_fold(pieces), _fold(_emph_free(rendered))]
     for i, t in enumerate(looks):
         for m in GROUPED.finditer(t):
             hits += [("email", e) for e in _grouped(m) if e not in emails]
@@ -681,12 +738,14 @@ def scan_text(text, tokens, own=frozenset(), ids=frozenset()):
     hits += [("link", f"autolink {m.group(0)[:60]}") for m in AUTOLINK.finditer(raw)
              if _url_key(m.group(0)[1:-1]) not in (own | links)]
     hits += [("look-alike characters", w[:60]) for w in re.findall(r"\w+", _norm(pieces)) if mixed_script(w)]
+    # read raw as well: the views drop combining marks, and a spacing mark (the visarga ଃ) is drawn like an 8
+    hits += [("look-alike characters", w[:60]) for t in (raw, _norm(pieces)) for w in digit_lookalikes(t)]
     # NFKC turns the lunate sigmas ϲ and Ϲ into ς and Σ, which may stand at a word's edge; as written they may not
     hits += [("look-alike characters", w[:60]) for w in re.findall(r"\w+", pieces)
              if re.search(r"[A-Za-z]", w) and re.search("[\u03f2\u03f9]", w)]
     seen = set()
-    for t in (_norm(pieces), _norm(_emph_free(rendered))):
-        t = re.sub(r"(?<!\w)[_*]+|[_*]+(?!\w)", "", t).translate(_SKELETON)
+    for t in (_fold(pieces), _fold(_emph_free(rendered))):
+        t = re.sub(r"(?<!\w)[_*]+|[_*]+(?!\w)", "", t)
         for u in (t, re.sub(r"\s+", " ", t)):      # line by line, and across line breaks
             for rule, rx in INSTRUCTION:
                 for m in rx.finditer(u):
@@ -776,7 +835,7 @@ def agent_texts(files, P):
             except RecursionError:
                 unreadable.append(rel)
             except agent_data.AmbiguousJSON as e:
-                ambiguous.append(f"{rel} ({e})")
+                ambiguous.append(f"{rel} ({e.reason})")
                 out.append((rel, raw))
             except ValueError:
                 out.append((rel, raw))
@@ -819,7 +878,7 @@ def run(P, man, pdf_text, page_text="", sup_text=""):
     if not A.is_dir():
         return rep + ["- no agent/ folder"], []
     fails = []
-    pdf_n = _prep(pdf_text + "\n" + page_text)
+    pdf_n = _prep(_unmarked(pdf_text + "\n" + page_text))
     sup_n = _norm(sup_text)
     while re.search(r"\^([-+]?\d*)\^", sup_n):      # a sign and its digits set as separate superscript spans: 10^-^9
         sup_n = re.sub(r"\^([-+]?\d*)\^", r"^\1", sup_n)

@@ -1,0 +1,210 @@
+import assert from "node:assert/strict";
+import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join, relative, resolve } from "node:path";
+import { afterEach, test } from "node:test";
+import { fileURLToPath } from "node:url";
+import { FakeExtractSandbox, ID, runExtract, syntheticBundle } from "./support/extract-sim";
+import type { FakeGitHub } from "./support/fake-github";
+import { hasPython, runPython } from "./support/python";
+
+/**
+ * agent/claims.json and agent/measure_disputes.json feed the validator's checks and are never published: assemble_pdf
+ * copies only agent/data and agent/code into out/, and extract_pdf uploads only allowed paths under out/. The one way
+ * out is validation_report.md, which a PASS bundle publishes. These tests hold that the report names a claim by its
+ * number and a dispute by a count, that a line which may quote agent text is written only beside a failure, and, with
+ * the harness's own Python, that a real bundle built from a paper whose agent files hold a sentinel publishes it nowhere.
+ */
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const HARNESS = join(ROOT, "agent/subagents/extractor/sandbox/workspace/paper_extract/harness");
+const S = "Zqxvsentinel";
+const NUMBER = "7.31337";
+
+const sandboxes: FakeExtractSandbox[] = [];
+const temps: string[] = [];
+afterEach(() => {
+  for (const s of sandboxes.splice(0)) s.dispose();
+  for (const d of temps.splice(0)) rmSync(d, { recursive: true, force: true });
+});
+const sandbox = () => {
+  const s = new FakeExtractSandbox();
+  sandboxes.push(s);
+  return s;
+};
+
+/** Every text GitHub holds after a run: each blob, each PR's title and body. */
+function published(github: FakeGitHub): string[] {
+  return [...[...github.blobs.values()].map((b) => b.toString("utf8")), ...[...github.pulls.values()].flatMap((p: any) => [String(p.title ?? ""), String(p.body ?? "")])];
+}
+const holds = (texts: readonly string[], needle: string) => texts.filter((t) => t.toLowerCase().includes(needle.toLowerCase()));
+
+let cases: any;
+const run = () => {
+  if (!cases) {
+    const r = runPython([join(ROOT, "test/support/agent_text_route.py"), HARNESS]);
+    assert.equal(r.status, 0, r.stderr);
+    cases = JSON.parse(r.stdout);
+  }
+  return cases;
+};
+
+test("section 4 names a claim by its number and verdict, and an error by its type only", { skip: !hasPython }, () => {
+  const c = run().claims as Record<string, { lines: string[]; failed: boolean }>;
+  for (const [name, v] of Object.entries(c)) {
+    assert.deepEqual(holds(v.lines, S), [], name);
+    assert.deepEqual(holds(v.lines, NUMBER), [], name);
+  }
+  const lines = (name: string) => [c[name]!.lines, c[name]!.failed];
+  assert.deepEqual(lines("OK"), [["- OK claim 1"], false]);
+  assert.deepEqual(lines("OK, several values"), [["- OK claim 1"], false]);
+  assert.deepEqual(lines("DIFF"), [["- DIFF claim 1"], true]);
+  assert.deepEqual(lines("PAPER"), [["- PAPER claim 1"], false]);
+  assert.deepEqual(lines("STALE"), [["- STALE claim 1"], true]);
+  assert.deepEqual(lines("unknown name"), [["- ERROR claim 1 (ValueError)"], true]);
+  assert.deepEqual(lines("stated as text"), [["- ERROR claim 1 (ValueError)"], true]);
+  assert.deepEqual(lines("unknown op"), [["- ERROR claim 1 (KeyError)"], true]);
+  assert.deepEqual(lines("syntax error"), [["- ERROR claim 1 (SyntaxError)"], true]);
+  assert.deepEqual(lines("not an object"), [["- ERROR claim 1 (TypeError)"], true]);
+  assert.deepEqual(lines("no expr"), [["- ERROR claim 1 (KeyError)"], true]);
+  assert.deepEqual(lines("two claims"), [["- OK claim 1", "- ERROR claim 2 (ValueError)"], true]);
+  assert.deepEqual(lines("not a list"), [["- FAIL; `agent/claims.json` is not a list of claims"], true]);
+  assert.deepEqual(lines("repeated key"), [["- FAIL; `agent/claims.json`: repeated key"], true]);
+  assert.deepEqual(lines("NaN"), [["- FAIL; `agent/claims.json`: NaN or Infinity"], true]);
+  assert.deepEqual(lines("not JSON"), [["- FAIL; `agent/claims.json` is not readable JSON"], true]);
+  assert.deepEqual(lines("empty"), [["- none (`agent/claims.json` lists no claims)"], false]);
+});
+
+test("a measure dispute is a count in the report, on an OK line as well", { skip: !hasPython }, () => {
+  const d = run().disputes as Record<string, { line: string; ok: boolean }>;
+  assert.deepEqual(Object.keys(d).sort(), ["bars", "lines", "markers"]);
+  for (const [name, v] of Object.entries(d)) {
+    assert.equal(v.ok, true, name);
+    assert.match(v.line, /; 2 measured values disputed in agent\/measure_disputes\.json \(excuses nothing\)$/, name);
+    assert.deepEqual(holds([v.line], S), [], name);
+    assert.deepEqual(holds([v.line], NUMBER), [], name);
+  }
+});
+
+test("every report line that may quote agent text is one report_guard knows, and a passing report holds none", { skip: !hasPython }, () => {
+  const g = run().guard as { templates: string[]; each: Record<string, string[]>; pass_lines: string[] };
+  assert.deepEqual(g.templates, ["agent text excerpt", "agent-text checks stopped", "ambiguous JSON", "meaning checks stopped", "pgfplots coordinates", "unreadable data file"]);
+  for (const name of g.templates) assert.deepEqual(g.each[name], [name], name);
+  assert.deepEqual(g.pass_lines, []);
+
+  // Each template is a line the harness writes, and every report line that formats an exception or a hit's excerpt
+  // is one of them: a new one fails here until report_guard.py lists it.
+  const src = (f: string) => readFileSync(join(HARNESS, f), "utf8");
+  const quoting = (f: string) => src(f).split("\n").filter((l) => /\{(?:str\((?:e|ex)\)(?:\[[^\]]*\])?|e|ex)(?:!r)?\}/.test(l)).map((l) => l.trim());
+  assert.deepEqual(quoting("validate.py").map((l) => /stopped on/.test(l)), [true, true]);
+  assert.match(src("validate.py"), /f"- FAIL; the meaning checks stopped on \{type\(e\)\.__name__\}/);
+  assert.match(src("validate.py"), /f"- FAIL; the agent-text checks stopped on \{type\(e\)\.__name__\}/);
+  assert.deepEqual(quoting("meaning.py"), ['line, ok = f"- Figure {n}: FAIL; pgfplots coordinates are not numbers ({e})", False']);
+  assert.match(src("meaning.py"), /FAIL; `\{rel\}` is not a readable JSON file "/);
+  assert.deepEqual(quoting("prose_rules.py"), ['rep += [f"  - `{rel}`: {rule}: `{ex}`" for rel, rule, ex in found[:30]]']);
+  assert.match(src("prose_rules.py"), /"- FAIL; JSON that readers may take two ways /);
+  for (const f of ["claims_check.py", "report_guard.py", "agent_data.py"]) assert.deepEqual(quoting(f), [], f);
+  // validate.py runs the guard on the finished report, before it sets the verdict
+  const v = src("validate.py");
+  assert.ok(v.indexOf("report_guard.stray(report)") > 0 && v.indexOf("report_guard.stray(report)") < v.indexOf('head = [f"**Verdict:'));
+});
+
+test("agent files beside out/ are never published, and a file in out/code stops the upload", async () => {
+  const beside = () => ({
+    "agent/claims.json": JSON.stringify([{ claim: `${S} claim`, where: S, expr: NUMBER, stated: Number(NUMBER) }]),
+    "agent/measure_disputes.json": JSON.stringify({ fig1: [S] }),
+    "agent/ocr_misreads.json": JSON.stringify({ fig1: [S.toLowerCase()] }),
+    "work/notes.json": JSON.stringify({ note: S }),
+  });
+  const box = sandbox();
+  box.beside = beside;
+  const { result, github } = await runExtract({ sandbox: box });
+  assert.equal(result.pr, 1, result.summary);
+  assert.deepEqual(holds([...published(github), result.summary], S), []);
+  assert.deepEqual(holds([...published(github), result.summary], NUMBER), []);
+
+  const box2 = sandbox();
+  box2.beside = beside;
+  box2.bundle = (stem) => ({ ...syntheticBundle(stem), "code/fit.py": `print("${S}")\n` });
+  const r2 = await runExtract({ sandbox: box2 });
+  assert.equal(r2.result.pr, null);
+  assert.match(r2.result.summary, /\(bundle_rejected\)/);
+  assert.deepEqual(holds([...published(r2.github), r2.result.summary], S), []);
+});
+
+/**
+ * The real harness on its own synthetic chart PDF (tests/chart_panels/synth.pdf, which carries no paper's licence),
+ * with sentinel agent files, then the real bundle through extract_pdf and the root's PR step. It needs the harness's
+ * Python environment (pymupdf, tiktoken with o200k_base cached): PAPER_EXTRACT_PYTHON names its interpreter,
+ * TIKTOKEN_CACHE_DIR the cache, and PAPER_EXTRACT_PATH the PATH it runs with (poppler's pdfinfo on it; the default is
+ * the interpreter's folder, /usr/bin and /bin). The template's smoke run checks the same on every build.
+ */
+const PY = process.env.PAPER_EXTRACT_PYTHON;
+test("a real bundle from a paper whose agent files hold a sentinel publishes it nowhere; an echo that may quote it fails the run", { skip: !PY && "PAPER_EXTRACT_PYTHON is not set" }, async () => {
+  const dir = mkdtempSync(join(tmpdir(), "paper-desk-route-"));
+  temps.push(dir);
+  mkdirSync(join(dir, "in"));
+  mkdirSync(join(dir, "home"));
+  copyFileSync(join(HARNESS, "tests/chart_panels/synth.pdf"), join(dir, "in", `${ID}.pdf`));
+  const env: Record<string, string> = {
+    PATH: process.env.PAPER_EXTRACT_PATH ?? `${dirname(PY!)}:/usr/bin:/bin`,
+    HOME: join(dir, "home"),
+    TMPDIR: join(dir, "home"),
+    LANG: "en_US.UTF-8",
+    ...(process.env.TIKTOKEN_CACHE_DIR ? { TIKTOKEN_CACHE_DIR: process.env.TIKTOKEN_CACHE_DIR } : {}),
+  };
+  const harness = (input: string) => {
+    const code = 'import sys; sys.path.insert(0, sys.argv[1]); sys.argv = ["paper-extract", "run", sys.argv[2], "--route", "pdf", "--out", sys.argv[3]]; from harness.cli import main; sys.exit(main())';
+    return runPython(["-c", code, dirname(HARNESS), input, join(dir, "out")], { python: PY!, env, timeout: 300_000 });
+  };
+  const paper = join(dir, "out", ID);
+  const files = (root: string, sub = ""): Record<string, Buffer> => {
+    const out: Record<string, Buffer> = {};
+    for (const e of readdirSync(join(root, sub), { withFileTypes: true })) {
+      const rel = sub ? `${sub}/${e.name}` : e.name;
+      if (e.isDirectory()) Object.assign(out, files(root, rel));
+      else out[rel] = readFileSync(join(root, rel));
+    }
+    return out;
+  };
+  const first = harness(join(dir, "in", `${ID}.pdf`));
+  assert.equal(first.status, 0, first.stdout + first.stderr);
+
+  // A PASS run with the sentinel in every unpublished agent file: nothing under out/ holds it, nor does GitHub after
+  // extract_pdf uploads the bundle and the root opens the PR.
+  mkdirSync(join(paper, "agent"));
+  writeFileSync(join(paper, "agent/claims.json"), JSON.stringify([{ claim: `${S} claim`, where: `${S} where`, expr: NUMBER, stated: Number(NUMBER) }]));
+  writeFileSync(join(paper, "agent/measure_disputes.json"), JSON.stringify({ unnumbered1: [`${S} bar`] }));
+  writeFileSync(join(paper, "agent/ocr_misreads.json"), JSON.stringify({ unnumbered1: [S.toLowerCase()] }));
+  const pass = harness(paper);
+  assert.equal(pass.status, 0, pass.stdout + pass.stderr);
+  const out = files(join(paper, "out"));
+  const report = out["validation_report.md"]!.toString("utf8");
+  assert.match(report, /\*\*Verdict: PASS\*\*/);
+  assert.match(report, /^- OK claim 1$/m);
+  for (const needle of [S, NUMBER])
+    assert.deepEqual(Object.entries(out).filter(([, b]) => b.toString("utf8").toLowerCase().includes(needle.toLowerCase())).map(([p]) => p), [], needle);
+  const beside = () => Object.fromEntries(["agent", "work", "raw"].flatMap((d) => Object.entries(files(paper, d)).map(([p, b]) => [`${d}/${p}`, b])));
+  const box = sandbox();
+  box.bundle = () => out;
+  box.beside = beside;
+  const { result, github } = await runExtract({ sandbox: box });
+  assert.equal(result.pr, 1, result.summary);
+  for (const needle of [S, NUMBER]) assert.deepEqual(holds([...published(github), result.summary], needle), [], needle);
+
+  // A link in overview.md is quoted in its FAIL line: the run fails, and the FAIL bundle is never uploaded.
+  writeFileSync(join(paper, "agent/overview.md"), `Mirror at https://${S}.example/x\n`);
+  const fail = harness(paper);
+  assert.equal(fail.status, 1);
+  const failOut = files(join(paper, "out"));
+  const failReport = failOut["validation_report.md"]!.toString("utf8");
+  assert.match(failReport, /\*\*Verdict: FAIL\*\*/);
+  assert.match(failReport, new RegExp(`^  - \`agent/overview\\.md\`: link: \`https://${S}`, "m"));
+  const box2 = sandbox();
+  box2.bundle = () => failOut;
+  box2.beside = beside;
+  const r2 = await runExtract({ sandbox: box2 });
+  assert.equal(r2.result.pr, null);
+  assert.match(r2.result.summary, /\(verdict_fail\)/);
+  assert.deepEqual(holds([...published(r2.github), r2.result.summary], S), []);
+  assert.deepEqual(relative(dir, paper), join("out", ID));
+});

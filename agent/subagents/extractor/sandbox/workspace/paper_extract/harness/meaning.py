@@ -343,7 +343,8 @@ def check_charts(P, O, man, out_dir):
             try:
                 data = agent_data.load_json(data_f.read_text())
             except (ValueError, RecursionError, OSError, UnicodeDecodeError) as e:
-                rep.append(f"- Figure {n}: FAIL; `{rel}` is not a readable JSON file ({type(e).__name__}: {str(e)[:80]})")
+                rep.append(f"- Figure {n}: FAIL; `{rel}` is not a readable JSON file "
+                           f"({e.reason if isinstance(e, agent_data.AmbiguousJSON) else type(e).__name__})")
                 fails.append(f"figure {n} data")
                 continue
             # every key is one the checks below compare: a file is published as figures/<name>, so a key no check
@@ -586,6 +587,13 @@ def _panel_sections(text):
     return out
 
 
+def _disputed(excused):
+    """The report's note on a figure's measure disputes: a count, since the entries are the agent's own text and the
+    report is published."""
+    return (f"; {len(excused)} measured value{'s' if len(excused) != 1 else ''} disputed in agent/measure_disputes.json "
+            f"(excuses nothing)" if excused else "")
+
+
 def _check_raster_bars(P, n, fid, raster, tr_text):
     """Bars that raster_chart.py measured and labelled with a category, against the values the transcription's
     tables give for that category: the tables of the panel's own part when the panel has a letter that the
@@ -622,7 +630,7 @@ def _check_raster_bars(P, n, fid, raster, tr_text):
             + (f"; FAIL: {far[:6]}" if far else "")
             + (f"; categories with no table value (not compared): {sorted(set(absent))[:8]}" if absent else "")
             + (f"; bars without a category label (not compared): {skipped}" if skipped else "")
-            + (f"; disputed in agent/measure_disputes.json (excuses nothing): {sorted(excused)}" if excused else ""))
+            + _disputed(excused))
     return line, ok
 
 
@@ -668,7 +676,7 @@ def _check_points_raster(P, n, fid, data, raster):
             f"(limit {RASTER_PT_TOL:.0%}); measured markers no point claims: {unclaimed} (not a failure: legend and "
             f"annotation dots are measured too); points far from every measured marker: {len(far)}"
             + (f" {far[:6]}" if far else "") + f"; table/JSON mismatches: {len(mism)}" + (f" {mism[:6]}" if mism else "")
-            + (f"; disputed in agent/measure_disputes.json (excuses nothing): {sorted(excused)}" if excused else ""))
+            + _disputed(excused))
     return line, ok
 
 
@@ -777,7 +785,7 @@ def _check_lines_raster(P, n, fid, data, raster, reading, tr_text):
             + f"{by_pixel} on a curve or marker measured in the image, {unchecked} with neither (FAIL: not checked)"
             + (f"; FAIL: {far[:6]}" if far else "") + (f"; series names missing from the transcription: {names_missing[:5]}" if names_missing else "")
             + (f"; no measured panel: {nopanel}" if nopanel else "")
-            + (f"; disputed in agent/measure_disputes.json (excuses nothing): {sorted(excused)}" if excused else ""))
+            + _disputed(excused))
     return line, ok
 
 

@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import * as core from "../agent/lib/extract-core";
-import { EXTRACT_ENV, EXTRACT_HOME, INSTALL_COMMANDS, PAPER_EXTRACT_BIN, SMOKE_COMMAND } from "../agent/subagents/extractor/sandbox/sandbox";
+import { EXTRACT_ENV, EXTRACT_HOME, INSTALL_COMMANDS, PAPER_EXTRACT_BIN, SMOKE_COMMAND, SMOKE_SENTINEL } from "../agent/subagents/extractor/sandbox/sandbox";
 
 /**
  * The extractor's sandbox: what its template installs, how it is pinned, and how sessions open it. eve's template key
@@ -92,6 +92,27 @@ test("prepare ends with an offline smoke run of the extractor's own command", ()
   assert.ok(SMOKE_COMMAND.includes(`if ${PAPER_EXTRACT_BIN} decompose x >/dev/null 2>&1; then`));
   assert.ok(SMOKE_COMMAND.includes('refused(["sh", "-c", "true"]) and refused(["/tmp/tesseract", "--version"]) and refused(["pdfinfo", "-v"], shell=True)'));
   assert.ok(SMOKE_COMMAND.includes('refused(["pdfinfo", "-v"], executable="/bin/sh") and refused(["pdfinfo", "-v"], preexec_fn=print)'));
+});
+
+test("the smoke run reruns the paper with a sentinel in the unpublished agent files and fails on any trace of it", () => {
+  const lines = SMOKE_COMMAND.split("\n");
+  const at = (needle: string) => lines.findIndex((l) => l.includes(needle));
+  // the sentinel files go into the run's own scratch paper folder, under $S
+  assert.ok(lines.includes('M=$(mktemp) && L=$(mktemp) && W="$S/out/smoke" && mkdir -p "$W/agent"'));
+  for (const name of ["claims.json", "measure_disputes.json", "ocr_misreads.json"])
+    assert.ok(lines.some((l) => l.startsWith("printf ") && l.includes(SMOKE_SENTINEL) && l.endsWith(`>"$W/agent/${name}"`)), name);
+  // the rerun must pass, and out/ must hold the sentinel nowhere; the failure names files, never a line
+  assert.ok(at(`${PAPER_EXTRACT_BIN} run "$W" --route pdf --out "$S/out"`) > at("printf "));
+  assert.ok(at("sentinel run: the report is not PASS") > at(`${PAPER_EXTRACT_BIN} run "$W"`));
+  assert.ok(lines.includes(`H=$(cd "$B" && grep -rlF -e ${SMOKE_SENTINEL} -e 7.31337 .) || test $? = 1`));
+  // after the scratch folder is gone, no file written since the rerun began holds it either
+  assert.ok(at('rm -rf "$S"') < at('-newer "$M"'));
+  assert.ok(at('-newer "$M"') < at("sentinel left after the smoke run in:"));
+  assert.ok(lines.at(-1)!.startsWith('if test -n "$H"; then echo "sentinel left after the smoke run in:"'));
+  // nothing the template ships holds the sentinel, so only a run could leave one
+  const shipped = (dir: string): string[] =>
+    readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? (e.name === "__pycache__" ? [] : shipped(join(dir, e.name))) : [join(dir, e.name)]));
+  assert.deepEqual(shipped(join(ROOT, WORKSPACE)).filter((f) => readFileSync(f).includes(SMOKE_SENTINEL)), []);
 });
 
 test("the smoke run sends the extractor code's own commands, so the template build proves them on the image's tools", () => {
