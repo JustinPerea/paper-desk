@@ -379,11 +379,15 @@ test("the model's free text uses only the closed alphabet, on one line", () => {
 const COMMENT_MARKED = [
   "&lt;!-- a", "&LT!-- a", "&#60;!-- a", "&#x3C;&#33;&#45;- a", "<\u200b!-- a", "\u226e!-- a", "&nlt;!-- a", "a --&gt;",
   "a -&#45;&GT b", "&#x226E;!-- a", "a -\u2060-> b", "<&#1;!-- a", "\\&lt;!--", "&lt\u200b;!-- a", "&nvlt;!-- a", "<&excl;-- a", "a --&gtrless b",
+  // references are decoded again until nothing changes, and the invisible characters they spell are removed
+  "<&#x34F;!-- a", "&amp;lt;!-- a", "&amp;amp;lt;!-- a", "<&shy;!-- a", "<&shy!-- a", "a -&ZeroWidthSpace;-> b", "&#38;#60;!-- a",
 ];
 const COMMENT_PLAIN = [
-  "&ltimes; a", "&ltimes;!-- a", "<&DownBreve;!-- a", "<&#x34F;!-- a", "a - - > b", "&amp;lt;!-- a", "x <= y", "a - b",
+  "&ltimes; a", "&ltimes;!-- a", "<&DownBreve;!-- a", "a - - > b", "x <= y", "a - b",
   "&excl -- a", "&ltx!-- a", "&gtrless;-- a", "&#0;!-- a", "&#x110000;!-- a", "a &mdash;> b", "a --&gtrless; b",
-  "<&#0;!-- a", "<&#x81;!-- a", "&l\u0301t;!-- a",
+  "<&#0;!-- a", "<&#x81;!-- a", "&l\u0301t;!-- a", "&lt&#8203;;!-- a", "&amp;ltimes;!-- a",
+  // these form a marker as written (the HTML5 names test reads them so), but esc puts a backslash between their parts
+  "&&num;60;!-- a", "<&excl&semi;-- a", "<&bsol;!-- a",
 ];
 
 test("each run of model text is one block on one line after a fixed prefix, and the file holds no other block string", () => {
@@ -676,9 +680,52 @@ test("the comment check reads escaped text as #47's prose rules read it (one sha
     { input: JSON.stringify(cases) });
   assert.equal(p.status, 0, p.stderr);
   const python = JSON.parse(p.stdout) as boolean[];
-  const ts = cases.map((e) => /<!--|--!?>/.test(plainView(e)));
+  const ts = cases.map((e) => /<!--|--!?>/.test(plainView(e) ?? assert.fail(e)));
   assert.deepEqual(ts, python);
   assert.deepEqual(python, [...COMMENT_MARKED.map(() => true), ...COMMENT_PLAIN.map(() => false)]);
+});
+
+test("the comment check decodes every HTML5 reference name as #47's prose rules do, in each place one can form a marker", { skip: !hasPython && "no python3" }, () => {
+  const py = (texts: string[]) => {
+    const p = runPython([join(ROOT, "test/support/figure_plain.py"), join(ROOT, "agent/subagents/extractor/sandbox/workspace/paper_extract/harness")],
+      { input: JSON.stringify({ texts }) });
+    assert.equal(p.status, 0, p.stderr);
+    return JSON.parse(p.stdout) as { marked: boolean[]; deep: boolean[]; names: string[]; passes: number };
+  };
+  const { names } = py([]);
+  assert.ok(names.length > 2000, `${names.length} names`);
+  // a name's value standing for, or between, a marker's characters, or spelling an &, # or ; that makes a new reference
+  const places = ["<&K!-- a", "&K!-- a", "<&K-- a", "<!&K- a", "a -&K> b", "a --&K b", "a -&K-> b", "&Klt;!-- a", "&&K60;!-- a", "<&excl&K-- a"];
+  const texts = names.flatMap((k) => places.map((p) => p.replace("K", k))).flatMap((t) => [t, esc(t)]);
+  const { marked } = py(texts);
+  const ts = texts.map((t) => /<!--|--!?>/.test(plainView(t) ?? assert.fail(t)));
+  const disagree = texts.filter((_t, i) => ts[i] !== marked[i]);
+  assert.deepEqual(disagree, []);
+  // the places reach: names whose value is a marker's character, nothing, or an & # ; that starts another reference
+  for (const k of ["lt;", "shy", "ZeroWidthSpace;", "excl;", "amp;", "num;", "semi;", "bsol;", "DownBreve;"]) {
+    assert.ok(texts.some((t, i) => marked[i] && t.includes(`&${k}`)), k);
+  }
+});
+
+test("the comment check refuses text with references nested as deep as #47 fails them, and reads the rest", { skip: !hasPython && "no python3" }, () => {
+  const nested = (n: number, tail: string) => `a &${"amp;".repeat(n)}${tail} b`;
+  const texts = [...Array(12).keys()].flatMap((n) => [nested(n, "lt;!-- c"), nested(n, "#8203;"), esc(nested(n, "lt;!-- c"))]);
+  const p = runPython([join(ROOT, "test/support/figure_plain.py"), join(ROOT, "agent/subagents/extractor/sandbox/workspace/paper_extract/harness")],
+    { input: JSON.stringify({ texts }) });
+  assert.equal(p.status, 0, p.stderr);
+  const py = JSON.parse(p.stdout) as { marked: boolean[]; deep: boolean[]; passes: number };
+  assert.equal(py.passes, 8);
+  assert.deepEqual(texts.map((t) => plainView(t) === null), py.deep);
+  assert.deepEqual(texts.map((t, i) => (py.deep[i] ? py.marked[i] : /<!--|--!?>/.test(plainView(t)!))), py.marked);
+  // both ends are reached: six levels of &amp; and the &lt; read in eight passes, seven need a ninth
+  assert.deepEqual(py.deep.filter((_d, i) => i % 3 === 0), [...Array(12).keys()].map((n) => n >= 7));
+  // and the figure step writes no file for a printed line nested that deep, and writes one a level less deep
+  const f = input("fig4");
+  const withLine = (text: string): FigureInput => ({ ...f, charts: [{ ...f.charts[0]!, text: [...f.charts[0]!.text, { id: `t${f.charts[0]!.text.length + 1}`, text }] }] });
+  const deep = answerFigure(withLine(nested(7, "lt; c")), JSON.stringify(fig4Answer()), rawOf(f));
+  assert.ok(!deep.ok);
+  assert.deepEqual(deep.problems, ["the figure's text holds HTML references nested too deep to read, so no file is written"]);
+  assert.ok(answerFigure(withLine(nested(6, "lt; c")), JSON.stringify(fig4Answer()), rawOf(f)).ok);
 });
 
 test("both readers undo every backslash escape of ASCII punctuation that esc writes (one shared class)", { skip: !hasPython && "no python3" }, () => {
@@ -705,7 +752,9 @@ test("both readers undo every backslash escape of ASCII punctuation that esc wri
   assert.deepEqual(ts, punct);
   assert.deepEqual(py.escape_class, punct);
   // every character esc escapes is in that class, and plainView reads esc's output back as the text
-  for (const s of ["a]b", "p>0.05", "\\*\\*", "**", "\\", "[x](y)", "<b>", "~a~", "a|b", "@x", "`c`", "_x_", "&amp;"]) assert.equal(plainView(esc(s)), s, s);
+  for (const s of ["a]b", "p>0.05", "\\*\\*", "**", "\\", "[x](y)", "<b>", "~a~", "a|b", "@x", "`c`", "_x_", "&", "R&D"]) assert.equal(plainView(esc(s)), s, s);
+  // a reference reads as its character, whether escaped or not: the plain view decodes references before the checks
+  assert.equal(plainView(esc("&amp;")), "&");
   // a one-word line is matched as a whole word, which the check reports as the same words in order
   assert.deepEqual(py.found[0], transcriptions[0]!.lines.map((l) => (l === "[1]" ? "in_order" : "verbatim")));
   assert.deepEqual(py.found[1], [null, null, null, null]);

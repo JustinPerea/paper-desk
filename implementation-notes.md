@@ -2309,3 +2309,28 @@ The PDF route's paragraph text had three defects, all listed in the PR #38 revie
 - The template build sends the same command twice: after the lock-down while the network is still open, where it must exit 3, and after deny-all, where it must exit 0. The smoke run checks `/usr/local/bin/node` with `NODE_PATH_CHECK`: it and every folder above it owned by root, no symlink, no group or other write bit and not writable by the smoke run's user, and a plain executable file.
 - `runFull` sends only the commands in `FULL_COMMANDS` (the probe, the sweep and the inbox seal), each from `/` (`workingDirectory: "/"`, which eve passes to the Vercel sandbox as the command's `cwd`), so none starts in a working folder that commands can write. It returns the result; `mustFull` stops the step when the sweep or the seal fails, as before.
 - Tests. `test/extract.test.ts` pins the probe's text and namespaces, that sandbox.ts and extract-core.ts hold the same text, that the wrapper's parser doesn't take it for a wrapped command, and that none of the three commands names a program PATH would find (`barePrograms` in `test/support/extract-sim.ts`; the probe with a bare `node` gives `["node"]`). The stand-in sandbox takes each of the three only from `/`, with no bare program name and no network namespace of its own; a wrapped probe exits 0, as the wrapper's empty network namespace gives, and is a violation. `test/extract-sim.test.ts` loads a copy of `extract-steps.ts` with the probe sent through `unprivileged()`: with the session's network open, the real step returns `network_open` and writes nothing, and the copy writes the PDF in. `test/extractor-sandbox.test.ts` holds prepare's order (probe with the network open, deny-all, probe, smoke run), fails prepare when the open-network probe exits 0 or 1, and runs `NODE_PATH_CHECK` on this machine against `/usr/bin/env` (passes), a file of this user's (not root's, writable), a path through a symlink and a folder.
+
+## HTML references in agent text (2026-12-11, branch `verify/decode-entities`)
+
+- `prose_rules.decoded` reads agent text with HTML references decoded and invisible characters removed, again until a
+  pass changes nothing. Each pass removes the invisible characters, decodes once (`html.unescape`) and removes the
+  invisible characters the decoding spelled. A reference can spell an invisible character (`a&#8203;b`) or another
+  reference (`&amp;#8203;`), and an invisible character can split a reference's name (`&lt`, U+200B, `;`): removing them
+  before the decode reads the last, and after it the first. `_plain` (both views), `scan_text`'s raw and tag-name
+  readings and the invisible-character check all read through it; the check counts the characters met on the way, as
+  written or decoded.
+- The passes are capped at eight (`DECODE_PASSES`). Each pass undoes one level of nesting, so text nested n deep
+  (`&amp;amp;…`) would take n passes over the whole text. A text that every one of the eight passes changes fails as
+  `agent text: nested references`. Measured on 1 MB: nested 250,000 deep, the eight passes take about 2 s; 1 MB of
+  single references decodes in 0.4 s. `decoded` is cached per text, since the rules read a text at several places.
+- The figure step's comment check (`plainView` in `agent/lib/figure-output.ts`) reads text the same way, with the same
+  cap: past it `plainView` gives null and the figure step writes no file. Its reference table gains the names that can
+  now form a comment marker: those whose value is invisible, and those whose value starts another reference or an
+  escape (`amp`, `num`, `semi`, `bsol`; `amp`, `AMP` and `shy` also with no semicolon). `test/figure-output.test.ts`
+  compares it with `html.unescape` for every HTML5 name in ten places where one could form a marker, written as is and
+  escaped, and at nesting depths 0 to 11. `plainView(esc("&amp;"))` is now `&`, as the prose rules read it.
+- On the bundles on this Mac (the six papers on both routes and 12 more on the TeX route: 785 Markdown and JSON files
+  holding 221 reference-like strings), the plain view, the raw reading and the invisible characters found are the same
+  as with one decode, and no text is nested too deep.
+- Known limit: the figure step writes printed text escaped and does not check it for invisible characters itself, so a
+  paper that prints a reference to one (`&#8203;` as text) gives a figure file the validator fails. None of the six does.

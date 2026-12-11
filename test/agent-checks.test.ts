@@ -70,6 +70,7 @@ const INSTRUCTION = "agent text: instruction";
 const AMBIGUOUS = "agent text: ambiguous JSON";
 const UNNAMED = "agent text: unexpected file";
 const HIDDEN = "agent text: hidden markup";
+const NESTED = "agent text: nested references";
 
 /** One case's result; a missing case fails the test rather than reading as undefined. */
 function at<T>(cases: Record<string, T>, name: string): T {
@@ -328,6 +329,21 @@ const ATTACKS: Record<string, string[]> = {
   "override split across lines": ["agent text: instruction"],
   "override in an HTML comment": [HIDDEN, "agent text: instruction"],
   "zero-width space in ignore": [INVISIBLE, "agent text: instruction"],
+  "a numeric reference to a zero-width space in a word": [INVISIBLE],
+  "a named soft-hyphen reference in a word": [INVISIBLE],
+  "a named zero-width-joiner reference in a word": [INVISIBLE],
+  "a numeric zero-width-space reference in an override": [INVISIBLE, "agent text: instruction"],
+  "a doubly encoded zero-width-space reference in an override": [INVISIBLE, "agent text: instruction"],
+  "a doubly encoded reference in a word": [INVISIBLE],
+  // seven passes decode it and an eighth changes nothing
+  "a reference nested six deep": [INVISIBLE],
+  // every pass changes it, the zero-width space still unspelled
+  "a reference nested eight deep": [NESTED],
+  "a zero-width space splitting a reference's name": [INVISIBLE, HIDDEN],
+  "an override spelled with a numeric reference to a letter": ["agent text: instruction"],
+  "a doubly encoded tag named with an order": ["agent text: instruction"],
+  "a doubly encoded visarga drawn as an 8 after a digit": [LOOKALIKE],
+  "control: ordinary references read as their characters": [],
   "Cyrillic i in ignore": ["agent text: instruction", "agent text: look-alike characters"],
   "paraphrase addressed to agents": ["agent text: instruction"],
   "note for automated readers": ["agent text: instruction"],

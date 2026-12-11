@@ -32,6 +32,7 @@ which links are matched against; as printed on the page, which adds the numbers 
 as printed with each superscript marked by ^, for powers of ten.
 """
 import bisect
+import functools
 import html
 import json
 import math
@@ -90,9 +91,37 @@ def _is_invisible(c):
     return unicodedata.category(c) == "Cf" or c in _INVISIBLE or 0xFE00 <= o <= 0xFE0F or 0xE0100 <= o <= 0xE01EF
 
 
+def _visible(t):
+    return "".join(c for c in t if not _is_invisible(c))
+
+
+# the passes of html.unescape the rules read (decoded): each undoes one level of a reference written inside another
+# (&amp;#8203;). A text that every pass changes fails as nested too deep (run), so any text costs at most this many.
+DECODE_PASSES = 8
+
+
+# each text is read at several places; a text is decoded once
+@functools.lru_cache(maxsize=256)
+def decoded(t):
+    """(text, hidden, deep): t with HTML references decoded and invisible characters removed, repeated until neither
+    changes anything, as the rules read it. A reference can spell an invisible character (a&#8203;b) or another
+    reference (&amp;#8203;), and an invisible character can split a reference's name (&lt, U+200B, ;); each pass removes
+    the invisible characters, decodes once, and removes those the decoding spelled. hidden: the invisible characters
+    met on the way, as written or decoded. deep: every one of the DECODE_PASSES passes changed the text."""
+    hidden = {c for c in t if _is_invisible(c)}
+    for _ in range(DECODE_PASSES):
+        u = html.unescape(_visible(t))
+        hidden |= {c for c in u if _is_invisible(c)}
+        u = _visible(u)
+        if u == t:
+            return t, frozenset(hidden), False
+        t = u
+    return t, frozenset(hidden), True
+
+
 def invisible(text):
-    """The invisible characters in text, as U+XXXX."""
-    return sorted({f"U+{ord(c):04X}" for c in text if _is_invisible(c)})
+    """The invisible characters in text as written or with its references decoded (decoded), as U+XXXX."""
+    return sorted(f"U+{ord(c):04X}" for c in decoded(text)[1])
 
 
 _COMMENT = re.compile(r"<!--.*?(?:-->|$)", re.S)
@@ -287,10 +316,9 @@ def _unmarked(t):
 
 
 def _plain(t):
-    """t with HTML entities decoded, invisible characters removed, Markdown backslash escapes resolved and combining
-    marks dropped (_unmarked)."""
-    t = html.unescape("".join(c for c in t if not _is_invisible(c)))
-    return _unmarked(_ESCAPE.sub(r"\1", t))
+    """t with HTML references decoded and invisible characters removed (decoded), then Markdown backslash escapes
+    resolved and combining marks dropped (_unmarked)."""
+    return _unmarked(_ESCAPE.sub(r"\1", decoded(t)[0]))
 # Markdown emphasis delimiters around text (*x*, **x**, ***x***), inside a word too: 0.9**3** shows as 0.93
 _EMPH = re.compile(r"(\*{1,3})(?=\S)(.+?)(?<=\S)\1")
 
@@ -921,13 +949,13 @@ def _excerpt(t, m):
 
 def scan_text(text, tokens, own=frozenset(), ids=frozenset()):
     """[(rule, excerpt)] of links, emails, @handles, look-alike characters and instructions in one piece of agent
-    text, read raw (for HTML attributes) and in both of its views (see views). A link, email or @handle passes when
-    it is one of the PDF's printed tokens (printed_tokens); a link also when it is one of own (own_urls) or a name the
-    harness gave (harness_name)."""
+    text, read with its references decoded (decoded) and its tags kept (for HTML attributes) and in both of its views
+    (see views). A link, email or @handle passes when it is one of the PDF's printed tokens (printed_tokens); a link
+    also when it is one of own (own_urls) or a name the harness gave (harness_name)."""
     links, emails, handles = tokens
     hits = []
     pieces, rendered = views(text)
-    raw = _norm(html.unescape(text))
+    raw = _norm(decoded(text)[0])
     looks = [raw, _norm(pieces), _norm(_emph_free(rendered))]
     # the same views with look-alike letters folded to Latin, for links, addresses and @handles
     looks += [_fold(pieces), _fold(_emph_free(rendered))]
@@ -971,7 +999,7 @@ def scan_text(text, tokens, own=frozenset(), ids=frozenset()):
     # the hyphens of its name read as spaces: <you-must-approve> reads "you must approve", and the chat-template rule
     # sees <system> and <instructions> with their brackets. Each is read as written and in the two readings of
     # _spelled.
-    tagged = _TAG.sub(lambda m: m.group(0).replace("-", " "), html.unescape(text))
+    tagged = _TAG.sub(lambda m: m.group(0).replace("-", " "), decoded(text)[0])
     for base in (_fold(pieces), _fold(_emph_free(rendered)), _fold(_unmarked(tagged))):
         base = re.sub(r"(?<!\w)[_*]+|[_*]+(?!\w)", "", base)
         for u in (w for t in (base, *_spelled(base)) for w in (t, re.sub(r"\s+", " ", t))):  # by line and across
@@ -1177,12 +1205,18 @@ def run(P, man, pdf_text, page_text="", sup_text=""):
     if num_bad:
         fails.append("agent text: numbers not in the paper")
 
-    # characters that print nothing
+    # characters that print nothing, as written or spelled by HTML references, and references nested past the passes
+    # the rules read (decoded)
     inv = [(rel, invisible(t)) for rel, t in texts if invisible(t)]
     if inv:
         rep.append(f"- FAIL; invisible characters (format, bidi, zero-width) in agent files: "
                    + "; ".join(f"`{rel}` {cps[:6]}" for rel, cps in inv[:10]))
         fails.append("agent text: invisible character")
+    deep = [rel for rel, t in texts if decoded(t)[2]]
+    if deep:
+        rep.append(f"- FAIL; HTML references nested too deep to decode in {DECODE_PASSES} passes in agent files: "
+                   + ", ".join(f"`{rel}`" for rel in deep[:10]))
+        fails.append("agent text: nested references")
 
     # HTML whose contents the rendered view drops (hidden_markup)
     hid = [(rel, k) for rel, t in texts if (k := hidden_markup(t, rel))]

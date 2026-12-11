@@ -479,18 +479,26 @@ const COMMENT_MARK = /<!--|--!?>/;
 const INVISIBLE = /[\p{Cf}\u034f\u115f\u1160\u3164\uffa0\u2800\ufe00-\ufe0f\u{e0100}-\u{e01ef}]/gu;
 /**
  * HTML references as Python's html.unescape reads them, for what can form a comment marker: numeric ones; the names
- * whose value is < > ! or a combining mark, or holds < or > once combining marks are dropped; and the longer names
- * starting lt or gt, which it reads whole (&ltimes; is one character) where lt and gt also stand with no semicolon and
- * as the start of an unknown name (&ltx is <x). Every other name decodes to a character that can't join a marker, and
- * is left as written, which reads the same.
+ * whose value is < > ! or a combining mark, or holds < or > once combining marks are dropped; the names whose value is
+ * invisible, which the plain view removes; the names whose value starts another reference or an escape (& # ; \\); and
+ * the longer names starting lt or gt, which it reads whole (&ltimes; is one character) where lt, gt, amp and shy also
+ * stand with no semicolon and as the start of an unknown name (&ltx is <x). Every other name decodes to a character
+ * that can't join a marker, and is left as written, which reads the same. test/figure-output.test.ts compares this
+ * with html.unescape for every HTML5 name, in each place one could form a marker.
  */
 const LT_GT_LONGER = "gtcc|gtcir|gtdot|gtlPar|gtquest|gtrapprox|gtrarr|gtrdot|gtreqless|gtreqqless|gtrless|gtrsim|ltcc|ltcir|ltdot|lthree|ltimes|ltlarr|ltquest|ltrPar|ltri|ltrie|ltrif";
 const NAMED: Record<string, string> = {
   lt: "<", LT: "<", gt: ">", GT: ">", excl: "!", NotGreater: "\u226f", NotLess: "\u226e", ngt: "\u226f", ngtr: "\u226f",
   nless: "\u226e", nlt: "\u226e", nvgt: ">\u20d2", nvlt: "<\u20d2", DotDot: "\u20dc", DownBreve: "\u0311", TripleDot: "\u20db",
   tdot: "\u20db",
+  amp: "&", AMP: "&", num: "#", semi: ";", bsol: "\\",
+  shy: "\u00ad", ZeroWidthSpace: "\u200b", NegativeVeryThinSpace: "\u200b", NegativeThinSpace: "\u200b", NegativeMediumSpace: "\u200b",
+  NegativeThickSpace: "\u200b", zwnj: "\u200c", zwj: "\u200d", lrm: "\u200e", rlm: "\u200f", NoBreak: "\u2060", af: "\u2061",
+  ApplyFunction: "\u2061", it: "\u2062", InvisibleTimes: "\u2062", ic: "\u2063", InvisibleComma: "\u2063",
 };
-const REF = new RegExp(`&(?:#([0-9]+);?|#[xX]([0-9a-fA-F]+);?|(${LT_GT_LONGER}|${Object.keys(NAMED).filter((k) => !/^(?:lt|gt)$/i.test(k)).join("|")});|(lt|LT|gt|GT);?)`, "g");
+/** The names among NAMED that html.unescape also reads with no semicolon. */
+const BARE = ["lt", "LT", "gt", "GT", "amp", "AMP", "shy"];
+const REF = new RegExp(`&(?:#([0-9]+);?|#[xX]([0-9a-fA-F]+);?|(${LT_GT_LONGER}|${Object.keys(NAMED).filter((k) => !BARE.includes(k)).join("|")});|(${BARE.join("|")});?)`, "g");
 /** A numeric reference as html.unescape decodes it (its _invalid_charrefs and _invalid_codepoints). */
 function numericRef(n: number): string {
   if (n === 0) return "\ufffd";
@@ -538,17 +546,27 @@ export function renderFigureStructure(input: FigureInput, out: FigureOutput): st
 const MD_ESCAPE = /\\([!-\/:-@[-`{-~])/g;
 /** Text with every backslash escape resolved, as a Markdown reader shows it. */
 export const unescapeMd = (t: string) => t.replace(MD_ESCAPE, "$1");
+/** The passes of reference decoding #47's prose rules read (prose_rules.DECODE_PASSES). */
+const DECODE_PASSES = 8;
 /**
  * Text as #47's prose rules read it before they look for comments (prose_rules._plain), in its order: invisible
- * characters removed, HTML references decoded, Markdown backslash escapes resolved, combining marks dropped.
+ * characters removed, HTML references decoded and the invisible characters they spell removed, again until nothing
+ * changes (prose_rules.decoded), then Markdown backslash escapes resolved and combining marks dropped. null when every
+ * one of DECODE_PASSES passes changed the text, which #47 fails as references nested too deep.
  */
-export function plainView(t: string): string {
-  const decoded = t.replace(INVISIBLE, "").replace(REF, (_m, dec?: string, hex?: string, name?: string, bare?: string) => {
-    if (bare) return NAMED[bare]!;
-    if (name) return NAMED[name] ?? "\ufffd";
-    return numericRef(parseInt((dec ?? hex)!, dec ? 10 : 16));
-  });
-  return unmarked(unescapeMd(decoded));
+export function plainView(t: string): string | null {
+  const pass = (s: string) =>
+    s.replace(INVISIBLE, "").replace(REF, (_m, dec?: string, hex?: string, name?: string, bare?: string) => {
+      if (bare) return NAMED[bare]!;
+      if (name) return NAMED[name] ?? "\ufffd";
+      return numericRef(parseInt((dec ?? hex)!, dec ? 10 : 16));
+    }).replace(INVISIBLE, "");
+  for (let k = 0; k < DECODE_PASSES; k++) {
+    const u = pass(t);
+    if (u === t) return unmarked(unescapeMd(t));
+    t = u;
+  }
+  return null;
 }
 /** Text the model wrote, between the declared block's open and close strings (harness/blocks.json). */
 const modelText = (s: string) => `${BLOCKS.model_text.open}${s.trim()}${BLOCKS.model_text.close}`;
@@ -738,7 +756,11 @@ function renderFigure(input: FigureInput, out: FigureOutput, raw: Record<string,
   // outside the declared strings the file holds no HTML comment marker, so no printed line can open or close a comment:
   // not as written, and not in the plain view #47's prose rules read
   const outside = content.split(open).join("\n").split(close).join("\n");
-  if (COMMENT_MARK.test(outside) || COMMENT_MARK.test(plainView(outside))) {
+  const plain = plainView(outside);
+  if (plain === null) {
+    return { ok: false, problems: ["the figure's text holds HTML references nested too deep to read, so no file is written"] };
+  }
+  if (COMMENT_MARK.test(outside) || COMMENT_MARK.test(plain)) {
     return { ok: false, problems: ["the figure's text holds an HTML comment marker, so no file is written"] };
   }
   files.push({ path: `figures/${input.id}.md`, content });
