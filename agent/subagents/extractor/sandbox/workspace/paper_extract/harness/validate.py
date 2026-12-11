@@ -1389,8 +1389,9 @@ if _stray:
     report += ["", "## Report guard", "", f"- FAIL; a passing report holds lines only a failing one may hold: {_stray}"]
     failures.append("report guard")
 # The report opens with a fixed block (cli.py's _parse_report and extract-core.ts's parseReport read these seven lines by
-# position and nothing else): numbers, fixed words and the route's fixed sentence, never text from the paper. The
-# failure names follow on line 8, outside the block, folded to one line each; no reader takes a verdict from them.
+# position and nothing else, with line 8): numbers, fixed words and the route's fixed sentence, never text from the paper.
+# Line 8 is empty on a PASS; on a FAIL it names the failures, folded to one line each, and no reader takes a verdict from
+# those names.
 head = ["**Verdict: " + ("FAIL" if failures else "PASS") + "**",
         route_reasons.route_line(ROUTE, ROUTE_REASON),
         f"Exact 8-gram coverage: {exact_share:.2%}",

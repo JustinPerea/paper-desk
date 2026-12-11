@@ -531,7 +531,7 @@ then reported as `PAPER` and does not fail, and it fails as `STALE` if it ever m
 
 ## Reading the validation report
 
-- The report opens with a fixed block of seven lines (the title, an empty line, `**Verdict: PASS**` or `**Verdict: FAIL**`, the route's line, the exact 8-gram share, the accounted-for share and the PDF word count); a FAIL lists its failures on line 8 (`Failures: …`), and the same list ends the run's output. Programs read only that block, never the lines below it.
+- The report opens with a fixed block of seven lines (the title, an empty line, `**Verdict: PASS**` or `**Verdict: FAIL**`, the route's line, the exact 8-gram share, the accounted-for share and the PDF word count); line 8 is empty on a PASS, and on a FAIL lists its failures (`Failures: …`), the same list that ends the run's output. Programs read only those eight lines, and take no verdict from the failure names.
 - Structure counts must match exactly, and leftover placeholders, LaTeX commands, unresolved refs, HTML
   comments (pandoc's `<!-- -->`) and symbol names written as superscripts (`^{dag}`) must be 0; each fails
   the run. Agent notes count too, so quote converter debris in code spans only if it must be quoted at all.

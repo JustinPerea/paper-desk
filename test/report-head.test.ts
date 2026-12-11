@@ -217,6 +217,11 @@ test("a head that is missing a line, out of order, duplicated or malformed is no
   assertNotRead(head((x) => (x[2] = `${x[2]}\r`)), "a carriage return after the verdict");
   // fewer than seven lines
   assertNotRead(l.slice(0, 6).join("\n"), "six lines");
+  // line 8 belongs to the head: empty on a PASS, the failure names on a FAIL
+  assertNotRead(head((x) => (x[7] = "Failures: unaccounted text")), "a PASS with a Failures line");
+  assertNotRead(head((x) => (x[7] = "PDF words: 1")), "a PASS whose line 8 is not empty");
+  const lf = lines(fail);
+  assertNotRead([...lf.slice(0, 7), "", ...lf.slice(8)].join("\n"), "a FAIL without its Failures line");
   // validate's short report for a route it was not given: not read, and cli names the failure it gives
   const short = "# Validation report\n\n**Verdict: FAIL**\nFailures: route not given by the caller\n";
   assertNotRead(short, "the short route report");

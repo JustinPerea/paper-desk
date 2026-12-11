@@ -417,9 +417,10 @@ export const REPORT_ROUTE_LINES: ReadonlySet<string> = new Set([
 ]);
 
 /**
- * The harness's verdict and shares from the first seven lines of validation_report.md, read by position and whole line
+ * The harness's verdict and shares from the first eight lines of validation_report.md, read by position and whole line
  * (cli.py's parse_report_head is the same reader). Line 1 is "# Validation report", line 2 is empty, lines 3 to 7 are
- * the bold verdict, the route's fixed line, the exact 8-gram share, the accounted-for share and the PDF word count.
+ * the bold verdict, the route's fixed line, the exact 8-gram share, the accounted-for share and the PDF word count, and
+ * line 8 is empty on a PASS and starts "Failures: " on a FAIL (its names are not read).
  * validate.py writes them from numbers and fixed words only; the rest of the report carries text from the paper, so
  * nothing else is searched. A head that is missing, out of order, duplicated or malformed gives all nulls, which no
  * caller reads as PASS.
@@ -427,12 +428,13 @@ export const REPORT_ROUTE_LINES: ReadonlySet<string> = new Set([
 export function parseReport(text: string): { verdict: string | null; accounted: number | null; exact: number | null } {
   const none = { verdict: null, accounted: null, exact: null };
   const lines = text.split("\n");
-  if (lines.length < 7 || lines[0] !== "# Validation report" || lines[1] !== "") return none;
+  if (lines.length < 8 || lines[0] !== "# Validation report" || lines[1] !== "") return none;
   const verdict = /^\*\*Verdict: (PASS|FAIL)\*\*$/.exec(lines[2]!)?.[1];
   const exact = /^Exact 8-gram coverage: ([0-9]{1,3}\.[0-9]{2})%$/.exec(lines[4]!)?.[1];
   const accounted = /^Accounted for: ([0-9]{1,3}\.[0-9]{2})%$/.exec(lines[5]!)?.[1];
   const words = /^PDF words: (0|[1-9][0-9]*)$/.exec(lines[6]!)?.[1];
   if (!verdict || !REPORT_ROUTE_LINES.has(lines[3]!) || !exact || !accounted || words === undefined) return none;
+  if (verdict === "PASS" ? lines[7] !== "" : !lines[7]!.startsWith("Failures: ")) return none;
   if (Number(exact) > 100 || Number(accounted) > 100) return none;
   return { verdict, accounted: Number(accounted), exact: Number(exact) };
 }

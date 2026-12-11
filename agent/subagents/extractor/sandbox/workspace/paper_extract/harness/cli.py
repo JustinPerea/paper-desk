@@ -39,21 +39,24 @@ _SHARE = r"([0-9]{1,3}\.[0-9]{2})%"
 
 
 def parse_report_head(txt):
-    """The verdict and shares from the first seven lines of validation_report.md, read by position and whole line, or None.
+    """The verdict and shares from the first eight lines of validation_report.md, read by position and whole line, or None.
 
     Line 1 is "# Validation report", line 2 is empty, lines 3 to 7 are the bold verdict, the route's fixed line, the
-    exact 8-gram share, the accounted-for share and the PDF word count, in that order. validate.py writes them from
+    exact 8-gram share, the accounted-for share and the PDF word count, in that order, and line 8 is empty on a PASS and
+    starts "Failures: " on a FAIL (its names are not read here). validate.py writes them from
     numbers and fixed words only. Nothing else in the report is searched, so a line elsewhere that looks like one of
     these (the report carries text from the paper in its warnings, bullets and quoted contexts) changes nothing; a
     head that is missing, out of order, duplicated or malformed gives None, and every caller treats None as not PASS."""
     lines = txt.split("\n")
-    if len(lines) < 7 or lines[0] != "# Validation report" or lines[1] != "":
+    if len(lines) < 8 or lines[0] != "# Validation report" or lines[1] != "":
         return None
     m_v = re.fullmatch(r"\*\*Verdict: (PASS|FAIL)\*\*", lines[2])
     m_ex = re.fullmatch(r"Exact 8-gram coverage: " + _SHARE, lines[4])
     m_acc = re.fullmatch(r"Accounted for: " + _SHARE, lines[5])
     m_w = re.fullmatch(r"PDF words: (0|[1-9][0-9]*)", lines[6])
     if not (m_v and lines[3] in ROUTE_LINES and m_ex and m_acc and m_w):
+        return None
+    if (lines[7] != "") if m_v.group(1) == "PASS" else not lines[7].startswith("Failures: "):
         return None
     exact, accounted = float(m_ex.group(1)), float(m_acc.group(1))
     if exact > 100 or accounted > 100:
