@@ -45,7 +45,10 @@ export interface GroundTruth {
   equation1?: { symbols: string; unordered?: string[][] } | null;
   /** Every printed row of every table, from ground-truth/tables/<id>.json; required when tables.items is not empty. */
   table_grids?: TableGridTruth[] | null;
-  /** Every line-end hyphen of the PDF, from ground-truth/hyphens/<id>.json; required when line_end_hyphens is not empty. */
+  /**
+   * Every line-end hyphen of the PDF, from ground-truth/hyphens/<id>.json; required when line_end_hyphens is not empty.
+   * Absent when there is no such file; null only when the file reads null, which the truth check fails.
+   */
   hyphens?: HyphenTruth | null;
 }
 
@@ -822,7 +825,8 @@ export function truthProblems(truth: GroundTruth): Verdict[] {
     const why = gridTruthProblem(labels, t.table_grids);
     if (why !== null) bad("table_grids", why);
   }
-  if ("line_end_hyphens" in t) {
+  // whenever hyphens/<id>.json was read, whatever the main truth samples; loadTruth sets `hyphens` only then
+  if ("line_end_hyphens" in t || "hyphens" in t) {
     const why = hyphenTruthProblem(t.id, t.line_end_hyphens, t.hyphens);
     if (why !== null) bad("hyphens", why);
   }

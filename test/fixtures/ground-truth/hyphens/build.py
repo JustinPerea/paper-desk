@@ -20,6 +20,11 @@ the HTML is test/fixtures/<id>.html, arXiv's LaTeXML rendering of the same sourc
    nearest word is math (a math font or character) or part of a URL. The anchor must match no broken form anywhere in
    the PDF's own resolved text; where one does, it widens until it doesn't, with a flag. `repeats` counts the anchored
    form in that text.
+5. Count. Of those occurrences, `uncounted` lists the ones paper.md need not print as running words: across the cells
+   of a table the grid truth records on that page (the form in no single cell, but in the table's rows read in order),
+   or in a figure's picture. The line-end breaks and words inside one table cell always count. Any other occurrence
+   that sits inside a drawing or an image, or that the HTML doesn't hold with two words either side, needs a reader:
+   READ records what the page image shows for its text block, and the script stops on a block READ doesn't name.
 """
 import json, re, sys, unicodedata
 from collections import Counter
@@ -36,6 +41,21 @@ LEAD = re.compile(r"^[^\w]*", re.U)
 SUSPEND_NEXT = {"and", "or", "nor", "to", "vs", "versus"}
 MATH_FONT = re.compile(r"^(?:[A-Z]{6}\+)?(?:CMMI|CMSY|CMEX|CMBSY|CMMIB|MSBM|MSAM|EUFM|EUSM|RSFS|LMMath|STIXMath|.*Math|.*Symbol)", re.I)
 MATH_CHARS = set("{}∈∉=<>^_\\|∑∏√∞≤≥±×·∗†‡∀∃∂∇→←↦⊂⊆∪∩")
+# What a reader saw on the page image for each text block (page, PyMuPDF block number) holding an occurrence that
+# needs one (step 5): "figure: " for a figure's picture, whose words paper.md need not print, "text: " for running text.
+READ = {
+    "2611.27139v1": {
+        (5, 3): "figure: Figure 2's model labels",
+        (11, 9): "text: a reference", (11, 13): "text: a reference", (12, 12): "text: a reference",
+    },
+    "2611.33402v1": {
+        (3, 9): "text: the Subtask annotation paragraph", (4, 12): "figure: Figure 1's diagram",
+        (4, 43): "text: Figure 1's caption", (6, 17): "figure: Figure 2's legend", (6, 35): "figure: Figure 3's legend",
+        (8, 24): "text: a reference", (8, 32): "text: a reference", (9, 1): "text: a reference", (9, 9): "text: a reference",
+        (10, 16): "text: a numbered list item",
+    },
+    "2611.33791v1": {(1, 4): "text: the abstract, in a shaded box", (10, 25): "text: a reference"},
+}
 
 
 def norm(s):
@@ -273,7 +293,8 @@ def build(pid, pdf, html, grids_file, dictionary=None):
     ws = load_words(doc)
     hraw = html_text(html)
     hits = classify(enumerate_hits(ws, toks(hraw)), ws, toks(hraw), hraw, dictionary)
-    exclude_table_cells(hits, json.load(open(grids_file, encoding="utf-8"))["tables"])
+    tables = json.load(open(grids_file, encoding="utf-8"))["tables"]
+    exclude_table_cells(hits, tables)
     undecided = [h for h in hits if not h.get("kind") and not h.get("exclude")]
     if undecided:
         raise SystemExit("for a reader: " + "; ".join(f"p{h['page']} {h['printed']}" for h in undecided))
@@ -297,7 +318,52 @@ def build(pid, pdf, html, grids_file, dictionary=None):
         if h.get("kind") and h["_j"] > h["_i"] + 1:
             moved.update(range(h["_i"] + 1, h["_j"]))
     order = [k for k in range(len(ws)) if k not in moved] + sorted(moved)
-    pdf_text = ctoks(" ".join(res[k] for k in order if res[k]))
+    pdf_text, owner = [], []  # the tokens, and the word each came from
+    for k in order:
+        for t in ctoks(res[k]) if res[k] else ():
+            pdf_text.append(t)
+            owner.append(k)
+    at_break = {h[x] for h in hits if h.get("kind") for x in ("_i", "_j")}
+    hct = ctoks(hraw)
+    table_rows = {t["label"]: [x for r in t["rows"] for c in r["cells"] for x in ctoks(c)] for t in tables}
+    pictures = {}
+
+    def in_picture(k):
+        pg = ws[k]["page"]
+        if pg not in pictures:
+            page = doc[pg - 1]
+            pictures[pg] = [pymupdf.Rect(i["bbox"]) for i in page.get_image_info()] + [r for r in page.cluster_drawings() if r.width * r.height > 3000]
+        return any(p.contains(pymupdf.Rect(*bbox(k))) for p in pictures[pg])
+
+    read_used, unread = set(), []
+
+    def uncounted_of(seq):
+        """The occurrences of an anchored form that paper.md need not print as running words (step 5)."""
+        out = []
+        for at in range(len(pdf_text) - len(seq) + 1):
+            if pdf_text[at:at + len(seq)] != seq:
+                continue
+            ks = owner[at:at + len(seq)]
+            if any(k in at_break for k in ks):
+                continue
+            page = ws[ks[0]]["page"]
+            tabs = [t for t in tables if page in t["pages"]]
+            if any(count(ctoks(c), seq) for t in tabs for r in t["rows"] for c in r["cells"]):
+                continue
+            win = pdf_text[max(0, at - 2):at + len(seq) + 2]
+            across = [t["label"] for t in tabs if count(table_rows[t["label"]], seq) and count(table_rows[t["label"]], win)]
+            if across:
+                out.append({"page": page, "why": f"across the cells of {across[0]}"})
+                continue
+            key = (page, ws[ks[0]]["b"])
+            read = READ.get(pid, {}).get(key)
+            if read is not None:
+                read_used.add(key)
+                if read.startswith("figure: "):
+                    out.append({"page": page, "why": f"in {read[len('figure: '):]}"})
+            elif any(in_picture(k) for k in ks) or not count(hct, win):
+                unread.append(f"p{page} block {key[1]}: {' '.join(win)!r}")
+        return out
     entries, excluded = [], []
     for h in hits:
         i, j = h["_i"], h["_j"]
@@ -363,6 +429,11 @@ def build(pid, pdf, html, grids_file, dictionary=None):
         p_, n_ = anchored(nb, na)
         repeats = count(pdf_text, p_ + ctoks(form(h["kind"], h["a"], h["b"])) + n_)
         assert repeats >= 1, (pid, printed, p_, n_)
+        uncounted = uncounted_of(p_ + ctoks(form(h["kind"], h["a"], h["b"])) + n_)
+        assert repeats - len(uncounted) >= 1, (pid, printed, uncounted)
+        for u in uncounted:
+            if not u["why"].startswith("across "):
+                flags.append(f"count: read on the page image, the occurrence on p{u['page']} is {u['why'][len('in '):]}")
         if widened:
             flags.append(f"anchor: widened from {list(widened[:2])}, where the PDF prints {', '.join(widened[2])} elsewhere")
         e = {"page": h["page"], "printed": printed,
@@ -371,12 +442,17 @@ def build(pid, pdf, html, grids_file, dictionary=None):
         if (nb, na) != (1, 1):
             e["anchor"] = [nb, na]
         e["repeats"] = repeats
+        if uncounted:
+            e["uncounted"] = uncounted
         if h.get("html_anchor") and h["tier"] == "html":
             e["evidence"] = f"HTML: {h['html_anchor']}"
         e["elsewhere"] = {"joined": h["pdf_elsewhere"]["split"], "hyphenated": h["pdf_elsewhere"]["compound"]}
         if flags:
             e["flags"] = flags
         entries.append(e)
+    stale = sorted(set(READ.get(pid, {})) - read_used)
+    if unread or stale:
+        raise SystemExit("for a reader: " + "; ".join(unread + [f"READ names p{p} block {b}, which holds no occurrence" for p, b in stale]))
     return {"id": pid, "found": len(hits), "entries": entries, "excluded": excluded}
 
 

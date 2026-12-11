@@ -220,11 +220,20 @@
    "tier": "html",
    "context": "Sol, Terra and Luna, GLM-/5.3, GLM-5.3-Flash, Qwen3.5-35B-A3B and DeepSeek-V4.1-Flash,",
    "repeats": 2,
+   "uncounted": [
+    {
+     "page": 5,
+     "why": "in Figure 2's model labels"
+    }
+   ],
    "evidence": "HTML: and luna glm-5 3 glm-5 3-flash",
    "elsewhere": {
     "joined": 0,
     "hyphenated": 17
-   }
+   },
+   "flags": [
+    "count: read on the page image, the occurrence on p5 is Figure 2's model labels"
+   ]
   },
   {
    "page": 4,

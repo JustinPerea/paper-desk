@@ -592,13 +592,30 @@
     0
    ],
    "repeats": 60,
+   "uncounted": [
+    {
+     "page": 4,
+     "why": "in Figure 1's diagram"
+    },
+    {
+     "page": 6,
+     "why": "in Figure 2's legend"
+    },
+    {
+     "page": 6,
+     "why": "in Figure 3's legend"
+    }
+   ],
    "elsewhere": {
     "joined": 55,
     "hyphenated": 0
    },
    "flags": [
     "anchor: the word before (W},) is math, so the check reads only the other side",
-    "anchor: the word after (sk) is math, so the check reads only the other side"
+    "anchor: the word after (sk) is math, so the check reads only the other side",
+    "count: read on the page image, the occurrence on p4 is Figure 1's diagram",
+    "count: read on the page image, the occurrence on p6 is Figure 2's legend",
+    "count: read on the page image, the occurrence on p6 is Figure 3's legend"
    ]
   },
   {

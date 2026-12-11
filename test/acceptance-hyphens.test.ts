@@ -7,7 +7,7 @@ import {
   checkHyphenTruth, hyphenItems, hyphenTokens, hyphenTruthProblem, hyphenWord, renderedText,
   type HyphenEntry, type HyphenKind, type HyphenTruth,
 } from "../lib/acceptance-hyphens.ts";
-import { coverageVerdicts, expectedCounts, loadTruth, type GroundTruth } from "../lib/acceptance.ts";
+import { coverageVerdicts, expectedCounts, loadTruth, truthProblems, type GroundTruth } from "../lib/acceptance.ts";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const truthDir = join(root, "test", "fixtures", "ground-truth");
@@ -46,6 +46,14 @@ describe("hyphen tokens", () => {
   it("read paper.md as it renders: link destinations dropped, escapes undone", () => {
     equal(renderedText("[2611.33791v1](https://arxiv.org/abs/2611.33791v1) re\\-view"), "[2611.33791v1] re-view");
     deepEqual(hyphenTokens(renderedText("see [the review](https://x.org/re-view_(a)) and")), ["see", "the", "review", "and"]);
+  });
+  it("read emphasis as CommonMark pairs it: inside a word, never across paragraphs, headings or table cells", () => {
+    equal(renderedText("the **eval**uation of MATH-*500*"), "the evaluation of MATH-500");
+    equal(renderedText("a *b\n\nc* d"), "a *b\n\nc* d");
+    equal(renderedText("# A *b\nc* d"), "# A *b\nc* d");
+    equal(renderedText("| a*b | c*d |"), "| a*b | c*d |");
+    equal(renderedText("| *a* | b |"), "| a | b |");
+    equal(renderedText("5.1*–6.2* and 419\\*"), "5.1*–6.2* and 419*");
   });
 });
 
@@ -105,6 +113,29 @@ describe("a suspended hyphen at the line end", () => {
   });
 });
 
+describe("emphasis inside a word", () => {
+  it("reads as the word", () => {
+    passes(entry("split", "evalua-/tion", "the evalua-/tion of"), "the **eval**uation of");
+    passes(entry("compound", "MATH-/500", "on MATH-/500 and"), "on MATH-*500* and");
+  });
+});
+
+describe("a word lost at its break, the same words printed elsewhere", () => {
+  // the review's repro: the PDF prints "run evaluation of" twice, once broken at a line end
+  const e = entry("split", "evalua-/tion", "each run evalua-/tion of the model", { repeats: 2 });
+  it("fails when paper.md prints the anchored form fewer times than the PDF", () => {
+    fails(e, "each run of the model. Later, a second run evaluation of the data.", /^"run evaluation of" is in paper\.md once, where the PDF prints it 2 times$/);
+  });
+  it("passes when paper.md prints it as often", () => {
+    equal(verdict(e, "each run evaluation of the model; a run evaluation of the data").reason, 'split: "run evaluation of", 2 times for the PDF\'s 2');
+  });
+  it("leaves out the occurrences the truth marks uncounted", () => {
+    const u = { ...e, repeats: 3, uncounted: [{ page: 2, why: "in Figure 2's legend" }] };
+    passes(u, "each run evaluation of the model; a run evaluation of the data");
+    fails(u, "each run of the model; a run evaluation of the data", /where the PDF prints it 2 times \(and 1 more in a figure or across table cells\)$/);
+  });
+});
+
 describe("anchors", () => {
   it("read only the side the truth names", () => {
     // the word before is math (𝑘nn), which the routes write differently
@@ -117,28 +148,40 @@ describe("anchors", () => {
     passes(e, "to the review board");
     fails(e, "of the review board", /not in paper\.md/);
   });
-  it("with no tokens, read the word anywhere", () => {
-    const e = entry("split", "sub-/task", "W}, sub-/task 𝑠𝑘", { anchor: [0, 0], flags: ["anchor: math either side"] });
-    passes(e, "each subtask $s_k$");
+  it("with no tokens, read the word anywhere, as often as the PDF prints it", () => {
+    const e = entry("split", "sub-/task", "W}, sub-/task 𝑠𝑘", { anchor: [0, 0], flags: ["anchor: math either side"], repeats: 2 });
+    passes(e, "each subtask $s_k$ and the next subtask");
     fails(e, "each sub-task", /^the hyphen kept: paper\.md reads "sub-task"/);
+    // the word dropped at the break, printed elsewhere: once where the PDF prints it twice
+    fails(e, "each $s_k$ and the next subtask", /^"subtask" is in paper\.md once, where the PDF prints it 2 times$/);
   });
 });
 
 describe("entries that share an anchored form", () => {
   // 2611.33402v1 p8: three references end "… Ac-/cessed 2026-10-06."
-  const one = entry("split", "Ac-/cessed", "//x.org/a. Ac-/cessed 2026-10-06.", { anchor: [0, 1] });
+  const one = entry("split", "Ac-/cessed", "//x.org/a. Ac-/cessed 2026-10-06.", { anchor: [0, 1], repeats: 3 });
   const two = { ...one, context: "//x.org/b. Ac-/cessed 2026-10-06." };
   const three = { ...one, context: "//x.org/c. Ac-/cessed 2026-10-06." };
   const run = (paper: string) => checkHyphenTruth(truthOf([one, two, three]), paper, null);
   it("pass when paper.md holds the form once for each", () => {
     const vs = run("x.org/a. Accessed 2026-10-06. x.org/b. Accessed 2026-10-06. x.org/c. Accessed 2026-10-06.");
     deepEqual(vs.map((v) => v.pass), [true, true, true]);
-    equal(vs[0]!.reason, 'split: "accessed 2026-10-06", 3 times for the 3 breaks at it');
+    equal(vs[0]!.reason, 'split: "accessed 2026-10-06", 3 times for the PDF\'s 3');
   });
   it("fail one for each occurrence missing", () => {
     const vs = run("x.org/a. Accessed 2026-10-06. x.org/c. Accessed 2026-10-06.");
     deepEqual(vs.map((v) => [v.item, v.pass]), [["p1 Ac-/cessed", true], ["p1 Ac-/cessed #2", true], ["p1 Ac-/cessed #3", false]]);
-    equal(vs[2]!.reason, '"accessed 2026-10-06" is in paper.md 2 times, and the PDF breaks a word at it 3 times');
+    equal(vs[2]!.reason, '"accessed 2026-10-06" is in paper.md 2 times, where the PDF prints it 3 times, 3 of them broken at a line end');
+  });
+  it("count the PDF's unbroken occurrences too", () => {
+    const four = (e: HyphenEntry): HyphenEntry => ({ ...e, repeats: 4 });
+    const vs = checkHyphenTruth(truthOf([four(one), four(two), four(three)]), "Accessed 2026-10-06. Accessed 2026-10-06. Accessed 2026-10-06.", null);
+    deepEqual(vs.map((v) => v.pass), [true, true, false]);
+  });
+  it("need one each even where a truth counts fewer than its breaks", () => {
+    const short = (e: HyphenEntry): HyphenEntry => ({ ...e, repeats: 1 });
+    const vs = checkHyphenTruth(truthOf([short(one), short(two), short(three)]), "Accessed 2026-10-06.", null);
+    deepEqual(vs.map((v) => v.pass), [true, false, false]);
   });
 });
 
@@ -196,11 +239,39 @@ describe("the hyphen truth", () => {
     equal(problem({ tier: "pdf", elsewhere: { joined: 3, hyphenated: 0 } }), null);
     ok(/the pdf tier needs the word printed only hyphenated/.test(problem({ kind: "compound", word: "re-view", tier: "pdf", elsewhere: { joined: 1, hyphenated: 1 } }) ?? ""));
   });
+  it("needs uncounted occurrences listed with page and why, leaving the break itself counted", () => {
+    equal(problem({ repeats: 2, uncounted: [{ page: 2, why: "in Figure 2's legend" }] }), null);
+    ok(/uncounted, when present/.test(problem({ repeats: 2, uncounted: [{ page: 2, why: "" }] }) ?? ""));
+    ok(/uncounted, when present/.test(problem({ repeats: 2, uncounted: [] }) ?? ""));
+    ok(/uncounted leaves none of the 1 occurrences/.test(problem({ uncounted: [{ page: 2, why: "in Figure 2" }] }) ?? ""));
+  });
+  it("needs entries at one anchored form to agree on its count, and the count to cover each break", () => {
+    const at2 = { ...good, page: 2 };
+    equal(hyphenTruthProblem("x", sample, truthOf([{ ...good, repeats: 2 }, { ...at2, repeats: 2 }])), null);
+    equal(hyphenTruthProblem("x", sample, truthOf([{ ...good, repeats: 2 }, { ...at2, repeats: 3 }])),
+      'p1 re-/view, p2 re-/view share "human review and" but not its repeats and uncounted');
+    equal(hyphenTruthProblem("x", sample, truthOf([good, at2])), 'p1 re-/view, p2 re-/view break "human review and" 2 times, but it counts 1');
+  });
   it("needs an anchor the context can fill, a flag for an empty one, and a repeat count", () => {
     ok(/fewer tokens than the anchor \[2, 1\]/.test(problem({ anchor: [2, 1] }) ?? ""));
     ok(/an anchor of no tokens needs a flag/.test(problem({ anchor: [0, 0] }) ?? ""));
     ok(/anchor is \[before, after\]/.test(problem({ anchor: [1] as unknown as [number, number] }) ?? ""));
     ok(/repeats/.test(problem({ repeats: 0 }) ?? ""));
+  });
+});
+
+describe("the truth check", () => {
+  const t = loadTruth(join(truthDir, "2611.33896v1.json"));
+  it("validates a hyphen file whatever the main truth samples", () => {
+    const noSample: Record<string, unknown> = { ...t, hyphens: { ...t.hyphens, found: 99 } };
+    delete noSample.line_end_hyphens;
+    deepEqual(truthProblems(noSample as GroundTruth).map((v) => v.item), ["line_end_hyphens", "hyphens"]);
+    deepEqual(truthProblems({ ...t, line_end_hyphens: null, hyphens: { ...t.hyphens!, found: 99 } }).map((v) => v.item), ["hyphens"]);
+  });
+  it("fails a hyphen file that reads null, sampled or not", () => {
+    for (const sample of [t.line_end_hyphens, [], null]) {
+      deepEqual(truthProblems({ ...t, line_end_hyphens: sample, hyphens: null }).map((v) => [v.item, v.reason]), [["hyphens", "not an object"]]);
+    }
   });
 });
 
@@ -230,6 +301,11 @@ describe("the six papers' hyphen truth", () => {
         ok(label !== undefined && labels.has(label), `${f} p${x.page} ${x.printed}: ${x.why}`);
       }
     }
+  });
+  it("counts what paper.md must print, leaving out figure pictures and table rows a bundle may lay out otherwise", () => {
+    const un = files.flatMap((f) => (loadTruth(join(truthDir, f)).hyphens?.entries ?? [])
+      .filter((e) => e.uncounted).map((e) => `${f.slice(0, 12)} p${e.page} ${e.printed}: ${e.repeats - e.uncounted!.length} of ${e.repeats}`));
+    deepEqual(un, ["2611.27139v1 p4 GLM-/5.3: 1 of 2", "2611.33402v1 p3 sub-/task: 57 of 60", "2611.33791v1 p1 ag-/gregation: 1 of 2"]);
   });
   it("gives the hyphen family one verdict per entry, and coverage fails one that goes missing", () => {
     const t = loadTruth(join(truthDir, "2611.33896v1.json")) as GroundTruth;

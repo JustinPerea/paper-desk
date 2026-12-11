@@ -192,6 +192,12 @@
    "tier": "html",
    "context": "rules, custom terminology, conditional ag-/gregation, relational diagrams, charts and",
    "repeats": 2,
+   "uncounted": [
+    {
+     "page": 8,
+     "why": "across the cells of Table 4"
+    }
+   ],
    "evidence": "HTML: terminology conditional aggregation relational diagrams",
    "elsewhere": {
     "joined": 20,

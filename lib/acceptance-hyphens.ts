@@ -12,10 +12,14 @@
  * other forms (the hyphen kept, dropped, left before a space, or a space in its place) between them, and, for a word
  * that isn't suspended, never leaves its first half ending in a hyphen right after the token before (the continuation
  * gone elsewhere: a figure or a running head spliced in). The truth builder checks each anchor against the PDF's own
- * text: none of those broken forms occurs at it anywhere in the PDF. Entries that share an anchored form ("Accessed
- * 2026-10-06" after three references) don't vouch for each other: the k-th of them needs the form k times.
+ * text: none of those broken forms occurs at it anywhere in the PDF.
+ *
+ * paper.md must also print the anchored form as often as the PDF's running text does (`repeats`, less the `uncounted`
+ * occurrences in a figure's picture or across table cells), so a word lost at the break can't hide behind the same
+ * words printed elsewhere. Entries that share an anchored form ("Accessed 2026-10-06" after three references) don't
+ * vouch for each other: of k breaks at a form the PDF prints n times, the i-th needs it n - k + i times.
  */
-import { unescapeMarkdown } from "./acceptance-tables.ts";
+import { unescapeMarkdown, unwrapEmphasis } from "./acceptance-tables.ts";
 
 interface Verdict {
   family: string;
@@ -41,6 +45,11 @@ export interface HyphenEntry {
   anchor?: [number, number];
   /** How often the anchored form occurs in the PDF's own text (at least once: here). */
   repeats: number;
+  /**
+   * Occurrences among `repeats` that paper.md need not print as running words: across the cells of a table (a bundle
+   * may lay the table out otherwise) or in a figure's picture. paper.md must print the form the other times.
+   */
+  uncounted?: Array<{ page: number; why: string }>;
   /** The word unbroken elsewhere in the PDF: how often joined, how often with its hyphen. */
   elsewhere: { joined: number; hyphenated: number };
   /** For the html tier, the anchored words the HTML holds. */
@@ -87,11 +96,40 @@ export function hyphenTokens(s: string): string[] {
   return s.normalize("NFKC").replace(/[\u2010\u2011]/g, "-").replace(/\u00AD/g, "").toLowerCase().match(HYPHEN_TOKEN) ?? [];
 }
 
-/** paper.md as it reads: link destinations dropped, backslash escapes undone. */
-export function renderedText(md: string): string {
-  return unescapeMarkdown(md.replace(/\]\((?:[^()\s]|\([^()\s]*\))*(?:\s+"[^"]*")?\)/g, "]"));
+/**
+ * Emphasis unwrapped where CommonMark pairs it: within a paragraph, a heading, a list item or one cell of a pipe table,
+ * never across them. So "**eval**uation" reads "evaluation" and "MATH-*500*" "MATH-500".
+ */
+function unwrapBlocks(md: string): string {
+  const out: string[] = [];
+  let para: string[] = [];
+  const flush = (): void => {
+    if (para.length > 0) out.push(unwrapEmphasis(para.join("\n")));
+    para = [];
+  };
+  for (const line of md.split("\n")) {
+    if (/^\s*\|/.test(line)) {
+      flush();
+      out.push(line.split(/(?<!\\)\|/).map(unwrapEmphasis).join("|"));
+    } else if (line.trim() === "") {
+      flush();
+      out.push(line);
+    } else {
+      if (/^\s{0,3}(?:#{1,6}\s|[-*+]\s|\d+[.)]\s)/.test(line)) flush();
+      para.push(line);
+      if (/^\s{0,3}#{1,6}\s/.test(line)) flush();
+    }
+  }
+  flush();
+  return out.join("\n");
 }
 
+/** paper.md as it reads: link destinations dropped, paired emphasis unwrapped, backslash escapes undone. */
+export function renderedText(md: string): string {
+  return unescapeMarkdown(unwrapBlocks(md.replace(/\]\((?:[^()\s]|\([^()\s]*\))*(?:\s+"[^"]*")?\)/g, "]")));
+}
+
+const times = (n: number): string => (n === 1 ? "once" : `${n} times`);
 const quote = (s: string): string => JSON.stringify(s.length > 80 ? `${s.slice(0, 80)}…` : s);
 const isInt = (v: unknown, min: number): v is number => Number.isInteger(v) && (v as number) >= min;
 const halves = (printed: string): [string, string] => printed.split("-/") as [string, string];
@@ -156,17 +194,35 @@ function entryProblem(e: Record<string, unknown>): string | null {
     return `the context has fewer tokens than the anchor [${nb}, ${na}] reads`;
   }
   if (!isInt(e.repeats, 1)) return "repeats is a count of at least 1";
+  const un = e.uncounted;
+  if (un !== undefined) {
+    if (!Array.isArray(un) || un.length === 0 || !un.every((u) => typeof u === "object" && u !== null && isInt(u.page, 1) && typeof u.why === "string" && u.why !== "")) {
+      return "uncounted, when present, is a list of {page, why}";
+    }
+    if (un.length >= (e.repeats as number)) return `uncounted leaves none of the ${e.repeats as number} occurrences for paper.md, where the break itself is one`;
+  }
   return null;
 }
+
+/** The tokens paper.md must print at an entry's place: its anchor and the word in the form the PDF means. */
+function anchoredForm(e: HyphenEntry): string[] {
+  const { before, after } = anchorTokens(e);
+  const [a, b] = halves(e.printed);
+  return [...before, ...hyphenTokens(FORMS[e.kind](a, b)), ...after];
+}
+
+/** How often paper.md must print an entry's anchored form: the PDF's occurrences less the uncounted ones. */
+const counted = (e: HyphenEntry): number => e.repeats - (e.uncounted?.length ?? 0);
 
 /**
  * Problems with the complete hyphen truth, or null. `sample` is the main truth's `line_end_hyphens`, the hand-read
  * entries: the complete list must exist when the sample isn't empty, and must hold every sample entry as it is.
+ * `ht` is undefined when there is no hyphens/<id>.json; a file that reads null is malformed like any other non-object.
  */
 export function hyphenTruthProblem(id: unknown, sample: unknown, ht: unknown): string | null {
   const hasSample = Array.isArray(sample) && sample.length > 0;
-  if (ht === undefined || ht === null) return hasSample ? "missing: ground-truth/hyphens/<id>.json lists every line-end hyphen" : null;
-  if (typeof ht !== "object" || Array.isArray(ht)) return "not an object";
+  if (ht === undefined) return hasSample ? "missing: ground-truth/hyphens/<id>.json lists every line-end hyphen" : null;
+  if (ht === null || typeof ht !== "object" || Array.isArray(ht)) return "not an object";
   const t = ht as Record<string, unknown>;
   if (t.id !== id) return `id ${JSON.stringify(t.id)}, the truth's is ${JSON.stringify(id)}`;
   if (!isInt(t.found, 0) || !Array.isArray(t.entries) || !Array.isArray(t.excluded)) return "needs found (a count) and entries and excluded (lists)";
@@ -185,6 +241,23 @@ export function hyphenTruthProblem(id: unknown, sample: unknown, ht: unknown): s
       && typeof x.why === "string" && x.why !== "";
     if (!okay) problems.push(`exclusion ${i + 1}: needs page, printed (one "-/") and why`);
   });
+  if (problems.length === 0) {
+    // entries at one anchored form are breaks of the same text: they agree on its count, and it counts each of them
+    const groups = new Map<string, HyphenEntry[]>();
+    for (const e of entries as unknown as HyphenEntry[]) {
+      const k = anchoredForm(e).join(" ");
+      groups.set(k, [...(groups.get(k) ?? []), e]);
+    }
+    for (const [k, g] of groups) {
+      const first = g[0] as HyphenEntry;
+      const name = g.map((e) => `p${e.page} ${e.printed}`).join(", ");
+      if (g.some((e) => e.repeats !== first.repeats || counted(e) !== counted(first))) {
+        problems.push(`${name} share ${quote(k)} but not its repeats and uncounted`);
+      } else if (counted(first) < g.length) {
+        problems.push(`${name} break ${quote(k)} ${g.length} times, but it counts ${counted(first)}`);
+      }
+    }
+  }
   if (Array.isArray(sample)) {
     for (const s of sample as Array<Record<string, unknown>>) {
       if (!entries.some((e) => e.page === s?.page && e.printed === s?.printed && e.word === s?.word)) {
@@ -236,15 +309,10 @@ export function checkHyphenTruth(ht: HyphenTruth | null | undefined, paper: stri
   if (paper === null) return items.map((item) => ({ family: "hyphen", item, pass: false, reason: paperErr ?? "paper.md unavailable" }));
   const toks = hyphenTokens(renderedText(paper));
   const index = indexTokens(toks);
-  // entries that share an anchored form: the k-th needs it k times
-  const goodSeq = (e: HyphenEntry): string[] => {
-    const { before, after } = anchorTokens(e);
-    const [a, b] = halves(e.printed);
-    return [...before, ...hyphenTokens(FORMS[e.kind](a, b)), ...after];
-  };
+  // entries that share an anchored form: of k breaks at a form the PDF prints n times, the i-th needs it n - k + i times
   const group = new Map<string, number>();
   const rank = entries.map((e) => {
-    const k = goodSeq(e).join(" ");
+    const k = anchoredForm(e).join(" ");
     group.set(k, (group.get(k) ?? 0) + 1);
     return group.get(k) as number;
   });
@@ -268,13 +336,18 @@ export function checkHyphenTruth(ht: HyphenTruth | null | undefined, paper: stri
       }
     }
     const here = countSeq(toks, index, [...before, ...good, ...after]);
-    const need = rank[i] as number;
-    const shared = group.get(goodSeq(e).join(" ")) as number;
-    if (here >= need) return verdict(true, `${e.kind}: ${show(good)}${shared > 1 ? `, ${here === 1 ? "once" : `${here} times`} for the ${shared} breaks at it` : ""}`);
+    const shared = group.get(anchoredForm(e).join(" ")) as number;
+    // the truth check holds counted(e) >= shared; reading it so here too keeps every break of a group counted
+    const n = Math.max(counted(e), shared);
+    const need = n - shared + (rank[i] as number);
+    if (here >= need) return verdict(true, `${e.kind}: ${show(good)}${n > 1 ? `, ${times(here)} for the PDF's ${n}` : ""}`);
     if (here > 0) {
-      return verdict(false, `${show(good)} is in paper.md ${here === 1 ? "once" : `${here} times`}, and the PDF breaks a word at it ${shared} times`);
+      const un = e.uncounted?.length ?? 0;
+      return verdict(false, `${show(good)} is in paper.md ${times(here)}, where the PDF prints it ${times(n)}`
+        + (shared > 1 ? `, ${shared} of them broken at a line end` : "")
+        + (un > 0 ? ` (and ${un} more in a figure or across table cells)` : ""));
     }
     const loose = countSeq(toks, index, good);
-    return verdict(false, `${show(good)} is not in paper.md${loose > 0 ? `; ${quote(good.join(" "))} is, ${loose === 1 ? "once" : `${loose} times`}, not between these words` : ""}`);
+    return verdict(false, `${show(good)} is not in paper.md${loose > 0 ? `; ${quote(good.join(" "))} is, ${times(loose)}, not between these words` : ""}`);
   });
 }
