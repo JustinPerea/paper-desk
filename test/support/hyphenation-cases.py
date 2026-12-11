@@ -10,6 +10,7 @@ Usage: python3 -I -B hyphenation-cases.py <harness dir>, with a JSON object on s
   carry:    [{para, text, counts?}]   assemble_pdf.carry_on: a paragraph broken by a column or page change
   refs:     [{refs, numbered, counts?}]   assemble_pdf.join_split_refs; a ref is its text or {text, geo}
   footnote: [text]                        whether assemble_pdf.FOOTNOTE_START reads it as a footnote's start
+  refline:  [entry]                       assemble_pdf.reference_line
   fold:     [text]                                                       assemble_pdf.fold_accents
   clip:     [[[char, x0, x1], ...]]   assemble_pdf.clip_lines on a page whose text layer is one line of these
   box:      [[span text, ...]]        assemble_pdf.box_lines on a layout box with one line of these spans
@@ -76,7 +77,7 @@ out["long"] = longs
 # the functions of assemble_pdf.py these cases run, and what they call
 src = open(sys.argv[1] + "/assemble_pdf.py", encoding="utf-8").read()
 WANT = {"join_lines", "carry_on", "join_split_refs", "fold_accents", "clean_text", "clip_lines", "box_lines",
-        "hanging_indents", "_ref_columns", "ref_side", "REF_LABEL", "REF_NUMBER", "FOOTNOTE_START"}
+        "hanging_indents", "_ref_columns", "ref_side", "REF_LABEL", "REF_NUMBER", "FOOTNOTE_START", "reference_line"}
 A = {"re": re, "unicodedata": unicodedata, "hyphenation": hy, "ACCENTS": pdftext.ACCENTS,
      "text_dict": pdftext.text_dict, "cmex_text": cmex_text, "EVIDENCE": hy.Evidence(),
      "line_spans": lambda l, pno: l["spans"], "span_text": lambda s, pno, k, sp: s["text"],
@@ -109,6 +110,7 @@ for c in req.get("refs", []):
     refs.append(A["join_split_refs"](c["refs"], c["numbered"]))
 out["refs"] = refs
 out["footnote"] = [bool(A["FOOTNOTE_START"].match(t)) for t in req.get("footnote", [])]
+out["refline"] = [A["reference_line"](t) for t in req.get("refline", [])]
 out["fold"] = [A["fold_accents"](t) for t in req.get("fold", [])]
 out["clip"] = [A["clip_lines"](Page(chars), None) for chars in req.get("clip", [])]
 out["box"] = [A["box_lines"](types.SimpleNamespace(boxclass="text", textlines=[{"bbox": (0, 0, 200, 10), "spans": [
