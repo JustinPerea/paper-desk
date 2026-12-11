@@ -6,6 +6,8 @@ same glyphs back in reading order from their geometry:
   - a glyph that is smaller than the line and raised or lowered, or the same size and shifted by more than a quarter
     of its size, is a superscript or subscript of the item before it;
   - a run of such glyphs stacked under or over an operator (∑, ∏, ...) or an upright word (mean, max) is its limit;
+  - letters next to each other are one word only when the PDF draws both upright or both italic: an operator name in
+    a roman font and the italic variable after it ("max" and "d" in max_i d) are two words, however close;
   - glyphs right above and below a thin horizontal rule are a fraction, "(num)/(den)";
   - a √ glyph touching the left end of a rule is a radical over the glyphs under the rule;
   - rows stacked beside a brace inside a row (cases) become "{ row ; row }" in that row; other rows are separate lines.
@@ -23,7 +25,8 @@ DELIMS = set("()[]{}⟨⟩|‖∥⌊⌋⌈⌉√") | set(PIECES)
 
 
 def atoms_of(page, rect, clean=lambda t, f: t):
-    """Glyphs inside rect: text, box, baseline and font size. Combining marks join the glyph before them."""
+    """Glyphs inside rect: text, box, baseline, font size, font and whether it is italic. Combining marks join the
+    glyph before them."""
     out = []
     for b in page.get_text("rawdict", clip=rect)["blocks"]:
         for l in b.get("lines", []):
@@ -43,7 +46,8 @@ def atoms_of(page, rect, clean=lambda t, f: t):
                         out[-1]["t"] += t
                         continue
                     out.append({"t": t, "x0": x0, "x1": x1, "y0": y0, "y1": y1, "base": ch["origin"][1],
-                                "size": s["size"], "sp": space, "ox": ch["origin"][0]})
+                                "size": s["size"], "font": s["font"], "italic": bool(s["flags"] & pymupdf.TEXT_FONT_ITALIC),
+                                "sp": space, "ox": ch["origin"][0]})
                     space = False
     return attach_accents(out)
 
@@ -227,6 +231,16 @@ def _upright_letter(c):
     return c.isascii() and c.isalpha()
 
 
+def _same_word(prev, a, bs):
+    """Whether letter a continues the word prev (an item of linear()): both plain letters, under 0.2 of the base size
+    apart, and both upright or both italic. The text layer gives a math italic letter as a plain one, so the font's
+    italic flag is what tells "max" (roman) from the "d" after it (italic): the thin space TeX puts after an operator
+    name is under 0.2 of the size. The font name is not compared: a word can take a ligature from a second font of
+    the same style ("diff" with its ff from another roman font, 2611.34867)."""
+    return not a.get("comp") and not prev["comp"] and _upright_letter(a["t"]) and _upright_letter(prev["t"][-1:]) \
+        and a["x0"] - prev["x1"] < 0.2 * bs and a.get("italic") == prev["italic"]
+
+
 def linear(atoms):
     """One row: base items left to right, each with its limits and scripts."""
     if not atoms:
@@ -248,13 +262,12 @@ def linear(atoms):
     items = []
     for a in sorted(base, key=lambda a: (a["x0"], a["y0"])):
         prev = items[-1] if items else None
-        if prev and not a.get("comp") and not prev["comp"] and _upright_letter(a["t"]) \
-                and _upright_letter(prev["t"][-1:]) and a["x0"] - prev["x1"] < 0.2 * bs:
+        if prev and _same_word(prev, a, bs):
             prev["t"] += a["t"]
             prev["x1"], prev["y0"], prev["y1"] = a["x1"], min(prev["y0"], a["y0"]), max(prev["y1"], a["y1"])
             continue
         items.append({"t": a["t"], "x0": a["x0"], "x1": a["x1"], "y0": a["y0"], "y1": a["y1"], "comp": bool(a.get("comp")),
-                      "sp": a.get("sp", True), "sc": {"under": [], "over": [], "sub": [], "sup": []}})
+                      "italic": a.get("italic"), "sp": a.get("sp", True), "sc": {"under": [], "over": [], "sub": [], "sup": []}})
     for run in _runs([a for a in atoms if id(a) in script], bs):
         rx0, rx1 = min(a["x0"] for a in run), max(a["x1"] for a in run)
         ry0, ry1 = min(a["y0"] for a in run), max(a["y1"] for a in run)
