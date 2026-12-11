@@ -1991,7 +1991,7 @@ The PDF route's paragraph text had three defects, all listed in the PR #38 revie
 - **Package data after merging #55.** #55 lists `harness/blocks.json` in `pyproject.toml`'s package data and this branch lists `harness/data/*` (the word list); the merge keeps both, `harness = ["blocks.json", "data/*"]`. #55's test matched the line `harness = ["blocks.json"]` exactly, so it now asks for blocks.json as a member of the list, and `test/vendored-harness.test.ts` asks the same for `data/*`.
 - **Sums and products on the TeX route, traced.** Only `texmath.SYMBOLS`' `sum` and `prod` entries changed (`Sigma` and `Pi` still give Σ and Π). Rerunning the TeX route's assemble step on the 18 bundles with those two entries written as marker characters put a marker at every changed position: 77 signs in `equations.json` (67 `\sum`, 10 `\prod`) and 101 in paper.md (90, 11), none from anything else.
 
-## TeX route tables: cells where printed, header rows and row colours (2026-12-11, branch `extract/tex-grouped-headers`)
+## TeX route tables: cells where printed, header rows and colours
 
 - **One convention with the PDF route.** A `\multicolumn` label sits in the leftmost column of its span with the rest
   of the span empty, and a `\multirow` label in the first row of its span with the cells below empty. A `\cmidrule` or
@@ -1999,38 +1999,49 @@ The PDF route's paragraph text had three defects, all listed in the PR #38 revie
   under a group label stay header. The table JSON gains `header_rows`.
 - **Header rows stay rows.** Before, every header row was joined into one row per column ("GSM8K" over "(100)" became
   one cell, "GSM8K (100)", in 2611.33896v1 Table 14). Now each header row the author wrote is a row of the grid,
-  grouped or not. The truth records Table 14 with `header_rows` 2 and `header_lines` 2, `table-shape` accepts a header
-  of between those counts, and the PDF route writes two rows, so the joined row failed `table-shape`. The cell check
-  reads a column's header fragments top to bottom joined with a space, so "GSM8K (100)" is what it compares either
-  way. On TeX, a `\\` between header rows is a row the author wrote; a name that wraps inside a p-column or
-  `\makecell` is already one cell.
-- **Header rows by style, when no rule closes the header.** The header is the rows above the first rule. 2611.26897v1's
-  preprint style sets `\preprinttablemid` empty, so no rule follows its banded header row (`\headrow` is
-  `\rowcolor{band}`, `\thead` a `\smash{\raisebox{…}{\rmfamily\bfseries …}}`). Its Tables 2, 4 and 6 took 16, 13 and 5
-  rows as header, down to the first rule in the body, and Table 4 had no body left. When three or more rows sit above
-  the first rule, the header is now the leading run of rows set like the first: the same `\rowcolor` (the last one
-  before the row's cells), and every non-empty cell header-formatted (`\thead`, `\textbf`, `\bfseries`, `\bf`; a
-  paper's own header macro arrives expanded) or not. Reading three or more rows with no spanning cell as body would
-  not do: a three-row header of names, units and sub-labels set alike, closed by `\midrule`, would lose two rows.
-  Two-row blocks are unchanged.
+  grouped or not. Table 14 prints two header rows and the PDF route writes two, so the joined row failed
+  `table-shape`. The cell check reads a column's header fragments top to bottom joined with a space, so "GSM8K (100)"
+  is what it compares either way. On TeX, a `\\` between header rows is a row the author wrote; a name that wraps
+  inside a p-column or `\makecell` is already one cell.
+- **Where a banded header has no rule under it.** The header is the rows above the first rule. 2611.26897v1's preprint
+  style sets `\preprinttablemid` empty, so no rule follows its banded header row (`\headrow` is `\rowcolor{band}`,
+  `\thead` a `\smash{\raisebox{…}{\rmfamily\bfseries …}}`). Its Tables 2, 4 and 6 took 16, 13 and 5 rows as header,
+  down to the first rule in the body, and Table 4 had no body left. When three or more rows sit above the first rule,
+  the header now ends at the first row set unlike the first one, if the row colour changes at that row and the rows
+  from there to the rule hold a number. A row's style is its `\rowcolor` (the last one before its cells) and whether
+  every non-empty cell is header-formatted (`\thead`, `\textbf`, `\bfseries`, `\bf`; a paper's own header macro
+  arrives expanded). All three 26897 tables meet both conditions: the band stops at the first body row, and the body
+  rows hold counts and shares. A header the rule closes keeps all its rows. Bold names over plain units and
+  sub-labels ("Method" over "(s)" over "mean") share the header's colour and hold no numbers, and a coloured names row
+  over uncoloured units still holds no numbers. A rule on style alone would cut both. Two-row blocks are unchanged.
 - **Group-label rows stay in the header.** A row at the top of the header block with a cell spanning two or more
   columns (`\multicolumn` with n ≥ 2; a `\multirow` stub spans rows and doesn't count) stays header whatever its
-  style, and the style run is measured from the first row under these rows. Without this, the style run cut
-  2611.33791v1 Table 5's column names into the body: its first row is a bold `\multicolumn` group label, the second a
-  bold stub over plain column names, and the truth has three header rows. Measured with `build()` on every TeX table
-  in the 18 papers' manifests (161 tables in 16 papers; two have none): the style run without this changes 26897
-  Tables 2, 4 and 6 and 33791 Table 5; with it, only the three 26897 tables.
-- **Row colours belong to the row.** `\rowcolor`, `\rowcolors`, `\arrayrulecolor`, `\hiderowcolors` and
-  `\showrowcolors` come out of the row before it is split into cells, so none reaches the first cell's text
-  ("rowcolortblZebra DeepSeek-V4-Pro" in 2611.26897v1 Table 2; 32 such cells in the six test papers). Taking the
-  colour off before the cells are cut also gives the row's style for the header rule above. `\cellcolor` is left to
-  `texmath.cell_to_text`. `\arrayrulecolor` was in `RULES`, so a row holding only it counted as a rule; it colours the
+  style, and the style run is measured from the first row under these rows. In 2611.33791v1 Table 5 the first row is
+  a bold `\multicolumn` group label and the second a bold stub over plain column names; the PDF prints three header
+  rows. Measured with `build()` on 161 TeX tables from 16 papers' manifests: against the same function without the
+  style run, `header_rows` changes only for the three 26897 tables, each to one row. Without the group-label rule,
+  33791 Table 5 also changes, from 3 to 1.
+- **Colours set no cell text.** `\rowcolor` (with colortbl's optional overhang arguments, `\rowcolor{red!20}[2pt][2pt]`),
+  `\rowcolors`, `\arrayrulecolor`, `\hiderowcolors`, `\showrowcolors` and `\cellcolor` come out of the row before it
+  is split into cells. Before, the colour reached the cell's text: "rowcolortblZebra DeepSeek-V4-Pro" in 2611.26897v1
+  Table 2 (32 such cells across six papers), "cellcolorblue!10x" for `\cellcolor{blue!10}x`, and "[2pt] A" after a
+  `\rowcolor` with overhangs. Taking the row colour off before the cells are cut also gives the row's style for the
+  header rule above. `\arrayrulecolor` was in `RULES`, so a row holding only it counted as a rule; it colours the
   rules after it and draws none, so it no longer does.
-- **Tests.** `test/tex-tables.test.ts`, on tables written for the test: `banded` (26897's shape: a band and bold
-  header, zebra rows, the first rule four rows down, a total row in white), `units` (a three-row header set alike and
-  closed by a rule keeps three rows), `labelled` (a bold group label over plain column names and a row of shares keeps
-  three rows), `grouponly` (a header block made only of group-label rows, set differently, keeps every row),
-  `bodyspan` (spanning section labels below `\midrule` stay in the body), `norule` (no `\midrule`: rules only above
-  and below give no header row, and a table with no rules takes its first row), `zebra` (a bold two-row header on a
-  band over zebra rows keeps both rows; no colour name reaches a cell). `banded` and `zebra` fail without the style
-  run and the colour strip; `labelled` and `grouponly` fail when group-label rows set the style.
+- **Tests.** `test/tex-tables.test.ts`, on tables written for the test:
+  - `banded` (26897's shape: a band and bold header, zebra rows, the first rule four rows down, a total row in white)
+    and `zebra` (a bold two-row header on a band over zebra rows keeps both rows) fail without the style run and
+    the colour strip.
+  - `midspan`: a banded header over a spanning section label and numeric rows, with no rule until the total row.
+  - `units` (a three-row header set alike), `boldunits` (bold names over plain units), `onecolunits` (the same names
+    in one-column `\multicolumn`s) and `bandunits` (the names on a band of their own) keep three header rows under
+    their rule. `bandunits` fails without the numbers condition; `boldunits` and `onecolunits` fail with the cut on
+    style alone.
+  - `boldshares` (bold names over plain rows of numbers on one colour, closed by a rule) keeps three header rows and
+    fails without the colour condition.
+  - `labelled` (a bold group label over plain column names and a row of shares) and `grouponly` (a header block made
+    only of group-label rows, set differently) keep every header row; both fail when group-label rows set the style.
+  - `bodyspan`: spanning section labels below `\midrule` stay in the body.
+  - `toponly` (rules only above and below: no header row) and `bare` (no rules: the first row is the header).
+  - `cellcolour`: `\cellcolor{blue!10}x`, `\cellcolor[gray]{0.9}1` and `\rowcolor{red!20}[2pt][2pt] A` give "x", "1"
+    and "A"; it fails without `\cellcolor` in the colour pass or without the overhang arguments.

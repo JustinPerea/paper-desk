@@ -7,10 +7,11 @@ import { fileURLToPath } from "node:url";
 import { hasPython, runPython } from "./support/python";
 
 /**
- * The TeX route's tables (latex_tables.py, stage 3) against the truth conventions the acceptance checks use: a
+ * The TeX route's tables (latex_tables.py, stage 3) against the conventions the acceptance checks use: a
  * label over several columns sits in the leftmost column of its span with the rest of the span empty, a label over
  * several rows sits in the first row of its span with the cells below empty, and a grouped header is two rows.
- * Where no rule closes a styled header, the header is the rows set like the first; row colours never reach a cell.
+ * Where no rule closes a banded header, the header is the rows set like the first; row and cell colours never reach a
+ * cell.
  * The tables are written from scratch for these cases; no paper text is copied.
  */
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -150,6 +151,45 @@ South & 8 & 9 \\
 \rowcolor{zebra}East & 7 & 11 \\
 \midrule
 Total & 25 & 32 \\`,
+  // bold column names over plain units and sub-labels, closed by a rule: three header rows
+  boldunits: String.raw`\toprule
+\textbf{Method} & \textbf{Time} & \textbf{Memory} \\
+ & (s) & (GB) \\
+ & mean & peak \\
+\midrule
+Plain & 4.1 & 2.0 \\
+\bottomrule`,
+  // the same names, each in a one-column \multicolumn
+  onecolunits: String.raw`\toprule
+\multicolumn{1}{c}{\textbf{Method}} & \multicolumn{1}{c}{\textbf{Time}} & \multicolumn{1}{c}{\textbf{Memory}} \\
+ & (s) & (GB) \\
+ & mean & peak \\
+\midrule
+Plain & 4.1 & 2.0 \\
+\bottomrule`,
+  // the names on a band of their own and the units under it unbanded: no numbers above the rule, three header rows
+  bandunits: String.raw`\toprule
+\rowcolor{band}\textbf{Method} & \textbf{Time} & \textbf{Memory} \\
+ & (s) & (GB) \\
+ & mean & peak \\
+\midrule
+Plain & 4.1 & 2.0 \\
+\bottomrule`,
+  // bold names over plain rows of numbers, all on one colour and closed by a rule: three header rows
+  boldshares: String.raw`\toprule
+\textbf{Model} & \textbf{Short} & \textbf{Long} \\
+Share (\%) & 40 & 60 \\
+Count & 120 & 80 \\
+\midrule
+Small & 0.61 & 0.40 \\
+\bottomrule`,
+  // a cell's background, and a row colour with its overhang arguments
+  cellcolour: String.raw`\toprule
+Name & Value \\
+\midrule
+\cellcolor{blue!10}x & \cellcolor[gray]{0.9}1 \\
+\rowcolor{red!20}[2pt][2pt] A & 2 \\
+\bottomrule`,
 };
 
 const dir = mkdtempSync(join(tmpdir(), "tex-tables-"));
@@ -334,4 +374,28 @@ test("tables: a bold header on a band keeps both its rows, and row colours never
   ]);
   assert.equal(json("zebra").header_rows, 2);
   for (const id of ["banded", "zebra"]) assert.doesNotMatch(grid(id).flat().join(" | "), /rowcolor|arrayrulecolor|zebra|band|head|ink/);
+});
+
+test("tables: bold column names over plain units, closed by a rule, keep all three header rows", { skip }, () => {
+  const names = [
+    ["**Method**", "**Time**", "**Memory**"],
+    ["", "(s)", "(GB)"],
+    ["", "mean", "peak"],
+    ["Plain", "4.1", "2.0"],
+  ];
+  for (const id of ["boldunits", "onecolunits", "bandunits"]) {
+    assert.deepEqual(grid(id), names, id);
+    assert.equal(json(id).header_rows, 3, id);
+  }
+  assert.deepEqual(grid("boldshares"), [
+    ["**Model**", "**Short**", "**Long**"],
+    ["Share (%)", "40", "60"],
+    ["Count", "120", "80"],
+    ["Small", "0.61", "0.40"],
+  ]);
+  assert.equal(json("boldshares").header_rows, 3);
+});
+
+test("tables: \\cellcolor and a \\rowcolor's overhang arguments never reach a cell", { skip }, () => {
+  assert.deepEqual(json("cellcolour").rows, [["x", "1"], ["A", "2"]]);
 });
