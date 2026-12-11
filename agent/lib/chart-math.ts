@@ -97,6 +97,8 @@ export interface ChartJson {
  */
 export const DISPLAY_PT = 0.05;
 const MAX_DECIMALS = 6;
+/** On a log axis, a value too small for MAX_DECIMALS is rounded to at most this many significant digits instead. */
+const MAX_SIGNIFICANT = 7;
 /** Lines with at most this many vertices are given whole; longer ones are read at the x ticks. */
 export const MAX_LISTED_VERTICES = 30;
 
@@ -117,19 +119,27 @@ export function fromPos(pos: number, ax: Axis): number {
 
 /**
  * The value with the fewest decimals (0 to 6) whose position on the axis is within DISPLAY_PT of the measured one,
- * and its text. Rounded once from the measured value.
+ * and its text. Rounded once from the measured value. On a log axis a value below 10^-6 rounds to 0 at every
+ * decimal place, which the axis cannot place, so there it is rounded to the fewest significant digits (1 to 7)
+ * instead. When nothing is that close, the value at the finest rounding; null for a value the axis cannot place.
  */
 export function displayValue(v: number, ax: Axis): { value: number; text: string } | null {
   const p = toPos(v, ax);
   if (p === null || !Number.isFinite(v)) return null;
-  for (let d = 0; d <= MAX_DECIMALS; d++) {
-    const text = v.toFixed(d);
+  const shown = (text: string) => {
     const r = Number(text);
-    const q = toPos(r, ax);
-    if (q !== null && Math.abs(q - p) <= DISPLAY_PT) return { value: r === 0 ? 0 : r, text: /^-0(\.0*)?$/.test(text) ? text.slice(1) : text };
+    return { value: r === 0 ? 0 : r, text: /^-0(\.0*)?$/.test(text) ? text.slice(1) : text };
+  };
+  const near = (text: string) => {
+    const q = toPos(Number(text), ax);
+    return q !== null && Math.abs(q - p) <= DISPLAY_PT;
+  };
+  for (let d = 0; d <= MAX_DECIMALS; d++) if (near(v.toFixed(d))) return shown(v.toFixed(d));
+  if (isLog(ax)) {
+    for (let s = 1; s <= MAX_SIGNIFICANT; s++) if (near(String(Number(v.toPrecision(s))))) return shown(String(Number(v.toPrecision(s))));
   }
-  const text = v.toFixed(MAX_DECIMALS);
-  return { value: Number(text), text };
+  const text = isLog(ax) ? String(Number(v.toPrecision(MAX_SIGNIFICANT))) : v.toFixed(MAX_DECIMALS);
+  return toPos(Number(text), ax) === null ? null : shown(text);
 }
 
 const num = (v: number, ax: Axis): number | null => displayValue(v, ax)?.value ?? null;
@@ -233,7 +243,7 @@ const TICK_TOKEN = /^[−\-+]?(\d{1,3}(,\d{3})+|\d+)(\.\d+)?(e[−\-+]?\d+)?([kK
 /** A tick label's value: "2,000", "100k", "1M", "50%", "−0.5", "1e-3"; null for anything else. */
 export function tickNumber(token: string): number | null {
   if (!TICK_TOKEN.test(token)) return null;
-  let s = token.replace("−", "-").replace(/,/g, "").replace(/%$/, "");
+  let s = token.replaceAll("−", "-").replace(/,/g, "").replace(/%$/, "");
   const mult = ({ k: 1e3, K: 1e3, M: 1e6, B: 1e9 } as Record<string, number>)[s.slice(-1)] ?? 1;
   if (mult !== 1) s = s.slice(0, -1);
   const v = Number(s) * mult;

@@ -16,7 +16,7 @@ import {
   toPos,
   unprintedTicks,
 } from "../agent/lib/chart-math";
-import { bodyParagraphs, chartInput, figureInputs, mentionsFigure, mentionsOf } from "../agent/lib/figure-input";
+import { bodyParagraphs, CAPS, chartInput, figureInputs, mentionsFigure, mentionsOf } from "../agent/lib/figure-input";
 
 // 2611.33791v1 (CC BY 4.0; see test/fixtures/README.md), as the main-branch harness wrote it with no agent files
 const DIR = resolve(dirname(fileURLToPath(import.meta.url)), "fixtures/figure-input/2611.33791v1");
@@ -86,6 +86,12 @@ test("a displayed value is within DISPLAY_PT of the drawing, and one decimal few
   assert.equal(displayValue(1.051, fig4.x_axis!)!.text, "1.051");
   assert.equal(displayValue(-0.000001, fig4.y_axis!)!.text, "0");
   assert.equal(displayValue(0, fig4.x_axis!), null, "a log axis has no place for 0");
+  // below 10^-6 every decimal rounds to 0, which a log axis cannot place: significant digits instead
+  const tiny: Axis = { scale: "log10", slope: 0.02, intercept: -8, ticks: [] };
+  const t = displayValue(3e-7, tiny)!;
+  assert.equal(t.value, 3e-7);
+  assert.ok(Math.abs(toPos(t.value, tiny)! - toPos(3e-7, tiny)!) <= DISPLAY_PT);
+  assert.equal(displayValue(3.14159e-9, tiny)!.value, 3.14e-9);
 });
 
 test("Figure 14(a)'s step functions are read at the x ticks from drawn vertices and flat runs, never between", () => {
@@ -200,13 +206,17 @@ test("bars on a numeric x axis get their measured x, not the word under them; em
   assert.equal(c.panels.length, 1);
   assert.deepEqual(c.panels[0]!.bars.map((b) => [b.id, b.x, b.category, b.value]), [["p0b1", 1, null, 87.5], ["p0b2", 2, null, 54.3]]);
   // on a categorical axis the word is what there is
+  // on a log x axis the bar's place goes back through 10^x: bars at 10 and 100
+  const logx = { scale: "log10" as const, slope: 0.1, intercept: 0, ticks: [{ value: 10, pos: 10 }, { value: 100, pos: 20 }] };
+  const onLog = chartInput("fig5", { panels: [{ ...numeric.panels![0]!, x_axis: logx, bars: bars.map((b, i) => ({ ...b, x_center_pt: [10, 20][i]! })) }], text_blocks: [{ bbox: [0, 0, 1, 1], text: "10 100\n0\n100" }] });
+  assert.deepEqual(onLog.panels[0]!.bars.map((b) => b.x), [10, 100]);
   const cat = chartInput("fig9", { panels: [{ ...numeric.panels![0]!, x_axis: null, x_categorical: true }], text_blocks: numeric.text_blocks }, "c2");
   assert.deepEqual(cat.panels[0]!.bars.map((b) => [b.id, b.x, b.category]), [["c2p0b1", null, "Loop"], ["c2p0b2", null, "of"]]);
   assert.deepEqual(cat.text.map((t) => t.id).slice(0, 2), ["c2t1", "c2t2"]);
 });
 
 test("tick labels are read in the forms papers print them", () => {
-  assert.deepEqual(["2,000", "100k", "1M", "50%", "−0.5", "1e-3", "0"].map(tickNumber), [2000, 100000, 1000000, 50, -0.5, 0.001, 0]);
+  assert.deepEqual(["2,000", "100k", "1M", "50%", "−0.5", "1e-3", "0", "−1e−3"].map(tickNumber), [2000, 100000, 1000000, 50, -0.5, 0.001, 0, -0.001]);
   assert.deepEqual(["5.5x", "v1", "1,00", "Haiku", ""].map(tickNumber), [null, null, null, null, null]);
   assert.deepEqual(printedNumbers([{ bbox: [0, 0, 1, 1], text: "1 2 3\nClaude Code Haiku 5.5\n100k" }]), [1, 2, 3, 100000]);
 });
@@ -221,6 +231,24 @@ test("a paragraph mentions a figure by its own number, in a list or a range, and
   assert.ok(!mentionsFigure("Figure 14 plots", "1"));
   assert.ok(!mentionsFigure("Figure 4.2 of the survey", "4"));
   assert.ok(!mentionsFigure("Table 4 lists", "4"));
+});
+
+test("a paragraph too long for the budget is skipped, and later mentions are still taken", () => {
+  assert.deepEqual(mentionsOf(["Figure 4 " + "x".repeat(7000), "See Figure 4."], "4"), ["See Figure 4."]);
+  const many = Array.from({ length: 9 }, (_, i) => `Figure 4, paragraph ${i}.`);
+  assert.equal(mentionsOf(many, "4").length, 6);
+  assert.deepEqual(mentionsOf(["Figure 5 " + "y".repeat(7000), "See Figure 4."], "4"), ["See Figure 4."]);
+});
+
+test("a printed line is a panel's own only when its whole words appear in a title, axis title or legend label", () => {
+  const lin = (ticks: number[]) => ({ slope: 1, intercept: 0, ticks: ticks.map((v) => ({ value: v, pos: v })) });
+  const panel: ChartJson = {
+    panels: [{ x_axis: lin([0, 100]), y_axis: lin([0, 100]), title: "GPT-4 results (a)", markers: [{ x: 50, y: 50, shape: "circle", fill: [0, 0, 0], center_pt: [50, 50] }] }],
+    text_blocks: [{ bbox: [49, 52, 60, 56], text: "GPT" }, { bbox: [49, 44, 60, 48], text: "(a)" }, { bbox: [0, 0, 1, 1], text: "0 100\n0\n100" }],
+  };
+  const near = chartInput("fig6", panel).panels[0]!.markers[0]!.labels_near.map((l) => l.text_id);
+  assert.ok(near.includes("t1"), "'GPT' is a word of its own, not part of 'GPT-4'");
+  assert.ok(!near.includes("t2"), "'(a)' is the title's panel letter");
 });
 
 test("figure inputs come from body paragraphs only, never from the bundle's figure blocks or notes", () => {
@@ -277,4 +305,99 @@ test("a figure whose id or number another figure shares gets no input", async ()
     { id: "fig3", reason: "the manifest lists 2 figures numbered 3" },
     { id: "fig9", reason: "the manifest lists 2 figures numbered 3" },
   ]);
+});
+
+const reader = (files: Record<string, string>) => ({
+  text: async (p: string) => files[p] ?? null,
+  exists: async () => true,
+});
+const manifestOf = (figures: unknown[]) => JSON.stringify({ figures });
+
+test("an id, number or chart file name outside the harness's patterns is refused, and never echoed", async () => {
+  const { figures, refused } = await figureInputs(reader({
+    "work/manifest.json": manifestOf([
+      { id: "../../agent/figures/x", number: "1", caption: "a" },
+      { number: "../../y", caption: "b" },
+      { id: "fig3", number: "../3", caption: "c" },
+      { id: "fig4", number: "4", caption: "d", sources: ["figures/..png"] },
+      { id: "fig5", number: "5", caption: "e", sources: ["figures/plot.pdf"] },
+      { id: "figS2", number: "S2", caption: "f" },
+      { id: "unnumbered1", number: null, caption: "g" },
+      { id: 7, number: "7", caption: "h" },
+      "not an object",
+    ]),
+    "out/paper.md": "",
+  }));
+  assert.deepEqual(figures.map((f) => f.id), ["fig5", "figS2", "unnumbered1"]);
+  assert.deepEqual(refused, [
+    { id: "manifest figure 1", reason: "its id is not a figure id the harness writes" },
+    { id: "manifest figure 2", reason: "its id is not a figure id the harness writes" },
+    { id: "fig3", reason: "its number is not a figure number the harness writes" },
+    { id: "fig4", reason: "a chart file's name is not one this step reads" },
+    { id: "manifest figure 8", reason: "its manifest entry has a field of the wrong type" },
+    { id: "manifest figure 9", reason: "its manifest entry has a field of the wrong type" },
+  ]);
+  assert.ok(refused.every((r) => !r.reason.includes("..")));
+});
+
+test("a figure over a size cap is refused with the cap and its size, and the others still get input", async () => {
+  const lin = (ticks: number[]) => ({ slope: 1, intercept: 0, ticks: ticks.map((v) => ({ value: v, pos: v })) });
+  const chartWith = (panel: object, text = "0 100\n0\n100") => JSON.stringify({ panels: [{ x_axis: lin([0, 100]), y_axis: lin([0, 100]), ...panel }], text_blocks: [{ bbox: [0, 0, 1, 1], text }] });
+  const marker = (k: number) => ({ x: k % 100, y: 50, shape: "circle", fill: [0, 0, 0], center_pt: [k % 100, 50] });
+  const files: Record<string, string> = {
+    "work/manifest.json": manifestOf([
+      { id: "fig1", number: "1", caption: "x".repeat(CAPS.captionChars + 1) },
+      { id: "fig2", number: "2", caption: "ok", sources: ["f2.pdf"] },
+      { id: "fig3", number: "3", caption: "ok", sources: ["f3.pdf"] },
+      { id: "fig4", number: "4", caption: "ok", sources: ["f4.pdf"] },
+      { id: "fig5", number: "5", caption: "ok", sources: ["f5.pdf"] },
+      { id: "fig6", number: "6", caption: "ok", sources: ["f6.pdf"] },
+      { id: "fig7", number: "7", caption: "ok", sources: ["f7.pdf"] },
+      { id: "fig8", number: "8", caption: "ok", sources: ["f8.pdf"] },
+    ]),
+    "out/paper.md": "",
+    "work/charts/f2.json": chartWith({ markers: Array.from({ length: CAPS.panelMarkers + 1 }, (_, k) => marker(k)) }),
+    "work/charts/f3.json": chartWith({}, Array.from({ length: CAPS.printedLines + 1 }, (_, k) => `line ${k}`).join("\n")),
+    "work/charts/f4.json": chartWith({}, "y".repeat(CAPS.printedLineChars + 1)),
+    // the ticks must be printed, or the x fit is not used and its ticks do not count
+    "work/charts/f5.json": chartWith({ x_axis: lin(Array.from({ length: CAPS.axisTicks + 1 }, (_, k) => k)), lines: [{ points: [[0, 1], [1, 2]] }] },
+      `${Array.from({ length: CAPS.axisTicks + 1 }, (_, k) => k).join(" ")}\n0\n100`),
+    // 199 markers, each with labels, push the whole input past its cap
+    "work/charts/f6.json": chartWith({ markers: Array.from({ length: CAPS.panelMarkers - 1 }, (_, k) => marker(k)) },
+      Array.from({ length: CAPS.printedLines }, (_, k) => `${"label ".repeat(30)}${k}`).join("\n")),
+    // a measured panel with no y-axis fit is not measured, so its markers do not count
+    "work/charts/f7.json": JSON.stringify({ panels: [{ x_axis: null, y_axis: null, markers: Array.from({ length: 999 }, (_, k) => marker(k)) }], text_blocks: [] }),
+    "work/charts/f8.json": chartWith({ markers: [marker(1)] }),
+  };
+  const { figures, refused } = await figureInputs(reader(files));
+  assert.deepEqual(figures.map((f) => f.id), ["fig7", "fig8"]);
+  assert.deepEqual(refused.map((r) => [r.id, r.reason.replace(/[\d,]+ characters of JSON/, "N characters of JSON")]), [
+    ["fig1", "the caption is 2,001 characters (cap 2,000)"],
+    ["fig2", "panel 0 of work/charts/f2.json has 201 markers (cap 200)"],
+    ["fig3", "work/charts/f3.json has 301 printed lines (cap 300)"],
+    ["fig4", "a printed line in work/charts/f4.json is 301 characters (cap 300)"],
+    ["fig5", "panel 0 of work/charts/f5.json has 51 x ticks (cap 50)"],
+    ["fig6", "its input is N characters of JSON (cap 60,000)"],
+  ]);
+});
+
+test("a chart file that is not JSON, or not a chart file, refuses its figure only; a bad manifest gives no input", async () => {
+  const { figures, refused } = await figureInputs(reader({
+    "work/manifest.json": manifestOf([
+      { id: "fig1", number: "1", caption: "a", sources: ["nan.pdf"] },
+      { id: "fig2", number: "2", caption: "b", sources: ["odd.pdf"] },
+      { id: "fig3", number: "3", caption: "c" },
+    ]),
+    "out/paper.md": "",
+    // Python's json.dump writes NaN by default
+    "work/charts/nan.json": '{"panels": [{"x_axis": {"slope": NaN}}]}',
+    "work/charts/odd.json": '{"panels": "not a list", "text_blocks": 3}',
+  }));
+  assert.deepEqual(figures.map((f) => f.id), ["fig3"]);
+  assert.deepEqual(refused, [
+    { id: "fig1", reason: "work/charts/nan.json is not a chart file this step can read" },
+    { id: "fig2", reason: "work/charts/odd.json is not a chart file this step can read" },
+  ]);
+  assert.deepEqual(await figureInputs(reader({ "work/manifest.json": "{figures: NaN" })), { figures: [], refused: [], error: "work/manifest.json is not valid JSON" });
+  assert.deepEqual(await figureInputs(reader({ "work/manifest.json": '{"figures": {}}' })), { figures: [], refused: [], error: "work/manifest.json has no figure list" });
 });

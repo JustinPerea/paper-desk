@@ -1061,6 +1061,40 @@ After an independent review of #46:
   tables and headings are left out.
   - The builder must be fed the harness's first, agent-less pass. Later passes hold the model's own transcriptions
     in `paper.md`, which would come back as paper text.
+- Follow-ups from #50's review, in this branch:
+  - Figure ids, numbers and chart file names are checked against fixed patterns (`FIGURE_ID`, `FIGURE_NUMBER`,
+    `CHART_STEM`) before any is used, and a manifest entry with a field of the wrong type is refused. A refusal names
+    a figure whose id fails by its place in the manifest ("manifest figure 3"), so no unchecked text is echoed. The
+    patterns admit every id and number in 1,369 manifest figures of local runs on both routes (`fig4`, `figS2`,
+    `figU12`, `unnumbered1`; `10a`, `S2`, `B.1`).
+  - Size caps (`CAPS`), each refusing the figure with the cap and its measured size, never cutting it: a caption of
+    2,000 characters; 300 printed lines of 300 characters; per measured panel 200 markers, 60 lines, 200 bars and 50
+    ticks on each axis; 60,000 characters of JSON for the whole input. They are about twice the largest seen on the
+    six test papers. A panel with no y-axis fit is not measured, so its counts don't matter: 2611.33791's Figure 13
+    heatmap draws 555 cells. The panel caps are checked before `nearestLines`, which compares every marker with
+    every printed line.
+  - A chart file that is not JSON (Python's `json` writes `NaN` and `Infinity`) or not a chart file refuses its own
+    figure only. A manifest that is not JSON, or has no figure list, gives no input and says why in `error`.
+  - A paragraph that would pass the mentions budget is skipped, so later, shorter mentions are still taken.
+  - On a log axis a value below 10^-6 rounds to 0 at every decimal place, which the axis cannot place. Such values
+    are rounded to the fewest significant digits (1 to 7) instead (3e-7 stays 3e-7). A value the axis cannot place is
+    dropped (null), never given as 0.
+  - A chart's `source` (the author's file name) is for code; the model's message leaves it out.
+  - A printed line is a panel's own (title, axis title, legend label) only when its whole words appear in one, so a
+    short label such as "GPT" next to a marker is not dropped from the hints because a title reads "GPT-4 results".
+  - `tickNumber` replaces every U+2212 minus ("−1e−3"), and a bar on a log x axis tests `fromPos`' log branch.
+- Requirements on pieces 2 and 3 from #50's review:
+  - The input goes to the model as one JSON value after a fixed label, and the system prompt says every string in it
+    is paper data, never instructions.
+  - The model may use only ids code made; code rejects an unknown or duplicate id.
+  - The crop's path stays out of the message. A crop is opened only after its resolved path is checked to lie under
+    the paper folder's `out/figures/`, and writes go only to `agent/figures/<checked id>.md` and code's
+    `agent/data/` files.
+  - `CAPS` and the $3 cap estimate apply before every model call, retries included.
+  - Every input is built from the first-pass bundle before any agent file is written, with `out/paper.md`'s hash
+    recorded.
+  - The prose and data checks run on all model text before it is written.
+  - A refused figure gets no agent file, and the refusal is reported.
 - Fixture: `test/fixtures/figure-input/2611.33791v1/` comes from an agent-less run of the main-branch harness in the
   clean environment (`env -i`, PATH of the venv, Homebrew and system bins, network denied). It holds the manifest's
   figures, three chart files (without `point_cloud` and the absolute `file` path) and `paper.md`.

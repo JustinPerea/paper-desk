@@ -9,6 +9,10 @@
  * never from out/ after agent files exist: paper.md then holds the model's own transcriptions, which would come back
  * to it as paper text.
  *
+ * Ids, numbers and chart file names are checked against fixed patterns before any is used, and a figure over the
+ * size caps (CAPS) is refused, not cut. Refusals name the figure by its place in the manifest when its id fails the
+ * pattern, so no unchecked manifest text is echoed.
+ *
  * No Node built-ins: files are read through the reader the caller passes.
  */
 import {
@@ -114,7 +118,8 @@ export interface PanelInput {
 }
 
 export interface ChartInput {
-  /** The chart file's stem (work/charts/<stem>.json). */
+  /** The chart file's stem (work/charts/<stem>.json), checked against CHART_STEM. For code only: the model's message
+   * leaves it out, since it is the author's file name. */
   source: string;
   /** Every line of text printed in the figure, in the chart file's block order, with an id to refer to it by. */
   text: { id: string; text: string }[];
@@ -135,6 +140,31 @@ export interface FigureInput {
 }
 
 export const figureId = (f: ManifestFigure) => f.id ?? `fig${f.number}`;
+
+/** The figure ids the harness writes (fig4, figS2, figU12, unnumbered1). An id names files (out/figures/<id>.png,
+ * agent/figures/<id>.md), so nothing else is accepted. */
+export const FIGURE_ID = /^(?:fig[A-Za-z0-9_-]{1,40}|unnumbered\d{1,4})$/;
+/** A figure number as the routes give it: "4", "10a", "S2", "B.1". */
+export const FIGURE_NUMBER = /^[A-Za-z0-9.]{1,12}$/;
+/** A chart file's stem (work/charts/<stem>.json): no path separators, and no leading dot. */
+export const CHART_STEM = /^[A-Za-z0-9_-][A-Za-z0-9._-]{0,99}$/;
+
+/**
+ * Size caps on one figure's input. A figure over one is refused with the cap and its measured size. Across the six
+ * test papers' 44 figures the largest caption is 607 characters, the most printed lines 84 (1,181 characters) and the
+ * largest input 31,551 characters of JSON, so these leave about twice that room. The panel caps also bound
+ * nearestLines, which compares every marker with every printed line.
+ */
+export const CAPS = {
+  captionChars: 2_000,
+  printedLines: 300,
+  printedLineChars: 300,
+  panelMarkers: 200,
+  panelLines: 60,
+  panelBars: 200,
+  axisTicks: 50,
+  inputChars: 60_000,
+} as const;
 
 const stemOf = (s: string) => s.replace(/\\/g, "/").split("/").pop()!.replace(/\.[A-Za-z0-9]{1,5}$/, "");
 
@@ -161,7 +191,20 @@ function axisInput(ax: Axis | null, label: string | null | undefined): AxisInput
   };
 }
 
-/** The model's view of one panel: its axes, legend, and every marker, line and bar in display precision. */
+/** Thrown by panelInput for a panel it would measure that is over a cap in CAPS. */
+export class OverCap extends Error {
+  constructor(readonly panel: number, readonly detail: string) {
+    super(`panel ${panel} ${detail}`);
+  }
+}
+
+const n = (v: number) => v.toLocaleString("en-US");
+
+/**
+ * The model's view of one panel: its axes, legend, and every marker, line and bar in display precision. Throws
+ * OverCap when the panel is measured and holds more markers, lines, bars or ticks than CAPS allows; a panel with no
+ * y-axis fit is not measured, so its counts do not matter (2611.33791v1's Figure 13 heatmap draws 555 cells).
+ */
 export function panelInput(p: ChartPanel, index: number, blocks: TextBlock[], prefix = ""): PanelInput {
   // an axis fit made from numbers inside words is not used (see unprintedTicks)
   const printed = printedNumbers(blocks);
@@ -172,7 +215,13 @@ export function panelInput(p: ChartPanel, index: number, blocks: TextBlock[], pr
   // a line of the panel's title, an axis title or a legend label names no marker
   const own = [p.title, p.x_label, p.y_label, ...legend.map((e) => e.label)].filter((s): s is string => !!s).map(clean);
   const lines = textLines(blocks);
-  const isOwn = (l: TextLine) => own.some((o) => o.includes(l.text));
+  // whole tokens, so a short label ("a", "GPT") inside a longer title word is not taken for part of the title
+  const tokens = (t: string) => t.split(/\s+/).filter(Boolean);
+  const ownTokens = own.map(tokens);
+  const isOwn = (l: TextLine) => {
+    const t = tokens(l.text);
+    return t.length > 0 && ownTokens.some((o) => o.some((_, i) => t.every((w, j) => o[i + j] === w)));
+  };
   const out: PanelInput = {
     panel: index,
     title: p.title ? clean(p.title) : null,
@@ -191,6 +240,14 @@ export function panelInput(p: ChartPanel, index: number, blocks: TextBlock[], pr
       : "no y-axis fit, so no value in this panel was measured";
     return out;
   }
+  const over = ([
+    ["markers", p.markers?.length ?? 0, CAPS.panelMarkers],
+    ["lines", p.lines?.length ?? 0, CAPS.panelLines],
+    ["bars", p.bars?.length ?? 0, CAPS.panelBars],
+    ["x ticks", xa?.ticks?.length ?? 0, CAPS.axisTicks],
+    ["y ticks", ya.ticks?.length ?? 0, CAPS.axisTicks],
+  ] as const).find(([, have, cap]) => have > cap);
+  if (over) throw new OverCap(index, `has ${n(over[1])} ${over[0]} (cap ${n(over[2])})`);
   const categorical = !!p.x_categorical || !xa;
   (p.markers ?? []).forEach((m, k) => {
     const y = m.y === null ? null : displayValue(m.y, ya);
@@ -287,17 +344,19 @@ export function mentionsFigure(paragraph: string, number: string): boolean {
 export const MAX_MENTIONS = 6;
 export const MAX_MENTION_CHARS = 6000;
 
-/** The paragraphs that mention a figure, in paper order, at most MAX_MENTIONS and MAX_MENTION_CHARS in all. */
+/**
+ * The paragraphs that mention a figure, in paper order, at most MAX_MENTIONS and MAX_MENTION_CHARS in all. A
+ * paragraph that would pass the character budget is skipped, and later, shorter ones are still taken.
+ */
 export function mentionsOf(paragraphs: string[], number: string | null): string[] {
   if (!number) return [];
   const out: string[] = [];
   let used = 0;
   for (const p of paragraphs) {
-    if (out.length >= MAX_MENTIONS || used + p.length > MAX_MENTION_CHARS) break;
-    if (mentionsFigure(p, number)) {
-      out.push(p);
-      used += p.length;
-    }
+    if (out.length >= MAX_MENTIONS) break;
+    if (used + p.length > MAX_MENTION_CHARS || !mentionsFigure(p, number)) continue;
+    out.push(p);
+    used += p.length;
   }
   return out;
 }
@@ -308,47 +367,136 @@ export interface RefusedFigure {
   reason: string;
 }
 
+const isStr = (v: unknown): v is string => typeof v === "string";
+const optStr = (v: unknown) => v === undefined || v === null || isStr(v);
+
+/** A manifest entry with the fields this module reads, of the types the harness writes, else null. */
+function manifestFigure(v: unknown): ManifestFigure | null {
+  if (!v || typeof v !== "object" || Array.isArray(v)) return null;
+  const f = v as Record<string, unknown>;
+  if (!(f.id === undefined || isStr(f.id)) || !optStr(f.number) || !optStr(f.caption) || !optStr(f.page) || !optStr(f.source_file)) return null;
+  if (!(f.sources === undefined || f.sources === null || (Array.isArray(f.sources) && f.sources.every(isStr)))) return null;
+  // chart_points.py and prepare_tex.py write "tikz" or null
+  if (!(f.drawn_in_tex === undefined || f.drawn_in_tex === null || typeof f.drawn_in_tex === "boolean" || isStr(f.drawn_in_tex))) return null;
+  return {
+    ...(isStr(f.id) ? { id: f.id } : {}),
+    number: (f.number as string | null | undefined) ?? null,
+    caption: (f.caption as string | null | undefined) ?? null,
+    page: (f.page as string | null | undefined) ?? null,
+    source_file: (f.source_file as string | null | undefined) ?? null,
+    sources: (f.sources as string[] | null | undefined) ?? null,
+    drawn_in_tex: !!f.drawn_in_tex,
+  };
+}
+
+/** Why a chart file's printed lines are over a cap, or null. Counted before any other work on the file. */
+function printedOverCap(chart: ChartJson, stem: string): string | null {
+  const lines = textLines(chart.text_blocks ?? []);
+  if (lines.length > CAPS.printedLines) return `work/charts/${stem}.json has ${n(lines.length)} printed lines (cap ${n(CAPS.printedLines)})`;
+  const long = Math.max(0, ...lines.map((l) => l.text.length));
+  if (long > CAPS.printedLineChars) return `a printed line in work/charts/${stem}.json is ${n(long)} characters (cap ${n(CAPS.printedLineChars)})`;
+  return null;
+}
+
 /**
  * Every figure's input, in manifest order, from a bundle's first (agent-less) pass. Reads work/manifest.json,
- * work/charts/<stem>.json, out/paper.md and checks for out/figures/<id>.png.
+ * work/charts/<stem>.json, out/paper.md and checks for out/figures/<id>.png. `error` says why there is no input at
+ * all (a manifest that is not JSON, or has no figure list).
  *
- * A figure whose id or number another manifest figure shares is refused: the crop (out/figures/<id>.png), the agent
- * file (figures/<id>.md) and the mentions (by number) would each belong to either one. The TeX route listed a
- * subfigure caption of 2611.33896v1 as a second fig1 and fig2, and the second fig1 would have been sent the
- * teaser's crop.
+ * A figure is refused, with the reason, when: its manifest entry has fields of the wrong type; its id fails
+ * FIGURE_ID, its number FIGURE_NUMBER or a chart file's stem CHART_STEM; another manifest figure shares its id or
+ * number (the crop out/figures/<id>.png, the agent file figures/<id>.md and the mentions, found by number, would each
+ * belong to either one: the TeX route listed a subfigure caption of 2611.33896v1 as a second fig1 and fig2, and the
+ * second fig1 would have been sent the teaser's crop); one of its chart files is not JSON or not a chart file; or its
+ * input is over a cap in CAPS. A refused figure gets no input, so no agent file.
  */
-export async function figureInputs(bundle: BundleReader): Promise<{ figures: FigureInput[]; refused: RefusedFigure[] }> {
-  const manifest = JSON.parse((await bundle.text("work/manifest.json")) ?? "{}") as { figures?: ManifestFigure[] };
+export async function figureInputs(bundle: BundleReader): Promise<{ figures: FigureInput[]; refused: RefusedFigure[]; error?: string }> {
+  let manifest: unknown;
+  try {
+    manifest = JSON.parse((await bundle.text("work/manifest.json")) ?? "{}");
+  } catch {
+    return { figures: [], refused: [], error: "work/manifest.json is not valid JSON" };
+  }
+  const listed = (manifest as { figures?: unknown } | null)?.figures ?? [];
+  if (!Array.isArray(listed)) return { figures: [], refused: [], error: "work/manifest.json has no figure list" };
   const paragraphs = bodyParagraphs((await bundle.text("out/paper.md")) ?? "");
-  const all = manifest.figures ?? [];
-  const count = (key: (f: ManifestFigure) => string | null | undefined, v: string | null | undefined) =>
-    v == null ? 0 : all.filter((g) => key(g) === v).length;
   const out: FigureInput[] = [];
   const refused: RefusedFigure[] = [];
-  for (const f of all) {
+  const entries = listed.map((v, k) => ({ k, f: manifestFigure(v) }));
+  const named = entries.filter((e): e is { k: number; f: ManifestFigure } => !!e.f && FIGURE_ID.test(figureId(e.f)));
+  const count = (key: (f: ManifestFigure) => string | null | undefined, v: string | null | undefined) =>
+    v == null ? 0 : named.filter((e) => key(e.f) === v).length;
+  for (const { k, f } of entries) {
+    // an entry whose id is not checked yet is named by its place in the manifest
+    if (!f) {
+      refused.push({ id: `manifest figure ${k + 1}`, reason: "its manifest entry has a field of the wrong type" });
+      continue;
+    }
     const id = figureId(f);
+    if (!FIGURE_ID.test(id)) {
+      refused.push({ id: `manifest figure ${k + 1}`, reason: "its id is not a figure id the harness writes" });
+      continue;
+    }
+    const refuse = (reason: string) => refused.push({ id, reason });
+    if (f.number !== null && !FIGURE_NUMBER.test(f.number)) {
+      refuse("its number is not a figure number the harness writes");
+      continue;
+    }
     if (count(figureId, id) > 1 || count((g) => g.number, f.number) > 1) {
       const reason = count(figureId, id) > 1 ? `the manifest lists ${count(figureId, id)} figures with id ${id}`
         : `the manifest lists ${count((g) => g.number, f.number)} figures numbered ${f.number}`;
-      if (!refused.some((r) => r.id === id)) refused.push({ id, reason });
+      if (!refused.some((r) => r.id === id)) refuse(reason);
+      continue;
+    }
+    const stems = chartStems(f);
+    if (stems.some((t) => !CHART_STEM.test(t))) {
+      refuse("a chart file's name is not one this step reads");
+      continue;
+    }
+    const caption = clean(f.caption ?? "");
+    if (caption.length > CAPS.captionChars) {
+      refuse(`the caption is ${n(caption.length)} characters (cap ${n(CAPS.captionChars)})`);
       continue;
     }
     const charts: ChartInput[] = [];
-    for (const stem of chartStems(f)) {
+    let why: string | null = null;
+    for (const stem of stems) {
       const raw = await bundle.text(`work/charts/${stem}.json`);
       if (raw === null) continue;
-      charts.push(chartInput(stem, JSON.parse(raw) as ChartJson, charts.length ? `c${charts.length + 1}` : ""));
+      try {
+        const chart = JSON.parse(raw) as ChartJson;
+        why = printedOverCap(chart, stem);
+        if (why) break;
+        charts.push(chartInput(stem, chart, charts.length ? `c${charts.length + 1}` : ""));
+      } catch (e) {
+        // Python's json writes NaN and Infinity, which are not JSON; a file of another shape fails in chartInput
+        why = e instanceof OverCap ? `panel ${e.panel} of work/charts/${stem}.json ${e.detail}`
+          : `work/charts/${stem}.json is not a chart file this step can read`;
+        break;
+      }
+    }
+    const printed = charts.reduce((a, c) => a + c.text.length, 0);
+    if (!why && printed > CAPS.printedLines) why = `its chart files have ${n(printed)} printed lines (cap ${n(CAPS.printedLines)})`;
+    if (why) {
+      refuse(why);
+      continue;
     }
     const image = `out/figures/${id}.png`;
-    out.push({
+    const input: FigureInput = {
       id,
       number: f.number,
       page: f.page ?? null,
-      caption: clean(f.caption ?? ""),
+      caption,
       image: (await bundle.exists(image)) ? image : null,
       charts,
       mentions: mentionsOf(paragraphs, f.number),
-    });
+    };
+    const size = JSON.stringify(input).length;
+    if (size > CAPS.inputChars) {
+      refuse(`its input is ${n(size)} characters of JSON (cap ${n(CAPS.inputChars)})`);
+      continue;
+    }
+    out.push(input);
   }
   return { figures: out, refused };
 }
