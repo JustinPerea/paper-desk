@@ -194,14 +194,16 @@ test("every page the bundle states must be the page the verifier finds", GATE, (
 test("validate.py: the manifest's pages change nothing, and a wrong stated page fails the run without quoting it", GATE, () => {
   const { graded } = run();
   const base = graded.base;
+  assert.ok(base, "base");
   assert.equal(base.rc, 0, base.stderr);
   assert.equal(base.verdict, "PASS");
   assert.equal(base.line, "- pages stated for a figure, table or equation that are not the page it is printed on: 0 OK");
   assert.match(base.report, /^- numbered figures, tables and equations on the one page that prints their caption or tag: 3\/3$/m);
   assert.match(base.report, /^- unnumbered equations whose display is the glyphs printed in the box stated for them: 2\/2$/m);
-  assert.equal(graded["manifest pages changed"].report, base.report);
+  assert.equal(graded["manifest pages changed"]?.report, base.report);
   for (const c of ["paper.md states another page", "equations.json states another page"]) {
     const g = graded[c];
+    assert.ok(g, c);
     assert.equal(g.verdict, "FAIL", c);
     assert.deepEqual(g.failures, ["stated pages"], c);
     assert.equal(g.line, "- pages stated for a figure, table or equation that are not the page it is printed on: 1 FAIL", c);
