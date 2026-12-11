@@ -304,10 +304,16 @@ caption, table, picture, formula, page header/footer), and engines only *propose
 - **Captions and objects:** `Figure N`/`Table N`, and `Supplementary Figure/Table N` (numbered `S N`; ids
   `figS1`, `table_S1`), also with a letter (`Table S2a`, id `table_S2a`). A heading printed above a table is a
   table's lead line only when it lies over the table's columns. A caption is a caption only if it starts a block and does not continue a sentence
-  ("Table 2 summarizes …" is prose). A caption takes the pictures or tables on its own side (figures above,
-  tables below), and split captions are merged, including a caption continued at the top of the next page.
-  A caption the layout model classes as a heading ("Supplementary Table 4. …") is still a caption when a
-  picture or table is on its page.
+  ("Table 2 summarizes …" is prose). The pairing is `pairing.py`. A table caption first takes the grid printed
+  directly next to it, above or below (a caption next to only one grid takes it first); the other tables go to the
+  side most of the paper's table captions use. Figure captions take the pictures above them, and only those joined
+  to the picture right above the caption. A figure caption also takes an uncaptioned table block directly above it
+  that no table caption is next to (a chart the layout model read as a table), with the short panel titles over it;
+  a figure caption with no block at all is cropped from the drawings above it. Split captions are merged, including
+  a caption continued at the top of the next page. A caption the layout model classes as a heading ("Supplementary
+  Table 4. …") is still a caption when a picture or table is on its page; a figure caption in a text block, when a
+  picture or table is on its page or vector drawings sit right above it. A figure caption printed above the
+  Abstract on page 1, under a picture, is a caption, not part of the author block.
 - **Tables:** cells are rebuilt from the PDF's words on the layout model's cell grid, so a word spanning two
   cells merges them. The words carry their scripts (`pdftext.script_words`): `36^{+5}_{−4}M_{⊙}`, `Ca^{2+}`. A table continued on the next pages is one table (manifest `pages`), and the repeated
   header row is given once. The validator excludes the repeated copies and lists each one in the report.

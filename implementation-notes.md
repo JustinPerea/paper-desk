@@ -902,7 +902,8 @@ recorded vertices.
   region code that this change touches.
 - Measured on the six test papers, PDF route, docling off, main (0d58cfc) against this branch. Figures counts
   numbered figures with a crop box. Tables counts numbered tables whose CSV's first data row is the one printed under
-  that caption, checked against `pdftotext -layout`.
+  that caption. Every table whose blocks changed was checked against `pdftotext -layout`; the others keep the same
+  blocks as on main, and their first rows were read for plausibility only.
 
   | Paper | Verdict | Accounted % | Exact 8-gram % | Figures | Tables |
   |---|---|---|---|---|---|
