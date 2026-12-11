@@ -41,6 +41,13 @@ bad_agent = any("999.99" in f.read_text(errors="replace") for f in agent_files)
 if action == "fail" or (action == "fail_if_agent" and agent_files):
     print(label + " stand-in failed")
     sys.exit(3)
+if action == "term_writes":  # on SIGTERM, writes a file and exits: a stage that stops cleanly when it is asked to
+    def on_term(signum, frame):
+        (P.parent / "term.txt").write_text("written on SIGTERM\n")
+        os._exit(0)
+    signal.signal(signal.SIGTERM, on_term)
+    (P.parent / "ready.txt").write_text("ready\n")
+    time.sleep(120)
 if action in ("plant_links", "plant_fifo"):  # a stage that plants a link or a FIFO where the run writes its record
     t = P.parent / "outside_target.txt"
     t.write_text("outside\n")
@@ -399,6 +406,21 @@ cp = safe_exec.run_until([sys.executable, "-c", code, str(left)], far())
 pid = int(left.read_text())
 PIDS.append(pid)
 until["left_behind"] = {"returncode": cp.returncode, "seconds": round(time.monotonic() - t0, 2), "gone": gone(pid)}
+
+# The deadline gives a program that stops when it is asked to its grace before SIGKILL: SIGTERM first, and the file
+# the program writes on SIGTERM is there
+P = paper("grace")
+(P.parent / "spec.json").write_text(json.dumps({"tex:4b raster charts": "term_writes"}))
+t0 = time.monotonic()
+try:
+    safe_exec.run_until([sys.executable, str(STAGE), "tex", "4b raster charts", str(P)], time.monotonic() + 4.0,
+                        capture_output=True, text=True)
+    raised = None
+except safe_exec.TimeoutExpired as e:
+    raised = type(e).__name__
+until["grace"] = {"raised": raised, "seconds": round(time.monotonic() - t0, 2),
+                  "ready": (P.parent / "ready.txt").exists(),
+                  "term": (P.parent / "term.txt").read_text() if (P.parent / "term.txt").exists() else None}
 
 # The deadline, with a grandchild that ignores SIGTERM and holds the captured pipes
 P = paper("deadline")

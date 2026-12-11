@@ -45,6 +45,7 @@ type Out = Record<string, Run> & {
     finished: { returncode: number; stdout: string };
     left_behind: { returncode: number; seconds: number; gone: boolean };
     deadline: { raised: string | null; seconds: number; gone: Record<string, boolean> };
+    grace: { raised: string | null; seconds: number; ready: boolean; term: string | null };
     parent_term: { parent_returncode: number | string; gone: Record<string, boolean> };
   };
 } & Record<string, Drive>;
@@ -313,6 +314,15 @@ test("run_until stops the whole process group at the deadline, after a program e
   assert.equal(u.left_behind.gone, true);
   assert.equal(u.parent_term.parent_returncode, -15);
   assert.deepEqual(u.parent_term.gone, { stage: true, grandchild: true });
+});
+
+test("run_until sends SIGTERM at its deadline and waits its grace before SIGKILL: a program that writes a file on SIGTERM gets to", skip, () => {
+  const g = results().until.grace;
+  assert.equal(g.ready, true, "the program installed its handler before the deadline");
+  assert.equal(g.raised, "TimeoutExpired");
+  assert.equal(g.term, "written on SIGTERM\n");
+  // the deadline came at 4 s, and the program exited on SIGTERM at once: not a whole grace period later
+  assert.ok(g.seconds >= 4 && g.seconds < 4 + 1.5, String(g.seconds));
 });
 
 test("cli.py starts stages only through safe_exec.run, and never through run_until", () => {
