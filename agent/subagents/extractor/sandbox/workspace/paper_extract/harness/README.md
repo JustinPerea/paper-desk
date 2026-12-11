@@ -318,7 +318,18 @@ caption, table, picture, formula, page header/footer), and engines only *propose
   vector drawings sit right above it and it starts like the paper's other figure captions (the same separator after
   the number, and not a lowercase letter, comma or opening parenthesis straight after it, so "Figure 3, left,
   shows …" is prose). A figure caption printed above the
-  Abstract on page 1, under a picture, is a caption, not part of the author block.
+  Abstract on page 1, under a picture, is a caption, not part of the author block. A table block with a table
+  caption printed inside it (over at least half the caption's width) is cut there before pairing, one table per
+  part, each with only its own rows of the layout model's grid; a row the caption overlaps is clipped to the part it
+  reaches into and kept only if at least 4 pt of it and some words lie in that clipped part. A ruled
+  table printed in the right-hand part of a text block, with body text wrapped round it on the left, is cut out of
+  the block before pairing: a span inset by at least a quarter of the block's width starts a table caption's label,
+  at least two rules at least 60% as wide as the column right of it lie below it in the block, and no word crosses
+  the gutter left of the label down to the last rule. The caption runs from the label to the first rule and the grid
+  from the first rule to the last, and the run of rules stops before another caption's label or a blank stretch
+  taller than a printed line; its cells are one row per printed line and one column per gap no word crosses. Each
+  caption label of the block is tried, so two such tables in one column both come out (at most 8 per block). The
+  rest of the block stays body text, where the block was, followed by each table's caption and grid.
 - **Tables:** cells are rebuilt from the PDF's words (`table_grid.py`), so a word spanning two cells merges
   them. The layout model's columns are kept when they agree with the gutters the body words leave; otherwise the
   columns are fitted from those gutters, anchored on the header line (its margins count as gaps). Lines of one
