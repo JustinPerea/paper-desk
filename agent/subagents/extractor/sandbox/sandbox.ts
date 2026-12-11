@@ -367,7 +367,7 @@ sys.exit(0 if got == want else "a program the harness starts: " + repr(got))
   'B="$S/out/smoke/out"',
   'if ! test -s "$B/paper.md" || ! test -s "$B/index.json"; then tail -c 3000 "$S/log"; exit 1; fi',
   // uploadBundle's listing on this bundle: GNU find's -printf, every entry a folder or a plain file, sizes as stat gives them.
-  `L=$(set -o pipefail; find "$B" -mindepth 1 \\( -type d -printf 'd\\t0\\t%P\\n' \\) -o \\( -type f -printf 'f\\t%s\\t%P\\n' \\) -o -printf 'x\\t0\\t%P\\n' | head -c 262145) || { echo "bundle listing failed"; exit 1; }`,
+  `L=$(set -o pipefail; find "$B" -mindepth 1 \\( -type d -uid "$(id -u)" -printf 'd\\t0\\t%P\\n' \\) -o \\( -type f -links 1 -uid "$(id -u)" -printf 'f\\t%s\\t%P\\n' \\) -o -printf 'x\\t0\\t%P\\n' | head -c 262145) || { echo "bundle listing failed"; exit 1; }`,
   `printf "%s\\n" "$L" | ${VENV}/bin/python -I -c '
 import os, sys
 rows = [line.split("\\t") for line in sys.stdin.read().splitlines() if line]

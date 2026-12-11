@@ -1,11 +1,11 @@
 import { createHash } from "node:crypto";
-import { lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { linkSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
 import { defaultGitHubAuth, type GitHubInboundContext } from "eve/channels/github";
 import { JUSTIN_GITHUB_ID } from "../../agent/lib/comment-gate";
 import { credentials } from "../../agent/lib/github";
-import { unprivilegedText } from "../../agent/lib/extract-core";
+import { listingCommand, reportCheckCommand, unprivilegedText } from "../../agent/lib/extract-core";
 import { extractPrompt } from "../../agent/lib/extract-flow";
 import { NETWORK_PROBE } from "../../agent/lib/video-config";
 import extractPdf from "../../agent/subagents/extractor/tools/extract_pdf";
@@ -37,7 +37,7 @@ export const JUSTIN_AUTH = defaultGitHubAuth({
 } as unknown as GitHubInboundContext);
 
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
-const REPORT_PASS = "# Validation report\n\n**Verdict: PASS**\n\n- Exact 8-gram coverage (strictest view): **99.75%**\n- Accounted for: **100.00%**\n";
+export const REPORT_PASS = "# Validation report\n\n**Verdict: PASS**\n\n- Exact 8-gram coverage (strictest view): **99.75%**\n- Accounted for: **100.00%**\n";
 
 /** The files the harness's PDF route leaves in out/, small: text, data, an empty table part and two PNG crops. */
 export function syntheticBundle(stem: string): Record<string, string | Uint8Array> {
@@ -75,8 +75,13 @@ export class FakeExtractSandbox {
   pages: number | null = 30;
   /** Replaces the harness command's exit status (124 is what timeout returns when it stopped the run). */
   harnessExit?: number;
-  /** Changes the bundle the extract command writes; a symlink is written for a value of { symlink: target }. */
-  bundle: (stem: string) => Record<string, string | Uint8Array | { symlink: string }> = syntheticBundle;
+  /**
+   * Changes the bundle the extract command writes. A value of { symlink: target } writes a symlink; { hardlink: path }
+   * a second link to that file (a path in the sandbox, from its working folder).
+   */
+  bundle: (stem: string) => Record<string, string | Uint8Array | { symlink: string } | { hardlink: string }> = syntheticBundle;
+  /** Paths under out/ that the listing and the report check take as owned by another user; a test can't chown. */
+  foreign = new Set<string>();
   /** Files the extract command writes beside out/, in the paper's folder (agent/, work/, raw/), as the harness keeps them. */
   beside: (stem: string) => Record<string, string | Uint8Array> = () => ({});
 
@@ -161,25 +166,42 @@ export class FakeExtractSandbox {
       for (const [rel, content] of Object.entries(this.bundle(stem))) {
         mkdirSync(dirname(join(out, rel)), { recursive: true });
         if (typeof content === "object" && "symlink" in content) symlinkSync(content.symlink, join(out, rel));
+        else if (typeof content === "object" && "hardlink" in content) linkSync(this.at(content.hardlink), join(out, rel));
         else writeFileSync(join(out, rel), content);
       }
       return done(this.harnessExit ?? (/Verdict: PASS/.test(String(this.bundle(stem)["validation_report.md"] ?? "")) ? 0 : 1));
     }
     const tail = /^tail -c (\d+) extract\/run\.log$/.exec(command);
     if (tail) return done(0, readFileSync(this.at("extract/run.log"), "utf8").slice(-Number(tail[1])));
-    const find = /^set -o pipefail; find (extract\/out\/\S+\/out) -mindepth 1 .* \| head -c (\d+)$/.exec(command);
+    // The sandbox user owns what it wrote, unless the test says otherwise.
+    const own = (st: { uid: number }, rel: string) => st.uid === process.getuid!() && !this.foreign.has(rel);
+    const check = /^find (extract\/out\/(\S+)\/out)\/validation_report\.md -maxdepth 0 /.exec(command);
+    if (check) {
+      if (command !== reportCheckCommand(check[2]!)) return done(127, "", `unexpected command: ${command}`);
+      const path = `${check[1]}/validation_report.md`;
+      let st;
+      try {
+        st = lstatSync(this.at(path));
+      } catch {
+        return done(1, "", `find: '${path}': No such file or directory`);
+      }
+      return done(0, st.isFile() && st.nlink === 1 && own(st, "validation_report.md") ? `${path}\n` : "");
+    }
+    const find = /^set -o pipefail; find (extract\/out\/\S+\/out) -mindepth 1 /.exec(command);
     if (find) {
+      if (command !== listingCommand(find[1]!)) return done(127, "", `unexpected command: ${command}`);
       const base = this.at(find[1]!);
       const lines: string[] = [];
+      // as find does: a folder the sandbox user owns is d, a plain file with one link that it owns is f, anything else x
       const walk = (dir: string) => {
         for (const name of readdirSync(dir).sort()) {
           const full = join(dir, name);
           const st = lstatSync(full);
           const rel = relative(base, full);
           if (st.isDirectory()) {
-            lines.push(`d\t0\t${rel}`);
+            lines.push(own(st, rel) ? `d\t0\t${rel}` : `x\t0\t${rel}`);
             walk(full);
-          } else lines.push(st.isFile() ? `f\t${st.size}\t${rel}` : `x\t0\t${rel}`);
+          } else lines.push(st.isFile() && st.nlink === 1 && own(st, rel) ? `f\t${st.size}\t${rel}` : `x\t0\t${rel}`);
         }
       };
       try {
@@ -190,7 +212,7 @@ export class FakeExtractSandbox {
       this.afterList?.(base);
       // head -c cuts the listing; find then dies of SIGPIPE, and pipefail reports it
       const listing = lines.map((l) => `${l}\n`).join("");
-      const max = Number(find[2]);
+      const max = Number(/ \| head -c (\d+)$/.exec(command)![1]);
       return listing.length > max ? done(141, listing.slice(0, max)) : done(0, listing);
     }
     return done(127, "", `unexpected command: ${command}`);

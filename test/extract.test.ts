@@ -86,6 +86,7 @@ test("every command the extractor's server sends runs in its own PID namespace, 
     core.pageCountCommand("extract/2611.33791v1.pdf"),
     core.listingCommand("extract/out/2611.33791v1/out"),
     core.clearReportCommand("2611.33791v1"),
+    core.reportCheckCommand("2611.33791v1"),
   ];
   for (const c of commands) assert.equal(core.unprivilegedText(core.unprivileged(c)), c, c);
   // bash reads each word back as the exact text, whatever quotes, backslashes, dollars or newlines it holds
@@ -105,14 +106,16 @@ test("extract-steps.ts sends every sandbox command through one function, which w
   const fn = src.slice(src.indexOf("function runUnprivileged("), src.indexOf("\n}\n", src.indexOf("function runUnprivileged(")));
   assert.ok(fn.includes("const wrapped = core.unprivileged(command);") && fn.includes("sandbox.run(env ? { command: wrapped, env } : { command: wrapped })"));
   assert.doesNotMatch(src, /sandbox\??\.(exec|spawn|runCommand)\(/);
-  assert.equal(src.split("runUnprivileged(sandbox, ").length - 1, 7);
+  assert.equal(src.split("runUnprivileged(sandbox, ").length - 1, 8);
 });
 
 test("the bundle listing is cut one byte past its cap, and the page count keeps only pdfinfo's Pages line", () => {
   assert.equal(
     core.listingCommand("extract/out/2611.33791v1/out"),
-    "set -o pipefail; find extract/out/2611.33791v1/out -mindepth 1 \\( -type d -printf 'd\\t0\\t%P\\n' \\) -o \\( -type f -printf 'f\\t%s\\t%P\\n' \\) -o -printf 'x\\t0\\t%P\\n' | head -c 262145",
+    "set -o pipefail; find extract/out/2611.33791v1/out -mindepth 1 \\( -type d -uid \"$(id -u)\" -printf 'd\\t0\\t%P\\n' \\) -o \\( -type f -links 1 -uid \"$(id -u)\" -printf 'f\\t%s\\t%P\\n' \\) -o -printf 'x\\t0\\t%P\\n' | head -c 262145",
   );
+  // the report is read only when it passes the same rule as a bundle file
+  assert.equal(core.reportCheckCommand("2611.33791v1"), 'find extract/out/2611.33791v1/out/validation_report.md -maxdepth 0 -type f -links 1 -uid "$(id -u)"');
   assert.equal(core.pageCountCommand("extract/2611.33791v1.pdf"), "set -o pipefail; timeout -k 5 60 pdfinfo extract/2611.33791v1.pdf 2>/dev/null | grep '^Pages:' | head -c 256");
   assert.equal(core.parsePageCount("Pages:          28\n"), 28);
   assert.equal(core.parsePageCount("Pages: 150"), 150);

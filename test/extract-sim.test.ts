@@ -7,7 +7,7 @@ import { gatePaper, openPaperPr } from "../agent/lib/extract-steps";
 import extractPdf from "../agent/subagents/extractor/tools/extract_pdf";
 import publishNight from "../agent/tools/publish_night";
 import { FakeGitHub } from "./support/fake-github";
-import { ABS_HTML, FAKE_PDF, FakeExtractSandbox, ID, JUSTIN_AUTH, runExtract, sha256, syntheticBundle, withFakeFetch } from "./support/extract-sim";
+import { ABS_HTML, FAKE_PDF, FakeExtractSandbox, ID, JUSTIN_AUTH, REPORT_PASS, runExtract, sha256, syntheticBundle, withFakeFetch } from "./support/extract-sim";
 import { APP_AUTH } from "./support/night-sim";
 
 /**
@@ -104,6 +104,9 @@ test("a CC BY paper becomes a PR adding papers/<id>/ with its attribution; nothi
   assert.equal(box.commands[2], `rm -f extract/out/${ID}/out/validation_report.md`);
   assert.equal(box.commands[3], `timeout -k 30 600 /opt/paper-extract/venv/bin/paper-extract run extract/${ID}.pdf --route pdf --out extract/out > extract/run.log 2>&1`);
   assert.deepEqual(box.envs[3], { TIKTOKEN_CACHE_DIR: "/opt/paper-extract/tiktoken" });
+  // the report is read only once it is shown to be a plain file with one link that the sandbox user owns
+  assert.equal(box.commands[4], `find extract/out/${ID}/out/validation_report.md -maxdepth 0 -type f -links 1 -uid "$(id -u)"`);
+  assert.equal(box.streamed[0], `extract/out/${ID}/out/validation_report.md`);
   assert.deepEqual(new Uint8Array((await box.readBinaryFile({ path: `extract/${ID}.pdf` }))!), FAKE_PDF);
 
   // publish_night refuses it: only night/<date> branches merge without a person.
@@ -257,6 +260,44 @@ test("only a PASS bundle from a run that exited 0 and finished in time, naming t
     assert.match(result.summary, expected, String(exit));
     if (exit !== 1) assert.deepEqual(box.streamed, [], "a stopped run's report is not read");
     assert.deepEqual(refsOf(github), ["main"]);
+  }
+});
+
+test("the listing and the report read take only plain files with one link that the sandbox user owns; anything else refuses", async () => {
+  const report = `extract/out/${ID}/out/validation_report.md`;
+  const bundles: [string, (box: FakeExtractSandbox) => void][] = [
+    ["a second link to the staged PDF", (box) => (box.bundle = (s) => ({ ...syntheticBundle(s), "parts/sec02.md": { hardlink: `extract/${ID}.pdf` } }))],
+    ["a file another user owns", (box) => box.foreign.add("paper.md")],
+    ["a folder another user owns", (box) => box.foreign.add("parts")],
+  ];
+  for (const [name, change] of bundles) {
+    const box = sandbox();
+    change(box);
+    const { result, github } = await runExtract({ sandbox: box });
+    assert.equal(result.pr, null, name);
+    assert.match(result.summary, /\(bundle_rejected\)/, name);
+    assert.deepEqual(refsOf(github), ["main"], name);
+    // the listing refused it before any bundle file was read; only the report was
+    assert.deepEqual(box.streamed, [report], name);
+  }
+  // A report that is a second link to another file, or that another user owns, is not read: the run has no verdict.
+  const reports: [string, (box: FakeExtractSandbox) => void][] = [
+    ["a report that is a second link", (box) => {
+      box.beside = () => ({ "work/report.md": REPORT_PASS });
+      box.bundle = (s) => ({ ...syntheticBundle(s), "validation_report.md": { hardlink: `extract/out/${ID}/work/report.md` } });
+      box.harnessExit = 0;
+    }],
+    ["a report another user owns", (box) => box.foreign.add("validation_report.md")],
+  ];
+  for (const [name, change] of reports) {
+    const box = sandbox();
+    change(box);
+    const { result, github } = await runExtract({ sandbox: box });
+    assert.equal(result.pr, null, name);
+    assert.match(result.summary, /\(extraction_failed\)/, name);
+    assert.deepEqual(refsOf(github), ["main"], name);
+    assert.deepEqual(box.streamed, [], name);
+    assert.ok(box.commands.includes(`find ${report} -maxdepth 0 -type f -links 1 -uid "$(id -u)"`), name);
   }
 });
 

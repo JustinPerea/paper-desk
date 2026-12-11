@@ -168,7 +168,10 @@ export async function runExtraction(ctx: WorkflowStepToolContext, id: string): P
   if (clear.exitCode !== 0) throw new Error(`extract_pdf: could not remove an old validation report (exit ${clear.exitCode})`);
   const r = await runUnprivileged(sandbox, core.runCommand(id), { ...core.EXTRACT_ENV });
   const timedOut = core.TIMED_OUT_EXIT_CODES.includes(r.exitCode);
-  const report = timedOut ? null : await readBounded(sandbox, `${core.bundleDir(id)}/validation_report.md`, core.MAX_REPORT_BYTES);
+  // the report is read only when it is a plain file with one link that the sandbox user owns, as every bundle file is
+  const reportPath = `${core.bundleDir(id)}/validation_report.md`;
+  const check = timedOut ? null : await runUnprivileged(sandbox, core.reportCheckCommand(id));
+  const report = check?.exitCode === 0 && check.stdout === `${reportPath}\n` ? await readBounded(sandbox, reportPath, core.MAX_REPORT_BYTES) : null;
   if (!(report instanceof Uint8Array)) {
     const tail = await runUnprivileged(sandbox, `tail -c 1000 ${core.RUN_LOG}`);
     console.warn(`extract_pdf: ${timedOut ? "the harness hit its time limit" : "no readable validation report"} (exit ${r.exitCode}): ${tail.stdout}`);

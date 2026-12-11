@@ -71,12 +71,18 @@ export const runCommand = (id: string) => `${HARNESS_TIME_LIMIT} ${extractComman
 /** The bundle listing's longest output; a longer one is refused, not cut short. */
 export const MAX_LISTING_BYTES = 256 * 1024;
 /**
- * Lists a bundle folder as `kind<TAB>bytes<TAB>path` lines (d for a folder, f for a plain file, x for anything else),
- * cut at one byte past MAX_LISTING_BYTES; with pipefail a cut listing exits non-zero. The template's smoke run runs the
- * same command on its own bundle (test/extractor-sandbox.test.ts holds them equal).
+ * Lists a bundle folder as `kind<TAB>bytes<TAB>path` lines, cut at one byte past MAX_LISTING_BYTES; with pipefail a cut
+ * listing exits non-zero. d is a folder the sandbox user owns, f a plain file with one link that the sandbox user owns,
+ * and x anything else, which refuses the bundle. The template's smoke run runs the same command on its own bundle
+ * (test/extractor-sandbox.test.ts holds them equal).
  */
 export const listingCommand = (dir: string) =>
-  `set -o pipefail; find ${dir} -mindepth 1 \\( -type d -printf 'd\\t0\\t%P\\n' \\) -o \\( -type f -printf 'f\\t%s\\t%P\\n' \\) -o -printf 'x\\t0\\t%P\\n' | head -c ${MAX_LISTING_BYTES + 1}`;
+  `set -o pipefail; find ${dir} -mindepth 1 \\( -type d -uid "$(id -u)" -printf 'd\\t0\\t%P\\n' \\) -o \\( -type f -links 1 -uid "$(id -u)" -printf 'f\\t%s\\t%P\\n' \\) -o -printf 'x\\t0\\t%P\\n' | head -c ${MAX_LISTING_BYTES + 1}`;
+/**
+ * Prints the report's path only when it is a plain file with one link that the sandbox user owns, the rule the listing
+ * holds every bundle file to; the report is read only then.
+ */
+export const reportCheckCommand = (id: string) => `find ${bundleDir(id)}/validation_report.md -maxdepth 0 -type f -links 1 -uid "$(id -u)"`;
 
 /**
  * The most pages a PDF may have. The five test papers run 28 to about 40 pages and took 14 to 47 s; 150 pages at the
