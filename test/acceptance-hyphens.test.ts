@@ -296,9 +296,10 @@ describe("the truth check", () => {
   it("needs the PDF's page count, and checks the hyphen file's pages against it", () => {
     const t = loadTruth(join(truthDir, "2611.33402v1.json"));
     equal(t.pages, 16);
-    deepEqual(truthProblems({ ...t, pages: 0 }).map((v) => v.item), ["pages"]);
+    // the text truth names its page count too, and must agree
+    deepEqual(truthProblems({ ...t, pages: 0 }).map((v) => v.item), ["pages", "text"]);
     const { pages: _gone, ...none } = t;
-    deepEqual(truthProblems(none as GroundTruth).map((v) => v.item), ["pages"]);
+    deepEqual(truthProblems(none as GroundTruth).map((v) => v.item), ["pages", "text"]);
     const [first, ...rest] = t.hyphens!.entries;
     const late = { ...t.hyphens!, entries: [{ ...first!, page: 17 }, ...rest] };
     deepEqual(truthProblems({ ...t, hyphens: late }).map((v) => v.item), ["hyphens"]);

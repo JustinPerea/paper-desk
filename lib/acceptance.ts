@@ -8,16 +8,24 @@
  * malformed field FAILs (family `truth`), and so does a family that gives another number of verdicts than its truth
  * entries call for (`coverage`). `url-split` needs no truth and gives one verdict.
  *
- * Families: truth, table, table-shape, table-numbers, table-cells, heading, heading-body, references, hyphen, accent,
- * equation1, break, url-split, coverage. The three table-* families are in lib/acceptance-tables.ts; their truth, every printed
- * row of every table, is in ground-truth/tables/<id>.json, which `loadTruth` reads into `table_grids`. The hyphen family is
- * in lib/acceptance-hyphens.ts; its truth, every line-end hyphen of the PDF, is in ground-truth/hyphens/<id>.json, which
- * `loadTruth` reads into `hyphens`.
+ * Families: truth, table, table-shape, table-numbers, table-cells, table-md, heading, heading-body, references, text,
+ * figure-text, display, slot, blocks, hyphen, accent, equation1, break, url-split, coverage. The table-shape,
+ * table-numbers, table-cells and table-md families are in lib/acceptance-tables.ts; their truth, every printed row of
+ * every table, is in ground-truth/tables/<id>.json, which `loadTruth` reads into `table_grids`. The hyphen family is in
+ * lib/acceptance-hyphens.ts; its truth, every line-end hyphen of the PDF, is in ground-truth/hyphens/<id>.json, which
+ * `loadTruth` reads into `hyphens`. The text, figure-text, display, slot and blocks families read paper.md through the
+ * extractor's block registry (lib/acceptance-registry.ts); their truth, every word the PDF prints with its class, is in
+ * ground-truth/text/<id>.json, which `loadTruth` reads into `text`. The text and figure-text families are in
+ * lib/acceptance-text.ts, display in lib/acceptance-display.ts, slot in lib/acceptance-slots.ts.
  */
 import { existsSync, readFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { checkHyphenTruth, hyphenTruthProblem, type HyphenTruth } from "./acceptance-hyphens.ts";
-import { checkTableGrids, gridTruthProblem, type TableGridTruth } from "./acceptance-tables.ts";
+import { checkPipeTables, checkTableGrids, gridTruthProblem, type MdPipeTable, type TableGridTruth } from "./acceptance-tables.ts";
+import { loadRegistry, type Registry } from "./acceptance-registry.ts";
+import { checkFigureText, checkRunningText, paperTextOnly, readPaperText, type TextTruth } from "./acceptance-text.ts";
+import { checkDisplays } from "./acceptance-display.ts";
+import { checkSlots, slotFamilyItems } from "./acceptance-slots.ts";
 
 export interface Verdict {
   family: string;
@@ -35,7 +43,8 @@ export interface GroundTruth {
     items?: Array<{ label: string; caption_start: string; distinct_cell: string }> | null;
   } | null;
   headings?: Array<{ text: string; text_directly_under?: boolean }> | null;
-  references?: { count: number; first_entry_start: string; last_entry_start: string } | null;
+  /** `numbered`: the list prints its keys as numbers, which the reference keys must read 1 to count in order. */
+  references?: { count: number; numbered?: boolean; first_entry_start: string; last_entry_start: string } | null;
   /** The hand-read sample of line-end hyphens; `hyphens` must hold each of them as it is. */
   line_end_hyphens?: Array<{ page: number; printed: string; word: string; context: string }> | null;
   accented_names?: Array<{ name: string }> | null;
@@ -52,6 +61,19 @@ export interface GroundTruth {
    * Absent when there is no such file; null only when the file reads null, which the truth check fails.
    */
   hyphens?: HyphenTruth | null;
+  /** The arXiv record's metadata, which the header's slots are read against. */
+  arxiv?: {
+    id: string;
+    title: string;
+    authors: string[];
+    submitted: string | null;
+    updated: string | null;
+    categories: string[];
+    comment: string | null;
+    licence: string | null;
+  } | null;
+  /** Every word the PDF prints, with its class and region, from ground-truth/text/<id>.json; always required. */
+  text?: TextTruth | null;
 }
 
 /** The truth fields every truth file must have, each explicitly null or [] when the PDF has none. */
@@ -61,8 +83,8 @@ export const TRUTH_FIELDS = [
 
 /** Every family, in the order checkBundle reports them. */
 export const FAMILIES = [
-  "truth", "table", "table-shape", "table-numbers", "table-cells", "heading", "heading-body", "references", "hyphen", "accent", "equation1", "break", "url-split",
-  "coverage",
+  "truth", "table", "table-shape", "table-numbers", "table-cells", "table-md", "heading", "heading-body", "references", "text",
+  "figure-text", "display", "slot", "blocks", "hyphen", "accent", "equation1", "break", "url-split", "coverage",
 ] as const;
 
 // ---------------------------------------------------------------- normalization
@@ -835,6 +857,10 @@ export function truthProblems(truth: GroundTruth): Verdict[] {
     const why = hyphenTruthProblem(t.id, t.line_end_hyphens, t.hyphens, t.pages);
     if (why !== null) bad("hyphens", why);
   }
+  {
+    const why = textTruthProblem(t.text, t.id, t.pages);
+    if (why !== null) bad("text", why);
+  }
   if ("equation1" in t) {
     const e = t.equation1 as { symbols?: unknown; unordered?: unknown } | null;
     if (!isObjectOrNull(e)) bad("equation1", "not an object or null");
@@ -843,6 +869,25 @@ export function truthProblems(truth: GroundTruth): Verdict[] {
     }
   }
   return out;
+}
+
+/** What is wrong with the text truth's shape, or null. Each run's region must be a figure or display the truth lists. */
+export function textTruthProblem(text: unknown, id: unknown, pages: unknown): string | null {
+  if (text === undefined || text === null) return "missing: every printed word comes from ground-truth/text/<id>.json";
+  const x = text as Partial<TextTruth>;
+  if (typeof x !== "object" || Array.isArray(x)) return "not an object";
+  if (x.id !== id) return `its id ${JSON.stringify(x.id)} is not the truth's ${JSON.stringify(id)}`;
+  if (x.pages !== pages) return `${x.pages} pages, the truth's ${pages}`;
+  for (const k of ["tables", "figures", "displays", "equation_numbers", "runs"] as const) if (!Array.isArray(x[k])) return `${k} is not a list`;
+  const figures = new Set((x.figures ?? []).map((f) => f.label));
+  const displays = new Set((x.displays ?? []).map((d) => d.id));
+  for (const r of x.runs ?? []) {
+    if (!(Number.isInteger(r.p) && r.p >= 1 && r.p <= (pages as number)) || !["r", "f", "t", "e", "x"].includes(r.c) || typeof r.t !== "string" || r.t === "") return `a run is malformed: ${JSON.stringify(r).slice(0, 80)}`;
+    if (r.c === "f" && !figures.has(r.in as string)) return `a figure run is in ${JSON.stringify(r.in)}, which figures[] doesn't list`;
+    if (r.c === "e" && !displays.has(r.in as string)) return `a display run is in ${JSON.stringify(r.in)}, which displays[] doesn't list`;
+  }
+  for (const e of x.equation_numbers ?? []) if (!displays.has(e.display)) return `equation (${e.number}) names ${e.display}, which displays[] doesn't list`;
+  return null;
 }
 
 /** The number of verdicts each family must give for this truth. */
@@ -862,6 +907,12 @@ export function expectedCounts(truth: GroundTruth): Record<string, number> {
     equation1: truth.equation1 ? 1 : 0,
     break: n(truth.breaks),
     "url-split": 1,
+    "table-md": n(truth.tables?.items) + 1,
+    text: truth.text?.pages ?? 0,
+    "figure-text": n(truth.text?.figures) + 1,
+    display: n(truth.text?.displays) + 1,
+    slot: slotFamilyItems(true).length,
+    blocks: 1,
   };
 }
 
@@ -888,6 +939,8 @@ export function loadTruth(file: string): GroundTruth {
   if (existsSync(grids)) truth.table_grids = (JSON.parse(readFileSync(grids, "utf8")) as { tables: TableGridTruth[] }).tables;
   const hyphens = join(dirname(file), "hyphens", basename(file));
   if (existsSync(hyphens)) truth.hyphens = JSON.parse(readFileSync(hyphens, "utf8")) as HyphenTruth;
+  const text = join(dirname(file), "text", basename(file));
+  if (existsSync(text)) truth.text = JSON.parse(readFileSync(text, "utf8")) as TextTruth;
   return truth;
 }
 
@@ -898,18 +951,75 @@ export function checkBundle(dir: string, truth: GroundTruth): Verdict[] {
   const paperRead = readText(dir, "paper.md");
   const paper = paperRead.value === null ? null : paperRead.value.replace(/\r\n/g, "\n");
   const lines = paper === null ? null : paper.split("\n");
+  const paperFamilies = checkPaperText(dir, truth, paper, paperRead.error);
   const vs = [
     ...checkTables(dir, truth, lines, paperRead.error),
     ...checkTableGrids(dir, (truth.tables?.items ?? []).map((t) => t.label), truth.table_grids),
     ...checkHeadings(truth, lines, paperRead.error),
     ...checkReferences(dir, truth),
-    ...checkHyphenTruth(truth.hyphens, paper, paperRead.error),
+    ...paperFamilies.verdicts,
+    ...(paperFamilies.paperText === null
+      ? hyphenItemsFail(truth, paperFamilies.problem ?? paperRead.error ?? "paper.md unavailable")
+      : checkHyphenTruth(truth.hyphens, paperFamilies.paperText, null)),
     ...checkAccents(dir, truth, paper, paperRead.error),
     ...checkEquation(dir, truth),
     ...checkBreaks(truth, paper, paperRead.error),
     ...checkUrlSplit(dir, paper, paperRead.error),
   ];
   return [...vs, ...coverageVerdicts(truth, vs)];
+}
+
+function hyphenItemsFail(truth: GroundTruth, reason: string): Verdict[] {
+  return checkHyphenTruth(truth.hyphens, null, reason);
+}
+
+/** The families that read paper.md through the block registry, and the paper text the hyphen family reads. */
+function checkPaperText(dir: string, truth: GroundTruth, paper: string | null, paperErr: string | null): { verdicts: Verdict[]; paperText: string | null; problem: string | null } {
+  const text = truth.text as TextTruth;
+  const items = (): Array<[string, string[]]> => [
+    ["table-md", [...(truth.tables?.items ?? []).map((t) => t.label), "strays"]],
+    ["text", Array.from({ length: text.pages }, (_, i) => `page ${i + 1}`)],
+    ["figure-text", [...text.figures.map((f) => f.label), "strays"]],
+    ["display", [...text.displays.map((d) => d.id), "strays"]],
+    ["slot", slotFamilyItems(true)],
+    ["blocks", ["declared forms"]],
+  ];
+  const failAll = (why: string): { verdicts: Verdict[]; paperText: null; problem: string } => ({ verdicts: items().flatMap(([f, is]) => allFail(f, is, why)), paperText: null, problem: why });
+  if (paper === null) return failAll(paperErr ?? "paper.md unavailable");
+  let reg: Registry;
+  try {
+    reg = loadRegistry();
+  } catch (e) {
+    return failAll(`the block registry doesn't load: ${(e as Error).message}`);
+  }
+  const r = readPaperText(reg, paper, text);
+  const pipes: MdPipeTable[] = r.pieces
+    .filter((p) => p.reader === "table")
+    .map((p) => {
+      const scope = r.reading.segments[p.segment]?.scope ?? null;
+      return { line: p.line, text: p.text ?? "", table: scope?.kind === "table" ? scope.number : null };
+    });
+  const problems = r.reading.problems;
+  const verdicts = [
+    ...checkPipeTables(dir, (truth.tables?.items ?? []).map((t) => t.label), pipes),
+    ...checkRunningText(text, r),
+    ...checkFigureText(text, r),
+    ...checkDisplays(reg, text, r),
+    ...checkSlots(r.reading, {
+      id: truth.id as string,
+      pages: truth.pages as number,
+      arxiv: truth.arxiv ?? null,
+      references: truth.references ?? null,
+      grids: truth.table_grids ?? [],
+      text,
+      running: r.pdf.words,
+      dir,
+    }),
+    problems.length === 0
+      ? ok("blocks", "declared forms", "every block of a declared form is whole")
+      : fail("blocks", "declared forms", `${problems.length} ${problems.length === 1 ? "block reads" : "blocks read"} as no whole form: ${problems.slice(0, 4).map((x) => `L${x.line} ${x.form}: ${x.problem}`).join("; ")}${problems.length > 4 ? `; and ${problems.length - 4} more` : ""}`),
+  ];
+  return { verdicts, paperText: paperTextOnly(reg, paper), problem: null };
 }
 
 /**

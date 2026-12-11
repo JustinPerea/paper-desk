@@ -6,6 +6,9 @@
  * - `table-shape`: the bundle grid has the printed body rows and leaf columns, and a header of between `header_rows`
  *   (wrapped labels joined) and `header_lines` (one row per printed line) rows whose letters and digits are exactly
  *   the printed header's.
+ * - `table-md`: each pipe table of paper text in paper.md equals its table's part file cell for cell, both read the way
+ *   the families above read a part file (the coordinator's ruling D). The cells the families above grade are then the
+ *   cells paper.md shows.
  * - `table-numbers`: the multiset of numbers in the bundle grid equals the multiset printed in the table's grid.
  * - `table-cells`: every cell reads as printed (`cellKey` on both sides, each bundle cell read as it renders first).
  *   Body and group cells are compared at their printed row and column. The header is compared column by column, each
@@ -364,7 +367,7 @@ const quote = (s: string): string => JSON.stringify(s.length > 60 ? `${s.slice(0
  * A column's header text, top to bottom. Fragments join with a space, except after one that ends in a hyphen: a
  * compound broken at a line end ("Hand-" over "offs") reads "Hand-offs", while "inte-" over "grations" stays wrong.
  */
-const columnText = (cells: string[]): string =>
+export const columnText = (cells: string[]): string =>
   cells
     .map((c) => c.trim())
     .filter((c) => c !== "")
@@ -522,4 +525,65 @@ export function checkTableGrids(dir: string, labels: string[], grids: TableGridT
     );
   }
   return out;
+}
+
+/** A pipe table of paper text in paper.md: its line, its raw lines, and the number of the table head it is under. */
+export interface MdPipeTable {
+  line: number;
+  text: string;
+  table: string | null;
+}
+
+/**
+ * The table-md family: one verdict per printed table, passing when paper.md's pipe tables under its head, rows in
+ * order, equal the grid of its part file (index.json's table object) cell for cell; and one verdict for pipe tables
+ * under no printed table's head, which no part file holds.
+ */
+export function checkPipeTables(dir: string, labels: string[], tables: MdPipeTable[]): Verdict[] {
+  const fam = "table-md";
+  const bundle = bundleGrids(dir);
+  const nums = labels.map(tableNumber);
+  const out: Verdict[] = [];
+  for (const [i, label] of labels.entries()) {
+    const num = nums[i] as string;
+    const mine = tables.filter((t) => t.table === num);
+    const part = typeof bundle === "string" ? bundle : (bundle.get(num) ?? `index.json has no table object numbered ${num}`);
+    if (mine.length === 0) {
+      out.push({ family: fam, item: label, pass: false, reason: `paper.md writes no pipe table under the head of ${label}${typeof part === "string" ? "" : ", while its part file holds one"}` });
+      continue;
+    }
+    const where = `L${mine.map((t) => t.line).join(", L")}`;
+    if (typeof part === "string") {
+      out.push({ family: fam, item: label, pass: false, reason: `the pipe table at ${where} has no part file to equal: ${part}` });
+      continue;
+    }
+    const rows = mine.flatMap((t) => rawGrid(t.text).map((r) => r.map(renderedCell)));
+    const diff = gridDifference(rows, part);
+    out.push(
+      diff === null
+        ? { family: fam, item: label, pass: true, reason: `the pipe table at ${where} equals its part file, ${rows.length} rows` }
+        : { family: fam, item: label, pass: false, reason: `the pipe table at ${where} differs from its part file: ${diff}` },
+    );
+  }
+  const strays = tables.filter((t) => t.table === null || !nums.includes(t.table));
+  out.push(
+    strays.length === 0
+      ? { family: fam, item: "strays", pass: true, reason: "every pipe table of paper text is under a printed table's head" }
+      : { family: fam, item: "strays", pass: false, reason: `pipe tables under no printed table's head, which no part file holds: ${strays.map((t) => `L${t.line}${t.table === null ? "" : ` (Table ${t.table})`}`).join(", ")}` },
+  );
+  return out;
+}
+
+/** The first difference between two grids, or null when they are equal cell for cell. */
+function gridDifference(a: string[][], b: string[][]): string | null {
+  for (let r = 0; r < Math.max(a.length, b.length); r++) {
+    const x = a[r];
+    const y = b[r];
+    if (x === undefined) return `the part file has ${b.length} rows, paper.md ${a.length}`;
+    if (y === undefined) return `paper.md has ${a.length} rows, the part file ${b.length}`;
+    if (x.length !== y.length) return `row ${r + 1} has ${x.length} cells in paper.md, ${y.length} in the part file`;
+    const c = x.findIndex((v, k) => v !== y[k]);
+    if (c >= 0) return `row ${r + 1}, column ${c + 1}: paper.md ${quote(x[c] as string)}, the part file ${quote(y[c] as string)}`;
+  }
+  return null;
 }

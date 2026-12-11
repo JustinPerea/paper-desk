@@ -6,6 +6,7 @@ import { dirname, join } from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import { hyphenItems } from "../lib/acceptance-hyphens.ts";
+import { slotFamilyItems } from "../lib/acceptance-slots.ts";
 import { checkBundle, expectedCounts, familyCounts, gridHasCell, latexToSymbols, foldSymbols, normCell, normHeading, symbolsMatch, tokens, TRUTH_FIELDS, truthProblems, type GroundTruth, type Verdict, loadTruth } from "../lib/acceptance.ts";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -239,6 +240,93 @@ describe("acceptance checks on the PR #38 bundle (a record of known defects)", (
     ["references", "count", false], // references.json has 26 entries; truth p10-11 prints 25 (entry 26 is paper.md line 478, '105. URL https://aclanthology.org/2025.emnlp-industry.105/.', the tail of entry [4] at line 456 that continues past a page break)
     ["references", "first entry", true],
     ["references", "last entry", false], // the last entry is that stray URL tail, not '[25] Boyang Zhang, Adrian Lyjak, ...'
+    ["table-md", "Table 1", true],
+    ["table-md", "Table 2", true],
+    ["table-md", "Table 3", true],
+    ["table-md", "Table 4", false], // no pipe table under its head (parts/table04.md is an empty code fence); truth p8 prints the table
+    ["table-md", "Table 5", true],
+    ["table-md", "Table 6", true],
+    ["table-md", "Table 7", false], // no pipe table under its head (paper.md lines 1029-1035 hold an empty code fence); truth p27 prints the table
+    ["table-md", "Table 8", true],
+    ["table-md", "Table 9", true],
+    ["table-md", "Table 10", true],
+    ["table-md", "strays", true],
+    ["text", "page 1", true],
+    ["text", "page 2", false], // lines 47-66: Figure 1's words under its figure-text head as '- ' items, where the registry's list takes '+', so they read as running text
+    ["text", "page 3", true],
+    ["text", "page 4", false], // lines 130-186: Figure 2's words under its figure-text head as '- ' items, where the registry's list takes '+', so they read as running text
+    ["text", "page 5", false], // line 206 '## ExtractBench Pro', words Figure 3 prints, as a heading; lines 218-235: Figure 3's words under its figure-text head as '- ' items, where the registry's list takes '+', so they read as running text
+    ["text", "page 6", false], // line 279 'Md', 'Gd', line 291 'F1,d', line 303 'Cd' with no lowered-text notation; truth p6 prints M, G, F, C with a lowered d (F with 1,d)
+    ["text", "page 7", false], // lines 315-349: Figure 4's words under its figure-text head as '- ' items, where the registry's list takes '+', so they read as running text
+    ["text", "page 8", true],
+    ["text", "page 9", true],
+    ["text", "page 10", true],
+    ["text", "page 11", false], // lines 474-475 'Štˇepán', 'Uˇriˇcáˇr', 'Matˇej', 'Jiˇrí', 'Grali´nski', 'Lipi´nski' (spacing accents); truth p11 prints the accented letters
+    ["text", "page 12", false], // lines 494-514: Figure 5's words under its figure-text head as '- ' items, where the registry's list takes '+', so they read as running text; line 518 '## holdings[14].value' and line 520, Figure 6's question, before its head
+    ["text", "page 13", false], // the rest of line 520; lines 530-542: Figure 6's words under its figure-text head as '- ' items, where the registry's list takes '+', so they read as running text; the heading 'A.2.1 Interpretation rules' on truth p13 is left out (line 518 has the JSON key)
+    ["text", "page 14", true],
+    ["text", "page 15", false], // lines 550-554 '## bookings[17].category' and Figure 7's question; lines 564-572: Figure 7's words under its figure-text head as '- ' items, where the registry's list takes '+', so they read as running text
+    ["text", "page 16", false], // lines 580-582 '## weeks[0].other_points' and Figure 8's question; lines 592-611: Figure 8's words under its figure-text head as '- ' items, where the registry's list takes '+', so they read as running text
+    ["text", "page 17", true],
+    ["text", "page 18", false], // lines 619-621 '## dmas[10].customers' and Figure 9's question; lines 631-650: Figure 9's words under its figure-text head as '- ' items, where the registry's list takes '+', so they read as running text
+    ["text", "page 19", true],
+    ["text", "page 20", false], // lines 663-665 '## assemblies.bha_1.vibration_feet' and Figure 10's question; lines 675-698: Figure 10's words under its figure-text head as '- ' items, where the registry's list takes '+', so they read as running text
+    ["text", "page 21", true],
+    ["text", "page 22", false], // lines 706-708 '## gr.at_11262_ft' and Figure 11's question; lines 718-728: Figure 11's words under its figure-text head as '- ' items, where the registry's list takes '+', so they read as running text
+    ["text", "page 23", true],
+    ["text", "page 24", false], // line 784 '(a) Page template': Figure 12's words under its figure-text head as '- ' items, where the registry's list takes '+', so they read as running text
+    ["text", "page 25", false], // lines 785-789: the rest of Figure 12's words, the same way
+    ["text", "page 26", false], // lines 856-997: Table 6's cells as '- ' items under '**Table (unnumbered).**' (line 852); truth p27 prints them in Table 6, and its head at line 1003 holds Table 7's grid
+    ["text", "page 27", true],
+    ["text", "page 28", true],
+    ["text", "page 29", false], // lines 1084-1115: Figure 13's words under its figure-text head as '- ' items, where the registry's list takes '+', so they read as running text
+    ["text", "page 30", true],
+    ["text", "page 31", true],
+    ["text", "page 32", false], // lines 1173-1209: Figure 14's words under its figure-text head as '- ' items, where the registry's list takes '+', so they read as running text
+    ["text", "page 33", false], // lines 1227-1272: Figure 15's words under its figure-text head as '- ' items, where the registry's list takes '+', so they read as running text
+    ["figure-text", "Figure 1", false], // its words are '- ' items, which the registry's figure-text list doesn't take ('+'); none reads as figure text
+    ["figure-text", "Figure 2", false], // the same: '- ' items
+    ["figure-text", "Figure 3", false], // the same: '- ' items
+    ["figure-text", "Figure 4", false], // the same: '- ' items
+    ["figure-text", "Figure 5", false], // the same: '- ' items
+    ["figure-text", "Figure 6", false], // the same: '- ' items
+    ["figure-text", "Figure 7", false], // the same: '- ' items
+    ["figure-text", "Figure 8", false], // the same: '- ' items
+    ["figure-text", "Figure 9", false], // the same: '- ' items
+    ["figure-text", "Figure 10", false], // the same: '- ' items
+    ["figure-text", "Figure 11", false], // the same: '- ' items
+    ["figure-text", "Figure 12", false], // the same: '- ' items
+    ["figure-text", "Figure 13", false], // the same: '- ' items
+    ["figure-text", "Figure 14", false], // the same: '- ' items
+    ["figure-text", "Figure 15", false], // the same: '- ' items
+    ["figure-text", "strays", true],
+    ["display", "display 1", true],
+    ["display", "strays", true],
+    ["slot", "page", true],
+    ["slot", "page-list", true],
+    ["slot", "pages", true],
+    ["slot", "arxiv-id", true],
+    ["slot", "submitted", true],
+    ["slot", "updated", true],
+    ["slot", "categories", true],
+    ["slot", "licence", true],
+    ["slot", "arxiv-comment", true],
+    ["slot", "authors", true],
+    ["slot", "arxiv-title", true],
+    ["slot", "source-file", true],
+    ["slot", "bundle-path", false], // the fixture keeps paper.md, index.json, parts/, references.json and equations.json: none of the 11 files named (figures/, tables/, equations/) is in it
+    ["slot", "bundle-paths", false], // the same: none of the 15 figures/ files is in the fixture
+    ["slot", "figure-number", true],
+    ["slot", "figure-label", true],
+    ["slot", "figure-page", true],
+    ["slot", "table-number", true],
+    ["slot", "table-label", true],
+    ["slot", "table-page", false], // line 363 says Table 3 is printed across pages 7-8; truth p7 prints it on one page (its part holds Table 4's p8 grid too)
+    ["slot", "cell", true],
+    ["slot", "column", true],
+    ["slot", "equation-number", true],
+    ["slot", "cite-label", true],
+    ["blocks", "declared forms", false], // the 15 figure-text heads (lines 45 to 1225) are followed by '- ' items where the registry's list takes '+'
     ...HYPHENS,
     ["accent", "Štěpán Šimsa", false], // paper.md line 474 reads 'Štˇepán' (caron as a separate U+02C7); truth p11
     ["accent", "Milan Šulc", true],
@@ -666,16 +754,23 @@ describe("no silent passes", () => {
   });
 
   it("a family whose truth is null or [] gives no verdicts, and the table count still compares", () => {
-    const empty: GroundTruth = { id: "x", pages: 1, tables: { count: 0, items: [] }, headings: [], references: null, line_end_hyphens: [], accented_names: null, breaks: [], equation1: null };
+    const text = { id: "x", pages: 1, tables: [], figures: [], displays: [], equation_numbers: [], runs: [] };
+    const empty: GroundTruth = { id: "x", pages: 1, tables: { count: 0, items: [] }, headings: [], references: null, line_end_hyphens: [], accented_names: null, breaks: [], equation1: null, text };
     const vs = checkBundle(FIXTURE, empty);
-    deepEqual(vs.map((v) => [v.family, v.item, v.pass]), [["table", "count", false], ["url-split", "urls", false]]);
+    const fixed = new Set(["table-md", "text", "figure-text", "display", "slot", "blocks"]);
+    deepEqual(vs.filter((v) => !fixed.has(v.family)).map((v) => [v.family, v.item, v.pass]), [["table", "count", false], ["url-split", "urls", false]]);
+    // what needs no truth entry still gives its verdicts: the strays, one per page, one per slot type, the declared forms
+    deepEqual(vs.filter((v) => fixed.has(v.family)).map((v) => [v.family, v.item]), [
+      ["table-md", "strays"], ["text", "page 1"], ["figure-text", "strays"], ["display", "strays"],
+      ...slotFamilyItems(true).map((t) => ["slot", t]), ["blocks", "declared forms"],
+    ]);
     equal(checkBundle(FIXTURE, { ...empty, tables: null })[0]?.reason, "10 table objects in index.json, printed 0");
   });
 
   it("a truth field left out fails, and nothing else runs", () => {
     const { breaks: _left, ...partial } = TRUTH;
     deepEqual(checkBundle(FIXTURE, partial).map((v) => [v.family, v.item, v.pass]), [["truth", "breaks", false]]);
-    deepEqual(checkBundle(FIXTURE, {}).map((v) => v.item), [...TRUTH_FIELDS]);
+    deepEqual(checkBundle(FIXTURE, {}).map((v) => v.item), [...TRUTH_FIELDS, "text"]);
     deepEqual(checkBundle(FIXTURE, { ...TRUTH, references: { count: 25 } as never }).map((v) => [v.family, v.item]), [["truth", "references"]]);
   });
 
@@ -734,9 +829,9 @@ describe("checks on the other truth files stay well-formed", () => {
     for (const f of readdirSync(join(root, "test", "fixtures", "ground-truth")).filter((n) => n.endsWith(".json"))) {
       const t = loadTruth(join(root, "test", "fixtures", "ground-truth", f));
       deepEqual(truthProblems(t), [], f);
-      // without its grid and hyphen files, a paper with tables and hand-read hyphens fails the truth check
+      // without its grid, hyphen and text files, a paper with tables and hand-read hyphens fails the truth check
       const bare = JSON.parse(readFileSync(join(root, "test", "fixtures", "ground-truth", f), "utf8")) as GroundTruth;
-      deepEqual(truthProblems(bare).map((v) => v.item), ["table_grids", "hyphens"], f);
+      deepEqual(truthProblems(bare).map((v) => v.item), ["table_grids", "hyphens", "text"], f);
       for (const k of TRUTH_FIELDS) ok(k in t, `${f}: ${k}`);
       equal(`${t.id}.json`, f);
       ok(t.tables?.items && t.tables.items.length > 0, f);

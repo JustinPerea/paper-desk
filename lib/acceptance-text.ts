@@ -65,7 +65,7 @@ export interface Piece {
   /** For a display piece, the equation numbers of its head, or the id of an unnumbered one. */
   equations?: { first: string; last?: string } | { eid: string };
   slot?: SlotValue;
-  /** A block's raw text, for a table piece. */
+  /** A block's raw text, for a table piece; the fence's lines, for a display piece. */
   text?: string;
 }
 
@@ -136,7 +136,7 @@ export function pieces(reg: Registry, md: string): { pieces: Piece[]; reading: R
       const head = reading.segments.slice(0, i).reverse().find((x) => x.part === "head");
       const v = (n: string): string | undefined => head?.slots.find((x) => x.name === n)?.value;
       const equations = v("eid") !== undefined ? { eid: v("eid") as string } : { first: v("first") as string, ...(v("last") ? { last: v("last") } : {}) };
-      out.push({ ...base, reader: "display", tokens: textTokens(reg, s.fence ?? ""), equations });
+      out.push({ ...base, reader: "display", tokens: textTokens(reg, s.fence ?? ""), equations, text: s.fence ?? "" });
       return;
     }
     out.push({ ...base, reader: "markup", tokens: [] });
@@ -437,4 +437,190 @@ export function align(md: string[], owner: number[], pdf: string[], marks: Marks
     }
 
   return { at, how, used };
+}
+
+// ---------------------------------------------------------------- the text and figure-text families
+
+interface Verdict {
+  family: string;
+  item: string;
+  pass: boolean;
+  reason: string;
+}
+
+/** paper.md read once for the families that read paper text: its pieces, and its running words read against the PDF's. */
+export interface PaperText {
+  reading: Reading;
+  pieces: Piece[];
+  /** The running words in order, each with its piece's segment and paper.md line. */
+  running: { tokens: string[]; owner: number[]; line: number[] };
+  /** The PDF's running words (class r) with their pages and marks. */
+  pdf: { words: string[]; page: number[]; marks: Marks };
+  alignment: Alignment;
+}
+
+export function readPaperText(reg: Registry, md: string, truth: TextTruth): PaperText {
+  const { pieces: ps, reading } = pieces(reg, md);
+  const tokens: string[] = [];
+  const owner: number[] = [];
+  const line: number[] = [];
+  for (const p of ps) {
+    if (p.reader !== "running") continue;
+    for (const t of p.tokens) {
+      tokens.push(t);
+      owner.push(p.segment);
+      line.push(p.line);
+    }
+  }
+  const pdf = truthWords(truth.runs, (r) => r.c === "r");
+  return { reading, pieces: ps, running: { tokens, owner, line }, pdf, alignment: align(tokens, owner, pdf.words, pdf.marks) };
+}
+
+/** Consecutive indices of `idx` (ascending), as [first, length]. */
+function spans(idx: number[]): Array<[number, number]> {
+  const out: Array<[number, number]> = [];
+  for (const i of idx) {
+    const last = out[out.length - 1];
+    if (last && last[0] + last[1] === i) last[1]++;
+    else out.push([i, 1]);
+  }
+  return out;
+}
+
+const SHOWN = 3;
+const quote = (ws: string[]): string => `"${ws.slice(0, 10).join(" ")}${ws.length > 10 ? " …" : ""}"`;
+
+/** "n words <what> (a; b; c; and k more)" for a list of described spans. */
+function listed(n: number, what: string, items: string[]): string {
+  const more = items.length > SHOWN ? `; and ${items.length - SHOWN} more` : "";
+  return `${n} ${n === 1 ? "word" : "words"} ${what} (${items.slice(0, SHOWN).join("; ")}${more})`;
+}
+
+/** The md words not read and the PDF words not read, as described spans. */
+function leftovers(md: string[], a: Alignment, pdf: string[]): { extra: Array<[number, number]>; unread: Array<[number, number]> } {
+  const extra = spans(md.map((_, i) => i).filter((i) => a.how[i] === null));
+  const unread = spans(pdf.map((_, j) => j).filter((j) => !a.used[j]));
+  return { extra, unread };
+}
+
+/**
+ * The text family: one verdict per page of the PDF. A page passes when every running word the PDF prints on it is read
+ * in paper.md and nothing paper.md adds is reported on it. An md word that isn't read has no page of its own, so a run
+ * of them is reported on the page of the nearest md word that is; when no md word is read at all, every page fails.
+ */
+export function checkRunningText(truth: TextTruth, r: PaperText): Verdict[] {
+  const { tokens, line } = r.running;
+  const { at } = r.alignment;
+  const pages = Array.from({ length: truth.pages }, (_, i) => i + 1);
+  const fam = "text";
+  if (tokens.length > 0 && !at.some((x) => x !== null)) {
+    return pages.map((p) => ({ family: fam, item: `page ${p}`, pass: false, reason: `none of paper.md's ${tokens.length} running words reads as the PDF's ${r.pdf.words.length}` }));
+  }
+  const { extra, unread } = leftovers(tokens, r.alignment, r.pdf.words);
+  const extraOn = new Map<number, string[]>();
+  const extraN = new Map<number, number>();
+  for (const [s, n] of extra) {
+    let before = s - 1;
+    while (before >= 0 && at[before] === null) before--;
+    let after = s + n;
+    while (after < tokens.length && at[after] === null) after++;
+    const near = before < 0 ? after : after >= tokens.length ? before : s - before <= after - (s + n - 1) ? before : after;
+    const page = near >= 0 && near < tokens.length ? r.pdf.page[at[near] as number] as number : 1;
+    extraOn.set(page, [...(extraOn.get(page) ?? []), `L${line[s]} ${quote(tokens.slice(s, s + n))}`]);
+    extraN.set(page, (extraN.get(page) ?? 0) + n);
+  }
+  const unreadOn = new Map<number, string[]>();
+  const unreadN = new Map<number, number>();
+  for (const [s, n] of unread) {
+    // a span can cross a page break: report each page's part on its page
+    let i = s;
+    while (i < s + n) {
+      const p = r.pdf.page[i] as number;
+      let k = i;
+      while (k < s + n && r.pdf.page[k] === p) k++;
+      unreadOn.set(p, [...(unreadOn.get(p) ?? []), quote(r.pdf.words.slice(i, k))]);
+      unreadN.set(p, (unreadN.get(p) ?? 0) + (k - i));
+      i = k;
+    }
+  }
+  const printed = new Map<number, number>();
+  const read = new Map<number, number>();
+  r.pdf.page.forEach((p, j) => {
+    printed.set(p, (printed.get(p) ?? 0) + 1);
+    if (r.alignment.used[j]) read.set(p, (read.get(p) ?? 0) + 1);
+  });
+  return pages.map((p) => {
+    const parts: string[] = [];
+    if (extraN.get(p)) parts.push(listed(extraN.get(p) as number, "in paper.md that the PDF doesn't print here", extraOn.get(p) as string[]));
+    if (unreadN.get(p)) parts.push(listed(unreadN.get(p) as number, "printed here that paper.md leaves out", unreadOn.get(p) as string[]));
+    if (parts.length > 0) return { family: fam, item: `page ${p}`, pass: false, reason: parts.join("; ") };
+    const n = printed.get(p) ?? 0;
+    return { family: fam, item: `page ${p}`, pass: true, reason: n === 0 ? "no running text printed on this page, and none reported here" : `all ${n} running words read` };
+  });
+}
+
+/**
+ * The figure-text family: one verdict per figure the PDF prints, and one for figure text under a figure it doesn't.
+ * Each figure's figure-text slots are read, in order, against the words printed inside it; a figure whose words paper.md
+ * doesn't write fails, as does one whose words it writes twice.
+ */
+export function checkFigureText(truth: TextTruth, r: PaperText): Verdict[] {
+  const fam = "figure-text";
+  const out: Verdict[] = [];
+  const labels = truth.figures.map((f) => f.label);
+  for (const label of labels) {
+    const tokens: string[] = [];
+    const owner: number[] = [];
+    const line: number[] = [];
+    for (const p of r.pieces) {
+      if (p.reader !== "figure" || p.figure !== label) continue;
+      for (const t of p.tokens) {
+        tokens.push(t);
+        owner.push(p.segment);
+        line.push(p.line);
+      }
+    }
+    const pdf = truthWords(truth.runs, (x) => x.c === "f" && x.in === label);
+    const a = align(tokens, owner, pdf.words, pdf.marks);
+    const { extra, unread } = leftovers(tokens, a, pdf.words);
+    const parts: string[] = [];
+    const nx = extra.reduce((k, [, n]) => k + n, 0);
+    const nu = unread.reduce((k, [, n]) => k + n, 0);
+    if (nx) parts.push(listed(nx, "in paper.md that the figure doesn't print", extra.map(([s, n]) => `L${line[s]} ${quote(tokens.slice(s, s + n))}`)));
+    if (nu) parts.push(listed(nu, "printed in the figure that paper.md leaves out", unread.map(([s, n]) => quote(pdf.words.slice(s, s + n)))));
+    if (parts.length > 0) out.push({ family: fam, item: label, pass: false, reason: parts.join("; ") });
+    else out.push({ family: fam, item: label, pass: true, reason: pdf.words.length === 0 ? "the figure prints no text, and paper.md writes none for it" : `all ${pdf.words.length} words printed in the figure read, in order` });
+  }
+  const strays = r.pieces.filter((p) => p.reader === "figure" && !labels.includes(p.figure as string));
+  out.push(
+    strays.length === 0
+      ? { family: fam, item: "strays", pass: true, reason: "all figure text is under a figure the PDF prints" }
+      : { family: fam, item: "strays", pass: false, reason: `figure text under a figure the PDF doesn't print: ${strays.slice(0, SHOWN).map((p) => `L${p.line} (${p.figure})`).join(", ")}${strays.length > SHOWN ? ` and ${strays.length - SHOWN} more` : ""}` },
+  );
+  return out;
+}
+
+/**
+ * paper.md with only its paper text: each declared block gives way to the words the paper prints in it (its form's
+ * `prints`, its text and figure-text slots) on the block's first line, its other lines blank; model-text spans go. The
+ * hyphen family reads this, so a note that quotes the paper can't stand in for it.
+ */
+export function paperTextOnly(reg: Registry, md: string): string {
+  const reading = readPaper(reg, md);
+  const lines: string[] = new Array(md.split("\n").length).fill("");
+  for (const s of reading.segments) {
+    const b = s.block;
+    if (s.form === null || s.part === "fence") {
+      b.lines.forEach((l, k) => {
+        lines[b.start + k] = l;
+      });
+      continue;
+    }
+    const words: string[] = [];
+    const printed = s.part === "head" ? printedWords(reg, s.form, s.slots) : null;
+    if (printed !== null) words.push(printed);
+    for (const v of s.slots) if (v.type === "text" || v.type === "figure-text") words.push(v.value);
+    lines[b.start] = words.join(" ");
+  }
+  return lines.join("\n");
 }

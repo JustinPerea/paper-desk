@@ -4,6 +4,10 @@
  */
 import { lstatSync } from "node:fs";
 import { join } from "node:path";
+import { cellKey, columnText, renderedCell, type TableGridTruth } from "./acceptance-tables.ts";
+import { SLOT_TYPES, type Reading, type Scope, type SlotType, type SlotValue } from "./acceptance-registry.ts";
+import { hyphenTokens } from "./acceptance-hyphens.ts";
+import type { TextTruth } from "./acceptance-text.ts";
 
 /**
  * Why `rel` is not a regular file of the bundle at `dir`, or null if it is: a relative path of non-empty components,
@@ -28,4 +32,191 @@ export function bundlePathProblem(dir: string, rel: string): string | null {
     if (i === parts.length - 1 && !st.isFile()) return `"${rel}" is not a regular file`;
   }
   return null;
+}
+
+// ---------------------------------------------------------------- the slot family
+
+interface Verdict {
+  family: string;
+  item: string;
+  pass: boolean;
+  reason: string;
+}
+
+/** What the slot checks read: the main truth's fields, the text truth, and the bundle folder when there is one. */
+export interface SlotContext {
+  id: string;
+  pages: number;
+  arxiv: {
+    id: string;
+    title: string;
+    authors: string[];
+    submitted: string | null;
+    updated: string | null;
+    categories: string[];
+    comment: string | null;
+    licence: string | null;
+  } | null;
+  references: { count: number; numbered?: boolean } | null;
+  grids: TableGridTruth[];
+  text: TextTruth;
+  /** The PDF's running words, for author-year citation keys. */
+  running: string[];
+  /** The bundle folder, or null when only paper.md is read (bundle-path slots are then not checked here). */
+  dir: string | null;
+}
+
+/** Slot types other families read: their values are paper text. */
+export const READ_BY_FAMILY: readonly SlotType[] = ["text", "figure-text"];
+/** Slot types whose pattern is the whole check: a value that doesn't match leaves the block unmatched, and paper text. */
+export const PATTERN_ONLY: readonly SlotType[] = ["int", "number", "version", "equation-id", "figure-source-id"];
+/** Slot types read against the bundle folder. */
+export const BUNDLE_TYPES: readonly SlotType[] = ["bundle-path", "bundle-paths"];
+
+const spaced = (s: string): string => s.normalize("NFKC").replace(/\s+/g, " ").trim();
+const scopeFigure = (c: SlotContext, s: Scope) => (s?.kind === "figure" ? c.text.figures.find((f) => f.number === s.number) : undefined);
+const tableNo = (label: string): string => /(S?\d+)\s*$/.exec(label)?.[1] ?? label;
+const scopeTable = (c: SlotContext, s: Scope) => (s?.kind === "table" ? c.text.tables.find((t) => tableNo(t.label) === s.number) : undefined);
+const scopeGrid = (c: SlotContext, s: Scope) => (s?.kind === "table" ? c.grids.find((g) => tableNo(g.label) === s.number) : undefined);
+const isPage = (c: SlotContext, v: string): boolean => /^[0-9]+$/.test(v) && Number(v) >= 1 && Number(v) <= c.pages;
+const equal = (what: string, want: string | null, v: string): string | null =>
+  want === null ? `the truth has no ${what}` : v === want ? null : `"${v}", the truth's ${what} is "${want}"`;
+
+/** For one value, what is wrong with it, or null. The table holds every checked type. */
+type Check = (v: SlotValue, scope: Scope, c: SlotContext) => string | null;
+
+export const SLOT_CHECKS: Readonly<Record<Exclude<SlotType, "text" | "figure-text" | "int" | "number" | "version" | "equation-id" | "figure-source-id" | "cite-label">, Check>> = {
+  page: (v, _s, c) => (isPage(c, v.value) ? null : `${v.value} is not a page of the PDF (1-${c.pages})`),
+  "page-list": (v, _s, c) => {
+    const ps = v.value.split(", ");
+    if (ps.some((p) => !isPage(c, p))) return `${v.value}: not all pages of the PDF (1-${c.pages})`;
+    return ps.every((p, i) => i === 0 || Number(p) > Number(ps[i - 1])) ? null : `${v.value}: not ascending`;
+  },
+  pages: (v, _s, c) => (Number(v.value) === c.pages ? null : `${v.value}, the PDF has ${c.pages} pages`),
+  "arxiv-id": (v, _s, c) => equal("id", c.id, v.value),
+  submitted: (v, _s, c) => equal("arxiv.submitted", c.arxiv?.submitted ?? null, v.value),
+  updated: (v, _s, c) => equal("arxiv.updated", c.arxiv?.updated ?? null, v.value),
+  categories: (v, _s, c) => equal("arxiv.categories", c.arxiv ? c.arxiv.categories.join("; ") : null, v.value),
+  licence: (v, _s, c) => equal("arxiv.licence", c.arxiv?.licence ?? null, v.value),
+  "arxiv-comment": (v, _s, c) => equal("arxiv.comment", c.arxiv?.comment ?? null, v.value),
+  authors: (v, _s, c) => equal("arxiv.authors", c.arxiv ? spaced(c.arxiv.authors.join(", ")) : null, spaced(v.value)),
+  "arxiv-title": (v, _s, c) => equal("arxiv.title", c.arxiv ? spaced(c.arxiv.title) : null, spaced(v.value)),
+  "source-file": (v, _s, c) => equal("source file", `${c.id}.pdf`, v.value),
+  "bundle-path": (v, _s, c) => (c.dir === null ? "no bundle folder to read" : bundlePathProblem(c.dir, v.value)),
+  "bundle-paths": (v, _s, c) => {
+    if (c.dir === null) return "no bundle folder to read";
+    const bad = v.value.split(", ").map((p) => bundlePathProblem(c.dir as string, p.replace(/^`|`$/g, ""))).filter((x) => x !== null);
+    return bad.length === 0 ? null : bad.join("; ");
+  },
+  "figure-number": (v, _s, c) => (c.text.figures.some((f) => f.number === v.value) ? null : `Figure ${v.value}: the PDF prints no such figure`),
+  "figure-label": (v, s, c) => {
+    const f = scopeFigure(c, s);
+    if (!f) return `"${v.value}" is not under the head of a figure the PDF prints`;
+    return spaced(v.value) === spaced(f.label) ? null : `"${v.value}", the figure prints "${f.label}"`;
+  },
+  "figure-page": (v, s, c) => {
+    const f = scopeFigure(c, s);
+    if (!f) return `page ${v.value} is not under the head of a figure the PDF prints`;
+    return Number(v.value) === f.page ? null : `page ${v.value}, ${f.label} is printed on page ${f.page}`;
+  },
+  "table-number": (v, _s, c) => (c.text.tables.some((t) => tableNo(t.label) === v.value) ? null : `Table ${v.value}: the PDF prints no such table`),
+  "table-label": (v, s, c) => {
+    const t = scopeTable(c, s);
+    if (!t) return `"${v.value}" is not under the head of a table the PDF prints`;
+    return spaced(v.value) === spaced(t.label) ? null : `"${v.value}", the table prints "${t.label}"`;
+  },
+  "table-page": (v, s, c) => {
+    const t = scopeTable(c, s);
+    if (!t) return `page ${v.value} is not under the head of a table the PDF prints`;
+    const pages = scopeGrid(c, s)?.pages ?? [t.page];
+    return pages.includes(Number(v.value)) ? null : `page ${v.value}, ${t.label} is printed on page${pages.length > 1 ? "s" : ""} ${pages.join(", ")}`;
+  },
+  cell: (v, s, c) => {
+    const g = scopeGrid(c, s);
+    if (!g) return `"${v.value}" is not under the head of a table the PDF prints`;
+    const k = cellKey(renderedCell(v.value));
+    return g.rows.some((r) => r.cells.some((x) => cellKey(x) === k)) ? null : `"${v.value}" is not a cell of ${g.label}`;
+  },
+  column: (v, s, c) => {
+    const g = scopeGrid(c, s);
+    if (!g) return `"${v.value}" is not under the head of a table the PDF prints`;
+    const k = cellKey(renderedCell(v.value));
+    const head = g.rows.filter((r) => r.part === "header");
+    const cols = Array.from({ length: g.columns }, (_, j) => columnText(head.map((r) => r.cells[j] ?? "")));
+    return head.some((r) => r.cells.some((x) => x !== "" && cellKey(x) === k)) || cols.some((x) => x !== "" && cellKey(x) === k) ? null : `"${v.value}" is not a header cell of ${g.label}`;
+  },
+  "equation-number": (v, _s, c) => (c.text.equation_numbers.some((e) => e.number === v.value) ? null : `(${v.value}): the PDF prints no such equation number`),
+};
+
+/** Whether the key's words are printed in a row in `words`, or inside a compressed group ("Li et al., 2024a,b"). */
+export function citedInText(key: string[], words: string[]): boolean {
+  if (key.length === 0) return false;
+  const last = key[key.length - 1] as string;
+  const lead = key.slice(0, -1);
+  const year = /^([0-9]{4})([a-z])$/.exec(last);
+  for (let i = 0; i + lead.length <= words.length; i++) {
+    if (!lead.every((w, k) => words[i + k] === w)) continue;
+    const j = i + lead.length;
+    if (words[j] === last) return true;
+    if (!year) continue;
+    // a group after the names: years, each perhaps with a letter, and bare letters for the same year
+    let base: string | null = null;
+    for (let k = j; k < Math.min(words.length, j + 8); k++) {
+      const w = words[k] as string;
+      const y = /^([0-9]{4})([a-z]?)$/.exec(w);
+      if (y) {
+        base = y[1] as string;
+        if (w === last) return true;
+      } else if (/^[a-z]$/.test(w) && base !== null) {
+        if (`${base}${w}` === last) return true;
+      } else break;
+    }
+  }
+  return false;
+}
+
+/** Problems with the citation keys of the reference list: one list, since numbered keys are read as a sequence. */
+function citeProblems(values: Array<{ v: SlotValue; line: number }>, c: SlotContext): string[] {
+  if (values.length === 0) return [];
+  if (!c.references) return [`${values.length} keys, and the truth lists no references`];
+  if (c.references.numbered) {
+    const want = Array.from({ length: c.references.count }, (_, i) => String(i + 1));
+    const have = values.map((x) => x.v.value);
+    const first = want.findIndex((w, i) => have[i] !== w);
+    if (have.length === want.length && first < 0) return [];
+    if (first < 0) return [`keys 1 to ${have.length}, the PDF numbers ${want.length} references`];
+    return [`key ${first + 1} reads "${have[first] ?? "(none)"}" at L${values[first]?.line ?? values[values.length - 1]?.line}; numbered keys read 1 to ${want.length} in order`];
+  }
+  return values.filter((x) => !citedInText(hyphenTokens(x.v.value), c.running)).map((x) => `L${x.line} "${x.v.value}" is not printed in the running text`);
+}
+
+/**
+ * The slot family: one verdict per checked slot type, every value of that type in paper.md's declared blocks. Types
+ * read as paper text and types whose pattern is the check give none; bundle paths are checked only with a bundle.
+ */
+export function checkSlots(reading: Reading, c: SlotContext): Verdict[] {
+  const values: Array<{ v: SlotValue; scope: Scope; line: number }> = [];
+  for (const s of reading.segments) for (const v of s.slots) values.push({ v, scope: s.scope, line: s.block.start + 1 });
+  const out: Verdict[] = [];
+  for (const type of slotFamilyItems(c.dir !== null)) {
+    const mine = values.filter((x) => x.v.type === type);
+    const bad =
+      type === "cite-label"
+        ? citeProblems(mine, c)
+        : mine.flatMap((x) => {
+            const why = (SLOT_CHECKS as Record<string, Check>)[type]?.(x.v, x.scope, c) ?? null;
+            return why === null ? [] : [`L${x.line} ${x.v.name}: ${why}`];
+          });
+    out.push(
+      bad.length === 0
+        ? { family: "slot", item: type, pass: true, reason: mine.length === 0 ? "no slot of this type in paper.md" : `all ${mine.length} read as the truth says` }
+        : { family: "slot", item: type, pass: false, reason: `${bad.length} of ${mine.length} wrong: ${bad.slice(0, 4).join("; ")}${bad.length > 4 ? `; and ${bad.length - 4} more` : ""}` },
+    );
+  }
+  return out;
+}
+
+/** The slot family's items, in SLOT_TYPES order: every type with a check, the bundle-path types only with a bundle. */
+export function slotFamilyItems(withBundle: boolean): SlotType[] {
+  return SLOT_TYPES.filter((t) => !READ_BY_FAMILY.includes(t) && !PATTERN_ONLY.includes(t) && (withBundle || !BUNDLE_TYPES.includes(t)));
 }
