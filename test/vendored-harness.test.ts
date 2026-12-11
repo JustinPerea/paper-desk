@@ -45,9 +45,20 @@ test("removed modules and settings stay removed", () => {
   ];
   const found = TEXT_FILES.flatMap((p) => removedNames.filter((n) => read(p).includes(n)).map((n) => `${rel(p)}: ${n}`));
   assert.deepEqual(found, []);
-  // VENDORED.md names the removed subcommand; no code or other doc does.
-  const decompose = TEXT_FILES.filter((p) => basename(p) !== "VENDORED.md" && /decompose/i.test(read(p))).map(rel);
+  // VENDORED.md names the removed subcommand; no code or other doc does. The hyphenation word list
+  // (harness/data/en_US.txt, SCOWL) lists "decompose" as an English word, and is not code or a doc.
+  const WORD_LIST = "harness/data/en_US.txt";
+  const decompose = TEXT_FILES.filter(
+    (p) => basename(p) !== "VENDORED.md" && rel(p) !== WORD_LIST && /decompose/i.test(read(p)),
+  ).map(rel);
   assert.deepEqual(decompose, []);
+});
+
+test("the harness package installs the word list hyphenation.py reads", () => {
+  // setuptools installs only .py files from a package unless package-data names the others
+  assert.match(read(join(VENDOR, "pyproject.toml")),
+    /^\[tool\.setuptools\.package-data\]\n(?:#.*\n)*harness = \[(?:"[^"\n]*", )*"data\/\*"(?:, "[^"\n]*")*\]$/m);
+  assert.ok(FILES.includes(join(HARNESS, "data/en_US.txt")));
 });
 
 test("only safe_exec.py starts other programs", () => {

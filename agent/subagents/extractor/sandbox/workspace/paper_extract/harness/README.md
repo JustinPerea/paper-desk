@@ -11,8 +11,8 @@ route**; papers that arXiv only has as a PDF take the **PDF route** (below), inc
   which installs the `paper-extract` console script and runtime dependencies (`pymupdf`, `numpy`, `bibtexparser`,
   `pylatexenc`, `tiktoken`, `fonttools`, `pyyaml`, `requests`, `tabulate`).
 - PDF route only, optional: [Docling](https://github.com/docling-project/docling) (proposes LaTeX for display
-  equations; found on `PATH` only; `PAPER_EXTRACT_DOCLING=off` disables it). Without it, equations are printed as
-  the PDF's glyphs plus a crop.
+  equations; used only with `PAPER_EXTRACT_DOCLING=1`, and found on `PATH` only). Without it, equations are printed
+  as the PDF's glyphs plus a crop. `work/manifest.json` records which: `"equation_source": "docling"` or `"layout"`.
 - Optional: `tesseract` (install it from your package manager) enables three features: (1) automatic OCR pre-pass on scanned
   image-only PDFs (`ocr_pdf.py` via PyMuPDF + Tesseract, writing `work/ocr.pdf` while leaving `raw/paper.pdf` untouched),
   (2) OCR verification of raster/outlined figure text in `meaning.py`, and (3) tick-label OCR in `raster_chart.py`

@@ -15,7 +15,7 @@ SYMBOLS = {
     "notin": "∉", "subseteq": "⊆", "subset": "⊂", "cup": "∪", "cap": "∩", "leq": "≤",
     "le": "≤", "geq": "≥", "ge": "≥", "neq": "≠", "approx": "≈", "sim": "~", "infty": "∞", "emptyset": "∅", "varnothing": "∅", "dag": "†", "dagger": "†", "ddag": "‡", "ddagger": "‡",
     "rightarrow": "→", "to": "→", "leftarrow": "←", "Rightarrow": "⇒", "mapsto": "↦",
-    "sum": "Σ", "prod": "Π", "dagger": "†", "star": "⋆", "top": "⊤", "bullet": "•", "pm": "±",
+    "sum": "∑", "prod": "∏", "dagger": "†", "star": "⋆", "top": "⊤", "bullet": "•", "pm": "±",
     "log": "log", "exp": "exp", "max": "max", "min": "min", "arg": "arg", "lim": "lim",
     "quad": "   ", "qquad": "    ", ",": " ", ";": " ", ":": " ", "!": "", " ": " ",
     "{": "{", "}": "}", "%": "%", "_": "_", "&": "&", "#": "#", "$": "$",

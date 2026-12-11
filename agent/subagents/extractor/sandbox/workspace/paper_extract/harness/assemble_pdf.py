@@ -20,7 +20,8 @@ import table_grid
 from pymupdf4llm.helpers.document_layout import parse_document
 from texmath import tex_to_text
 from views import Views, auto_header, count_tokens
-from pdftext import footnote_marks, mark_boxes, script_words, text_dict
+from pdftext import ACCENTS, footnote_marks, mark_boxes, script_words, text_dict
+import hyphenation
 from meaning import glyph_check, _letters as meaning_letters
 from glyphs import repair, UNKNOWN, engine_readings, glyph_at, same_letter, _fold as glyph_fold
 from eqlayout import CMEX_BIG_OPS, cmex_text, layout as eq_layout, layout_marked as eq_layout_marked
@@ -116,10 +117,11 @@ broken_math = unknown_glyph_lines()
 
 # ---------- optional engine adapter: Docling formula LaTeX ----------
 def docling_formulas():
-    """[{page, bbox (top-left origin), latex}] from Docling's formula model, cached in work/docling/."""
-    setting = os.environ.get("PAPER_EXTRACT_DOCLING", "")
-    if setting.lower() in ("0", "off", "no", "false"):
-        return None, "disabled (PAPER_EXTRACT_DOCLING=off)"
+    """[{page, bbox (top-left origin), latex}] from Docling's formula model, cached in work/docling/. Used only when
+    PAPER_EXTRACT_DOCLING is on (1, on, yes or true): the sandbox has no Docling, and a docling that happens to be on
+    a local PATH would make a run's equations differ from production's."""
+    if os.environ.get("PAPER_EXTRACT_DOCLING", "").lower() not in ("1", "on", "yes", "true"):
+        return None, "Docling not enabled"
     cache = W / "docling/formulas.json"
     if cache.exists():
         d = json.loads(cache.read_text())
@@ -191,12 +193,19 @@ _raw = {}
 def raw_spans(pno):
     """The page's spans in content-stream order, with their geometry (the layout model merges same-font spans)."""
     if pno not in _raw:
-        _raw[pno] = [dict(s, used=False, line=(bi, li)) for bi, blk in enumerate(text_dict(doc[pno])["blocks"])
+        _raw[pno] = [dict(s, used=False, line=(bi, li)) for bi, blk in enumerate(text_dict(doc[pno], accents=True)["blocks"])
                      for li, l in enumerate(blk.get("lines", [])) for s in l["spans"]]
     return _raw[pno]
 
 
 _line_cache = {}      # id(line) -> (line, spans): the entry holds the line, so its id is not reused while cached
+
+
+def fold_accents(t):
+    """Text without its accents, for comparing a raw span (accents merged into their letters, ě) with the layout
+    model's text of the same line (the accent as its own glyph, ˇe)."""
+    t = "".join(c for c in unicodedata.normalize("NFD", t) if not unicodedata.combining(c) and c not in ACCENTS)
+    return t.replace("ı", "i").replace("ȷ", "j")
 
 
 def line_spans(l, pno):
@@ -207,7 +216,7 @@ def line_spans(l, pno):
     r = pymupdf.Rect(l["bbox"]) + (-0.5, -1.5, 0.5, 1.5)
     hit = [s for s in raw_spans(pno) if not s["used"]
            and r.contains(pymupdf.Point((s["bbox"][0] + s["bbox"][2]) / 2, (s["bbox"][1] + s["bbox"][3]) / 2))]
-    chars = lambda spans: Counter("".join(s["text"] for s in spans).replace(" ", "").replace("\u00a0", ""))
+    chars = lambda spans: Counter(fold_accents("".join(s["text"] for s in spans)).replace(" ", "").replace("\u00a0", ""))
     lay = chars(l["spans"])
     unknown = lay.pop("\ufffd", 0)      # glyphs the layout model could not map (TeX's cmex Σ prints "P")
     if hit and sum(chars(hit).values()) == sum(lay.values()) + unknown and not lay - chars(hit):
@@ -247,7 +256,7 @@ def box_lines(b, pno):
                 parts.append(" ")
             if t:
                 parts.append(t)
-        out.append(radical_groups(merge_scripts("".join(parts).strip()), l["bbox"], pno))
+        out.append(unicodedata.normalize("NFC", radical_groups(merge_scripts("".join(parts).strip()), l["bbox"], pno)))
     return [x for x in out if x]
 
 
@@ -306,38 +315,51 @@ def merge_scripts(t):
     return t
 
 
-all_words = Counter()
+# how the document writes words inside its lines, for telling a line-end word split from a compound's own hyphen
+EVIDENCE = hyphenation.Evidence()
 for pg in layout.pages:
     for b in pg.boxes:
-        for l in b.textlines or []:
-            all_words.update(w.lower() for w in re.findall(r"[A-Za-z0-9]+", " ".join(s["text"] for s in l["spans"])))
+        EVIDENCE.add_block([" ".join(s["text"] for s in l["spans"]) for l in b.textlines or []])
 
 
 def join_lines(lines):
-    """One paragraph: a line-end hyphen is a word split when the joined word occurs elsewhere in the PDF."""
-    text = ""
-    for ln in lines:
-        m = re.search(r"([A-Za-z0-9]+)-$", text)
-        n = re.match(r"([a-z0-9]+|[A-Z][A-Za-z0-9]*)", ln)     # lowercase, ALL-CAPS (PAS-|CAL), or CamelCase (Lo-|CoV1)
-        if m and n and all_words[(m.group(1) + n.group(1)).lower()] > 0 and (
-                n.group(1).islower() or m.group(1).isupper() or re.search(r"[a-z][A-Z]|[A-Za-z]\d", m.group(1) + n.group(1))):
-            text = text[:-1] + ln
-        elif text.endswith("-") or text.endswith("/") or not text \
-                or re.search(r"(?:https?://|doi\.org/|arxiv\.org/)\S*[.\d]$", text) and re.match(r"[\w/]", ln):
-            text += ln      # a URL broken at the line end (…/abs/2501. | 13956) has no space in it
+    """One paragraph from its lines: hyphenation.join_lines (line-end hyphens, URLs broken across lines)."""
+    return hyphenation.join_lines(lines, EVIDENCE)
+
+
+def carry_on(para, text):
+    """A paragraph broken by a column or page change goes on in the next box when that box starts in lower case or
+    with "(" and the paragraph does not end a sentence. Returns the two joined by the same rules as a line break
+    inside a box (a word hyphenated at the break is put back together), or None when text starts a new paragraph."""
+    if para is not None and re.match(r"^[a-z(]", text) and not re.search(r"[.!?:]$", para):
+        return join_lines([para, text])
+    return None
+
+
+def join_split_refs(refs, numbered):
+    """The layout model can split one reference in two ("5. Howard, … medRxiv" | "https://doi.org/… (2026)."): in a
+    numbered list (numbered=True) an entry without a number continues the one before; otherwise only one starting in
+    lower case or a URL. Any short token closed by . ) or ] counts as a number here: OCR prints "(20)", "19)", "12]"
+    or "uy)". The two are joined by the same rules as a line break inside a box."""
+    out = []
+    for r in refs:
+        cont = not re.match(r"^(?:\[\w+\]|[\[(]?\w{1,3}[.)\]])\s", r) if numbered \
+            else bool(re.match(r"^(?:[a-z]|https?://|doi[:.])", r))
+        if out and cont:
+            out[-1] = join_lines([out[-1], r])
         else:
-            text += " " + ln
-    return text
+            out.append(r)
+    return out
 
 
 def clip_lines(page, r, unreadable=None):
     """Text printed inside a region, line by line, in block order. Lines whose font has no character map (only
     control codes) are left out and counted in unreadable[0]."""
     out = []
-    for b in text_dict(page, clip=r)["blocks"]:
+    for b in text_dict(page, accents=True, clip=r)["blocks"]:
         for l in b.get("lines", []):
             raw = "".join(s["text"] for s in l["spans"])
-            t = " ".join("".join(clean_text(s["text"], s["font"]) for s in l["spans"]).split())
+            t = unicodedata.normalize("NFC", " ".join("".join(clean_text(s["text"], s["font"]) for s in l["spans"]).split()))
             if t:
                 out.append(t)
             elif raw.strip() and unreadable is not None:
@@ -561,7 +583,7 @@ _ids = {id(it): k for k, it in enumerate(items)}
 # ---------- render ----------
 man = {"route": "pdf", "text_pdf": text_pdf, "ocr": ocr, "glyph_repair": glyph_fix, "broken_math_glyphs": len(broken_math), "src_root": "work/figsrc", "labels": {}, "bibliography": [],
        "prompts": [], "source_comments": [], "abstract": None, "figures": [], "tables": [], "equations": [],
-       "furniture": furniture, "equation_engine": engine,
+       "furniture": furniture, "equation_engine": engine, "equation_source": "docling" if proposals is not None else "layout",
        "title_block": {"author": front, "source_text": "\n".join(title_lines + front)}}
 V = Views(O, meta, man)
 missing = []
@@ -941,7 +963,8 @@ def equation_block(it):
     # glyphs as the page's own text lines print them, the reading validate.py matches against (layout span order can
     # split a subscript from its base: "𝐼 𝜎 median" where the page text has "𝐼median")
     box = r + (-1, -1, 1, 1)
-    lines = [l for blk in doc[pno].get_text("dict")["blocks"] for l in blk.get("lines", [])
+    # a spacing accent drawn over its glyph (¯ before c) is attached to it as a combining mark (c + U+0304)
+    lines = [l for blk in text_dict(doc[pno], accents=True, respace=False)["blocks"] for l in blk.get("lines", [])
              if pymupdf.Rect(l["bbox"]).intersect(box).get_area() > 0.5 * pymupdf.Rect(l["bbox"]).get_area()]
     for l in lines:
         for s in l["spans"]:
@@ -1168,30 +1191,16 @@ for it in items:
         flush()
         out.append("- " + re.sub(r"^[•●▪◦‣∙·\-–]\s*", "", text))
         continue
-    # a paragraph broken by a column or page change continues when the next box starts in lower case
-    if para is not None and re.match(r"^[a-z(]", text) and not re.search(r"[.!?:]$", para):
-        _m1, _m2 = re.search(r"(\w+)-$", para), re.match(r"\w+", text)
-        para = para[:-1] + text if _m1 and _m2 and all_words[(_m1.group(1) + _m2.group(0)).lower()] > 0 \
-            else para + " " + text
+    if (joined := carry_on(para, text)) is not None:
+        para = joined
         continue
     flush()
     para = text
 flush()
 
-# the layout model can split one reference in two ("5. Howard, … medRxiv" | "https://doi.org/… (2026)."): in a
-# numbered list an entry without a number continues the one before; otherwise only one starting in lower case or a URL.
-# Any short token closed by . ) or ] counts as a number here: OCR prints "(20)", "19)", "12]" or "uy)"
 _numbered = lambda r: re.match(r"^(?:\[\d+\]|\(?\d+[.)])\s", r)
 _is_numbered = bool(refs) and sum(bool(_numbered(r)) for r in refs) >= 0.6 * len(refs)
-_joined = []
-for r in refs:
-    cont = not re.match(r"^(?:\[\w+\]|[\[(]?\w{1,3}[.)\]])\s", r) if _is_numbered \
-        else bool(re.match(r"^(?:[a-z]|https?://|doi[:.])", r))
-    if _joined and cont:
-        _joined[-1] = join_lines([_joined[-1], r])
-    else:
-        _joined.append(r)
-refs = _joined
+refs = join_split_refs(refs, _is_numbered)
 
 
 def numbered_list_order(entries):
@@ -1275,12 +1284,15 @@ n_status = lambda s: sum(1 for e in man["equations"] if (e["proposal_check"] or 
 n_unver, n_partial = n_status("unverifiable"), n_status("partial")
 n_render = lambda s: sum(1 for e in man["equations"] if e.get("rendering") == s)
 route = [f"*Extracted by the PDF route: {why}, so every word below comes from the PDF "
-         f"text layer as printed. Equations: {engine if proposals is not None else 'no LaTeX engine (' + engine + ')'}"
-         + (f"; {n_passed} of {n_checked} proposals passed the glyph check" if proposals is not None and n_checked else "")
-         + (f", {n_partial} more passed with unknown glyphs left out of the check" if n_partial else "")
-         + (f", {n_unver} could not be checked" if n_unver else "")
-         + (f"; {n_render('layout')} display{'s are' if n_render('layout') > 1 else ' is'} printed from where the PDF draws "
-            f"its glyphs (structure inferred from positions)" if n_render("layout") else "")
+         f"text layer as printed. Equations: "
+         # with no LaTeX engine (the sandbox) every display is the PDF's glyphs; work/manifest.json records the source
+         + ("as printed in the PDF, placed from its layout; no LaTeX" if proposals is None else
+            engine
+            + (f"; {n_passed} of {n_checked} proposals passed the glyph check" if n_checked else "")
+            + (f", {n_partial} more passed with unknown glyphs left out of the check" if n_partial else "")
+            + (f", {n_unver} could not be checked" if n_unver else "")
+            + (f"; {n_render('layout')} display{'s are' if n_render('layout') > 1 else ' is'} printed from where the PDF "
+               f"draws its glyphs (structure inferred from positions)" if n_render("layout") else ""))
          + (f"; {n_render('glyph order')} in text-layer glyph order" if n_render("glyph order") else "") + ".*"]
 if ocr:
     route.append(f"> **Scanned PDF:** {ocr}.")
