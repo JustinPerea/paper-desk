@@ -5,14 +5,14 @@ by the same rules. Each reads the page's own text lines (page_input) and calls r
 reads itself. A line is in the top or bottom band when its whole box lies in the top or bottom BAND of the page height.
 
 1. page number: a band line that is only the page's printed number, where its segment prints it. A segment is one
-   band line (whitespace collapsed, case ignored, one printed number masked: "#", "061102-#", "page # of 22")
+   band line (whitespace collapsed, case ignored, one printed number masked: "#", "041207-#", "page # of 22")
    printed at one height (both edges within Y_TOL) with number = page + offset, on at least SEGMENT_MIN pages and
    on half the pages of its run or more. At most MAX_SEGMENTS per paper, so a supplement that numbers its pages
    from 1 again is a second segment. A page outside every segment has no printed number.
 2. running head or foot: a band line printed again at the same height (both edges within Y_TOL) in the same band, on
    at least 2 pages and a quarter of the paper's pages. Lines are compared case-insensitively with whitespace
    collapsed, and with the page's printed number masked or kept at each place it appears as a whole digit run
-   ("061102-3" and "page 3 of 15" repeat; "12 FEBRUARY 2016" on page 12 still matches the other pages' date).
+   ("041207-3" and "page 3 of 15" repeat; "12 MARCH 2021" on page 12 still matches the other pages' date).
 3. running-head piece: a band line, at least PIECE_MIN characters with whitespace removed, that is a contiguous part
    of a running line at the same height (a letter-spaced head the text layer cuts differently on each page).
 4. arXiv stamp: the arXiv identifier, version, category and date, alone on a line in the left or right SIDE margin.
