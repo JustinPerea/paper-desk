@@ -93,6 +93,17 @@ def attempt(fn):
 
 
 # ---- safe_exec on its own ----
+def in_dir(path, fn):
+    """fn() with this process's working folder at path."""
+    here = os.getcwd()
+    os.chdir(path)
+    try:
+        return fn()
+    finally:
+        os.chdir(here)
+
+
+
 build = TMP / "direct/build"
 build.mkdir(parents=True)
 env = build_tex._tex_env(build)
@@ -124,6 +135,24 @@ out["direct"] = {
     "biber_folder": attempt(lambda: safe_exec.run(["biber", *safe_exec.BIBER_FLAGS, "--output-file=sub/main.bbl", "--",
                                                    "sub/main"], cwd=build, env=env)),
     "bibtex_folder": attempt(lambda: safe_exec.run(["bibtex", "sub/main"], cwd=build, env=env)),
+    # HOME and the per-user trees: absolute folders under the working folder's _texmf, with no kpathsea syntax
+    "tree_tilde": attempt(lambda: safe_exec.run(good, cwd=build, env={**env, "TEXMFHOME": "~/texmf"})),
+    "tree_outside": attempt(lambda: safe_exec.run(good, cwd=build, env={**env, "TEXMFVAR": str(OUTSIDE)})),
+    "home_outside": attempt(lambda: safe_exec.run(good, cwd=build, env={**env, "HOME": str(OUTSIDE)})),
+    "no_home": attempt(lambda: safe_exec.run(good, cwd=build, env={k: v for k, v in env.items() if k != "HOME"})),
+    # each of these is refused by one rule alone: a relative path (from inside the build, where it would land in
+    # _texmf), "..", "//" inside or in front, a list, braces, a variable
+    "tree_relative": attempt(lambda: in_dir(build, lambda: safe_exec.run(good, cwd=build, env={
+        **env, "TEXMFCONFIG": str(pathlib.Path(env["TEXMFCONFIG"]).relative_to(build))}))),
+    "tree_dotdot": attempt(lambda: safe_exec.run(good, cwd=build, env={**env, "TEXMFHOME": env["TEXMFHOME"] + "/../config"})),
+    "tree_double_slash": attempt(lambda: safe_exec.run(good, cwd=build, env={**env, "TEXMFHOME": env["TEXMFHOME"] + "//"})),
+    "tree_leading_slashes": attempt(lambda: safe_exec.run(good, cwd=build, env={**env, "TEXMFHOME": "/" + env["TEXMFHOME"]})),
+    "tree_list": attempt(lambda: safe_exec.run(good, cwd=build, env={**env, "TEXMFHOME": env["TEXMFHOME"] + ":" + str(OUTSIDE)})),
+    "tree_braces": attempt(lambda: safe_exec.run(good, cwd=build, env={**env, "TEXMFHOME": env["TEXMFHOME"] + "/{a,b}"})),
+    "tree_variable": attempt(lambda: safe_exec.run(good, cwd=build, env={**env, "TEXMFVAR": env["TEXMFVAR"] + "/$HOME"})),
+    "tree_bangs": attempt(lambda: safe_exec.run(good, cwd=build, env={**env, "TEXMFVAR": "!!" + env["TEXMFVAR"]})),
+    "no_cwd": attempt(lambda: safe_exec.run(good, env=env)),
+    "other_cwd": attempt(lambda: safe_exec.run(good, cwd=OUTSIDE, env=env)),
     "until_no_env": attempt(lambda: safe_exec.run_until(good, 1e12, cwd=build)),
     "pandoc_good": attempt(lambda: safe_exec.run(["pandoc", *safe_exec.PANDOC_RTS, "--sandbox", "in.tex"], cwd=build,
                                                  env={"PATH": str(BIN), "HOME": str(build)})),

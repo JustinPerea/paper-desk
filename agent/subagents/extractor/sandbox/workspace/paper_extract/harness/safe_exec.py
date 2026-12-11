@@ -7,6 +7,7 @@ environment made only of the keys allowed below, and limits on file size and mem
 """
 import errno
 import os
+import pathlib
 import resource
 import shutil
 import signal
@@ -79,6 +80,25 @@ def _apply_tex_limits():
         resource.setrlimit(res, (value, value))
 
 
+# characters kpathsea reads as path syntax in a variable's value: a list (":" ";"), a variable ("$"), the home folder
+# ("~"), braces ("{a,b}") and "!!"
+KPSE_SYNTAX = frozenset(":;$~{},!")
+
+
+def _trees_in_build(env, cwd):
+    """HOME and each per-user TeX tree: an absolute path, written plainly (no "..", "//" or kpathsea syntax), inside
+    the working folder's _texmf, where build_tex makes them."""
+    if cwd is None:
+        return False
+    root = pathlib.Path(os.fspath(cwd)).resolve() / "_texmf"
+    for key in ("HOME", *TEX_TREES):
+        v = env.get(key)
+        if (not v or not os.path.isabs(v) or os.path.normpath(v) != v or v.startswith("//")
+                or KPSE_SYNTAX.intersection(v) or not pathlib.Path(v).resolve().is_relative_to(root)):
+            return False
+    return True
+
+
 def _plain_stem(s):
     """A file name in the working folder, as BibTeX and biber are given one: not empty, no folder, not an option."""
     return bool(s) and "/" not in s and not s.startswith("-")
@@ -93,6 +113,8 @@ def _tex_checked(name, args, kwargs):
         raise PermissionError(f"{name}: environment keys not allowed: {sorted(set(env) - TEX_ENV_KEYS)}")
     if any(env.get(k) != v for k, v in TEX_ENV.items()) or not all(env.get(k) for k in TEX_TREES):
         raise PermissionError(f"{name}: the environment lacks the TeX route's settings")
+    if not _trees_in_build(env, kwargs.get("cwd")):
+        raise PermissionError(f"{name}: HOME and the TeX trees must be folders under the working folder's _texmf")
     if name in ENGINES:
         ok = (len(args) == len(ENGINE_FLAGS) + 3 and args[:-1] == engine_argv(name, "")[1:-1]
               and not args[-1].startswith("-"))
