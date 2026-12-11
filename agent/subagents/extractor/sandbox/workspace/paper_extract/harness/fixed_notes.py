@@ -3,7 +3,8 @@ inserted-text check.
 
 assemble_pdf.py writes these notes and validate.py imports the same text from here, so what the validator excuses is
 code rather than anything the run being graded wrote. A line is excused only when it is one of these notes exactly;
-the one part that varies is the display's number in its crop's file name, which is digits and carries no words.
+the one part that varies is the display's number in its crop's file name, which is digits and carries no words, and
+the crop it names must be in the bundle.
 """
 import re
 
@@ -22,12 +23,13 @@ def equation_note(placed, crop):
     return f"*Automatic rendering: {placed}. Not engine LaTeX: {NO_PROPOSAL}. Crop: `{crop}`.*"
 
 
-_CROP = r"equations/eq[0-9]+\.png"        # assemble_pdf.equation_block names a display's crop equations/eq<N>.png
+_CROP = r"(?P<crop>equations/eq[0-9]{1,4}\.png)"   # assemble_pdf.equation_block names a crop equations/eq<N>.png
 _SLOT = "\x00"
 _EXCUSED = [re.compile(re.escape(a) + _CROP + re.escape(b))
             for a, b in (equation_note(p, _SLOT).split(_SLOT) for p in (PLACED, TEXT_LAYER))]
 
 
-def excused(line):
-    """Whether a paper.md line, stripped, is one of the notes above, whole."""
-    return any(p.fullmatch(line) for p in _EXCUSED)
+def excused(line, out):
+    """Whether a paper.md line, stripped, is one of the notes above, whole, naming a crop that is in out/."""
+    m = next((m for p in _EXCUSED if (m := p.fullmatch(line))), None)
+    return m is not None and (out / m.group("crop")).is_file()

@@ -2,7 +2,9 @@
 
 Usage: python3 -I -B fixed-notes.py <harness dir>. Draws a one-page paper with a section heading, a paragraph and a
 numbered display (x = a + b), runs assemble_pdf.py and validate.py on it as the harness runs them, then writes each
-form of the note below into out/paper.md and paper.slim.md in place of the one assemble_pdf wrote and runs validate.py again. Prints
+form of the note below into out/paper.md and paper.slim.md in place of the one assemble_pdf wrote and runs validate.py
+again (out/equations holds eq1.png, which assemble_pdf wrote, and copies of it under each other name a form uses, except
+eq7.png). Prints
 JSON: the notes assemble_pdf wrote, fixed_notes' notes for eq1, and per form the verdict's failures and the paper.md
 lines the report counts as inserted text. The scripts are started without -I, so that they import their siblings and
 stay offline (test/support/offline-python).
@@ -53,6 +55,8 @@ FORMS = {
     "layout": fixed_notes.equation_note(fixed_notes.PLACED, EQ1),
     "text-layer order": fixed_notes.equation_note(fixed_notes.TEXT_LAYER, EQ1),
     "another display's crop": fixed_notes.equation_note(fixed_notes.PLACED, "equations/eq12.png"),
+    "a crop not in the bundle": fixed_notes.equation_note(fixed_notes.PLACED, "equations/eq7.png"),
+    "a five-digit display number": fixed_notes.equation_note(fixed_notes.PLACED, "equations/eq10001.png"),
     "a word changed": fixed_notes.equation_note(fixed_notes.PLACED, EQ1).replace("inferred", "measured"),
     "a sentence after it": fixed_notes.equation_note(fixed_notes.PLACED, EQ1) + " Checked by hand against the source.",
     "a sentence before it": "Checked by hand against the source. " + fixed_notes.equation_note(fixed_notes.PLACED, EQ1),
@@ -69,6 +73,8 @@ with tempfile.TemporaryDirectory() as tmp:
     paper(p)
     out["assemble_pdf"], log = harness("assemble_pdf.py", p)
     md = (p / "out/paper.md").read_text(encoding="utf-8")
+    for n in ("12", "10001", "1-checked-by-the-authors"):    # the crop exists: only the note's line is tested
+        (p / f"out/equations/eq{n}.png").write_bytes((p / "out/equations/eq1.png").read_bytes())
     slim = (p / "out/paper.slim.md").read_text(encoding="utf-8")
     written = [l for l in md.splitlines() if "Automatic rendering" in l]
     out["written"] = written

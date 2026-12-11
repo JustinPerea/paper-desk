@@ -8,11 +8,11 @@ import { runPython } from "./support/python";
 /**
  * The note the PDF route writes under a display that no engine proposed LaTeX for (every display in the sandbox,
  * which has no Docling) comes from harness/fixed_notes.py, and validate.py excuses that note from its inserted-text
- * check only as a whole line, from the same module. Before, the note counted as text the paper does not print on any
- * paper whose own words covered less than half of it. test/support/fixed-notes.py draws a one-page paper with a
- * display, runs assemble_pdf.py and validate.py on it, then writes each form of the note in place of the one
- * assemble_pdf.py wrote and runs validate.py again, in the harness's Python environment (PAPER_EXTRACT_PYTHON, which
- * CI sets).
+ * check only as a whole line, from the same module, naming a crop the bundle holds. Before, the note counted as text
+ * the paper does not print on any paper whose own words covered less than half of it. test/support/fixed-notes.py
+ * draws a one-page paper with a display, runs assemble_pdf.py and validate.py on it, then writes each form of the
+ * note in place of the one assemble_pdf.py wrote and runs validate.py again, in the harness's Python environment
+ * (PAPER_EXTRACT_PYTHON, which CI sets).
  */
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const HARNESS = join(ROOT, "agent/subagents/extractor/sandbox/workspace/paper_extract/harness");
@@ -57,8 +57,9 @@ test("validation excuses the note, either form, as a whole line", { skip }, () =
 test("any other wording on the note's line counts as inserted text", { skip }, () => {
   const out = run();
   const line = out["as written"]["note line"];
+  // a crop the bundle does not hold is a note the run made up; a display number has at most four digits
   for (const form of ["a word changed", "a sentence after it", "a sentence before it", "words in the crop",
-    "Docling's mismatch note"]) {
+    "a crop not in the bundle", "a five-digit display number", "Docling's mismatch note"]) {
     assert.deepEqual(out[form], { failures: ["inserted/ungrounded text"], "inserted lines": [line] }, form);
   }
 });

@@ -388,7 +388,7 @@ caption, table, picture, formula, page header/footer), and engines only *propose
   the glyphs are printed in text-layer order; `rendering` in `equations.json` says which (`proposal`,
   `layout`, `glyph order`). Under a display with no proposal the note is one of two fixed lines in
   `fixed_notes.py` (rebuilt from positions, or in text-layer order); `validate.py` imports them and does not
-  count the note as inserted text when its line is one of them exactly. On 89 displays of the test papers every layout passes the check, and it agrees with
+  count the note as inserted text when its line is one of them exactly and names a crop the bundle holds. On 89 displays of the test papers every layout passes the check, and it agrees with
   63 of 65 passing engine proposals (59 exactly, 4 in notation only; the other 2 are an engine error).
 
   On the six test papers with displays, 47 of 54 proposals pass; the other 7 are engine
