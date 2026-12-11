@@ -32,6 +32,8 @@ type Request = {
   refs?: { refs: (string | RefBlock)[]; numbered: boolean; counts?: Record<string, number> }[];
   footnote?: string[];
   refline?: string[];
+  fnentry?: [string, number, number[]][];
+  headless?: string[][];
   fold?: string[];
   clip?: [string, number, number][][];
   box?: string[][];
@@ -46,6 +48,8 @@ type Result = {
   refs: string[][];
   footnote: boolean[];
   refline: string[];
+  fnentry: boolean[];
+  headless: { out: string[]; keyed: number }[];
   keyed: { label: string; printed: string[] }[];
   fold: string[];
   clip: string[][];
@@ -372,7 +376,8 @@ test("a reference list with no measured hanging indent keeps the text rules", { 
   // (nothing to agree with); blocks whose later lines start at different places (no one indent); and labels set
   // flush right ("[9]" right of "[10]"), where "[9]" is at neither edge and keeps its label. Mutants caught:
   // measuring from a single block joins "Proceedings …" in the second list; dropping the agreement test joins it
-  // in the third.
+  // in the third; two agreeing blocks of five (under 60%) measure nothing in the fifth, and with no minimum share it
+  // joins "Proceedings …".
   const out = run({
     refs: [
       {
@@ -409,6 +414,17 @@ test("a reference list with no measured hanging indent keeps the text rules", { 
           blk("[12] E. Author. Five. 2024.", 3, 76.5, 96.0),
         ],
       },
+      {
+        numbered: false,
+        refs: [
+          blk("A. Author. One. In", 5, 70.9, 81.5),
+          blk("B. Author. Two. In", 5, 70.9, 81.5),
+          blk("C. Author. Three. In", 5, 70.9, 90.0),
+          blk("D. Author. Four. In", 5, 72.0, 84.0),
+          blk("E. Author. Five. In", 5, 74.0, 81.5),
+          blk("Proceedings of a meeting, 2020.", 5, 81.5),
+        ],
+      },
     ],
   });
   assert.deepEqual(out.refs, [
@@ -424,6 +440,8 @@ test("a reference list with no measured hanging indent keeps the text rules", { 
     ["A. Author. One. In", "B. Author. Two. In", "C. Author. Three. In", "Proceedings of a meeting, 2020."],
     ["[8] A. Author. One. 2020.", "[9] B. Author. Two. 2021.", "[10] C. Author. Three. 2022.",
       "[11] D. Author. Four. 2023.", "[12] E. Author. Five. 2024."],
+    ["A. Author. One. In", "B. Author. Two. In", "C. Author. Three. In", "D. Author. Four. In", "E. Author. Five. In",
+      "Proceedings of a meeting, 2020."],
   ]);
 });
 
@@ -478,12 +496,131 @@ test("in a numbered list, a label in another style or out of sequence at the con
   ]);
 });
 
+test("in the list's [n] style a label at the continuation indent is an entry whatever its number; a line near both edges takes the nearer", { skip }, () => {
+  // assemble_pdf.join_split_refs and ref_side. A line of an entry can start with a number (a page, a year) but not
+  // with a bracketed one, so "[6]" after "[4]" and a restarted "[1]", both set at the indent, are entries. In a list
+  // whose indent is 2.5 pt from its edge, "5." at 1 pt from the edge and 1.5 pt from the indent starts an entry.
+  // Mutants caught: the sequence test for bracketed labels too (the first list); the indent tested before the edge
+  // (the second).
+  const out = run({
+    refs: [
+      {
+        numbered: true,
+        refs: [
+          blk("[3] C. Author. Three. Journal of Things,", 10, 76.5, 91.9),
+          blk("[4] D. Author. Four. Journal of Things,", 10, 76.5, 91.9),
+          blk("[6] F. Author. Six. 2021.", 10, 91.9),
+          blk("[1] Z. Author. Appendix list. 2022.", 10, 91.9),
+        ],
+      },
+      {
+        numbered: true,
+        refs: [
+          blk("2. A. Author. One. In", 4, 72, 74.5, 74.5),
+          blk("3. B. Author. Two. In", 4, 72, 74.5, 74.5),
+          blk("5. E. Author. Five. 2020.", 4, 73),
+        ],
+      },
+    ],
+  });
+  assert.deepEqual(out.refs, [
+    ["[3] C. Author. Three. Journal of Things,", "[4] D. Author. Four. Journal of Things,", "[6] F. Author. Six. 2021.", "[1] Z. Author. Appendix list. 2022."],
+    ["2. A. Author. One. In", "3. B. Author. Two. In", "5. E. Author. Five. 2020."],
+  ]);
+});
+
+test("a page with too few blocks to measure its indent takes the edges measured on the list's nearest page", { skip }, () => {
+  // assemble_pdf.borrowed_indents. The list's last page often holds one or two short entries, too few to agree on an
+  // indent: there the text rules alone would join "de Souza, …" (lower case) to the entry before, and leave
+  // "2025. doi: …" (a digit) as an entry. Set at page 12's edges (108, 118), they are an entry and the end of the last
+  // one. A page whose blocks start at neither edge (another margin) borrows nothing and keeps the text rules.
+  // Mutant caught: without borrowing, both blocks on page 13 go the other way.
+  const out = run({
+    refs: [
+      {
+        numbered: false,
+        refs: [
+          blk("Aryaman Arora, Dan Jurafsky, and Christopher Potts. CausalGym: Benchmarking causal interpretability", 12, 108, 118),
+          blk("Solomon E. Asch. Effects of group pressure upon the modification and distortion", 12, 108, 118),
+          blk("2025. doi: 10.1/abc.", 13, 118),
+          blk("de Souza, A. and B. Author. A study. 2021.", 13, 108),
+        ],
+      },
+      {
+        numbered: false,
+        refs: [
+          blk("Aryaman Arora, Dan Jurafsky, and Christopher Potts. CausalGym: Benchmarking causal interpretability", 12, 108, 118),
+          blk("Solomon E. Asch. Effects of group pressure upon the modification and distortion", 12, 108, 118),
+          blk("de Souza, A. and B. Author. A study. 2021.", 13, 72),
+        ],
+      },
+    ],
+  });
+  assert.deepEqual(out.refs, [
+    [
+      "Aryaman Arora, Dan Jurafsky, and Christopher Potts. CausalGym: Benchmarking causal interpretability",
+      "Solomon E. Asch. Effects of group pressure upon the modification and distortion 2025. doi: 10.1/abc.",
+      "de Souza, A. and B. Author. A study. 2021.",
+    ],
+    [
+      "Aryaman Arora, Dan Jurafsky, and Christopher Potts. CausalGym: Benchmarking causal interpretability",
+      "Solomon E. Asch. Effects of group pressure upon the modification and distortion de Souza, A. and B. Author. A study. 2021.",
+    ],
+  ]);
+});
+
 test("a footnote block in the reference list is an entry unless it starts with a footnote mark", { skip }, () => {
   // assemble_pdf.FOOTNOTE_START, read in the reference list: 2611.33896v1's first entry is labelled footnote by the
-  // layout model. Mutant caught: with no mark test every footnote-class block in the list would be an entry (the
-  // last three), or none would be (the first).
-  const out = run({ footnote: ["Zachary Ankner, Rishab Parthasarathy. Hydra. 2024.", "[^3]: Code at https://x.org.", "*Equal contribution.", "†Work done at a lab."] });
-  assert.deepEqual(out.footnote, [false, true, true, true]);
+  // layout model. Mutants caught: with no mark test every footnote-class block in the list would be an entry (the
+  // last four), or none would be (the first); without § the last is no footnote.
+  const out = run({ footnote: ["Zachary Ankner, Rishab Parthasarathy. Hydra. 2024.", "[^3]: Code at https://x.org.", "*Equal contribution.", "†Work done at a lab.", "§Work done at a lab."] });
+  assert.deepEqual(out.footnote, [false, true, true, true, true]);
+});
+
+test("an unmarked footnote block in the reference list is an entry at the list's edge or when it starts like an entry", { skip }, () => {
+  // assemble_pdf.footnote_entry. 2611.33896v1's first reference is labelled footnote and starts with an author list;
+  // a running line ("Preprint. Under review.") set away from the list's edge stays a note, and one set at the edge
+  // counts as an entry (the edge test cannot tell them apart). Edges are where the list's heading and its leftmost
+  // block so far start on the page. Mutants caught: no edge test (the third); no start test (the first, seventh and
+  // eighth); every unmarked block an entry (the second and the last).
+  const out = run({
+    fnentry: [
+      ["Zachary Ankner, Rishab Parthasarathy. Hydra. 2024.", 300, []],
+      ["Preprint. Under review.", 280, [108, 108]],
+      ["Preprint. Under review.", 108.4, [108]],
+      ["[^3]: Code at https://x.org.", 108, [108]],
+      ["*Equal contribution.", 108, [108]],
+      ["§Work done at a lab.", 108, [108]],
+      ["J. Smith and K. Lee. A study. 2020.", 300, []],
+      ["Smith, J. A study of things. 2020.", 300, []],
+      ["Under review as a conference paper at ICLR 2026", 300, [108]],
+    ],
+  });
+  assert.deepEqual(out.fnentry, [true, false, true, false, false, false, true, true, false]);
+});
+
+test("a run of [N] items is the headless reference list only after the last numbered body section, and only when it reads like references", { skip }, () => {
+  // assemble_pdf.headless_references. revtex letters print their list with no heading, after the last section (and
+  // 2611.31334 before its appendices, whose own numbered sections do not count). A numbered list in the body stays
+  // a list: before the last numbered section, or after it with items that read like no reference (no author list,
+  // no year). Mutants caught: no position test (the second and third); no shape test (the fourth); the appendix's
+  // numbered headings counted (the fifth); no minimum share (the fourth).
+  const refsList = ["- [1] B. P. Abbott et al., Phys. Rev. Lett. 116, 061102 (2016).", "- [2] J. Aasi et al., Class. Quantum Grav. 32, 074001 (2015).",
+    "- [3] F. Acernese et al., Class. Quantum Grav. 32, 024001 (2015).", "- [4] A. Einstein, Sitzungsber. K. Preuss. Akad. Wiss. 1, 688 (1916).",
+    "- [5] R. A. Hulse and J. H. Taylor, Astrophys. J. 195, L51 (1975)."];
+  const steps = ["- [1] Collect the data", "- [2] Clean it", "- [3] Train the model", "- [4] Evaluate it", "- [5] Report the results"];
+  const out = run({
+    headless: [
+      ["## I. INTRODUCTION", "Text.", "## II. CONCLUSION", "Text.", ...refsList],
+      ["## 1 Introduction", ...steps, "## 2 Method", "Text."],
+      ["## 1 Introduction", ...refsList, "## 2 Conclusion", "Text."],
+      ["## 1 Introduction", "## 2 Conclusion", "Text.", ...steps],
+      ["## I. INTRODUCTION", "## V. CONCLUSIONS", "Text.", ...refsList, "## Appendix A: Data", "## 1. Transmission Model", "Text."],
+    ],
+  });
+  assert.deepEqual(out.headless.map((h) => h.keyed), [5, 0, 0, 0, 5]);
+  assert.equal(out.headless[0]?.out[4], "- **[1]** B. P. Abbott et al., Phys. Rev. Lett. 116, 061102 (2016).");
+  assert.deepEqual(out.headless[1]?.out.slice(1, 6), steps);
 });
 
 test("a numbered list's printed [n] is written as the reference key; other entries as printed", { skip }, () => {
@@ -492,9 +629,13 @@ test("a numbered list's printed [n] is written as the reference key; other entri
   // Each key written is recorded as a bibliography entry: validate.py counts the "- **[" lines against the manifest's
   // bibliography and fails the run when they differ. Mutants caught: writing every entry as printed leaves
   // "- [12] …"; a key form for any leading number writes "12." as a key; dropping the space after the key glues it to
-  // the entry; recording no entry, or one for every entry, breaks the count.
-  const out = run({ refline: ["[12] A. Author. A study. 2020.", "Ann Author. Hydra. 2024.", "12. A. Author. A study. 2020."] });
-  assert.deepEqual(out.refline, ["- **[12]** A. Author. A study. 2020.", "- Ann Author. Hydra. 2024.", "- 12. A. Author. A study. 2020."]);
+  // the entry; recording no entry, or one for every entry, breaks the count. An alpha key ("[Smi20]") is written as
+  // printed: the key slot reads digits. A label with no space after it is no label to the list's other rules
+  // (REF_LABEL, REF_NUMBER: join_split_refs joins such a block to the entry before), so it is no key either.
+  // Mutants caught: a key of letters (\w) keys "[Smi20]"; no space required keys "[12]A.".
+  const out = run({ refline: ["[12] A. Author. A study. 2020.", "Ann Author. Hydra. 2024.", "12. A. Author. A study. 2020.", "[Smi20] J. Smith. A study. 2020.", "[12]A. Author. A study. 2020."] });
+  assert.deepEqual(out.refline, ["- **[12]** A. Author. A study. 2020.", "- Ann Author. Hydra. 2024.", "- 12. A. Author. A study. 2020.",
+    "- [Smi20] J. Smith. A study. 2020.", "- [12]A. Author. A study. 2020."]);
   assert.deepEqual(out.keyed, [{ label: "12", printed: ["A. Author. A study. 2020."] }]);
 });
 
