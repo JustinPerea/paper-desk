@@ -17,10 +17,12 @@
 #   paper-jail stage <id>                 make the paper's image, mount it at extract/out/<id>, lay it out with
 #                                         extract/<id>.pdf
 #   paper-jail pages <id>                 pdfinfo on the paper, in a jail
-#   paper-jail run <id> <pdf|auto> [tex_verdict]
+#   paper-jail run <id> <pdf|auto|tex> [tex_verdict]
 #                                         the extraction stages, which must stop before validate (exit 3 and
-#                                         work/stopped_before_validate.json), then validate; tex_verdict, with pdf
-#                                         only, is the rerun on the PDF route after a TeX bundle failed validation
+#                                         work/stopped_before_validate.json), then validate. auto lets cli.py choose
+#                                         the route; pdf and tex hold the route the caller kept, with no fallback, and
+#                                         tex needs the TeX source staged; tex_verdict, with pdf only, is the rerun on
+#                                         the PDF route after a TeX bundle failed validation
 #   paper-jail agent-files <id>           install the server's agent files from extract/agent-in/<id> into agent/
 #   paper-jail assemble-validate <id>     reassemble from work/ and agent/, then validate
 #   paper-jail list <id> <out|check>      the folder's entries as JSON (listing.py), owner and links checked
@@ -29,8 +31,8 @@
 #                                         the template smoke run's checks, inside the stage's own jail
 #
 # run and assemble-validate exit 0 when validate passes and 1 when it fails, each with check/verdict.json written;
-# 2 on a usage error or a refusal before any stage ran; 4 when the extraction or reassembly stage fails, so validate
-# never runs; 5 when validate or the hashing stops without a verdict. run exits 6 instead of 5 when the extraction
+# 2 on a usage error or a refusal before any stage ran; 4 when the extraction or reassembly stage fails, or ends on a
+# route reason the run's argument cannot give, so validate never runs; 5 when validate or the hashing stops without a verdict. run exits 6 instead of 5 when the extraction
 # stage reported an unvalidated TeX bundle, so the caller reruns on the PDF route as auto does after a TeX FAIL; that
 # report is the extraction uid's claim and steers nothing else. Every other step exits 0, 1 on failure, or 2.
 set -euo pipefail
@@ -63,7 +65,7 @@ DIE_CODE=1
 die() { echo "paper-jail: $*" >&2; exit "$DIE_CODE"; }
 # mount, umount, mkfs and losetup act only for uid 0
 asroot() { setpriv --reuid=0 --regid=0 --clear-groups -- "$@"; }
-usage() { echo "paper-jail: usage: reset | stage <id> | pages <id> | run <id> <pdf|auto> [tex_verdict] | agent-files <id> | assemble-validate <id> | list <id> <out|check> | idle" >&2; exit 2; }
+usage() { echo "paper-jail: usage: reset | stage <id> | pages <id> | run <id> <pdf|auto|tex> [tex_verdict] | agent-files <id> | assemble-validate <id> | list <id> <out|check> | idle" >&2; exit 2; }
 
 # Kills every process in each stage cgroup, removes the cgroups, then requires that neither stage uid has a process.
 idle() {
@@ -266,12 +268,25 @@ case "$step" in
     ;;
   run)
     [ $# = 3 ] || { [ $# = 4 ] && [ "$3" = pdf ] && [ "$4" = tex_verdict ]; } || usage
-    [[ $2 =~ $ID_RE ]] && [[ $3 =~ ^(pdf|auto)$ ]] || usage
+    [[ $2 =~ $ID_RE ]] && [[ $3 =~ ^(pdf|auto|tex)$ ]] || usage
     id=$2 route=$3 p=$(paper "$2") fallback=()
     [ $# = 4 ] && fallback=(--fallback-reason tex_verdict)
+    # the route reasons cli.py gives for each argument: a held route never falls back, and auto, stopping before
+    # validate, ends with a TeX bundle, on a paper with no TeX source, or after a fallback inside the run
+    reasons='^$'
+    case $route${4:+ $4} in
+      auto) reasons='^(tex_built|no_tex_source|tex_stage_failed|tex_over_budget)$' ;;
+      tex) reasons='^route_forced_tex$' ;;
+      pdf) reasons='^route_forced_pdf$' ;;
+      'pdf tex_verdict') reasons='^tex_verdict$' ;;
+    esac
     DIE_CODE=2
     need_staged "$id"
     idle
+    # the TeX route held by the caller runs only on a staged TeX source, never switching to the PDF route
+    if [ "$route" = tex ]; then
+      [ -d "$p/raw/src" ] && [ ! -L "$p/raw/src" ] && [ ! -e "$p/raw/no_tex_source" ] || die "no TeX source staged for the TeX route"
+    fi
     # the marker fetch.py writes for a paper without a TeX source; written here, since raw/ is read-only to every stage
     if [ ! -e "$p/raw/no_tex_source" ] && [ ! -d "$p/raw/src" ]; then
       printf 'local PDF input (%s.pdf): using the PDF route\n' "$id" > "$p/raw/no_tex_source"
@@ -291,14 +306,16 @@ case "$step" in
     fresh=$(find "$marker" -maxdepth 0 -type f -newercm "$stamp" 2>/dev/null) || fresh=
     rm -f -- "$stamp"
     [ $rc = 3 ] && [ -n "$fresh" ] || die "the extraction stages failed (exit $rc)"
-    # the marker's route reason, read in the extraction uid's jail and matched here against cli.py's closed set; it only
-    # chooses between exits 5 and 6 when validate stops without a verdict
+    # the marker's route reason, read in the extraction uid's jail and matched here against the reasons this argument can
+    # give: one that does not fit stops the run, and otherwise it only chooses between exits 5 and 6 when validate
+    # stops without a verdict
     reason=$(set -o pipefail; jail "$EXTRACT_USER" route-reason -- "$PY" -I -c '
 import json, sys
 r = json.load(open(sys.argv[1])).get("route_reason")
 print(r if isinstance(r, str) else "")' "$marker" | head -c 64) || reason=
     idle
-    [[ $reason =~ $ROUTE_REASON_RE ]] || reason=
+    [[ $reason =~ $ROUTE_REASON_RE ]] && [[ $reason =~ $reasons ]] ||
+      die "the extraction stages ended on a route reason this run cannot give"
     validate_stage "$id" "$reason"
     ;;
   agent-files)
