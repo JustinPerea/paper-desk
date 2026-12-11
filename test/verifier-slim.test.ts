@@ -90,10 +90,12 @@ test("a pointer line is accepted only as the writers write it for its part, from
 test("validate.py fails a bundle with a pointer line the writers do not write, and counts it without quoting it", GATE, () => {
   const { graded } = run();
   const base = graded["base"];
+  assert.ok(base, "base");
   assert.equal(base.stderr, "");
   assert.equal(base.verdict, "PASS", JSON.stringify(base));
   assert.equal(base.pointer_line, "- pointer lines in paper.slim.md that are not the line the writer writes for their part: 0");
   const g = graded["text appended to a pointer line"];
+  assert.ok(g, "text appended to a pointer line");
   assert.equal(g.stderr, "");
   assert.equal(g.verdict, "FAIL", JSON.stringify(g));
   assert.deepEqual(g.failures, ["slim view pointers", "slim view expansion"]);

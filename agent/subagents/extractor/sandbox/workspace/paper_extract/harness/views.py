@@ -31,7 +31,7 @@ def pointer(key, text, what, extra=""):
 
 def table_what(md):
     """A Markdown table: its rows, the lines that start with "|" less the header and the rule."""
-    return f"table ({sum(1 for l in md.splitlines() if l.startswith('|')) - 2} rows)"
+    return f"table ({sum(1 for l in md.splitlines() if l.startswith('|')) - 1} rows)"
 
 
 def table_extra(key, csv_text=None):
