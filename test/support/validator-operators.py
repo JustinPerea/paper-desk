@@ -4,7 +4,7 @@ Usage: python3 -I -B validator-operators.py <harness dir>. Prints JSON:
   text     for each [paper.md text, the PDF's text layer]: norm(strip_md(...)) of the first and norm(...) of the second,
            the word tokens validate.py's text accounting compares, for a PDF set in TeX's fonts (cmex prints the signs
            as P and Q)
-  printed  the same for a PDF whose text layer prints ∑ and ∏ (validate.PRINTED_OPS)
+  printed  the same for a PDF whose text layer prints ∑ or ∏ itself, each sign settled by validate.signs_as_printed
   meaning  for each [LaTeX, agent block]: "OK" or "FAIL" from meaning.check_equations on the TeX route
 validate.py is a script that opens a paper when imported, so strip_md, norm and the helpers they call are loaded
 from its source on their own (ast); nothing else in it runs. meaning.py needs PyMuPDF only for types it does not use
@@ -18,13 +18,14 @@ sys.path.insert(0, str(H))
 import meaning  # noqa: E402
 
 src = (H / "validate.py").read_text(encoding="utf-8")
-names = {"plain", "strip_md", "stack_parts", "norm", "SUB", "SUP", "STACKED", "UNKNOWN_WORD"}
+names = {"plain", "strip_md", "stack_parts", "norm", "SUB", "SUP", "STACKED", "UNKNOWN_WORD", "signs_as_printed",
+         "KEPT_SIGN"}
 keep = [n for n in ast.parse(src).body
         if isinstance(n, ast.FunctionDef) and n.name in names
         or isinstance(n, ast.Assign) and any(isinstance(t, ast.Name) and t.id in names
                                              or isinstance(t, ast.Tuple) and any(getattr(e, "id", "") in names for e in t.elts)
                                              for t in n.targets)]
-v = {"re": re, "unicodedata": unicodedata, "PRINTED_OPS": set()}  # a cmex PDF: no ∑ or ∏ in its text layer
+v = {"re": re, "unicodedata": unicodedata}
 exec(compile(ast.Module(body=keep, type_ignores=[]), "validate.py", "exec"), v)
 
 TEXT = [
@@ -58,15 +59,26 @@ MEANING = [
     [r"\sum_{i=1}^n x_i", "∑_{i=1}^n x_i"],
     [r"\prod_{k=1}^K x_k", "∑_{k=1}^K x_k"],
 ]
-# a PDF set in an OpenType math font prints ∑ and ∏ themselves (2611.26897v1 p21: d_in(K) = … ∑_{{r,r′}⊆K} sim),
-# which norm drops on both sides
+# A PDF set in an OpenType math font prints ∑ and ∏ themselves (2611.26897v1 p21: d_in(K) = … ∑_{{r,r′}⊆K} sim), which
+# norm drops on both sides. Each case's PDF text is the whole PDF here, and the last case's one page prints a cmex sum
+# ("Pdk i 1") and a real ∑ in one sentence: each sign is decided on its own.
 PRINTED = [
-    ["are d_{in}(K) = ∑_{{r,r′}⊆K}sim(r,r′), so", "are din(K) = ∑ {r,r′}⊆K sim(r,r′), so"],
-    ["the odds ∏_{i}p_i of", "the odds ∏ i pi of"],
+    ["the density statistics are d_{in}(K) = ∑_{{r,r′}⊆K}sim(r,r′), so that",
+     "the density statistics are din(K) = ∑ {r,r′}⊆K sim(r,r′), so that"],
+    ["the odds of the run are ∏_{i}p_i of all its steps", "the odds of the run are ∏ i pi of all its steps"],
+    ["the attention sum ∑_{i=1}^{d_k} x over heads and the mean ∑_{r∈D}ϕ(r) over every run",
+     "the attention sum Pdk i=1 x over heads and the mean ∑r∈Dϕ(r) over every run"],
 ]
-text = [[v["norm"](v["strip_md"](md)), v["norm"](pdf)] for md, pdf in TEXT]
-v["PRINTED_OPS"] = {"∑", "∏"}
-printed = [[v["norm"](v["strip_md"](md)), v["norm"](pdf)] for md, pdf in PRINTED]
+
+
+def tokens(md, pdf):
+    w = v["norm"](pdf)
+    grams = {tuple(w[i:i + 3]) for i in range(len(w) - 2)} if re.search("[∑∏]", pdf) else set()
+    return [v["norm"](v["strip_md"](v["signs_as_printed"](md, grams))), w]
+
+
+text = [tokens(md, pdf) for md, pdf in TEXT]
+printed = [tokens(md, pdf) for md, pdf in PRINTED]
 print(json.dumps({
     "text": text,
     "printed": printed,
