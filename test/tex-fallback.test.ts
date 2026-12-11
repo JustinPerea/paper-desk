@@ -24,6 +24,7 @@ type Run = {
   error: string | null;
   seconds: number;
   files: string[];
+  outside_in_bundle?: boolean;
   route_json: Omit<Summary, "exit_code" | "verdict"> | null;
   tex_fallback: { stage: string; exit_code: number | null; log: string; reason: string; why: string } | null;
   gone: Record<string, boolean>;
@@ -171,6 +172,26 @@ test("a PDF-route stage that fails after a fallback stops the run", skip, () => 
   const r = results().fallback_stage_fails!;
   assert.equal(r.summary, null);
   assert.equal(r.error, "fallback stage '2 PDF route' failed (exit 3)");
+});
+
+test("a link or a special file anywhere under agent/ stops the run before any stage starts, on either route", skip, () => {
+  // validate.py and meaning.py read agent/ files directly; the check in cli.py runs before the first stage
+  const o = results();
+  const stops = {
+    agent_file_link: "agent/figures/fig1.md is a symbolic link",
+    agent_file_link_pdf: "agent/figures/fig1.md is a symbolic link",
+    agent_folder_link: "agent/data is a symbolic link",
+    agent_fifo: "agent/claims.json is neither a regular file nor a folder",
+    agent_is_link: "agent is a symbolic link",
+  };
+  for (const [name, why] of Object.entries(stops)) {
+    const r = o[name]!;
+    assert.equal(r.summary, null, name);
+    assert.equal(r.error, why, name);
+    assert.deepEqual(r.files.filter((f) => !f.startsWith("agent/")), [], name);
+    assert.deepEqual(r.gone, {}, `${name}: no stage started`);
+    assert.equal(r.outside_in_bundle, false, name);
+  }
 });
 
 test("each run in a folder starts from raw/ and agent/ only, on either route, and leaves the folder's other files alone", skip, () => {

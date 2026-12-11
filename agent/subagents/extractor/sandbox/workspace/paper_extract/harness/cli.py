@@ -27,6 +27,7 @@ except ImportError:
     PY = str(REPO / ".venv/bin/python") if (REPO / ".venv/bin/python").exists() else sys.executable
 
 sys.path.insert(0, str(HARNESS))
+import agent_files  # noqa: E402
 import fetch as fetch_mod  # noqa: E402
 import safe_exec  # noqa: E402
 
@@ -315,6 +316,8 @@ def run_pipeline(spec, out_root=None, paper_dir=None, route=None, ocr="auto", qu
 
     for name in OUTPUTS + (TEX_ATTEMPT,):
         _remove(P / name)
+    # the stages read agent/ files as they are; a link or a special file there stops the run before any stage starts
+    agent_files.check_tree(P / "agent")
     pdf_stages, tex_stages = _stages(P, ocr)
     tex_attempt = None
     if mode == "pdf" or not (P / "raw/src").exists():

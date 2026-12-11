@@ -3,9 +3,34 @@
 A symbolic link there, in a file's place or on the way to it, could bring a file from outside the paper into the
 bundle, so it stops the run instead.
 """
+import os
 import pathlib
 import shutil
 import sys
+
+
+def check_tree(A):
+    """Stops the run when anything under agent/ is a symbolic link, or neither a regular file nor a folder. No stage
+    writes agent/, so one check before the first stage covers every stage that reads it; checked() still guards the
+    copies into out/."""
+    A = pathlib.Path(A)
+    if A.is_symlink():
+        sys.exit("agent is a symbolic link")
+    if not A.exists():
+        return
+    if not A.is_dir():
+        sys.exit("agent is not a folder")
+    todo = [A]
+    while todo:
+        with os.scandir(todo.pop()) as entries:
+            for e in sorted(entries, key=lambda e: e.name):
+                rel = pathlib.Path(e.path).relative_to(A).as_posix()
+                if e.is_symlink():
+                    sys.exit(f"agent/{rel} is a symbolic link")
+                if e.is_dir(follow_symlinks=False):
+                    todo.append(pathlib.Path(e.path))
+                elif not e.is_file(follow_symlinks=False):
+                    sys.exit(f"agent/{rel} is neither a regular file nor a folder")
 
 
 def checked(A, rel):

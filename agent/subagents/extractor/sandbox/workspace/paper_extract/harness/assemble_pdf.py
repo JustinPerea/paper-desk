@@ -455,8 +455,8 @@ missing = []
 
 
 def agent_file(rel):
-    f = A / rel
-    if f.exists():
+    f = agent_files.checked(A, rel)
+    if f is not None:
         return f.read_text().strip()
     if rel not in missing:
         missing.append(rel)

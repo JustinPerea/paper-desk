@@ -79,6 +79,9 @@ CASES = {
     "declared_latin1": dict(text=bcf(plain("refs.bib")).replace('encoding="UTF-8"', 'encoding="ISO-8859-1"')),
     "bom": dict(raw=b"\xef\xbb\xbf" + bcf(plain("refs.bib")).encode()),
     "non_ascii_name": dict(text=bcf(plain("r\u0435fs.bib"))),
+    "upper_component": dict(text=bcf(plain("refs.bib")).replace(
+        '<bcf:options component="biblatex"', '<bcf:options component="BIBER" type="global">'
+        + biber_option("input_directory", "/") + '</bcf:options>\n<bcf:options component="biblatex"')),
     "comment_outside_name": dict(text=bcf(plain("refs.bib")).replace("<bcf:bibdata", "<!-- BIBDATA -->\n<bcf:bibdata")),
 }
 

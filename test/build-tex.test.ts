@@ -72,6 +72,7 @@ test("a .bcf the two XML readers could read differently is refused", skip, () =>
     foreign_ns_datasource: /outside the bcf namespace/,
     prefixed_attribute: /outside the bcf namespace/,
     key_with_child: /biber option 'debug'/,
+    upper_component: /options for the component 'BIBER'/,
     declared_latin1: /not plain UTF-8/,
     bom: /not plain UTF-8/,
     non_ascii_name: /not a plain relative path/,
@@ -256,5 +257,8 @@ test("both assemblers copy agent sidecars only through agent_files.copy_sidecars
     assert.match(src, /^agent_files\.copy_sidecars\(A, O\)/m, name);
     assert.doesNotMatch(src, /copy2\(f, dest/, name);
   }
-  assert.match(readFileSync(join(VENDOR, "harness/assemble.py"), "utf8"), /def agent_file\(rel\):\n\s+f = agent_files\.checked\(A, rel\)/);
+  for (const name of ["assemble.py", "assemble_pdf.py"]) {
+    const src = readFileSync(join(VENDOR, "harness", name), "utf8");
+    assert.match(src, /def agent_file\(rel\):\n\s+f = agent_files\.checked\(A, rel\)/, name);
+  }
 });

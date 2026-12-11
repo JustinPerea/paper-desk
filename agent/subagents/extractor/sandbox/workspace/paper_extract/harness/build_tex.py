@@ -103,6 +103,8 @@ def bcf_problem(bcf, build_root):
             continue
         if not el.tag.startswith(BCF_NS) or any(k.startswith("{") for k in el.attrib):
             return "the .bcf has an element or attribute outside the bcf namespace"
+        if el.tag == BCF_NS + "options" and el.get("component") not in ("biber", "biblatex"):
+            return f"the .bcf has options for the component {el.get('component')!r}"
         if el.tag == BCF_NS + "options" and el.get("component") == "biber":
             for key in el.iter(BCF_NS + "key"):
                 if len(key) or (key.text or "") not in BIBER_BCF_OPTIONS:

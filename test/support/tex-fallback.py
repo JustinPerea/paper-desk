@@ -174,6 +174,38 @@ del os.environ["PAPER_ROUTE"]
 out["fallback_stage_fails"] = run(paper("fallback_stage_fails"),
                                   {**PASS, "tex:3 tables": "fail", "pdf:2 PDF route": "fail"})
 
+# a link or a special file anywhere under agent/ stops the run before any stage starts (validate and meaning.py read
+# agent/ files directly), on either route
+secret = TMP / "agent_secret.md"
+secret.write_text("OUTSIDE: not the paper's\n")
+
+
+def agent_case(name, setup, **kw):
+    P = paper(name)
+    (P / "agent/figures").mkdir(parents=True)
+    (P / "agent/figures/fig2.md").write_text("A figure.\n")
+    setup(P)
+    r = run(P, PASS, **kw)
+    r["outside_in_bundle"] = any("OUTSIDE" in f.read_text(errors="replace") for f in P.rglob("*")
+                                 if f.is_file() and not f.is_symlink() and f.relative_to(P).parts[0] in ("out", "work"))
+    return r
+
+
+out["agent_file_link"] = agent_case("agent_file_link", lambda P: (P / "agent/figures/fig1.md").symlink_to(secret))
+out["agent_file_link_pdf"] = agent_case("agent_file_link_pdf", lambda P: (P / "agent/figures/fig1.md").symlink_to(secret),
+                                        route="pdf")
+out["agent_folder_link"] = agent_case("agent_folder_link", lambda P: (P / "agent/data").symlink_to(TMP, target_is_directory=True))
+out["agent_fifo"] = agent_case("agent_fifo", lambda P: os.mkfifo(P / "agent/claims.json"))
+
+
+def agent_is_link(P):
+    real = TMP / "agent_is_link_real"
+    shutil.move(str(P / "agent"), str(real))
+    (P / "agent").symlink_to(real, target_is_directory=True)
+
+
+out["agent_is_link"] = agent_case("agent_is_link", agent_is_link)
+
 # Runs in one folder: each starts from raw/ and agent/ only, and leaves agent/, scratch/ and a symlinked folder's
 # target alone.
 P = paper("rerun")
