@@ -22,6 +22,8 @@
  */
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { micromark, type Options } from "micromark";
+import { gfm, gfmHtml } from "micromark-extension-gfm";
 import { CELL_FOLDS } from "./acceptance-alphabets.ts";
 import { clip as clipText } from "./acceptance-clip.ts";
 
@@ -98,28 +100,32 @@ export function numberTokens(s: string): string[] {
 const SCRIPT_TAG = /<(sup|sub)>(.*?)<\/\1>/gi;
 const HYPHENS = /[\u2010\u2011]/g;
 /**
- * The compatibility characters `cellKey` folds, and no others: fullwidth ASCII, Latin ligatures, and the math-alphabet
- * characters in `CELL_FOLDS` (plain math italic, the face a variable is set in, so 𝑞 is q and ℎ the italic h; digits
- * of every face). Every other letter of the math alphabets stays itself, as in `normCell`: ℒ is not L, 𝐳 is not z.
- * ℓ, ①, µ and the rest stay themselves too.
+ * The compatibility characters a table cell folds, and no others: fullwidth ASCII, Latin ligatures, and the
+ * math-alphabet characters in `CELL_FOLDS` (plain math italic, the face a variable is set in, so 𝑞 is q and ℎ the
+ * italic h; digits of every face). Every other letter of the math alphabets stays itself: ℒ is not L, 𝐳 is not z.
+ * ℓ, ①, µ, ℃, №, ™, ℵ, segmented and outlined digits and the rest stay themselves too.
  */
 const COMPAT_FOLDS = /[\uFF01-\uFF5E\uFB00-\uFB06]/gu;
 const MATH_ALPHABETS = /[\u2100-\u214F\u{1D400}-\u{1D7FF}\u{1EE00}-\u{1EEFF}]/gu;
 
 /**
- * A cell as compared by `table-cells`. Raised and lowered runs become `^{…}` and `_{…}` whatever the markup (`<sup>`,
- * a Unicode superscript or subscript, the truth's own braces), adjacent runs of one kind merge, and a run sits against
- * the text before it. Then NFC with the folds in `COMPAT_FOLDS` (not NFKC, which makes ℒ an L and 𝐳 a z), spaces of every
- * width as one space, a hyphen (U+2010, U+2011) as "-", and a sign before a number (the same rule as `numberTokens`)
- * as U+2212. Case is kept. Dashes that stand for no value, or join a range, stay as printed.
+ * A table cell as both of its readers compare it: `cellKey` (the `table-cells` family, scripts kept) and `normCell`
+ * in lib/acceptance.ts (the `table` family, scripts unwrapped). Raised and lowered runs become `^{…}` and `_{…}` whatever
+ * the markup (`<sup>`, a Unicode superscript or subscript, the truth's own braces), adjacent runs of one kind merge, and
+ * a run sits against the text before it. Then NFC with the folds in `COMPAT_FOLDS` (not NFKC, which makes ℒ an L, 𝐳 a
+ * z and ① a 1), zero-width characters dropped, spaces of every width as one space, a hyphen (U+2010, U+2011) as "-",
+ * and a sign before a number (the same rule as `numberTokens`) as U+2212. Case is kept. Dashes that stand for no value,
+ * or join a range, stay as printed. With `scripts` "unwrap", a run reads as its text (`^{‡}` is ‡, `_{L}` is L) before
+ * the sign rule, so "x^{-1}" reads as "x-1" there. A bundle cell is read as it renders first (`renderedRow`); the
+ * truth's cell is read as written.
  */
-export function cellKey(s: string): string {
+export function readCell(s: string, scripts: "keep" | "unwrap"): string {
   let t = s.normalize("NFC").replace(ZERO_WIDTH, "");
   t = t.replace(SCRIPT_TAG, (_m, tag: string, x: string) => `${tag.toLowerCase() === "sup" ? "^" : "_"}{${x}}`);
   t = t.replace(/[⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻]+/g, (r) => `^{${Array.from(r, (c) => SUP[c]).join("")}}`);
   t = t.replace(/[₀₁₂₃₄₅₆₇₈₉₊₋]+/g, (r) => `_{${Array.from(r, (c) => SUB[c]).join("")}}`);
   t = t.normalize("NFC").replace(COMPAT_FOLDS, (c) => c.normalize("NFKC")).replace(MATH_ALPHABETS, (c) => (CELL_FOLDS.has(c) ? c.normalize("NFKC") : c));
-  t = t.replace(SPACES, " ").replace(HYPHENS, "-");
+  t = t.replace(ZERO_WIDTH, "").replace(SPACES, " ").replace(HYPHENS, "-");
   t = t.replace(/([\^_])\{\s*([^{}]*?)\s*\}/g, "$1{$2}");
   let prev = "";
   while (prev !== t) {
@@ -127,9 +133,13 @@ export function cellKey(s: string): string {
     t = t.replace(/\^\{([^{}]*)\}\^\{([^{}]*)\}/g, "^{$1$2}").replace(/_\{([^{}]*)\}_\{([^{}]*)\}/g, "_{$1$2}");
   }
   t = t.replace(/\s+(?=[\^_]\{)/g, "");
+  if (scripts === "unwrap") t = t.replace(/[\^_]\{([^{}]*)\}/g, "$1");
   t = t.replace(/(^|[^\p{L}\p{N})\].}])[-\u2212\u2013](?=[0-9])/gu, "$1\u2212");
-  return t.replace(/ +/g, " ").trim();
+  return t.replace(/\s+/g, " ").trim();
 }
+
+/** A cell as compared by `table-cells`: `readCell` with raised and lowered runs kept. */
+export const cellKey = (s: string): string => readCell(s, "keep");
 
 const multiset = (xs: string[]): Map<string, number> => {
   const m = new Map<string, number>();
@@ -198,8 +208,9 @@ export function splitRowRaw(line: string): string[] {
 }
 
 /**
- * A bundle cell's markdown backslash escapes undone: a backslash before ASCII punctuation (CommonMark) gives the
- * punctuation, so provider\_calls reads provider_calls. Any other backslash is text, and a doubled one is one.
+ * Markdown backslash escapes undone: a backslash before ASCII punctuation (CommonMark) gives the punctuation, so
+ * provider\_calls reads provider_calls. Any other backslash is text, and a doubled one is one. The prose readers
+ * (`text`, hyphens, figure phrases) use it; table cells are read by micromark (`renderedRow`).
  */
 export function unescapeMarkdown(s: string): string {
   return s.replace(/\\([\x21-\x2f\x3a-\x40\x5b-\x60\x7b-\x7e])/g, "$1");
@@ -255,23 +266,73 @@ export function unwrapEmphasis(s: string): string {
 }
 
 /**
- * A bundle cell as it renders: code spans and paired emphasis (CommonMark's flanking rules) unwrapped, then the
- * escapes undone. A printed asterisk ("419*", footnote stars on both numbers of a ratio) and an underscore inside a
- * word ("output_type", "q_{ℒ}") stay. The truth records the words, not their weight.
+ * Markdown read the way a viewer shows it: micromark 4 with GFM, the parser the repo's own Markdown tests read with.
+ * Raw HTML is passed to the browser, as `prose_rules.hidden_markup` reads it, so a tag's source is no text a reader
+ * sees, with two exceptions: `<sup>` and `<sub>` stay as written, for `readCell` to read as a raised or lowered run,
+ * and `<br>` separates the words either side.
  */
-export function renderedCell(s: string): string {
-  return unescapeMarkdown(unwrapEmphasis(s.replace(/(?<!\\)`([^`]+)`/g, "$1")));
+const MARKDOWN: Options = {
+  extensions: [gfm()],
+  htmlExtensions: [
+    gfmHtml(),
+    {
+      exit: {
+        htmlTextData(token) {
+          const tag = this.sliceSerialize(token);
+          if (/^<\/?su[bp]\s*>$/i.test(tag)) this.raw(this.encode(tag));
+          else if (/^<br\s*\/?>$/i.test(tag)) this.raw(" ");
+        },
+        htmlFlowData() {},
+      },
+    },
+  ],
+};
+
+const ENTITY: Record<string, string> = { quot: '"', lt: "<", gt: ">", amp: "&" };
+/** The text of micromark's HTML: its own tags dropped (an image's alt text is not shown as text), its escapes undone. */
+const shownText = (html: string): string => html.replace(/<[^>]*>/g, "").replace(/&(quot|lt|gt|amp);/g, (_m, n: string) => ENTITY[n] as string);
+
+/**
+ * The cells of one pipe row as a viewer shows them. micromark splits the row and renders each cell, so emphasis,
+ * code spans, strikethrough and links are unwrapped, escapes and character references undone, and a printed
+ * asterisk ("419*") or an underscore inside a word ("output_type", "q_{ℒ}") stays. The row is read as a table's
+ * header row, at the one width at which GFM reads a table from it. Null when it reads none at any width.
+ */
+export function renderedRow(line: string): string[] | null {
+  const t = line.trim();
+  const guess = splitRowRaw(t).length;
+  const widths = [guess, ...Array.from({ length: t.split("|").length }, (_v, i) => i + 1).filter((n) => n !== guess)];
+  for (const n of widths) {
+    const head = /^<table>\n<thead>\n<tr>\n([\s\S]*?)<\/tr>\n<\/thead>/.exec(micromark(`${t}\n|${" - |".repeat(n)}\n`, MARKDOWN));
+    if (head) return [...(head[1] as string).matchAll(/<th>([\s\S]*?)<\/th>/g)].map((m) => shownText(m[1] as string).trim());
+  }
+  return null;
 }
 
-/** Rows of every pipe grid in a part file, raw cell text, separator rows and rows with no text left out. */
-export function rawGrid(text: string): string[][] {
+/**
+ * A piece of one Markdown line (a cell named in a sentence, a header path) read on its own as a viewer shows it,
+ * by the same parser as `renderedRow`. A no-break space before it keeps it one paragraph line (no heading, list or
+ * quote starts after one) and reads as the line's start, since CommonMark counts it as whitespace.
+ */
+export function renderedCell(s: string): string {
+  const p = /^<p>\u00a0([\s\S]*)<\/p>\n?$/.exec(micromark(`\u00a0${s}`, MARKDOWN));
+  if (!p) throw new Error(`renderedCell: no paragraph for ${JSON.stringify(s)}`);
+  return shownText(p[1] as string).trim();
+}
+
+/**
+ * Rows of every pipe grid in a part file, each cell as a viewer shows it (`renderedRow`); separator rows and rows
+ * whose source holds nothing but spaces, stars and backticks left out. A line GFM reads no row from keeps its raw
+ * cells.
+ */
+export function gridRows(text: string): string[][] {
   const rows: string[][] = [];
   for (const line of text.split("\n")) {
     const t = line.trim();
     if (!t.startsWith("|") || SEPARATOR_ROW.test(t)) continue;
     const cells = splitRowRaw(t);
     if (cells.every((c) => c.replace(/[*`\s]/g, "") === "")) continue;
-    rows.push(cells);
+    rows.push(renderedRow(t) ?? cells);
   }
   return rows;
 }
@@ -310,7 +371,7 @@ function bundleGrids(dir: string): Map<string, string[][] | string> | string {
       grids.set(num, `${o.part} is missing`);
       continue;
     }
-    const rows = rawGrid(readFileSync(f, "utf8")).map((r) => r.map(renderedCell));
+    const rows = gridRows(readFileSync(f, "utf8"));
     grids.set(num, rows.length > 0 ? rows : `${o.part} holds no grid rows`);
   }
   return grids;
@@ -562,7 +623,7 @@ export function checkPipeTables(dir: string, labels: string[], tables: MdPipeTab
       out.push({ family: fam, item: label, pass: false, reason: `the pipe table at ${where} has no part file to equal: ${part}` });
       continue;
     }
-    const rows = mine.flatMap((t) => rawGrid(t.text).map((r) => r.map(renderedCell)));
+    const rows = mine.flatMap((t) => gridRows(t.text));
     const diff = gridDifference(rows, part);
     out.push(
       diff === null

@@ -4,7 +4,9 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
-import { cellKey, checkTableGrids, gridTruthProblem, numberTokens, rawGrid, renderedCell, unescapeMarkdown, type TableGridTruth, type TableGridsFile } from "../lib/acceptance-tables.ts";
+import { micromark, parse, postprocess, preprocess } from "micromark";
+import { gfm, gfmHtml } from "micromark-extension-gfm";
+import { cellKey, checkTableGrids, gridRows, gridTruthProblem, numberTokens, renderedCell, renderedRow, splitRowRaw, unescapeMarkdown, type TableGridTruth, type TableGridsFile } from "../lib/acceptance-tables.ts";
 import { checkBundle, coverageVerdicts, expectedCounts, loadTruth } from "../lib/acceptance.ts";
 import { clip, head } from "../lib/acceptance-clip.ts";
 
@@ -48,10 +50,10 @@ describe("number tokens", () => {
   }
 });
 
-describe("raw grid rows", () => {
-  it("keeps script markup and escaped pipes, drops separators and empty rows", () => {
-    const rows = rawGrid(["| a | b \\| c |", "|---|:--:|", "| 0.81^{1} | **2** |", "|  |  |", "text", "| x |"].join("\n"));
-    deepEqual(rows, [["a", "b | c"], ["0.81^{1}", "**2**"], ["x"]]);
+describe("grid rows", () => {
+  it("reads cells as they render, keeps script markup and escaped pipes, drops separators and empty rows", () => {
+    const rows = gridRows(["| a | b \\| c |", "|---|:--:|", "| 0.81^{1} | **2** |", "|  |  |", "text", "| x |"].join("\n"));
+    deepEqual(rows, [["a", "b | c"], ["0.81^{1}", "2"], ["x"]]);
   });
 });
 
@@ -440,7 +442,9 @@ describe("bundle cells are read as they render", () => {
     equal(renderedCell("𝒲 *a*"), "𝒲 a");
     equal(renderedCell("**q_{𝒲}**"), "q_{𝒲}");
     equal(renderedCell("𝟙*x*"), "𝟙x");
-    equal(renderedCell("a*🜂*b"), "a*🜂*b"); // 🜂 is a symbol: the first star can't open, the second can't close
+    // micromark 4.0.3 classifies the character beside a star by UTF-16 unit, so an astral symbol counts as a letter and
+    // the stars pair; CommonMark 0.31 counts 🜂 as punctuation and keeps them. No bundle cell has one beside a marker.
+    equal(renderedCell("a*🜂*b"), "a🜂b");
     equal(renderedCell("🜂*x*🜂"), "🜂x🜂");
   });
   it("table-cells passes a bold or monospace cell and still fails a lost asterisk", () => {
@@ -681,5 +685,91 @@ describe("mutant pairs on the PR #38 bundle", () => {
     equal(pick(vs, "table-shape", "Table 5").pass, false);
     equal(pick(vs, "table-numbers", "Table 5").pass, false);
     ok(/^not compared/.test(pick(vs, "table-cells", "Table 5").reason));
+  });
+});
+
+describe("bundle cells are read as micromark renders them", () => {
+  // The reader is micromark; these keep its use in step with a plain rendering: the line as a body row under a header
+  // as wide as the reader found the row, each td's text, and each cell read on its own as it reads in the row.
+  const md = (doc: string) => micromark(doc, { extensions: [gfm()], htmlExtensions: [gfmHtml()] });
+  const text = (h: string) => h.replace(/<[^>]*>/g, "").replace(/&quot;/g, '"').replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&").trim();
+  const bodyRow = (line: string, n: number): string[] => {
+    const body = /<tbody>\n<tr>\n([\s\S]*?)<\/tr>/.exec(md(`|${" h |".repeat(n)}\n|${" --- |".repeat(n)}\n${line}\n`))?.[1] ?? "";
+    return [...body.matchAll(/<td>([\s\S]*?)<\/td>/g)].map((m) => text(m[1] as string));
+  };
+  const rawHtml = (s: string) =>
+    postprocess(parse({ extensions: [gfm()] }).document().write(preprocess()(s, undefined, true))).some(
+      ([kind, token]) => kind === "enter" && (token.type === "htmlText" || token.type === "htmlFlow"),
+    );
+  /** How the reader's rows differ from the plain rendering; raw HTML is left to its own test. */
+  const differences = (lines: string[]): string[] => {
+    const out: string[] = [];
+    for (const line of lines) {
+      if (rawHtml(line)) continue;
+      const row = renderedRow(line);
+      if (!row) {
+        out.push(`${JSON.stringify(line)}: no row`);
+        continue;
+      }
+      const want = bodyRow(line, row.length);
+      if (JSON.stringify(row) !== JSON.stringify(want)) out.push(`${JSON.stringify(line)}: read ${JSON.stringify(row)}, rendered ${JSON.stringify(want)}`);
+      const cells = splitRowRaw(line);
+      if (cells.length === 1 && !line.slice(1, -1).includes("|") && renderedCell(cells[0] as string) !== want[0])
+        out.push(`${JSON.stringify(line)}: on its own ${JSON.stringify(renderedCell(cells[0] as string))}, in the row ${JSON.stringify(want[0])}`);
+    }
+    return out;
+  };
+  const strings = (tokens: string[], depth: number): string[] => {
+    const out: string[] = [];
+    const grow = (s: string, k: number) => {
+      if (s.trim() !== "") out.push(s);
+      if (k > 0) for (const t of tokens) grow(s + t, k - 1);
+    };
+    grow("", depth);
+    return out;
+  };
+
+  it("reads every row of the fixture bundles as they render", () => {
+    const files = (d: string): string[] => readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? files(join(d, e.name)) : e.name.endsWith(".md") ? [join(d, e.name)] : []));
+    const lines = files(join(root, "test", "fixtures", "bundles")).flatMap((f) => readFileSync(f, "utf8").split("\n").map((l) => l.trim()).filter((l) => l.startsWith("|") && !/^\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?$/.test(l)));
+    ok(lines.length > 100, `${lines.length} rows`);
+    deepEqual(differences(lines), []);
+  });
+
+  it("reads the escape and markup cases as they render", () => {
+    const cases = [
+      // escapes and emphasis, as the tests above write them
+      "provider\\_calls", "a\\*b\\#", "Pattern \\ Final", "Pattern \\\\ Final", "C:\\path", "a\\\\b", "provider\\calls", "**100**",
+      "***Ours***", "*Ours* and __all__", "`Agent` with a Pydantic `output_type`", "419*", "0.12* and 0.31*", "q_{ℒ} and q_{𝒲}",
+      "snake_case_name", "\\*not emphasis\\*", "12*/31*", "5.1*–6.2*", "0.5**/0.6**", "**0.5**/**0.6**", "*a* b *c*", "𝒲 *a*",
+      "**q_{𝒲}**", "𝟙*x*", "a*🜂*b", "🜂*x*🜂",
+      // the third review's markup cases
+      "__z__", "_𝐳_", "**z", "\\*\\*z\\*\\*", "**z**", "*z*", "`z`", "x^{2}", "q_{ℒ}",
+    ];
+    deepEqual(differences(cases.map((c) => `| ${c} |`)), []);
+  });
+
+  const SETS: Array<[string, string[], number, string[]]> = [
+    ["emphasis", ["a", "*", "_", " ", "."], 5, ["**a**", "a*a**", "_a_."]],
+    ["code spans and escapes", ["a", "`", "\\", "*", " "], 5, ["``a``", "`\\*`", "a\\\\*"]],
+    ["strikethrough", ["a", "~", " ", "*"], 6, ["~a~", "~~a~~", "a~a~ *"]],
+    ["links and images", ["a", "[a]", "(a)", "[", "]", "(", ")", "!"], 3, ["[a](a)", "![a](a)", "[a](a)(a)"]],
+    ["character references", ["&amp;", "&lt;", "&#35;", "&#x23;", "&nbsp;", "&copy;", "&ampx", "&#;", "&", "\\", "a", ";"], 3, ["&amp;", "\\&amp;", "&#x23;a"]],
+    ["pipes", ["a", "\\|", "|", "`", "\\"], 4, ["`\\|`", "a|a", "\\\\|"]],
+  ];
+  for (const [name, tokens, depth, reach] of SETS) {
+    it(`reads every string of up to ${depth} pieces of ${name} as it renders`, () => {
+      const all = strings(tokens, depth);
+      for (const r of reach) ok(all.includes(r), `${name} reaches ${JSON.stringify(r)}`);
+      deepEqual(differences(all.map((s) => `| ${s} |`)), []);
+    });
+  }
+
+  it("hides raw HTML, keeps sup and sub for readCell, and reads br as a space", () => {
+    deepEqual(renderedRow("| <EOS> | a<br>b | x<sup>2</sup> | H<sub>2</sub>O | \\<EOS> | &lt;EOS&gt; | <https://a.org> | `<b>` | <b>bold</b> |"), [
+      "", "a b", "x<sup>2</sup>", "H<sub>2</sub>O", "<EOS>", "<EOS>", "https://a.org", "<b>", "bold",
+    ]);
+    equal(cellKey(renderedCell("x<sup>2</sup>")), "x^{2}");
+    equal(renderedCell("<EOS> token"), "token");
   });
 });

@@ -7,9 +7,9 @@ import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import { CELL_FOLDS, KEPT } from "../lib/acceptance-alphabets.ts";
 import { hyphenItems } from "../lib/acceptance-hyphens.ts";
-import { cellKey } from "../lib/acceptance-tables.ts";
+import { cellKey, renderedCell } from "../lib/acceptance-tables.ts";
 import { slotFamilyItems } from "../lib/acceptance-slots.ts";
-import { checkBundle, expectedCounts, familyCounts, gridHasCell, latexToSymbols, foldSymbols, normCell, normHeading, symbolsMatch, tokens, TRUTH_FIELDS, truthProblems, type GroundTruth, type Verdict, loadTruth } from "../lib/acceptance.ts";
+import { checkBundle, expectedCounts, familyCounts, gridHasCell, latexToSymbols, foldSymbols, normCell, normHeading, parseGrid, symbolsMatch, tokens, TRUTH_FIELDS, truthProblems, type GroundTruth, type Verdict, loadTruth } from "../lib/acceptance.ts";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const FIXTURE = join(root, "test", "fixtures", "bundles", "2611.33791v1-pr38");
@@ -906,13 +906,15 @@ describe("checks on the other truth files stay well-formed", () => {
 });
 
 describe("text normalization and whole cells", () => {
-it("compares cells and words under NFKC, cells keeping every math-alphabet letter but plain italic, with the PDF route's script markup unwrapped", () => {
+it("compares words under NFKC, and cells as table-cells does with the PDF route's script markup unwrapped", () => {
   // 2611.26897v1's PDF sets |R| in mathematical italic (U+1D445) and the bundle copies it
   equal(normCell("|\u{1D445}|"), "|R|");
   deepEqual(tokens("|\u{1D445}| is the number"), ["r", "is", "the", "number"]);
   // 2611.33402v1's Table 2 prints a raised double dagger after "Planning"
   equal(normCell("Planning^{\u2021}"), "Planning\u2021");
-  equal(normCell("q_{L} **bold**"), "qL bold");
+  // a bundle's cell reads as it renders, emphasis unwrapped; the truth's cell is read as written
+  equal(parseGrid("| q_{L} **bold** |")[0]?.[0], "qL bold");
+  equal(normCell("q_{L} **bold**"), "qL **bold**");
   // 2611.33402v1's Tables 2, 5, 6 and 10 print q_ℒ and q_𝒲 (\mathcal): a cell written q_L is another cell
   equal(normCell("q_{ℒ}"), "qℒ");
   ok(normCell("q_{ℒ}") !== normCell("q_{L}"));
@@ -927,13 +929,43 @@ it("reads the math alphabets in a cell as table-cells does: 𝐳 is not z, and *
   equal(gridHasCell([["Ours", "𝐳"]], "𝐳"), true);
   equal(gridHasCell([["Ours", "z"]], "𝐳"), false);
   equal(gridHasCell([["Ours", "𝐳"]], "z"), false);
-  equal(gridHasCell([["Ours", "**z**"]], "z"), true);
-  equal(gridHasCell([["Ours", "*z*"]], "z"), true);
+  equal(gridHasCell(parseGrid("| Ours | **z** |"), "z"), true);
+  equal(gridHasCell(parseGrid("| Ours | *z* |"), "z"), true);
   // every math-alphabet character, kept or folded, reads the same in both readers of a cell
   for (const c of [...KEPT.cells.keys(), ...CELL_FOLDS]) {
     equal(normCell(c), cellKey(c), `U+${(c.codePointAt(0) as number).toString(16).toUpperCase()}`);
     equal(normCell(`x${c}y`), cellKey(`x${c}y`), `U+${(c.codePointAt(0) as number).toString(16).toUpperCase()} between letters`);
   }
+});
+
+it("reads a cell one way in both table families, apart from raised and lowered runs, which the table family reads as text", () => {
+  const unwrap = (k: string): string => k.replace(/[\^_]\{([^{}]*)\}/g, "$1");
+  const hex = (c: number): string => `U+${c.toString(16).toUpperCase().padStart(4, "0")}`;
+  const differ: string[] = [];
+  // every code point of the BMP, the math alphabets (Mathematical Alphanumeric Symbols, Arabic Mathematical Alphabetic
+  // Symbols), and the segmented and outlined digits, alone and between letters
+  const ranges: Array<[number, number]> = [[0x0, 0xffff], [0x1d400, 0x1d7ff], [0x1ee00, 0x1eeff], [0x1fbf0, 0x1fbf9], [0x1ccf0, 0x1ccf9]];
+  for (const [lo, hi] of ranges)
+    for (let c = lo; c <= hi; c++) {
+      if (c >= 0xd800 && c <= 0xdfff) continue;
+      const ch = String.fromCodePoint(c);
+      for (const s of [ch, `x${ch}y`]) if (normCell(s) !== unwrap(cellKey(s))) differ.push(`${hex(c)} in ${JSON.stringify(s)}`);
+    }
+  deepEqual(differ, []);
+  // NFKC's other folds are not cell folds, in either family: ① is not 1, µ is not μ
+  const nfkcOnly: Array<[string, string]> = [["①", "1"], ["µ", "μ"], ["℃", "°C"], ["№", "No"], ["™", "TM"], ["ℵ", "א"], ["\u{1FBF1}", "1"], ["\u{1CCF1}", "1"]];
+  for (const [printed, other] of nfkcOnly) {
+    notEqual(normCell(printed), normCell(other), `${printed} and ${other}`);
+    notEqual(cellKey(printed), cellKey(other), `${printed} and ${other}`);
+  }
+  // a bundle's cell reads as it renders in both: paired emphasis and code spans unwrapped, then escapes undone; a lone
+  // star, an underscore inside a word and an unpaired run stay
+  const markup = ["__z__", "_𝐳_", "**z", "\\*\\*z\\*\\*", "**z**", "*z*", "`z`", "419*", "5.1*–6.2*", "provider\\_calls", "Pattern \\ Final", "a\\\\b", "x^{2}", "q_{ℒ}"];
+  for (const raw of markup) equal(parseGrid(`| ${raw} |`)[0]?.[0], unwrap(cellKey(renderedCell(raw))), raw);
+  deepEqual(
+    ["__z__", "_𝐳_", "**z", "\\*\\*z\\*\\*", "419*", "provider\\_calls"].map((raw) => parseGrid(`| ${raw} |`)[0]?.[0]),
+    ["z", "𝐳", "**z", "**z**", "419*", "provider_calls"],
+  );
 });
 
 it("holds a cell only whole; one side of a slashed cell counts only in the table's own header row", () => {

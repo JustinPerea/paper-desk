@@ -21,7 +21,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { checkHyphenTruth, hats, hyphenTruthProblem, type HyphenTruth } from "./acceptance-hyphens.ts";
-import { checkPipeTables, checkTableGrids, gridTruthProblem, type MdPipeTable, type TableGridTruth } from "./acceptance-tables.ts";
+import { checkPipeTables, checkTableGrids, gridTruthProblem, readCell, renderedRow, splitRowRaw, type MdPipeTable, type TableGridTruth } from "./acceptance-tables.ts";
 import { loadRegistry, type Registry } from "./acceptance-registry.ts";
 import { checkFigureText, checkRunningText, paperTextOnly, readPaperText, type TextTruth } from "./acceptance-text.ts";
 import { nfkcKeeping } from "./acceptance-alphabets.ts";
@@ -113,19 +113,11 @@ export function tokens(s: string): string[] {
 
 
 /**
- * NFKC keeping every letter of the math alphabets but plain math italic (nfkcKeeping's `cells`: ℒ is not L and 𝐳 is not
- * z, while 𝑞 is q and a digit of any face is the digit), whitespace collapsed, `**`, `*` and backticks removed (bold
- * emphasis around a plain letter is the letter), the PDF route's script markup unwrapped (`^{‡}` is a raised ‡, `_{L}`
- * a lowered L), trimmed. `cellKey` in lib/acceptance-tables.ts reads the math alphabets from the same set.
+ * A cell as the `table` family compares it: `readCell` in lib/acceptance-tables.ts, the reader `table-cells` uses, with
+ * raised and lowered runs read as their text (the PDF route's `^{‡}` is a raised ‡, `_{L}` a lowered L). A bundle
+ * grid's cells are read as they render first (`splitRow`); the truth's cell is read as written.
  */
-export function normCell(s: string): string {
-  return nfkcKeeping(s, "cells")
-    .replace(/[\^_]\{([^{}]*)\}/g, "$1")
-    .replace(/\s+/g, " ")
-    .replace(/\*\*/g, "")
-    .replace(/[*`]/g, "")
-    .trim();
-}
+export const normCell = (s: string): string => readCell(s, "unwrap");
 
 const collapseWs = (s: string): string => s.replace(/\s+/g, " ");
 
@@ -232,23 +224,7 @@ export function atxHeadings(lines: string[]): Heading[] {
 const SEPARATOR_ROW = /^\|?\s*:?-{1,}:?\s*(\|\s*:?-{1,}:?\s*)*\|?$/;
 
 function splitRow(line: string): string[] {
-  const t = line.trim();
-  const cells: string[] = [];
-  let cur = "";
-  for (let i = 0; i < t.length; i++) {
-    const c = t[i] as string;
-    if (c === "\\" && t[i + 1] === "|") {
-      cur += "|";
-      i++;
-    } else if (c === "|") {
-      cells.push(cur);
-      cur = "";
-    } else cur += c;
-  }
-  cells.push(cur);
-  if (t.startsWith("|")) cells.shift();
-  if (t.endsWith("|") && !t.endsWith("\\|")) cells.pop();
-  return cells.map(normCell);
+  return (renderedRow(line) ?? splitRowRaw(line)).map(normCell);
 }
 
 /** Rows of a Markdown pipe grid, separator rows left out. Empty when the text holds no grid. */

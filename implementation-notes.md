@@ -1470,7 +1470,7 @@ The `hyphen` family graded eight hand-read line-end hyphens per paper. It now gr
 - **Entries that share an anchor need one occurrence each** (from the advisor's review). Three references on 2611.33402v1 page 8 end "Ac-/cessed 2026-10-06" with a URL before, so their anchors are identical, and a bundle missing one of them passed all three. Of k breaks at a form the PDF prints n times, the i-th now needs it n - k + i times.
 - **The check asks for the anchored form as often as the PDF prints it** (a review of #51). Asking for it once let a bundle drop the word at its break and pass on the same words printed elsewhere. Asking for `repeats` flipped one correct TeX-route PASS: 2611.33791v1 prints "conditional aggregation, relational" again as Table 4's column heads, which the TeX bundle writes "Conditional aggregation / Perfect". So the builder lists in `uncounted` the occurrences a bundle may rightly not print as adjacent words (across a table's cells, by the grid truth; in a figure's picture, by a reader's look at the page image), and the check asks for the rest. Finding figure text by geometry alone failed both ways: the 2611.33791v1 abstract sits in a drawn box, and the "subtask set" label in 2611.33402v1 Figure 1 sits outside the drawing clusters. So any occurrence the HTML doesn't hold with two words either side, or that sits in a drawing or image, goes to a reader (`READ`, 16 blocks). Moved no verdict on the twelve bundles; a TeX copy with "extraction" dropped at 2611.33791v1 p2 "extrac-/tion" passed before and fails now. Both routes print figure text, so for the three entries with `uncounted` occurrences a loss at the break can still hide (README).
 - **No anchor means a document-wide count.** 2611.33402v1 p3 "sub-/task" has math on both sides. Widening the anchor past the math would need a matcher that skips tokens, which the routes write differently; the entry stays unanchored and the count makes it need "subtask" 57 times.
-- **Emphasis is unwrapped before tokenizing**, with the CommonMark pairing `renderedCell` uses, per paragraph, heading, list item and table cell, and not inside fenced code ("x**2 + y**2" stays). "**eval**uation" and "MATH-*500*" were false FAILs (a space where the word has none). Moved no verdict on the twelve bundles.
+- **Emphasis is unwrapped before tokenizing**, with the hand-written CommonMark pairing (`unwrapEmphasis`), per paragraph, heading, list item and table cell, and not inside fenced code ("x**2 + y**2" stays). "**eval**uation" and "MATH-*500*" were false FAILs (a space where the word has none). Moved no verdict on the twelve bundles.
 - **The count is a floor.** A bundle that prints the anchored form more often than the PDF can lose that many copies at the breaks and still pass. On the twelve bundles, six entries pass with copies to spare: the three with `uncounted` occurrences, on both routes, and three on the TeX route only, where the bundle prints text the PDF prints once or not at all (2611.26897v1 "cor-/pus": an appendix paragraph absent from the PDF; 2611.33402v1 "applica-/tions": Figure 2's caption again as a list item; 2611.33896v1 "au-/toregressive": Figure 1's caption twice). No family checks for text the PDF doesn't print.
 - **A hyphen file is validated whenever it exists.** A main truth without `line_end_hyphens` already failed the truth check (every field is required); a file that reads `null` was treated as absent and passed with no hyphen verdicts. It now fails as "not an object".
 - **The tokenizer.** NFKC, U+2010 and U+2011 as "-", soft hyphens dropped, lower case, letter and digit runs joined by single hyphens, and a hyphen before a space or the end kept on its token ("re- view" is ["re-", "view"], "re-view" is ["re-view"]). paper.md is read as it renders: link destinations dropped, backslash escapes undone. The builder's Python tokenizer is the same; the TypeScript check and a Python prototype gave identical verdicts on all twelve bundles.
@@ -2183,8 +2183,9 @@ A review of 6ae887a..ed606e3 confirmed two defects and found five gaps; each fix
   z). The math alphabets are the `<font>` characters named MATHEMATICAL or in Letterlike Symbols: the same 1,174
   under Python 3.12 and 3.15, where all `<font>` characters would differ by Unicode 16's outlined letters.
   `cell_folds` lists the 162 a cell folds, which `cellKey` now reads from the file in place of its own ranges; the
-  ranges left out only the italic dotless ı and ȷ. Outside the math alphabets the two readers still differ:
-  `normCell` applies NFKC (① is 1, µ is μ), and `cellKey` folds only fullwidth ASCII and Latin ligatures. No verdict
+  ranges left out only the italic dotless ı and ȷ. Outside the math alphabets the two readers still differed:
+  `normCell` applied NFKC (① is 1, µ is μ), and `cellKey` folds only fullwidth ASCII and Latin ligatures (the third
+  review made them one reader). No verdict
   or reason moves on the twelve bundles: no table in the truths or the bundles holds a math bold or sans-serif letter
   (2611.33402v1's tables print ℒ and 𝒲, kept as before, and the PDF route's 2611.26897v1 rows write math italic,
   which folds as before).
@@ -2243,6 +2244,45 @@ A review of ed606e3..7db4bd5 found the seven fixes met, one in part, and asked f
   catches: the old axes label fails the sample check, and an item `(?:a;)*ax` with the separator ";" fails the timing.
   With the old label restored in blocks.json, the sample check and both readers' timings fail. It is a check on
   samples, not a proof.
+- The two readers of a table cell are one function, `readCell` in lib/acceptance-tables.ts: `cellKey` (`table-cells`)
+  keeps raised and lowered runs, and `normCell` (the `table` family) reads each run as its text before the sign rule
+  (`^{‡}` is ‡, so "x^{-1}" is "x-1"). Before, `normCell` applied NFKC and stripped every `*`, `**` and backtick, so
+  the two disagreed on 2,269 code points (①, µ, ½, ª, the soft hyphen, the stars) and on markup: `__z__` and an
+  escaped `\*\*z\*\*` read one way in one family and another in the other. Now the `table` family folds what
+  `table-cells` folds and nothing more (① is not 1, µ is not μ, segmented and outlined digits stay themselves),
+  applies the same sign rule and hyphen fold, and reads a bundle grid's cells as they render (next bullet), while the
+  truth's cell is read as written. A test runs every code point of the BMP, both math alphabet blocks and the segmented
+  and outlined digits, alone and between letters, through both readers and finds no difference beyond raised and
+  lowered runs; the markup cases agree on the bundle's path through each family.
+- A bundle's table cells are read by micromark 4.0.3 with GFM 3.0.0 (`renderedRow`), the parser the repo's Markdown
+  tests read with, in place of the hand-written CommonMark subset (`unwrapEmphasis`, `unescapeMarkdown` and a code-span
+  pattern) that `table-cells` used since the table checks came in. The hand-written reader read none of the 18,966
+  cells of the twelve graded bundles, the TL25 bundles and the fixture bundles differently from micromark. Over every
+  string of up to six characters it differed on 740 of 19,524 with stars and underscores (it paired only runs of
+  equal length), 1,939 of 19,524 with backticks (no run matching, escapes undone inside a code span) and 759 of 5,454
+  with tildes (no strikethrough), and it read neither links nor character references. Each of these could pass a cell
+  that a viewer shows differently. The row is read as a table's header row at the one width at which GFM reads a
+  table from it, so GFM splits the cells (escaped pipes, pipes in code spans). A line GFM reads no row from keeps its
+  raw cells; none of the 2,525 distinct rows is one. Which lines are rows at all is left to the change that follows,
+  which reads grids through the parser. Raw HTML shows no text, as `prose_rules.hidden_markup` models a viewer, except
+  `<sup>` and `<sub>`, kept for `readCell` to read as raised and lowered runs, and `<br>`, read as a space. A cell named
+  in a sentence (the `cell` and `column` slots) is read on its own by the same parser, after a no-break space that keeps
+  it one paragraph line. micromark 4.0.3 classifies the character beside a star by UTF-16 unit, so an astral symbol
+  counts as a letter: "a*🜂*b" renders an emphasised 🜂 where CommonMark 0.31 keeps the stars. No bundle cell has one
+  beside a marker, and the test that wrote the CommonMark reading now writes micromark's. The prose readers (`text`,
+  hyphens, figure phrases) still use the hand-written subset; moving them is a separate change. Tests compare the
+  reader with a plain rendering (the row as a body row, each td's text) on every row of the fixture bundles, on the
+  escape and markup cases, and on every string of up to 3 to 6 pieces of emphasis, code spans and escapes,
+  strikethrough, links and images, character references and pipes; each set is checked to reach a two-backtick span,
+  a link, an image or a character reference. With micromark as the reader they are regression tests.
+- The parser stays out of production code. `test/figure-markdown.test.ts` scanned agent/, lib/, scripts/, harness/ and
+  evals/ for the word "micromark". It now walks the imports of every file under agent/, harness/, evals/ and scripts/
+  (scripts/acceptance.ts excepted): static, re-export, side-effect and dynamic imports and require calls, through
+  relative paths into lib/ or any other folder. It fails when one reaches a micromark package, lib/acceptance*.ts or
+  scripts/acceptance.ts, and it checks that micromark is still a devDependency. Probes in the test (a static import, a
+  re-export without an extension through lib/, a dynamic import, a require, a direct import of micromark) each fail it.
+- The twelve bundles graded with the third review's fixes together (the wording check, the list readings and these
+  cell readers) against 7db4bd5: no verdict moved and no reason changed.
 
 ## Prompt, output schema and agent files (figure step, piece 2, 2026-12-10, branch `figure/prompt`)
 
@@ -2290,7 +2330,8 @@ A review of ed606e3..7db4bd5 found the seven fixes met, one in part, and asked f
   `https:` and `www.` of a GFM autolink; at the start of the string it also escapes a heading's `#`, a list's
   `-`, `+` or `1.`/`1)`, and a rule's `---`; it reads a line break as a space (code's paper text is cleaned to one
   line before it gets here, so that is a second guard), and it trims both ends. A CommonMark and GFM parser (micromark 4.0.3
-  with micromark-extension-gfm 3.0.0, devDependencies used only by `test/figure-markdown.test.ts`) checks that
+  with micromark-extension-gfm 3.0.0, devDependencies that the tests and the acceptance checker's cell reader use and
+  production code never reaches) checks that
   1,500 seeded strings over all of ASCII punctuation, and a list of probes for each construct, render as
   themselves in every place code puts paper text, and that a whole rendered file whose printed lines, names and
   chart labels are those probes holds only code's tags (`p`, `ul`, `li`, `strong`, the table tags) and the declared
