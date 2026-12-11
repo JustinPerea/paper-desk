@@ -361,6 +361,23 @@ if not (refused(["pdfinfo", "-v"], executable="/bin/sh") and refused(["pdfinfo",
 r = safe_exec.run(["tesseract", "--version"], capture_output=True, text=True)
 sys.exit(0 if r.returncode == 0 else "tesseract did not run through safe_exec")
 '`,
+  // OCR as the figure checks run it: meaning.OCR_SETTINGS (--oem 1, one thread) reads words with this image's Tesseract
+  // and language data, and a second call gets the same words from the OCR cache.
+  `${VENV}/bin/python -I -c '
+import sys, tempfile
+from pathlib import Path
+import harness, pymupdf
+sys.path.insert(0, str(Path(harness.__file__).parent))
+import meaning
+d = Path(tempfile.mkdtemp())
+img = d / "page.png"
+pymupdf.open(sys.argv[1])[0].get_pixmap(dpi=300).save(img)
+words = meaning._ocr_words(img, d / "cache")
+if not words or meaning.WARNINGS:
+    sys.exit("OCR with meaning.OCR_SETTINGS read no word: " + "; ".join(meaning.WARNINGS))
+again = meaning._ocr_words(img, d / "cache")
+sys.exit(0 if again == words and len(list((d / "cache").glob("*.json"))) == 1 else "the OCR cache did not give the words back")
+' "$S/smoke.pdf"`,
   // the sentinel run: its own scratch paper folder under $S, never a folder the snapshot keeps
   'M=$(mktemp) && L=$(mktemp) && W="$S/out/smoke" && mkdir -p "$W/agent"',
   ...SENTINEL_FILES.map(([name, body]) => `printf '%s\\n' '${JSON.stringify(body)}' >"$W/agent/${name}"`),
@@ -374,7 +391,7 @@ sys.exit(0 if r.returncode == 0 else "tesseract did not run through safe_exec")
   // the file names only, never the line that held the sentinel
   `H=$(cd "$B" && grep -rlF -e ${SMOKE_SENTINEL} -e 7.31337 .) || test $? = 1`,
   'if test -n "$H"; then echo "sentinel under out/ in:" $H; exit 1; fi',
-  'echo "page count, time limit, bundle listing, worklist, read --status, safe_exec and the sentinel run ok"',
+  'echo "page count, time limit, bundle listing, worklist, read --status, safe_exec, OCR and the sentinel run ok"',
   'rm -rf "$S"',
   `find / \\( -path /proc -o -path /sys -o -path /dev -o -path /run \\) -prune -o -type f -newer "$M" -print >"$L" 2>/dev/null || true`,
   `H=$(while IFS= read -r f; do if grep -qF -e ${SMOKE_SENTINEL} -e 7.31337 -- "$f" 2>/dev/null; then echo "$f"; fi; done <"$L")`,

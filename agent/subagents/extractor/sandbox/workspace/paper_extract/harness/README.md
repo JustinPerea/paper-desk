@@ -514,7 +514,14 @@ then reported as `PAPER` and does not fail, and it fails as `STALE` if it ever m
   warning. On 37 such figures with finished transcriptions, all 679 words read at 80+ were in them, and the
   only missing words were read below 60. Words the paper prints nowhere else are not checked (on the same
   figures, every one missing at 80+ was an OCR fragment such as "marriag" or "hifla"). An excused misread goes in
-  `agent/ocr_misreads.json`. OCR results are cached in `work/ocr_cache/` by image hash. A Tesseract run
+  `agent/ocr_misreads.json`. In a vector figure, a word OCR reads that is a whole part of a word in the
+  figure's text layer counts as in the text layer, because OCR can split one printed word in two (2611.33791
+  Figure 4's label "LlamaExtract" is read as "Mama" and "Extract"). A part is a run of 4+ letters, cut at a
+  camelCase boundary as well as at hyphens, digits and other non-letters; a word that is only a piece of a printed word, such as
+  "tract" in "LlamaExtract", is still checked. OCR results are cached in `cache/ocr/`, beside `out/`, under a SHA-256 of the image, Tesseract's
+  `--version` text, its language data (`eng.traineddata` and `configs/tsv`, in the folder `--list-langs` names) and
+  `meaning.OCR_SETTINGS` (which pins `--oem 1` and one thread); when any of these can't be read nothing is cached, an
+  entry that isn't a word-to-confidence object is a miss and is written again, and a write that fails leaves no file. A Tesseract run
   that fails (exit code not 0) is a warning naming the image and the error, is not cached, and leaves that
   figure's OCR check unrun rather than passing it on an empty reading. Images are passed by resolved path: run
   from Python, Tesseract's image library could not open files under the `/tmp` symlink on macOS.
