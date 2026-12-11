@@ -72,6 +72,7 @@ Apart from the removals and settings above, every change is behaviour-neutral on
 - `prepare_tex.py` (changes output, TeX route): `\paragraph` and `\subparagraph` run into their text as the class defines them, except before a list or display.
 - `prepare_tex.py`, `texmath.py` (changes output, TeX route): an abstract a class takes as an argument is found; `cell_to_text` drops a line break's `*` and `[length]`.
 - `prepare_tex.py` (changes output, TeX route): `\cref` names appendix sections "Appendix", and cleveref's options and names are read from the shipped class and package files as well as the preamble.
+- `views.py` (changes output, TeX route): a page-1 margin line must be set smaller than the body text.
 
 ## Notes
 

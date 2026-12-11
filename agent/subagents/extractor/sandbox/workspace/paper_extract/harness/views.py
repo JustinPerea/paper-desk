@@ -118,9 +118,20 @@ class Views:
 def venue_lines(pdf):
     """Venue/copyright/date/reference-format lines a class file prints on page 1 (not in the LaTeX source)."""
     import pymupdf
-    page = pymupdf.open(pdf)[0]
+    doc = pymupdf.open(pdf)
+    page = doc[0]
     H = page.rect.height
     out = []
+    # the body text's size, from page 2 where there is one (page 1's commonest size can be the abstract's): a class sets
+    # its margin lines smaller, so a block or line at body size is the paper's own text (2611.27106v1's page-1 paragraph
+    # that says "accepted")
+    sizes = {}
+    for b in doc[1 if len(doc) > 1 else 0].get_text("dict")["blocks"]:
+        for l in b.get("lines", []):
+            for sp in l["spans"]:
+                sizes[round(sp["size"], 1)] = sizes.get(round(sp["size"], 1), 0) + len(sp["text"].strip())
+    body = max(sizes, key=sizes.get) if sizes else None
+    small = lambda spans: body is None or max((sp["size"] for sp in spans), default=0) < body - 0.5
     VENUE_CUE = re.compile(
         r"\b(Conference|Proceedings|Workshop|Symposium|Preprint|Copyright|Accepted|Published|Under review"
         r"|Creative Commons|ACM ISBN|ISBN|Licensed under)\b|©|doi\.org/10\.\d+",
@@ -128,23 +139,23 @@ def venue_lines(pdf):
     )
     for b in page.get_text("dict")["blocks"]:
         blines = [
-            (l["bbox"][1], " ".join("".join(s["text"] for s in l["spans"]).split()))
+            (l["bbox"][1], " ".join("".join(s["text"] for s in l["spans"]).split()), l["spans"])
             for l in b.get("lines", [])
         ]
-        blines = [(y, t) for y, t in blines if t]
+        blines = [(y, t, sp) for y, t, sp in blines if t]
         if not blines:
             continue
-        btext = " ".join(t for _, t in blines)
+        btext = " ".join(t for _, t, _ in blines)
         # acmart prints an "ACM Reference Format:" block on page 1 (typically mid-left column)
         if btext.startswith("ACM Reference Format:"):
-            out.extend(t for _, t in blines)
+            out.extend(t for _, t, _ in blines)
             continue
         # Bottom-margin copyright/venue block: keep all lines in the block when any line has a venue/copyright cue
-        if blines[0][0] > 0.75 * H and VENUE_CUE.search(btext):
-            out.extend(t for _, t in blines)
+        if blines[0][0] > 0.75 * H and VENUE_CUE.search(btext) and small([s for _, _, sp in blines for s in sp]):
+            out.extend(t for _, t, _ in blines)
             continue
-        for y, t in blines:
-            if y > 0.75 * H and VENUE_CUE.search(t):
+        for y, t, sp in blines:
+            if y > 0.75 * H and VENUE_CUE.search(t) and small(sp):
                 out.append(t)
             elif y < 0.12 * H and re.fullmatch(
                     r"(?:20\d{2}-\d{1,2}-\d{1,2}|\d{1,2}\s+[A-Z][a-z]+\s+20\d{2}|[A-Z][a-z]+\s+\d{1,2},?\s+20\d{2})", t):

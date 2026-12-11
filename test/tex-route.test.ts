@@ -410,3 +410,23 @@ test("\\cref names an appendix section Appendix, with the options the class load
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("page-1 margin lines are the class's small print, not a body paragraph that says accepted (2611.27106v1)", { skip }, () => {
+  const body: [number, number, string][] = [[100, 11, "Body text on page two, set at the body size."], [130, 11, "More body text."]];
+  const cases = {
+    paragraph: [[[100, 9.9, "Abstract text in a smaller size."], [700, 11, "Reliable deployment requires checks; a value is accepted only when it validates."]], body],
+    venue: [[[100, 9.9, "Abstract."], [700, 11, "Body paragraph at the foot of the page."], [760, 8, "Preprint. Accepted at the Workshop on Agents."]], body],
+    copyright: [[[740, 7, "© 2026 Copyright held by the authors."]], body],
+  };
+  const dir = mkdtempSync(join(tmpdir(), "tex-route-"));
+  writeFileSync(join(dir, "cases.json"), JSON.stringify(cases));
+  try {
+    const r = runPython([join(ROOT, "test/support/venue-lines.py"), HARNESS, join(dir, "cases.json")]);
+    assert.equal(r.status, 0, r.stderr);
+    assert.deepEqual(JSON.parse(r.stdout), {
+      paragraph: [], venue: ["Preprint. Accepted at the Workshop on Agents."], copyright: ["© 2026 Copyright held by the authors."],
+    });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
