@@ -1659,15 +1659,22 @@ Rules beyond the limits: regular files and directories only (every other typefla
 - The rule reads each file two ways. Comments, processing instructions, declarations and CDATA are looked for in the
   text as `views` reads it (entities decoded, escapes resolved, invisible characters and marks removed), so whatever
   the rendered view drops is caught, and so are tags with attributes. In the text as written (`_raw`), where an entity
-  stays an entity and only a backslash-escaped `<` (an odd run of backslashes before it) is text, the rule reads tag
+  stays an entity and a backslash-escaped `<` (an odd run of backslashes before it) is text unless its backslash
+  follows `://`, `www.`, `mailto:` or `xmpp:` in the same run of characters between ASCII white space (GFM reads such a
+  run as a literal autolink, which holds the backslash, so the `<` opens a tag; any run holding one counts, which is
+  wider than the autolink grammar: `(\<EOS>)`, ` \<EOS>` and `a@b.co\<EOS>` stay text), the rule reads tag
   starts (`tag_starts`), wider than any parser: `<` or `</`, an ASCII letter, letters, digits and hyphens, then white
   space of any kind (Unicode's, line ends included), `/`, `>` or the end of the text. A tag start passes only as
   `<name>`, `</name>`, `<name/>` or `<name />`, complete on its line, with a name in the allowlist. Attributes are never
   read, so the rule does not depend on where a parser would end one, which is where a mirrored attribute grammar goes
   wrong. `p<0.05`, `<b,` and `a < b` are text; `a<b and c` fails, and is written `a < b` or `a\<b`. A lone carriage
   return counts as a line end, as in CommonMark.
-- HTML first on a line (after spaces, tabs and block-quote, list or footnote markers) fails whether or not CommonMark
-  would open an HTML block there; autolinks are left out, since a line cannot start a block with one. Code fences, code
+- HTML first on a line fails whether or not CommonMark would open an HTML block there (`line_starts`): after spaces,
+  tabs and block-quote or list markers, or after a link or footnote label of any shape. On a line whose markers are
+  followed by `[`, a tag after any `]:` on that line (and markers after it) counts, so escaped and paired brackets in a
+  label change nothing. The scan reads each line once from its start and once from each `]:`, linear in the text, where
+  a label pattern nested in the marker pattern could backtrack without bound. Autolinks are left out, since a line
+  cannot start a block with one. Code fences, code
   spans and indented code are not modelled, so a tag inside them fails too. That is the safe side, and a literal token
   is written `\<EOS>` anyway.
 - JSON files directly in `agent/data` and `agent/claims.json` are held to the comment, processing-instruction,
@@ -1695,19 +1702,24 @@ Rules beyond the limits: regular files and directories only (every other typefla
   CDATA section or tag with attributes; the 55 line-start tokens are attention-map labels in agent/data.
 - Tests: `test/hidden-markup-oracle.test.ts` uses micromark with GFM (pinned on main for Markdown conformance) as the
   parser: every text it passes HTML through for, other than an allowed bare tag, must fail the rule. The texts are a
-  grid of 35 tag forms (attribute values holding a no-break space, an ideographic space or a line separator among
-  them), 13 line starts (plain, indented, quoted, listed, footnoted, mid-line) and three line ends, in four layouts,
-  with a tag continued onto its container's next line; every HTML element name (the WHATWG element index, its obsolete
+  grid of 39 tag forms (attribute values holding a no-break space, an ideographic space or a line separator among
+  them, and tags after a URL's backslash), 13 line starts (plain, indented, quoted, listed, footnoted, mid-line) and
+  three line ends, in four layouts, with a tag continued onto its container's next line, plus 7 footnote and link
+  labels holding escaped and paired brackets before 5 tags at each line start; every HTML element name (the WHATWG element index, its obsolete
   elements, math and svg) in five bare forms, where every name outside the allowlist must fail and the allowed ones
   pass, against an allowlist written into the test; and 4,000 tags from a seeded generator (mulberry32, seed
   20261211): up to three attributes, values quoted or not, 18 kinds of white space inside and between them,
-  container prefixes and line ends. 1,310 of those are raw HTML to micromark, 284 with Unicode white space in a value
-  and 144 across a container's line; the generator and parser take about 0.2 s. Controls pass: escaped and
-  entity-written tokens, the allowed tags in each bare form, a line-start autolink, `p<0.05`, `a < b`, and tokens in
-  agent/data and claims.json. Twelve mutants, one per part, each fail these tests: a wider allowlist (span), only
+  container prefixes, line ends, URLs (http://, https:// and www., with and without a path) before a backslash, and
+  labels before the tag. 1,376 of those are raw HTML to micromark, 300 with Unicode white space in a value, 144 across
+  a container's line, 189 after a URL's backslash and 26 HTML blocks after a label holding an escaped or paired
+  bracket; the generator and parser take about 0.2 s. Controls pass: escaped and
+  entity-written tokens, the allowed tags in each bare form, a line-start autolink, `p<0.05`, `a < b`, an escaped
+  token after a parenthesis, white space or an email address, and tokens in agent/data and claims.json. Sixteen
+  mutants, one per part, each fail these tests: a wider allowlist (span), only
   ASCII white space ending a name, a space before `>` counted bare, attributes on one line counted bare, no tag-start
   part, no other-tag part, the data skip by prefix, no line-start part, a lone CR kept, an escaped `<` kept, escape
-  parity ignored, no autolink exception. Two of them needed a test shape of their own: a name followed by a form feed
+  parity ignored, no autolink exception, every escaped `<` kept after a URL, `www.` not counted as a URL, labels read
+  only up to the first `]`, and no label part. Two of them needed a test shape of their own: a name followed by a form feed
   or a no-break space (no Markdown parser reads it as a tag; a browser ends a name at a form feed), and an allowed tag
   alone on a line after a lone CR, which opens an HTML block. `test/agent-checks.test.ts` adds 24 attack cases and a
   control through the whole of section 6; the h2-heading control fails now, and 20 older cases that hold a comment, a

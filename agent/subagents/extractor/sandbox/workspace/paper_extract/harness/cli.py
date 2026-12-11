@@ -254,7 +254,8 @@ AGENT_TEXT_RULES = [
     "HTML: only these tags may stand, bare: " + ", ".join(f"<{t}>" for t in prose_rules.BARE_TAGS) + ". No comments, "
     "processing instructions, declarations or CDATA, and no Markdown line may begin with HTML, since a viewer hides "
     "what those hold or shows them as nothing. A < right before a letter starts a tag: write a literal token such as "
-    "<EOS> as \\<EOS>, and a comparison with a space after the < (a < b).",
+    "<EOS> as \\<EOS> (with white space before it when it follows a URL, which may hold the backslash), and a "
+    "comparison with a space after the < (a < b).",
 ]
 
 

@@ -31,6 +31,7 @@ times: as its text accounting reads it (wrapped URLs joined; running heads, foot
 which links are matched against; as printed on the page, which adds the numbers and words the first leaves out; and
 as printed with each superscript marked by ^, for powers of ten.
 """
+import bisect
 import html
 import json
 import math
@@ -154,12 +155,37 @@ def without_spans(text, spans):
 BARE_TAGS = ("br", "sub", "sup", "b", "i", "em", "strong")
 # a backslash-escaped < (\<), which a viewer shows as text: an odd run of backslashes before it
 _ESCAPED_LT = re.compile(r"(?<!\\)((?:\\\\)*)\\<")
-# a line a Markdown viewer may start an HTML block with (CommonMark 0.31, "HTML blocks"), whose lines up to a blank
-# one go to the browser as they stand: < and a letter, /, ! or ? first on the line, after spaces, tabs and
-# block-quote, list and footnote markers. Code fences, code spans and indented code are not modelled, and neither is
-# whether CommonMark would open a block there: such a line fails anyway.
-_LINE_START_HTML = re.compile(
-    r"^(?:[ \t]*(?:>|[-+*](?=[ \t]|$)|\d+[.)](?=[ \t]|$)|\[\^[^\]\n]*\]:))*[ \t]*(?=<[A-Za-z/!?])", re.M)
+# GFM reads a run starting www., http:// or https:// (and mailto: or xmpp: addresses) as a literal autolink, which holds
+# a backslash as part of the address: a < after it opens a tag. A run is read up to ASCII white space, and any run that
+# holds one of these counts, which is wider than the autolink grammar
+_ADDRESS = re.compile(r"(?i)://|www\.|mailto:|xmpp:")
+_RUN = re.compile(r"[^ \t\n\r\f\v]+")
+# the markers a line may start with before an HTML block (CommonMark 0.31, "HTML blocks"): spaces, tabs, block-quote
+# and list markers
+_CONTAINER = r"(?:[ \t]*(?:>|[-+*](?=[ \t]|$)|\d+[.)](?=[ \t]|$)))*[ \t]*"
+_LINE_PREFIX = re.compile(_CONTAINER)
+_AFTER_LABEL = re.compile(r"\]:" + _CONTAINER + r"(?=<[A-Za-z/!?])")
+_HTML_START = re.compile(r"<[A-Za-z/!?]")
+
+
+def line_starts(t):
+    """The positions in t of each < and a letter, /, ! or ? that a Markdown viewer may open an HTML block with, whose
+    lines up to a blank one go to the browser as they stand: first on its line after the markers _CONTAINER reads, or,
+    on a line whose markers are followed by a [, after any ]: on that line and the markers that may follow it, so that
+    a link or footnote label of any shape (escapes and brackets inside it included) counts. Code fences, code spans and
+    indented code are not modelled, and neither is whether CommonMark would open a block there: such a line fails
+    anyway. Linear in t: each line is read once from its start and once for each ]: on it."""
+    out, pos = [], 0
+    while pos <= len(t):
+        end = t.find("\n", pos)
+        end = len(t) if end < 0 else end
+        c = _LINE_PREFIX.match(t, pos, end).end()
+        if _HTML_START.match(t, c, end):
+            out.append(c)
+        if t.startswith("[", c):
+            out += [m.end() for m in _AFTER_LABEL.finditer(t, c, end)]
+        pos = end + 1
+    return out
 
 
 def _line_ends(t):
@@ -170,9 +196,21 @@ def _line_ends(t):
 
 def _raw(t):
     """t as a viewer's Markdown parser meets it, for the tag rules: entities and escapes as written (a tag whose
-    syntax an entity would break when decoded is still a tag here), each backslash-escaped < blanked; the same length,
-    so positions stay."""
-    return _ESCAPED_LT.sub(lambda m: m.group(1) + "  ", t)
+    syntax an entity would break when decoded is still a tag here), each backslash-escaped < blanked, except one whose
+    backslash follows an address marker in the same run (_ADDRESS, _RUN), which a literal autolink may hold; the same
+    length, so positions stay."""
+    spans = []      # (from the end of a run's first address marker, to the run's end)
+    for m in _RUN.finditer(t):
+        a = _ADDRESS.search(t, m.start(), m.end())
+        if a:
+            spans.append((a.end(), m.end()))
+    froms = [a for a, _ in spans]
+
+    def blank(m):
+        bs = m.end() - 2                    # the backslash before the <
+        i = bisect.bisect_right(froms, bs) - 1
+        return m.group(0) if i >= 0 and bs < spans[i][1] else m.group(1) + "  "
+    return _ESCAPED_LT.sub(blank, t)
 
 
 def shown_as_markdown(path):
@@ -202,7 +240,7 @@ def hidden_markup(text, path=""):
     kinds += ["tag with attributes" for _, bare in starts if not bare]
     if shown_as_markdown(path):
         kinds += ["other tag" for name, bare in starts if bare and name.lower() not in BARE_TAGS]
-        if any(not AUTOLINK.match(raw, m.end()) for m in _LINE_START_HTML.finditer(raw)):
+        if any(not AUTOLINK.match(raw, i) for i in line_starts(raw)):
             kinds.append("HTML first on a line")
     return sorted(set(kinds))
 

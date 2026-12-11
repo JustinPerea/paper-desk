@@ -61,7 +61,13 @@ const FORMS = [
   "<b>", "</strong>", "<sub>2</sub>", "<i a>", "<!-- c -->", "<!-- c", "<?p ?>", "<!X >", "<![CDATA[x]]>",
   "<a title=&quot;x>", "<x a=\\>", "\\<EOS>", "\\\\<EOS>", "&lt;EOS&gt;", "`<video>`", "<https://example.org>",
   "<a@b.co>", "<br\n>", "<x\na=1>", "<x\ra=1>", "<x a=b\xa0c>", "<x a=b\u2028c>", "<b title=x\u3000y>", "<b >",
+  // GFM reads a www. or http(s):// run as a literal autolink that holds the backslash: the < after it opens a tag
+  "See https://x.org/a\\<iframe>z", "See https://x.org/a\\<span title=a b>z", "See www.x.org/p\\<span title=a\u3000b>z",
+  "See http://x.org\\<b title=a\x85b>z</b>",
 ];
+// link and footnote labels with escaped and paired brackets, before a tag that may open an HTML block
+const LABELS = ["[^x\\]]: ", "[^a\\]b]: ", "[^a\\[b]: ", "[^x]y]: ", "[x\\]]: ", "[^[x]]: ", "[^1]: [^x\\]]: "];
+const LABELLED = ["<br>", "<b>", "<div>", "<span title=a b>y", "<b>\n    \\<span title=a b>y"];
 const ENDS = ["\n", "\r", "\r\n"];
 
 test("every text a CommonMark parser passes HTML through for, other than the bare tags allowed, fails the rule", { skip: !hasPython }, () => {
@@ -79,6 +85,10 @@ test("every text a CommonMark parser passes HTML through for, other than the bar
         texts.push(`Intro${end}${prefix}${form}${end}more${end}${end}end`);
       }
     }
+  for (const end of ENDS)
+    for (const prefix of PREFIXES)
+      for (const label of LABELS)
+        for (const tag of LABELLED) texts.push(`Intro${end}${end}${prefix}${label}${tag.replace("\n", end)}${end}${end}end`);
   assert.deepEqual(missed(texts), []);
   // the grid reaches HTML blocks, raw HTML inside lines only, only allowed tags, and no raw HTML at all
   const found = texts.map((t) => ({ html: rawHtml(t), shown: shown(t).length > 0 }));
@@ -89,6 +99,9 @@ test("every text a CommonMark parser passes HTML through for, other than the bar
   // and a tag a parser reads across a block-quote marker, which it leaves out of the tag
   assert.ok(texts.some((t, i) => /<b(?:\r\n|\r|\n)> title/.test(t)
     && found[i]!.html.some(([type, src]) => type === "htmlText" && /^<b\s+title=/.test(src))));
+  // a tag after an autolink's backslash, and an HTML block after a label with an escaped bracket
+  assert.ok(texts.some((t, i) => /(?:\/\/|www\.)\S*\\</.test(t) && found[i]!.shown));
+  assert.ok(texts.some((t, i) => /\[\^?[^\n]*\\[\][][^\n]*\]: </.test(t) && found[i]!.html.some(([type]) => type === "htmlFlow")));
 });
 
 // The HTML element names: the WHATWG index of elements (HTML Living Standard, read 2026-12-11), the obsolete
@@ -142,6 +155,8 @@ const SPACES = [
 ];
 const CONTAINERS = ["", "> ", ">", "- ", "1. ", "> - ", "   "];
 const NAMES = [...BARE, "B", "Br", "x", "x1", "h-1", "span", "div", "a", "img", "svg", "video", "EOS", "pad"];
+const ADDRESSES = ["https://x.org", "https://x.org/a/b", "http://x.org", "http://x.org/p?q=1", "www.x.org", "www.x.org/p"];
+const GEN_LABELS = ["[^1]: ", "[^x\\]]: ", "[^a\\[b]: ", "[^a\\]b\\[c]: ", "[^x]y]: ", "[a\\]]: ", "[^[x]]: "];
 
 /** count texts: a tag (opening or closing, with up to three attributes, values quoted or not and white space of every
  * kind inside and between them, continued onto the next line or not) inside a line of a container. */
@@ -170,9 +185,11 @@ function generated(seed: number, count: number): string[] {
       tag += between() + name + value;
     }
     tag += (rand() < 0.3 ? between() : "") + pick([">", ">", "/>", " />", ""]);
-    const before = pick(["", "0.9", "Note", "It used 300", "a "]);
+    const r = rand();
+    // a tag after a literal autolink's backslash, after a label at the line start, or after plain text
+    const before = r < 0.15 ? `See ${pick(ADDRESSES)}\\` : r < 0.3 ? pick(GEN_LABELS) : pick(["", "0.9", "Note", "It used 300", "a "]);
     const after = pick(["3 tail", "1 samples.", "x</b> holds.", ""]);
-    out.push(`${rand() < 0.3 ? `Intro${end}` : ""}${prefix}${before}${tag}${after}${end}${end}end`);
+    out.push(`${rand() < 0.3 ? `Intro${end}${end}` : ""}${prefix}${before}${tag}${after}${end}${end}end`);
   }
   return out;
 }
@@ -186,6 +203,10 @@ test("generated tags: every one a CommonMark parser passes through, other than t
   assert.ok(html.filter((h) => h.some(([type, src]) => type === "htmlText" && /[\xa0\u2028\u3000\x1c-\x1f]/.test(src))).length > 100);
   assert.ok(texts.filter((t, i) => /[\r\n]>/.test(t)
     && html[i]!.some(([type, src]) => type === "htmlText" && /[\r\n]/.test(src))).length > 50);
+  // and after an autolink's backslash, and after a label with an escaped or paired bracket
+  assert.ok(texts.filter((t, i) => /(?:\/\/|www\.)\S*\\</.test(t) && html[i]!.length).length > 50);
+  assert.ok(texts.filter((t, i) => /\[\^?[^\n\]]*(?:\\[\][]|\][^:])[^\n]*\]: /.test(t)
+    && html[i]!.some(([type]) => type === "htmlFlow")).length > 20);
 });
 
 test("the forms a viewer shows as written, and the allowed bare tags, pass; a < before a letter starts a tag", { skip: !hasPython }, () => {
@@ -195,6 +216,8 @@ test("the forms a viewer shows as written, and the allowed bare tags, pass; a < 
     ["agent/overview.md", "Row one<br/>row two<br />, H<sub>2</sub>O, x<sup>2</sup>, <b>bold</b> <I>it</I> <em>e</em> <strong>s</strong>."],
     ["agent/overview.md", "<https://example.org/data> holds the code; write to <a@b.co>."],
     ["agent/overview.md", "if a < b and c < d, p<0.05, <b, and a\\<b then"],
+    // an escape after a run with no address in it, or after white space, stays an escape
+    ["agent/overview.md", "(\\<EOS>) \\<EOS> a@b.co\\<EOS> see https://x.org/a \\<EOS>"],
     ["agent/data/fig3.json", "<EOS>\n\n<pad>"],
     ["agent/claims.json", "<EOS>"],
   ];
@@ -208,9 +231,13 @@ test("the forms a viewer shows as written, and the allowed bare tags, pass; a < 
     ["agent/overview.md", "x <b\xa0title=z>y</b>"],
     ["agent/data/fig3.md", "x <EOS>"],
     ["agent/data/fig3.json", "<x a=1>"],
+    // a run that holds an address marker, even where GFM would end the autolink before the backslash
+    ["agent/overview.md", "See https://x.org/a\\<EOS> now"],
+    ["agent/overview.md", "Write mailto:a@b.co\\<EOS> now"],
+    ["agent/overview.md", "Note.\n\n[^x\\]]: <br>"],
   ];
   assert.deepEqual(verdicts(fail), [
     ["tag with attributes"], ["tag with attributes"], ["tag with attributes"], ["tag with attributes"], ["other tag"],
-    ["tag with attributes"],
+    ["tag with attributes"], ["other tag"], ["other tag"], ["HTML first on a line"],
   ]);
 });
