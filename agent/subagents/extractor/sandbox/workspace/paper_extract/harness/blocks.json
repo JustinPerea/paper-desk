@@ -14,23 +14,23 @@
     "prints": "a template over the form's own slots giving the words of the block the paper prints (a caption's label); they are read as paper text, the rest of the template is not"
   },
   "inline": {
-    "about": "Notation the extractor writes inside paper text, read everywhere paper text is read. `form` is a pattern in the same subset as `slot_types`; `reads` is the printed text it stands for, {1} its first group. Forms apply in this order. Single-character scripts (x^t, f_θ) need no entry: a word breaks at ^ and _ like at any other punctuation.",
+    "about": "Notation the extractor writes inside paper text, read everywhere paper text is read. `form` is a pattern in the same subset as `slot_types`; `reads` is the printed text it stands for, {1} its first group. Forms apply in this order. Space or tab just inside a form's brackets, or around its commas, is not content: a form reads the same with or without it. Single-character scripts (x^t, f_θ) need no entry: a word breaks at ^ and _ like at any other punctuation.",
     "forms": [
       {
         "id": "accent-widehat",
-        "form": "widehat\\( ([^()]+)\\)",
+        "form": "widehat\\([ \\t]*([^()]*[^ \\t()])[ \\t]*\\)",
         "reads": "ˆ{1}",
         "means": "a wide circumflex printed over the group (TeX \\widehat)"
       },
       {
         "id": "accent-hat",
-        "form": "(?<![A-Za-z0-9_])hat\\( ([^ \\t\\n\\r\\f\\v()]+)\\)",
+        "form": "(?<![A-Za-z0-9_])hat\\([ \\t]*([^ \\t\\n\\r\\f\\v()]+)[ \\t]*\\)",
         "reads": "ˆ{1}",
         "means": "a circumflex printed over the token (TeX \\hat)"
       },
       {
         "id": "binomial",
-        "form": "(?<![A-Za-z0-9_])binom\\(([^(),]+), ([^(),]+)\\)",
+        "form": "(?<![A-Za-z0-9_])binom\\([ \\t]*([^(),]*[^ \\t(),])[ \\t]*,[ \\t]*([^(),]*[^ \\t(),])[ \\t]*\\)",
         "reads": " {1} {2} ",
         "means": "a binomial coefficient, printed as {1} over {2} between parentheses with no bar (TeX \\binom); not a fraction, so a display's fence carries no \"/\" for it"
       },

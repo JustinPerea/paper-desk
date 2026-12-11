@@ -841,8 +841,16 @@
    "expect": "a/b"
   },
   {
-   "text": "1/(binom(|K|, 2)) and abinom(n, k) and binom(n,k)",
-   "expect": "1/( |K| 2 ) and abinom(n, k) and binom(n,k)"
+   "text": "1/(binom(|K|, 2)) and abinom(n, k)",
+   "expect": "1/( |K| 2 ) and abinom(n, k)"
+  },
+  {
+   "text": "binom(n,k) binom( n , k ) binom(n+1, k-1)",
+   "expect": " n k   n k   n+1 k-1 "
+  },
+  {
+   "text": "widehat(Pr) widehat( Pr ) widehat(x y) hat(z) hat( z ) hat(z w)",
+   "expect": "ˆPr ˆPr ˆx y ˆz ˆz hat(z w)"
   }
  ],
  "rejects": [

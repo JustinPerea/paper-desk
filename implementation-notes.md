@@ -1794,3 +1794,51 @@ Rules beyond the limits: regular files and directories only (every other typefla
     bundles changed only at those sites.
   - A display's `letters` read the same way: a letter keeps the combining marks after it, so 2611.33402v1's display 1
     holds c̄c̄ (it held cc, while ḡ already read whole) and 2611.26897v1's display 7 holds φ̄φ̄.
+
+### Every family graded on whole bundles (2026-12-11, branch `extract/acceptance-text`)
+
+- Verdicts, one per truth item so a missing item fails instead of disappearing:
+  - `text`: one per PDF page. A page passes when every running word printed on it is read in paper.md and no word
+    paper.md adds is reported there. An added run has no page of its own, so it is reported on the page of the
+    nearest md word that is read. When no md word is read at all, every page fails.
+  - `figure-text`: one per printed figure (its words aligned in order against that figure's `f` words), plus
+    `strays` for figure text under no printed figure. Ordered and multiset alignment gave identical verdicts on all
+    92 figures of the twelve bundles, so the order check costs nothing.
+  - `display`: one per printed display, plus `strays`. A numbered fence claims the displays its head's numbers name
+    (first to last in `equation_numbers[]`); an unnumbered fence claims the one unnumbered display printed between
+    the running words read before and after it. Displays a fence joins are compared together. A fence's letters
+    (NFKC, lower case, combining marks kept with their letter except a circumflex) and operators (the closed fold
+    table) must equal the displays', after the inline forms are read; each printed fraction allows one "/", and each
+    of `alternates[]` its source symbol.
+  - `slot`: one per slot type with a check (`SLOT_CHECKS`); bundle paths only with a bundle folder. Types read as
+    paper text (`text`, `figure-text`) or whose pattern is the check (`int`, `number`, ...) give none. Numbered
+    citation keys read 1 to N in order; an author-year key must be printed in the PDF's running text, in a row or
+    inside a compressed group.
+  - `table-md` (ruling D): one per printed table, plus `strays`.
+  - `blocks`: one, "declared forms", failing on any block that starts a form and doesn't read whole.
+- The hyphen family now reads paper text only (`paperTextOnly`): a declared block is replaced by the words it prints
+  and its text slots, so a hyphen in a writer's note isn't graded as the paper's. Its verdicts on the twelve
+  bundles and on the PR #38 fixture didn't change.
+- A paper with no `ground-truth/text/<id>.json` fails the truth check.
+- Under the real registry, figure text fails everywhere today: the writers write its items with "-" (PDF route) or
+  the vector repeat form (TeX route), where the registry's list takes "+". Those words then read as running text,
+  which is most of the text-page FAILs. With the lists rewritten as "+", PDF-route 2611.33896v1 passes all ten
+  figures; `test/acceptance-families.test.ts` uses that copy as the baseline for its mutants.
+- Found while grading: `citedInText` scanned a compressed group only for a key whose year carried a letter, so
+  "OpenAI, 2026" in "(OpenAI, 2024, 2026)" failed. Three TeX-route keys went from FAIL to PASS.
+- The coordinator's rulings on the first grade:
+  - Σ (U+03A3) is a letter and does not fold to ∑ (U+2211); both writers have it as a defect.
+  - A column slot names a column by its header path (the header cells top to bottom, a spanning head counted over
+    every column it spans, joined by " / ") or "column N"; a path two columns share names neither. The old check, "a
+    header cell", passed "Greedy" for any of five columns of 2611.33896v1 Table 1. No table in the six shares a
+    path. The TeX writer already wrote paths, and its 18 values in 2611.33896v1 now pass.
+  - `binom(n, k)` is an inline form read as its two parts, so "binom" in a fence fails only outside it.
+- TeX-route 2611.26897v1 display 12 failed on the letters of "widehat": the registry's forms read "widehat( X)" and
+  "hat( x)", with a space after the bracket, and that fence writes "widehat(Pr)". The space was only how the first
+  examples were written: texmath.py writes `name(arg)`, and the space in 33896's "hat( z)" is the leading space its
+  argument text keeps. The coordinator's rule: space or tab inside a form's brackets is not content. The accent forms
+  and `binom` now read with or without it (conformance cases for each spelling, in both readers), and display 12
+  passes.
+- Two kinds of line belong to no block, and the conservation test allows only them: an empty quote line (">") and a
+  list item holding only a marker ("- +", where the PDF route writes a figure's printed "+" as an item and
+  CommonMark reads it as an empty nested item). Neither holds a word.

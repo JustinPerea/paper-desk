@@ -17,6 +17,7 @@ In both, code makes every decision that matters. It reads the licence and the pa
 |---|---|
 | `agent/` | The deployed app: root agent, `channels/`, `schedules/`, `tools/`, `subagents/`, `lib/`. |
 | `lib/` | Pure, tested code with no eve or GitHub in it: arXiv feed and HTML parser, record and script schemas, verifier, number rendering, sanitizer, video check. |
+| `lib/acceptance*.ts`, `scripts/acceptance.ts` | The acceptance checker: grades a bundle against truth read from the PDF (`test/fixtures/ground-truth/`), one verdict per printed item, family by family. The paper_extract `harness/blocks.json` registry is its contract with the writers: every block they write that the paper doesn't print. |
 | `evals/` | eve evals of the production root agent, with `read_night` and `publish_night` stubbed. |
 | `harness/` | Two separate eve apps for evals: `bench/` (reader, picker and scriptwriter on saved papers, with a judge) and `github-gate/` (signed webhooks against the real comment gate). |
 | `agent/subagents/extractor/sandbox/workspace/paper_extract/` | The vendored Python converter, also called "the harness". It is unrelated to `harness/`. `VENDORED.md` there lists every local change. |
