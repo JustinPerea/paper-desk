@@ -29,7 +29,7 @@ FUNCS = {"log", "exp", "max", "min", "Eval", "softmax", "argmax", "argmin", "sin
          "sup", "inf"}
 OPS = set("=+-/<>≤≥≠≈≡±∓¬∂∇∞←→↔⇒⇔∈∉⊆⊂⊃⊇∪∩∀∃∝√Σ∏∑|·×…") - {"·", "…"}
 WARNINGS = []     # findings that do not fail the run; validate.py lists them under the verdict
-CANON = {"−": "-", "′": "'", "∑": "Σ", "∼": "~", "\u2009": " ", "\u00a0": " "}
+CANON = {"−": "-", "′": "'", "∑": "Σ", "∏": "Π", "∼": "~", "\u2009": " ", "\u00a0": " "}
 
 
 def _canon(s):
