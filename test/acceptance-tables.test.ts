@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
-import { cellKey, checkTableGrids, gridTruthProblem, numberTokens, rawGrid, unescapeMarkdown, type TableGridTruth, type TableGridsFile } from "../lib/acceptance-tables.ts";
+import { cellKey, checkTableGrids, gridTruthProblem, numberTokens, rawGrid, renderedCell, unescapeMarkdown, type TableGridTruth, type TableGridsFile } from "../lib/acceptance-tables.ts";
 import { checkBundle, coverageVerdicts, expectedCounts, loadTruth } from "../lib/acceptance.ts";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -405,6 +405,44 @@ describe("markdown escapes in bundle cells", () => {
   });
 });
 
+describe("bundle cells are read as they render", () => {
+  it("unwraps paired emphasis and code spans, and keeps lone markers", () => {
+    equal(renderedCell("**100**"), "100");
+    equal(renderedCell("***Ours***"), "Ours");
+    equal(renderedCell("*Ours* and __all__"), "Ours and all");
+    equal(renderedCell("`Agent` with a Pydantic `output_type`"), "Agent with a Pydantic output_type");
+    equal(renderedCell("419*"), "419*");
+    equal(renderedCell("0.12* and 0.31*"), "0.12* and 0.31*");
+    equal(renderedCell("q_{ℒ} and q_{𝒲}"), "q_{ℒ} and q_{𝒲}");
+    equal(renderedCell("snake_case_name"), "snake_case_name");
+    equal(renderedCell("\\*not emphasis\\*"), "*not emphasis*");
+  });
+  it("table-cells passes a bold or monospace cell and still fails a lost asterisk", () => {
+    const truth: TableGridTruth = {
+      label: "Table 1",
+      pages: [1],
+      header_rows: 1,
+      header_lines: 1,
+      body_rows: 1,
+      columns: 2,
+      rows: [
+        { part: "header", cells: ["Agent with a Pydantic output_type", "Score"] },
+        { part: "body", cells: ["Ours", "419*"] },
+      ],
+    };
+    const cells = (rows: string[][]) => {
+      const b = oneTable(rows);
+      try {
+        return checkTableGrids(b.dir, ["Table 1"], [truth]).find((v) => v.family === "table-cells")!;
+      } finally {
+        b.done();
+      }
+    };
+    ok(cells([["`Agent` with a Pydantic `output_type`", "**Score**"], ["**Ours**", "419*"]]).pass);
+    ok(!cells([["Agent with a Pydantic output_type", "Score"], ["Ours", "419"]]).pass);
+  });
+});
+
 describe("cell keys", () => {
   const same = (a: string, b: string) => equal(cellKey(a), cellKey(b), `${a} vs ${b}`);
   const differ = (a: string, b: string) => ok(cellKey(a) !== cellKey(b), `${a} should differ from ${b}`);
@@ -488,7 +526,8 @@ describe("grid truth records are checked before use", () => {
 describe("coverage counts the table-grid families", () => {
   const truth = loadTruth(join(TRUTH_DIR, "2611.33791v1.json"));
   const FIXTURE = join(root, "test", "fixtures", "bundles", "2611.33791v1-pr38");
-  const n = truth.tables!.items.length;
+  const n = truth.tables?.items?.length ?? 0;
+  it("the fixture's truth lists tables", () => ok(n > 0));
   it("calls for one verdict per table in each", () => {
     const want = expectedCounts(truth);
     equal(want["table-shape"], n);

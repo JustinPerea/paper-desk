@@ -7,7 +7,7 @@
  *   (wrapped labels joined) and `header_lines` (one row per printed line) rows whose letters and digits are exactly
  *   the printed header's.
  * - `table-numbers`: the multiset of numbers in the bundle grid equals the multiset printed in the table's grid.
- * - `table-cells`: every cell reads as printed (`cellKey` on both sides, the bundle's markdown escapes undone first).
+ * - `table-cells`: every cell reads as printed (`cellKey` on both sides, each bundle cell read as it renders first).
  *   Body and group cells are compared at their printed row and column. The header is compared column by column, each
  *   column's text read top to bottom, since a label that wraps inside the header may come out on one row or on a row
  *   per printed line; then every label the truth records as spanning columns (`spans`) must sit on a row above each
@@ -197,6 +197,25 @@ export function unescapeMarkdown(s: string): string {
   return s.replace(/\\([\x21-\x2f\x3a-\x40\x5b-\x60\x7b-\x7e])/g, "$1");
 }
 
+/**
+ * A bundle cell as it renders: emphasis (`**…**`, `*…*`, and `__…__`, `_…_` outside a word) and code spans unwrapped,
+ * then the escapes undone. Only paired markers go, so a printed asterisk ("419*") and an underscore inside a word
+ * ("output_type", "q_{ℒ}") stay. The truth records the words, not their weight.
+ */
+export function renderedCell(s: string): string {
+  let t = s.replace(/(?<!\\)`([^`]+)`/g, "$1");
+  let prev = "";
+  while (prev !== t) {
+    prev = t;
+    t = t
+      .replace(/(?<!\\)\*\*(?=\S)([\s\S]*?[^\s\\])\*\*/g, "$1")
+      .replace(/(?<![\\\p{L}\p{N}])__(?=\S)([\s\S]*?[^\s\\])__(?![\p{L}\p{N}])/gu, "$1")
+      .replace(/(?<![\\*])\*(?=[^\s*])([\s\S]*?[^\s\\*])\*(?!\*)/g, "$1")
+      .replace(/(?<![\\\p{L}\p{N}])_(?=[^\s_{])([\s\S]*?[^\s\\_])_(?![\p{L}\p{N}])/gu, "$1");
+  }
+  return unescapeMarkdown(t);
+}
+
 /** Rows of every pipe grid in a part file, raw cell text, separator rows and rows with no text left out. */
 export function rawGrid(text: string): string[][] {
   const rows: string[][] = [];
@@ -244,7 +263,7 @@ function bundleGrids(dir: string): Map<string, string[][] | string> | string {
       grids.set(num, `${o.part} is missing`);
       continue;
     }
-    const rows = rawGrid(readFileSync(f, "utf8")).map((r) => r.map(unescapeMarkdown));
+    const rows = rawGrid(readFileSync(f, "utf8")).map((r) => r.map(renderedCell));
     grids.set(num, rows.length > 0 ? rows : `${o.part} holds no grid rows`);
   }
   return grids;
