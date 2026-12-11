@@ -7,7 +7,8 @@ import { test } from "node:test";
 import * as core from "../agent/lib/extract-core";
 import { ARXIV_VERSIONED_ID } from "../agent/lib/extract-flow";
 import { isPdfRedirect } from "../agent/lib/extract-io";
-import { EXTRACT_ENV, LOCKDOWN_COMMANDS, PAPER_EXTRACT_BIN, PDF_INBOX } from "../agent/subagents/extractor/sandbox/sandbox";
+import { EXTRACT_ENV, LOCKDOWN_COMMANDS, NETWORK_PROBE, NETWORK_PROBE_TEXT, NODE, PAPER_EXTRACT_BIN, PDF_INBOX } from "../agent/subagents/extractor/sandbox/sandbox";
+import { barePrograms } from "./support/extract-sim";
 import { licenseFromAbsHtml } from "../lib/reader";
 
 /** The rules of a paper extraction (agent/lib/extract-core.ts): licence gate, command, bundle paths, report, tree check, attribution. */
@@ -107,6 +108,21 @@ test("every command the extractor's server sends turns user namespaces off, clos
     `${head} 660 ${inner} 'timeout -k 30 600 /opt/paper-extract/venv/bin/paper-extract run extract/2611.33791v1.pdf --route pdf --out extract/out > extract/run.log 2>&1'`,
   );
   assert.ok(core.unprivileged("true").startsWith(`${head} 120 /usr/bin/unshare `));
+  // the network probe: node by its path, sent as every command is but without --net, so it is in the sandbox's own
+  // network namespace; extract-core.ts holds the template's text
+  const probeText = `/usr/local/bin/node -e 'fetch("https://api.github.com",{signal:AbortSignal.timeout(3000)}).then(()=>process.exit(3),()=>process.exit(0))' >/dev/null 2>&1`;
+  assert.equal(core.NODE, "/usr/local/bin/node");
+  assert.equal(core.NETWORK_PROBE_TEXT, probeText);
+  assert.equal(core.NETWORK_PROBE_FLAGS, "--pid --fork --mount --kill-child --ipc");
+  assert.equal(core.NETWORK_PROBE, `${head} 30 ${inner.replace(" --kill-child --net --ipc ", " --kill-child --ipc ")} ${core.shellWord(probeText)}`);
+  assert.equal(core.NETWORK_PROBE, core.unprivileged(probeText, 30).replace(" --kill-child --net --ipc ", " --kill-child --ipc "));
+  assert.deepEqual([core.NODE, core.NETWORK_PROBE_TEXT, core.NETWORK_PROBE], [NODE, NETWORK_PROBE_TEXT, NETWORK_PROBE]);
+  // it is not a wrapped command, so nothing takes it for one
+  assert.equal(core.unprivilegedParts(core.NETWORK_PROBE), null);
+  // no command sent outside the wrapper names a program PATH would find; the probe with a bare node would
+  for (const c of [core.NETWORK_PROBE, core.SWEEP_COMMAND, core.INBOX_SEAL]) assert.deepEqual(barePrograms(c), [], c.slice(0, 80));
+  assert.deepEqual(barePrograms(core.NETWORK_PROBE.replace(core.NODE, "node")), ["node"]);
+  assert.deepEqual(barePrograms(core.SWEEP_COMMAND.replace("/usr/bin/readlink", "readlink")), ["readlink"]);
   for (const bad of [0, -1, 1.5, 3601, Number.NaN]) assert.throws(() => core.unprivileged("true", bad), /bad time limit/, String(bad));
   // the whole shell text goes inside, pipes, quotes and redirections included, and comes back out unchanged
   const commands = [
@@ -177,18 +193,19 @@ test("extract-steps.ts sends every sandbox command through one function, which w
   assert.equal(src.split("sandbox.run(").length - 1, 2);
   const fn = src.slice(src.indexOf("function runUnprivileged("), src.indexOf("\n}\n", src.indexOf("function runUnprivileged(")));
   assert.ok(fn.includes("const wrapped = core.unprivileged(command, opts.seconds);") && fn.includes("sandbox.run(opts.env ? { command: wrapped, env: opts.env } : { command: wrapped })"));
-  assert.ok(src.includes("\nconst FULL_COMMANDS: readonly string[] = [NETWORK_PROBE, core.SWEEP_COMMAND, core.INBOX_SEAL];\n"));
+  assert.ok(src.includes("\nconst FULL_COMMANDS: readonly string[] = [core.NETWORK_PROBE, core.SWEEP_COMMAND, core.INBOX_SEAL];\n"));
   assert.equal(src.split("FULL_COMMANDS").length - 1, 2);
   const full = src.slice(src.indexOf("function runFull("), src.indexOf("\n}\n", src.indexOf("function runFull(")));
   assert.ok(full.includes("if (!FULL_COMMANDS.includes(command)) throw new Error(") && full.includes('return sandbox.run({ command, workingDirectory: "/" });'));
   assert.ok(full.indexOf("throw new Error(") < full.indexOf("sandbox.run("), "the check comes before the command runs");
   // the probe in the sandbox's own network namespace (a wrapped command has one of its own), before anything else
   assert.deepEqual(src.match(/(?:runFull|mustFull)\(sandbox, [^)]*\)/g), [
-    "runFull(sandbox, command)", "runFull(sandbox, NETWORK_PROBE)", "mustFull(sandbox, core.SWEEP_COMMAND)", "mustFull(sandbox, core.INBOX_SEAL)", "mustFull(sandbox, core.SWEEP_COMMAND)",
+    "runFull(sandbox, command)", "runFull(sandbox, core.NETWORK_PROBE)", "mustFull(sandbox, core.SWEEP_COMMAND)", "mustFull(sandbox, core.INBOX_SEAL)", "mustFull(sandbox, core.SWEEP_COMMAND)",
   ]);
-  assert.doesNotMatch(src, /runUnprivileged\(sandbox, NETWORK_PROBE/);
+  assert.doesNotMatch(src, /runUnprivileged\(sandbox, (core\.)?NETWORK_PROBE/);
+  assert.doesNotMatch(src, /video-config/);
   const stage = src.slice(src.indexOf("export async function stagePaper("), src.indexOf("\n}\n", src.indexOf("export async function stagePaper(")));
-  assert.ok(stage.indexOf("runFull(sandbox, NETWORK_PROBE)") > 0 && stage.indexOf("runFull(sandbox, NETWORK_PROBE)") < stage.search(/runUnprivileged|mustFull|readAbs|writeFiles/));
+  assert.ok(stage.indexOf("runFull(sandbox, core.NETWORK_PROBE)") > 0 && stage.indexOf("runFull(sandbox, core.NETWORK_PROBE)") < stage.search(/runUnprivileged|mustFull|readAbs|writeFiles/));
   // sandbox.run is named only there, so no .call, .apply or bind sends a command past them
   assert.equal(src.split("sandbox.run").length - 1, 2);
   assert.doesNotMatch(src, /sandbox\??\.(exec|spawn|runCommand)\(/);

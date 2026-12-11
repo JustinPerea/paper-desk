@@ -5,9 +5,8 @@ import { dirname, join, relative } from "node:path";
 import { defaultGitHubAuth, type GitHubInboundContext } from "eve/channels/github";
 import { JUSTIN_GITHUB_ID } from "../../agent/lib/comment-gate";
 import { credentials } from "../../agent/lib/github";
-import { bundleListingCommand, INBOX_PDF, INBOX_SEAL, readCommand, SWEEP_COMMAND, tailCommand, unprivilegedParts } from "../../agent/lib/extract-core";
+import { bundleListingCommand, INBOX_PDF, INBOX_SEAL, NETWORK_PROBE, NETWORK_PROBE_TEXT, readCommand, SWEEP_COMMAND, tailCommand, unprivilegedParts } from "../../agent/lib/extract-core";
 import { extractPrompt } from "../../agent/lib/extract-flow";
-import { NETWORK_PROBE } from "../../agent/lib/video-config";
 import extractPdf from "../../agent/subagents/extractor/tools/extract_pdf";
 import extractPaper from "../../agent/tools/extract_paper";
 import { FakeGitHub } from "./fake-github";
@@ -57,6 +56,20 @@ export function syntheticBundle(stem: string): Record<string, string | Uint8Arra
 }
 
 /**
+ * Programs a command sent outside unprivileged() runs, which it must name by absolute path: a bare name is looked up
+ * on PATH. Every program the three such commands name today, and the interpreters.
+ */
+const PATH_PROGRAMS = [
+  "node", "python", "python3", "bash", "sh", "env", "timeout", "unshare", "setpriv", "setsid", "readlink", "rm",
+  "chown", "chmod", "sleep", "stat", "sha256sum", "mount", "umount", "mknod", "ln", "mkdir", "grep", "cat", "tr", "ls",
+];
+
+/** The programs in PATH_PROGRAMS that `text` names without a path: as a word, not after `/` or inside another word. */
+export function barePrograms(text: string): string[] {
+  return PATH_PROGRAMS.filter((name) => new RegExp(`(?<![\\w./-])${name}(?=[\\s;&|)]|$)`).test(text));
+}
+
+/**
  * The extractor's sandbox without the harness: the extract command writes a synthetic bundle named after the PDF's
  * file stem (as the harness does), and the bundle listing, the reads and pdfinfo's page count are answered from the
  * file system, since this machine's find has no -printf. An unknown command fails the way it would in bash. A command
@@ -85,6 +98,8 @@ export class FakeExtractSandbox {
    * allowed), in order. Each must start in /; one that names another working folder is a violation.
    */
   full: ("probe" | "sweep" | "seal")[] = [];
+  /** The text the stand-in takes for each command sent outside unprivileged(); a test may replace one. */
+  fullTexts = { probe: NETWORK_PROBE, sweep: SWEEP_COMMAND, seal: INBOX_SEAL };
   /** Replaces the sweep's exit status (1 is what it returns when a process is left). */
   sweepExit?: number;
   /** The session's network: open, the probe's fetch succeeds in the sandbox's own namespace (exit 3). */
@@ -183,20 +198,25 @@ export class FakeExtractSandbox {
     this.sent.push(sent);
     // the three commands the server runs with full capabilities, from /: the probe sees the session's network, the
     // sweep removes the inbox's file, the seal needs one
-    if ((sent === NETWORK_PROBE || sent === SWEEP_COMMAND || sent === INBOX_SEAL) && workingDirectory !== "/") {
-      this.violations.push(`a full-capability command outside /: ${workingDirectory ?? "the default working folder"}`);
+    const { probe, sweep, seal } = this.fullTexts;
+    if ((sent === probe || sent === sweep || sent === seal) && unprivilegedParts(sent) === null) {
+      if (workingDirectory !== "/") this.violations.push(`a command outside unprivileged() started outside /: ${workingDirectory ?? "the default working folder"}`);
+      const bare = barePrograms(sent);
+      if (bare.length > 0) this.violations.push(`a command outside unprivileged() names a program without its path: ${bare.join(", ")}`);
+      // a command in a network namespace of its own sees only its own loopback, whatever the session's policy
+      if (/\/usr\/bin\/unshare (?:--[\w-]+ )*--net /.test(sent)) this.violations.push("a command outside unprivileged() in a network namespace of its own");
     }
-    if (sent === NETWORK_PROBE) {
+    if (sent === probe && unprivilegedParts(sent) === null) {
       this.full.push("probe");
       this.probes++;
       return done(this.networkOpen ? 3 : 0);
     }
-    if (sent === SWEEP_COMMAND) {
+    if (sent === sweep) {
       this.full.push("sweep");
       this.inbox = undefined;
       return done(this.sweepExit ?? 0, this.sweepExit ? "processes outside the sandbox's PID namespace remain: 41\n" : "");
     }
-    if (sent === INBOX_SEAL) {
+    if (sent === seal) {
       this.full.push("seal");
       return done(this.inbox === undefined ? 1 : 0);
     }
@@ -206,7 +226,7 @@ export class FakeExtractSandbox {
       throw new Error(`not sent through unprivileged(): ${sent}`);
     }
     const command = parts.text;
-    if (command === NETWORK_PROBE) {
+    if (command === NETWORK_PROBE_TEXT) {
       // a wrapped command has a network namespace of its own with no network, whatever the session's policy: its
       // fetch fails, so the probe passes and tells nothing about the session
       this.violations.push("the network probe inside unprivileged(), in a network namespace of its own");

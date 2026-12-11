@@ -4,10 +4,9 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { COMMAND_SECONDS, INBOX_PDF, INBOX_SEAL, MAX_REPORT_BYTES, readCommand, RUN_SECONDS, stageCommand, SWEEP_COMMAND, unprivileged, unprivilegedText } from "../agent/lib/extract-core";
+import { COMMAND_SECONDS, INBOX_PDF, INBOX_SEAL, MAX_REPORT_BYTES, NETWORK_PROBE, NETWORK_PROBE_TEXT, NODE, readCommand, RUN_SECONDS, stageCommand, SWEEP_COMMAND, unprivileged, unprivilegedText } from "../agent/lib/extract-core";
 import * as steps from "../agent/lib/extract-steps";
 import { gatePaper, openPaperPr } from "../agent/lib/extract-steps";
-import { NETWORK_PROBE } from "../agent/lib/video-config";
 import extractPdf from "../agent/subagents/extractor/tools/extract_pdf";
 import publishNight from "../agent/tools/publish_night";
 import { FakeGitHub } from "./support/fake-github";
@@ -282,13 +281,37 @@ test("a sandbox with network stops before any input goes in", async () => {
   assert.deepEqual(refsOf(github), ["main"]);
 });
 
-test("the network probe runs with full capabilities in the sandbox's own network namespace: under unprivileged() it would see only a namespace of its own", async () => {
+test("the stand-in refuses a command sent outside unprivileged() that names a program without its path, starts outside /, or has a network namespace of its own", async () => {
+  const bare = NETWORK_PROBE.replace(NODE, "node");
+  assert.notEqual(bare, NETWORK_PROBE);
+  const box = new FakeExtractSandbox();
+  box.fullTexts = { ...box.fullTexts, probe: bare };
+  assert.equal((await box.run({ command: bare, workingDirectory: "/" })).exitCode, 0);
+  assert.equal((await box.run({ command: SWEEP_COMMAND })).exitCode, 0);
+  // the probe in a network namespace of its own: with any order of the flags, and as the wrapper itself sends it
+  const ownNet = NETWORK_PROBE.replace("/usr/bin/unshare --pid --fork --mount --kill-child --ipc -- ", "/usr/bin/unshare --pid --fork --mount --kill-child --ipc --net -- ");
+  assert.notEqual(ownNet, NETWORK_PROBE);
+  box.fullTexts = { ...box.fullTexts, probe: ownNet };
+  assert.equal((await box.run({ command: ownNet, workingDirectory: "/" })).exitCode, 0);
+  box.fullTexts = { ...box.fullTexts, probe: unprivileged(NETWORK_PROBE_TEXT, 30) };
+  box.networkOpen = true;
+  assert.equal((await box.run({ command: unprivileged(NETWORK_PROBE_TEXT, 30), workingDirectory: "/" })).exitCode, 0);
+  assert.deepEqual(box.violations.splice(0), [
+    "a command outside unprivileged() names a program without its path: node",
+    "a command outside unprivileged() started outside /: the default working folder",
+    "a command outside unprivileged() in a network namespace of its own",
+    "the network probe inside unprivileged(), in a network namespace of its own",
+  ]);
+  box.dispose();
+});
+
+test("the network probe runs in the sandbox's own network namespace: under unprivileged() it would see only a namespace of its own", async () => {
   // extract-steps.ts with the probe moved back under the wrapper, every import pointed at the real modules
   const file = fileURLToPath(new URL("../agent/lib/extract-steps.ts", import.meta.url));
   const real = readFileSync(file, "utf8");
-  assert.equal(real.split("runFull(sandbox, NETWORK_PROBE)").length - 1, 1);
+  assert.equal(real.split("runFull(sandbox, core.NETWORK_PROBE)").length - 1, 1);
   const mutant = real
-    .replace("runFull(sandbox, NETWORK_PROBE)", "runUnprivileged(sandbox, NETWORK_PROBE)")
+    .replace("runFull(sandbox, core.NETWORK_PROBE)", "runUnprivileged(sandbox, core.NETWORK_PROBE_TEXT)")
     .replace(/ from "\.\/([\w-]+)";/g, (_m, name: string) => ` from "${pathToFileURL(join(dirname(file), `${name}.ts`)).href}";`)
     .replace(' from "eve/workflow";', ` from "${import.meta.resolve("eve/workflow")}";`);
   const dir = mkdtempSync(join(tmpdir(), "paper-desk-probe-mutant-"));
@@ -313,6 +336,8 @@ test("the network probe runs with full capabilities in the sandbox's own network
     assert.equal(wrapped.result.ok, true, JSON.stringify(wrapped.result));
     assert.deepEqual(wrapped.box.written, [INBOX_PDF]);
     assert.deepEqual(wrapped.violations, ["the network probe inside unprivileged(), in a network namespace of its own"]);
+    // the copy's first command outside the wrapper is the sweep: the probe went inside it
+    assert.equal(wrapped.box.full[0], "sweep");
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

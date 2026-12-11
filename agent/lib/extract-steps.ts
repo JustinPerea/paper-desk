@@ -5,7 +5,6 @@ import * as core from "./extract-core";
 import type { ExtractResult, PaperGate } from "./extract-flow";
 import { fetchArxivPdf, pdfUrl, readAbs } from "./extract-io";
 import { gh, GitHubError, OWNER, REPO, repoPath } from "./github";
-import { NETWORK_PROBE } from "./video-config";
 import { blobBytes, createBlob, sha256 } from "./video-io";
 
 /**
@@ -30,12 +29,13 @@ function runUnprivileged(sandbox: Sandbox, command: string, opts: { env?: Record
 }
 
 /**
- * The three commands this module runs with the sandbox's full capabilities, outside unprivileged(), each fixed text
- * that takes no input: the network probe, the sweep and the inbox seal (extract-core.ts). The probe runs here because
- * a wrapped command has a network namespace of its own, so only a command in the sandbox's own namespace tests the
- * session's network policy. Each starts in /, outside the working folders that commands can write.
+ * The three commands this module sends outside unprivileged(), each fixed text that takes no input (extract-core.ts):
+ * the network probe, the sweep and the inbox seal. The sweep and the seal keep the sandbox's full capabilities and name
+ * every program by path. The probe drops its capabilities as a wrapped command does but keeps the sandbox's network
+ * namespace (a wrapped command has one of its own), so it tests the session's network policy. Each starts in /,
+ * outside the working folders that commands can write.
  */
-const FULL_COMMANDS: readonly string[] = [NETWORK_PROBE, core.SWEEP_COMMAND, core.INBOX_SEAL];
+const FULL_COMMANDS: readonly string[] = [core.NETWORK_PROBE, core.SWEEP_COMMAND, core.INBOX_SEAL];
 
 function runFull(sandbox: Sandbox, command: string) {
   if (!FULL_COMMANDS.includes(command)) throw new Error("runFull runs only the network probe, the sweep and the inbox seal");
@@ -116,7 +116,7 @@ export async function stagePaper(
   }
   requireId(id);
   const sandbox = await ctx.getSandbox();
-  const probe = await runFull(sandbox, NETWORK_PROBE);
+  const probe = await runFull(sandbox, core.NETWORK_PROBE);
   if (probe.exitCode !== 0) return { ok: false, code: "network_open" };
   const abs = await readAbs(id);
   if (!abs) return { ok: false, code: "abs_unavailable" };
