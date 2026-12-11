@@ -1,5 +1,7 @@
 import { createHash } from "node:crypto";
+import { posix } from "node:path";
 import { gunzipSync } from "node:zlib";
+import { bundleDir } from "./extract-core";
 import { ARXIV_VERSIONED_ID } from "./extract-flow";
 import { fetchBoundedBytes, ResponseTooLargeError } from "./fetch";
 import { USER_AGENT } from "./night-io";
@@ -24,6 +26,28 @@ const MAX_META_BYTES = 8192;
 const BLOCK = 512;
 
 export const sourceUrl = (id: string) => `https://arxiv.org/src/${id}`;
+
+/**
+ * Where the source goes in the sandbox: `raw/src` in the harness's paper folder (run.sh's $P, the parent of
+ * bundleDir), where run.sh looks for it to choose the TeX route and build_tex.py and prepare_tex.py read it. It is a
+ * folder of its own: never the paper folder, and not an ancestor of anything else the harness keeps there (out/,
+ * work/, build/, cache/, raw/paper.pdf). A member named like one of those, such as `cache/ocr/x.json`, lands under
+ * raw/src.
+ */
+export function sourceDir(id: string): string {
+  if (!ARXIV_VERSIONED_ID.test(id)) throw new Error("sourceDir takes a versioned arXiv id");
+  return posix.join(posix.dirname(bundleDir(id)), "raw/src");
+}
+
+/**
+ * A source file's path in the sandbox. The file's path must pass unpackSource's path rules again here, so no
+ * absolute path and no `.` or `..` segment reaches posix.join; anything else throws.
+ */
+export function sourceFilePath(id: string, path: string): string {
+  const checked = checkPath(new TextEncoder().encode(path), false);
+  if ("reason" in checked) throw new Error(`not a source file path: ${checked.reason}`);
+  return posix.join(sourceDir(id), checked.path);
+}
 
 export type SourceFile = { path: string; bytes: Uint8Array };
 export type SourceFailureCode = "source_fetch_unavailable" | "source_fetch_too_large" | "no_tex_source" | "source_rejected";

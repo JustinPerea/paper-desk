@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
+import { posix } from "node:path";
 import { afterEach, test } from "node:test";
 import { gzipSync } from "node:zlib";
+import { bundleDir } from "../agent/lib/extract-core";
 import {
   fetchArxivSource,
   isSourceRedirect,
@@ -10,6 +12,8 @@ import {
   MAX_SOURCE_MEMBERS,
   MAX_SOURCE_UNPACKED_BYTES,
   SOURCE_TIMEOUT_MS,
+  sourceDir,
+  sourceFilePath,
   unpackSource,
 } from "../agent/lib/extract-source";
 import { USER_AGENT } from "../agent/lib/night-io";
@@ -549,4 +553,36 @@ test("isSourceRedirect accepts only this id's own https arxiv.org/src path", () 
   assert.ok(isSourceRedirect(new URL(SRC), ID));
   assert.ok(!isSourceRedirect(new URL(`${SRC}.pdf`), ID));
   assert.ok(!isSourceRedirect(new URL(SRC.replace("https", "http")), ID));
+});
+
+// ---------- where the files go ----------
+
+const paperDir = posix.dirname(bundleDir(ID));
+
+test("the source goes to raw/src in the paper folder: a folder of its own, never the paper folder or an ancestor of what the harness keeps there", () => {
+  assert.equal(paperDir, `extract/out/${ID}`);
+  const dir = sourceDir(ID);
+  assert.equal(dir, `${paperDir}/raw/src`);
+  for (const kept of ["", "raw", "raw/paper.pdf", "out", "work", "build", "cache", "cache/ocr"]) {
+    const k = kept ? `${paperDir}/${kept}` : paperDir;
+    assert.notEqual(dir, k);
+    assert.ok(!`${k}/`.startsWith(`${dir}/`), `${dir} would hold ${k}`);
+  }
+  for (const inside of ["out", "work", "build", "cache"]) assert.ok(!dir.startsWith(`${paperDir}/${inside}/`), `${dir} is inside ${inside}/`);
+  assert.throws(() => sourceDir("../x"), /versioned arXiv id/);
+});
+
+test("a member named for the OCR cache lands under raw/src, and one that climbs out of raw/src is refused", () => {
+  const r = unpacksTo(tar([file("main.tex"), file("cache/ocr/x.json", "{}"), file("./cache/ocr/y.json", "{}")]));
+  const paths = r.files.map((f) => sourceFilePath(ID, f.path));
+  assert.deepEqual(paths, [`${paperDir}/raw/src/main.tex`, `${paperDir}/raw/src/cache/ocr/x.json`, `${paperDir}/raw/src/cache/ocr/y.json`]);
+  for (const p of paths) assert.ok(!p.startsWith(`${paperDir}/cache/`), p);
+  for (const name of ["../cache/ocr/x.json", "../../cache/ocr/x.json", "../../../cache/ocr/x.json", "a/../../../cache/ocr/x.json"]) {
+    rejected(tar([file("main.tex"), file(name)]), "dotdot_segment");
+    rejected(tar([pax(["path", name]), file("main.tex")]), "dotdot_segment");
+    assert.throws(() => sourceFilePath(ID, name), /dotdot_segment/);
+  }
+  assert.throws(() => sourceFilePath(ID, `/${paperDir}/cache/ocr/x.json`), /absolute_path/);
+  assert.throws(() => sourceFilePath(ID, "./../cache/ocr/x.json"), /dotdot_segment/);
+  assert.throws(() => sourceFilePath(ID, "a/./b.tex"), /dot_segment/);
 });
