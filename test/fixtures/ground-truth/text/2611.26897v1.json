@@ -955,7 +955,7 @@
 {
 "p": 6,
 "c": "r",
-"t": "a mode pools its members distinct tests and reproduction counts counting each test once and recording conflicting outcomes among its failures balance new tasks and sibling tests probeagent alternates between exploring new tasks and testing sibling tasks during exploration probeagent selects the task category with the fewest admitted probes categories are determined by the search goal and seed tasks and ties are broken at random a newly observed failure label schedules construction of three sibling tasks after three consecutive sibling construction attempts we construct a probe from a seed task to continue exploring for new failures appendix a gives the selection rule and budgets 3 3 discover failure modes different tasks can expose the same error while similar unsuccessful outcomes can have different causes probeagent groups the collected failures by cause then generates a description for each group we call this process induction it uses failures from both seed-task probes and sibling tasks including new errors found during sibling tests and outputs modes c r b definition 4 figure 2 c cause-based similarity for each failure r s z u e we form text κ r by combining its summary u with the cause corrective action trigger and task stage from e omitting absent fields we embed this text as φ r emb κ r subtract the corpus mean φ and normalize",
+"t": "a mode pools its members distinct tests and reproduction counts counting each test once and recording conflicting outcomes among its failures balance new tasks and sibling tests probeagent alternates between exploring new tasks and testing sibling tasks during exploration probeagent selects the task category with the fewest admitted probes categories are determined by the search goal and seed tasks and ties are broken at random a newly observed failure label schedules construction of three sibling tasks after three consecutive sibling construction attempts we construct a probe from a seed task to continue exploring for new failures appendix a gives the selection rule and budgets 3 3 discover failure modes different tasks can expose the same error while similar unsuccessful outcomes can have different causes probeagent groups the collected failures by cause then generates a description for each group we call this process induction it uses failures from both seed-task probes and sibling tasks including new errors found during sibling tests and outputs modes c r b definition 4 figure 2 c cause-based similarity for each failure r s z u e we form text κ r by combining its summary u with the cause corrective action trigger and task stage from e omitting absent fields we embed this text as φ r emb κ r subtract the corpus mean φ̄ and normalize",
 "h": [
 [
 122,
@@ -967,7 +967,7 @@
 {
 "p": 6,
 "c": "e",
-"t": "ψ r φ r φ φ r φ 2 sim r r ψ r ψ r 6",
+"t": "ψ r φ r φ̄ φ r φ̄ 2 sim r r ψ r ψ r 6",
 "in": "display 7"
 },
 {
@@ -1679,7 +1679,7 @@
 {
 "p": 21,
 "c": "r",
-"t": "a 2 similarity calibration and induction write d for the failures available to an induction run for held-out evaluation select every fourth failure in corpus order to form the 25 hold-out set h before the pipeline and set d r h for corpus description use the available corpus the mean in equation 6 is φ d 1 r d φ r centering calibration grouping and claim construction operate on d given calibrated thresholds τ τ pair decisions are"
+"t": "a 2 similarity calibration and induction write d for the failures available to an induction run for held-out evaluation select every fourth failure in corpus order to form the 25 hold-out set h before the pipeline and set d r h for corpus description use the available corpus the mean in equation 6 is φ̄ d 1 r d φ r centering calibration grouping and claim construction operate on d given calibrated thresholds τ τ pair decisions are"
 },
 {
 "p": 21,
@@ -1695,7 +1695,7 @@
 {
 "p": 21,
 "c": "e",
-"t": "τ min τ pr j same sim τ q τ max τ pr j different sim τ q 11",
+"t": "τ min τ ˆpr j same sim τ q τ max τ ˆpr j different sim τ q 11",
 "in": "display 12"
 },
 {

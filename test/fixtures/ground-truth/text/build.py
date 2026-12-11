@@ -285,7 +285,7 @@ def words(doc, ws, hits):
     for k, w in enumerate(ws):
         by_line[(w["page"], w["b"], w["l"])].append(k)
     split, vertical, stuck, joins, logos = {}, set(), [], {}, []
-    words.accents = 0
+    words.accents = words.marks = 0
     for key, ks in by_line.items():
         cw, cur = [], []
         for c in lines.get(key, []):
@@ -302,10 +302,24 @@ def words(doc, ws, hits):
             if any(c[0].isalnum() and MATH_EXTENSION.match(c[1]) for c in lines.get(key, [])):
                 stuck.append(f"p{key[0]}: {' '.join(ws[k]['t'] for k in ks)[:60]!r}")
             continue
+        carry = None
         for n, k in enumerate(ks):
             if cw[n][0][4][0] < 0.9:
                 vertical.add(k)
             chars = [c for c in cw[n] if not (c[0].isalnum() and MATH_EXTENSION.match(c[1]))]
+            # a combining mark the text layer gives no width at the end of a word overprints the glyph after the space,
+            # not the letter before it: "mean̄ 𝜙" (2611.26897v1) prints φ̄, "dj̸ =" (2611.33896v1) prints ≠. It moves
+            # onto the next word's first glyph; a circumflex goes before the word instead, as the registry's hat form
+            # reads it ("ˆ{1}")
+            if carry is not None and chars:
+                if carry == "\u0302":
+                    chars[0] = ("\u02c6" + chars[0][0],) + chars[0][1:]
+                else:
+                    chars[0] = (unicodedata.normalize("NFC", chars[0][0] + carry),) + chars[0][1:]
+                words.marks += 1
+            carry = None
+            if chars and len(chars[-1][0]) == 1 and unicodedata.category(chars[-1][0])[0] == "M" and chars[-1][6] - chars[-1][5] < 0.01:
+                carry = chars.pop()[0]
             for q in range(len(chars) - 2, -1, -1):
                 acc, base = chars[q], chars[q + 1]
                 if acc[0] in COMBINING and base[0].isalpha() and base[5] <= (acc[5] + acc[6]) / 2 <= base[6]:

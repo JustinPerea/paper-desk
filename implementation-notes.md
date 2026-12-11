@@ -1780,6 +1780,15 @@ Rules beyond the limits: regular files and directories only (every other typefla
   - The build checks its marks against other sources and stops on a difference: the hyphen sites against the hyphen
     truth's `entries[]` and `excluded[]`, and the TeX logos it joins against LaTeXML's `ltx_*TeX*_logo` count (one,
     in 2611.27106v1).
-- The tokenizer drops a combining mark and splits the word there, where NFKC has no precomposed letter: "c̄" and
-  "q̄" read "c" and "q", while "ḡ" (U+1E21) reads whole. Left as it is: the checker's tokenizer equals the hyphen
-  family's `ctoks`, and changing it touches that family too. Asked the coordinator.
+- The tokenizer dropped a combining mark and split the word there wherever NFKC has no precomposed letter: "c̄" and
+  "q̄" read "c" and "q", while "ḡ" (U+1E21) read whole. The coordinator's ruling E (2026-12-11): a combining mark stays
+  with its letter, in `ctoks` (hyphens/build.py) and `hyphenTokens` alike. A mark after a space has no letter and is
+  dropped, so the PDF route's text-layer "¯q" reads "q" and fails against the printed q̄. The classifier's own `TOK`
+  is unchanged, and the hyphen truth rebuilds byte-identical.
+  - With marks kept, the text layer's zero-width combining marks showed up on the wrong letter. Such a mark comes at
+    the end of the word before the glyph it overprints: "mean̄ 𝜙" (2611.26897v1) prints φ̄, and "dj̸ =" (2611.33896v1)
+    prints ≠. The build moves a zero-width mark that ends a word onto the next word's first glyph. A circumflex goes
+    before that word instead, as the registry's hat form reads it ("ˆ{1}").
+  - Ruling E changed 20 truth tokens, all at marks: q̄ ×6 (2611.27106v1), c̄ ×5 (2611.33402v1), φ̄ ×5 and "ˆpr" ×2
+    (2611.26897v1), İsmail and İlkan (2611.33896v1, lower-cased "i̇"). The text family's leftovers on the twelve
+    bundles changed only at those sites.

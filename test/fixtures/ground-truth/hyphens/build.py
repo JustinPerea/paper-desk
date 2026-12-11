@@ -35,8 +35,26 @@ import pymupdf
 
 HY = "-\u2010\u2011\u00ad"
 TOK = re.compile(r"[^\W_]+(?:-[^\W_]+)*", re.U)
+
+
+def _mark_class():
+    """Every combining mark (Unicode category M) as a character class body; `re` has no \\p{M}."""
+    spans, start = [], None
+    for c in range(0x110001):
+        m = c < 0x110000 and unicodedata.category(chr(c))[0] == "M"
+        if m and start is None:
+            start = c
+        elif not m and start is not None:
+            spans.append((start, c - 1))
+            start = None
+    return "".join(f"\\U{a:08x}-\\U{b:08x}" for a, b in spans)
+
+
+# a letter or digit with the combining marks after it, which print over it as one letter ("q̄"; the coordinator's ruling
+# E): NFKC composes most of them, and where Unicode has no precomposed letter the mark stays and must not split the word
+UNIT = rf"[^\W_][{_mark_class()}]*"
 # the checker's tokenizer: a trailing hyphen stays on its token when a space follows ("pre- and")
-CHECK_TOK = re.compile(r"[^\W_]+(?:-[^\W_]+)*(?:-(?=\s|$))?", re.U)
+CHECK_TOK = re.compile(rf"(?:{UNIT})+(?:-(?:{UNIT})+)*(?:-(?=\s|$))?", re.U)
 CONT = re.compile(r"^([^\W_]+(?:[\-\u2010\u2011][^\W_]+|(?<=\d)\.\d+)*)", re.U)
 LEAD = re.compile(r"^[^\w]*", re.U)
 SUSPEND_NEXT = {"and", "or", "nor", "to", "vs", "versus"}

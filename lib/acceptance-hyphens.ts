@@ -89,11 +89,13 @@ const BROKEN: Record<HyphenKind, Partial<Record<FormName, string>>> = {
   suspended: { split: "the hyphen and the space after it dropped", compound: "joined to the next word", spaced: "the hyphen dropped" },
 };
 
-const HYPHEN_TOKEN = /[\p{L}\p{N}]+(?:-[\p{L}\p{N}]+)*(?:-(?=\s|$))?/gu;
+// A letter or digit with the combining marks after it, which print over it as one letter ("q̄"; the coordinator's ruling
+// E): NFKC composes most of them, and where Unicode has no precomposed letter the mark stays and must not split the word.
+const HYPHEN_TOKEN = /(?:[\p{L}\p{N}]\p{M}*)+(?:-(?:[\p{L}\p{N}]\p{M}*)+)*(?:-(?=\s|$))?/gu;
 
 /**
  * NFKC, the Unicode hyphens U+2010 and U+2011 as "-", soft hyphens dropped, lower-cased, split on letter and digit runs
- * joined by single hyphens. A hyphen before a space or the end stays on its token, so "re- view" reads ["re-", "view"]
+ * (each letter with its combining marks) joined by single hyphens. A hyphen before a space or the end stays on its token, so "re- view" reads ["re-", "view"]
  * and "re-view" ["re-view"].
  */
 export function hyphenTokens(s: string): string[] {
