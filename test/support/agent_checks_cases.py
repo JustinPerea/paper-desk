@@ -250,6 +250,16 @@ CHARTS = {
     "data file naming another figure's source": ({"figs/plot.pdf"}, {"work/charts/plot.json": VECTOR,
         "work/charts/other.json": VECTOR,
         "agent/data/fig1.json": {"source_file": "figs/other.pdf", **LINE_A}, "agent/figures/fig1.md": "Series A.\n"}),
+    "two page charts and a data file naming the whole file": ({"figs/att_p1.pdf", "figs/att_p2.pdf"}, {
+        "work/charts/att_p1.json": VECTOR, "work/charts/att_p2.json": VECTOR,
+        "agent/data/fig1.json": {"source_file": "figs/att.pdf", **LINE_A}, "agent/figures/fig1.md": "Series A.\n"}),
+    "charts whose names only start with the source's": ({"figs/plot.pdf"}, {
+        "work/charts/plot_2.json": VECTOR, "work/charts/plotx_p1.json": VECTOR,
+        "agent/data/fig1.json": {"source_file": "figs/plot.pdf", **LINE_A}, "agent/figures/fig1.md": "Series A.\n"}),
+    "trimmed single-page figure from the TeX route": ({"../../work/pages/plot_t0-0-0-36.pdf"}, {
+        "work/charts/plot_t0-0-0-36.json": VECTOR,
+        "agent/data/fig1.json": {"source_file": "figs/plot.pdf", "panels": [{"panel": 0, "series": [{"name": "A", "points": [[1, 1]]}]}]},
+        "agent/figures/fig1.md": "Series A.\n"}),
     "raster line on a measured curve": (set(), {
         "work/charts/fig1_raster.json": raster([{"color": "red", "curves": [[[0.95, 0.495], [1.05, 0.505]]]}]),
         "agent/data/fig1.json": LINE_A, "agent/figures/fig1.md": "Series A.\n"}),

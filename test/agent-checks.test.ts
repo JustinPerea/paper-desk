@@ -208,6 +208,18 @@ test("a data file fails without code measurements to check it, with unknown fiel
   assert.match(at(c, "data file naming another figure's source").report.join("\n"), /not this figure's/);
 });
 
+test("a data file's chart is one of its figure's own files, matched by its exact stem or one page or trimmed copy", { skip: !hasPython }, () => {
+  const c = run().charts;
+  // two page copies match the whole file's name: neither is chosen, so nothing is measured
+  assert.deepEqual(at(c, "two page charts and a data file naming the whole file").fails, ["figure 1 data"]);
+  assert.match(at(c, "two page charts and a data file naming the whole file").report.join("\n"), /has nothing measured by code/);
+  // plot_2 and plotx_p1 are other files, not copies of plot
+  assert.deepEqual(at(c, "charts whose names only start with the source's").fails, ["figure 1 data"]);
+  assert.match(at(c, "charts whose names only start with the source's").report.join("\n"), /has nothing measured by code/);
+  // \includegraphics[trim=..., clip]{figs/plot}: the chart is named after the trimmed copy
+  assert.deepEqual(at(c, "trimmed single-page figure from the TeX route").fails, []);
+});
+
 test("a raster value counts only when pixels confirm it; a dispute excuses nothing", { skip: !hasPython }, () => {
   const c = run().charts;
   assert.deepEqual(at(c, "raster line on a measured curve").fails, []);

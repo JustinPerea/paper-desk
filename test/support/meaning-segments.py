@@ -32,4 +32,6 @@ seg = {"from": "The", "from_pos": 1, "to": "law", "to_pos": 2, "stroke": [1, 0, 
 trimmed = meaning._check_segments(P, 3, "fig3", {"panels": [{"source_file": "vis/attn.pdf", "segments": [seg]}]})
 missing = meaning._check_segments(P, 3, "fig3", {"panels": [{"source_file": "vis/other.pdf", "segments": [seg]}]})
 foreign = meaning._check_segments(P, 3, "fig3", {"panels": [{"source_file": "vis/foreign.pdf", "segments": [seg]}]})
-print(json.dumps({"trimmed": trimmed, "missing": missing, "foreign": foreign}))
+refused = [meaning._check_segments(P, 3, "fig3", {"panels": [{"source_file": name, "segments": [seg]}]})
+           for name in ("vis\\attn.pdf", "../vis/attn.pdf", "/vis/attn.pdf")]
+print(json.dumps({"trimmed": trimmed, "missing": missing, "foreign": foreign, "refused": refused}))

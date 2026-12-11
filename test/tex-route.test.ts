@@ -160,13 +160,17 @@ test("validate finds the chart of a trimmed figure from a panel's source file (1
   try {
     const r = runPython([join(ROOT, "test/support/meaning-segments.py"), HARNESS, dir]);
     assert.equal(r.status, 0, r.stderr);
-    const out = JSON.parse(r.stdout) as { trimmed: [string, boolean]; missing: [string, boolean]; foreign: [string, boolean] };
+    const out = JSON.parse(r.stdout) as {
+      trimmed: [string, boolean]; missing: [string, boolean]; foreign: [string, boolean]; refused: [string, boolean][];
+    };
     assert.equal(out.trimmed[1], true, out.trimmed[0]);
     assert.match(out.trimmed[0], /1 line segments matched/);
     assert.equal(out.missing[1], false, "a panel whose chart cannot be found fails the check");
     assert.match(out.missing[0], /no chart/);
     assert.equal(out.foreign[1], false, "another figure's chart is not this figure's, even when it exists");
     assert.match(out.foreign[0], /no chart/);
+    // a backslash, a ".." segment or a leading "/" in the name is refused, as agent_data's gate refuses it
+    for (const [line, ok] of out.refused) { assert.equal(ok, false, line); assert.match(line, /no chart/); }
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

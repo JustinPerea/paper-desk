@@ -178,10 +178,13 @@ def _panel_chart(P, f, source_file):
     count (its manifest sources, its source_file and its drawn crop), so a name can't reach another figure's chart.
     A page of a multi-page PDF or a trimmed part of one has its own chart, named after the one-page copy prepare_tex
     makes (<stem>_p2, <stem>_t0-0-0-36). The figure's file of exactly that stem wins; otherwise None when no chart,
-    or more than one, matches."""
+    or more than one, matches. A name with a backslash, a ".." segment or a leading "/" gets None, as agent_data's
+    gate refuses it."""
     if not isinstance(source_file, str) or not isinstance(f, dict):
         return None
-    stem = re.sub(r"\.[A-Za-z0-9]{1,5}$", "", source_file.replace("\\", "/").rsplit("/", 1)[-1])
+    if "\\" in source_file or source_file.startswith("/") or ".." in source_file.split("/"):
+        return None
+    stem = re.sub(r"\.[A-Za-z0-9]{1,5}$", "", source_file.rsplit("/", 1)[-1])
     part = re.compile(re.escape(stem) + r"(?:_p\d+)?(?:_t[-+.\de]+)?")
     own = {Path(s).stem for s in (f.get("sources") or []) + [f.get("source_file"), _drawn_src(P, f)] if isinstance(s, str)}
     hits = sorted(P / "work/charts" / f"{o}.json" for o in own if part.fullmatch(o))
