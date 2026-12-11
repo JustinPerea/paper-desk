@@ -5,7 +5,8 @@ Usage: python3 -I -B caption-pairing.py <harness dir> <fixture json>. The fixtur
 work/layout_items.json (k, page, cls, bbox, first_line, n_lines), with the pairing fields left out. The caption regex
 is read from assemble_pdf.py, so the test pairs with the pattern the harness uses. Prints JSON per paper: each
 caption's label with the k of the blocks it owns, the blocks left unowned, and the front lines that stay in the
-author block.
+author block. The fixture's optional "grow" list holds synthetic cases for pairing.grow_to_frames ({"name", "region",
+"cap", "drawings", "page_width"}); the result is printed under "grow" as each case's box.
 """
 import ast, json, re, sys
 
@@ -37,8 +38,13 @@ def item(r):
     return {"k": r["k"], "page": r["page"], "cls": r["cls"], "rect": Rect(*r["bbox"]), "lines": lines}
 
 
+fixture = json.load(open(sys.argv[2], encoding="utf-8"))
 out = {}
-for pid, paper in json.load(open(sys.argv[2], encoding="utf-8"))["papers"].items():
+if hasattr(pairing, "grow_to_frames"):
+    out["grow"] = {g["name"]: [round(v, 1) for v in pairing.grow_to_frames(
+        tuple(g["region"]), Rect(*g["cap"]), [Rect(*b) for b in g["drawings"]], g.get("page_width", 612))]
+        for g in fixture.get("grow") or []}
+for pid, paper in fixture["papers"].items():
     items = [item(r) for r in paper["items"]]
     drawings = {int(p): [Rect(*b) for b in bs] for p, bs in (paper.get("drawings") or {}).items()}
     width = paper.get("page_width", 612)

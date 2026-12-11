@@ -8,8 +8,9 @@ import { hasPython, runPython } from "./support/python";
  * The PDF route's caption pairing (harness/pairing.py): which caption owns which picture or table block. The
  * fixture holds layout items recorded from main-branch runs of the test papers (work/layout_items.json, the pairing
  * fields left out) and two synthetic pages; test/support/caption-pairing.py runs the vendored pairing on them with
- * a stand-in rect. Each case was wrong before this change: a table caption printed below its grid lost the grid to
- * the caption below it, and a figure the layout model read as a table had no image.
+ * a stand-in rect. Each case on a paper was wrong before this change: a table caption printed below its grid lost the
+ * grid to the caption below it, and a figure the layout model read as a table had no image. The synthetic pages hold
+ * the cases each rule must not fire on.
  */
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const HARNESS = join(ROOT, "agent/subagents/extractor/sandbox/workspace/paper_extract/harness");
@@ -22,12 +23,14 @@ type Paper = {
   front: string[];
 };
 
-let cached: Record<string, Paper> | undefined;
-function run(): Record<string, Paper> {
+type Output = Record<string, Paper> & { grow: Record<string, number[]> };
+
+let cached: Output | undefined;
+function run(): Output {
   if (cached) return cached;
   const r = runPython([join(ROOT, "test/support/caption-pairing.py"), HARNESS, join(ROOT, "test/fixtures/caption-pairing.json")]);
   assert.equal(r.status, 0, r.stderr);
-  cached = JSON.parse(r.stdout) as Record<string, Paper>;
+  cached = JSON.parse(r.stdout) as Output;
   return cached;
 }
 
@@ -98,5 +101,54 @@ test("a figure caption printed before the Abstract leaves the author block (2611
 
 test("a figure caption over a chart drawn as paths, with no picture block, is a caption (2611.33896v1 Figure 1)", { skip }, () => {
   const p = run()["2611.33896v1"]!;
-  assert.deepEqual(p.captions, { "Figure 1": [] }, "accepted on the drawings above it; 'Table 2 summarizes…' rules unchanged");
+  // page 1 and the paper's caption-class figure captions ("Figure 2 Floodgates …", no punctuation after the number)
+  assert.deepEqual(p.captions["Figure 1"], [], "accepted on the drawings above it");
+  assert.deepEqual(Object.keys(p.captions).filter((k) => k.startsWith("Table")), [], "'Table 2 summarizes…' rules unchanged");
+  assert.deepEqual(run()["synthetic-drawn"]!.captions["Figure 1"], [], "the synthetic page the cases below vary");
+});
+
+test("the drawings rule does not take a sentence or a caption without its drawings right above it", { skip }, () => {
+  const cases: Record<string, string> = {
+    "synthetic-drawn-few": "9 drawings above it, not 10",
+    "synthetic-drawn-gap": "the lowest drawing 30 pt above it, more than 24",
+    "synthetic-drawn-comma": "'Figure 1, left, shows …'",
+    "synthetic-drawn-paren": "'Figure 1 (right) shows …'",
+    "synthetic-drawn-style": "'Figure 1 Results are …' in a paper whose captions read 'Figure 2. …'",
+  };
+  for (const [id, why] of Object.entries(cases)) {
+    assert.equal("Figure 1" in run()[id]!.captions, false, `${id}: ${why}`);
+    assert.deepEqual(run()[id]!.captions["Figure 2"], [4], id);
+  }
+});
+
+test("a figure caption does not take a grid that a table caption away from it claims", { skip }, () => {
+  // the grid's caption 70 pt above it with a paragraph between, or in the other column; a figure caption right under it
+  for (const id of ["synthetic-table-far", "synthetic-table-column"]) {
+    const p = run()[id]!;
+    assert.deepEqual(p.captions["Table 1"], [3], id);
+    assert.deepEqual(p.captions["Figure 2"], [], id);
+  }
+});
+
+test("a picture in the next column at the same height is not joined to a figure", { skip }, () => {
+  const p = run()["synthetic-two-columns"]!;
+  assert.deepEqual([p.captions["Figure 1"], p.captions["Figure 2"]], [[1], [3]]);
+});
+
+test("caption-like lines in the author block that are not under the right block stay there", { skip }, () => {
+  const p = run()["synthetic-front"]!;
+  // "Figure 1. …" 150 pt below the picture, and "Table 1. …" right under a picture rather than a table
+  assert.deepEqual(p.front, ["Figure 1. An overview of the system, printed far below the logo.", "Table 1. Notation used in the paper."]);
+  assert.deepEqual(p.captions, {});
+});
+
+test("a chart's crop grows to the frame lines its box cuts through, whatever their order, within its column and above its caption", { skip }, () => {
+  const g = run().grow;
+  // box (100, 100, 300, 200); a line runs out of it to x 400, where a frame line is reached only through that line
+  assert.deepEqual(g["order-ab"], [100, 100, 400, 205], "grown to both, and stopped at the caption's top edge (205)");
+  assert.deepEqual(g["order-ba"], g["order-ab"], "the same with the drawings in the other order");
+  assert.deepEqual(g["touching"], [100, 100, 300, 200], "drawings that only touch the box's edge do not count");
+  assert.deepEqual(g["column"], [100, 100, 315, 200], "a one-column caption keeps the crop in its column");
+  assert.deepEqual(g["caption"], [100, 100, 300, 205], "a line running into the caption stops at its top edge");
+  assert.deepEqual(g["too-big"], [100, 100, 300, 200], "a drawing much larger than the box is not one of its frames");
 });

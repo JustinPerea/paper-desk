@@ -919,3 +919,29 @@ recorded vertices.
   from 11 unaccounted runs to 9, because the two runs on page 1 were Figure 1's chart labels. The failures still listed
   for 26897, 33896 and 33402 are outside the pairing code. The one table still wrong is 27106's Table 10, inside the
   merged box. 33896's Table 3 has no grid because its caption block holds the grid's text.
+- Review fixes (same branch, a second commit). Each rule now has a must-not-fire case in
+  `test/caption-pairing.test.ts`, on synthetic pages in `test/fixtures/caption-pairing.json`.
+  - The frame growth for a chart read as a table moved from `figure_block` into `pairing.grow_to_frames`, a pure
+    function. It was one pass over the drawings in page order, so a frame line reached only through another drawing
+    counted or not depending on which came first, and `<=` let a line that only touched the box's edge count. It now
+    repeats until no drawing is added (the test runs the same drawings in both orders), a drawing must overlap the
+    box's inside, its size is compared with the original box rather than the grown one, and the box stays in the
+    caption's column (widened to the original box) and does not grow past the caption's top edge.
+  - The drawings rule for a `text`-class figure caption also requires its first line to start like the paper's
+    caption-class figure captions: the same separator after the number (2611.33896 prints "Figure 2 Floodgates …"
+    with none; most papers print "Figure 2." or "Figure 2:"), then a capital letter. With no caption-class figure
+    caption to compare, a punctuation mark is required. "Figure 3, left, shows …", "Figure 2 (right) …" and, in a
+    paper whose captions read "Figure 2. …", "Figure 5 Results are …" no longer count. The fixture's 2611.33896 entry
+    gained that paper's caption-class figure captions from the main-branch run, so the test sees its style.
+  - A figure caption now takes an uncaptioned grid only after the table captions have taken theirs, adjacent or not,
+    and before tables continued from the previous page are joined. Before, it skipped only grids with a table caption
+    next to them, so a table whose caption was more than 40 pt away or in the other column went to the figure.
+  - A picture joined to a figure because it is level with one of its pictures must also lie over the caption's width
+    and be at most 40 pt to the side; before, a picture in the next column at the same height joined the figure, and
+    the two-column test page gave both pictures to Figure 1. Whether the picture-group filter had left any picture
+    without an owner that main gave one was measured on the six papers: none (the only picture unowned here and not
+    on main is 2611.26897's author-block icon, by design), so no nearest-caption fallback was added.
+  - `items.index(o)` compared blocks by value (pymupdf `Rect` compares coordinates), so two blocks with equal fields
+    could resolve to the wrong position; lookups and membership tests now go by identity.
+  - The six papers rerun with these changes give the same `layout_items.json`, figure boxes, table CSV first rows,
+    verdicts and coverage as the table above, and byte-identical `paper.md`.

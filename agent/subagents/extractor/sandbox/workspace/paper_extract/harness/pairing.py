@@ -10,6 +10,31 @@ stand-in rect and no PyMuPDF.
 import re
 
 
+def _index(items, o):
+    """Position of block o in items, by identity (two blocks can hold equal fields)."""
+    return next(i for i, x in enumerate(items) if x is o)
+
+
+def _punct(m):
+    return bool(re.search(r"[.:|]", m.group("sep")))
+
+
+def figure_caption_start(it, m, items, CAPTION):
+    """Whether text block it, whose first line matches the caption pattern (m), starts the way this paper's figure
+    captions start, for the drawings rule below, which has no picture block to back it. The separator after the
+    number must be the one most of the paper's caption-class figure captions use ("Figure 2." or "Figure 2 …"; with
+    none to compare, a punctuation mark), and the text after it must start with a capital letter. So "Figure 3, left,
+    shows", "Figure 2 (right) is" and, in a paper whose captions read "Figure 2. …", "Figure 5 Results are" are
+    sentences, not captions."""
+    rest = it["lines"][0][m.end():]
+    if not rest or not rest[0].isalpha() or not rest[0].isupper():
+        return False
+    votes = [_punct(c) for c in (CAPTION.match(o["lines"][0]) for o in items
+                                 if o is not it and o["cls"] == "caption" and o["lines"]) if c and c.group("fn")]
+    style = votes.count(True) >= votes.count(False) if votes else True
+    return _punct(m) == style
+
+
 def caption_of(it, items, CAPTION, drawn=None):
     if it["cls"] not in ("caption", "text", "section-header") or not it["lines"]:
         return None
@@ -17,7 +42,8 @@ def caption_of(it, items, CAPTION, drawn=None):
     if not m:
         return None
     if it["cls"] != "caption" and not any(o["page"] == it["page"] and o["cls"] in ("picture", "table") for o in items) \
-            and not (m.group("fn") and drawn and drawn_above(it["rect"], *drawn(it["page"]))):
+            and not (m.group("fn") and drawn and figure_caption_start(it, m, items, CAPTION)
+                     and drawn_above(it["rect"], *drawn(it["page"]))):
         return None
     if it["cls"] == "section-header" and not re.search(r"[.:|]", m.group("sep")):
         return None      # "Supplementary Table 4. Within-type …" classed as a heading is a caption; "Table 2" alone is not
@@ -83,6 +109,29 @@ def drawn_above(cap, drawings, page_width):
     return len(near) >= 10 and max(d.y1 for d in near) >= cap.y0 - 24
 
 
+def grow_to_frames(region, cap, drawings, page_width):
+    """The crop of a chart the layout model read as a table: its box (region, (x0, y0, x1, y1)) can stop inside the
+    frames and bars the chart draws, so it grows to the drawings the box cuts through. A drawing counts when it
+    overlaps the box by more than a touch (frames are often four lines, boxes with no area, so a line counts when it
+    runs through the box's inside, not along its edge) and is at most 1.2 times the original box in each direction.
+    Growth repeats until no drawing is added, so the result does not depend on the drawings' order, and the box stays
+    in the caption's column (widened to the original box) and does not grow past the caption's top edge. Returns (x0, y0, x1, y1)."""
+    c0, c1 = _column(cap, page_width)
+    lo, hi = min(c0, region[0]), max(c1, region[2])
+    w, h = region[2] - region[0], region[3] - region[1]
+    bottom = max(cap.y0, region[3])      # the original box can reach a few points into the caption's line
+    clamp = lambda r: (max(r[0], lo), r[1], min(r[2], hi), min(r[3], bottom))
+    r = clamp(region)
+    left = [d for d in drawings if d.width <= 1.2 * w and d.height <= 1.2 * h]
+    while True:
+        cut = [d for d in left if d.x0 < r[2] and d.x1 > r[0] and d.y0 < r[3] and d.y1 > r[1]]
+        if not cut:
+            return r
+        left = [d for d in left if not any(d is e for e in cut)]
+        r = clamp((min([r[0]] + [d.x0 for d in cut]), min([r[1]] + [d.y0 for d in cut]),
+                   max([r[2]] + [d.x1 for d in cut]), max([r[3]] + [d.y1 for d in cut])))
+
+
 def drawn_region(cap, drawings, lines, stops, page_width, page_height):
     """The area of a figure with no picture or table block, found from its caption: the drawings and the small text
     lines above the caption, in its column, up to a line of body-size text, another caption, picture or table (stops),
@@ -125,7 +174,7 @@ def recover_front_captions(items, blocks, front, CAPTION):
         if not above or at is None:
             continue
         del front[at:at + n]
-        k = max(items.index(o) for o in above)
+        k = max(_index(items, o) for o in above)
         items.insert(k + 1, b)
     return items
 
@@ -189,39 +238,13 @@ def pair(items, CAPTION, drawn=None):
         t, s = min(a, key=lambda ts: (ts[1] != conv, abs(_gap(c, ts[0]))))
         claim(c, t)
 
-    # A figure the layout model read as a table (bar charts with their values printed): an uncaptioned "table" right
-    # above a figure caption, with no table caption next to it, is that figure. Short labels stacked directly above it
-    # in its width (panel titles such as "(a) Category breakdown") are part of the figure too.
-    for c in items:
-        if c.get("kind") != "figure":
-            continue
-        for t in items:
-            if t["cls"] != "table" or t.get("owned") or adjacent(items, c, t) != "below" \
-                    or any(adjacent(items, tc, t) for tc in tcaps):
-                continue
-            c.setdefault("objs", []).append(t)
-            t["owned"] = True
-            top, labels = t["rect"].y0, []
-            while True:
-                up = [o for o in items if o["page"] == t["page"] and not o.get("owned") and not o.get("caption")
-                      and o["cls"] in ("section-header", "text") and len(o["lines"]) <= 2
-                      and o["rect"].width <= 0.7 * t["rect"].width
-                      and o["rect"].x0 >= t["rect"].x0 - 5 and o["rect"].x1 <= t["rect"].x1 + 5
-                      and -2 <= top - o["rect"].y1 <= 12]
-                if not up:
-                    break
-                for o in up:
-                    o["owned"] = True
-                labels += up
-                top = min(o["rect"].y0 for o in up)
-            c["objs"] += sorted(labels, key=lambda o: (o["rect"].y0, o["rect"].x0))
-
     groups = {}
 
     def picture_group(c):
         """The pictures right above figure caption c and those stacked or set beside them, each within ADJ of the
-        next (short panel labels between them count as links). A picture further away (a logo in the author block)
-        is not part of the figure."""
+        next (short panel labels between them count as links); one set beside must also lie over the caption's
+        width, so a picture in the next column at the same height is not joined. A picture further away (a logo in
+        the author block) is not part of the figure."""
         if id(c) not in groups:
             nodes = [p for p in items if p["page"] == c["page"] and not p.get("owned") and not p.get("caption") and (
                 p["cls"] == "picture" or p["cls"] in ("text", "section-header") and len(p["lines"]) <= 2)]
@@ -230,10 +253,13 @@ def pair(items, CAPTION, drawn=None):
             while grow:
                 grow = False
                 for p in nodes:
-                    if p not in g and any(
+                    if not any(p is x for x in g) and any(
                             _overlap_x(p["rect"], q["rect"]) > 0
                             and -5 <= max(p["rect"].y0 - q["rect"].y1, q["rect"].y0 - p["rect"].y1) <= ADJ
-                            or p["rect"].y0 < q["rect"].y1 and q["rect"].y0 < p["rect"].y1 for q in g):
+                            # side by side: level with a member, in the caption's column, at most ADJ to its side
+                            or p["rect"].y0 < q["rect"].y1 and q["rect"].y0 < p["rect"].y1
+                            and _overlap_x(p["rect"], c["rect"]) > 0 and -_overlap_x(p["rect"], q["rect"]) <= ADJ
+                            for q in g):
                         g.append(p)
                         grow = True
             groups[id(c)] = [p for p in g if p["cls"] == "picture"]
@@ -246,7 +272,7 @@ def pair(items, CAPTION, drawn=None):
     def continued_from(it):
         """The table caption this table continues, if any: reading back, a caption that already has a table on the
         previous page, with no heading or other caption in between."""
-        for o in reversed(items[:items.index(it)]):
+        for o in reversed(items[:_index(items, it)]):
             if o["page"] < it["page"] - 1 or o["cls"] == "section-header" and not o.get("caption"):
                 return None
             if o.get("caption"):
@@ -262,7 +288,7 @@ def pair(items, CAPTION, drawn=None):
                 and not (c.get("adjacent") and not any(o["rect"].y0 < it["rect"].y1 and it["rect"].y0 < o["rect"].y1
                                                        for o in c["objs"]))
                 # a caption with a picture right above it takes only the pictures joined to that one
-                and not (want == "figure" and (g := picture_group(c)) and it not in g)]
+                and not (want == "figure" and (g := picture_group(c)) and not any(it is p for p in g))]
 
         # figure captions sit below the picture, table captions on this paper's side of the table: prefer that side
         def gap(c):
@@ -271,7 +297,7 @@ def pair(items, CAPTION, drawn=None):
             pref = below if want == "figure" or conv == "below" else above
             return (0 if pref >= -5 else 1, abs(pref))
         if want == "table" and first_on_page(it) and not any(gap(c)[0] == 0 for c in caps):
-            k = items.index(it)
+            k = _index(items, it)
             prev = items[k - 1] if k else None
             if prev and prev.get("kind") == "table" and not prev.get("objs") and prev["page"] == it["page"] - 1:
                 prev["objs"] = [it]           # caption printed at the foot of the previous page
@@ -305,6 +331,34 @@ def pair(items, CAPTION, drawn=None):
                 if not side(o):
                     o["owned"] = False
             c["objs"] = [o for o in objs if side(o)]
+
+    # A figure the layout model read as a table (bar charts with their values printed): an uncaptioned "table" right
+    # above a figure caption is that figure. This runs after the table captions have taken their grids (adjacent or
+    # not, on either side, in either column), so a figure caption takes only a grid no table caption claimed. Short
+    # labels stacked directly above it in its width (panel titles such as "(a) Category breakdown") are part of the
+    # figure too. A table continued from the previous page is joined after this, so it cannot take such a grid.
+    for c in items:
+        if c.get("kind") != "figure":
+            continue
+        for t in items:
+            if t["cls"] != "table" or t.get("owned") or adjacent(items, c, t) != "below":
+                continue
+            c.setdefault("objs", []).append(t)
+            t["owned"] = True
+            top, labels = t["rect"].y0, []
+            while True:
+                up = [o for o in items if o["page"] == t["page"] and not o.get("owned") and not o.get("caption")
+                      and o["cls"] in ("section-header", "text") and len(o["lines"]) <= 2
+                      and o["rect"].width <= 0.7 * t["rect"].width
+                      and o["rect"].x0 >= t["rect"].x0 - 5 and o["rect"].x1 <= t["rect"].x1 + 5
+                      and -2 <= top - o["rect"].y1 <= 12]
+                if not up:
+                    break
+                for o in up:
+                    o["owned"] = True
+                labels += up
+                top = min(o["rect"].y0 for o in up)
+            c["objs"] += sorted(labels, key=lambda o: (o["rect"].y0, o["rect"].x0))
 
     # one-line headings printed between a table caption and its table ("Whole-brain MERFISH") lead the table
     for c in items:
@@ -340,7 +394,7 @@ def pair(items, CAPTION, drawn=None):
     for c in items:
         objs = c.get("objs") or []
         for a, b in zip(objs, objs[1:]):
-            mid = [o for o in items[items.index(a) + 1:items.index(b)] if not o.get("owned")]
+            mid = [o for o in items[_index(items, a) + 1:_index(items, b)] if not o.get("owned")]
             if not mid or any(o["cls"] not in ("text", "list-item") or o["page"] != a["page"]
                               or o["rect"].y0 < a["rect"].y1 - 2 for o in mid):
                 continue

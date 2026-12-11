@@ -479,12 +479,9 @@ def figure_block(cap, objs):
         region |= o["rect"]
     if any(o["cls"] == "table" for o in objs):
         # a chart read as a table: its box can stop inside the frames and bars it draws, so it grows to the drawings
-        # it cuts through
-        for d in page_drawings(cap["page"])[0]:      # frames are often four lines: boxes with no area
-            if d.x0 <= region.x1 and d.x1 >= region.x0 and d.y0 <= region.y1 and d.y1 >= region.y0 \
-                    and d.width <= 1.2 * region.width and d.height <= 1.2 * region.height:
-                region = pymupdf.Rect(min(region.x0, d.x0), min(region.y0, d.y0), max(region.x1, d.x1),
-                                      max(region.y1, d.y1))
+        # it cuts through (pairing.grow_to_frames)
+        region = pymupdf.Rect(pairing.grow_to_frames(tuple(region), cap["rect"], page_drawings(cap["page"])[0],
+                                                     page.rect.width))
     if not objs:
         # no picture or table block (a chart drawn as paths that the layout model read as text): the drawings and
         # small labels above the caption, in its column

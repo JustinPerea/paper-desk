@@ -1992,6 +1992,123 @@
 ],
 "first_line": "Correspondence to: ayhan.suleymanzade@epfl.ch.",
 "n_lines": 1
+},
+{
+"k": 7,
+"page": 2,
+"cls": "caption",
+"bbox": [
+65.2,
+309.0,
+547.1,
+361.5
+],
+"first_line": "Figure 2 Floodgates drafts a block of tokens with a single loop and verifies it in one dec",
+"n_lines": 5
+},
+{
+"k": 63,
+"page": 8,
+"cls": "caption",
+"bbox": [
+325.0,
+593.3,
+547.0,
+656.4
+],
+"first_line": "Figure 3 Floodgates gives larger speedups than any",
+"n_lines": 6
+},
+{
+"k": 68,
+"page": 9,
+"cls": "caption",
+"bbox": [
+65.2,
+252.2,
+339.7,
+294.0
+],
+"first_line": "Figure 4 Without training, a deeper prefix cache helps one loop on",
+"n_lines": 4
+},
+{
+"k": 75,
+"page": 10,
+"cls": "caption",
+"bbox": [
+64.7,
+221.7,
+547.1,
+262.7
+],
+"first_line": "Figure 5 Elastic passes increase the speedup only on deep verifiers. Speedup over plain de",
+"n_lines": 4
+},
+{
+"k": 77,
+"page": 10,
+"cls": "caption",
+"bbox": [
+64.1,
+472.1,
+548.6,
+524.6
+],
+"first_line": "Figure 6 Floodgates is the fastest method at every verifier depth. Speedup over plain deco",
+"n_lines": 5
+},
+{
+"k": 82,
+"page": 11,
+"cls": "caption",
+"bbox": [
+65.2,
+257.7,
+547.0,
+298.8
+],
+"first_line": "Figure 7 Floodgates has the highest serving throughput at every batch size on the Ouro mod",
+"n_lines": 4
+},
+{
+"k": 207,
+"page": 24,
+"cls": "caption",
+"bbox": [
+65.2,
+520.5,
+546.8,
+550.7
+],
+"first_line": "Figure 8 Early-exit supervision makes the early layers more predictive of the next tokens.",
+"n_lines": 3
+},
+{
+"k": 209,
+"page": 25,
+"cls": "caption",
+"bbox": [
+65.2,
+521.6,
+547.1,
+563.1
+],
+"first_line": "Figure 9 With 24 elastic passes, the acceptance rate stays above 50% up to draft positions",
+"n_lines": 4
+},
+{
+"k": 221,
+"page": 27,
+"cls": "caption",
+"bbox": [
+65.2,
+625.2,
+548.7,
+655.4
+],
+"first_line": "Figure 10 With a single shared cache, Floodgates has the highest throughput at every batch",
+"n_lines": 3
 }
 ],
 "drawings": {
@@ -2365,6 +2482,1293 @@
 "n_lines": 5
 }
 ]
+},
+"synthetic-drawn": {
+"items": [
+{
+"k": 1,
+"page": 1,
+"cls": "text",
+"bbox": [
+72,
+380,
+300,
+700
+],
+"first_line": "Body text in the left column, many lines long.",
+"n_lines": 30
+},
+{
+"k": 2,
+"page": 1,
+"cls": "text",
+"bbox": [
+330,
+480,
+540,
+540
+],
+"first_line": "Figure 1 Speedup of the method over the baseline on each task.",
+"n_lines": 6
+},
+{
+"k": 3,
+"page": 1,
+"cls": "text",
+"bbox": [
+330,
+560,
+540,
+700
+],
+"first_line": "Body text under it, in the right column.",
+"n_lines": 12
+},
+{
+"k": 4,
+"page": 2,
+"cls": "picture",
+"bbox": [
+72,
+100,
+540,
+300
+],
+"first_line": "",
+"n_lines": 1
+},
+{
+"k": 5,
+"page": 2,
+"cls": "caption",
+"bbox": [
+72,
+310,
+540,
+330
+],
+"first_line": "Figure 2 Accuracy against the number of passes.",
+"n_lines": 2
 }
+],
+"drawings": {
+"1": [
+[
+340,
+464.0,
+520,
+470.0
+],
+[
+340,
+456.0,
+520,
+462.0
+],
+[
+340,
+448.0,
+520,
+454.0
+],
+[
+340,
+440.0,
+520,
+446.0
+],
+[
+340,
+432.0,
+520,
+438.0
+],
+[
+340,
+424.0,
+520,
+430.0
+],
+[
+340,
+416.0,
+520,
+422.0
+],
+[
+340,
+408.0,
+520,
+414.0
+],
+[
+340,
+400.0,
+520,
+406.0
+],
+[
+340,
+392.0,
+520,
+398.0
+],
+[
+340,
+384.0,
+520,
+390.0
+],
+[
+340,
+376.0,
+520,
+382.0
+]
+]
+},
+"page_width": 612
+},
+"synthetic-drawn-few": {
+"items": [
+{
+"k": 1,
+"page": 1,
+"cls": "text",
+"bbox": [
+72,
+380,
+300,
+700
+],
+"first_line": "Body text in the left column, many lines long.",
+"n_lines": 30
+},
+{
+"k": 2,
+"page": 1,
+"cls": "text",
+"bbox": [
+330,
+480,
+540,
+540
+],
+"first_line": "Figure 1 Speedup of the method over the baseline on each task.",
+"n_lines": 6
+},
+{
+"k": 3,
+"page": 1,
+"cls": "text",
+"bbox": [
+330,
+560,
+540,
+700
+],
+"first_line": "Body text under it, in the right column.",
+"n_lines": 12
+},
+{
+"k": 4,
+"page": 2,
+"cls": "picture",
+"bbox": [
+72,
+100,
+540,
+300
+],
+"first_line": "",
+"n_lines": 1
+},
+{
+"k": 5,
+"page": 2,
+"cls": "caption",
+"bbox": [
+72,
+310,
+540,
+330
+],
+"first_line": "Figure 2 Accuracy against the number of passes.",
+"n_lines": 2
 }
+],
+"drawings": {
+"1": [
+[
+340,
+464.0,
+520,
+470.0
+],
+[
+340,
+456.0,
+520,
+462.0
+],
+[
+340,
+448.0,
+520,
+454.0
+],
+[
+340,
+440.0,
+520,
+446.0
+],
+[
+340,
+432.0,
+520,
+438.0
+],
+[
+340,
+424.0,
+520,
+430.0
+],
+[
+340,
+416.0,
+520,
+422.0
+],
+[
+340,
+408.0,
+520,
+414.0
+],
+[
+340,
+400.0,
+520,
+406.0
+]
+]
+},
+"page_width": 612
+},
+"synthetic-drawn-gap": {
+"items": [
+{
+"k": 1,
+"page": 1,
+"cls": "text",
+"bbox": [
+72,
+380,
+300,
+700
+],
+"first_line": "Body text in the left column, many lines long.",
+"n_lines": 30
+},
+{
+"k": 2,
+"page": 1,
+"cls": "text",
+"bbox": [
+330,
+480,
+540,
+540
+],
+"first_line": "Figure 1 Speedup of the method over the baseline on each task.",
+"n_lines": 6
+},
+{
+"k": 3,
+"page": 1,
+"cls": "text",
+"bbox": [
+330,
+560,
+540,
+700
+],
+"first_line": "Body text under it, in the right column.",
+"n_lines": 12
+},
+{
+"k": 4,
+"page": 2,
+"cls": "picture",
+"bbox": [
+72,
+100,
+540,
+300
+],
+"first_line": "",
+"n_lines": 1
+},
+{
+"k": 5,
+"page": 2,
+"cls": "caption",
+"bbox": [
+72,
+310,
+540,
+330
+],
+"first_line": "Figure 2 Accuracy against the number of passes.",
+"n_lines": 2
+}
+],
+"drawings": {
+"1": [
+[
+340,
+444.0,
+520,
+450.0
+],
+[
+340,
+436.0,
+520,
+442.0
+],
+[
+340,
+428.0,
+520,
+434.0
+],
+[
+340,
+420.0,
+520,
+426.0
+],
+[
+340,
+412.0,
+520,
+418.0
+],
+[
+340,
+404.0,
+520,
+410.0
+],
+[
+340,
+396.0,
+520,
+402.0
+],
+[
+340,
+388.0,
+520,
+394.0
+],
+[
+340,
+380.0,
+520,
+386.0
+],
+[
+340,
+372.0,
+520,
+378.0
+],
+[
+340,
+364.0,
+520,
+370.0
+],
+[
+340,
+356.0,
+520,
+362.0
+]
+]
+},
+"page_width": 612
+},
+"synthetic-drawn-comma": {
+"items": [
+{
+"k": 1,
+"page": 1,
+"cls": "text",
+"bbox": [
+72,
+380,
+300,
+700
+],
+"first_line": "Body text in the left column, many lines long.",
+"n_lines": 30
+},
+{
+"k": 2,
+"page": 1,
+"cls": "text",
+"bbox": [
+330,
+480,
+540,
+540
+],
+"first_line": "Figure 1, left, shows the speedup of the method on each task.",
+"n_lines": 6
+},
+{
+"k": 3,
+"page": 1,
+"cls": "text",
+"bbox": [
+330,
+560,
+540,
+700
+],
+"first_line": "Body text under it, in the right column.",
+"n_lines": 12
+},
+{
+"k": 4,
+"page": 2,
+"cls": "picture",
+"bbox": [
+72,
+100,
+540,
+300
+],
+"first_line": "",
+"n_lines": 1
+},
+{
+"k": 5,
+"page": 2,
+"cls": "caption",
+"bbox": [
+72,
+310,
+540,
+330
+],
+"first_line": "Figure 2 Accuracy against the number of passes.",
+"n_lines": 2
+}
+],
+"drawings": {
+"1": [
+[
+340,
+464.0,
+520,
+470.0
+],
+[
+340,
+456.0,
+520,
+462.0
+],
+[
+340,
+448.0,
+520,
+454.0
+],
+[
+340,
+440.0,
+520,
+446.0
+],
+[
+340,
+432.0,
+520,
+438.0
+],
+[
+340,
+424.0,
+520,
+430.0
+],
+[
+340,
+416.0,
+520,
+422.0
+],
+[
+340,
+408.0,
+520,
+414.0
+],
+[
+340,
+400.0,
+520,
+406.0
+],
+[
+340,
+392.0,
+520,
+398.0
+],
+[
+340,
+384.0,
+520,
+390.0
+],
+[
+340,
+376.0,
+520,
+382.0
+]
+]
+},
+"page_width": 612
+},
+"synthetic-drawn-paren": {
+"items": [
+{
+"k": 1,
+"page": 1,
+"cls": "text",
+"bbox": [
+72,
+380,
+300,
+700
+],
+"first_line": "Body text in the left column, many lines long.",
+"n_lines": 30
+},
+{
+"k": 2,
+"page": 1,
+"cls": "text",
+"bbox": [
+330,
+480,
+540,
+540
+],
+"first_line": "Figure 1 (right) shows the speedup of the method on each task.",
+"n_lines": 6
+},
+{
+"k": 3,
+"page": 1,
+"cls": "text",
+"bbox": [
+330,
+560,
+540,
+700
+],
+"first_line": "Body text under it, in the right column.",
+"n_lines": 12
+},
+{
+"k": 4,
+"page": 2,
+"cls": "picture",
+"bbox": [
+72,
+100,
+540,
+300
+],
+"first_line": "",
+"n_lines": 1
+},
+{
+"k": 5,
+"page": 2,
+"cls": "caption",
+"bbox": [
+72,
+310,
+540,
+330
+],
+"first_line": "Figure 2 Accuracy against the number of passes.",
+"n_lines": 2
+}
+],
+"drawings": {
+"1": [
+[
+340,
+464.0,
+520,
+470.0
+],
+[
+340,
+456.0,
+520,
+462.0
+],
+[
+340,
+448.0,
+520,
+454.0
+],
+[
+340,
+440.0,
+520,
+446.0
+],
+[
+340,
+432.0,
+520,
+438.0
+],
+[
+340,
+424.0,
+520,
+430.0
+],
+[
+340,
+416.0,
+520,
+422.0
+],
+[
+340,
+408.0,
+520,
+414.0
+],
+[
+340,
+400.0,
+520,
+406.0
+],
+[
+340,
+392.0,
+520,
+398.0
+],
+[
+340,
+384.0,
+520,
+390.0
+],
+[
+340,
+376.0,
+520,
+382.0
+]
+]
+},
+"page_width": 612
+},
+"synthetic-drawn-style": {
+"items": [
+{
+"k": 1,
+"page": 1,
+"cls": "text",
+"bbox": [
+72,
+380,
+300,
+700
+],
+"first_line": "Body text in the left column, many lines long.",
+"n_lines": 30
+},
+{
+"k": 2,
+"page": 1,
+"cls": "text",
+"bbox": [
+330,
+480,
+540,
+540
+],
+"first_line": "Figure 1 Results are drawn in the chart above for every task.",
+"n_lines": 6
+},
+{
+"k": 3,
+"page": 1,
+"cls": "text",
+"bbox": [
+330,
+560,
+540,
+700
+],
+"first_line": "Body text under it, in the right column.",
+"n_lines": 12
+},
+{
+"k": 4,
+"page": 2,
+"cls": "picture",
+"bbox": [
+72,
+100,
+540,
+300
+],
+"first_line": "",
+"n_lines": 1
+},
+{
+"k": 5,
+"page": 2,
+"cls": "caption",
+"bbox": [
+72,
+310,
+540,
+330
+],
+"first_line": "Figure 2. Accuracy against the number of passes.",
+"n_lines": 2
+}
+],
+"drawings": {
+"1": [
+[
+340,
+464.0,
+520,
+470.0
+],
+[
+340,
+456.0,
+520,
+462.0
+],
+[
+340,
+448.0,
+520,
+454.0
+],
+[
+340,
+440.0,
+520,
+446.0
+],
+[
+340,
+432.0,
+520,
+438.0
+],
+[
+340,
+424.0,
+520,
+430.0
+],
+[
+340,
+416.0,
+520,
+422.0
+],
+[
+340,
+408.0,
+520,
+414.0
+],
+[
+340,
+400.0,
+520,
+406.0
+],
+[
+340,
+392.0,
+520,
+398.0
+],
+[
+340,
+384.0,
+520,
+390.0
+],
+[
+340,
+376.0,
+520,
+382.0
+]
+]
+},
+"page_width": 612
+},
+"synthetic-table-far": {
+"items": [
+{
+"k": 1,
+"page": 1,
+"cls": "caption",
+"bbox": [
+72,
+100,
+540,
+110
+],
+"first_line": "Table 1: Results, with the caption printed well above the grid.",
+"n_lines": 1
+},
+{
+"k": 2,
+"page": 1,
+"cls": "text",
+"bbox": [
+72,
+120,
+540,
+170
+],
+"first_line": "A paragraph printed between the caption and its grid, four lines.",
+"n_lines": 4
+},
+{
+"k": 3,
+"page": 1,
+"cls": "table",
+"bbox": [
+80,
+180,
+530,
+300
+],
+"first_line": "",
+"n_lines": 0
+},
+{
+"k": 4,
+"page": 1,
+"cls": "caption",
+"bbox": [
+72,
+310,
+540,
+320
+],
+"first_line": "Figure 2: A caption printed right under the grid.",
+"n_lines": 1
+},
+{
+"k": 5,
+"page": 1,
+"cls": "text",
+"bbox": [
+72,
+340,
+540,
+400
+],
+"first_line": "Body text below, five lines.",
+"n_lines": 5
+}
+]
+},
+"synthetic-table-column": {
+"items": [
+{
+"k": 1,
+"page": 1,
+"cls": "caption",
+"bbox": [
+72,
+100,
+300,
+120
+],
+"first_line": "Table 1: Results, with the caption in the left column.",
+"n_lines": 2
+},
+{
+"k": 2,
+"page": 1,
+"cls": "text",
+"bbox": [
+72,
+130,
+300,
+400
+],
+"first_line": "Body text in the left column, twenty lines.",
+"n_lines": 20
+},
+{
+"k": 3,
+"page": 1,
+"cls": "table",
+"bbox": [
+312,
+100,
+540,
+250
+],
+"first_line": "",
+"n_lines": 0
+},
+{
+"k": 4,
+"page": 1,
+"cls": "caption",
+"bbox": [
+312,
+260,
+540,
+280
+],
+"first_line": "Figure 2: A caption printed right under the grid.",
+"n_lines": 2
+},
+{
+"k": 5,
+"page": 1,
+"cls": "text",
+"bbox": [
+312,
+300,
+540,
+400
+],
+"first_line": "Body text in the right column, eight lines.",
+"n_lines": 8
+}
+]
+},
+"synthetic-two-columns": {
+"items": [
+{
+"k": 1,
+"page": 1,
+"cls": "picture",
+"bbox": [
+72,
+100,
+300,
+250
+],
+"first_line": "",
+"n_lines": 1
+},
+{
+"k": 2,
+"page": 1,
+"cls": "caption",
+"bbox": [
+72,
+260,
+300,
+280
+],
+"first_line": "Figure 1: The left column's figure.",
+"n_lines": 2
+},
+{
+"k": 3,
+"page": 1,
+"cls": "picture",
+"bbox": [
+312,
+100,
+540,
+250
+],
+"first_line": "",
+"n_lines": 1
+},
+{
+"k": 4,
+"page": 1,
+"cls": "caption",
+"bbox": [
+312,
+260,
+540,
+280
+],
+"first_line": "Figure 2: The right column's figure.",
+"n_lines": 2
+}
+]
+},
+"synthetic-front": {
+"items": [
+{
+"k": 1,
+"page": 1,
+"cls": "picture",
+"bbox": [
+72,
+100,
+300,
+200
+],
+"first_line": "",
+"n_lines": 1
+},
+{
+"k": 2,
+"page": 1,
+"cls": "section-header",
+"bbox": [
+72,
+420,
+140,
+430
+],
+"first_line": "Abstract",
+"n_lines": 1
+},
+{
+"k": 3,
+"page": 1,
+"cls": "text",
+"bbox": [
+72,
+440,
+540,
+600
+],
+"first_line": "The abstract, ten lines.",
+"n_lines": 10
+}
+],
+"front": [
+{
+"k": 1000,
+"page": 1,
+"cls": "text",
+"bbox": [
+72,
+350,
+300,
+360
+],
+"first_line": "",
+"n_lines": 1,
+"lines": [
+"Figure 1. An overview of the system, printed far below the logo."
+]
+},
+{
+"k": 1001,
+"page": 1,
+"cls": "text",
+"bbox": [
+72,
+205,
+300,
+215
+],
+"first_line": "",
+"n_lines": 1,
+"lines": [
+"Table 1. Notation used in the paper."
+]
+}
+]
+}
+},
+"grow": [
+{
+"name": "order-ab",
+"region": [
+100,
+100,
+300,
+200
+],
+"cap": [
+72,
+205,
+540,
+215
+],
+"drawings": [
+[
+290,
+150,
+400,
+150
+],
+[
+395,
+120,
+395,
+210
+]
+]
+},
+{
+"name": "order-ba",
+"region": [
+100,
+100,
+300,
+200
+],
+"cap": [
+72,
+205,
+540,
+215
+],
+"drawings": [
+[
+395,
+120,
+395,
+210
+],
+[
+290,
+150,
+400,
+150
+]
+]
+},
+{
+"name": "touching",
+"region": [
+100,
+100,
+300,
+200
+],
+"cap": [
+72,
+205,
+540,
+215
+],
+"drawings": [
+[
+300,
+120,
+350,
+180
+],
+[
+150,
+200,
+250,
+200
+]
+]
+},
+{
+"name": "column",
+"region": [
+100,
+100,
+300,
+200
+],
+"cap": [
+100,
+205,
+300,
+215
+],
+"drawings": [
+[
+280,
+150,
+420,
+150
+]
+]
+},
+{
+"name": "caption",
+"region": [
+100,
+100,
+300,
+200
+],
+"cap": [
+72,
+205,
+540,
+215
+],
+"drawings": [
+[
+150,
+150,
+150,
+260
+]
+]
+},
+{
+"name": "too-big",
+"region": [
+100,
+100,
+300,
+200
+],
+"cap": [
+72,
+205,
+540,
+215
+],
+"drawings": [
+[
+50,
+50,
+560,
+150
+]
+]
+}
+]
 }
