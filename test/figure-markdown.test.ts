@@ -115,7 +115,8 @@ test("a whole rendered figure file whose printed lines are the probes parses to 
   };
   const rawOf = Object.fromEntries(g.charts.map((c) => [c.source, raw(c.source)]));
   for (const answer of [diagram, chart]) {
-    const r = answerFigure(g, JSON.stringify(answer), rawOf);
+    // the structure sections are written only when asked for; their places are checked here all the same
+    const r = answerFigure(g, JSON.stringify(answer), rawOf, { structure: true });
     assert.ok(r.ok, JSON.stringify(r).slice(0, 400));
     const out = html(r.files[0]!.content);
     const tags = new Set([...out.matchAll(/<\/?([a-z][a-z0-9]*)\b/gi)].map((m) => m[1]!.toLowerCase()));

@@ -23,6 +23,7 @@ import pymupdf
 import agent_data
 import safe_exec
 from texmath import tex_to_text
+from prose_rules import _ESCAPE
 
 FUNCS = {"log", "exp", "max", "min", "Eval", "softmax", "argmax", "argmin", "sin", "cos", "lim", "ln", "tan", "det",
          "sup", "inf"}
@@ -1113,9 +1114,39 @@ def _check_omitted_plot_values(P, f, fid, n, body):
     return False
 
 
+def _fig_norm(s):
+    return re.sub(r"\s+", " ", unicodedata.normalize("NFKC", s)).strip().lower()
+
+
+# The transcription as a reader sees it, in one pass from the left: a CommonMark backslash escape of ASCII punctuation
+# (prose_rules' _ESCAPE, the class #47's rules resolve) gives its character, and only an unescaped ** (bold) or
+# backtick (code) is dropped, so the figure step's escaped \] or \*\* reads as the printed ] or **.
+_MARKUP = re.compile(_ESCAPE.pattern + r"|\*\*|`")
+
+
+def figure_line_finder(raw_tf):
+    """found(line) for a transcription's text: "verbatim", "in_order" (the same words in the same order) or None."""
+    tr = _fig_norm(_MARKUP.sub(lambda m: m.group(1) or "", raw_tf))
+    # a script written in TeX notation (BERT_{BASE}) prints joined to its base (BERTBASE)
+    tr_j = re.sub(r"(?<=\w)[_^](\w)", r"\1", re.sub(r"(?<=\w)[_^]\{([^{}]*)\}", r"\1", tr))
+    flat = re.sub(r"\s+", "", tr) + "\n" + re.sub(r"\s+", "", tr_j)
+    words = " " + " ".join(re.findall(r"[a-z0-9]+", tr)) + " \n " + " ".join(re.findall(r"[a-z0-9]+", tr_j)) + " "
+
+    def found(l):
+        toks = re.findall(r"[a-z0-9]+", _fig_norm(l))
+        # a one-word label must match a whole word: "linear" is not found inside "nonlinear"; a line with no letter or
+        # digit (->, **) is found only as written
+        if len(toks) != 1 and re.sub(r"\s+", "", _fig_norm(l)) in flat:
+            return "verbatim"
+        if toks and f" {' '.join(toks)} " in words:
+            return "in_order"                 # same words in the same order; punctuation/icons differ
+        return None
+    return found
+
+
 def check_figure_text(P, O, man):
     rep, fails = ["### Figure text (every printed line appears verbatim in the transcription)", ""], []
-    norm = lambda s: re.sub(r"\s+", " ", unicodedata.normalize("NFKC", s)).strip().lower()
+    norm = _fig_norm
     vocab = None      # words of the paper's text layer: OCR words outside it are mostly misreads of plot marks
     cache, misreads = P / "cache/ocr", _misreads(P)
     for f in man["figures"]:
@@ -1163,19 +1194,7 @@ def check_figure_text(P, O, man):
             continue
         raw_tf = tf.read_text()
         _check_omitted_plot_values(P, f, fid, n, raw_tf)
-        tr = norm(raw_tf.replace("**", "").replace("`", ""))
-        # a script written in TeX notation (BERT_{BASE}) prints joined to its base (BERTBASE)
-        tr_j = re.sub(r"(?<=\w)[_^](\w)", r"\1", re.sub(r"(?<=\w)[_^]\{([^{}]*)\}", r"\1", tr))
-        flat = re.sub(r"\s+", "", tr) + "\n" + re.sub(r"\s+", "", tr_j)
-        words = " " + " ".join(re.findall(r"[a-z0-9]+", tr)) + " \n " + " ".join(re.findall(r"[a-z0-9]+", tr_j)) + " "
-        def found(l):
-            toks = re.findall(r"[a-z0-9]+", norm(l))
-            # a one-word label must match a whole word: "linear" is not found inside "nonlinear"
-            if len(toks) != 1 and re.sub(r"\s+", "", norm(l)) in flat:
-                return "verbatim"
-            if toks and f" {' '.join(toks)} " in words:
-                return "in_order"                 # same words in the same order; punctuation/icons differ
-            return None
+        found = figure_line_finder(raw_tf)
         # a block whose scripts are marked (10^{−8}, where the text layer has "108") is checked line by line in that
         # form, each line also as its scripts flattened; a transcription that quotes the text layer as stored passes
         # on the stored lines instead

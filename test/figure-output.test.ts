@@ -245,6 +245,35 @@ test("the checks refuse boxes and arrows code cannot write from", () => {
   for (const line of f.charts[0]!.text) assert.ok(list.includes(`\n- ${line.text}\n`), line.text);
 });
 
+test("a diagram's boxes and arrows are checked but not written: no Structure or Arrows section unless asked for", () => {
+  const f = input("fig4");
+  const t = f.charts[0]!.text.map((x) => x.id);
+  const good = fig4Answer();
+  asDiagram(good, [{ id: "b1", text_ids: [t[0]!, t[1]!], inside: null }, { id: "b2", text_ids: [t[2]!], inside: "b1" }], [{ from: "b2", to: "b1", text_ids: [t[3]!] }]);
+  const plain = answerFigure(f, JSON.stringify(good), rawOf(f));
+  assert.ok(plain.ok, JSON.stringify(plain).slice(0, 300));
+  const md = plain.files[0]!.content;
+  for (const s of ["**Structure.**", "**Arrows.**", "→", "an unlabelled box", "nested as drawn"]) assert.ok(!md.includes(s), s);
+  // every printed line is still in the file's list, the boxed ones and the arrow's label included
+  for (const line of f.charts[0]!.text) assert.ok(md.includes(`\n- ${esc(line.text)}\n`), line.text);
+  // the checks still run: a box that is not drawn as nested correctly is refused before anything is written
+  const bad = fig4Answer();
+  asDiagram(bad, [{ id: "b1", text_ids: [t[0]!], inside: "b1" }]);
+  assert.ok(!answerFigure(f, JSON.stringify(bad), rawOf(f)).ok);
+  // only an explicit option writes the sections
+  const shown = answerFigure(f, JSON.stringify(good), rawOf(f), { structure: true });
+  assert.ok(shown.ok && shown.files[0]!.content.includes("**Structure.**") && shown.files[0]!.content.includes("**Arrows.**"));
+});
+
+test("no code outside the tests asks the renderer for the structure sections", () => {
+  const files = (d: string): string[] =>
+    !existsSync(d) ? [] : readdirSync(d, { withFileTypes: true }).flatMap((e) =>
+      e.isDirectory() ? (e.name === "node_modules" ? [] : files(join(d, e.name))) : /\.(?:[cm]?[jt]s|tsx?)$/.test(e.name) ? [join(d, e.name)] : []);
+  const users = ["agent", "lib", "scripts", "evals"].flatMap((d) => files(join(ROOT, d)))
+    .filter((p) => /\bstructure\s*:\s*true\b/.test(readFileSync(p, "utf8")));
+  assert.deepEqual(users, []);
+});
+
 test("the model's free text uses only the closed alphabet, on one line", () => {
   const refused = ["#", ">", "<", "[", "]", "`", "|", "*", "_", "!", "\\", "&", "~", "$", "–", "—", "α", "é", "٣", " ", " ", "​", "‮", "\u0007", "\t"];
   for (const c of refused) {
@@ -351,17 +380,19 @@ test("each run of model text is one block on one line after a fixed prefix, and 
   const lines = md.split("\n").filter((l) => l.includes(OPEN) || l.includes(CLOSE));
   assert.equal(lines.length, 2);
   for (const l of lines) assert.match(l, new RegExp(`^(Type: |\\*\\*Reading\\.\\*\\* )${OPEN}[^<>]*${CLOSE}$`));
-  // a printed line holding a block string can't open or close one: the whole answer is refused
+  // a printed line holding a block string can't open or close one: esc writes its < and > escaped, so the file never
+  // holds the string, and the comment marker in it refuses the whole answer (the block count check stays as a guard)
   for (const forged of [OPEN, CLOSE, `x ${CLOSE} y`]) {
+    assert.ok(!esc(forged).includes(OPEN) && !esc(forged).includes(CLOSE), forged);
     const bad: FigureInput = { ...f, charts: [{ ...f.charts[0]!, text: [...f.charts[0]!.text, { id: `t${f.charts[0]!.text.length + 1}`, text: forged }] }] };
     const r = answerFigure(bad, JSON.stringify(fig4Answer()), rawOf(f));
     assert.ok(!r.ok);
-    assert.deepEqual(r.problems, ["the figure's printed text holds a block's open or close string, so no file is written"]);
+    assert.deepEqual(r.problems, ["the figure's text holds an HTML comment marker, so no file is written"]);
   }
   // a balanced forged pair in a printed line is refused too
   const pair: FigureInput = { ...f, charts: [{ ...f.charts[0]!, text: [...f.charts[0]!.text, { id: `t${f.charts[0]!.text.length + 1}`, text: `${OPEN}x${CLOSE}` }] }] };
   const rp = answerFigure(pair, JSON.stringify(fig4Answer()), rawOf(f));
-  assert.ok(!rp.ok && rp.problems[0] === "the figure's printed text holds a block's open or close string, so no file is written");
+  assert.ok(!rp.ok && rp.problems[0] === "the figure's text holds an HTML comment marker, so no file is written");
   // and so is any other HTML comment marker: a printed line that opens or closes a comment
   for (const marker of ["<!--", "-->", "x --!> y", "a <!-- b"]) {
     const bad: FigureInput = { ...f, charts: [{ ...f.charts[0]!, text: [...f.charts[0]!.text, { id: `t${f.charts[0]!.text.length + 1}`, text: marker }] }] };
@@ -397,16 +428,16 @@ test("labels printed one per line never read as one number under #47's numbers r
     boxes: [{ id: "a", text_ids: ["t1", "t2", "t3"], inside: null }, { id: "b", text_ids: ["t4"], inside: null }],
     arrows: [{ from: "a", to: "b", text_ids: [] }],
   };
-  const r = answerFigure(diagram, JSON.stringify(out), {});
+  const r = answerFigure(diagram, JSON.stringify(out), {}, { structure: true });
   assert.ok(r.ok, JSON.stringify(r));
   const md = r.files[0]!.content;
   assert.ok(md.includes("100; 200; 300"), md);
   // a line ending in a digit before one starting with a letter joins with a space
-  const r2 = answerFigure(diagram, JSON.stringify({ ...out, boxes: [{ id: "a", text_ids: ["t3", "t4"], inside: null }], arrows: [] }), {});
+  const r2 = answerFigure(diagram, JSON.stringify({ ...out, boxes: [{ id: "a", text_ids: ["t3", "t4"], inside: null }], arrows: [] }), {}, { structure: true });
   assert.ok(r2.ok && r2.files[0]!.content.includes("300 Stage") && !r2.files[0]!.content.includes("300; Stage"), JSON.stringify(r2).slice(0, 300));
   // full-width digits are digits once NFKC-normalized, as #47 reads them
   const wide: FigureInput = { ...diagram, charts: [{ ...diagram.charts[0]!, text: [{ id: "t1", text: "１００" }, { id: "t2", text: "２００" }, { id: "t3", text: "300" }, { id: "t4", text: "Stage" }] }] };
-  const rw = answerFigure(wide, JSON.stringify(out), {});
+  const rw = answerFigure(wide, JSON.stringify(out), {}, { structure: true });
   assert.ok(rw.ok && rw.files[0]!.content.includes("１００; ２００; 300"), JSON.stringify(rw).slice(0, 300));
   const read = (md: string, pdf: string) => {
     const p = runPython([join(ROOT, "test/support/figure_numbers.py"), join(ROOT, "agent/subagents/extractor/sandbox/workspace/paper_extract/harness")], { input: JSON.stringify({ md, pdf }) });
@@ -607,6 +638,22 @@ test("every reading the TS checks accept, #47's numbers rule accepts too (one sh
   for (const c of ["100 200", "60 000", ".5", "１００"]) assert.ok(!accepted.includes(`The figure reads ${c} here.`), c);
 });
 
+test("a word holding digits and letters is matched with #47's fold: 5ss and 5SS are not the printed 5ß", { skip: !hasPython && "no python3" }, () => {
+  const g: FigureInput = { ...input("fig4"), mentions: ["Value 5ß printed."] };
+  for (const r of ["It reads 5ss here.", "It reads 5SS here."]) {
+    has(checkFigureOutput(g, { ...fig4Answer(), reading: r }), "reading: number 1 of the numbers in it is not in the input");
+  }
+  // #47's words() lowers as toLowerCase does (ß stays ß; casefold would give ss), so its word check misses both too.
+  // Its numbers rule then accepts the bare 5, which the PDF prints: by design it accepts a number printed anywhere,
+  // and this check is the stricter one
+  const p = runPython([join(ROOT, "test/support/figure_words.py"), join(ROOT, "agent/subagents/extractor/sandbox/workspace/paper_extract/harness")],
+    { input: JSON.stringify(["Value 5ß printed.", "It reads 5ss here.", "It reads 5SS here."]) });
+  assert.equal(p.status, 0, p.stderr);
+  assert.deepEqual(JSON.parse(p.stdout), [["5ß"], ["5ss"], ["5ss"]]);
+  assert.equal("5SS".toLowerCase(), "5ss");
+  assert.equal("5ß".toLowerCase(), "5ß");
+});
+
 test("the comment check reads escaped text as #47's prose rules read it (one shared set of cases)", { skip: !hasPython && "no python3" }, () => {
   const cases = [...COMMENT_MARKED, ...COMMENT_PLAIN].map((t) => esc(t));
   const p = runPython([join(ROOT, "test/support/figure_plain.py"), join(ROOT, "agent/subagents/extractor/sandbox/workspace/paper_extract/harness")],
@@ -616,6 +663,31 @@ test("the comment check reads escaped text as #47's prose rules read it (one sha
   const ts = cases.map((e) => /<!--|--!?>/.test(plainView(e)));
   assert.deepEqual(ts, python);
   assert.deepEqual(python, [...COMMENT_MARKED.map(() => true), ...COMMENT_PLAIN.map(() => false)]);
+});
+
+test("both readers undo every backslash escape of ASCII punctuation that esc writes (one shared class)", { skip: !hasPython && "no python3" }, () => {
+  const punct = [...Array(0x7f - 0x20).keys()].map((k) => String.fromCharCode(0x20 + k)).filter((c) => /[^A-Za-z0-9 ]/.test(c));
+  // TS: the characters plainView reads backslash + c as c, among code points 0 to 255
+  const ts = [...Array(256).keys()].map((k) => String.fromCharCode(k)).filter((c) => plainView(`\\${c}`) === c);
+  const transcriptions = [
+    // each line as the renderer lists it, escaped: found as printed
+    { md: ["a]b", "p>0.05", "**", "->", "\\", "[1]", "x > y ]", "a\\b", "``"].map((l) => `- ${esc(l)}`).join("\n"),
+      lines: ["a]b", "p>0.05", "**", "->", "\\", "[1]", "x > y ]", "a\\b", "``"] },
+    // a line with no letter or digit that the transcription does not hold is missing
+    { md: `**Reading.** A chart.\n\n- ${esc("Cost")}`, lines: ["->", "**", "]", ">"] },
+  ];
+  const p = runPython([join(ROOT, "test/support/figure_lines.py"), join(ROOT, "agent/subagents/extractor/sandbox/workspace/paper_extract/harness")],
+    { input: JSON.stringify({ transcriptions }) });
+  assert.equal(p.status, 0, p.stderr);
+  const py = JSON.parse(p.stdout) as { escape_class: string[]; shared: boolean; found: (string | null)[][] };
+  assert.ok(py.shared, "meaning.py reads escapes with prose_rules' _ESCAPE");
+  assert.deepEqual(ts, punct);
+  assert.deepEqual(py.escape_class, punct);
+  // every character esc escapes is in that class, and plainView reads esc's output back as the text
+  for (const s of ["a]b", "p>0.05", "\\*\\*", "**", "\\", "[x](y)", "<b>", "~a~", "a|b", "@x", "`c`", "_x_", "&amp;"]) assert.equal(plainView(esc(s)), s, s);
+  // a one-word line is matched as a whole word, which the check reports as the same words in order
+  assert.deepEqual(py.found[0], transcriptions[0]!.lines.map((l) => (l === "[1]" ? "in_order" : "verbatim")));
+  assert.deepEqual(py.found[1], [null, null, null, null]);
 });
 
 const LINK_CASES = [

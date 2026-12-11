@@ -427,11 +427,21 @@ export function parseFigureOutput(raw: string): Parsed {
 
 export type FigureAnswer = { ok: true; output: FigureOutput; files: AgentFile[] } | { ok: false; problems: string[] };
 
+export interface RenderOptions {
+  /**
+   * Write a diagram's boxes and arrows into the figure file. Off by default, and no production path turns it on:
+   * the boxes and arrows are the model's reading of the drawing, checked here only for form, and they stay out of
+   * the bundle until a check of the drawing itself (measured arrows and outlines, re-checked by meaning.py) can
+   * vouch for them. The checks run either way.
+   */
+  structure?: boolean;
+}
+
 /**
  * The only way to the agent files: the model's raw answer is read (parseFigureOutput), checked against this input
  * (checkFigureOutput), and only then rendered; the rendered figure file is checked once more for its blocks.
  */
-export function answerFigure(input: FigureInput, raw: string, charts: Record<string, ChartJson>): FigureAnswer {
+export function answerFigure(input: FigureInput, raw: string, charts: Record<string, ChartJson>, options: RenderOptions = {}): FigureAnswer {
   // with no printed line and no crop the model saw only the caption, and nothing it says about the figure can be
   // checked against it (piece 3 makes no call for such a figure)
   if (!input.image && input.charts.every((c) => c.text.length === 0)) {
@@ -441,7 +451,7 @@ export function answerFigure(input: FigureInput, raw: string, charts: Record<str
   if (!parsed.ok) return parsed;
   const problems = checkFigureOutput(input, parsed.output);
   if (problems.length) return { ok: false, problems };
-  return renderFigure(input, parsed.output, charts);
+  return renderFigure(input, parsed.output, charts, options);
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -457,17 +467,20 @@ const letter = (i: number) => String.fromCharCode(97 + (i % 26));
 /**
  * Paper text as Markdown that renders as exactly that text, with no structure of its own, wherever code places it: a
  * list item, a bold label, a table cell, an arrow line. Each character that can open inline structure is
- * backslash-escaped wherever it is: \ (an escape), ` (code), * and _ (emphasis, rules), [ (links, definitions,
- * footnotes, task items), < (HTML, autolinks), ~ (strikethrough, fences), & (entities), | (table cells), @ (email
- * autolinks); so are the "http:", "https:" and "www." of a GFM autolink. At the start, a heading's #, a quote's >, a
- * list's -, + or "1." and a rule's --- are escaped too. Spaces at either end are trimmed. A CommonMark and GFM parser
- * (test/figure-markdown.test.ts) checks that the text renders as itself in each place, and that each escape is needed.
+ * backslash-escaped wherever it is: \ (an escape), ` (code), * and _ (emphasis, rules), [ and ] (links,
+ * definitions, footnotes, task items), < and > (HTML, autolinks, quotes, comment ends), ~ (strikethrough, fences),
+ * & (entities), | (table cells), @ (email autolinks); so are the "http:", "https:" and "www." of a GFM autolink. At
+ * the start, a heading's #, a list's -, + or "1." and a rule's --- are escaped too. Spaces at either end are trimmed.
+ * A CommonMark and GFM parser (test/figure-markdown.test.ts) checks that the text renders as itself in each place.
+ * That parser needs neither ] nor > escaped mid-line; both are escaped all the same, since a bundle is also read by
+ * GitHub's renderer, other viewers and agents, and the readers here (plainView, meaning.py's figure-text check)
+ * undo every backslash escape of ASCII punctuation.
  */
 export function esc(text: string): string {
   // a line break would end a table row or start a block; code's paper text is cleaned to one line before it gets here
-  let s = text.replace(/[\r\n]+/g, " ").trim().replace(/[\\`*_[<~&|@]/g, "\\$&").replace(/(https?)(?=:)/gi, "$1\\").replace(/(www)(?=\.)/gi, "$1\\");
+  let s = text.replace(/[\r\n]+/g, " ").trim().replace(/[\\`*_[\]<>~&|@]/g, "\\$&").replace(/(https?)(?=:)/gi, "$1\\").replace(/(www)(?=\.)/gi, "$1\\");
   s = s.replace(/^(\d{1,9})([.)])(?=[ \t]|$)/, "$1\\$2");
-  if (/^(?:#{1,6}(?:[ \t]|$)|>|[-+](?:[ \t]|$)|-[- \t]*$)/.test(s)) s = `\\${s}`;
+  if (/^(?:#{1,6}(?:[ \t]|$)|[-+](?:[ \t]|$)|-[- \t]*$)/.test(s)) s = `\\${s}`;
   return s;
 }
 const quote = (s: string) => `"${esc(s)}"`;
@@ -572,7 +585,7 @@ function allVertices(raw: Record<string, ChartJson>, chart: ChartInput, p: Panel
  * The agent files for one figure: agent/figures/<id>.md and its agent/data files, from the input, the checked output
  * and the chart files the input was built from (by stem). Reached only through answerFigure, after the checks.
  */
-function renderFigure(input: FigureInput, out: FigureOutput, raw: Record<string, ChartJson>): FigureAnswer {
+function renderFigure(input: FigureInput, out: FigureOutput, raw: Record<string, ChartJson>, options: RenderOptions): FigureAnswer {
   const text = textOf(input);
   const nameOf = new Map(out.names.map((n) => [n.ref, joined(n.text_ids, text)]));
   let blocks = 1;
@@ -671,7 +684,7 @@ function renderFigure(input: FigureInput, out: FigureOutput, raw: Record<string,
     }
   });
 
-  if (out.boxes.length) {
+  if (options.structure && out.boxes.length) {
     md.push("**Structure.** Boxes, with the text printed in each, nested as drawn:", "");
     const kids = (parent: string | null, depth: number) => {
       for (const b of out.boxes.filter((x) => x.inside === parent)) {
