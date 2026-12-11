@@ -49,10 +49,15 @@ def atoms_of(page, rect, clean=lambda t, f: t):
 
 
 ACCENTS = set("¯‾ˆ˜˙¨ˇ˘^~→⃗´`")
+# the combining mark each accent becomes on its glyph: ¯ over c is c + U+0304. An arrow, ^ and ~ stay as printed
+# (meaning.glyph_check compares them as glyphs; it ignores these accents in either form).
+COMBINING = {"¯": "\u0304", "‾": "\u0305", "ˆ": "\u0302", "˜": "\u0303", "˙": "\u0307", "¨": "\u0308",
+             "ˇ": "\u030c", "˘": "\u0306", "´": "\u0301", "`": "\u0300"}
 
 
 def attach_accents(atoms):
-    """A spacing accent drawn over a glyph (a bar, hat or tilde as its own glyph) follows that glyph."""
+    """A spacing accent drawn over a glyph (a bar, hat or tilde as its own glyph) follows that glyph as a combining
+    mark."""
     keep = []
     for a in atoms:
         if a["t"] in ACCENTS:
@@ -69,7 +74,7 @@ def attach_accents(atoms):
                 continue
         keep.append(a)
     for a in keep:
-        a["t"] += "".join(a.pop("accents", []))
+        a["t"] = unicodedata.normalize("NFC", a["t"] + "".join(COMBINING.get(c, c) for c in a.pop("accents", [])))
     return keep
 
 
@@ -213,7 +218,9 @@ def _runs(scripts, bs):
 
 
 def _wordish(c):
-    return c.isalnum() or c == "⍰" or c >= MARK     # ⍰: a glyph with no character, often a letter
+    # ⍰: a glyph with no character, often a letter. The sum and product signs space as the letters Σ and Π did, by
+    # the text layer: TeX's thin space in "log ∑_y" is narrower than the gap test in linear()
+    return c.isalnum() or c == "⍰" or c >= MARK or c in "∑∏"
 
 
 def _upright_letter(c):
@@ -356,10 +363,12 @@ CMEX_CODES.update(zip(map(chr, range(0xF8E6, 0xF8FF)), "⏐⎯   ⎛⎜⎝⎡⎢
 CMEX_CODES.update(zip("hijklmno", "[]⌊⌋⌈⌉{}"))
 # The big operators sit at 0x46-0x61, each in a text size and a display size, and extract as the ASCII character at
 # that code (the OMX encoding, as in the AMS cmex10.afm): ∑ is "P" in text and "X" in display, ∫ "R" and "Z".
+# The sum and product are the operators ∑ (U+2211) and ∏ (U+220F), not the letters Σ and Π: a paper can print both
+# (a sum over a covariance Σ).
 CMEX_BIG_OPS = {
     "F": "⨆", "G": "⨆", "H": "∮", "I": "∮", "J": "⨀", "K": "⨀", "L": "⨁", "M": "⨁", "N": "⨂", "O": "⨂",
-    "P": "Σ", "Q": "Π", "R": "∫", "S": "⋃", "T": "⋂", "U": "⨄", "V": "⋀", "W": "⋁",
-    "X": "Σ", "Y": "Π", "Z": "∫", "[": "⋃", "\\": "⋂", "]": "⨄", "^": "⋀", "_": "⋁", "`": "∐", "a": "∐",
+    "P": "∑", "Q": "∏", "R": "∫", "S": "⋃", "T": "⋂", "U": "⨄", "V": "⋀", "W": "⋁",
+    "X": "∑", "Y": "∏", "Z": "∫", "[": "⋃", "\\": "⋂", "]": "⨄", "^": "⋀", "_": "⋁", "`": "∐", "a": "∐",
 }
 
 
