@@ -23,11 +23,13 @@ def figure_caption_start(it, m, items, CAPTION):
     """Whether text block it, whose first line matches the caption pattern (m), starts the way this paper's figure
     captions start, for the drawings rule below, which has no picture block to back it. The separator after the
     number must be the one most of the paper's caption-class figure captions use ("Figure 2." or "Figure 2 …"; with
-    none to compare, a punctuation mark), and the text after it must start with a capital letter. So "Figure 3, left,
-    shows", "Figure 2 (right) is" and, in a paper whose captions read "Figure 2. …", "Figure 5 Results are" are
-    sentences, not captions."""
+    none to compare, a punctuation mark). A body sentence is rejected by how it starts: a lowercase letter right after
+    the number and separator ("Figure 5 results are"), or a comma or opening parenthesis straight after the number
+    with no separator ("Figure 3, left, shows", "Figure 2 (right) shows"). Anything else is left to the separator
+    style, so "Figure 1. (a) Overview", "Figure 2. 3D …", "Figure 4. "Quoted" …", "Figure 5. $k$-means …" and a
+    first line that is only "Figure 3:" (the text on the next line) are captions."""
     rest = it["lines"][0][m.end():]
-    if not rest or not rest[0].isalpha() or not rest[0].isupper():
+    if rest and (rest[0].islower() or (not _punct(m) and rest[0] in ",(")):
         return False
     votes = [_punct(c) for c in (CAPTION.match(o["lines"][0]) for o in items
                                  if o is not it and o["cls"] == "caption" and o["lines"]) if c and c.group("fn")]
@@ -365,6 +367,8 @@ def pair(items, CAPTION, drawn=None):
         for t in items:
             if t["cls"] != "table" or adjacent(items, c, t) != "below":
                 continue
+            if any(adjacent(items, tc, t) for tc in tcaps):
+                continue      # a grid next to any table caption is that table's, owned or not
             if t.get("owned"):
                 holder = held_loosely(t)
                 if holder is None:

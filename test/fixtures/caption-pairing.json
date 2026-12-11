@@ -3749,6 +3749,1020 @@
 "n_lines": 1
 }
 ]
+},
+"synthetic-drawn-ok-panel": {
+"items": [
+{
+"k": 1,
+"page": 1,
+"cls": "text",
+"bbox": [
+72,
+380,
+300,
+700
+],
+"first_line": "Body text in the left column, many lines long.",
+"n_lines": 30
+},
+{
+"k": 2,
+"page": 1,
+"cls": "text",
+"bbox": [
+330,
+480,
+540,
+540
+],
+"first_line": "Figure 1. (a) Speedup of the method over the baseline on each task.",
+"n_lines": 6
+},
+{
+"k": 3,
+"page": 1,
+"cls": "text",
+"bbox": [
+330,
+560,
+540,
+700
+],
+"first_line": "Body text under it, in the right column.",
+"n_lines": 12
+},
+{
+"k": 4,
+"page": 2,
+"cls": "picture",
+"bbox": [
+72,
+100,
+540,
+300
+],
+"first_line": "",
+"n_lines": 1
+},
+{
+"k": 5,
+"page": 2,
+"cls": "caption",
+"bbox": [
+72,
+310,
+540,
+330
+],
+"first_line": "Figure 2. Accuracy against the number of passes.",
+"n_lines": 2
+}
+],
+"drawings": {
+"1": [
+[
+340,
+464.0,
+520,
+470.0
+],
+[
+340,
+456.0,
+520,
+462.0
+],
+[
+340,
+448.0,
+520,
+454.0
+],
+[
+340,
+440.0,
+520,
+446.0
+],
+[
+340,
+432.0,
+520,
+438.0
+],
+[
+340,
+424.0,
+520,
+430.0
+],
+[
+340,
+416.0,
+520,
+422.0
+],
+[
+340,
+408.0,
+520,
+414.0
+],
+[
+340,
+400.0,
+520,
+406.0
+],
+[
+340,
+392.0,
+520,
+398.0
+],
+[
+340,
+384.0,
+520,
+390.0
+],
+[
+340,
+376.0,
+520,
+382.0
+]
+]
+},
+"page_width": 612
+},
+"synthetic-drawn-ok-digit": {
+"items": [
+{
+"k": 1,
+"page": 1,
+"cls": "text",
+"bbox": [
+72,
+380,
+300,
+700
+],
+"first_line": "Body text in the left column, many lines long.",
+"n_lines": 30
+},
+{
+"k": 2,
+"page": 1,
+"cls": "text",
+"bbox": [
+330,
+480,
+540,
+540
+],
+"first_line": "Figure 1. 3D reconstruction of the scene from the method.",
+"n_lines": 6
+},
+{
+"k": 3,
+"page": 1,
+"cls": "text",
+"bbox": [
+330,
+560,
+540,
+700
+],
+"first_line": "Body text under it, in the right column.",
+"n_lines": 12
+},
+{
+"k": 4,
+"page": 2,
+"cls": "picture",
+"bbox": [
+72,
+100,
+540,
+300
+],
+"first_line": "",
+"n_lines": 1
+},
+{
+"k": 5,
+"page": 2,
+"cls": "caption",
+"bbox": [
+72,
+310,
+540,
+330
+],
+"first_line": "Figure 2. Accuracy against the number of passes.",
+"n_lines": 2
+}
+],
+"drawings": {
+"1": [
+[
+340,
+464.0,
+520,
+470.0
+],
+[
+340,
+456.0,
+520,
+462.0
+],
+[
+340,
+448.0,
+520,
+454.0
+],
+[
+340,
+440.0,
+520,
+446.0
+],
+[
+340,
+432.0,
+520,
+438.0
+],
+[
+340,
+424.0,
+520,
+430.0
+],
+[
+340,
+416.0,
+520,
+422.0
+],
+[
+340,
+408.0,
+520,
+414.0
+],
+[
+340,
+400.0,
+520,
+406.0
+],
+[
+340,
+392.0,
+520,
+398.0
+],
+[
+340,
+384.0,
+520,
+390.0
+],
+[
+340,
+376.0,
+520,
+382.0
+]
+]
+},
+"page_width": 612
+},
+"synthetic-drawn-ok-bare-colon": {
+"items": [
+{
+"k": 1,
+"page": 1,
+"cls": "text",
+"bbox": [
+72,
+380,
+300,
+700
+],
+"first_line": "Body text in the left column, many lines long.",
+"n_lines": 30
+},
+{
+"k": 2,
+"page": 1,
+"cls": "text",
+"bbox": [
+330,
+480,
+540,
+540
+],
+"first_line": "Figure 1:",
+"n_lines": 6
+},
+{
+"k": 3,
+"page": 1,
+"cls": "text",
+"bbox": [
+330,
+560,
+540,
+700
+],
+"first_line": "Body text under it, in the right column.",
+"n_lines": 12
+},
+{
+"k": 4,
+"page": 2,
+"cls": "picture",
+"bbox": [
+72,
+100,
+540,
+300
+],
+"first_line": "",
+"n_lines": 1
+},
+{
+"k": 5,
+"page": 2,
+"cls": "caption",
+"bbox": [
+72,
+310,
+540,
+330
+],
+"first_line": "Figure 2. Accuracy against the number of passes.",
+"n_lines": 2
+}
+],
+"drawings": {
+"1": [
+[
+340,
+464.0,
+520,
+470.0
+],
+[
+340,
+456.0,
+520,
+462.0
+],
+[
+340,
+448.0,
+520,
+454.0
+],
+[
+340,
+440.0,
+520,
+446.0
+],
+[
+340,
+432.0,
+520,
+438.0
+],
+[
+340,
+424.0,
+520,
+430.0
+],
+[
+340,
+416.0,
+520,
+422.0
+],
+[
+340,
+408.0,
+520,
+414.0
+],
+[
+340,
+400.0,
+520,
+406.0
+],
+[
+340,
+392.0,
+520,
+398.0
+],
+[
+340,
+384.0,
+520,
+390.0
+],
+[
+340,
+376.0,
+520,
+382.0
+]
+]
+},
+"page_width": 612
+},
+"synthetic-drawn-ok-bare-fig": {
+"items": [
+{
+"k": 1,
+"page": 1,
+"cls": "text",
+"bbox": [
+72,
+380,
+300,
+700
+],
+"first_line": "Body text in the left column, many lines long.",
+"n_lines": 30
+},
+{
+"k": 2,
+"page": 1,
+"cls": "text",
+"bbox": [
+330,
+480,
+540,
+540
+],
+"first_line": "Fig. 1.",
+"n_lines": 6
+},
+{
+"k": 3,
+"page": 1,
+"cls": "text",
+"bbox": [
+330,
+560,
+540,
+700
+],
+"first_line": "Body text under it, in the right column.",
+"n_lines": 12
+},
+{
+"k": 4,
+"page": 2,
+"cls": "picture",
+"bbox": [
+72,
+100,
+540,
+300
+],
+"first_line": "",
+"n_lines": 1
+},
+{
+"k": 5,
+"page": 2,
+"cls": "caption",
+"bbox": [
+72,
+310,
+540,
+330
+],
+"first_line": "Figure 2. Accuracy against the number of passes.",
+"n_lines": 2
+}
+],
+"drawings": {
+"1": [
+[
+340,
+464.0,
+520,
+470.0
+],
+[
+340,
+456.0,
+520,
+462.0
+],
+[
+340,
+448.0,
+520,
+454.0
+],
+[
+340,
+440.0,
+520,
+446.0
+],
+[
+340,
+432.0,
+520,
+438.0
+],
+[
+340,
+424.0,
+520,
+430.0
+],
+[
+340,
+416.0,
+520,
+422.0
+],
+[
+340,
+408.0,
+520,
+414.0
+],
+[
+340,
+400.0,
+520,
+406.0
+],
+[
+340,
+392.0,
+520,
+398.0
+],
+[
+340,
+384.0,
+520,
+390.0
+],
+[
+340,
+376.0,
+520,
+382.0
+]
+]
+},
+"page_width": 612
+},
+"synthetic-drawn-ok-quoted": {
+"items": [
+{
+"k": 1,
+"page": 1,
+"cls": "text",
+"bbox": [
+72,
+380,
+300,
+700
+],
+"first_line": "Body text in the left column, many lines long.",
+"n_lines": 30
+},
+{
+"k": 2,
+"page": 1,
+"cls": "text",
+"bbox": [
+330,
+480,
+540,
+540
+],
+"first_line": "Figure 1. \"Speedup\" of the method over the baseline.",
+"n_lines": 6
+},
+{
+"k": 3,
+"page": 1,
+"cls": "text",
+"bbox": [
+330,
+560,
+540,
+700
+],
+"first_line": "Body text under it, in the right column.",
+"n_lines": 12
+},
+{
+"k": 4,
+"page": 2,
+"cls": "picture",
+"bbox": [
+72,
+100,
+540,
+300
+],
+"first_line": "",
+"n_lines": 1
+},
+{
+"k": 5,
+"page": 2,
+"cls": "caption",
+"bbox": [
+72,
+310,
+540,
+330
+],
+"first_line": "Figure 2. Accuracy against the number of passes.",
+"n_lines": 2
+}
+],
+"drawings": {
+"1": [
+[
+340,
+464.0,
+520,
+470.0
+],
+[
+340,
+456.0,
+520,
+462.0
+],
+[
+340,
+448.0,
+520,
+454.0
+],
+[
+340,
+440.0,
+520,
+446.0
+],
+[
+340,
+432.0,
+520,
+438.0
+],
+[
+340,
+424.0,
+520,
+430.0
+],
+[
+340,
+416.0,
+520,
+422.0
+],
+[
+340,
+408.0,
+520,
+414.0
+],
+[
+340,
+400.0,
+520,
+406.0
+],
+[
+340,
+392.0,
+520,
+398.0
+],
+[
+340,
+384.0,
+520,
+390.0
+],
+[
+340,
+376.0,
+520,
+382.0
+]
+]
+},
+"page_width": 612
+},
+"synthetic-drawn-ok-math": {
+"items": [
+{
+"k": 1,
+"page": 1,
+"cls": "text",
+"bbox": [
+72,
+380,
+300,
+700
+],
+"first_line": "Body text in the left column, many lines long.",
+"n_lines": 30
+},
+{
+"k": 2,
+"page": 1,
+"cls": "text",
+"bbox": [
+330,
+480,
+540,
+540
+],
+"first_line": "Figure 1. $k$-means clusters of the method on each task.",
+"n_lines": 6
+},
+{
+"k": 3,
+"page": 1,
+"cls": "text",
+"bbox": [
+330,
+560,
+540,
+700
+],
+"first_line": "Body text under it, in the right column.",
+"n_lines": 12
+},
+{
+"k": 4,
+"page": 2,
+"cls": "picture",
+"bbox": [
+72,
+100,
+540,
+300
+],
+"first_line": "",
+"n_lines": 1
+},
+{
+"k": 5,
+"page": 2,
+"cls": "caption",
+"bbox": [
+72,
+310,
+540,
+330
+],
+"first_line": "Figure 2. Accuracy against the number of passes.",
+"n_lines": 2
+}
+],
+"drawings": {
+"1": [
+[
+340,
+464.0,
+520,
+470.0
+],
+[
+340,
+456.0,
+520,
+462.0
+],
+[
+340,
+448.0,
+520,
+454.0
+],
+[
+340,
+440.0,
+520,
+446.0
+],
+[
+340,
+432.0,
+520,
+438.0
+],
+[
+340,
+424.0,
+520,
+430.0
+],
+[
+340,
+416.0,
+520,
+422.0
+],
+[
+340,
+408.0,
+520,
+414.0
+],
+[
+340,
+400.0,
+520,
+406.0
+],
+[
+340,
+392.0,
+520,
+398.0
+],
+[
+340,
+384.0,
+520,
+390.0
+],
+[
+340,
+376.0,
+520,
+382.0
+]
+]
+},
+"page_width": 612
+},
+"synthetic-table-between": {
+"items": [
+{
+"k": 1,
+"page": 1,
+"cls": "table",
+"bbox": [
+80,
+100,
+530,
+220
+],
+"first_line": "",
+"n_lines": 0
+},
+{
+"k": 2,
+"page": 1,
+"cls": "caption",
+"bbox": [
+72,
+230,
+540,
+240
+],
+"first_line": "Table 1: Results, the caption printed between two grids.",
+"n_lines": 1
+},
+{
+"k": 3,
+"page": 1,
+"cls": "table",
+"bbox": [
+80,
+250,
+530,
+370
+],
+"first_line": "",
+"n_lines": 0
+},
+{
+"k": 4,
+"page": 1,
+"cls": "caption",
+"bbox": [
+72,
+380,
+540,
+390
+],
+"first_line": "Figure 2: A bar chart the layout model read as a table.",
+"n_lines": 1
+}
+]
+},
+"synthetic-table-between-below": {
+"items": [
+{
+"k": 1,
+"page": 1,
+"cls": "table",
+"bbox": [
+80,
+100,
+530,
+220
+],
+"first_line": "",
+"n_lines": 0
+},
+{
+"k": 2,
+"page": 1,
+"cls": "caption",
+"bbox": [
+72,
+230,
+540,
+240
+],
+"first_line": "Table 1: Results, the caption printed between two grids.",
+"n_lines": 1
+},
+{
+"k": 3,
+"page": 1,
+"cls": "table",
+"bbox": [
+80,
+250,
+530,
+370
+],
+"first_line": "",
+"n_lines": 0
+},
+{
+"k": 4,
+"page": 1,
+"cls": "caption",
+"bbox": [
+72,
+380,
+540,
+390
+],
+"first_line": "Figure 2: A bar chart the layout model read as a table.",
+"n_lines": 1
+},
+{
+"k": 5,
+"page": 2,
+"cls": "table",
+"bbox": [
+80,
+100,
+530,
+220
+],
+"first_line": "",
+"n_lines": 0
+},
+{
+"k": 6,
+"page": 2,
+"cls": "caption",
+"bbox": [
+72,
+230,
+540,
+240
+],
+"first_line": "Table 2: Results with the caption below the grid.",
+"n_lines": 1
+}
+]
 }
 },
 "grow": [

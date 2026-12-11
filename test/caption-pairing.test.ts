@@ -121,6 +121,31 @@ test("the drawings rule does not take a sentence or a caption without its drawin
   }
 });
 
+test("the drawings rule accepts real captions whose first words are not a plain sentence", { skip }, () => {
+  // a paper whose captions read "Figure 2. …"; each start below is a caption on the drawings above it
+  const cases: Record<string, string> = {
+    "synthetic-drawn-ok-panel": "Figure 1",
+    "synthetic-drawn-ok-digit": "Figure 1",
+    "synthetic-drawn-ok-bare-colon": "Figure 1",
+    "synthetic-drawn-ok-bare-fig": "Fig. 1",
+    "synthetic-drawn-ok-quoted": "Figure 1",
+    "synthetic-drawn-ok-math": "Figure 1",
+  };
+  for (const [id, label] of Object.entries(cases)) {
+    assert.deepEqual(run()[id]!.captions[label], [], `${id}: accepted as a caption`);
+  }
+});
+
+test("a figure caption does not take a grid that is next to a table caption, owned or not", { skip }, () => {
+  // grid, "Table 1:", grid, then "Figure 2:" under the lower grid; the first has a paper whose table captions sit above
+  // their grids, the second one whose captions sit below ("Table 2:" on page 2), so Table 1 takes the upper grid first
+  for (const id of ["synthetic-table-between", "synthetic-table-between-below"]) {
+    const p = run()[id]!;
+    assert.deepEqual(p.captions["Figure 2"], [], id);
+    assert.ok(p.captions["Table 1"]!.includes(id.endsWith("below") ? 1 : 3), id);
+  }
+});
+
 test("a figure caption does not take a grid that a table caption away from it claims", { skip }, () => {
   // the grid's caption 70 pt above it with a paragraph between, or in the other column; a figure caption right under it
   for (const id of ["synthetic-table-far", "synthetic-table-column"]) {

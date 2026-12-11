@@ -886,7 +886,12 @@ recorded vertices.
 - 2611.33896 Figure 1 is printed (page 1, right column, "Figure 1 Floodgates is up to 7.5× …"). It was missed because
   its caption is a `text` block on a page with no picture or table, and the chart is drawn as paths. A figure caption
   there now counts when at least 10 drawings sit in its column with the lowest within 24 pt of it. Across the six
-  papers this accepted only that one caption. The layout model also merged the chart's labels and the caption into the
+  papers this accepted only that one caption. The start of such a caption is rejected only when it reads as a body sentence: a lowercase
+  letter right after the number and separator, or a comma or opening parenthesis straight after the number with no
+  separator ("Figure 3, left, shows", "Figure 2 (right) shows"). A first word that is a capital is not required:
+  "Figure 1. (a) …", "Figure 2. 3D …", "Figure 4. "Quoted" …", "Figure 5. $k$-means …" and a first line that is only
+  "Figure 3:" or "Fig. 3." (text on the next line) are captions. The separator must still match the style of the
+  paper's caption-class captions, or carry punctuation when there are none to compare with. The layout model also merged the chart's labels and the caption into the
   left column's paragraph, so they still appear interleaved in that paragraph. Fixing that is a reading-order change,
   outside the pairing code.
 - 2611.26897 Figure 1's caption is printed above the Abstract heading, so the block collection put it in the author
@@ -929,8 +934,10 @@ recorded vertices.
     caption's column (widened to the original box) and does not grow past the caption's top edge.
   - The drawings rule for a `text`-class figure caption also requires its first line to start like the paper's
     caption-class figure captions: the same separator after the number (2611.33896 prints "Figure 2 Floodgates …"
-    with none; most papers print "Figure 2." or "Figure 2:"), then a capital letter. With no caption-class figure
-    caption to compare, a punctuation mark is required. "Figure 3, left, shows …", "Figure 2 (right) …" and, in a
+    with none; most papers print "Figure 2." or "Figure 2:"). With no caption-class figure caption to compare, a
+    punctuation mark is required. This round also required a capital letter after the separator; that rejected real
+    captions ("Figure 1. (a) …", a first line that is only "Figure 3:"), so the next round dropped it for the
+    body-sentence test described above. "Figure 3, left, shows …", "Figure 2 (right) …" and, in a
     paper whose captions read "Figure 2. …", "Figure 5 Results are …" no longer count. The fixture's 2611.33896 entry
     gained that paper's caption-class figure captions from the main-branch run, so the test sees its style.
   - A figure caption now takes an uncaptioned grid only after the table captions have taken theirs, adjacent or not,
@@ -939,7 +946,10 @@ recorded vertices.
     the tables first has its own failure: a table caption that is not next to its grid collects every unowned grid on
     its page, including a chart read as a table lower down. So a grid it holds only by that default (not next to it,
     not its nearest grid on this paper's side, not level with that one) can still go to a figure caption directly
-    under it (`held_loosely`; `synthetic-table-far-chart` is the case).
+    under it (`held_loosely`; `synthetic-table-far-chart` is the case). A grid next to any table caption is never taken, owned or
+    not: with Table 1 printed between two grids and taking the upper one, the lower grid is next to Table 1 too, and a
+    figure caption under it left that grid with Table 1 (`synthetic-table-between-below`). `held_loosely` covers only
+    grids no table caption is next to.
   - A picture joined to a figure because it is level with one of its pictures must now be at most 40 pt to the side
     and must not sit right above another figure caption. Before, a picture in the next column at the same height
     joined the figure, and the two-column test page gave both pictures to Figure 1. A first version required the
