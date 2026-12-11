@@ -1516,8 +1516,8 @@ def analyse(path):
         xfit = None
     if yfit and split(ycol):
         yfit = None
-    tx = lambda px: xfit["slope"] * px + xfit["intercept"] if xfit else None
-    ty = lambda py: yfit["slope"] * py + yfit["intercept"] if yfit else None
+    tx = (lambda px: _map_x(xfit, px)) if xfit else (lambda px: None)    # log-aware, as in panels
+    ty = (lambda py: _map_x(yfit, py)) if yfit else (lambda py: None)
     label_words = [w for w in words if parse_num(w[4]) is None]
 
     def nearest_text(cx, cy, k=2):
