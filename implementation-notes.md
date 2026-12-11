@@ -1881,13 +1881,20 @@ Rules beyond the limits: regular files and directories only (every other typefla
 - `meaning.py`'s "read off the image" acceptance must key on code's sentence outside the model block, never on
   anything inside it, and piece 3 needs a test where a reading holding that sentence, for a figure with no printed
   lines and no crop, is refused. Piece 3 makes no model call for such a figure (`answerFigure` refuses it anyway).
-- `meaning.py` compares a points file's names with the table's first cells as written, so a name with an escaped
-  character finds no row: the renderer drops those points from the data file (the table keeps them). Reading the
-  escapes there too would let those points stay. The figure-text check reads them since this PR:
-  `figure_line_finder` makes one pass from the left that resolves each escape of ASCII punctuation (prose_rules'
-  `_ESCAPE`, imported, so there is one definition) and drops only an unescaped `**` or backtick. A line of
-  punctuation only (`->`, `**`) is found when the file lists it and missing when it doesn't. Before, such a line
-  escaped was never found, since the check matched an escaped line only by its letters and digits. The check
+- `meaning.py`'s points check finds a point's row by the row's first cell as a reader sees it (`points_cell`,
+  `points_row`): the row split at unescaped pipes, emphasis asterisks at the cell's ends dropped (an escaped one
+  kept), escapes resolved. The renderer reads the cell the same way and compares it with the name as printed, so a
+  point named `Top-1 >90%`, `[CLS]`, `a]b`, `a|b` or `x*` keeps its place in the data file. Before, both compared the
+  name with the cell as written, escapes and all, so the renderer dropped such points (the table kept them). A test
+  renders those five names and checks that `points_row` finds, for each, the row the renderer wrote.
+- The figure-text check reads escapes too: `figure_line_finder` makes one pass from the left that resolves each
+  escape of ASCII punctuation (prose_rules' `_ESCAPE`, imported, so there is one definition) and drops only an
+  unescaped `**` or backtick. A line of punctuation only (`->`, `**`, `]`) is found only as a whole line or a
+  whitespace-delimited token of the transcription's views: `]` is not found inside `[1]`, nor `->` inside `a->b`,
+  while `->` in `a -> b` counts. Before, such a line was found anywhere its characters appeared, and an escaped one
+  not at all. A literal `\*` an agent writes now reads as `*`, as a viewer shows it. The test of the escape class
+  derives it from `meaning._MARKUP`, the pattern the check applies, and checks that `_MARKUP` is built from the
+  imported `_ESCAPE`. The check
   also reads the transcription's text for the OCR of a vector figure's render, so both reads come from one
   function, `transcription_views`. Moving them into `figure_line_finder` alone left the OCR step reading names
   that no longer existed, and every paper with a PDF-sourced figure stopped at the meaning checks; the unit tests
@@ -1899,9 +1906,10 @@ Rules beyond the limits: regular files and directories only (every other typefla
   verifies a box, an arrow or nesting today: `checkFigureOutput` checks only that an arrow joins two box ids and
   owns its label lines, the rendered arrow sentence is printed lines (so the text checks pass for any pair), and
   `meaning.py` reads no structure. The renderer writes each figure's printed lines and reading but no boxes, arrows
-  or nesting, for vector and raster figures alike: the Structure and Arrows sections are written only with
-  `RenderOptions.structure`, and a test fails if any code outside the tests sets it. Another renders a diagram
-  answer with nested boxes and an arrow and finds neither section, every printed line still listed. #55 keeps the
+  or nesting, for vector and raster figures alike. The Structure and Arrows sections exist only as the lines
+  `renderFigureStructure` returns, which the tests alone call: a test fails if any code file outside `test/` names
+  it, other than its own definition, whatever the form (import, call, re-export, variable). Another renders a
+  diagram answer with nested boxes and an arrow and finds neither section, every printed line still listed. #55 keeps the
   schema's box and arrow types and their checks. Raster figures (no drawing in the chart file) never get
   structure.
 - Measured structure for vector figures is its own piece after piece 3, in this order: (a) piece 1 measures each
@@ -1915,10 +1923,6 @@ Rules beyond the limits: regular files and directories only (every other typefla
   a segment or path ending within 1.9 pt of it (8 of 8 drawn arrows on 2611.26897's Figure 2, 16 of 16 on
   2611.27139's Figure 1, shafts 3.9 to 9.5 pt). The text nearest a shaft's tail is not its box: for Seed tasks →
   Build a probe it is "Build".
-- A name is checked as a printed line of the figure, not as the right line for that series. An answer can swap two
-  series' names (the renderer's `nameOf` writes whatever the model chose), and only the harness's geometry checks
-  can catch it. Where the legend has swatches, code could match each swatch's colour and shape to the series it
-  names and refuse a name that contradicts it.
 
 ## No input for a figure the verifier has no reference for (figure step, 2026-12-11, branch `figure/empty-reference`)
 

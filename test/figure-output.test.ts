@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import type { ChartJson } from "../agent/lib/chart-math";
 import { type FigureInput, figureInputs } from "../agent/lib/figure-input";
 import { BLOCKS } from "../agent/lib/blocks";
-import { answerFigure, checkFigureOutput, claimable, esc, type FigureOutput, figureOutputSchema, issueMessage, measuredValues, MODEL_ALPHABET, parseFigureOutput, plainView, printedText, unwitnessedNumbers } from "../agent/lib/figure-output";
+import { answerFigure, checkFigureOutput, claimable, esc, type FigureOutput, figureOutputSchema, issueMessage, measuredValues, MODEL_ALPHABET, parseFigureOutput, plainView, printedText, renderFigureStructure, unwitnessedNumbers } from "../agent/lib/figure-output";
 import { FIGURE_SYSTEM, figureMessage, retryMessage } from "../agent/lib/figure-prompt";
 import { hasPython, runPython } from "./support/python";
 
@@ -27,6 +27,14 @@ const render = (f: FigureInput, out: FigureOutput) => {
   return r.files;
 };
 const { open: OPEN, close: CLOSE } = BLOCKS.model_text;
+/** A figure file with the structure sections spliced in where the renderer used to write them, before the printed
+ * lines. The renderer never writes them; the tests use this to keep their escaping and numbers checked. */
+const withStructure = (file: string, lines: string[]) => {
+  if (!lines.length) return file;
+  const at = file.indexOf("**Text printed in the figure**");
+  assert.ok(at >= 0, file.slice(0, 300));
+  return `${file.slice(0, at)}${lines.join("\n")}\n${file.slice(at)}`;
+};
 
 /** Figure 4 as a model should answer it: each marker named by its own printed line (Table 3 is the oracle). */
 function fig4Answer(): FigureOutput {
@@ -260,18 +268,22 @@ test("a diagram's boxes and arrows are checked but not written: no Structure or 
   const bad = fig4Answer();
   asDiagram(bad, [{ id: "b1", text_ids: [t[0]!], inside: "b1" }]);
   assert.ok(!answerFigure(f, JSON.stringify(bad), rawOf(f)).ok);
-  // only an explicit option writes the sections
-  const shown = answerFigure(f, JSON.stringify(good), rawOf(f), { structure: true });
-  assert.ok(shown.ok && shown.files[0]!.content.includes("**Structure.**") && shown.files[0]!.content.includes("**Arrows.**"));
+  // the sections exist only as renderFigureStructure's lines, which the tests alone call
+  const shown = renderFigureStructure(f, good).join("\n");
+  assert.ok(shown.includes("**Structure.**") && shown.includes("**Arrows.**"), shown);
 });
 
-test("no code outside the tests asks the renderer for the structure sections", () => {
+test("no code outside the tests names the structure renderer: only its own definition does", () => {
+  // every code file of the repo but the tests, by name, so an import, a call, a re-export or a variable holding it
+  // is found whatever its form
+  const skip = new Set(["node_modules", ".git", ".worktrees", "test"]);
   const files = (d: string): string[] =>
     !existsSync(d) ? [] : readdirSync(d, { withFileTypes: true }).flatMap((e) =>
-      e.isDirectory() ? (e.name === "node_modules" ? [] : files(join(d, e.name))) : /\.(?:[cm]?[jt]s|tsx?)$/.test(e.name) ? [join(d, e.name)] : []);
-  const users = ["agent", "lib", "scripts", "evals"].flatMap((d) => files(join(ROOT, d)))
-    .filter((p) => /\bstructure\s*:\s*true\b/.test(readFileSync(p, "utf8")));
-  assert.deepEqual(users, []);
+      e.isDirectory() ? (skip.has(e.name) ? [] : files(join(d, e.name))) : /\.(?:[cm]?[jt]sx?|py|sh)$/.test(e.name) ? [join(d, e.name)] : []);
+  const uses = files(ROOT).flatMap((p) => readFileSync(p, "utf8").split("\n").flatMap((line, k) =>
+    /renderFigureStructure/.test(line) ? [`${p.slice(ROOT.length + 1)}:${k + 1}: ${line.trim()}`] : []));
+  assert.equal(uses.length, 1, uses.join("\n"));
+  assert.match(uses[0]!, /^agent\/lib\/figure-output\.ts:\d+: export function renderFigureStructure\(/);
 });
 
 test("the model's free text uses only the closed alphabet, on one line", () => {
@@ -428,17 +440,20 @@ test("labels printed one per line never read as one number under #47's numbers r
     boxes: [{ id: "a", text_ids: ["t1", "t2", "t3"], inside: null }, { id: "b", text_ids: ["t4"], inside: null }],
     arrows: [{ from: "a", to: "b", text_ids: [] }],
   };
-  const r = answerFigure(diagram, JSON.stringify(out), {}, { structure: true });
+  const r = answerFigure(diagram, JSON.stringify(out), {});
   assert.ok(r.ok, JSON.stringify(r));
-  const md = r.files[0]!.content;
+  const md = withStructure(r.files[0]!.content, renderFigureStructure(diagram, out));
   assert.ok(md.includes("100; 200; 300"), md);
   // a line ending in a digit before one starting with a letter joins with a space
-  const r2 = answerFigure(diagram, JSON.stringify({ ...out, boxes: [{ id: "a", text_ids: ["t3", "t4"], inside: null }], arrows: [] }), {}, { structure: true });
-  assert.ok(r2.ok && r2.files[0]!.content.includes("300 Stage") && !r2.files[0]!.content.includes("300; Stage"), JSON.stringify(r2).slice(0, 300));
+  const out2: FigureOutput = { ...out, boxes: [{ id: "a", text_ids: ["t3", "t4"], inside: null }], arrows: [] };
+  assert.ok(answerFigure(diagram, JSON.stringify(out2), {}).ok);
+  const s2 = renderFigureStructure(diagram, out2).join("\n");
+  assert.ok(s2.includes("300 Stage") && !s2.includes("300; Stage"), s2);
   // full-width digits are digits once NFKC-normalized, as #47 reads them
   const wide: FigureInput = { ...diagram, charts: [{ ...diagram.charts[0]!, text: [{ id: "t1", text: "１００" }, { id: "t2", text: "２００" }, { id: "t3", text: "300" }, { id: "t4", text: "Stage" }] }] };
-  const rw = answerFigure(wide, JSON.stringify(out), {}, { structure: true });
-  assert.ok(rw.ok && rw.files[0]!.content.includes("１００; ２００; 300"), JSON.stringify(rw).slice(0, 300));
+  assert.ok(answerFigure(wide, JSON.stringify(out), {}).ok);
+  const sw = renderFigureStructure(wide, out).join("\n");
+  assert.ok(sw.includes("１００; ２００; 300"), sw);
   const read = (md: string, pdf: string) => {
     const p = runPython([join(ROOT, "test/support/figure_numbers.py"), join(ROOT, "agent/subagents/extractor/sandbox/workspace/paper_extract/harness")], { input: JSON.stringify({ md, pdf }) });
     assert.equal(p.status, 0, p.stderr);
@@ -675,12 +690,17 @@ test("both readers undo every backslash escape of ASCII punctuation that esc wri
       lines: ["a]b", "p>0.05", "**", "->", "\\", "[1]", "x > y ]", "a\\b", "``"] },
     // a line with no letter or digit that the transcription does not hold is missing
     { md: `**Reading.** A chart.\n\n- ${esc("Cost")}`, lines: ["->", "**", "]", ">"] },
+    // nor is it found inside a word or as markup: "]" inside "[1]", "->" inside "a->b", "**" as bold
+    { md: ["[1]", "a->b", "x]", "->b", "]x"].map((l) => `- ${esc(l)}`).join("\n") + "\n\n**Reading.** A chart.", lines: ["]", "->", "**"] },
+    // it is found as a whitespace-delimited token of a line
+    { md: `- ${esc("a -> b ]")}`, lines: ["->", "]"] },
   ];
   const p = runPython([join(ROOT, "test/support/figure_lines.py"), join(ROOT, "agent/subagents/extractor/sandbox/workspace/paper_extract/harness")],
     { input: JSON.stringify({ transcriptions }) });
   assert.equal(p.status, 0, p.stderr);
-  const py = JSON.parse(p.stdout) as { escape_class: string[]; shared: boolean; found: (string | null)[][] };
+  const py = JSON.parse(p.stdout) as { escape_class: string[]; shared: boolean; markup_derived: boolean; found: (string | null)[][] };
   assert.ok(py.shared, "meaning.py reads escapes with prose_rules' _ESCAPE");
+  assert.ok(py.markup_derived, "meaning.py's _MARKUP is built from that pattern, not a copy");
   assert.deepEqual(ts, punct);
   assert.deepEqual(py.escape_class, punct);
   // every character esc escapes is in that class, and plainView reads esc's output back as the text
@@ -688,6 +708,31 @@ test("both readers undo every backslash escape of ASCII punctuation that esc wri
   // a one-word line is matched as a whole word, which the check reports as the same words in order
   assert.deepEqual(py.found[0], transcriptions[0]!.lines.map((l) => (l === "[1]" ? "in_order" : "verbatim")));
   assert.deepEqual(py.found[1], [null, null, null, null]);
+  assert.deepEqual(py.found[2], [null, null, null]);
+  assert.deepEqual(py.found[3], ["verbatim", "verbatim"]);
+});
+
+test("a marker whose printed name holds an escaped character keeps its point, at the row meaning.py reads", { skip: !hasPython && "no python3" }, () => {
+  const f = input("fig4");
+  const renamed: Record<string, string> = { "Extend Operator": "Top-1 >90%", "Pulse Effort": "[CLS]", "Reducto Deep": "a]b", "Datalab Accurate": "a|b", "Muse Code Ember 1.0": "x*" };
+  const g: FigureInput = { ...f, charts: [{ ...f.charts[0]!, text: f.charts[0]!.text.map((t) => ({ ...t, text: renamed[t.text] ?? t.text })) }] };
+  const files = render(g, fig4Answer());
+  const md = files.find((x) => x.path === "figures/fig4.md")!.content;
+  const points = (JSON.parse(files.find((x) => x.path === "data/fig4_points.json")!.content) as { points: { id: string }[] }).points;
+  // every point is kept, under the name as printed
+  assert.equal(points.length, 18);
+  for (const name of Object.values(renamed)) assert.ok(points.some((p) => p.id === name), name);
+  // meaning.py finds each point's row, and it is the row the renderer wrote for that marker
+  const p = runPython([join(ROOT, "test/support/figure_points.py"), join(ROOT, "agent/subagents/extractor/sandbox/workspace/paper_extract/harness")],
+    { input: JSON.stringify({ md, names: points.map((x) => x.id) }) });
+  assert.equal(p.status, 0, p.stderr);
+  const rows = JSON.parse(p.stdout) as (string | null)[];
+  points.forEach((x, k) => assert.ok(rows[k]?.startsWith(`| ${esc(x.id)} | `), `${x.id}: ${rows[k]}`));
+  // a first cell that starts with the name and a space is its row too, escapes and emphasis read as a reader sees them
+  const other = runPython([join(ROOT, "test/support/figure_points.py"), join(ROOT, "agent/subagents/extractor/sandbox/workspace/paper_extract/harness")],
+    { input: JSON.stringify({ md: "| x | 0 |\n| **a\\]b (ours)** | 1 |\n| a\\|b\\* | 2 |\n| a | 3 |", names: ["a]b", "a|b*", "a|b", "b"] }) });
+  assert.equal(other.status, 0, other.stderr);
+  assert.deepEqual(JSON.parse(other.stdout), ["| **a\\]b (ours)** | 1 |", "| a\\|b\\* | 2 |", null, null]);
 });
 
 test("meaning.py's whole figure-text check finds escaped lines of punctuation, and fails a figure that leaves one out", { skip: !hasPython && "no python3" }, () => {

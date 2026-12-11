@@ -562,11 +562,9 @@ def _check_points(P, man, n, fid, data, src, chart, out_dir):
                  and style(m) in data_styles and x_lo <= m["center_pt"][0] <= x_hi and y_lo <= m["center_pt"][1] <= y_hi]
     # transcription table vs JSON
     tr = (P / "agent/figures" / f"{fid}.md").read_text()
-    rows = [l for l in tr.splitlines() if l.startswith("|")]
     mism = []
     for p in data["points"]:
-        first = lambda r: r.split("|")[1].strip().strip("*")
-        row = next((r for r in rows if first(r) == p["id"] or first(r).startswith(p["id"] + " ")), None)
+        row = points_row(tr, p["id"])
         if row is None:
             mism.append(f"{p['id']}: no table row")
             continue
@@ -590,6 +588,26 @@ def _check_points(P, man, n, fid, data, src, chart, out_dir):
 
 RASTER_BAR_TOL = 0.03   # share of the axis span: measured bars agree with printed values to 0.6%
 RASTER_PT_TOL = 0.02
+
+
+def points_cell(row):
+    """A table row's first cell as a reader sees it: the row split at its unescaped pipes, emphasis asterisks at the
+    cell's ends dropped (an escaped one kept), and every backslash escape of ASCII punctuation resolved. So a point
+    named "Top-1 >90%" finds the row the figure step writes as "| Top-1 \\>90% |"."""
+    cell = re.split(r"(?<!\\)\|", row)[1].strip()
+    cell = re.sub(r"^\*+", "", re.sub(r"(?<!\\)\*+$", "", cell))
+    return _ESCAPE.sub(r"\1", cell)
+
+
+def points_row(tr, name):
+    """The transcription table row a points file entry is checked against: the first row whose first cell, as a
+    reader sees it, is the entry's name or starts with the name and a space."""
+    for r in tr.splitlines():
+        if r.startswith("|"):
+            c = points_cell(r)
+            if c == name or c.startswith(name + " "):
+                return r
+    return None
 
 
 def _md_tables(text):
@@ -1140,8 +1158,12 @@ def figure_line_finder(raw_tf):
 
     def found(l):
         toks = re.findall(r"[a-z0-9]+", _fig_norm(l))
-        # a one-word label must match a whole word: "linear" is not found inside "nonlinear"; a line with no letter or
-        # digit (->, **) is found only as written
+        # a line with no letter or digit (->, **, ]) is found only as a whole line or a whitespace-delimited token of
+        # a view: "]" is not found inside "[1]", nor "->" inside "a->b"
+        if not toks:
+            whole = re.compile(r"(?:^|\s)" + re.escape(_fig_norm(l)) + r"(?=\s|$)")
+            return "verbatim" if _fig_norm(l) and (whole.search(tr) or whole.search(tr_j)) else None
+        # a one-word label must match a whole word: "linear" is not found inside "nonlinear"
         if len(toks) != 1 and re.sub(r"\s+", "", _fig_norm(l)) in flat:
             return "verbatim"
         if toks and f" {' '.join(toks)} " in words:
