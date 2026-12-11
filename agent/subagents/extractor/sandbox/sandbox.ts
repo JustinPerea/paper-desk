@@ -114,7 +114,24 @@ if not (refused(["pdfinfo", "-v"], executable="/bin/sh") and refused(["pdfinfo",
 r = safe_exec.run(["tesseract", "--version"], capture_output=True, text=True)
 sys.exit(0 if r.returncode == 0 else "tesseract did not run through safe_exec")
 '`,
-  'echo "page count, time limit, bundle listing, worklist, read --status and safe_exec ok"',
+  // OCR as the figure checks run it: meaning.OCR_SETTINGS (--oem 1, one thread) reads words with this image's Tesseract
+  // and language data, and a second call gets the same words from the OCR cache.
+  `${VENV}/bin/python -I -c '
+import sys, tempfile
+from pathlib import Path
+import harness, pymupdf
+sys.path.insert(0, str(Path(harness.__file__).parent))
+import meaning
+d = Path(tempfile.mkdtemp())
+img = d / "page.png"
+pymupdf.open(sys.argv[1])[0].get_pixmap(dpi=300).save(img)
+words = meaning._ocr_words(img, d / "cache")
+if not words or meaning.WARNINGS:
+    sys.exit("OCR with meaning.OCR_SETTINGS read no word: " + "; ".join(meaning.WARNINGS))
+again = meaning._ocr_words(img, d / "cache")
+sys.exit(0 if again == words and len(list((d / "cache").glob("*.json"))) == 1 else "the OCR cache did not give the words back")
+' "$S/smoke.pdf"`,
+  'echo "page count, time limit, bundle listing, worklist, read --status, safe_exec and OCR ok"',
   'rm -rf "$S"',
 ].join("\n");
 

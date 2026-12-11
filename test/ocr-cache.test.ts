@@ -15,8 +15,9 @@ afterEach(() => {
 
 /**
  * The harness keeps what Tesseract reads in <paper>/cache/ocr, beside out/, under a SHA-256 of the image, Tesseract's
- * --version text, its language data (eng.traineddata and configs/tsv) and meaning.OCR_SETTINGS. Any change to one of
- * them misses; a key part it can't read means no cache; a bad entry is a miss and is written again.
+ * --version text, its language data (eng.traineddata and configs/tsv) and meaning.OCR_SETTINGS, which holds the
+ * thread limit Tesseract runs with. Any change to one of them misses; a key part it can't read means no cache; a bad
+ * entry is a miss and is written again; a write that fails leaves no file and the words still count.
  */
 test("an OCR cache entry is read only under the same image, Tesseract, language data and settings", { skip: !hasPython }, () => {
   const dir = mkdtempSync(join(tmpdir(), "paper-desk-ocr-cache-"));
@@ -29,7 +30,7 @@ test("an OCR cache entry is read only under the same image, Tesseract, language 
   const hit = (entries: number) => ({ words, ran: false, "new entries": 0, entries, tmp: [] });
   assert.deepEqual(out, {
     "first run": ran(1),
-    "the command line": "<image> stdout -l eng --psm 11 tsv",
+    "the command line": "<image> stdout -l eng --oem 1 --psm 11 tsv | OMP_THREAD_LIMIT=1",
     "the same image again": hit(1),
     "the entry": words,
     "another image": ran(2),
@@ -39,17 +40,22 @@ test("an OCR cache entry is read only under the same image, Tesseract, language 
     "a new Tesseract": ran(5),
     "a new Leptonica": ran(6),
     "changed settings": { ...ran(7), words: { accuracy: 96.3, noise: 42, validation: 91 } },
-    "the settings restored": hit(7),
-    "an unreadable entry": ran(7, 0),
+    "a changed thread limit": ran(8),
+    "the thread limit Tesseract got": "OMP_THREAD_LIMIT=2",
+    "the settings restored": hit(8),
+    "an unreadable entry": ran(8, 0),
     "an unreadable entry, rewritten": words,
-    "an entry holding a list": ran(7, 0),
-    "an entry holding a string confidence": ran(7, 0),
-    "an entry holding a true confidence": ran(7, 0),
-    "an entry holding NaN": ran(7, 0),
-    "no language folder listed": ran(7, 0),
-    "no eng.traineddata": ran(7, 0),
-    "--version fails": ran(7, 0),
-    "all parts known again": hit(7),
+    "an entry holding a list": ran(8, 0),
+    "an entry holding a string confidence": ran(8, 0),
+    "an entry holding a true confidence": ran(8, 0),
+    "an entry holding NaN": ran(8, 0),
+    "no language folder listed": ran(8, 0),
+    "no eng.traineddata": ran(8, 0),
+    "--version fails": ran(8, 0),
+    "all parts known again": hit(8),
+    "a write that fails": ran(8, 0),
+    "a cache folder that can't be written": ran(8, 0),
+    "the same image, writable again": ran(9),
   });
 });
 

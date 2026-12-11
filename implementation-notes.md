@@ -998,8 +998,11 @@ After an independent review of #46:
 - The coordinator ruled that the fix goes in `meaning.py`, not in a model-written `agent/ocr_misreads.json`: an
   excuse file written by the agent would vouch for its own transcription.
 - Rule: an OCR word counts as in the figure's text layer when it is a whole part of a printed word. Printed words are
-  cut at a camelCase boundary (`(?<=[a-z])(?=[A-Z])` and, for runs of capitals, `(?<=[A-Z])(?=[A-Z][a-z])`), a
-  hyphen or a digit/letter edge, before lowercasing (case is the evidence of the boundary). Parts of 4+ letters are
+  cut at a camelCase boundary (`(?<=[a-z])(?=[A-Z])` and, for runs of capitals, `(?<=[A-Z])(?=[A-Z][a-z])`) before
+  lowercasing (case is the evidence of the boundary). A first version also cut at a hyphen and a digit/letter edge;
+  the review of the PR found that removing either left every test green, because the parts are runs of `[a-z]` on the
+  lowercased text, which stop at any non-letter anyway. Those alternatives are gone, and each camelCase alternative
+  has a case that fails without it ("LlamaExtract", "LLaMAExtract"). Parts of 4+ letters are
   kept, as the ruling says; the check compares only OCR words of 4+ letters, so a shorter part could not match one
   anyway. `_outlined_words` holds the rule as a pure function, so `test/ocr-words.test.ts` runs it without rendering
   or OCR.
@@ -1007,7 +1010,10 @@ After an independent review of #46:
   and "GPT4Vision" were split before; the new reach is the case boundary. The hyphen and digit cases stay in the test
   so the split keeps them.
 - What still fails: a word that is only a piece of a printed word ("tract" in "LlamaExtract", "extract" in
-  "extraction") and a word the figure doesn't print. Against main's rule the test fails on the two camelCase cases;
+  "extraction") and a word the figure doesn't print.
+- What the rule lets through: an OCR word is excused when it is a whole part of any word the figure's text layer
+  prints. A figure that prints "LlamaExtract" in its text layer and also draws "Extract" alone as outlines would pass
+  that word unchecked, so an omission can hide when outlined and printed text share a part. Against main's rule the test fails on the two camelCase cases;
   against a plain substring rule it fails on both pieces.
 - The transcription side is unchanged: a word OCR reads must still be in the transcription unless the text layer
   holds it. `have` is built from lowercased text, so it could not be split at case changes anyway.
@@ -1027,19 +1033,27 @@ After an independent review of #46:
   - `tesseract --version`, all of it: Leptonica and the image libraries decode the PNG, so their versions count too;
   - the SHA-256 of `eng.traineddata` and `configs/tsv` in the folder `tesseract --list-langs` names (it follows
     `TESSDATA_PREFIX`). The sandbox installs Debian's `tesseract-ocr-eng`, so the folder differs from a Mac's;
-  - `OCR_SETTINGS`: the command line after the image, now with `-l eng` (Tesseract's default, made explicit), the
-    confidence floor, the word pattern, the normal form and a format number. The code reads its settings from the same
-    constant, so a change to any of them misses every old entry.
+  - `OCR_SETTINGS`: the command line after the image, now with `-l eng` (Tesseract's default, made explicit) and
+    `--oem 1`, the environment Tesseract runs with (`OMP_THREAD_LIMIT=1`), the confidence floor, the word pattern,
+    the normal form and a format number. The code reads its settings from the same constant, so a change to any of
+    them misses every old entry. The review asked for the engine and the thread count: the default engine is LSTM
+    only when the language data has it, and a multi-threaded LSTM run may read differently on another core count, so
+    both are pinned and the pins are in the key.
 - Nothing is cached when a key part can't be read (no `--list-langs` folder, a missing file, `--version` failing):
   OCR runs every time instead. An entry that isn't a `{word: finite number}` object is a miss and is rewritten. An
-  entry is written to a temporary file in the same folder and renamed, so a stopped run never leaves a short entry.
+  entry is written to a temporary file in the same folder and renamed, so a stopped run never leaves a short entry. A
+  write that fails (a full disk, a folder that can't be written) removes its temporary file and caches nothing; the
+  words read in that run still count.
 - Version and file hashes are kept per process, keyed on the file's inode, size and modification time, so each
   validation hashes the language file (4 MB here) once.
 - A miss now returns the words sorted, as a hit always did. The verdicts sort their lists, so the report never
   depended on the order; the test can now compare a hit and a miss directly.
 - Only the harness writes `cache/`. The extraction model has no shell and writes only the agent files the harness
   names, so it can't plant an entry; if a later step gives a model a shell in the sandbox, a planted entry would decide
-  the OCR check, and the run that decides publishing would have to start with an empty cache.
+  the OCR check, and the run that decides publishing would have to start with an empty cache. A test in
+  `test/extractor-sandbox.test.ts` holds that assumption: the extractor's folder has only `agent.ts`,
+  `instructions.md`, `sandbox/` and `tools/`, its one tool is `extract_pdf`, which takes only an arXiv id, and its
+  config has `defaultTools: false` and no other keys.
 - Tests: `test/ocr-cache.test.ts` runs `_ocr_words` with a stand-in Tesseract (a shell script that logs its OCR
   calls) through every key part, bad entries and unknown parts; mutants that leave the language data or the settings
   out of the key fail it. With the harness's Python it runs the real harness on its synthetic chart PDF with a

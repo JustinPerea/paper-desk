@@ -2,9 +2,11 @@
 Prints JSON. Usage: python3 ocr_cache_cases.py <harness dir> <scratch dir>
 
 Tesseract is a stand-in shell script on PATH: it prints a version and a language folder (both written into the script,
-so a new version is a new file, as an upgrade is), logs each OCR call's arguments and prints a fixed TSV. The language
-folder holds stand-in eng.traineddata and configs/tsv.
+so a new version is a new file, as an upgrade is), logs each OCR call's arguments and the OMP_THREAD_LIMIT it gets, and
+prints a fixed TSV. The language folder holds stand-in eng.traineddata and configs/tsv. The caller's own
+OMP_THREAD_LIMIT is 8, so the log shows the harness setting it.
 """
+import copy
 import json
 import os
 import sys
@@ -22,6 +24,7 @@ CALLS = D / "calls"
 for d in (BIN, DATA / "configs"):
     d.mkdir(parents=True)
 os.environ["PATH"] = f"{BIN}:/usr/bin:/bin"
+os.environ["OMP_THREAD_LIMIT"] = "8"
 TSV = "\t".join(["level", "page_num", "block_num", "par_num", "line_num", "word_num", "left", "top", "width", "height",
                  "conf", "text"]) + "\n" + "".join(
     "\t".join(["5", "1", "1", "1", "1", str(i), "0", "0", "10", "10", conf, text]) + "\n"
@@ -38,7 +41,7 @@ case "$1" in
   --version) printf '%s\\n' '{version}'; exit {version_rc} ;;
   --list-langs) printf '{langs}\\n'; exit 0 ;;
 esac
-printf '%s\\n' "$*" >> '{CALLS}'
+printf '%s | OMP_THREAD_LIMIT=%s\\n' "$*" "$OMP_THREAD_LIMIT" >> '{CALLS}'
 cat '{D / "tsv"}'
 """)
     tmp.chmod(0o755)
@@ -87,11 +90,16 @@ out["a new Tesseract"] = run(img1)
 tesseract(version="tesseract 5.5.1\n leptonica-1.87.0")
 out["a new Leptonica"] = run(img1)
 current = CACHE / WROTE[0]
-saved = dict(meaning.OCR_SETTINGS)
+saved = copy.deepcopy(meaning.OCR_SETTINGS)
 meaning.OCR_SETTINGS["min_conf"] = 40
 out["changed settings"] = run(img1)
 meaning.OCR_SETTINGS.clear()
-meaning.OCR_SETTINGS.update(saved)
+meaning.OCR_SETTINGS.update(copy.deepcopy(saved))
+meaning.OCR_SETTINGS["env"]["OMP_THREAD_LIMIT"] = "2"
+out["a changed thread limit"] = run(img1)
+out["the thread limit Tesseract got"] = calls()[-1].split(" | ")[-1]
+meaning.OCR_SETTINGS.clear()
+meaning.OCR_SETTINGS.update(copy.deepcopy(saved))
 out["the settings restored"] = run(img1)
 # img1's entry under the current key: spoil it, then give it other shapes
 current.write_text('{"accuracy": 96.3,')
@@ -111,4 +119,25 @@ tesseract(version_rc=1)
 out["--version fails"] = run(img1)
 tesseract()
 out["all parts known again"] = run(img1)
+# a write that fails after its .tmp file exists, and a cache folder that can't be written: the words still count
+img3 = D / "fig3.png"
+img3.write_bytes(b"\x89PNG three")
+real_replace = meaning.os.replace
+
+
+def failing_replace(src, dst):
+    raise OSError("no space left on device")
+
+
+meaning.os.replace = failing_replace
+try:
+    out["a write that fails"] = run(img3)
+finally:
+    meaning.os.replace = real_replace
+CACHE.chmod(0o555)
+try:
+    out["a cache folder that can't be written"] = run(img3)
+finally:
+    CACHE.chmod(0o755)
+out["the same image, writable again"] = run(img3)
 print(json.dumps(out))

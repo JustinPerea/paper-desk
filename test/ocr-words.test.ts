@@ -10,8 +10,9 @@ const HARNESS = join(ROOT, "agent/subagents/extractor/sandbox/workspace/paper_ex
 /**
  * A vector figure's OCR check fails on a word OCR reads in the render, at high confidence, that the paper prints
  * somewhere but neither the figure's text layer nor its transcription holds: text drawn as outlines. OCR can split one
- * printed word in two, so a word counts as in the text layer when it is a whole part of a printed word (split at a
- * camelCase boundary, a hyphen or a digit/letter edge, 4+ letters), and only then.
+ * printed word in two, so a word counts as in the text layer when it is a whole part of a printed word (a run of 4+
+ * letters, split at a camelCase boundary as well as at non-letters), and only then. Each camelCase case fails when its
+ * boundary is not split; the hyphen and digit cases pass without any boundary rule, through the lowercased text.
  */
 test("an OCR word is in a figure's text layer when it is a whole part of a printed word, not any substring", { skip: !hasPython }, () => {
   const r = runPython([join(ROOT, "test/support/ocr_words_cases.py"), HARNESS]);

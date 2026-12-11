@@ -805,10 +805,12 @@ def _raster_image(P, man, f, vector=False):
 OCR_FAIL = 80     # confidence from which an OCR word the transcription lacks fails the run (warning from 60)
 
 
-# Tesseract's command line after the image, and how its TSV is read. The OCR cache key holds all of it, so a change
-# here misses every old entry; format numbers the cache's own layout.
-OCR_SETTINGS = {"args": ["stdout", "-l", "eng", "--psm", "11", "tsv"], "min_conf": 60, "words": "[a-z]{4,}",
-                "normalize": "NFKC", "format": 1}
+# Tesseract's command line after the image, the environment variables set for it, and how its TSV is read. The OCR
+# cache key holds all of it, so a change here misses every old entry; format numbers the cache's own layout. --oem 1
+# pins the LSTM engine, which the default picks only when the language data has it, and OMP_THREAD_LIMIT=1 one thread,
+# so that neither the data nor the machine's core count changes the reading.
+OCR_SETTINGS = {"args": ["stdout", "-l", "eng", "--oem", "1", "--psm", "11", "tsv"], "env": {"OMP_THREAD_LIMIT": "1"},
+                "min_conf": 60, "words": "[a-z]{4,}", "normalize": "NFKC", "format": 1}
 _OCR_TOOL, _FILE_SHA = {}, {}
 
 
@@ -869,7 +871,7 @@ def _ocr_words(img, cache=None):
                 pass
     # a resolved path: Leptonica cannot open some symlinked paths (/tmp on macOS) when Tesseract runs from Python
     r = safe_exec.run([exe, str(Path(img).resolve()), *OCR_SETTINGS["args"]], capture_output=True,
-                       stdin=safe_exec.DEVNULL)
+                       stdin=safe_exec.DEVNULL, env={**os.environ, **OCR_SETTINGS["env"]})
     if r.returncode != 0:
         err = r.stderr.decode("utf-8", "replace").strip().splitlines()
         WARNINGS.append(f"OCR failed on `{img}` (tesseract exit {r.returncode}: {err[0][:160] if err else 'no message'}); "
@@ -885,11 +887,18 @@ def _ocr_words(img, cache=None):
                 words[w] = max(words.get(w, 0), round(float(cols[10]), 1))
     words = dict(sorted(words.items()))
     if entry:
-        # written whole or not at all: a run stopped mid-write leaves a .tmp file, never a short entry
-        entry.parent.mkdir(parents=True, exist_ok=True)
-        with tempfile.NamedTemporaryFile("w", dir=entry.parent, suffix=".tmp", delete=False) as t:
-            t.write(json.dumps(words, sort_keys=True))
-        os.replace(t.name, entry)
+        # Written whole or not at all: a run stopped mid-write leaves a .tmp file, never a short entry. A write that
+        # fails removes its .tmp file and leaves the result uncached; the words read this run still count.
+        tmp = None
+        try:
+            entry.parent.mkdir(parents=True, exist_ok=True)
+            with tempfile.NamedTemporaryFile("w", dir=entry.parent, suffix=".tmp", delete=False) as t:
+                tmp = t.name
+                t.write(json.dumps(words, sort_keys=True))
+            os.replace(tmp, entry)
+        except OSError:
+            if tmp:
+                Path(tmp).unlink(missing_ok=True)
     return words
 
 
@@ -899,8 +908,10 @@ def _misreads(P):
     return {k: set(v) for k, v in json.loads(f.read_text()).items()} if f.exists() else {}
 
 
-# where a printed word's parts meet: a camelCase boundary (LlamaExtract, LLaMAExtract), a hyphen or a digit/letter edge
-_PART_EDGE = re.compile(r"(?<=[a-z])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])|(?<=[A-Za-z])(?=\d)|(?<=\d)(?=[A-Za-z])|-")
+# where a printed word's parts meet in a way lowercasing hides: a small letter before a capital (LlamaExtract) and a
+# capital before a capital and a small letter (LLaMAExtract). Hyphens, digits and every other non-letter split the
+# lowercased text by themselves, since the parts are read as runs of [a-z].
+_PART_EDGE = re.compile(r"(?<=[a-z])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])")
 
 
 def _printed_parts(lines):
