@@ -169,11 +169,27 @@ def _display(line, p):
     return SIGN_SEP.join(("", lim.get("^", ""), DISPLAY[line[p]], lim.get("_", ""), "")), i
 
 
-def signs_as_printed(line, grams):
-    """line with each ∑ and ∏ read the way the PDF prints it (see above). grams: the PDF's word trigrams."""
+SIGN_MAX, SIGN_BUDGET = 50, 2_000_000
+
+
+def signs_as_printed(line, grams, budget=None):
+    """line with each ∑ and ∏ read the way the PDF prints it (see above). grams: the PDF's word trigrams.
+    budget: a one-item list, the characters the search may still score in this document, drawn down by each line;
+    without one the line gets SIGN_BUDGET to itself.
+    The search scores the whole line once for each reading it tries: 3^n readings for n ≤ 4 signs, 3n past that.
+    A line with more than SIGN_MAX signs keeps the text-size reading with no search, and so does a line whose search
+    would score more characters than the budget has left. SIGN_BUDGET is about 80 times the 25,140 characters the
+    heaviest of 40 arXiv papers measured scores. Without the bounds a hostile PDF could print one line with
+    thousands of signs (the search grows with the square of it) or many lines of a few. A line read at text size is
+    compared the way a PDF in TeX's fonts prints running text, so a sign printed another way does not match."""
     pos = [m.start() for m in re.finditer("[∑∏]", line)] if grams else []
-    if not pos:
+    if not pos or len(pos) > SIGN_MAX:
         return line
+    budget = [SIGN_BUDGET] if budget is None else budget
+    cost = (3 ** len(pos) if len(pos) <= 4 else 3 * len(pos)) * len(line)
+    if cost > budget[0]:
+        return line
+    budget[0] -= cost
     displayed = {p: _display(line, p) for p in pos}
 
     def variant(ways):                 # one per sign: 0 text size, 1 display size, 2 printed as itself
@@ -224,7 +240,9 @@ evidence = re.sub(r"\*Explanation added during extraction \(not paper text\):\*\
 # quotes a footnote must not stand in for the footnote
 evidence = re.sub(r"(?m)^> \*\*Extraction note:\*\*.*\n(?:>.*\n)*", lambda m: "\n" * m.group(0).count("\n"), evidence)
 md_lines = evidence.split("\n")
-md_tok_lines = [signs_as_printed(_l, SIGN_GRAMS) for _l in md_lines]   # what is tokenized: same words, signs settled
+_sign_budget = [SIGN_BUDGET]
+# what is tokenized: the same words, each sign settled
+md_tok_lines = [signs_as_printed(_l, SIGN_GRAMS, _sign_budget) for _l in md_lines]
 mw, ml = [], []          # paper.md tokens and the line each comes from
 for _k, _line in enumerate(md_tok_lines):
     _t = norm(strip_md(_line))

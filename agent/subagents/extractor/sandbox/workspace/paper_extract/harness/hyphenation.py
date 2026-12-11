@@ -130,8 +130,9 @@ def decide(tok, a, b, ev):
 _URL = re.compile(r"(?:https?://|www\.|doi\.org/|arxiv\.org/)", re.I)
 
 
-def url_continues(text, line):
-    """Whether a line break after text falls inside a URL, so the next line goes on with no space."""
+def url_continues(text, line, ev=None):
+    """Whether a line break after text falls inside a URL, so the next line goes on with no space. ev: the document's
+    Evidence, for a URL that ends a line in a digit and a next line that starts with a letter."""
     tok = text.rsplit(None, 1)[-1] if text.strip() else ""
     if re.search(r"(?:^|[(<\[{])https?:$", tok, re.I):
         return line.startswith("/")                   # "https:" + "//arxiv.org/abs/…"
@@ -149,7 +150,16 @@ def url_continues(text, line):
         rest = re.split(r"://", tok.rstrip("."), maxsplit=1)[-1]
         return "/" not in rest or "." not in rest.rsplit("/", 1)[-1]
     if last.isdigit():
-        return bool(re.match(r"[a-z0-9./]", line))   # "…/10.1016/j.rser.2017.05.166" + "Get" is a new word
+        # a digit, or a dot or slash closed up to what follows, goes on ("…/abs/2602.1" + "2394", "…/2017" +
+        # ".05.166"); a word can start a new one ("…/v2" + "for details", "…/10.1016/j.rser.2017.05.166" + "Get"),
+        # so it goes on only when the document prints the two joined elsewhere ("…/repo2" + "vec" with repo2vec)
+        if re.match(r"\d|[./]\S", line):
+            return True
+        j = len(tok)
+        while j and tok[j - 1].isalnum():     # the last word of the token, walked back as in hyphen_end
+            j -= 1
+        b = re.match(WORD, line)
+        return ev is not None and b is not None and ev.words[(tok[j:] + b.group(0)).lower()] > 0
     return False
 
 
@@ -165,7 +175,7 @@ def join_lines(lines, ev):
             join, _ = decide(m[0], m[1], n.group(0), ev)
             text = (text[:-1] if join else text) + ln
         elif text.endswith(("-", "/", "\u2013", "\u2014")) and len(text) > 1 and not text[-2].isspace() \
-                or url_continues(text, ln):
+                or url_continues(text, ln, ev):
             # closed up to the character before it, a hyphen that stays, a slash, a range or a dash goes on with no
             # space ("Informed/" + "tuned", "10–" + "12", "word—" + "next"); set after a space ("chair /", "word –")
             # it is spaced and keeps the space

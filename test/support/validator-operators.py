@@ -6,11 +6,14 @@ Usage: python3 -I -B validator-operators.py <harness dir>. Prints JSON:
            as P and Q)
   printed  the same for a PDF whose text layer prints ∑ or ∏ itself, each sign settled by validate.signs_as_printed
   meaning  for each [LaTeX, agent block]: "OK" or "FAIL" from meaning.check_equations on the TeX route
+  bound    signs_as_printed on hostile lines: for each, how many lines it changed (the rest keep the text-size
+           reading, as written) and its time over the time of one norm(strip_md(...)) pass on the same text, the fastest of three
+           runs of each; the "budget" case runs many lines at the sign cap under one budget and gives the budget left
 validate.py is a script that opens a paper when imported, so strip_md, norm and the helpers they call are loaded
 from its source on their own (ast); nothing else in it runs. meaning.py needs PyMuPDF only for types it does not use
 here, so an empty stand-in is enough.
 """
-import ast, itertools, json, pathlib, re, sys, tempfile, types, unicodedata
+import ast, itertools, json, pathlib, re, sys, tempfile, time, types, unicodedata
 
 sys.modules.setdefault("pymupdf", types.SimpleNamespace())
 H = pathlib.Path(sys.argv[1])
@@ -19,7 +22,7 @@ import meaning  # noqa: E402
 
 src = (H / "validate.py").read_text(encoding="utf-8")
 names = {"plain", "strip_md", "stack_parts", "norm", "SUB", "SUP", "STACKED", "UNKNOWN_WORD", "signs_as_printed",
-         "SIGN_SEP", "DISPLAY", "_script", "_display"}
+         "SIGN_SEP", "DISPLAY", "_script", "_display", "SIGN_MAX", "SIGN_BUDGET"}
 keep = [n for n in ast.parse(src).body
         if isinstance(n, ast.FunctionDef) and n.name in names
         or isinstance(n, ast.Assign) and any(isinstance(t, ast.Name) and t.id in names
@@ -90,9 +93,46 @@ DISPLAY_SIZE = [
 text = [tokens(md, pdf) for md, pdf in TEXT]
 printed = [tokens(md, pdf) for md, pdf in PRINTED]
 display = [tokens(md, pdf) for md, pdf in DISPLAY_SIZE]
+
+
+def fastest(f):
+    best = None
+    for _ in range(3):
+        t0 = time.perf_counter()
+        out = f()
+        dt = time.perf_counter() - t0
+        best = dt if best is None else min(best, dt)
+    return best, out
+
+
+def bound(lines, budget=None):
+    """(how many lines it changed, the time of signs_as_printed over all lines / the time of one norm(strip_md)
+    pass over them, the budget left)"""
+    grams = {("x", "i", "1")}
+    left = [None]
+
+    def signs():
+        b = None if budget is None else [budget]
+        out = [v["signs_as_printed"](ln, grams, b) for ln in lines]
+        left[0] = None if b is None else b[0]
+        return out
+
+    t_signs, out = fastest(signs)
+    t_line, _ = fastest(lambda: [v["norm"](v["strip_md"](ln)) for ln in lines])
+    return [sum(a != b for a, b in zip(out, lines)), t_signs / t_line, left[0]]
+
+
+at_cap = " + ".join(["∑_{i=1}^{n} x_i"] * v["SIGN_MAX"])
+bounds = {
+    "many": bound([" + ".join(["∑_{i=1}^{n} x_i"] * 10000)]),     # 10,000 signs on one line
+    "unbalanced": bound(["∑_{" * 5000]),                          # each would scan to the line's end for its "}"
+    "budget": bound([at_cap] * 400, budget=300_000),              # the search fits about three of these lines
+}
 print(json.dumps({
     "text": text,
     "printed": printed,
     "display": display,
     "meaning": [check(t, b) for t, b in MEANING],
+    "bound": bounds,
+    "cap": [v["SIGN_MAX"], len(at_cap)],
 }, ensure_ascii=False))

@@ -18,12 +18,23 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const HARNESS = join(ROOT, "agent/subagents/extractor/sandbox/workspace/paper_extract/harness");
 
 type Pairs = [string[], string[]][];
-type Out = { text: Pairs; printed: Pairs; display: Pairs; meaning: string[] };
+type Bound = [changed: number, ratio: number, left: number | null];
+type Out = {
+  text: Pairs;
+  printed: Pairs;
+  display: Pairs;
+  meaning: string[];
+  bound: { many: Bound; unbalanced: Bound; budget: Bound };
+  cap: [signs: number, length: number];
+};
 
+let cached: Out | undefined;
 function run(): Out {
+  if (cached) return cached;
   const r = runPython([join(ROOT, "test/support/validator-operators.py"), HARNESS]);
   assert.equal(r.status, 0, r.stderr);
-  return JSON.parse(r.stdout) as Out;
+  cached = JSON.parse(r.stdout) as Out;
+  return cached;
 }
 
 const skip = !hasPython && "no python3 on this machine";
@@ -50,6 +61,28 @@ test("a sign printed at display size reads as X or Y between its limits, one sig
   const { display } = run();
   for (const [md, pdf] of display) assert.deepEqual(md, pdf);
   assert.equal(display.length, 3);
+});
+
+test("the sign search is bounded: a hostile line, or many lines, keep the text-size reading", { skip }, () => {
+  // The search scores the whole line once for each reading it tries, so 2,000 signs on one line took 6.4 s and 6,000
+  // took 59 s, and 5,000 unbalanced "∑_{" took 11 s. Each ratio is the time over one norm(strip_md()) pass on the same
+  // text, the fastest of three runs of each, so the bound holds whatever the machine's load.
+  const { bound, cap } = run();
+  const [manyChanged, manyRatio] = bound.many;
+  assert.equal(manyChanged, 0, "10,000 signs on one line keep the text-size reading");
+  assert.ok(manyRatio < 5, `10,000 signs: ${manyRatio.toFixed(2)} scoring passes`);
+  const [openChanged, openRatio] = bound.unbalanced;
+  assert.equal(openChanged, 0);
+  assert.ok(openRatio < 5, `5,000 unbalanced groups: ${openRatio.toFixed(2)} scoring passes`);
+  // 400 lines of 50 signs (the cap) under a budget of 300,000 characters: each line's search scores 150 times its
+  // length, so the budget pays for two lines and the other 398 are read at text size. With no budget the same lines
+  // took about 150 scoring passes.
+  const [signs, length] = cap;
+  const [changed, ratio, left] = bound.budget;
+  assert.equal(signs, 50);
+  assert.ok(changed <= Math.floor(300_000 / (3 * signs * length)), `${changed} lines searched`);
+  assert.ok(left !== null && left >= 0 && left < 300_000, `budget left: ${left}`);
+  assert.ok(ratio < 20, `400 lines at the cap: ${ratio.toFixed(2)} scoring passes`);
 });
 
 test("the TeX route's meaning check takes a product written as Π or ∏, and a sum as Σ or ∑", { skip }, () => {

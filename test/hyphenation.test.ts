@@ -12,7 +12,8 @@ import { hasPython, runPython } from "./support/python";
  *
  * test/fixtures/line-end-hyphens.json holds every line-end hyphen the six papers' ground truth lists, with the counts
  * the harness's Evidence gives for it from that paper's text lines: how often the joined word, the hyphenated pair
- * and each half are printed inside a line. test/support/hyphenation-cases.py runs the harness modules on them.
+ * and each half are printed inside a line. test/support/hyphenation-cases.py runs the harness modules on them, and
+ * the places assemble_pdf.py joins boxes across a column or page change and normalises a line's text.
  */
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const HARNESS = join(ROOT, "agent/subagents/extractor/sandbox/workspace/paper_extract/harness");
@@ -21,12 +22,28 @@ type Counts = { joined?: number; hyphenated?: number; first?: number; second?: n
 type Decide = { token: string; next: string; counts?: Counts };
 type Request = {
   decide?: Decide[];
-  url?: [string, string][];
+  url?: ([string, string] | [string, string, Record<string, number>])[];
   join?: { lines: string[]; counts?: Record<string, number> }[];
   accents?: [string, number, number][][];
   long?: number[];
+  carry?: { para: string | null; text: string; counts?: Record<string, number> }[];
+  refs?: { refs: string[]; numbered: boolean; counts?: Record<string, number> }[];
+  fold?: string[];
+  clip?: [string, number, number][][];
+  box?: string[][];
 };
-type Result = { decide: [string, string][]; url: boolean[]; join: string[]; accents: string[]; long: [number, boolean][] };
+type Result = {
+  decide: [string, string][];
+  url: boolean[];
+  join: string[];
+  accents: string[];
+  long: [number, boolean][];
+  carry: (string | null)[];
+  refs: string[][];
+  fold: string[];
+  clip: string[][];
+  box: string[][];
+};
 
 function run(req: Request): Result {
   const r = runPython([join(ROOT, "test/support/hyphenation-cases.py"), HARNESS], { input: JSON.stringify(req) });
@@ -117,9 +134,34 @@ test("a URL broken across lines goes on without a space; a sentence after a URL 
     ["https://doi.org/10.1016/j.rser.2017.05.166", "Get the data", false],
     ["the https:", "protocol", false],
     ["ends a sentence.", "next", false],
+    // after a digit: a digit, or a dot or slash closed up to what follows, goes on; a word may start a new one
+    ["https://arxiv.org/abs/2602.1", "2394", true],
+    ["https://doi.org/10.1016/j.rser.2017", ".05.166", true],
+    ["see https://example.com/v2", "for details", false],
+    ["https://github.com/org/repo1", "and data", false],
+    ["https://github.com/org/repo2", "vec/blob/main", false],
   ];
   const out = run({ url: cases.map(([t, l]) => [t, l]) });
   assert.deepEqual(out.url, cases.map(([, , e]) => e));
+  // a word after a digit goes on when the document prints the two joined elsewhere
+  assert.deepEqual(run({ url: [["https://github.com/org/repo2", "vec/blob/main", { repo2vec: 1 }]] }).url, [true]);
+});
+
+test("a URL that ends a line in a digit is followed by the next line's word, spaced", { skip }, () => {
+  const out = run({
+    join: [
+      { lines: ["see https://example.com/v2", "for details"] },
+      { lines: ["code at https://github.com/org/repo1", "and data at"] },
+      { lines: ["at https://github.com/org/repo2", "vec/blob/main"], counts: { repo2vec: 1 } },
+      { lines: ["https://arxiv.org/abs/2602.1", "2394 and"] },
+    ],
+  });
+  assert.deepEqual(out.join, [
+    "see https://example.com/v2 for details",
+    "code at https://github.com/org/repo1 and data at",
+    "at https://github.com/org/repo2vec/blob/main",
+    "https://arxiv.org/abs/2602.12394 and",
+  ]);
 });
 
 test("join_lines puts it together", { skip }, () => {
@@ -177,10 +219,12 @@ test("a slash or hyphen closed up to the word before it joins with no space; set
 });
 
 test("a line holding a long run of letters with no space is joined in linear time", { skip }, () => {
-  // a backtracking search for the line-end word took about 0.3 s on a 600-letter run and grew with its cube
-  const [[secs, kept]] = run({ long: [20000] }).long as [[number, boolean]];
-  assert.ok(kept, "every character kept, and the broken word joined");
-  assert.ok(secs < 1, `took ${secs.toFixed(3)} s`);
+  // a backtracking search for the line-end word took about 0.3 s on a 600-letter run and grew with its cube. Ten
+  // times the run takes about ten times as long (a square would take a hundred); each time is the fastest of three
+  // runs, so the ratio holds whatever the machine's load
+  const [[small, keptSmall], [large, kept]] = run({ long: [20000, 200000] }).long as [[number, boolean], [number, boolean]];
+  assert.ok(keptSmall && kept, "every character kept, the broken word joined, the URL followed by a space");
+  assert.ok(large / small < 30, `ten times the run took ${(large / small).toFixed(1)} times as long`);
 });
 
 test("a TeX accent drawn over its letter is attached to it, composed where Unicode has the letter", { skip }, () => {
@@ -196,4 +240,76 @@ test("a TeX accent drawn over its letter is attached to it, composed where Unico
   });
   assert.deepEqual(out.accents, ["Matěj", "Loïc", "É", "ńs", "`a", `q${String.fromCodePoint(0x30c)}`]);
   for (const s of out.accents) assert.equal(s, s.normalize("NFC"));
+});
+
+test("an accent over two narrow letters goes to the one it overlaps more, the one after it on a tie", { skip }, () => {
+  // the acute overlaps ı by 2.0 and l by 1.5: both are over half its width (1.25), and ı is the base
+  const out = run({
+    accents: [
+      [["ı", 0, 3.5], ["´", 1.5, 4], ["l", 2.5, 5.5]],
+      [["ı", 0, 3], ["´", 2, 5], ["l", 2.5, 5.5]],          // l by 2.5, ı by 1.0: l
+      [["n", 0, 5], ["´", 3, 7], ["s", 5, 9]],              // 2.0 each: the one after
+    ],
+  });
+  assert.deepEqual(out.accents, ["íl", "ıĺ", "nś"]);
+});
+
+test("a paragraph broken by a column or page change is joined by the line rules", { skip }, () => {
+  // assemble_pdf.carry_on: the next box goes on when it starts in lower case or with "(" and the paragraph does
+  // not end a sentence
+  const out = run({
+    carry: [
+      { para: "This con-", text: "stitutes a long tail" },
+      { para: "for multi-", text: "hop questions", counts: { "multi-hop": 2 } },
+      { para: "see https://example.org/", text: "path/to it" },
+      { para: "as shown", text: "(see Fig. 2) and" },
+      { para: "It ends here.", text: "next starts" },
+      { para: "no full stop", text: "Capital starts" },
+      { para: null, text: "first box" },
+    ],
+  });
+  assert.deepEqual(out.carry, [
+    "This constitutes a long tail",
+    "for multi-hop questions",
+    "see https://example.org/path/to it",
+    "as shown (see Fig. 2) and",
+    null,
+    null,
+    null,
+  ]);
+});
+
+test("a reference the layout model split in two is joined by the line rules", { skip }, () => {
+  // assemble_pdf.join_split_refs: in a numbered list an entry without a number continues the one before; otherwise
+  // one starting in lower case or with a URL
+  const out = run({
+    refs: [
+      { refs: ["[5] J. Howard. Data. https:", "//doi.org/10.1101/x.", "[6] K. Smith. Other."], numbered: true },
+      { refs: ["[1] A. Author. A study of con-", "stitutional law. 2020.", "[2] B. Author."], numbered: true },
+      { refs: ["Howard, J. Data. medRxiv", "https://doi.org/10.1101/x (2026).", "Smith, K. Other."], numbered: false },
+    ],
+  });
+  assert.deepEqual(out.refs, [
+    ["[5] J. Howard. Data. https://doi.org/10.1101/x.", "[6] K. Smith. Other."],
+    ["[1] A. Author. A study of constitutional law. 2020.", "[2] B. Author."],
+    ["Howard, J. Data. medRxiv https://doi.org/10.1101/x (2026).", "Smith, K. Other."],
+  ]);
+});
+
+test("the layout model's text and a raw span compare without their accents", { skip }, () => {
+  // assemble_pdf.fold_accents: a raw span with the accents merged (ě) against the layout model's line with the
+  // accent as its own glyph (ˇe), on a dotless i (Lo¨ıc) and after its letter (Grali´nski)
+  const out = run({ fold: ["Matěj", "Matˇej", "Lo¨ıc", "Grali´nski", "ȷ"] });
+  assert.deepEqual(out.fold, ["Matej", "Matej", "Loic", "Gralinski", "j"]);
+});
+
+test("a line of text comes out in NFC, from the text layer and from the layout model", { skip }, () => {
+  // a font can map an accent to a combining mark (U+0301) after its letter; clip_lines and box_lines compose it
+  const acute = String.fromCodePoint(0x301);
+  const out = run({
+    clip: [[["C", 0, 6], ["a", 6, 11], ["f", 11, 14], ["e", 14, 19], [acute, 14.5, 18.5]]],
+    box: [[`Cafe${acute}`, "au lait"]],
+  });
+  assert.deepEqual(out.clip, [["Caf\u00e9"]]);
+  assert.deepEqual(out.box, [["Caf\u00e9 au lait"]]);
 });

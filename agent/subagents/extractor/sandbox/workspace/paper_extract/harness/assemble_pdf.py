@@ -331,6 +331,31 @@ def join_lines(lines):
     return hyphenation.join_lines(lines, EVIDENCE)
 
 
+def carry_on(para, text):
+    """A paragraph broken by a column or page change goes on in the next box when that box starts in lower case or
+    with "(" and the paragraph does not end a sentence. Returns the two joined by the same rules as a line break
+    inside a box (a word hyphenated at the break is put back together), or None when text starts a new paragraph."""
+    if para is not None and re.match(r"^[a-z(]", text) and not re.search(r"[.!?:]$", para):
+        return join_lines([para, text])
+    return None
+
+
+def join_split_refs(refs, numbered):
+    """The layout model can split one reference in two ("5. Howard, … medRxiv" | "https://doi.org/… (2026)."): in a
+    numbered list (numbered=True) an entry without a number continues the one before; otherwise only one starting in
+    lower case or a URL. Any short token closed by . ) or ] counts as a number here: OCR prints "(20)", "19)", "12]"
+    or "uy)". The two are joined by the same rules as a line break inside a box."""
+    out = []
+    for r in refs:
+        cont = not re.match(r"^(?:\[\w+\]|[\[(]?\w{1,3}[.)\]])\s", r) if numbered \
+            else bool(re.match(r"^(?:[a-z]|https?://|doi[:.])", r))
+        if out and cont:
+            out[-1] = join_lines([out[-1], r])
+        else:
+            out.append(r)
+    return out
+
+
 def clip_lines(page, r, unreadable=None):
     """Text printed inside a region, line by line, in block order. Lines whose font has no character map (only
     control codes) are left out and counted in unreadable[0]."""
@@ -1161,28 +1186,16 @@ for it in items:
         flush()
         out.append("- " + re.sub(r"^[•●▪◦‣∙·\-–]\s*", "", text))
         continue
-    # a paragraph broken by a column or page change continues when the next box starts in lower case
-    if para is not None and re.match(r"^[a-z(]", text) and not re.search(r"[.!?:]$", para):
-        para = join_lines([para, text])      # the same rules as a line break inside a box
+    if (joined := carry_on(para, text)) is not None:
+        para = joined
         continue
     flush()
     para = text
 flush()
 
-# the layout model can split one reference in two ("5. Howard, … medRxiv" | "https://doi.org/… (2026)."): in a
-# numbered list an entry without a number continues the one before; otherwise only one starting in lower case or a URL.
-# Any short token closed by . ) or ] counts as a number here: OCR prints "(20)", "19)", "12]" or "uy)"
 _numbered = lambda r: re.match(r"^(?:\[\d+\]|\(?\d+[.)])\s", r)
 _is_numbered = bool(refs) and sum(bool(_numbered(r)) for r in refs) >= 0.6 * len(refs)
-_joined = []
-for r in refs:
-    cont = not re.match(r"^(?:\[\w+\]|[\[(]?\w{1,3}[.)\]])\s", r) if _is_numbered \
-        else bool(re.match(r"^(?:[a-z]|https?://|doi[:.])", r))
-    if _joined and cont:
-        _joined[-1] = join_lines([_joined[-1], r])
-    else:
-        _joined.append(r)
-refs = _joined
+refs = join_split_refs(refs, _is_numbered)
 
 
 def numbered_list_order(entries):
