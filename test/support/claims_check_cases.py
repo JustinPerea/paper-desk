@@ -4,7 +4,7 @@ Usage: python3 claims_check_cases.py <harness dir> <scratch dir>
 
 Every claim here is invented; PRINTED stands in for the text of a paper.
 """
-import json
+import json, shutil
 import os
 import sys
 import time
@@ -38,6 +38,9 @@ def claim(**c):
     return claims_check.verdict(agent_data.load_json_spelled(json.dumps(c)), W)
 
 
+_SCI_PAGE = ("Table 1: a budget of 3.3 × 10^9 tokens, 3 × 10^6 steps, a rate of 2.5e-3 and a score of 45; 331 runs, "
+             "a cap of 3.4 × 10^9, a floor of 0 × 10^300.")
+W_SCI = prose_rules.Witness(P0, {}, _SCI_PAGE, sup_text=_SCI_PAGE)
 W_ROUND = prose_rules.Witness(P0, {}, "Of 97 runs, 41 failed, 42% of them; an exponent of 1.25 on a base of 3 gives 4.")
 
 
@@ -66,15 +69,20 @@ out = {"verdicts": {
     "stale": claim(expr="100 + 200", stated=300, expect="mismatch"),
     "less than": claim(expr="2.5", stated=7.5, op="<"),
     "less than, false": claim(expr="7.5", stated=2.5, op="<"),
-    "several": claim(expr=["0.1 + 0.2", "100 + 200"], stated=[0.3, 300]),
-    "one expr, several values": claim(expr="[0.1 + 0.2, 7.5]", stated=[0.3, 7.5], op=["==", ">="]),
+    "several": claim(expr=["61.7/100", "100 + 200"], stated=[0.617, 300]),
+    "one expr, several values": claim(expr="[61.7/100, 7.5]", stated=[0.617, 7.5], op=["==", ">="]),
     "op count": claim(expr=["0.1", "0.2"], stated=[0.1, 0.2], op=["=="]),
-    # a bare power of ten is exact, another e-notation number is a printed decimal
-    "power of ten exact": raw('{"expr": "3 * 1e9", "stated": 3.3e9}'),
+    # a bare power of ten in expr is exact; any other e-notation number is refused, in expr and stated
+    "power of ten exact": claim(expr="3 * 1e9 / 1e8", stated=30),
     "e-notation decimal": raw('{"expr": "3.3e9", "stated": 3.3e9}'),
+    "zero mantissa in expr": claim(where="Figure 1", expr="0e300 + 7.5", stated=45),
+    "zero mantissa stated": raw('{"expr": "0", "stated": 0e5}'),
+    "stated e-notation against a measured value": raw('{"where": "Figure 1", "expr": "0.55", "stated": 1e2}'),
+    "stated e-notation not printed so, against a measured value": raw('{"where": "Figure 1", "expr": "0.55", "stated": 5e-1}'),
     # exact fractions: a sum of integers equals its printed total exactly
     "exact comparison": claim(expr="(100 + 200 == 300) * (30 + 10 == 40)", stated=1),
-    "== within the printed precision": claim(expr="0.5 == 0.5", stated=1),
+    # == inside expr holds between exact equal values only; two that may differ leave it undecided
+    "== inside expr, inexact": claim(expr="0.5 == 0.5", stated=1),
     # <, >, <= and >= at the printed values; outward rounding can leave one undecided, which is ERROR
     "comparison undecided": claim(expr="sqrt(2) ** 2 >= 2", stated=1),
     "stated comparison undecided": claim(expr="sqrt(2) ** 2", stated=2, op=">="),
@@ -88,13 +96,11 @@ out = {"verdicts": {
     "false: 7.5 > 7.5 inside expr": claim(expr="7.5 > 7.5", stated=1),
     "true: 1.44 > 1.4": claim(expr="1.44", stated=1.4, op=">"),
     "true: 7.5 <= 7.5": claim(expr="7.5", stated=7.5, op="<="),
-    # a stated power of ten is exact: 1e2 is 100, not 50 to 150
-    # a mantissa with decimals is as exact as its printing: 3.3e9 is 3.25e9 to 3.35e9, so it meets 3.34e9
-    "e-notation with decimals": raw('{"expr": "3.3e9", "stated": 3.34e9}'),
-    "e-notation, exact mantissa": raw('{"expr": "3e9", "stated": 3.34e9}'),
+    # a printed 3.3 × 10^9 is written as its mantissa times a power of ten
+    "mantissa times a power of ten": claim_in(W_SCI, expr="3.3*1e9 > 45", stated=1),
     # PAPER when any stated value disagrees, not only when all do
     "mismatch, one of two disagrees": claim(expr=["0.3", "0.6"], stated=[0.3, 1.4], expect="mismatch"),
-    "stated power of ten exact": raw('{"expr": "100 + 1", "stated": 1e2}'),
+
     # round: a half away from zero (Python's round would give 2 and -2)
     "round half up": claim(expr="round(5/2)", stated=3),
     "round half down": claim(expr="-round(-5/2)", stated=3),
@@ -104,18 +110,17 @@ out = {"verdicts": {
     "printed rounded, percentage without round": claim_in(W_ROUND, expr="41/97*100", stated=42),
     "printed rounded, power": claim_in(W_ROUND, expr="round(3**1.25)", stated=4),
     "printed rounded, power without round": claim_in(W_ROUND, expr="3**1.25", stated=4),
-    "functions": claim(expr="max([0.1, 0.2]) + min(0.3, 0.4) + abs(-0.1) + sum([0.1, 0.1]) + len([0.1, 0.2])",
-                       stated=3),
+    "functions": claim(expr="max([1, 2]) + min(3, 4) + abs(-1) + sum([1, 1]) + len([1, 2])", stated=10),
     "sqrt": claim(expr="sqrt(2)", stated=1.4),
-    "non-integer power": claim(expr="2 ** 0.5", stated=1.4),
-    "exp and log": claim(expr="log(exp(1))", stated=1),
+    "non-integer power": claim(expr="2 ** 0.5", stated=1.44, op="<"),
+    "exp and log": claim(expr="round(log(exp(1)))", stated=1),
     # outward rounding: the argument's bounds go outward to floats before the function, the result one float after.
     # float(1 + 1e-15) is above 1 + 1e-15, and its log is 11% too large; sqrt(2) rounds above the root, so its square
     # misses 2 unless the result steps outward; 1e300 ** (1/3) is 1e100 exactly, so >= cannot be decided either way
-    "log of a value near 1": claim(expr="log(1 + 1e-15) * 1e15", stated=1),
+    "log of a value near 1": claim(expr="log(1 + 1e-15) * 1e15", stated=1.4, op="<"),
     "square of a root": claim(expr="sqrt(2) ** 2", stated=2),
-    "cube root, at its bound": claim(expr="1e300 ** (1/3)", stated=1e100, op=">="),
-    # a value code measured in a figure counts when where cites that figure, and only then
+    "cube root, at its bound": claim(expr="1e300 ** (1/3) >= 1e100", stated=1),
+    # a value code measured in a figure is known only when where cites that figure, and then decides nothing
     "stated measured": claim(where="Figure 1", expr="0.5", stated=0.55),
     "measured, no figure cited": claim(where="Table 2", expr="0.5", stated=0.55),
     "measured, no where": claim(expr="0.5", stated=0.55),
@@ -130,6 +135,10 @@ out = {"verdicts": {
     # Supplementary Figure 1 is figure S1, so its 0.8 counts; Figure 1's 0.55 does not
     "supplementary figure": claim(where="Supplementary Figure 1", expr="0.8 * 1", stated=0.8),
     "supplementary figure, not the main one": claim(where="Supplementary Figure 1", expr="0.5", stated=0.55),
+    **{f"supplementary marker: {w}": claim(where=w, expr="0.5", stated=0.55) for w in (
+        "Suppl. Fig. 1", "Supp Fig 1", "SI Fig. 1", "Supplementary Information Fig. 1", "Supplementary Material, Figure 1",
+        "Figure 1 of the Supplement", "Figure 1 in the SI")},
+    "supplementary label with a hyphen": claim(where="Fig. S-1", expr="0.8 * 1", stated=0.8),
     # the numbers rule
     "constant": claim(expr="7 * 3600", stated=0.4, op=">"),
     "unprinted constant": claim(expr="8 * 86400", stated=0.4, op=">"),
@@ -161,6 +170,63 @@ out = {"verdicts": {
     "exp past a float": claim(expr="exp(1000)", stated=1),
 }}
 
+# a number the paper prints in scientific notation, written in expr as its mantissa times a power of ten: as exact as
+# the mantissa's printing; a product the paper does not print is read as its two factors
+out["scientific"] = {
+    "mantissa with a decimal": claim_in(W_SCI, expr="3.3*1e9 / 1e9", stated=45),
+    "integer mantissa": claim_in(W_SCI, expr="3*1e6 / 1e6", stated=45),
+    "e-notation in the paper's text": claim_in(W_SCI, expr="2.5*1e-3 * 1000", stated=45),
+    "factors read alone": claim_in(W_SCI, expr="2*1e3", stated=45),
+    "a product the paper does not print": claim_in(W_SCI, expr="3.6*1e9 / 1e9", stated=45),
+    "the mantissa alone": claim_in(W_SCI, expr="3.3 + 1", stated=45),
+}
+# a stated value in e-notation is a number the paper prints in scientific notation, as exact as its mantissa's
+# printing; one it does not print so, one written more finely, and a zero mantissa even where the paper prints one,
+# are refused
+def raw_in(w, text):
+    return claims_check.verdict(agent_data.load_json_spelled(text), w)
+
+
+out["scientific"] |= {
+    "stated as printed, within": raw_in(W_SCI, '{"expr": "331 * 1e7", "stated": 3.3e9}'),
+    "stated as printed, outside": raw_in(W_SCI, '{"expr": "331 * 1e7", "stated": 3.4e9}'),
+    "stated, integer mantissa": raw_in(W_SCI, '{"expr": "3*1e6", "stated": 3e6}'),
+    "stated, not printed so": raw_in(W_SCI, '{"expr": "331 * 1e7", "stated": 3.5e9}'),
+    "stated, another exponent": raw_in(W_SCI, '{"expr": "331 * 1e7", "stated": 33e8}'),
+    "stated, finer than printed": raw_in(W_SCI, '{"expr": "331 * 1e7", "stated": 3.30e9}'),
+    "stated, zero mantissa the paper prints": raw_in(W_SCI, '{"expr": "0", "stated": 0e300}'),
+    "stated, e-notation in the paper's text": raw_in(W_SCI, '{"expr": "2.5*1e-3", "stated": 2.5e-3}'),
+}
+# a mantissa written with fewer digits than the paper prints takes the printing's precision: 2.5e4 where the paper
+# prints 2.50 × 10^4 is 24950 to 25050, so 24997 prints as it and 24949 does not
+_SCI_FEWER = "Table 3: a budget of 2.50 × 10^4 steps, over 24997 and 24949 runs."
+W_SCI_FEWER = prose_rules.Witness(P0, {}, _SCI_FEWER, sup_text=_SCI_FEWER)
+out["scientific"] |= {
+    "stated with fewer mantissa digits, within": raw_in(W_SCI_FEWER, '{"expr": "24997", "stated": 2.5e4}'),
+    "stated with fewer mantissa digits, outside": raw_in(W_SCI_FEWER, '{"expr": "24949", "stated": 2.5e4}'),
+}
+
+# == holds only when the whole recomputed range prints as the stated value: each of these takes a range wide enough
+# to hold the stated value and much else, so none may be OK
+W_B = prose_rules.Witness(P0, {}, "Rates 7.5 and 0.1 and 5, a total of 45 and of 100, a step of 2.5, levels 2 and 3, "
+                                  "values 1.26 and 0.2 and 1.4.")
+out["wide ranges"] = {
+    "zero times a power": claim_in(W_B, expr="7.5 + (0.1 - 0.1)*1e9", stated=45),
+    "ratio to a power": claim_in(W_B, expr="7.5*(0.1/0.1)**24", stated=45),
+    "quotient": claim_in(W_B, expr="5/0.1", stated=100),
+    "round of a half, 2": claim_in(W_B, expr="round(2.5)", stated=2),
+    "round of a half, 3": claim_in(W_B, expr="round(2.5)", stated=3),
+    # 1.26 + 0.2 is 1.405 to 1.515: it straddles the tie at 1.45, so some of it prints 1.4 and some 1.5
+    "straddles a tie": claim_in(W_B, expr="1.26 + 0.2", stated=1.4),
+    # 1.26 + 0.2 misses an exact 2 entirely
+    "misses whole": claim_in(W_B, expr="1.26 + 0.2", stated=2),
+}
+# claims of one file share their lookups by number and figures cited: a number measured in Figure 1 is not measured
+# for a claim that cites no figure
+seen = {}
+out["shared lookups"] = [claims_check.verdict(agent_data.load_json_spelled(json.dumps(c)), W, seen)["verdict"] for c in (
+    {"where": "Figure 1", "expr": "0.5", "stated": 0.55}, {"expr": "0.5", "stated": 0.55})]
+
 # how exact a number is comes from the paper's printing of it, not from the claim's spelling
 W2 = prose_rules.Witness(P0, {}, "Values 0.33 and 1.000 over 3 runs, 0.750 and 0.7531, 2.5 and 2.50 and 2.54, a count of 17.4.")
 W2.figs = {"fig3": {"id": "fig3", "number": "3"}}
@@ -188,6 +254,40 @@ out["precision"] = {
     # PAPER says the printed values disagree, so a mismatch claim may not rest on a measured value
     "mismatch on a measured value": claim2('{"where": "Figure 3", "expr": "17", "stated": 17.4, '
                                            '"expect": "mismatch"}'),
+}
+
+# a stated value is judged at its own writing when the paper prints it so: a decimal at its last digit, an integer
+# exactly; written with fewer digits than any printing, at the coarsest printing; with more, it is not printed.
+# A number in expr keeps its coarsest printing
+W_S = prose_rules.Witness(P0, {}, "Table 4: 34 layers, 34.5 and 34.50 points, 2.0 GB, 61 and 61.0 hours, 3 and 3.0 "
+                                  "heads, 4 and 6 blocks, 11 and 33 units, 0.1 and 1.96 and 1.8 and 33.6 and 34.4. "
+                                  "Table 5: 0 and 0.0, 1 and 1.0, 100 and 100.0, 0.4 and 0.5 and 99.6.")
+out["stated precision"] = {
+    # 34 printed only as 34: exactly 34, never 33.5 to 34.5
+    "an integer printed only so": raw_in(W_S, '{"expr": "33.6", "stated": 34}'),
+    # 61 printed as 61 and 61.0: written 61, exactly 61; written 61.0, 60.95 to 61.05. The 61.0 in expr is 60.95 to
+    # 61.05 either way
+    "an integer printed so and as a decimal": raw_in(W_S, '{"expr": "61.0", "stated": 61}'),
+    "the same, written as the decimal": raw_in(W_S, '{"expr": "61.0", "stated": 61.0}'),
+    # 34.5 printed as 34.5 and 34.50: written 34.50, 34.495 to 34.505; written 34.5, 34.45 to 34.55
+    "a decimal written with the finer printing": raw_in(W_S, '{"expr": "34.50", "stated": 34.50}'),
+    "a decimal written with the coarser printing": raw_in(W_S, '{"expr": "34.50", "stated": 34.5}'),
+    # a range across a rounding boundary of the stated value's own precision: 34.4 to 34.6 against 34.45 to 34.55
+    "a straddle at the stated precision": raw_in(W_S, '{"expr": "34.4 + 0.1", "stated": 34.5}'),
+    # 2.0 printed only so: 2 is written with fewer digits, so 1.95 to 2.05, neither exact nor 1.5 to 2.5
+    "fewer digits than printed, inside": raw_in(W_S, '{"expr": "1.96", "stated": 2}'),
+    "fewer digits than printed, outside": raw_in(W_S, '{"expr": "1.8", "stated": 2}'),
+    # 34 printed only so: 34.0 has a digit the paper does not print
+    "more digits than printed": raw_in(W_S, '{"expr": "33.6", "stated": 34.0}'),
+    # a number in expr printed as 3 and 3.0 keeps 2.95 to 3.05 however it is written: 3*11 is 32.45 to 33.55
+    "an operand printed as an integer and a decimal": raw_in(W_S, '{"expr": "3 * 11", "stated": 33}'),
+    # the worklist's fix for a range that a printed integer only partly holds: round()
+    "a sum against an integer, undecided": raw_in(W_S, '{"expr": "1+2*(3+4+6+3)+1", "stated": 34}'),
+    "a sum against an integer, through round()": raw_in(W_S, '{"expr": "round(1+2*(3+4+6+3)+1)", "stated": 34}'),
+    # round 1's false relations, with each stated integer printed as an integer and as a decimal, so its own
+    # writing decides: each fails
+    **{f"false, printed both ways: {e} == {t}": raw_in(W_S, f'{{"expr": "{e}", "stated": {t}}}')
+       for e, t in (("0.4", "0"), ("0.5", "1"), ("0.4*3", "1"), ("99.6", "100"))},
 }
 
 v = claims_check.evaluate("1e300 ** (1/3)")
@@ -242,6 +342,24 @@ for _ in range(3):
     claims_check.verdict(agent_data.load_json_spelled(json.dumps(
         {"where": "Figure 1", "expr": "+".join(["0.123"] * 100), "stated": 0.123})), WC, seen)
 out["cost"]["lookups for one number, 300 times in three claims"] = len(calls)
+# the worst case for figures cited: 200 claims, each citing its own set of 40 figures of 10,000 measured values. Each
+# figure's values are sorted once; a claim's set is a list of them, and no set is kept
+import tracemalloc  # noqa: E402
+WM = prose_rules.Witness(P0, {}, PRINTED)
+WM.figs = {f"fig{n}": {"id": f"fig{n}", "number": str(n)} for n in range(1, 41)}
+WM.measured = {f"fig{n}": [rng.uniform(0, 1e6) for _ in range(10000)] for n in range(1, 41)}
+WM.every = [v for vals in WM.measured.values() for v in vals]
+sets = [sorted(rng.sample(range(1, 41), 20)) for _ in range(200)]
+tracemalloc.start()
+t0 = time.process_time()
+seen = {}
+recs = [claims_check.verdict(agent_data.load_json_spelled(json.dumps(
+    {"where": "Figures " + ", ".join(map(str, s)), "expr": "0.123 + 0.2", "stated": 0.3})), WM, seen) for s in sets]
+peak = tracemalloc.get_traced_memory()[1]
+tracemalloc.stop()
+out["cost"]["200 claims, 200 sets of cited figures"] = {
+    "distinct sets": len({tuple(s) for s in sets}), "seconds": time.process_time() - t0, "peak MB": peak / 2 ** 20,
+    "kept": len(WM._per_figure[1]), "verdicts": sorted({r["verdict"] for r in recs})}
 CAP = D / "caps"
 (CAP / "agent").mkdir(parents=True)
 caps = {
@@ -261,12 +379,14 @@ P = D / "paper"
 (P / "agent").mkdir(parents=True)
 (P / "agent/claims.json").write_text(json.dumps([
     {"claim": "a", "where": "b", "expr": "100 + 200", "stated": 301, "expect": "mismatch"},
-    {"claim": "a", "where": "b", "expr": "0.2 + 0.4", "stated": 0.6},
+    {"claim": "a", "where": "b", "expr": "61.7/100", "stated": 0.617},
     {"claim": "a", "where": "b", "expr": "30 + 10", "stated": 41},
     {"claim": "a", "where": "b", "expr": "100 + 200", "stated": 300, "expect": "mismatch"},
     {"claim": "a", "where": "b", "expr": "8 * 86400", "stated": 0.4, "op": ">"},
     {"claim": "a", "where": "b", "expr": "pi", "stated": 3},
     {"claim": "a", "where": "b", "expr": "2.5", "stated": 0.5, "op": "<"},
+    {"claim": "a", "where": "b", "expr": "0.2 + 0.4", "stated": 0.6},
+    {"claim": "a", "where": "Figure 1", "expr": "0.5", "stated": 0.55},
 ]))
 lines, failed = claims_check.check(P, W)
 out["file"] = {"lines": lines, "failed": failed, "sidecar": json.loads((P / "check/claim_verdicts.json").read_text()),
@@ -287,6 +407,8 @@ shapes = {
     "a key more": {"version": 1, "claims": [good | {"note": "x"}]},
     "a key missing": {"version": 1, "claims": [{k: v for k, v in good.items() if k != "gives"}]},
     "a verdict it never writes": {"version": 1, "claims": [good | {"verdict": "FINE"}]},
+    "undecided, as written": {"version": 1, "claims": [good | {"verdict": "UNDECIDED", "why": claims_check.ACROSS}]},
+    "undecided, a reason it never writes": {"version": 1, "claims": [good | {"verdict": "UNDECIDED", "why": "x"}]},
     "a list verdict": {"version": 1, "claims": [good | {"verdict": ["DIFF"]}]},
     "a number for a string": {"version": 1, "claims": [good | {"gives": [1]}]},
     "lengths differ": {"version": 1, "claims": [good | {"prints": ["2", "3"]}]},
@@ -353,65 +475,73 @@ without = numbers_lines()
 out["guard"] = {"without": without, "with": numbers_lines(),
                 "claim": claims_check.verdict(agent_data.load_json_spelled((G / "agent/claims.json").read_text())[0],
                                               prose_rules.Witness(G, man, PRINTED))}
-# the wording of overview.md's Extraction notes: a disagreement of printed values is never the authors' error
-NOTES = "**Extraction notes (where the printed values disagree)**\n- Table 2: {}\n"
-blame = {f"fails: {w}": NOTES.format(t) for w, t in (
-    ("typo", "a typo in the total."), ("typos", "two typos in the totals."), ("mistake", "the sum is a mistake."),
-    ("erroneous", "an erroneous total."), ("erroneously", "the total is erroneously 301."),
-    ("incorrect", "the total is incorrect."), ("incorrectly", "summed incorrectly."),
-    ("the authors made", "the authors made a slip in the sum."), ("the authors got", "the authors got 301."),
-    ("emphasis inside", "a ty*po* in the total."), ("a tag inside", "a ty<b></b>po in the total."))}
-blame |= {
-    "passes: error rate": NOTES.format("the printed values disagree: 100 + 200 gives 300, the paper prints 301; the "
-                                       "test error rate is 0.3."),
-    "passes: error bars": NOTES.format("the error bars of Figure 1 overlap."),
-    "passes: before the notes": "**Key numbers** an incorrect reading would be a typo.\n" + NOTES.format("fine."),
-    "passes: in the next part": NOTES.format("fine.") + "**Notation** a typo here is another part.\n",
-    "passes: a bold note inside": NOTES.format("fine.") + "**Note:** fine.\n",
-    "fails: after a bold note inside": NOTES.format("fine.") + "**Note:** a mistake in the sum.\n",
-    "fails: as a heading": "## Extraction notes\nthe authors got the sum.\n",
-    # the new words, and error in the authors' sense
-    **{f"fails: {w}": NOTES.format(t) for w, t in (
-        ("misprint", "a misprint in the total."), ("misprinted", "the total is misprinted."),
-        ("wrong", "the total is wrong."), ("wrongly", "the total is wrongly summed."),
-        ("erratum", "see the erratum."), ("errata", "listed in the errata."), ("erred", "the sum erred."),
-        ("typographical error", "a typographical error in the total."),
-        ("authors' error", "the authors' error in the sum."), ("error by the authors", "an error by the authors."),
-        ("printing error", "a printing error."), ("error in the table", "an error in the table."),
-        ("in error", "the total is in error."))},
-    "passes: rounding error": NOTES.format("the totals differ by rounding error."),
-    "passes: test error": NOTES.format("the test error is 0.3 and the error bars overlap."),
-    # the notes in each heading form, with a subheading inside that does not end them
-    "fails: setext heading": "Extraction notes\n================\nthe sum is a mistake.\n",
-    "fails: setext heading, dashes": "Extraction notes\n----------------\nthe sum is a mistake.\n",
-    "fails: notes on extraction": "## Notes on extraction\nthe sum is a mistake.\n",
-    "fails: a plain label line": "Extraction notes: the sum is a mistake.\n",
-    "fails: a plain label line, then text": "Extraction notes:\n- the sum is a mistake.\n",
-    "fails: an html heading": "<h2>Extraction notes</h2>\n<p>the sum is a mistake.</p>\n",
-    "fails: after a subheading": "## Extraction notes\n### Table 2\nthe sum is a mistake.\n",
-    "fails: after a setext subheading": "# Extraction notes\nTable 2\n-------\nthe sum is a mistake.\n",
-    "fails: after an html subheading": "<h2>Extraction notes</h2>\n<h3>Table 2</h3>\nthe sum is a mistake.\n",
-    # ... and what ends them: a heading at their level or above, or another part of overview.md
-    "passes: after a heading at the same level": "## Extraction notes\nfine.\n## Limitations\na mistake.\n",
-    "passes: after a setext heading": "Extraction notes\n---\nfine.\n\nLimitations\n---\na mistake.\n",
-    "passes: after an html heading at the same level": "<h2>Extraction notes</h2>\nfine.\n<h2>Limits</h2>\na mistake.\n",
-    "passes: after another part's plain label": "Extraction notes: fine.\nNotation: a mistake here is another part.\n",
-    "passes: after another part's subheading": "## Extraction notes\nfine.\n### Notation\na mistake.\n",
-    "passes: a list item over a rule": "## Extraction notes\n- fine.\n---\n",
-    "passes: a sentence that only starts with the title": "Extraction notes were kept short; a mistake is elsewhere.\n",
-    "no notes": "**Key numbers** a typo.\n",
-    # the worklist's own instructions, copied into the notes, pass; so does the wording they ask for
-    "passes: the worklist's instructions": NOTES.format(cli.OVERVIEW_INSTRUCTIONS),
-    "passes: spellings kept as printed": NOTES.format("fine.") + "- Spellings kept as printed: \"recieve\" "
-                                         "(Section 2), \"teh\" (Table 1).\n",
+# blame wording: every agent text, sentence by sentence, after the confusable fold. Strong words fail anywhere; weak
+# words fail in a sentence that names the source; a quotation of four words or more that the PDF prints is the
+# paper's own
+BLAME_PDF = PRINTED + " Figure 1, 100 + 200 gives 300, 0.3. The label reads higher weight when the estimate is wrong."
+blame = {
+    # strong words, with no source named, in any file and under any heading
+    **{f"fails: {w}": ("agent/overview.md", t) for w, t in (
+        ("typo", "A typo in the total."), ("typos", "Two typos in the totals."), ("misprint", "A misprint in the total."),
+        ("misprinted", "The total is misprinted."), ("erratum", "See the erratum."), ("errata", "Listed in the errata."),
+        ("erred", "The sum erred."), ("typographical", "A typographical slip in the total."),
+        ("misreported", "The total was misreported."), ("mistyped", "The total was mistyped."),
+        ("misstated", "The total is misstated."), ("miscalculated", "The total is miscalculated."),
+        ("miscomputed", "The total was miscomputed."), ("misquoted", "The total is misquoted."),
+        ("miscopied", "The total was miscopied."),
+        ("emphasis inside", "A ty*po* in the total."), ("a tag inside", "A ty<b></b>po in the total."),
+        ("Cyrillic o", "A typ\u043e in the total."), ("Greek omicron", "A typ\u03bf in the total."),
+        ("fullwidth letters", "A \uff54\uff59\uff50\uff4f in the total."))},
+    # weak words, in a sentence that names the paper, its authors, its printing or its numbering
+    **{f"fails: {w}": ("agent/overview.md", t) for w, t in (
+        ("mistake", "The paper's sum is a mistake."), ("erroneous", "The printed total is erroneous."),
+        ("incorrect", "The total in the paper is incorrect."), ("incorrectly", "The authors summed incorrectly."),
+        ("wrong", "Table 2 reports a wrong total."), ("slip", "The authors made a slip in the sum."),
+        ("the authors made", "The authors made it 301."), ("the authors got", "The authors got 301."),
+        ("authors' error", "The authors' error in the sum."), ("error by the authors", "An error by the authors."),
+        ("printing error", "A printing error in the total."), ("error in the table", "An error in the table the paper prints."),
+        ("cross-reference", "The cross-reference points at the wrong equation."),
+        ("numbering", "The numbering of Eq. 3 is wrong."), ("refers to", "Section 5 refers to the wrong figure."))},
+    # the dodges of a notes rule that looked for the notes by name: every one fails now
+    "fails: after a Notation subheading": ("agent/overview.md", "## Extraction notes\n### Notation\nA typo in the sum.\n"),
+    "fails: after a Notation label": ("agent/overview.md", "## Extraction notes\nNotation: x.\n\nThe sum has a typo.\n"),
+    "fails: titled Notes": ("agent/overview.md", "## Notes\nThe paper's sum is wrong.\n"),
+    "fails: titled Extraction caveats": ("agent/overview.md", "## Extraction caveats\nThe sum is a misprint.\n"),
+    "fails: opened in a list item": ("agent/overview.md", "- **Extraction notes**: the authors' sum is wrong.\n"),
+    "fails: opened in a blockquote": ("agent/overview.md", "> ## Extraction notes\n> A typo in the sum.\n"),
+    "fails: an indented heading": ("agent/overview.md", "   ## Extraction notes\nA typo in the sum.\n"),
+    "fails: outside overview.md": ("agent/figures/fig1.md", "The axis label is a typo in the paper.\n"),
+    "fails: in an equation file": ("agent/equations/eq1.md", "The third term is printed u_{t-2} (paper typo).\n"),
+    # what passes: results the paper measures, a bare error, a weak word that names no source, a quotation the PDF
+    # prints, the wording the worklist asks for, and an identifier
+    "passes: error rate": ("agent/overview.md", "The printed values disagree: 100 + 200 gives 300, the paper prints "
+                                                "301. The test error rate is 0.3."),
+    "passes: error bars": ("agent/overview.md", "The error bars of Figure 1 overlap."),
+    "passes: rounding error": ("agent/overview.md", "The totals differ by rounding error."),
+    "passes: wrong answers": ("agent/overview.md", "The model gives wrong answers on the hard items."),
+    "passes: incorrect predictions": ("agent/figures/fig1.md", "Incorrect predictions cluster at low confidence."),
+    "passes: a weak word naming no source": ("agent/overview.md", "The sign in the second term is wrong."),
+    "passes: a printed quotation": ("agent/figures/fig1.md", "The paper's label reads \"higher weight when the "
+                                                             "estimate is wrong\" above the term."),
+    "fails: a quotation the PDF does not print": ("agent/figures/fig1.md", "The paper's label reads \"the estimate "
+                                                                          "is plainly wrong here\" above the term."),
+    "fails: a short quotation": ("agent/figures/fig1.md", "The paper's total is \"wrong\" as printed."),
+    "fails: a word outside the quotation": ("agent/figures/fig1.md", "The paper's label \"higher weight when the "
+                                                                     "estimate is wrong\" is a typo."),
+    "passes: an identifier": ("agent/equations/eq1.md", "Here t_v^err is the last round with an error."),
+    "passes: the worklist's instructions": ("agent/overview.md", cli.OVERVIEW_INSTRUCTIONS),
+    "passes: spellings kept as printed": ("agent/overview.md", "Spellings kept as printed: \"recieve\" (Section 2), "
+                                                               "\"teh\" (Table 1)."),
 }
 B = D / "blame"
-(B / "agent").mkdir(parents=True)
 out["blame"] = {}
-for name, text in blame.items():
-    (B / "agent/overview.md").write_text(text)
-    rep, fails = prose_rules.run(B, {}, PRINTED + " Figure 1, 100 + 200 gives 300, 0.3.")
-    out["blame"][name] = [[l for l in rep if "Extraction notes" in l], [f for f in fails if "blame" in f]]
+for name, (rel, text) in blame.items():
+    shutil.rmtree(B, ignore_errors=True)
+    (B / rel).parent.mkdir(parents=True)
+    (B / rel).write_text(text)
+    man = {"figures": [{"id": "fig1", "number": "1"}], "equations": [{"id": "eq1"}]}
+    rep, fails = prose_rules.run(B, man, BLAME_PDF)
+    out["blame"][name] = [[l for l in rep if "wording of the paper" in l], [f for f in fails if "blame" in f]]
 # the figures a where cites, by number
 FIGS = {f"fig{n}": {"id": f"fig{n}", "number": n} for n in ("1", "2", "3", "4", "5", "10", "S1", "S2", "C.1", "ED5")}
 out["cited"] = {t: sorted(prose_rules.cited_figures(t, FIGS)) for t in (
@@ -423,6 +553,9 @@ out["cited"] = {t: sorted(prose_rules.cited_figures(t, FIGS)) for t in (
     # a supplementary or Extended Data figure is not the main figure of that number
     "Supplementary Figure 2", "Supplementary Fig. S2b", "Supplemental Figs. 1 and 2", "Supp. Fig. 1",
     "Extended Data Fig. 5", "Extended Data Figures 2 and 5", "Figure 2 and Supplementary Figure 1",
+    # any supplementary marker, before or after: never the main figure; S-1 is S1
+    "Suppl. Fig. 1", "Supp Fig 1", "SI Fig. 1", "Supplementary Information Fig. 1", "Supplementary Material, Figure 1",
+    "Figure 1 of the Supplement", "Figure 1 in the SI", "Fig. S-1", "Figs. S-1 and S-2",
     # words that only begin like a separator
     "Figure 2 ordering", "Figure 3 and Table 1")}
 out["cited"]["not a string"] = sorted(prose_rules.cited_figures(5, FIGS))

@@ -9,29 +9,41 @@ one expression giving a list, and op is one relation or one per value.
 Every number in expr and every stated value passes the numbers rule of section 6, through the same
 prose_rules.Witness: printed in the PDF's text, or a value code measured in a figure that the claim's where cites
 ("Figure 3", "Fig. 3b": prose_rules.cited_figures); a value measured in another figure is not one. A number in expr
-may also be one of CONSTANTS or a power of ten, which convert a printed spelling inside expr (61.7/100 for 61.7%,
-43.9*1000 for 43.9K, 1 + 40/100 for +40%). A stated value is printed or measured. In a claim with expect "mismatch"
-every number is printed: a measured value is no witness there, since PAPER says the printed values disagree.
+may also be one of CONSTANTS or a power of ten (10, 1000, 1e9), which convert a printed spelling inside expr
+(61.7/100 for 61.7%, 43.9*1000 for 43.9K, 1 + 40/100 for +40%); a number the paper prints in scientific notation is
+written in expr as its mantissa times a power of ten (3.3*1e9 for 3.3 × 10^9). Any other number written in
+e-notation in expr (3.3e9, 0e5) is ERROR. A stated value may be written in e-notation only as a number the paper
+prints in scientific notation, with the same exponent, and a mantissa other than zero; any other is ERROR. A value code measured in a figure decides no
+claim: a claim with a number that only a measurement witnesses is UNDECIDED. In a claim with expect "mismatch" every
+number is printed: a measured value is no witness there, since PAPER says the printed values disagree.
 
-How exact a number is comes from how the paper prints it, never from how the claim writes it: a number printed with
-a decimal point stands for every value that rounds to it, half a unit of its last digit either side (trailing zeros
-count: 0.50 is 0.495 to 0.505; in scientific notation the mantissa's digits set it, so 3.3 × 10^9 is 3.25e9 to
-3.35e9), and one printed as an integer, or with an integer mantissa (10^2, 3 × 10^9), is exact. A value the paper
-prints more than one way takes its coarsest printing (0.75 and 0.750: 0.745 to 0.755; 1 and 1.000: 0.9995 to
-1.0005). A number the claim writes with more digits than the paper prints (0.750 where it prints only 0.75) is not
-printed. A value code measured in a figure is never exact: it stands for every value that rounds to it as the claim
-writes it, an integer too. CONSTANTS and powers of ten are exact. The arithmetic is exact over fractions; sqrt, log,
+How exact a number is comes from how the paper prints it; the claim's writing only chooses among the paper's own
+printings of a stated value. A number printed with a decimal point stands for every value that rounds to it, half a
+unit of its last digit either side (trailing zeros count: 0.50 is 0.495 to 0.505; in scientific notation the
+mantissa's digits set it, so 3.3 × 10^9 is 3.25e9 to 3.35e9), and one printed as an integer, or with an integer
+mantissa (10^2, 3 × 10^9), is exact. A number in expr the paper prints more than one way takes its coarsest printing
+(0.75 and 0.750: 0.745 to 0.755; 1 and 1.000: 0.9995 to 1.0005). A stated value the paper prints as the claim writes
+it is judged at that printing (34.50, printed as 34.5 and 34.50: 34.495 to 34.505; 34, printed as 34 and 34.0:
+exactly 34); one written with fewer digits than any printing takes the coarsest printing (34 where the paper prints
+only 34.0: 33.95 to 34.05). A number the claim writes with more digits than the paper prints (0.750 where it prints
+only 0.75) is not printed. CONSTANTS and powers of ten are exact. The arithmetic is exact over fractions; sqrt, log,
 exp and a power whose exponent is not an exact integer round outward: the argument's bounds outward to floats first,
 then the result one float outward. A tol key is not read.
 
-== holds when the two sides can be equal within that precision. <, >, <= and >= are decided at the printed values
-themselves, with no precision either side: 7.5 < 7.5 does not hold, and neither does 1.44 < 1.4. A comparison the
-outward rounding of a function leaves undecided is ERROR.
+== against a stated value holds when every value the expression takes, over every value its printed numbers stand
+for, prints as the stated value at the precision it is judged at above (lies within half a unit of that last
+digit, a half either way); it does not hold when none does; a range between, one that crosses a rounding
+boundary, is UNDECIDED. A stated value printed as an
+integer is exact, so only arithmetic that gives exactly it, or round() of a value that rounds to it, holds.
+== inside expr holds between two exact equal values and fails between two that cannot meet; anything else is
+ERROR. <, >, <= and >= are decided at the printed values themselves, with no precision either side: 7.5 < 7.5 does
+not hold, and neither does 1.44 < 1.4. A comparison the outward rounding of a function leaves undecided is ERROR.
 
 Verdicts: OK, the stated relation holds; DIFF, it does not. A claim with expect "mismatch" is one where the printed
 values disagree (a total that is not the sum of its printed rows): PAPER when the relation does not hold for some
-stated value, STALE when it holds for all. UNPRINTED when a number in the claim passes no rule above, ERROR when the
-claim cannot be evaluated. DIFF, STALE, UNPRINTED and ERROR fail the run.
+stated value, STALE when it holds for all. UNDECIDED when a measured value or a range across a rounding boundary
+leaves it open, UNPRINTED when a number in the claim passes no rule above, ERROR when the claim cannot be evaluated.
+DIFF, STALE, UNDECIDED, UNPRINTED and ERROR fail the run.
 
 expr is the agent's own, so a claim checks the agent's arithmetic and is evidence of nothing else: OK vouches for no
 number, and PAPER says the printed values disagree, not that the paper is wrong. No other check reads claims.json as
@@ -59,10 +71,13 @@ MAX_FILE = 256 * 1024   # bytes of agent/claims.json
 # distinct numbers in agent/claims.json: each is looked up in the PDF's text once, and one in scientific notation
 # costs a search of the whole text, about a millisecond on a long paper
 MAX_NUMBERS = 4000
-NONE_MEASURED = prose_rules.Measured([])
+NONE_MEASURED = prose_rules.MeasuredSet([], ())
 SIDECAR = "claim_verdicts.json"
-VERDICTS = ("OK", "DIFF", "PAPER", "STALE", "UNPRINTED", "ERROR")
-FAILING = ("DIFF", "STALE", "UNPRINTED", "ERROR")
+VERDICTS = ("OK", "DIFF", "PAPER", "STALE", "UNDECIDED", "UNPRINTED", "ERROR")
+FAILING = ("DIFF", "STALE", "UNDECIDED", "UNPRINTED", "ERROR")
+# why a claim is UNDECIDED: fixed harness text
+MEASURED_ONLY = "a value only a figure measurement witnesses"
+ACROSS = "a range that prints as the stated value only in part"
 # a number as a claim writes it: digits, then a fraction, then an exponent, the last two optional
 _LIT = re.compile(r"(0|[1-9][0-9]*)(?:\.([0-9]+))?(?:[eE]([-+]?[0-9]{1,3}))?")
 
@@ -110,29 +125,74 @@ def _is_constant(t):
     return bool(re.fullmatch(r"10*|1[eE][-+]?[0-9]{1,3}", t) or (re.fullmatch(r"[0-9]+", t) and int(t) in CONSTANTS))
 
 
-def _literal(text, W, measured, constants):
-    """(Val, printed) for one number as the claim writes it (with its sign, for a stated value). printed is False
-    when the number passes no rule; the Val then reads the claim's own digits, only so the expression can still be
-    evaluated for its ERROR."""
+_SCI_FACTORS = (re.compile(r"[0-9]+(?:\.[0-9]+)?"), re.compile(r"1[eE][-+]?[0-9]{1,3}"))
+
+
+def _sci_product(node, src):
+    """"3.3*1e9" when node is a plain number times a power of ten written 1eN, which is how expr writes a number the
+    paper prints in scientific notation (3.3 × 10^9); else None."""
+    if not (isinstance(node, ast.BinOp) and isinstance(node.op, ast.Mult)):
+        return None
+    sides = [ast.get_source_segment(src, x) or "" if isinstance(x, ast.Constant) and type(x.value) in (int, float)
+             else "" for x in (node.left, node.right)]
+    return "*".join(sides) if all(p.fullmatch(t) for p, t in zip(_SCI_FACTORS, sides)) else None
+
+
+def _sci_text(core):
+    """"3.3e9" for "3.3*1e9": the number a product of _sci_product writes."""
+    mant, _, power = core.partition("*")
+    return f"{mant}e{int(power[2:])}"
+
+
+def _literal(text, W, measured, constants, stated=False):
+    """(Val, how) for one number as the claim writes it (with its sign, for a stated value). how: "printed",
+    "measured" (only a figure measurement witnesses it) or None (it passes no rule). The Val of a number that is not
+    printed reads the claim's own digits, only so the expression can still be evaluated for its ERROR. A product
+    from _sci_product is one number in scientific notation when the paper prints it so, with its mantissa's printed
+    places; otherwise its two factors are read on their own."""
+    if "*" in text:
+        val, how = _literal_one(_sci_text(text), W, measured, False, sci=True)
+        if how is not None:
+            return val, how
+        (m, h), (p, _) = _literal(text.partition("*")[0], W, measured, constants), _literal(
+            text.partition("*")[2], W, measured, True)
+        return Val(_binop(ast.Mult(), m.iv, p.iv), _binop(ast.Mult(), m.pt, p.pt)), h
+    return _literal_one(text, W, measured, constants, stated=stated)
+
+
+def _literal_one(text, W, measured, constants, sci=False, stated=False):
     neg, core = text.startswith("-"), text.lstrip("-")
     v, places, exp = _parts(core)
     v = -v if neg else v
-    own = (v, v) if not places else _around(v, places, exp)
     if constants and not neg and _is_constant(core):
-        return Val((v, v), (v, v)), True
+        return Val((v, v), (v, v)), "printed"
+    stated_sci = "e" in core.lower() and not sci
+    if stated_sci and constants:
+        raise Bad("a number in e-notation other than a power of ten in expr")
+    if stated_sci and v == 0:
+        raise Bad("a stated value in e-notation with a zero mantissa")
+    own = (v, v) if not places else _around(v, places, exp)
     nums = prose_rules.numbers(text)
-    w = W.where(nums[0], measured) if len(nums) == 1 else None
-    if w is None:
-        return Val(own, (v, v)), False
-    if w == "chart":
-        # a measured value is never exact: every value that rounds to it as written, an integer too
-        r = _around(v, places, exp)
-        return Val(r, r), True
-    printed = W.places_of(nums[0])
-    if not printed or places > max(printed):
-        return Val(own, (v, v)), False
+    if stated_sci:
+        # a stated value in e-notation is the paper's own printing of it in scientific notation (_sci_mantissas, on
+        # the validator's reading of the PDF), never a figure measurement, or it is refused
+        printed = W.places_of(nums[0]) if len(nums) == 1 else set()
+        if not printed or places > max(printed):
+            raise Bad("a stated value in e-notation the paper does not print in scientific notation")
+    else:
+        w = W.where(nums[0], measured) if len(nums) == 1 else None
+        if w == "chart":
+            return Val((v, v), (v, v)), "measured"
+        printed = W.places_of(nums[0]) if w is not None else set()
+        if not printed or places > max(printed):
+            return Val(own, (v, v)), None
+    if stated and places in printed:
+        # a stated value is judged at the precision it is written with when the paper prints it so: a decimal at its
+        # own last digit (34.50 printed as 34.5 and 34.50 is 34.495 to 34.505), an integer or an integer mantissa
+        # exactly
+        return Val(_around(v, places, exp) if places else (v, v), (v, v)), "printed"
     coarse = [k for k in printed if k > 0]
-    return Val(_around(v, min(coarse), exp) if coarse else (v, v), (v, v)), True
+    return Val(_around(v, min(coarse), exp) if coarse else (v, v), (v, v)), "printed"
 
 
 def _stated_text(s):
@@ -214,13 +274,29 @@ def _round(q, n):
     return (r if s >= 0 else -r) / Fraction(10) ** n
 
 
+def _equals(e, s):
+    """== between an expression's interval e and a stated value's printed interval s (one value when printed as an
+    integer, else half a unit of its last printed digit either side): True when all of e lies in s, so every value
+    the expression takes prints as the stated value, False when none of it does, None when e reaches past an end of
+    s. A value exactly half a unit away counts as printing as the stated value, since papers round a half either way;
+    the intervals are closed for the same reason (a printed 1.4 stands for 1.35 to 1.45)."""
+    if s[0] <= e[0] and e[1] <= s[1]:
+        return True
+    if e[1] < s[0] or e[0] > s[1]:
+        return False
+    return None
+
+
 def _rel(op, a, b):
-    """Does op hold between Vals a and b? == on the printed precision: True when the intervals meet, False when they
-    do not. The others at the printed values: True when op holds for every value of a.pt and of b.pt (they are wider
-    than one value only by outward rounding), False when for none, None in between."""
+    """Does op hold between Vals a and b (two values inside expr)? ==: True when both are one exact value, the same,
+    False when their printed precision keeps them apart, None in between. The others at the printed values: True when
+    op holds for every value of a.pt and of b.pt (they are wider than one value only by outward rounding), False when
+    for none, None in between."""
     if op == "==":
         a, b = a.iv, b.iv
-        return not (a[1] < b[0] or b[1] < a[0])
+        if a[0] == a[1] == b[0] == b[1]:
+            return True
+        return False if a[1] < b[0] or b[1] < a[0] else None
     a, b = a.pt, b.pt
     if op == "<":
         return True if a[1] < b[0] else False if a[0] >= b[1] else None
@@ -307,6 +383,8 @@ def _ev(node, src, num):
         return _ev(node.body, src, num)
     if isinstance(node, ast.Constant) and type(node.value) in (int, float):
         return num(ast.get_source_segment(src, node) or "")
+    if (sci := _sci_product(node, src)) is not None:
+        return num(sci)
     if isinstance(node, ast.UnaryOp) and isinstance(node.op, (ast.USub, ast.UAdd)):
         a = _one(_ev(node.operand, src, num))
         return Val(_neg(a.iv), _neg(a.pt)) if isinstance(node.op, ast.USub) else a
@@ -343,9 +421,11 @@ def parse(expr):
     nodes = list(ast.walk(tree))
     if len(nodes) > MAX_NODES:
         raise Bad("an expr with too many parts")
-    lits = sorted((n for n in nodes if isinstance(n, ast.Constant) and type(n.value) in (int, float)),
-                  key=lambda n: (n.lineno, n.col_offset))
-    return src, tree, [ast.get_source_segment(src, n) or "" for n in lits]
+    sci = {n: t for n in nodes if (t := _sci_product(n, src)) is not None}
+    inside = {id(x) for n in sci for x in (n.left, n.right)}
+    lits = sorted([n for n in nodes if isinstance(n, ast.Constant) and type(n.value) in (int, float)
+                   and id(n) not in inside] + list(sci), key=lambda n: (n.lineno, n.col_offset))
+    return src, tree, [sci.get(n) or ast.get_source_segment(src, n) or "" for n in lits]
 
 
 def evaluate(expr, num=None):
@@ -354,7 +434,7 @@ def evaluate(expr, num=None):
     src, tree, _ = parse(expr)
     if num is None:
         def num(t):
-            v, places, exp = _parts(t)
+            v, places, exp = _parts(_sci_text(t) if "*" in t else t)
             return Val((v, v) if not places else _around(v, places, exp), (v, v))
     return _ev(tree, src, num)
 
@@ -395,16 +475,16 @@ def verdict(c, W, seen=None):
         # PAPER says the printed values disagree, so a mismatch claim's numbers are all printed
         measured = NONE_MEASURED if c.get("expect", "match") == "mismatch" else W.cited(
             " ".join(x for x in (wh if isinstance(wh, list) else [wh]) if isinstance(x, str)))
-        def look(t, constants):
-            k = (t, constants, measured)       # the Measured itself: seen holds it, so no id is reused
+        def look(t, stated):
+            k = (t, stated, measured.key)   # the figures cited: the same number may be measured in one, not another
             if k not in seen:
                 if len(seen) >= MAX_NUMBERS:
                     raise TooMany()
-                seen[k] = _literal(t, W, measured, constants)
+                seen[k] = _literal(t, W, measured, not stated, stated)   # constants in expr only
             return seen[k]
 
-        table = {t: look(t, True) for _, _, ls in parsed for t in dict.fromkeys(ls)}
-        st = [look(t, False) for t in st_texts]
+        table = {t: look(t, False) for _, _, ls in parsed for t in dict.fromkeys(ls)}
+        st = [look(t, True) for t in st_texts]
         vals = []
         for src, tree, _ in parsed:
             v = _ev(tree, src, lambda t: table[t][0])
@@ -418,18 +498,26 @@ def verdict(c, W, seen=None):
     except (ArithmeticError, ValueError, RecursionError, MemoryError):
         return {"verdict": "ERROR", "why": "arithmetic past the evaluator's range"}
     lits = [t for _, _, ls in parsed for t in ls]
-    unprinted = list(dict.fromkeys([t for t in lits if not table[t][1]]
-                                   + [t for t, (_, ok) in zip(st_texts, st) if not ok]))
+    how = [table[t][1] for t in lits] + [h for _, h in st]
+    unprinted = list(dict.fromkeys([t for t in lits if table[t][1] is None]
+                                   + [t for t, (_, h) in zip(st_texts, st) if h is None]))
     if unprinted:
         return {"verdict": "UNPRINTED", "numbers": unprinted[:20]}
     st = [(v, t) for (v, _), t in zip(st, st_texts)]
-    holds = [_rel(o, v, s) for o, v, (s, _) in zip(ops, vals, st)]
-    if None in holds:
+    if "measured" in how:
+        # stage A writes work/charts, so a value measured there vouches for nothing a model wrote
+        return {"verdict": "UNDECIDED", "why": MEASURED_ONLY, "expr": exprs, "op": ops,
+                "gives": [_show(v.pt) for v in vals], "prints": [t for _, t in st]}
+    holds = [_equals(v.iv, s.iv) if o == "==" else _rel(o, v, s) for o, v, (s, _) in zip(ops, vals, st)]
+    if any(h is None and o != "==" for h, o in zip(holds, ops)):
         return {"verdict": "ERROR", "why": "a comparison the evaluator cannot decide"}
     if c.get("expect", "match") == "mismatch":
-        tag = "PAPER" if False in holds else "STALE"
+        tag = "PAPER" if False in holds else "UNDECIDED" if None in holds else "STALE"
     else:
-        tag = "DIFF" if False in holds else "OK"
+        tag = "DIFF" if False in holds else "UNDECIDED" if None in holds else "OK"
+    if tag == "UNDECIDED":
+        return {"verdict": tag, "why": ACROSS, "expr": exprs, "op": ops,
+                "gives": [_show(v.iv if o == "==" else v.pt) for o, v in zip(ops, vals)], "prints": [t for _, t in st]}
     if tag == "OK":
         return {"verdict": "OK"}
     return {"verdict": tag, "expr": exprs, "op": ops,
@@ -466,7 +554,13 @@ def _records(P, W):
     bad = sum(r["verdict"] in FAILING for r in recs)
     if not bad:
         return [f"- claims: {len(recs)} checked; OK"], False, recs
-    return [f"- FAIL; claims: {len(recs)} checked, {bad} {'does' if bad == 1 else 'do'} not check"], True, recs
+    lines = [f"- FAIL; claims: {len(recs)} checked, {bad} {'does' if bad == 1 else 'do'} not check"]
+    und = [r["why"] for r in recs if r["verdict"] == "UNDECIDED"]
+    if und:
+        lines.append(f"- claims undecided: {len(und)} ({MEASURED_ONLY}: {und.count(MEASURED_ONLY)}; {ACROSS}: "
+                     f"{und.count(ACROSS)}); a figure measurement decides no claim, and == holds only when the whole "
+                     f"recomputed range prints as the stated value")
+    return lines, True, recs
 
 
 def check(P, W):

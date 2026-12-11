@@ -499,38 +499,53 @@ the claim states. A claim that states several values ("improve by 4.5 and 7.0") 
 with a list of expressions (or one expression returning a list); `op` is one value or one per stated value, and
 the claim holds only if every pair holds.
 
-Every number in `expr`, and every stated value, must be printed in the paper, or measured by code in a figure that
-the claim's `where` cites by number ("Figure 3", "Fig. 3b", "Figs. 2, 3, and 4"; "Supplementary Figure 2" is figure
-S2, never Figure 2); a value measured in another figure does not count. A number in `expr` may also be 0, 1, 2, 12, 24, 60, 365, 3600, 1024 or a power
-of ten, which convert a printed spelling inside `expr`: `61.7/100` for 61.7%, `43.9*1000` for 43.9K, `1 + 40/100`
-for +40%. Physical constants are not numbers the paper prints. How exact a number is comes from how the paper prints
-it, not from how the claim writes it: a number printed with a decimal point stands for every value that rounds to it
-(`0.50` is 0.495 to 0.505; 3.3 × 10^9 is 3.25e9 to 3.35e9), and one printed as an integer, or with an integer
-mantissa (`1e9`, 3 × 10^9), is exact. A value printed more than one way takes its coarsest printing, and a number
-written with more digits than the paper prints (`0.750` where it prints `0.75`) does not count as printed. A value
-measured in a figure is never exact, and never counts in a claim with `"expect": "mismatch"`, whose numbers must all
-be printed. A value the paper prints rounded is compared through `round()`, which rounds a half away from zero:
-`round(41/97*100) == 42` for a percentage printed as 42%, `round(3**1.25) == 4` for a power printed as 4, where
-`41/97*100 == 42` and `3**1.25 == 4` are `DIFF`. A `tol` key is not read.
+Every number in `expr`, and every stated value, must be printed in the paper. A number in `expr` may also be 0, 1,
+2, 12, 24, 60, 365, 3600, 1024 or a power of ten, which convert a printed spelling inside `expr`: `61.7/100` for
+61.7%, `43.9*1000` for 43.9K, `1 + 40/100` for +40%, `3.3*1e9` for 3.3 × 10^9. Any other number in e-notation in
+`expr` is `ERROR`. A stated value is written in e-notation (`3.3e9`) only for a number the paper prints in
+scientific notation, with that exponent and a mantissa other than zero, and is as exact as the printed mantissa; any
+other stated value in e-notation is `ERROR`. Physical constants are not numbers the paper prints. How exact a number is
+comes from how the paper prints it: a number printed with a decimal point stands for every value that rounds to it
+(`0.50` is 0.495 to 0.505), and one printed as an integer is exact. A number in `expr` that the paper prints more than
+one way takes its coarsest printing. A stated value the paper prints as the claim writes it is judged at that
+printing (`34.50`, printed as 34.5 and 34.50, is 34.495 to 34.505; `34`, printed as 34 and 34.0, is exactly 34), and
+one written with fewer digits than any printing takes the coarsest (`34` where the paper prints only 34.0 is 33.95 to
+34.05). A number written with more digits than the paper prints (`0.750` where it prints `0.75`) does not count as
+printed. A value the paper prints rounded is compared through `round()`,
+which rounds a half away from zero: `round(41/97*100) == 42` for a percentage printed as 42%, `round(3**1.25) == 4`
+for a power printed as 4, where `41/97*100 == 42` and `3**1.25 == 4` are `DIFF`. A `tol` key is not read.
 
-`==` holds when the two sides can be equal within that precision; `<`, `>`, `<=` and `>=` are decided at the printed
-values themselves (`7.5 < 7.5` does not hold). A claim is `OK` when its relation holds and `DIFF` when it does not; a
-comparison the outward rounding of `sqrt`, `log`, `exp` or a power leaves undecided is `ERROR`. When the printed values
-themselves disagree (a total that is not the sum of its printed rows), set `"expect": "mismatch"`: the claim is
-`PAPER` when they disagree and `STALE` when they agree. `UNPRINTED` marks a number that passes none of the rules
-above, `ERROR` a claim that cannot be evaluated. `DIFF`, `STALE`, `UNPRINTED` and `ERROR` fail the run. The report
-is published and `claims.json` is not, so the report counts the claims and the ones that do not check (a file of
-more than 200 claims, over 256 KB or with more than 4,000 distinct numbers fails whole); each
+A value code measured in a figure is known to a claim whose `where` cites that figure by number ("Figure 3",
+"Fig. 3b", "Figs. 2, 3, and 4"; "Supplementary Figure 2", "Suppl. Fig. 2", "Fig. S-2" and "Figure 2 of the
+Supplement" are figure S2, never Figure 2), and to no other claim. It decides nothing: a claim that rests on one is
+`UNDECIDED`, and in a claim with `"expect": "mismatch"`, whose numbers must all be printed, it is `UNPRINTED`.
+
+`==` holds when the whole range the recomputed side can take prints as the stated value, that is when it lies inside
+the range the stated value stands for, ends included (papers round a half either way); it fails when none of the range does, and is `UNDECIDED` when only part does (`0.2 + 0.4` against a printed
+0.6: 0.5 to 0.7). `<`, `>`, `<=` and `>=` are decided at the printed values themselves (`7.5 < 7.5` does not hold).
+Inside `expr`, `==` holds between two exact equal values, fails between two that cannot meet, and is `ERROR`
+otherwise. A claim is `OK` when its relation holds and `DIFF` when it does not; a comparison the outward rounding of
+`sqrt`, `log`, `exp` or a power leaves undecided is `ERROR`. When the printed values themselves disagree (a total
+that is not the sum of its printed rows), set `"expect": "mismatch"`: the claim is `PAPER` when they disagree and
+`STALE` when they agree. `UNPRINTED` marks a number that passes none of the rules above, `ERROR` a claim that cannot
+be evaluated. `DIFF`, `STALE`, `UNDECIDED`, `UNPRINTED` and `ERROR` fail the run. The report is published and
+`claims.json` is not, so the report counts the claims and the ones that do not check, and the undecided ones by
+reason (a file of more than 200 claims, over 256 KB or with more than 4,000 distinct numbers fails whole); each
 claim's verdict, with what its `expr` gives and what the paper prints, is on the worklist (from
-`check/claim_verdicts.json`). Where `overview.md`'s Extraction notes mention a `PAPER` claim, word it as the
-worklist does: "the printed values disagree: <expr> gives X, the paper prints Y", without blaming the authors.
-List spellings the paper prints as kept as printed, without calling them errors. Section 6 fails Extraction notes
-that use "typo", "typographical error", "misprint", "mistake", "erroneous", "incorrect", "wrong", "erratum",
-"erred", "the authors made" or "the authors got", or "error" with the authors or the paper's text as its author or
-place ("the authors' error", "an error in the table", "a printing error"); a bare "error" passes, as in test error,
-error bars or rounding error. The notes run from their heading or label ("Extraction notes" or "Notes on
-extraction", as a `#`, underlined or `<h2>` heading, a bold label or a plain "Extraction notes:" line) to the next
-heading at their level or above, or the next part of `overview.md`; a subheading inside them does not end them.
+`check/claim_verdicts.json`).
+
+Where `overview.md`'s Extraction notes mention a `PAPER` claim, word it as the worklist does: "the printed values
+disagree: <expr> gives X, the paper prints Y", without blaming the paper or its authors. List spellings the paper
+prints as kept as printed, without calling them errors. Section 6 reads every agent file but `claims.json`,
+`ocr_misreads.json` and `measure_disputes.json`, sentence by sentence, after folding look-alike letters and markup
+inside a word, and fails one that words the paper's printing as an error. "Typo", "typographical", "misprint",
+"erratum", "erred", "mistype", "misreport", "misstate", "miscalculate", "miscompute", "misquote" and "miscopy" fail in
+any sentence. "Wrong", "incorrect", "mistake", "erroneous", "slip", "error" with the authors or the paper's text as
+its author or place, "the authors made" and "the authors got" fail in a sentence that names the paper, its authors,
+its printing, a caption, a cross-reference, a label or numbering, or what a numbered table, figure, equation or
+section reports. A bare "error" passes (test error, error bars, rounding error), and so does one of the second group
+in a sentence that names none of those ("wrong answers"). A quotation of four words or more that the paper prints
+is the paper's own wording, and a word inside it does not count.
 ## Output bundle (`<papers_root>/<id>/out/`)
 
 - `paper.md`: the full paper, in reading order, with labeled extraction notes

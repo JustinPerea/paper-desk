@@ -633,6 +633,23 @@ class Measured:
         return any(_close(w, x, tol) for w in a[max(0, i - 2):i + 2])
 
 
+class MeasuredSet(Measured):
+    """The values of several figures, each read through that figure's own Measured, built once per figure, so a
+    claim citing a new set of figures costs a list, not a sort. key: the figure ids, sorted."""
+
+    def __init__(self, parts, key):
+        self.parts, self.key = list(parts), tuple(key)
+
+    def __iter__(self):
+        return (v for p in self.parts for v in p)
+
+    def __len__(self):
+        return sum(len(p) for p in self.parts)
+
+    def near(self, x, tol):
+        return any(p.near(x, tol) for p in self.parts)
+
+
 # ---------- links, @handles, instructions ----------
 
 _URLCH = r"[^\s<>()\[\]\"'`]"
@@ -1123,84 +1140,67 @@ def agent_texts(files, P):
 
 # ---------- wording of the Extraction notes ----------
 
-# The Extraction notes in overview.md say where the printed values disagree (section 4's PAPER claims). That the
-# printed values disagree is what the check shows, not that the authors erred, so the notes may not word it as
-# their error. A bare "error" passes: papers use it for what they measure (test error, error bars, rounding error);
-# "error" fails only with the authors or the paper's text as its author or place.
-BLAME = [(w, re.compile(rf"(?i)\b{rx}\b")) for w, rx in (
-    ("typo", r"typos?"), ("typographical error", r"typographical\s+errors?"), ("misprint", r"misprint(?:s|ed)?"),
-    ("mistake", r"mistakes?"), ("erroneous", r"erroneous(?:ly)?"), ("incorrect", r"incorrect(?:ly)?"),
-    ("wrong", r"wrong(?:ly)?"), ("erratum", r"errat(?:um|a)"), ("erred", r"erred"),
+# Agent text may say where the printed values disagree (section 4's PAPER claims) and list spellings kept as printed,
+# but never word either as the paper's or its authors' error: that the printed values disagree is what the check
+# shows, not that the authors erred. Every agent text section 6 reads is checked, sentence by sentence, after the
+# confusable fold (_fold), so no heading, title or look-alike letter moves a sentence out of reach. Strong words
+# almost never describe a result and fail in any sentence. Weak words also describe what a paper measures (a model's
+# wrong answers, a slip of a sliding block), so they fail only in a sentence that names the source: the paper, its
+# authors, its printing or its numbering. A weak word in a sentence that names no source passes (the sign in the
+# second term is wrong): a limit of a wording rule, which no accounting of the paper relies on. A word inside a
+# quotation of four words or more that the PDF's text prints word for word is the paper's own and does not count.
+BLAME_STRONG = [(w, re.compile(rf"(?i)\b{rx}\b")) for w, rx in (
+    ("typo", r"typo(?:s|graph(?:ic|ical)(?:ly)?)?"), ("misprint", r"misprint(?:s|ed|ing)?"),
+    ("erratum", r"errat(?:um|a)"), ("mistype", r"mistyp(?:e|es|ed|ing)"), ("misreport", r"misreport(?:s|ed|ing)?"),
+    ("misstate", r"misstat(?:e|es|ed|ing|ements?)"), ("miscalculate", r"miscalculat(?:e|es|ed|ing|ions?)"),
+    ("miscompute", r"miscomput(?:e|es|ed|ing|ations?)"), ("misquote", r"misquot(?:e|es|ed|ing|ations?)"),
+    ("miscopy", r"miscop(?:y|ies|ied|ying)"), ("erred", r"err(?:ed|ing)"))]
+BLAME_WEAK = [(w, re.compile(rf"(?i)\b{rx}\b")) for w, rx in (
+    ("wrong", r"wrong(?:ly|s)?"), ("incorrect", r"incorrect(?:ly|ness)?"), ("mistake", r"mistak(?:e|es|en|enly)"),
+    ("erroneous", r"erroneous(?:ly)?"), ("slip", r"slip(?:s|ped|ping)?"),
     ("error", r"(?:authors?(?:'s?|\u2019s?)?\s+(?:own\s+)?errors?|errors?\s+(?:by|of|from|on\s+the\s+part\s+of)\s+the"
               r"\s+authors?|(?:printing|reporting|copying|calculation|arithmetic(?:al)?|transcription)\s+errors?"
               r"|(?:an?|the)\s+errors?\s+in\s+the\s+(?:paper|text|table|caption|sum|total|arithmetic|calculation)|in\s+error)"),
     ("the authors made", r"the\s+authors\s+made"), ("the authors got", r"the\s+authors\s+got"))]
-# the notes' title, and the other parts of overview.md (README: overview structure), as a line names them
-_NOTES_TITLE = r"(?:extraction\s+notes?|notes?\s+on\s+(?:the\s+)?extraction)\b"
-_PART_TITLE = (r"(?:about\s+this\s+file|map\s+of\s+the\s+paper|paper\s+in\s+one\s+paragraph|key\s+numbers|"
-               r"setup\s+at\s+a\s+glance|notation|abbreviations)\b")
-_ATX = re.compile(r"[ \t]{0,3}(#{1,6})[ \t]+(.*)")
-_HTML_H = re.compile(r"(?i)[ \t]*<h([1-6])\b[^>]*>[ \t]*(.*)")
-_UNDERLINE = re.compile(r"[ \t]{0,3}(=+|-+)[ \t]*")
-_LIST_ITEM = re.compile(r"[ \t]*(?:[-*+]|\d+[.)])(?:[ \t]|$)")
-# a label that opens a part without a heading: bold (**Notation**, __Notation:__) or plain at the start of a line
-# (Notation: ...)
-_LABEL = re.compile(r"[ \t]*(?:\*\*|__)?[ \t]*")
+BLAME = BLAME_STRONG + BLAME_WEAK
+# a sentence that names the source: the paper, its authors, its printing, its numbering and cross-references
+NAMES_SOURCE = re.compile(
+    r"(?i)\b(?:the\s+(?:paper|pdf|text|authors?|original|caption|source|manuscript|article)|authors?(?:'s?|\u2019s?)?"
+    r"|print(?:s|ed|ing)?|typeset|as\s+(?:printed|typeset|written|given|reported)|cross[-\s]?references?"
+    r"|labels?|labell?ed|numbering|numbered|(?:refers?|referring|points?|pointing)\s+to"
+    r"|(?:table|figure|fig\.|eq\.|equation|section)\s*[a-z]?\d+[a-z]?\s+(?:reports?|lists?|gives?|shows?|states?|says?|prints?))\b")
+# a sentence: up to . ! or ? before a space and a capital, a blank line, or a list item, heading or table row
+_SENTENCE_END = re.compile(r"(?<=[.!?])\s+(?=[\"\u201c(]?[A-Z])|\n[ \t]*\n|\n(?=[ \t]*(?:[-*+>]|\d+[.)]|#|\|))")
+_QUOTE = re.compile(r"\"([^\"\n]+)\"|\u201c([^\u201d\n]+)\u201d|\u00ab([^\u00bb\n]+)\u00bb")
 
 
-def _opens(lines, i):
-    """(level, title text, lines the opener takes) when line i opens a part: a heading, ATX (#), setext (a line
-    underlined with = or -) or HTML (<h2>), at its level; or a bold or plain label, below every heading (7)."""
-    l = lines[i]
-    m = _ATX.match(l) or _HTML_H.match(l)
-    if m:
-        return (len(m.group(1)) if m.re is _ATX else int(m.group(1))), m.group(2), 1
-    if (i + 1 < len(lines) and l.strip() and _UNDERLINE.fullmatch(lines[i + 1]) and not _LIST_ITEM.match(l)
-            and not _UNDERLINE.fullmatch(l)):
-        return (1 if lines[i + 1].strip()[0] == "=" else 2), l, 2
-    return 7, l, 1
+def _words_of(t):
+    return " ".join(re.findall(r"\w+", t.lower()))
 
 
-def _titled(text, title, label):
-    """Does a part's title text start with title? As a label (level 7), only bold, or plain with a colon after."""
-    t = re.sub(r"(?i)</?[a-z][^>]*>", "", text)
-    if not label:
-        return re.match(r"[ \t]*(?:\*\*|__|\*|_)?[ \t]*" + title, t, re.I) is not None
-    return re.match(r"[ \t]*(?:\*\*|__)[ \t]*" + title, t, re.I) is not None or re.match(
-        r"[ \t]*" + title + r"[^\n:]{0,40}:", t, re.I) is not None
-
-
-def notes_spans(overview):
-    """The Extraction notes of overview.md, each from its opening line (a heading, setext or HTML heading, or a bold
-    or plain label, titled "Extraction notes" or "Notes on extraction") to the next heading at its level or above, or
-    the next line that opens another part of overview.md. A subheading inside the notes does not end them, nor does
-    a bold label that opens no part (**Note:**)."""
-    lines = overview.split("\n")
-    out, i = [], 0
-    while i < len(lines):
-        lev, text, take = _opens(lines, i)
-        if not _titled(text, _NOTES_TITLE, lev == 7):
-            i += 1
+def blame_hits(texts, printed):
+    """(word, file) for each BLAME word agent text uses as the paper's or its authors' error: texts as agent_texts
+    gives them (NOT_PROSE left out), printed the PDF's text as B reads it (for quotations)."""
+    pdf = f" {_words_of(_fold(printed))} "
+    out = []
+    for rel, t in texts:
+        if rel in NOT_PROSE:
             continue
-        body, j = [text], i + take
-        while j < len(lines):
-            lv, tx, tk = _opens(lines, j)
-            if (lv < 7 and lv <= lev) or _titled(tx, _PART_TITLE, lv == 7) or _titled(tx, _NOTES_TITLE, lv == 7):
-                break
-            body.append("\n".join(lines[j:j + tk]))
-            j += tk
-        out.append("\n".join(body))
-        i = j
+        found = set()
+        for v in views(t):
+            for sent in _SENTENCE_END.split(_fold(v)):
+                quoted = [m.span(next(g for g in (1, 2, 3) if m.group(g) is not None)) for m in _QUOTE.finditer(sent)
+                          if len((q := _words_of(next(x for x in m.groups() if x is not None))).split()) >= 4
+                          and f" {q} " in pdf]
+                source = NAMES_SOURCE.search(sent) is not None
+                for tier, rules in ((True, BLAME_STRONG), (source, BLAME_WEAK)):
+                    if not tier:
+                        continue
+                    for w, rx in rules:
+                        if any(not any(a <= m.start() and m.end() <= b for a, b in quoted) for m in rx.finditer(sent)):
+                            found.add(w)
+        out += [(w, rel) for w, _ in BLAME if w in found]
     return out
-
-
-def blame_words(overview):
-    """The BLAME words the Extraction notes of overview.md use, in either view of the text; None when it has none."""
-    spans = notes_spans(overview)
-    if not spans:
-        return None
-    found = {w for notes in spans for v in views(notes) for w, rx in BLAME if rx.search(v)}
-    return [w for w, _ in BLAME if w in found]
 
 
 # ---------- the section ----------
@@ -1225,35 +1225,48 @@ def given_names(man, data_names):
             | {f"agent/data/{n}" for n in agent_data.claimed(figs, data_names)})
 
 
-# a figure cited in text: "Figure 3", "Fig. 3b", "Figs. 2 and 4", "Figures 2-4" (its two ends), "Figure S1", "Fig. C.1"
-_FIG_LABEL = r"(?:[a-z]\.?)?\d+(?:\.\d+)?[a-z]?"
+# a figure cited in text: "Figure 3", "Fig. 3b", "Figs. 2 and 4", "Figures 2-4" (its two ends), "Figure S1", "Fig. S-1",
+# "Fig. C.1"
+_FIG_LABEL = r"(?:[a-z][.-]?)?\d+(?:\.\d+)?[a-z]?"
 # a list of labels: "1, 2, and 3", "2 and 4", "2-4" (a range cites its two ends), "S1 or S2"
 _FIG_SEP = r"\s*(?:,(?:\s*(?:and|or|&)(?![a-z]))?|and(?![a-z])|or(?![a-z])|&|-|\u2013|to(?![a-z]))\s*"
-# what may stand before Figure: a supplementary figure is not the main figure of the same number, nor is one of the
-# Extended Data
-FIG_CITE = re.compile(rf"(?i)(?:\b(supplementary|supplemental|supp\.|extended\s+data)\s+)?\b(?:figures?|figs?\.?)\s*"
-                      rf"({_FIG_LABEL}(?:{_FIG_SEP}{_FIG_LABEL})*)\b")
+# a supplementary marker: Supplementary, Supplemental, Suppl., Supp, SI, or Supplement after the figure ("Figure 2 of
+# the Supplement"); with a word after it (Supplementary Information, Supplementary Material,)
+_SUPP = r"supplementa(?:ry|l)|suppl?\.?|si"
+# what may stand before Figure, or after it: a supplementary figure is not the main figure of the same number, nor is
+# one of the Extended Data
+FIG_CITE = re.compile(rf"(?i)(?:\b({_SUPP}|extended\s+data)\b\.?(?:\s+(?:information|materials?|data|online|section|"
+                      rf"appendix)\b)?\s*,?\s+)?\b(?:figures?|figs?\.?)\s*({_FIG_LABEL}(?:{_FIG_SEP}{_FIG_LABEL})*)\b"
+                      rf"(?:\s+(?:in|of|from)\s+(?:the\s+)?({_SUPP}|supplement|extended\s+data)\b)?")
+
+
+def _fig_label(x):
+    """A figure label as cited_figures compares it: lower case, and a separator after a leading letter dropped
+    (S-1 and S.1 are S1)."""
+    return re.sub(r"^([a-z])[.-](?=\d)", r"\1", str(x).strip().lower())
 
 
 def cited_figures(text, figs):
     """The ids of figs ({id: manifest figure}) that text cites by number (FIG_CITE): a figure whose number is a label
     cited, or a label with a panel letter after a digit (Fig. 3b, Fig. 3B cite Figure 3). A range cites its two
-    ends. "Supplementary Figure 2" cites the figure numbered S2 (and "Supplementary Figure S2" too), never Figure 2;
-    "Extended Data Fig. 5" cites one numbered ED5 or E5, never Figure 5."""
+    ends. "Supplementary Figure 2" cites the figure numbered S2 (and "Supplementary Figure S2", "Suppl. Fig. 2",
+    "SI Fig. 2", "Supplementary Material, Figure 2" and "Figure 2 of the Supplement" too), never Figure 2; "Fig. S-2"
+    is Fig. S2; "Extended Data Fig. 5" cites one numbered ED5 or E5, never Figure 5."""
     labels = set()
     for m in FIG_CITE.finditer(text if isinstance(text, str) else ""):
-        pre = (m.group(1) or "").lower()
+        pre = re.sub(r"\s+", " ", (m.group(1) or m.group(3) or "").lower())
         for lab in re.findall(_FIG_LABEL, m.group(2), re.I):
-            lab = lab.lower()
+            lab = _fig_label(lab)
             got = [lab]
             if lab[-1].isalpha() and lab[-2:-1].isdigit():
                 got.append(lab[:-1])
-            if pre.startswith("supp"):
-                got = [x if x[0].isalpha() else "s" + x for x in got]
-            elif pre:
+            if pre == "extended data":
                 got = [p + x for x in got for p in ("ed", "e")] if not got[0][0].isalpha() else got
+            elif pre:
+                # any supplementary marker: only a figure numbered S… (never a main or an appendix figure)
+                got = [x if x[0] == "s" else "s" + x for x in got]
             labels.update(got)
-    return {fid for fid, f in figs.items() if str(f.get("number", "")).strip().lower() in labels}
+    return {fid for fid, f in figs.items() if _fig_label(f.get("number", "")) in labels}
 
 
 class Witness:
@@ -1295,15 +1308,17 @@ class Witness:
         self.every = [v for w in self.measured.values() for v in w]
 
     def cited(self, text):
-        """The values code measured in the figures text cites (cited_figures): what a claim's where may draw on, as
-        Measured, one per set of figures."""
+        """The values code measured in the figures text cites (cited_figures): what a claim's where may draw on, as a
+        MeasuredSet over one Measured per figure. Those are built once per figure and kept, at most one per figure of
+        the manifest; a set of figures is never kept."""
         key = tuple(sorted(cited_figures(text, self.figs)))
-        held = self.__dict__.get("_cited")
-        if held is None or held[0] is not self.measured:     # measured replaced: the cache is of the old values
-            held = self._cited = (self.measured, {})
-        if key not in held[1]:
-            held[1][key] = Measured([v for fid in key for v in self.measured.get(fid, [])])
-        return held[1][key]
+        held = self.__dict__.get("_per_figure")
+        if held is None or held[0] is not self.measured:     # measured replaced: the kept ones are of the old values
+            held = self._per_figure = (self.measured, {})
+        for fid in key:
+            if fid not in held[1]:
+                held[1][fid] = Measured(self.measured.get(fid, []))
+        return MeasuredSet([held[1][fid] for fid in key], key)
 
     def where(self, num, vals):
         """'pdf', 'chart' or None for a Num (see witnessed), with vals the measured values it may match."""
@@ -1379,14 +1394,14 @@ def run(P, man, pdf_text, page_text="", sup_text="", witness=None):
     if num_bad:
         fails.append("agent text: numbers not in the paper")
 
-    # the Extraction notes word a disagreement of printed values as what it is, without blaming the authors
-    blame = blame_words(dict(texts).get("agent/overview.md", ""))
-    if blame is not None:
-        rep.append("- wording of the Extraction notes in `agent/overview.md`: " + (
-            "OK" if not blame else f"FAIL ({', '.join(blame)}): where the printed values disagree, say so, without "
-                                   "blaming the authors; a spelling kept from the paper is \"as printed\""))
-        if blame:
-            fails.append("agent text: blame wording")
+    # agent text words a disagreement of printed values as what it is, without blaming the paper or its authors
+    blame = blame_hits(texts, pdf_text + "\n" + page_text)
+    rep.append("- wording of the paper's printed values and spellings in agent files: " + (
+        "OK" if not blame else "FAIL (" + "; ".join(f"{w} in `{rel}`" for w, rel in blame[:12]) + "): where the printed "
+                               "values disagree, say so, without blaming the paper or its authors; a spelling kept "
+                               "from the paper is \"as printed\""))
+    if blame:
+        fails.append("agent text: blame wording")
 
     # characters that print nothing
     inv = [(rel, invisible(t)) for rel, t in texts if invisible(t)]

@@ -24,6 +24,7 @@ except ImportError:
     PY = str(REPO / ".venv/bin/python") if (REPO / ".venv/bin/python").exists() else sys.executable
 
 sys.path.insert(0, str(HARNESS))
+import claims_check  # noqa: E402
 import fetch as fetch_mod  # noqa: E402
 import owned  # noqa: E402
 import prose_rules  # noqa: E402
@@ -145,6 +146,8 @@ _CLAIM_RECORDS = {
     "ERROR": {"why": lambda v: isinstance(v, str)},
     "UNPRINTED": {"numbers": _STRS},
     **{v: {"expr": _STRS, "op": _STRS, "gives": _STRS, "prints": _STRS} for v in ("DIFF", "PAPER", "STALE")},
+    "UNDECIDED": {"why": lambda v: v in (claims_check.MEASURED_ONLY, claims_check.ACROSS), "expr": _STRS, "op": _STRS,
+                  "gives": _STRS, "prints": _STRS},
 }
 
 
@@ -199,13 +202,21 @@ def claim_items(P):
                     "expect to mismatch.")
         elif v == "STALE":
             text = f"Claim {i} has expect mismatch, but the printed values agree: {_claim_says(r)}. Remove expect."
+        elif v == "UNDECIDED" and r["why"] == claims_check.MEASURED_ONLY:
+            text = (f"Claim {i} rests on a value only a figure measurement gives: {_claim_says(r)}. A value measured "
+                    "in a figure decides no claim; base the claim on numbers the paper prints, or remove it.")
+        elif v == "UNDECIDED":
+            text = (f"Claim {i} is undecided: {_claim_says(r)}, and over every value the printed numbers stand for "
+                    "the result prints as the stated value only in part. Where the paper prints the result rounded, "
+                    "compare through round() (round(41/97*100) == 42); if the printed numbers cannot settle it, "
+                    "remove the claim.")
         elif v == "UNPRINTED":
-            text = (f"Claim {i} uses numbers the paper does not print as written and code did not measure in a figure "
-                    f"its where cites: {', '.join(r['numbers'])}. Write each number in expr as the paper prints it, "
-                    "with no more digits than it prints, and convert there with 0, 1, 2, 12, 24, 60, 365, 3600, 1024 "
-                    "or a power of ten (61.7/100 for 61.7%, 43.9*1000 for 43.9K); a stated value must be printed or "
-                    "measured. A value read from a figure counts only when where names that figure (\"Figure 3\", "
-                    "\"Fig. 3b\"), and never in a claim with expect mismatch, whose numbers must all be printed.")
+            text = (f"Claim {i} uses numbers the paper does not print as written: {', '.join(r['numbers'])}. Write "
+                    "each number in expr as the paper prints it, with no more digits than it prints, and convert "
+                    "there with 0, 1, 2, 12, 24, 60, 365, 3600, 1024 or a power of ten (61.7/100 for 61.7%, "
+                    "43.9*1000 for 43.9K, 3.3*1e9 for 3.3 × 10^9; no other e-notation in expr); a stated value must "
+                    "be printed, and is written in e-notation (3.3e9) only for a number the paper prints in "
+                    "scientific notation.")
         else:
             text = f"Claim {i} cannot be evaluated: {r['why']}."
         out.append({"claim": i, "verdict": v, "instructions": text})
