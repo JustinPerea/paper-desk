@@ -599,9 +599,38 @@ def witnessed(num, paper, vals, pdf_text="", pdf_words=frozenset(), ids=frozense
     if not (math.isfinite(num.value) and math.isfinite(num.tol)) or re.match(r"-?0\d{2}", num.canon or ""):
         return None
     # a negative number needs a negative value; a positive one may name a negative value's size
-    if any(abs((v if num.value < 0 else abs(v)) - num.value) <= num.tol + 1e-9 * max(1.0, abs(v)) for v in vals):
+    if isinstance(vals, Measured):
+        return "chart" if vals.near(num.value, num.tol) else None
+    if any(_close(v if num.value < 0 else abs(v), num.value, num.tol) for v in vals):
         return "chart"
     return None
+
+
+def _close(w, x, tol):
+    """Is a measured value w (or its size) within tol of x, with a relative 1e-9 for float noise? A value that is not
+    finite is close to nothing (chart_witnesses keeps only finite ones; inf would otherwise pass, as inf <= inf)."""
+    return math.isfinite(w) and abs(w - x) <= tol + 1e-9 * max(1.0, abs(w))
+
+
+class Measured:
+    """Measured values sorted for bisection, signed and as sizes, so witnessed asks only the nearest few whether
+    they are close (_close): its slack grows with the distance from x on each side, so a farther value is never
+    closer. Values that are not finite are left out; none of them is ever close."""
+
+    def __init__(self, vals):
+        fin = [float(v) for v in vals if isinstance(v, (int, float)) and math.isfinite(v)]
+        self.signed, self.sizes = sorted(fin), sorted(abs(v) for v in fin)
+
+    def __iter__(self):
+        return iter(self.signed)
+
+    def __len__(self):
+        return len(self.signed)
+
+    def near(self, x, tol):
+        a = self.signed if x < 0 else self.sizes
+        i = bisect.bisect_left(a, x)
+        return any(_close(w, x, tol) for w in a[max(0, i - 2):i + 2])
 
 
 # ---------- links, @handles, instructions ----------
@@ -1201,8 +1230,15 @@ class Witness:
         self.every = [v for w in self.measured.values() for v in w]
 
     def cited(self, text):
-        """The values code measured in the figures text cites (cited_figures): what a claim's where may draw on."""
-        return [v for fid in sorted(cited_figures(text, self.figs)) for v in self.measured.get(fid, [])]
+        """The values code measured in the figures text cites (cited_figures): what a claim's where may draw on, as
+        Measured, one per set of figures."""
+        key = tuple(sorted(cited_figures(text, self.figs)))
+        held = self.__dict__.get("_cited")
+        if held is None or held[0] is not self.measured:     # measured replaced: the cache is of the old values
+            held = self._cited = (self.measured, {})
+        if key not in held[1]:
+            held[1][key] = Measured([v for fid in key for v in self.measured.get(fid, [])])
+        return held[1][key]
 
     def where(self, num, vals):
         """'pdf', 'chart' or None for a Num (see witnessed), with vals the measured values it may match."""

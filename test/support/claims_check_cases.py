@@ -168,6 +168,47 @@ t0 = time.process_time()
 out["hostile"] = {h[:40]: claim(expr=h, stated=1)["verdict"] for h in hostile}
 out["hostile_seconds"] = time.process_time() - t0
 
+# cost: measured values are bisected, each number is looked up once per file, and the file has caps
+import random  # noqa: E402
+rng = random.Random(7)
+pool = [rng.uniform(-1e3, 1e3) for _ in range(3000)] + [0.0, -0.0, 1e-12, 5.0, -5.0, float("inf"), float("nan")]
+M = prose_rules.Measured(pool)
+probes = [(x, t) for x in [rng.uniform(-1e3, 1e3) for _ in range(3000)] + pool[:50] + [5.0000004, -4.9999996, 1e-9]
+          for t in (5e-7, 5e-3, 0.5) if x == x and abs(x) != float("inf")]
+lin = [any(prose_rules._close(v if x < 0 else abs(v), x, t) for v in pool) for x, t in probes]
+out["cost"] = {"bisect agrees": [M.near(x, t) for x, t in probes] == lin, "probes": len(probes), "near": sum(lin)}
+WC = prose_rules.Witness(P0, {}, PRINTED)
+WC.figs = {"fig1": {"id": "fig1", "number": "1"}}
+WC.measured = {"fig1": [rng.uniform(0, 1e6) for _ in range(300000)]}
+WC.every = WC.measured["fig1"]
+calls = []
+where = WC.where
+WC.where = lambda n, v: calls.append(n.text) or where(n, v)
+big = {"where": "Figure 1", "expr": ["+".join(f"{rng.randint(1, 999)}.{rng.randint(0, 999):03d}" for _ in range(130))
+                                      for _ in range(15)], "stated": [1.5] * 15}
+t0 = time.process_time()
+r = claims_check.verdict(agent_data.load_json_spelled(json.dumps(big)), WC)
+out["cost"]["many numbers, many measured values"] = [r["verdict"], time.process_time() - t0]
+calls.clear()
+seen = {}
+for _ in range(3):
+    claims_check.verdict(agent_data.load_json_spelled(json.dumps(
+        {"where": "Figure 1", "expr": "+".join(["0.123"] * 100), "stated": 0.123})), WC, seen)
+out["cost"]["lookups for one number, 300 times in three claims"] = len(calls)
+CAP = D / "caps"
+(CAP / "agent").mkdir(parents=True)
+caps = {
+    "over 256 KB": json.dumps([{"expr": "0.1", "stated": 0.1, "claim": "x" * 300000}]),
+    "201 claims": json.dumps([{"expr": "0.1", "stated": 0.1}] * 201),
+    "200 claims": json.dumps([{"expr": "0.1", "stated": 0.1}] * 200),
+    "4001 numbers": json.dumps([{"expr": "+".join(f"{i}.{j}" for j in range(1, 41)), "stated": 0.1}
+                                for i in range(1, 102)]),
+}
+out["caps"] = {}
+for name, body in caps.items():
+    (CAP / "agent/claims.json").write_text(body)
+    out["caps"][name] = claims_check.check(CAP, W)
+
 # the file: section 4's lines, check/claim_verdicts.json and the worklist's lines from it
 P = D / "paper"
 (P / "agent").mkdir(parents=True)

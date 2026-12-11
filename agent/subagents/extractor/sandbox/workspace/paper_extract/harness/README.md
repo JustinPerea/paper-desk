@@ -517,7 +517,8 @@ comparison the outward rounding of `sqrt`, `log`, `exp` or a power leaves undeci
 themselves disagree (a total that is not the sum of its printed rows), set `"expect": "mismatch"`: the claim is
 `PAPER` when they disagree and `STALE` when they agree. `UNPRINTED` marks a number that passes none of the rules
 above, `ERROR` a claim that cannot be evaluated. `DIFF`, `STALE`, `UNPRINTED` and `ERROR` fail the run. The report
-is published and `claims.json` is not, so the report counts the claims and the ones that do not check; each
+is published and `claims.json` is not, so the report counts the claims and the ones that do not check (a file of
+more than 200 claims, over 256 KB or with more than 4,000 distinct numbers fails whole); each
 claim's verdict, with what its `expr` gives and what the paper prints, is on the worklist (from
 `check/claim_verdicts.json`). Where `overview.md`'s Extraction notes mention a `PAPER` claim, word it as the
 worklist does: "the printed values disagree: <expr> gives X, the paper prints Y", never as an error by the

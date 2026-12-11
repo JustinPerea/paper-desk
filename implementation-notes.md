@@ -2160,6 +2160,17 @@ the coordinator's rulings.
     printed. Physical constants are outside knowledge and fail. A number that passes no rule makes the claim
     UNPRINTED, which fails. In a claim with `expect: "mismatch"` a measured value is no witness, so PAPER rests on
     numbers the PDF's text prints, plus CONSTANTS and powers of ten in `expr`.
+  - Cost. The review found one 40 KB claim took 175 s: each number not printed was compared with every measured
+    value in turn, and a long paper's figures give hundreds of thousands (2001.08361: 294,462; a 50 KB claim of
+    decimals took 246 s there). `prose_rules.Measured` keeps the values sorted, signed and as sizes, and asks only the
+    nearest two on each side: `_close`'s slack grows with the distance from the number on each side, so a farther
+    value is never closer (a test compares it with the scan on 9,000 probes). `Witness.cited` keeps one per set of
+    cited figures, and the claims of one file share their lookups (`seen`), so a number is looked up once per set of
+    figures. The 50 KB claim now takes 0.3 s. A number in scientific notation still costs one search of the whole
+    text (about 1 ms on that paper), so the file has caps that fail the section beyond them: 200 claims, 256 KB and
+    4,000 distinct numbers; at the caps the worst case measured is 4.8 s. `_close` also requires a finite value now:
+    inf <= inf let an infinite value witness any number in the list path (chart_witnesses already keeps only finite
+    values, so nothing changed for real chart files).
   - The report gives counts only: `- claims: N checked; OK`, or `- FAIL; claims: N checked, K do not check`. Each
     claim's record goes to `check/claim_verdicts.json`, rewritten on every run (an empty list when there is no
     `claims.json`, so the worklist never shows an earlier run's verdicts), and the worklist's new `claims` key words

@@ -53,6 +53,12 @@ MAX_NODES = 400         # AST nodes in one expression, which also bounds how dee
 MAX_VALUES = 50         # stated values, or expressions, in one claim
 MAX_BITS = 4096         # bits in a numerator or denominator of any value
 MAX_EXP10 = 300         # the size of a written exponent
+MAX_CLAIMS = 200        # claims in agent/claims.json
+MAX_FILE = 256 * 1024   # bytes of agent/claims.json
+# distinct numbers in agent/claims.json: each is looked up in the PDF's text once, and one in scientific notation
+# costs a search of the whole text, about a millisecond on a long paper
+MAX_NUMBERS = 4000
+NONE_MEASURED = prose_rules.Measured([])
 SIDECAR = "claim_verdicts.json"
 VERDICTS = ("OK", "DIFF", "PAPER", "STALE", "UNPRINTED", "ERROR")
 FAILING = ("DIFF", "STALE", "UNPRINTED", "ERROR")
@@ -62,6 +68,10 @@ _LIT = re.compile(r"(0|[1-9][0-9]*)(?:\.([0-9]+))?(?:[eE]([-+]?[0-9]{1,3}))?")
 
 class Bad(ValueError):
     """A claim that cannot be evaluated. The reason is fixed harness text, never the claim's own."""
+
+
+class TooMany(Exception):
+    """agent/claims.json holds more than MAX_NUMBERS distinct numbers: the file fails, no claim is checked."""
 
 
 class Val:
@@ -341,8 +351,10 @@ def _show(r):
     return lo if lo == hi else f"{lo} to {hi}"
 
 
-def verdict(c, W):
-    """The record of one claim: {"verdict": ...} and what the worklist shows for it."""
+def verdict(c, W, seen=None):
+    """The record of one claim: {"verdict": ...} and what the worklist shows for it. seen: a dict that the claims of
+    one file share, so each number is looked up once for each set of figures cited."""
+    seen = {} if seen is None else seen
     try:
         if not isinstance(c, dict):
             raise Bad("a claim that is not an object")
@@ -359,10 +371,18 @@ def verdict(c, W):
         st_texts = [_stated_text(s) for s in stated]
         wh = c.get("where")
         # PAPER says the printed values disagree, so a mismatch claim's numbers are all printed
-        measured = [] if c.get("expect", "match") == "mismatch" else W.cited(
+        measured = NONE_MEASURED if c.get("expect", "match") == "mismatch" else W.cited(
             " ".join(x for x in (wh if isinstance(wh, list) else [wh]) if isinstance(x, str)))
-        table = {t: _literal(t, W, measured, True) for _, _, ls in parsed for t in dict.fromkeys(ls)}
-        st = [_literal(t, W, measured, False) for t in st_texts]
+        def look(t, constants):
+            k = (t, constants, measured)       # the Measured itself: seen holds it, so no id is reused
+            if k not in seen:
+                if len(seen) >= MAX_NUMBERS:
+                    raise TooMany()
+                seen[k] = _literal(t, W, measured, constants)
+            return seen[k]
+
+        table = {t: look(t, True) for _, _, ls in parsed for t in dict.fromkeys(ls)}
+        st = [look(t, False) for t in st_texts]
         vals = []
         for src, tree, _ in parsed:
             v = _ev(tree, src, lambda t: table[t][0])
@@ -400,7 +420,10 @@ def _records(P, W):
     if not cf.exists():
         return ["- none (no `agent/claims.json`)"], False, []
     try:
-        claims = agent_data.load_json_spelled(cf.read_text())
+        data = cf.read_bytes()
+        if len(data) > MAX_FILE:
+            return [f"- FAIL; `agent/claims.json` is over {MAX_FILE // 1024} KB"], True, []
+        claims = agent_data.load_json_spelled(data.decode("utf-8"))
     except agent_data.AmbiguousJSON as e:
         return [f"- FAIL; `agent/claims.json`: {e.reason}"], True, []
     except (ValueError, RecursionError, OSError, UnicodeDecodeError):
@@ -409,9 +432,15 @@ def _records(P, W):
         return ["- FAIL; `agent/claims.json` is not a list of claims"], True, []
     if not claims:
         return ["- none (`agent/claims.json` lists no claims)"], False, []
+    if len(claims) > MAX_CLAIMS:
+        return [f"- FAIL; `agent/claims.json` lists more than {MAX_CLAIMS} claims"], True, []
     if W is None:
         return ["- FAIL; claims: the paper's numbers could not be read, so no claim is checked"], True, []
-    recs = [verdict(c, W) for c in claims]
+    seen = {}
+    try:
+        recs = [verdict(c, W, seen) for c in claims]
+    except TooMany:
+        return [f"- FAIL; `agent/claims.json` holds more than {MAX_NUMBERS} distinct numbers"], True, []
     bad = sum(r["verdict"] in FAILING for r in recs)
     if not bad:
         return [f"- claims: {len(recs)} checked; OK"], False, recs

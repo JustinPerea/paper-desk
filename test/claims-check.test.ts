@@ -71,6 +71,23 @@ test("how exact a number is comes from the paper's printing of it; a measured va
   assert.deepEqual(p["mismatch on a measured value"], { verdict: "UNPRINTED", numbers: ["17"] });
 });
 
+test("claims cost little: measured values are bisected, each number is looked up once, and the file has caps", { skip: !hasPython }, () => {
+  const c = run().cost;
+  // the bisection gives what a scan of every value gives, for values either side, sizes and the tolerance's edge
+  assert.equal(c["bisect agrees"], true);
+  assert.ok(c.near > 0 && c.near < c.probes, String(c.near));
+  // 1,950 numbers against 300,000 measured values: a scan took minutes; a second is far above the bisection
+  assert.equal(c["many numbers, many measured values"][0], "UNPRINTED");
+  assert.ok(c["many numbers, many measured values"][1] < 1, String(c["many numbers, many measured values"][1]));
+  // the stated 0.123 is a second lookup: a stated value may not be a unit constant, so it is looked up apart
+  assert.equal(c["lookups for one number, 300 times in three claims"], 2);
+  const caps = run().caps;
+  assert.deepEqual(caps["over 256 KB"], [["- FAIL; `agent/claims.json` is over 256 KB"], true]);
+  assert.deepEqual(caps["201 claims"], [["- FAIL; `agent/claims.json` lists more than 200 claims"], true]);
+  assert.equal(caps["200 claims"][1], false);
+  assert.deepEqual(caps["4001 numbers"], [["- FAIL; `agent/claims.json` holds more than 4000 distinct numbers"], true]);
+});
+
 test("== holds within the printed precision; <, >, <= and >= are decided at the printed values; an integer is exact, stated or not", { skip: !hasPython }, () => {
   // each of these is false, and none may come out OK
   for (const name of ["false: 0.4 == 0", "false: 0.5 == 1", "false: 0.4*3 == 1", "false: 99.6 == 100", "false: 1.44 < 1.4", "false: 7.5 < 7.5"])
