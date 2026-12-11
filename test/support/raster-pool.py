@@ -21,8 +21,8 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 TMP = Path(tempfile.mkdtemp(prefix="raster-pool-"))
-# no __pycache__ in the harness from the workers and stages started here (npm test starts this script with -B, which a
-# child does not inherit)
+# no __pycache__ in the harness from the workers and stages started here. Under npm test the offline runner already
+# sets this; it is set again for a run of this script by hand, where -B alone would not reach a child.
 os.environ["PYTHONDONTWRITEBYTECODE"] = "1"
 sys.path.insert(0, sys.argv[1])
 try:
