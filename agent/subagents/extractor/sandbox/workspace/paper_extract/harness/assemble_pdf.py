@@ -1169,6 +1169,7 @@ def numbered_headings(items):
     styles = {}
     for it in heads:
         styles.setdefault(len(sec_number(join_lines(it["lines"]))), set()).add(span_style(it))
+    head_ids = {id(h) for h in heads}
     seq, in_list = [], False
     for it in items:
         if it.get("owned") or not it["lines"]:
@@ -1176,7 +1177,7 @@ def numbered_headings(items):
         t = join_lines(it["lines"])
         if it["cls"] in ("section-header", "title"):
             in_list = bool(REFHEAD.match(t))
-        if any(it is h for h in heads):
+        if id(it) in head_ids:
             seq.append((sec_number(t), it, False))
         elif it["cls"] in ("list-item", "text") and not in_list and len(it["lines"]) == 1 and (n := sec_number(t)) \
                 and not TOC_LINE.search(t) and (st := span_style(it)) != body and st in styles.get(len(n), ()):
