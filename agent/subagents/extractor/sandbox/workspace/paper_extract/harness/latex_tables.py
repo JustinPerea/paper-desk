@@ -15,6 +15,10 @@ RULES = re.compile(r"\\(hline|toprule|midrule|bottomrule|addlinespace)\b(?:\s*\[
                    r"|\\specialrule\{[^}]*\}\{[^}]*\}\{[^}]*\}|\\arrayrulecolor(?:\[[^\]]*\])?\{[^}]*\}")
 
 
+# what a table or figure id in work/manifest.json may be: it names files under out/ (tables/<id>.csv, figures/<id>.png)
+SAFE_ID = re.compile(r"[A-Za-z0-9_]{1,40}")
+
+
 def split_top(s, sep):
     """Split on sep at brace depth 0, ignoring escaped separators."""
     parts, depth, cur, i = [], 0, [], 0
@@ -185,6 +189,8 @@ def main(paper):
     outdir.mkdir(parents=True)
     rendered = {}
     for t in man["tables"]:
+        if not SAFE_ID.fullmatch(str(t.get("id") or "")):
+            sys.exit(f"table id {t.get('id')!r} cannot name a file")
         ov = overrides.get(t["id"], {} if t.get("part") else overrides.get(str(t["number"]), {}))
         cols, rows, spans = build(t, ov)
         stem = t["id"]

@@ -7,6 +7,7 @@ out/<route>_<stage>.txt and work/<route>_<stage>.txt and exits 0. Prints one JSO
 import json
 import os
 import pathlib
+import shutil
 import signal
 import subprocess
 import sys
@@ -58,9 +59,15 @@ PDF_LABELS = ["1c OCR check", "2 PDF route", "4 chart points", "4b raster charts
 TEX_LABELS = ["1b build TeX", "2 prepare TeX", "3 tables", "4 chart points", "4b raster charts", "4c chart readings",
               "5 assemble", "6 validate"]
 
-TMP = pathlib.Path(tempfile.mkdtemp(prefix="tex-fallback-"))
-STAGE = TMP / "stage.py"
-STAGE.write_text(STAGE_SRC)
+# "drive": `paper-extract run` as production starts it (no --json, its output to a file), with these stand-in stages.
+# argv: VENDOR drive STAGE_PATH run ...
+DRIVE = len(sys.argv) > 3 and sys.argv[2] == "drive"
+if DRIVE:
+    STAGE = pathlib.Path(sys.argv[3])
+else:
+    TMP = pathlib.Path(tempfile.mkdtemp(prefix="tex-fallback-"))
+    STAGE = TMP / "stage.py"
+    STAGE.write_text(STAGE_SRC)
 PIDS = []
 
 
@@ -70,6 +77,8 @@ def fake_stages(P, ocr):
 
 
 cli._stages = fake_stages
+if DRIVE:
+    sys.exit(cli.main(sys.argv[4:]))
 
 
 def paper(name, src=True):
@@ -232,6 +241,36 @@ started = pids(P)
 until["deadline"] = {"raised": raised, "seconds": round(time.monotonic() - t0, 2),
                      "gone": {k: gone(v) for k, v in started.items()}}
 
+# Production's shape: `paper-extract run <paper>` with no --json, stdout and stderr to a log file, PAPER_ROUTE unset
+def drive(P, spec, extra=(), term_after_grandchild=False):
+    (P.parent / "spec.json").write_text(json.dumps(spec))
+    env = {k: v for k, v in os.environ.items() if k != "PAPER_ROUTE"}
+    log = P.parent / "run.log"
+    t0 = time.monotonic()
+    with open(log, "w") as fh:
+        proc = subprocess.Popen([sys.executable, __file__, VENDOR, "drive", str(STAGE), "run", str(P), *extra],
+                                stdout=fh, stderr=subprocess.STDOUT, env=env)
+        if term_after_grandchild:
+            end = time.monotonic() + 15
+            while not (P.parent / "grandchild.pid").exists() and time.monotonic() < end:
+                time.sleep(0.05)
+            time.sleep(0.2)
+            proc.send_signal(signal.SIGTERM)  # what `timeout` sends cli.py at its limit
+        try:
+            rc = proc.wait(30)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+            rc = "still running"
+    started = pids(P)
+    read = lambda rel: json.loads((P / rel).read_text()) if (P / rel).exists() else None
+    return {"returncode": rc, "seconds": round(time.monotonic() - t0, 2), "log": log.read_text(),
+            "route_json": read("work/route.json"), "gone": {k: gone(v) for k, v in started.items()}}
+
+
+out["prod_over_budget"] = drive(paper("prod_over_budget"), {**PASS, "tex:4b raster charts": "hang"},
+                                ("--tex-budget", "1.5"))
+out["prod_term"] = drive(paper("prod_term"), {**PASS, "tex:4b raster charts": "hang"}, term_after_grandchild=True)
+
 # This process told to stop while run_until waits: the group is stopped first
 P = paper("parent_term")
 (P.parent / "spec.json").write_text(json.dumps({"tex:4b raster charts": "hang"}))
@@ -263,4 +302,6 @@ for pid in PIDS:  # nothing a failed case left running outlives the test
         os.kill(pid, signal.SIGKILL)
     except (ProcessLookupError, PermissionError):
         pass
+out["tex_budget_s"] = cli.TEX_BUDGET_S
+shutil.rmtree(TMP, ignore_errors=True)
 print(json.dumps(out))

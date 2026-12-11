@@ -1,0 +1,242 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
+import { test } from "node:test";
+import { fileURLToPath } from "node:url";
+import { hasPython, runPython } from "./support/python";
+
+/**
+ * build_tex.py runs biber only on a .bcf it has checked: biblatex's own biber options, and datasources that are plain
+ * BibTeX files inside the build folder, named by a relative path with no symbolic link on the way. biber runs with no
+ * config file and looks its data files up in the build folder. Anything else fails the TeX stage, so `--route auto`
+ * falls back to the PDF route. test/support/bcf-check.py writes the cases.
+ */
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const VENDOR = join(ROOT, "agent/subagents/extractor/sandbox/workspace/paper_extract");
+
+type Main = { code: number; error: string | null; programs: string[]; biber: string[] | null; engines: string[][] };
+let cached: Record<string, string | null | Main> | undefined;
+const results = () => {
+  if (!cached) {
+    const r = runPython([join(ROOT, "test/support/bcf-check.py"), VENDOR]);
+    assert.equal(r.status, 0, r.stderr);
+    cached = JSON.parse(r.stdout) as Record<string, string | null | Main>;
+  }
+  return cached;
+};
+const skip = { skip: !hasPython && "no python3 on this machine" };
+
+test("a .bcf shaped like biblatex's, naming BibTeX files in the build folder, passes", skip, () => {
+  const o = results();
+  for (const name of ["benign", "benign_subfolder", "no_datasource"]) assert.equal(o[name], null, name);
+});
+
+test("a .bcf whose datasource leaves the build folder, or isn't a plain BibTeX file there, is refused", skip, () => {
+  const o = results();
+  const refused = {
+    absolute: /not a plain relative path/,
+    parent: /not a plain relative path/,
+    parent_inside: /not a plain relative path/,
+    home: /not a plain relative path/,
+    remote: /not a plain relative path/,
+    link_out: /symbolic link/,
+    folder_link_out: /symbolic link/,
+    benign_link_inside: /symbolic link/,
+    missing: /not a file in the build folder/,
+    glob: /not a plain BibTeX file/,
+    biblatexml: /not a plain BibTeX file/,
+    not_file_type: /not a plain BibTeX file/,
+  };
+  for (const [name, re] of Object.entries(refused)) assert.match(String(o[name]), re, name);
+});
+
+test("a .bcf that sets another biber option, declares entities, or can't be read is refused", skip, () => {
+  const o = results();
+  assert.match(String(o.input_directory), /biber option 'input_directory'/);
+  assert.match(String(o.glob_option), /biber option 'glob_datasources'/);
+  assert.match(String(o.doctype), /document type, entities or XInclude/);
+  assert.match(String(o.malformed), /not well-formed/);
+  assert.match(String(o.latin1), /UTF-8/);
+  assert.match(String(o.linked_bcf), /link or too large/);
+  assert.match(String(o.huge), /link or too large/);
+});
+
+test("build_tex.py stops before biber on a refused .bcf, and runs biber with no config file on a checked one", skip, () => {
+  const o = results();
+  const ok = o.main_benign as Main;
+  assert.equal(ok.code, 0, String(ok.error));
+  assert.deepEqual(ok.biber, ["biber", "--noconf", "--input-directory=.", "--", "main"]);
+  for (const name of ["main_parent", "main_option"]) {
+    const m = o[name] as Main;
+    assert.equal(m.code, 1, name);
+    assert.match(String(m.error), /^biber not run: /, name);
+    assert.deepEqual(m.programs, ["pdflatex"], name);
+  }
+});
+
+test("every TeX engine pass runs with -no-shell-escape, nonstopmode and -halt-on-error", skip, () => {
+  const ok = results().main_benign as Main;
+  assert.equal(ok.engines.length, 3);
+  for (const argv of ok.engines) {
+    assert.deepEqual(argv.slice(1, 4), ["-no-shell-escape", "-interaction=nonstopmode", "-halt-on-error"]);
+    assert.deepEqual(argv.slice(-2), ["--", "main.tex"]);
+  }
+  const src = readFileSync(join(VENDOR, "harness/build_tex.py"), "utf8");
+  // engines start only through compile_cmd, in every pass and retry
+  assert.equal([...src.matchAll(/run\(compile_cmd\(engine\), "l[123]\.log"\)/g)].length, 4);
+  assert.doesNotMatch(src, /\[\s*"(?:pdf|xe|lua)latex"/, "no argv list names an engine directly");
+  assert.match(src, /def compile_cmd\(eng\):\n\s+return \[eng, "-no-shell-escape", "-interaction=nonstopmode", "-halt-on-error", "--", main_name\]/);
+});
+
+test("a paper that needs lualatex stops at stage 1b with the reason, before any engine runs it", skip, () => {
+  const o = results();
+  for (const name of ["main_lualatex", "main_lualatex_retry"]) {
+    const m = o[name] as Main;
+    assert.equal(m.code, 1, name);
+    assert.match(String(m.error), /^lualatex is not run: under openout_any=p luaotfload cannot write its font cache/, name);
+    assert.ok(!m.programs.includes("lualatex"), name);
+  }
+  assert.deepEqual((o.main_lualatex as Main).programs, []);
+});
+
+test("build_tex.py starts biber in one place, after bcf_problem", () => {
+  const src = readFileSync(join(VENDOR, "harness/build_tex.py"), "utf8");
+  assert.equal([...src.matchAll(/\["biber"/g)].length, 1, "one argv starts with biber");
+  assert.match(src, /why = bcf_problem\(bcf, build_root\)\n\s+if why:\n\s+sys\.exit\(f"biber not run: \{why\}"\)\n\s+brc = run\(\["biber", \*BIBER_ARGS, "--", stem\], "b\.log"\)/);
+});
+
+type Entry = { id: string; number: string; page: string | null };
+type Stage = { rc: number; err: string[]; outside: string[] };
+type Ids = {
+  prepare_rc: number;
+  prepare_err: string;
+  figures: Entry[];
+  tables: Entry[];
+  tables_bad_id: Stage;
+  assemble_bad_id: Stage;
+  assemble_bad_page: Stage;
+};
+let ids: Ids | undefined;
+const hostile = () => {
+  if (!ids) {
+    const r = runPython([join(ROOT, "test/support/hostile-ids.py"), VENDOR]);
+    assert.equal(r.status, 0, r.stderr);
+    ids = JSON.parse(r.stdout) as Ids;
+  }
+  return ids;
+};
+
+test("a float number from the .aux names a file only when it is 1 to 4 ASCII digits; a page is kept only as digits", skip, () => {
+  const o = hostile();
+  assert.equal(o.prepare_rc, 0, o.prepare_err);
+  assert.deepEqual(o.figures, [
+    { id: "figU1", number: "../../x", page: null },
+    { id: "figU2", number: "\u00b2", page: null },
+    { id: "figU3", number: "999999999999", page: "3" },
+    { id: "fig4", number: "4", page: "5" },
+  ]);
+  assert.deepEqual(o.tables, [
+    { id: "tableU1", number: "1/../../z", page: null },
+    { id: "table02", number: "2", page: "6" },
+  ]);
+});
+
+test("latex_tables.py and assemble.py refuse a manifest id or page that could name a path, and write nothing outside the paper", skip, () => {
+  const o = hostile();
+  assert.deepEqual(o.tables_bad_id, { rc: 1, err: ["table id '../../escaped' cannot name a file"], outside: [] });
+  assert.deepEqual(o.assemble_bad_id, { rc: 1, err: ["figure '../escaped' (page '5') cannot name a file"], outside: [] });
+  assert.deepEqual(o.assemble_bad_page, { rc: 1, err: ["figure 'fig4' (page '1/../../escaped') cannot name a file"], outside: [] });
+});
+
+type Pin = { trees: Record<string, string>; empty: boolean; link_gone: boolean; fake_tree_intact: boolean; passed_through: string[] };
+type PinOut = Record<"plain" | "shipped_folder" | "shipped_link", Pin> & {
+  kpsewhich?: Record<"home_with_setting" | "tilde_with_default" | "home_pinned" | "tilde_pinned" | "article_pinned", boolean>;
+};
+let pin: PinOut | undefined;
+const pinned = () => {
+  if (!pin) {
+    const r = runPython([join(ROOT, "test/support/texmf-pin.py"), VENDOR]);
+    assert.equal(r.status, 0, r.stderr);
+    pin = JSON.parse(r.stdout) as PinOut;
+  }
+  return pin;
+};
+
+test("TeX, BibTeX and biber get empty per-user TeX trees under build/_texmf, whatever the environment says", skip, () => {
+  const o = pinned();
+  for (const name of ["plain", "shipped_folder", "shipped_link"] as const) {
+    assert.deepEqual(o[name], {
+      trees: { TEXMFHOME: "home", TEXMFCONFIG: "config", TEXMFVAR: "var" },
+      empty: true,
+      link_gone: true,
+      fake_tree_intact: true,
+      passed_through: [],
+    }, name);
+  }
+});
+
+test("a package that exists only in a TEXMFHOME or ~/texmf outside the build is never found (where kpsewhich is installed)", skip, (t) => {
+  const k = pinned().kpsewhich;
+  if (!k) return t.skip("no kpsewhich on this machine");
+  // with those settings kpathsea finds both, so the test can tell
+  assert.equal(k.home_with_setting, true);
+  assert.equal(k.tilde_with_default, true);
+  assert.equal(k.home_pinned, false);
+  assert.equal(k.tilde_pinned, false);
+  assert.equal(k.article_pinned, true, "the distribution's own files are still found");
+});
+
+type Attempt = { result: string[] | null; stopped: string | null; outside_copied?: boolean; copied_anything?: boolean };
+type Read = { found: boolean; stopped: string | null };
+type AgentOut = Record<string, Attempt> & {
+  assemble: { rc: number; err: string[]; outside_copied: boolean };
+  read_regular: Read;
+  read_missing: Read;
+  read_file_link: Read;
+  read_folder_link: Read;
+  read_a_folder: Read;
+};
+let agentOut: AgentOut | undefined;
+const agent = () => {
+  if (!agentOut) {
+    const r = runPython([join(ROOT, "test/support/agent-files.py"), VENDOR]);
+    assert.equal(r.status, 0, r.stderr);
+    agentOut = JSON.parse(r.stdout) as AgentOut;
+  }
+  return agentOut;
+};
+
+test("agent/data and agent/code are copied into out/ only as regular files; a link or a folder there stops the run first", skip, () => {
+  const o = agent();
+  assert.deepEqual(o.copy_regular!.result, ["code/run.py", "figures/fig1.json"]);
+  const stops = {
+    copy_file_link: "agent/data/zz_evil.json goes through a symbolic link",
+    copy_dangling_link: "agent/data/gone.json goes through a symbolic link",
+    copy_folder_in_data: "agent/data/sub is not a regular file",
+    copy_data_link: "agent/data goes through a symbolic link",
+  };
+  for (const [name, why] of Object.entries(stops)) {
+    assert.equal(o[name]!.stopped, why, name);
+    assert.equal(o[name]!.copied_anything, false, name);
+  }
+  assert.match(String(o.copy_agent_link!.stopped), /symbolic link/);
+  assert.deepEqual(o.assemble, { rc: 1, err: ["agent/data/zz_evil.json goes through a symbolic link"], outside_copied: false });
+});
+
+test("an agent file is read only as a regular file with no link on the way", skip, () => {
+  const o = agent();
+  assert.deepEqual(o.read_regular, { found: true, stopped: null });
+  assert.deepEqual(o.read_missing, { found: false, stopped: null });
+  assert.match(String(o.read_file_link.stopped), /goes through a symbolic link/);
+  assert.match(String(o.read_folder_link.stopped), /goes through a symbolic link/);
+  assert.match(String(o.read_a_folder.stopped), /is not a regular file/);
+});
+
+test("both assemblers copy agent sidecars only through agent_files.copy_sidecars", () => {
+  for (const name of ["assemble.py", "assemble_pdf.py"]) {
+    const src = readFileSync(join(VENDOR, "harness", name), "utf8");
+    assert.match(src, /^agent_files\.copy_sidecars\(A, O\)/m, name);
+    assert.doesNotMatch(src, /copy2\(f, dest/, name);
+  }
+  assert.match(readFileSync(join(VENDOR, "harness/assemble.py"), "utf8"), /def agent_file\(rel\):\n\s+f = agent_files\.checked\(A, rel\)/);
+});

@@ -234,14 +234,20 @@ def expand_arg_macros(text):
 
 # ---------- aux: labels and citations ----------
 aux = (BUILD / f"{stem}.aux").read_text(errors="ignore")
+# The .aux is written by the paper's TeX, so a number or page in it is whatever the author made it. A float number
+# names a file (fig12, table03) only when it is 1 to 4 ASCII digits; a page is kept only as ASCII digits.
+FLOAT_NUM = re.compile(r"[0-9]{1,4}")
+PAGE_NUM = re.compile(r"[0-9]{1,5}")
 labels = {}
 # \newlabel{key}{{number}{page}...}; a \tag'd number is braced once more ({{{HAM1}}{5}...})
 for m in re.finditer(r"\\newlabel\{([^}]*)\}\{\{\{?([^{}]*)\}?\}\{([^}]*)\}", aux):
     if not m.group(1).endswith("@cref"):
-        labels[m.group(1)] = {"number": m.group(2), "page": m.group(3)}
+        labels[m.group(1)] = {"number": m.group(2), "page": m.group(3) if PAGE_NUM.fullmatch(m.group(3)) else None,
+                              "printed_page": m.group(3)}
 for m in re.finditer(r"\\newlabel\{([^}]*)\}\{\{([^}]*)\}\{([^}]*)\}", aux):
     if not m.group(1).endswith("@cref") and m.group(1) not in labels:
-        labels[m.group(1)] = {"number": m.group(2), "page": m.group(3)}
+        labels[m.group(1)] = {"number": m.group(2), "page": m.group(3) if PAGE_NUM.fullmatch(m.group(3)) else None,
+                              "printed_page": m.group(3)}
 # a label defined twice points wherever LaTeX last put it; it cannot confirm a number
 for _k, _c in Counter(re.findall(r"\\newlabel\{([^}]*)\}", aux)).items():
     if _c > 1 and _k in labels:
@@ -258,7 +264,6 @@ for m in re.finditer(r"\\newlabel\{([^}]*)\}.*\{(([A-Za-z@]+)\.[^{}]*)\}\{[^{}]*
     if m.group(1) in labels:
         lab = labels[m.group(1)]
         lab["kind"] = m.group(3)
-        lab["printed_page"] = lab["page"]
         if m.group(2) in _dests:
             lab["page"] = str(_dests[m.group(2)]["page"] + 1)
 # cleveref writes \newlabel{key@cref}{{[type][...]...}...}, giving the exact counter type for custom boxes/theorems
@@ -281,7 +286,7 @@ for m in re.finditer(r"\\bibcite\{([^}]*)\}\{", aux):
                 fields.append(grp)
             else:
                 break
-        if len(fields) >= 3 and fields[0].strip().isdigit() and fields[2].startswith("{"):
+        if len(fields) >= 3 and re.fullmatch(r"[0-9]{1,6}", fields[0].strip()) and fields[2].startswith("{"):
             short_raw, _ = find_group(fields[2], 0)
             year = re.sub(r"[{}]", "", fields[1]).strip()
             label = cell_to_text(short_raw.replace("~", " "), bold_markdown=False).strip()
@@ -293,7 +298,7 @@ for m in re.finditer(r"\\bibcite\{([^}]*)\}\{", aux):
     # alpha styles: RWC{\etalchar{+}}19 or RWC{$^{+}$}19 prints RWC+19
     n = re.sub(r"\\etalchar\s*\{([^{}]*)\}", r"\1", n)
     n = re.sub(r"\$\^\{?([^{}$]*)\}?\$", r"\1", n).replace("{", "").replace("}", "").strip()
-    cites[key] = {"n": int(n) if n.isdigit() else n, "year": "", "label": n, "style": "numeric"}
+    cites[key] = {"n": int(n) if re.fullmatch(r"[0-9]{1,6}", n) else n, "year": "", "label": n, "style": "numeric"}
 _DOC_CLS_M = re.search(r"\\documentclass\s*(?:\[([^\]]*)\])?\s*\{([^}]*)\}", tex)
 _CLASS_OPTS = (_DOC_CLS_M.group(1) or "") if _DOC_CLS_M else ""
 _CLASS = _DOC_CLS_M.group(2) if _DOC_CLS_M else ""
@@ -979,7 +984,7 @@ def float_number(kind, cap, lab):
     if cap is None:
         return None
     num = labels.get(lab, {}).get("number") if lab and not labels.get(lab, {}).get("duplicate") else None
-    if num and num.isdigit():
+    if num and FLOAT_NUM.fullmatch(num):
         float_counter[kind] = int(num)
         return num
     if num:
@@ -989,7 +994,7 @@ def float_number(kind, cap, lab):
 
 
 def float_id(kind, num):
-    if num and num.isdigit():
+    if num and FLOAT_NUM.fullmatch(num):
         return f"fig{num}" if kind == "fig" else f"table{int(num):02d}"
     unnumbered[kind] += 1
     return f"{kind}U{unnumbered[kind]}"
@@ -1207,7 +1212,7 @@ def table_handler(env, body):
             cap, lab, part = None, None, ""
         num = float_number("table", cap, lab) if not part else num_shared
         num_shared = num
-        tid = float_id("table", num) + part if not part else f"table{int(num):02d}{part}" if num and num.isdigit() else float_id("table", None)
+        tid = float_id("table", num) + part if not part else f"table{int(num):02d}{part}" if num and FLOAT_NUM.fullmatch(num) else float_id("table", None)
         i = tm.end()
         if tm.group(1) in ("tabularx", "tabular*"):
             _, i = find_group(body, body.index("{", i))
@@ -1479,7 +1484,7 @@ def algorithm_handler(env, body):
     caps = caption_label(body)
     cap, lab = (caps[0][0], caps[0][1]) if caps else (None, None)
     num = labels.get(lab, {}).get("number") if lab and not labels.get(lab, {}).get("duplicate") else None
-    if num and num.isdigit():
+    if num and FLOAT_NUM.fullmatch(num):
         alg_counter[0] = int(num)
     elif not num:
         alg_counter[0] += 1

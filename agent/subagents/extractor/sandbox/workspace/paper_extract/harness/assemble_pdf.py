@@ -14,6 +14,7 @@ import csv, io, json, os, pathlib, re, shutil, sys, unicodedata
 from collections import Counter
 import pymupdf
 import safe_exec
+import agent_files
 import pairing
 from pymupdf4llm.helpers.document_layout import parse_document
 from texmath import tex_to_text
@@ -32,10 +33,7 @@ for sub in ("figures", "tables", "equations"):
     (O / sub).mkdir()
 shutil.rmtree(W / "figsrc", ignore_errors=True)
 (W / "figsrc").mkdir()
-for sub, dest in (("data", O / "figures"), ("code", O / "code")):
-    for f in sorted((A / sub).glob("*")) if (A / sub).is_dir() else []:
-        dest.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(f, dest / f.name)
+agent_files.copy_sidecars(A, O)  # regular files only
 meta = json.loads((R / "metadata.json").read_text())
 STAMP = re.compile(r"arXiv:\d{4}\.\d{4,5}v\d+\s*\[[^\]\n]+\]\s*\d{1,2}\s+\w{3}\s+\d{4}")
 CAPTION = re.compile(r"^\s*(?P<label>(?P<sup>(?:Supplementary|SUPPLEMENTARY)\s+)?"

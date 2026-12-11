@@ -12,20 +12,41 @@ the page count with raw/paper.pdf. Skips work if build/<stem>.aux already exists
 usage: build_tex.py <paper_dir> [--force]
 """
 import json, os, pathlib, re, shutil, sys
+import xml.etree.ElementTree as ET
 import safe_exec
 
 TEX_TIMEOUT = 120
-_SAFE_ENV_KEYS = ("PATH", "HOME", "TMPDIR", "LANG", "LC_ALL", "LC_CTYPE", "TEXMFHOME", "TEXMFVAR", "TEXMFCACHE", "TEXMFCONFIG")
+_SAFE_ENV_KEYS = ("PATH", "HOME", "TMPDIR", "LANG", "LC_ALL", "LC_CTYPE")
+# The per-user TeX trees, each a fresh empty folder under build/_texmf: TeX, BibTeX and biber find the distribution's
+# files and the paper's own, never a file in someone's ~/texmf. TEXMFVAR is where mktexpk and luaotfload write
+# (TEXMFCACHE stays the distribution's default, $TEXMFSYSVAR;$TEXMFVAR, so a system font cache is still read).
+# TEXMFCNF and every other TEXMF setting come from the distribution's texmf.cnf, never from the environment.
+TEXMF_TREES = {"TEXMFHOME": "home", "TEXMFCONFIG": "config", "TEXMFVAR": "var"}
 
 
-def _tex_env():
-    """Scrubbed environment that disables shell-escape and confines TeX/BibTeX/Biber file I/O to cwd."""
+def _tex_env(build):
+    """Scrubbed environment that disables shell-escape, confines TeX/BibTeX/Biber file I/O to cwd, and points the
+    per-user TeX trees at empty folders under build/_texmf (made here; a _texmf the paper ships is removed)."""
     env = {k: os.environ[k] for k in _SAFE_ENV_KEYS if k in os.environ}
+    root = pathlib.Path(build) / "_texmf"
+    if root.is_symlink() or root.is_file():
+        root.unlink()
+    elif root.exists():
+        shutil.rmtree(root)
+    for var, sub in TEXMF_TREES.items():
+        (root / sub).mkdir(parents=True)
+        env[var] = str(root / sub)
     env["openin_any"] = "p"
     env["openout_any"] = "p"
     env["shell_escape"] = "f"
     env["shell_escape_commands"] = ""
     return env
+
+
+# lualatex can't run under openout_any=p: luaotfload must write its font cache and is refused (exit 255, even for an
+# empty article), so a paper that needs it stops here with this reason and the run falls back to the PDF route
+LUALATEX_REFUSED = ("lualatex is not run: under openout_any=p luaotfload cannot write its font cache, "
+                    "so the TeX route cannot build this paper")
 
 
 def detect_engine(main_src):
@@ -43,6 +64,56 @@ def detect_engine(main_src):
         if safe_exec.which("lualatex"):
             return "lualatex"
     return "pdflatex"
+
+
+# The biber options biblatex writes into the .bcf (biblatex.sty, "BIBER OPTIONS"); biber applies any option a .bcf names
+BIBER_BCF_OPTIONS = frozenset({"output_encoding", "input_encoding", "debug", "mincrossrefs", "minxrefs", "sortcase",
+                               "sortupper"})
+BCF_MAX_BYTES = 8 << 20
+# biber with no config file (it reads biber.conf from the folder it runs in), its data files looked up in the build
+BIBER_ARGS = ["--noconf", "--input-directory=."]
+
+
+def bcf_problem(bcf, build_root):
+    """Why biber must not run on this .bcf, or None. biber reads every datasource the .bcf names, wherever it is, and
+    takes any biber option it sets; a paper's TeX can write the .bcf. Allowed: biblatex's own biber options, and
+    datasources of type file and datatype bibtex whose names are relative paths to regular files inside the build
+    folder, with no symbolic link on the way."""
+    try:
+        if bcf.is_symlink() or bcf.stat().st_size > BCF_MAX_BYTES:
+            return "the .bcf is a link or too large"
+        text = bcf.read_bytes().decode("utf-8")
+    except (OSError, UnicodeDecodeError):
+        return "the .bcf cannot be read as UTF-8"
+    if re.search(r"<!DOCTYPE|<!ENTITY|xinclude", text, re.I):
+        return "the .bcf declares a document type, entities or XInclude"
+    try:
+        root = ET.fromstring(text)
+    except ET.ParseError:
+        return "the .bcf is not well-formed XML"
+    local = lambda el: el.tag.rsplit("}", 1)[-1]
+    for el in root.iter():
+        if local(el) == "options" and el.get("component") == "biber":
+            for key in el.iter():
+                if local(key) == "key" and (key.text or "") not in BIBER_BCF_OPTIONS:
+                    return f"the .bcf sets the biber option {key.text!r}"
+        if local(el) != "datasource":
+            continue
+        name = el.text or ""
+        if el.get("type") != "file" or el.get("datatype") != "bibtex" or el.get("glob", "false") != "false":
+            return "a .bcf datasource is not a plain BibTeX file"
+        rel = pathlib.PurePosixPath(name)
+        if (not name or name != name.strip() or rel.is_absolute() or ".." in rel.parts or "\\" in name
+                or re.search(r"[\x00-\x1f~*?\[\]{}]|://|^-", name)):
+            return f"the .bcf datasource {name!r} is not a plain relative path"
+        cur = build_root
+        for part in rel.parts:
+            cur = cur / part
+            if cur.is_symlink():
+                return f"the .bcf datasource {name!r} goes through a symbolic link"
+        if not cur.resolve().is_relative_to(build_root) or not cur.is_file():
+            return f"the .bcf datasource {name!r} is not a file in the build folder"
+    return None
 
 
 def _uses_biblatex(main_src):
@@ -81,7 +152,7 @@ def main(paper_dir, force=False):
     if not (BUILD / main_rel).resolve().is_relative_to(build_root):
         sys.exit(f"main TeX file escapes build dir: {main_name!r}")
 
-    env = _tex_env()
+    env = _tex_env(BUILD)
 
     def run(cmd, log, timeout=TEX_TIMEOUT):
         try:
@@ -98,6 +169,8 @@ def main(paper_dir, force=False):
 
     main_src = (BUILD / main_rel).read_text(errors="ignore")
     engine = detect_engine(main_src)
+    if engine == "lualatex":
+        sys.exit(LUALATEX_REFUSED)
     is_biblatex = _uses_biblatex(main_src)
 
     bibs = [b.strip() for m in re.finditer(r"^[^%\n]*\\(?:bibliography|addbibresource)\{([^}]*)\}", main_src, re.M)
@@ -129,6 +202,8 @@ def main(paper_dir, force=False):
             retry_eng = "lualatex"
         elif re.search(r"fontspec|XeTeX is required|requires XeTeX|XeTeX or LuaTeX", log1, re.I):
             retry_eng = "xelatex" if safe_exec.which("xelatex") else ("lualatex" if safe_exec.which("lualatex") else None)
+        if retry_eng == "lualatex":
+            sys.exit(LUALATEX_REFUSED)
         if retry_eng:
             engine = retry_eng
             codes = [run(compile_cmd(engine), "l1.log")]
@@ -138,7 +213,10 @@ def main(paper_dir, force=False):
     bcf = BUILD / f"{stem}.bcf"
     if (is_biblatex or bcf.exists()) and not use_shipped:
         if bcf.exists() and safe_exec.which("biber"):
-            brc = run(["biber", stem], "b.log")
+            why = bcf_problem(bcf, build_root)
+            if why:
+                sys.exit(f"biber not run: {why}")
+            brc = run(["biber", *BIBER_ARGS, "--", stem], "b.log")
             codes.append(brc)
             if brc == 0:
                 bib_mode = "biber"

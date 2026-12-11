@@ -28,7 +28,11 @@ type Run = {
   tex_fallback: { stage: string; exit_code: number | null; log: string; reason: string; why: string } | null;
   gone: Record<string, boolean>;
 };
+type Drive = { returncode: number | string; seconds: number; log: string; route_json: Run["route_json"]; gone: Record<string, boolean> };
 type Out = Record<string, Run> & {
+  tex_budget_s: number;
+  prod_over_budget: Drive;
+  prod_term: Drive;
   rerun_kept: Record<string, boolean>;
   until: {
     refused: (string | null)[];
@@ -58,7 +62,7 @@ test("a TeX route that passes in time keeps its bundle, and the run says so", sk
   assert.equal(r.summary!.route, "tex");
   assert.equal(r.summary!.route_reason, "tex_passed");
   assert.equal(r.summary!.fallback_from_tex, false);
-  assert.deepEqual({ ...r.summary!.tex_attempt!, seconds: 0 }, { stage: null, exit_code: 0, verdict: "PASS", failures: [], seconds: 0, budget_s: 360, log: null });
+  assert.deepEqual({ ...r.summary!.tex_attempt!, seconds: 0 }, { stage: null, exit_code: 0, verdict: "PASS", failures: [], seconds: 0, budget_s: results().tex_budget_s, log: null });
   assert.deepEqual(r.route_json, { route: "tex", route_reason: "tex_passed", fallback_from_tex: false, tex_attempt: r.summary!.tex_attempt });
   assert.ok(stems(under(r.files, "out")).every((s) => s.startsWith("tex_")));
   assert.ok(!r.files.some((f) => f.startsWith("tex_attempt/")));
@@ -82,7 +86,7 @@ test("a failed TeX stage, a verdict other than PASS, validate exiting non-zero o
     assert.equal(r.summary!.route_reason, reason, name);
     assert.equal(r.summary!.fallback_from_tex, true, name);
     const a = r.summary!.tex_attempt!;
-    assert.deepEqual([a.stage, a.exit_code, a.verdict, a.log, a.budget_s], [stage, exit, verdict, log, 360], name);
+    assert.deepEqual([a.stage, a.exit_code, a.verdict, a.log, a.budget_s], [stage, exit, verdict, log, o.tex_budget_s], name);
     // the bundle is the PDF route's, with the PDF route's verdict
     assert.equal(r.summary!.verdict, "PASS", name);
     assert.deepEqual(stems(under(r.files, "out")), PDF_FILES, name);
@@ -212,5 +216,37 @@ test("cli.py starts stages under the TeX budget only through safe_exec.run_until
   const se = readFileSync(join(HARNESS, "safe_exec.py"), "utf8");
   // both entry points go through the same checks
   assert.match(se, /def run\(cmd, \*\*kwargs\):\n(?:\s+""".*"""\n)?\s+return subprocess\.run\(_checked\(cmd, kwargs\), \*\*kwargs\)/);
-  assert.match(se, /cmd = _checked\(cmd, kwargs\)\n[\s\S]*?proc = subprocess\.Popen\(cmd, start_new_session=True, \*\*kwargs\)/);
+  assert.match(se, /cmd = _checked\(cmd, kwargs\)\n[\s\S]*?restore = _stop_group_first\(started\)\n\s+try:\n\s+proc = started\["proc"\] = subprocess\.Popen\(cmd, start_new_session=True, \*\*kwargs\)/);
+});
+
+test("run as production starts it (no --json, output to a log file): over budget it falls back, and the log says why", skip, () => {
+  const r = results().prod_over_budget;
+  assert.equal(r.returncode, 0, r.log);
+  assert.deepEqual([r.route_json?.route, r.route_json?.route_reason], ["pdf", "tex_over_budget"]);
+  assert.deepEqual(r.gone, { stage: true, grandchild: true });
+  assert.ok(r.seconds < 10, String(r.seconds));
+  assert.match(r.log, /^WARNING: the TeX route ran past its 1\.5 s budget during stage '4b raster charts'; falling back automatically to the PDF route$/m);
+  assert.match(r.log, /route=pdf \(tex_over_budget\)/);
+});
+
+test("run as production starts it and stopped by SIGTERM (what timeout sends): the stage's group goes too, and the log keeps its lines", skip, () => {
+  const r = results().prod_term;
+  assert.equal(r.returncode, -15, r.log);
+  assert.deepEqual(r.gone, { stage: true, grandchild: true });
+  assert.match(r.log, /^== 4b raster charts$/m);
+});
+
+test("the default TeX budget is the harness time limit less the slowest PDF route, the stop time and a margin", () => {
+  const cli = readFileSync(join(HARNESS, "cli.py"), "utf8");
+  const num = (name: string) => Number(new RegExp(`^${name} = (\\d+)`, "m").exec(cli)?.[1]);
+  const core = readFileSync(join(ROOT, "agent/lib/extract-core.ts"), "utf8");
+  const limit = /HARNESS_TIME_LIMIT = "timeout -k \d+ (\d+)"/.exec(core)?.[1];
+  // the extract tool's own limit on the run is the one the budget is cut from
+  assert.equal(num("HARNESS_LIMIT_S"), Number(limit));
+  const grace = Number(/^GRACE_S = ([\d.]+)/m.exec(readFileSync(join(HARNESS, "safe_exec.py"), "utf8"))?.[1]);
+  assert.match(cli, /^STOP_S = 3 \* safe_exec\.GRACE_S$/m);
+  assert.match(cli, /^TEX_BUDGET_S = float\(HARNESS_LIMIT_S - PDF_ROUTE_WORST_S - STOP_S - MARGIN_S\)$/m);
+  const budget = num("HARNESS_LIMIT_S") - num("PDF_ROUTE_WORST_S") - 3 * grace - num("MARGIN_S");
+  assert.ok(budget > 0 && num("MARGIN_S") >= 30, String(budget));
+  if (hasPython) assert.equal(results().tex_budget_s, budget);
 });

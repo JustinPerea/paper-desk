@@ -138,9 +138,15 @@ def _find_missing_agent_files(P):
 
 
 # The TeX route's wall-clock budget under `--route auto`. When it runs out, the route's process group is stopped and
-# the PDF route makes the bundle, inside the extract tool's own limit on the whole run (`timeout -k 30 600`,
-# agent/lib/extract-core.ts). PLACEHOLDER: derived from the measured PDF-route times before this lands.
-TEX_BUDGET_S = 360.0
+# the PDF route makes the bundle, all inside the extract tool's limit on the whole run (`timeout -k 30 600`,
+# HARNESS_TIME_LIMIT in agent/lib/extract-core.ts). The budget is what that limit leaves after the slowest PDF route
+# measured, the longest a stopped stage can take to go (run_until: SIGTERM, a grace period, SIGKILL, a grace period,
+# then one more for its pipes) and a margin.
+HARNESS_LIMIT_S = 600
+PDF_ROUTE_WORST_S = 240  # PROVISIONAL until the 4-vCPU timing of the six and the corpus is in
+STOP_S = 3 * safe_exec.GRACE_S
+MARGIN_S = 60
+TEX_BUDGET_S = float(HARNESS_LIMIT_S - PDF_ROUTE_WORST_S - STOP_S - MARGIN_S)
 # What a run writes into the paper folder (fetch writes raw/; agent/ and anything else there is left alone). Every
 # run starts without them, so no file from an earlier run, on either route, ends up in this run's bundle.
 OUTPUTS = ("out", "work", "build")
@@ -702,6 +708,10 @@ def _seconds(text):
 
 
 def main(argv=None):
+    # run.log is a file: without line buffering, the lines printed before `timeout` stops this process are lost
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(line_buffering=True)
     ap = argparse.ArgumentParser(prog="paper-extract", description="Verified research paper extraction CLI")
     sub = ap.add_subparsers(dest="cmd", required=True)
 

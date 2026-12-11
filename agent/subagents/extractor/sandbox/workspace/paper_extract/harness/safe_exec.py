@@ -86,8 +86,9 @@ def _stop_group(proc):
             time.sleep(0.05)
 
 
-def _stop_group_first(proc):
-    """While run_until waits: a stop signal to this process stops proc's group, then is obeyed as before.
+def _stop_group_first(started):
+    """While run_until runs: a stop signal to this process stops the group of started["proc"] (once it exists), then is
+    obeyed as before. Installed before the program starts, so no signal falls between the two.
 
     Python runs signal handlers only in the main thread, so from any other thread nothing is installed. A signal this
     process ignores stays ignored. Returns the function that puts the old handlers back."""
@@ -96,7 +97,8 @@ def _stop_group_first(proc):
     old = {}
 
     def obey(signum, frame):
-        _stop_group(proc)
+        if started.get("proc") is not None:
+            _stop_group(started["proc"])
         for s, handler in old.items():
             signal.signal(s, handler)
         os.kill(os.getpid(), signum)
@@ -125,9 +127,10 @@ def run_until(cmd, deadline, **kwargs):
     if kwargs.pop("capture_output", False):
         kwargs["stdout"] = kwargs["stderr"] = subprocess.PIPE
     start = time.monotonic()
-    proc = subprocess.Popen(cmd, start_new_session=True, **kwargs)
-    restore = _stop_group_first(proc)
+    started = {}
+    restore = _stop_group_first(started)
     try:
+        proc = started["proc"] = subprocess.Popen(cmd, start_new_session=True, **kwargs)
         try:
             out, err = proc.communicate(timeout=max(0.0, deadline - time.monotonic()))
         except subprocess.TimeoutExpired:
