@@ -52,6 +52,16 @@ nums, segs = furniture.page_numbers(sup)
 C["a supplement numbered from 1 again: numbers"] = nums
 C["a supplement numbered from 1 again: offsets"] = [s[0] for s in segs]
 
+# a three-page paper whose numbers print a few points higher or lower on each page: the place centred on the middle
+# height holds all three
+C["page numbers a few points apart: numbers"] = furniture.page_numbers(
+    pages(3, lambda p: [ln(str(p), 300, {1: 746.1, 2: 742.8, 3: 740.8}[p])]))[0]
+
+# four pages whose numbers print at four heights: the heights of pages 1 and 2 each have three of the numbers within
+# reach, and the place is centred on page 1's, the first printed
+C["page numbers with two equally good centres: numbers"] = furniture.page_numbers(
+    pages(4, lambda p: [ln(str(p), 300, {1: 745.9, 2: 748.7, 3: 742.5, 4: 751.7}[p])]))[0]
+
 # figure ticks 1, 2, 3 on three consecutive pages, each at its own height: not a segment, not page numbers
 C["figure ticks 1, 2, 3 at different heights"] = reasons(pages(9, lambda p: [ln(str(p - 3), 200, {4: 700, 5: 716, 6: 732}[p])] if p in (4, 5, 6) else []))
 C["figure ticks 1, 2, 3 at different heights: numbers"] = furniture.page_numbers(

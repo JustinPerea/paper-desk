@@ -42,6 +42,10 @@ test("page numbers are furniture where a segment prints them, a supplement numbe
   assert.deepEqual(reasons("a supplement numbered from 1 again"), ["page number"]);
   assert.deepEqual(furniture()["a supplement numbered from 1 again: numbers"], [1, 2, 3, 4, 5, 6, 7, 8, 1, 2, 3, 4]);
   assert.deepEqual(furniture()["a supplement numbered from 1 again: offsets"], [0, -8]);
+  // numbers a few points higher or lower on each page: one place, centred where most of them lie within its reach
+  assert.deepEqual(furniture()["page numbers a few points apart: numbers"], [1, 2, 3]);
+  // two heights reach as many numbers: the place is centred on the one printed first, and page 4's lies out of reach
+  assert.deepEqual(furniture()["page numbers with two equally good centres: numbers"], [1, 2, 3, null]);
 });
 
 test("a number off a segment is no page number: ticks at different heights or on too few pages, numbers on under half their run, decimals, two offsets tied, other lines in the band", { skip: !hasPython }, () => {

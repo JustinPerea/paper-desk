@@ -123,35 +123,40 @@ _RUN = re.compile(r"(?<!\d)(?<!\d[.,])[1-9]\d{0,3}(?!\d)(?![.,]\d)")
 
 
 def _places(hits):
-    """hits [(edges, page index, line index)] split into places: each the largest set of hits within Y_TOL (both
-    edges) of one hit (the first such hit in hits' order on a tie), taken in turn. Returns [(that hit's edges,
-    members in hits' order)]. Hits with the same edges are counted together, and a grid finds the edges within Y_TOL
-    of each, so many lines at one place cost no more than a few."""
+    """hits [(edges, page index, line index)] split into places, taken in turn: the next place is centred on the hit
+    with the most hits not yet placed within Y_TOL (both edges) of it, the first in hits' order among hits with as
+    many, and holds those hits. Returns [(the centre's edges, members in hits' order)].
+
+    Hits with the same edges are counted together. Each edges' heap entry holds a number at least its count: first
+    the hits not yet placed in the grid cells around it, then, once popped, its count taken again. A popped entry
+    whose count, taken again, still comes before every other entry (more hits, or as many and an earlier first hit)
+    is the next centre; otherwise it goes back with that count. So the count is taken only for the edges that might
+    be next, and a crowd of hits within Y_TOL of each other is placed after one count."""
     at = {}                             # edges -> indices of its hits, in order
     for i, h in enumerate(hits):
         at.setdefault(h[0], []).append(i)
-    grid = defaultdict(list)
-    for e in at:
-        grid[_cell(e)].append(e)
-    near = {e: [f for c in _around(_cell(e)) for f in grid.get(c, ()) if _same(e, f)] for e in at}
-    left = dict.fromkeys(at, True)      # edges whose hits are not yet in a place
-    count = {e: sum(len(at[f]) for f in near[e]) for e in at}
-    heap = [(-count[e], at[e][0], e) for e in at]
+    grid, total = defaultdict(set), Counter()       # cell -> edges not yet placed in it, and their hits
+    for e, ix in at.items():
+        grid[_cell(e)].add(e)
+        total[_cell(e)] += len(ix)
+    heap = [(-sum(total[c] for c in _around(_cell(e))), at[e][0], e) for e in at]
     heapq.heapify(heap)
     out = []
     while heap:
-        n, _, e = heapq.heappop(heap)
-        if not left[e] or -n != count[e]:
-            continue                    # placed already, or counted again since
-        taken = [f for f in near[e] if left[f]]
-        for f in taken:
-            left[f] = False
-        for f in taken:
-            for g in near[f]:
-                if left[g]:
-                    count[g] -= len(at[f])
-                    heapq.heappush(heap, (-count[g], at[g][0], g))
-        out.append((e, [hits[i] for i in sorted(i for f in taken for i in at[f])]))
+        _, first, e = heapq.heappop(heap)
+        if e not in grid[_cell(e)]:
+            continue                    # placed already
+        near = [f for c in _around(_cell(e)) for f in grid.get(c, ()) if _same(e, f)]
+        n = sum(len(at[f]) for f in near)
+        while heap and heap[0][2] not in grid[_cell(heap[0][2])]:
+            heapq.heappop(heap)
+        if heap and (-n, first) > heap[0][:2]:
+            heapq.heappush(heap, (-n, first, e))
+            continue
+        for f in near:
+            grid[_cell(f)].discard(f)
+            total[_cell(f)] -= len(at[f])
+        out.append((e, [hits[i] for i in sorted(i for f in near for i in at[f])]))
     return out
 
 
