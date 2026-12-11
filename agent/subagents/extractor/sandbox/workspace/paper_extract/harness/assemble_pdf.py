@@ -19,7 +19,7 @@ import table_grid
 from pymupdf4llm.helpers.document_layout import parse_document
 from texmath import tex_to_text
 from views import Views, auto_header, count_tokens
-from pdftext import ACCENTS, footnote_marks, mark_boxes, runin_title, script_words, text_dict
+from pdftext import ACCENTS, CALLIGRAPHIC, footnote_marks, mark_boxes, runin_title, script_words, text_dict
 import hyphenation
 from meaning import glyph_check, _letters as meaning_letters
 from glyphs import repair, UNKNOWN, engine_readings, glyph_at, same_letter, _fold as glyph_fold
@@ -205,22 +205,28 @@ _runin = {}           # id(box) -> (box, the bold title its paragraph opens with
                       # below): the entry holds the box, so its id is not reused while cached, as in _line_cache
 
 
+_PLAIN_CAPS = {v: k for k, v in CALLIGRAPHIC.items()}     # 𝒟 → D
+
+
 def fold_accents(t):
-    """Text without its accents, for comparing a raw span (accents merged into their letters, ě) with the layout
-    model's text of the same line (the accent as its own glyph, ˇe)."""
-    t = "".join(c for c in unicodedata.normalize("NFD", t) if not unicodedata.combining(c) and c not in ACCENTS)
+    """Text without its accents and with calligraphic capitals as plain ones, for comparing a raw span (accents merged
+    into their letters, ě; TeX's mathcal D as 𝒟) with the layout model's text of the same line (the accent as its own
+    glyph, ˇe; a plain D)."""
+    t = "".join(_PLAIN_CAPS.get(c, c) for c in unicodedata.normalize("NFD", t)
+                if not unicodedata.combining(c) and c not in ACCENTS)
     return t.replace("ı", "i").replace("ȷ", "j")
 
 
 def line_spans(l, pno):
     """The text of a layout line from the PDF's own spans: those whose centre lies in the line's box, used only when
-    they hold exactly the line's characters (otherwise the layout model's spans)."""
+    they hold exactly the line's characters, case aside (otherwise the layout model's spans). The text layer reads a
+    small capital as a capital (BEHAVIOUR) where the layout model has the small letter (BEHAViOUR)."""
     if (c := _line_cache.get(id(l))) and c[0] is l:
         return c[1]
     r = pymupdf.Rect(l["bbox"]) + (-0.5, -1.5, 0.5, 1.5)
     hit = [s for s in raw_spans(pno) if not s["used"]
            and r.contains(pymupdf.Point((s["bbox"][0] + s["bbox"][2]) / 2, (s["bbox"][1] + s["bbox"][3]) / 2))]
-    chars = lambda spans: Counter(fold_accents("".join(s["text"] for s in spans)).replace(" ", "").replace("\u00a0", ""))
+    chars = lambda spans: Counter(fold_accents("".join(s["text"] for s in spans)).lower().replace(" ", "").replace("\u00a0", ""))
     lay = chars(l["spans"])
     unknown = lay.pop("\ufffd", 0)      # glyphs the layout model could not map (TeX's cmex Σ prints "P")
     if hit and sum(chars(hit).values()) == sum(lay.values()) + unknown and not lay - chars(hit):

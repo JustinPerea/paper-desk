@@ -72,15 +72,16 @@ for n in req.get("long", []):
                   and url == f"see https://{run}/{run}1 next"])
 out["long"] = longs
 
-# the functions of assemble_pdf.py these cases run, and what they call
+# the functions (and the one table, _PLAIN_CAPS) of assemble_pdf.py these cases run, and what they call
 src = open(sys.argv[1] + "/assemble_pdf.py", encoding="utf-8").read()
-WANT = {"join_lines", "carry_on", "join_split_refs", "fold_accents", "clean_text", "clip_lines", "box_lines"}
-A = {"re": re, "unicodedata": unicodedata, "hyphenation": hy, "ACCENTS": pdftext.ACCENTS,
+WANT = {"join_lines", "carry_on", "join_split_refs", "fold_accents", "clean_text", "clip_lines", "box_lines", "_PLAIN_CAPS"}
+A = {"re": re, "unicodedata": unicodedata, "hyphenation": hy, "ACCENTS": pdftext.ACCENTS, "CALLIGRAPHIC": pdftext.CALLIGRAPHIC,
      "text_dict": pdftext.text_dict, "cmex_text": cmex_text, "EVIDENCE": hy.Evidence(),
      "line_spans": lambda l, pno: l["spans"], "span_text": lambda s, pno, k, sp: s["text"],
      "merge_scripts": lambda t: t, "radical_groups": lambda t, lbox, pno: t,
      "_runin": {}, "runin_title": pdftext.runin_title}
-exec(compile(ast.Module(body=[n for n in ast.parse(src).body if isinstance(n, ast.FunctionDef) and n.name in WANT],
+exec(compile(ast.Module(body=[n for n in ast.parse(src).body if isinstance(n, ast.FunctionDef) and n.name in WANT
+                              or isinstance(n, ast.Assign) and any(getattr(x, "id", None) in WANT for x in n.targets)],
                         type_ignores=[]), "assemble_pdf.py", "exec"), A)
 
 

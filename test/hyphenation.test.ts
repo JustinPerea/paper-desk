@@ -309,9 +309,11 @@ test("a reference the layout model split in two is joined by the line rules", { 
 
 test("the layout model's text and a raw span compare without their accents", { skip }, () => {
   // assemble_pdf.fold_accents: a raw span with the accents merged (ě) against the layout model's line with the
-  // accent as its own glyph (ˇe), on a dotless i (Lo¨ıc) and after its letter (Grali´nski)
-  const out = run({ fold: ["Matěj", "Matˇej", "Lo¨ıc", "Grali´nski", "ȷ"] });
-  assert.deepEqual(out.fold, ["Matej", "Matej", "Loic", "Gralinski", "j"]);
+  // accent as its own glyph (ˇe), on a dotless i (Lo¨ıc) and after its letter (Grali´nski); the text layer's
+  // calligraphic capitals against the layout model's plain letters (2305.18290's "D = {x^(i), …}" fell back to the
+  // layout model's spans, which print the cmex brace as U+FFFD and drop the raised (i))
+  const out = run({ fold: ["Matěj", "Matˇej", "Lo¨ıc", "Grali´nski", "ȷ", "𝒟 = {", "ℒ𝒲"] });
+  assert.deepEqual(out.fold, ["Matej", "Matej", "Loic", "Gralinski", "j", "D = {", "LW"]);
 });
 
 test("a line of text comes out in NFC, from the text layer and from the layout model", { skip }, () => {
