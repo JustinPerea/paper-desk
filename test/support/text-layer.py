@@ -5,6 +5,7 @@ Usage: python3 -I -B text-layer.py <harness dir>. Prints JSON:
   as_printed    pdftext.as_printed on one line of spans: each span's text, plus whether it read the glyph ids
   script_words  pdftext.script_words on one line of spans: the words, with ^{…} and _{…} marks
   runin         pdftext.runin_title on a paragraph's first line (and next): the bold title run into its text, or null
+  place_marks   pdftext.place_marks on one line's characters and a measured ink map: the line's text after it
 The page stand-in serves the rawdict text, the text trace and no drawings, as PyMuPDF does.
 """
 import json, sys
@@ -101,6 +102,16 @@ lines = {
     "d_model": [span("d", "HelveticaNeue-Light", 10.0, 100.0, 90.0, 101.0, 98.5, 6.0),
                 span("model", "HelveticaNeue-Light", 7.0, 106.1, 93.5, 101.2, 99.2)],
 }
+# 2611.33402v1 Table 5's head, as its text layer gives it: the bar (CMR10) before c (CMMI10), cmsy's L and W lower
+lines["c-bar_L c-bar_W"] = [span("¯", "CMR10", 10.91, 233.2, 99.1, 110.0, 107.6, 5.45),
+                            span("c", "CMMI10", 10.91, 233.0, 99.1, 110.0, 107.6, 4.72),
+                            span("L", "CMSY8", 7.97, 237.7, 102.9, 110.9, 109.3, 5.83),
+                            span("¯", "CMR10", 10.91, 255.0, 99.1, 110.0, 107.6, 5.45),
+                            span("c", "CMMI10", 10.91, 254.7, 99.1, 110.0, 107.6, 4.72),
+                            span("W", "CMSY8", 7.97, 259.4, 102.9, 110.9, 109.3, 8.41),
+                            span(" ", "CMR10", 10.91, 267.8, 100.8, 111.7, 109.3, 7.04),
+                            span("¯", "CMR10", 10.91, 346.1, 99.1, 110.0, 107.6, 5.45),
+                            span("g", "CMMI10", 10.91, 345.8, 99.1, 110.0, 107.6, 5.2)]
 out["script_words"] = {name: [w[4] for w in pdftext.script_words(Page(spans))] for name, spans in lines.items()}
 
 
@@ -138,4 +149,39 @@ runin = {
 withtext = lambda ss: [dict(s, text="".join(c["c"] for c in s["chars"])) for s in ss]
 out["runin"] = {k: pdftext.runin_title(withtext(f), withtext(n)) for k, (f, n) in runin.items()} \
     if hasattr(pdftext, "runin_title") else None
+
+
+# place_marks: a combining mark the text layer writes after the glyph drawn before it, moved onto the glyph its ink
+# lies over. Characters and ink measured on the PDFs (pdftext.mark_ink); each case is (characters as (text, x0, x1),
+# the index of the glyph drawn just before the mark, the mark's ink)
+def chars(items, y=345.5):
+    return [{"c": c, "bbox": (x0, y - 8, x1, y + 3), "origin": (x0, y)} for c, x0, x1 in items]
+
+
+MACRON, HAT, NOT = "\u0304", "\u0302", "\u0338"
+marks = {
+    # 2611.26897v1 p6: \bar{\phi} after "mean", the macron's ink over 𝜙
+    "mean phi": (chars([("m", 304.0, 311.8), ("e", 311.8, 317.0), ("a", 317.0, 322.5), ("n", 322.5, 328.8),
+                        (MACRON, 328.8, 328.8), (" ", 328.8, 331.5), ("𝜙", 331.5, 338.5), (",", 338.5, 341.2)]),
+                 3, (334.3, 337.7)),
+    # the same in a display: a minus, then the barred 𝜙
+    "minus phi": (chars([("−", 245.4, 253.7), (MACRON, 253.7, 253.7), (" ", 253.7, 256.1), ("𝜙", 256.1, 263.0),
+                         (")", 263.0, 267.6)]), 0, (258.8, 262.2)),
+    # 2611.33896v1 p3: \not before "=", its slash over the "="
+    "not equal": (chars([("j", 315.0, 318.3), (NOT, 318.3, 318.3), (" ", 318.3, 323.1), ("=", 323.1, 331.0),
+                         (" ", 331.0, 335.0), ("y", 335.0, 340.2)]), 0, (324.5, 329.5)),
+    # 2611.26897v1 p21: a hat over "Pr" (TeX's widehat): over two glyphs, so it stays
+    "wide hat": (chars([("∶", 243.7, 246.8), (HAT, 246.8, 246.8), (" ", 246.8, 249.8), ("P", 249.8, 256.4),
+                        ("r", 256.4, 260.7)]), 0, (250.5, 260.0)),
+    # a mark already after its letter stays on it, and is composed
+    "in place": (chars([("e", 100.0, 105.0), ("\u0301", 105.0, 105.0), ("t", 105.0, 108.0)]), 0, (100.8, 104.2)),
+}
+res = {} if hasattr(pdftext, "place_marks") else None
+for name, (cs, before, x) in marks.items() if res is not None else ():
+    o = cs[before]["origin"]
+    ink = {(cs[before + 1]["c"], round(o[0], 2), round(o[1], 2)): x}
+    res[name] = "".join(c["c"] for c in pdftext.place_marks(cs, ink))
+    res[name + ", no ink"] = "".join(c["c"] for c in pdftext.place_marks(cs, {}))
+out["place_marks"] = res
+
 print(json.dumps(out, ensure_ascii=False))

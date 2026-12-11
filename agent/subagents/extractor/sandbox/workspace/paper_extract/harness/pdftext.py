@@ -188,15 +188,107 @@ def _glyph_ids(page):
     return _GLYPH_IDS[key][1]
 
 
+# Combining marks (Unicode category Mn) the text layer puts in the wrong place. MuPDF writes a zero-width mark where
+# the pen stood after the glyph drawn before it, which is not where it prints: TeX draws a math accent before its base
+# and moves it over the base (2611.26897v1's \bar{\phi} reads "mean̄ 𝜙", the macron after "mean"), and \not before
+# the relation it strikes ("̸ =" for ≠, 2611.33896v1). The text trace has the mark's own origin and glyph id, and the
+# glyph's outline gives where its ink is.
+_MARK_INK = {}                  # (id of the document, page number) -> (the document, mark_ink's map)
+_FONTS = {"doc": None, "xref": {}}      # one document's embedded fonts, read once each
+
+
+def _outline_x(page, fonts, name, gid):
+    """The x-range of glyph gid's outline at font size 1, in the page font the text trace names name; None when no
+    embedded font matches the name, the matches disagree (two subsets of one font number their glyphs apart) or an
+    outline can't be read."""
+    import pymupdf
+    got = set()
+    for xref, base in fonts:
+        if not (base.startswith(name) or name.startswith(base)):
+            continue
+        try:
+            if _FONTS["doc"] is not page.parent:
+                _FONTS["doc"], _FONTS["xref"] = page.parent, {}
+            if xref not in _FONTS["xref"]:
+                buf = page.parent.extract_font(xref)[-1]
+                _FONTS["xref"][xref] = pymupdf.Font(fontbuffer=buf) if buf else None
+            f = _FONTS["xref"][xref]
+            path = pymupdf.mupdf.fz_outline_glyph(f.this, gid, pymupdf.mupdf.FzMatrix()) if f else None
+            if path is None or not path.m_internal:
+                return None
+            r = pymupdf.Rect(pymupdf.mupdf.fz_bound_path(path, pymupdf.mupdf.FzStrokeState(None),
+                                                         pymupdf.mupdf.FzMatrix()))
+        except Exception:       # a font MuPDF can't read or outline: no evidence, no move
+            return None
+        got.add((round(r.x0, 4), round(r.x1, 4)))
+    return got.pop() if len(got) == 1 else None
+
+
+def mark_ink(page):
+    """{(mark, rounded origin of the glyph drawn just before it): (x0, x1) of the mark's ink on the page} for each
+    combining mark the page draws on a horizontal line, from MuPDF's text trace and the glyph outline (see above). The
+    key is how the text layer places the mark: after that glyph. A mark whose ink can't be measured is left out. Kept
+    per page, with the document it belongs to."""
+    key = (id(page.parent), page.number)
+    if key in _MARK_INK and _MARK_INK[key][0] is page.parent:
+        return _MARK_INK[key][1]
+    out, fonts, prev = {}, None, None
+    for tr in page.get_texttrace():
+        horizontal = tuple(round(v, 3) for v in tr.get("dir", (1, 0))) == (1, 0) and not tr.get("wmode")
+        for c in tr["chars"]:
+            if horizontal and prev is not None and 0 <= c[0] < 0x110000 and unicodedata.category(chr(c[0])) == "Mn":
+                if fonts is None:
+                    fonts = [(f[0], f[3].split("+")[-1]) for f in page.get_fonts()]
+                x = _outline_x(page, fonts, tr["font"], c[1])
+                if x and x[1] > x[0]:
+                    out[(chr(c[0]), round(prev[0], 2), round(prev[1], 2))] = (c[2][0] + x[0] * tr["size"],
+                                                                               c[2][0] + x[1] * tr["size"])
+            prev = c[2]
+    _MARK_INK[key] = (page.parent, out)
+    return out
+
+
+def place_marks(chars, ink):
+    """Characters (rawdict "chars" of one line, in text order) with each combining mark moved onto the glyph its ink
+    lies over: of the line's other characters, the one whose box holds the most of the ink, when that is at least 80%
+    of its width. ink: mark_ink's map, which knows a mark by the glyph before it. A mark over two glyphs (2611.26897v1's
+    hat over "Pr", TeX's widehat) and one with no measured ink stay where the text layer put them. The base is
+    NFC-normalised, so "=" with U+0338 is ≠. Returns the characters without the moved marks."""
+    chars = [dict(c) for c in chars]
+    gone = set()
+    for i, c in enumerate(chars):
+        if i == 0 or len(c["c"]) != 1 or unicodedata.category(c["c"]) != "Mn":
+            continue
+        o = chars[i - 1]["origin"]
+        x = ink.get((c["c"], round(o[0], 2), round(o[1], 2)))
+        if not x:
+            continue
+        best, most = None, 0.8 * (x[1] - x[0])
+        for j, d in enumerate(chars):
+            if j == i or j in gone or not d["c"].strip() or unicodedata.category(d["c"][0]).startswith("M"):
+                continue
+            over = min(x[1], d["bbox"][2]) - max(x[0], d["bbox"][0])
+            if over >= most:
+                best, most = j, over
+        if best is not None:
+            chars[best]["c"] = unicodedata.normalize("NFC", chars[best]["c"] + c["c"])
+            gone.add(i)
+    return [c for k, c in enumerate(chars) if k not in gone]
+
+
 def as_printed(page, lines):
-    """rawdict lines (changed in place) with what the text layer misreads put right: TeX's spacing accents attached to
-    their glyphs (compose_accents, over the whole line, as an accent and its glyph may sit in different spans; a span
-    left with no characters is dropped), small caps given as capitals (small_caps) and the calligraphic capitals of
-    TeX's math symbol fonts as ℒ, 𝒲 (CALLIGRAPHIC)."""
-    gids = None
+    """rawdict lines (changed in place) with what the text layer misreads put right: combining marks moved onto the
+    glyphs they print over (place_marks), TeX's spacing accents attached to their glyphs (compose_accents, over the
+    whole line, as an accent and its glyph may sit in different spans; a span left with no characters is dropped),
+    small caps given as capitals (small_caps) and the calligraphic capitals of TeX's math symbol fonts as ℒ, 𝒲
+    (CALLIGRAPHIC)."""
+    gids = ink = None
     for l in lines:
         spans = l["spans"]
         flat = [dict(c, span=k) for k, s in enumerate(spans) for c in s["chars"]]
+        if any(len(c["c"]) == 1 and unicodedata.category(c["c"]) == "Mn" for c in flat):
+            ink = mark_ink(page) if ink is None else ink
+            flat = place_marks(flat, ink)
         kept = compose_accents(flat)
         if _SC_CANDIDATE.search("".join(c["c"] for c in kept)):
             gids = _glyph_ids(page) if gids is None else gids

@@ -85,9 +85,13 @@ exec(compile(ast.Module(body=[n for n in ast.parse(src).body if isinstance(n, as
 
 
 class Page:
-    """The one call clip_lines makes, through pdftext.text_dict: get_text("rawdict", clip=…)."""
+    """What clip_lines reads, through pdftext.text_dict: get_text("rawdict", clip=…), and for a line holding a
+    combining mark the text trace, here with no glyphs drawn, so no mark moves."""
     def __init__(self, chars):
-        self.chars = chars
+        self.chars, self.parent, self.number = chars, object(), 0
+
+    def get_texttrace(self):
+        return []
 
     def get_text(self, kind, clip=None):
         assert kind == "rawdict"
