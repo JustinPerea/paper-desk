@@ -16,15 +16,31 @@
  *   and internal ids (p0m1, t12) never reach a file;
  * - agent/data names: <id>_points.json, <id>_<panel letter>_points.json, <id>_lines.json.
  *
+ * Rules on the model's answer, so that it can't form structure or speak for code:
+ * - the only entry point is answerFigure: it reads the raw text with a strict JSON reader, checks it against the
+ *   schema and the input, and only then renders;
+ * - every free string the model writes (type, reading, image_text) uses only MODEL_ALPHABET, on one line, and is
+ *   written into the figure file after a fixed prefix, between BLOCKS.model_text's open and close strings;
+ * - every id it uses was made by code (or, for its own box ids, matches BOX_ID), and code checks each one;
+ * - refusal messages name things by field and position and never repeat the model's or the paper's text.
+ *
  * No Node built-ins.
  */
 import { z } from "zod";
+import { BLOCKS } from "./blocks";
 import { type ChartJson, type ChartPanel, lineVertices } from "./chart-math";
 import type { ChartInput, FigureInput, LineInput, PanelInput } from "./figure-input";
+import { parseStrictJson } from "./strict-json";
 
 export const FIGURE_KINDS = ["chart", "diagram", "table", "image"] as const;
 
-const textIds = (max: number) => z.array(z.string().max(16)).max(max);
+/** Ids code made: printed lines (t3, c2t3) and measured items (p0m4, p0l2, p0b1, c2p0m4). */
+const TEXT_ID = /^(?:c\d{1,2})?t\d{1,4}$/;
+const REF_ID = /^(?:c\d{1,2})?p\d{1,3}[mlb]\d{1,4}$/;
+/** The model's own ids for a diagram's boxes (b1, pa); they only say which box sits in which, and are never written. */
+export const BOX_ID = /^[a-z][a-z0-9]{0,15}$/;
+
+const textIds = (max: number) => z.array(z.string().regex(TEXT_ID)).max(max);
 
 export const figureOutputSchema = z
   .object({
@@ -37,7 +53,7 @@ export const figureOutputSchema = z
       .array(
         z
           .object({
-            ref: z.string().max(24).describe("A marker, line or bar id from the input."),
+            ref: z.string().regex(REF_ID).describe("A marker, line or bar id from the input."),
             text_ids: textIds(4).min(1).describe("The printed line(s) that name it, consecutive, in order."),
           })
           .strict(),
@@ -48,9 +64,9 @@ export const figureOutputSchema = z
       .array(
         z
           .object({
-            id: z.string().max(16).describe("Your id for the box, such as b1."),
-            text_ids: textIds(60).describe("The printed lines inside the box, in reading order."),
-            inside: z.string().max(16).nullable().describe("The id of the box this one is drawn inside, or null."),
+            id: z.string().regex(BOX_ID).describe("Your id for the box, such as b1."),
+            text_ids: textIds(60).describe("The printed lines inside the box, in the order the input lists them."),
+            inside: z.string().regex(BOX_ID).nullable().describe("The id of the box this one is drawn inside, or null."),
           })
           .strict(),
       )
@@ -60,8 +76,8 @@ export const figureOutputSchema = z
       .array(
         z
           .object({
-            from: z.string().max(16),
-            to: z.string().max(16),
+            from: z.string().regex(BOX_ID),
+            to: z.string().regex(BOX_ID),
             text_ids: textIds(10).describe("Printed lines labelling the arrow, if any."),
           })
           .strict(),
@@ -119,6 +135,22 @@ const NUMBER_WORD = /[\p{L}\p{N}][\p{L}\p{N}.,_\-−]*/gu;
 
 const canon = (s: string) => s.replace(/−/g, "-").replace(/,(?=\d{3}\b)/g, "").replace(/[.,]$/, "");
 
+/**
+ * The words of `text` that hold a digit, each with its sign. A minus (-, −, –) before a word is its sign unless the
+ * character before the minus is a letter, a digit, a closing bracket or a period: the rule acceptance's numberTokens
+ * uses (lib/acceptance-tables.ts). So "-59", "(−0.5)" and "=-59" are negative, while "GPT-5.6" and "5-10" are one word
+ * with no sign. A plus sign changes no value and is dropped.
+ */
+function signedWords(text: string): string[] {
+  const out: string[] = [];
+  for (const m of text.matchAll(NUMBER_WORD)) {
+    const at = m.index ?? 0;
+    const signed = at > 0 && /[-−–]/.test(text[at - 1]!) && (at === 1 || !/[\p{L}\p{N})\].}]/u.test(text[at - 2]!));
+    out.push((signed ? "-" : "") + canon(m[0]));
+  }
+  return out;
+}
+
 /** Values code measured or read from the axes for this figure, in data units. */
 export function measuredValues(input: FigureInput): number[] {
   const out: number[] = [];
@@ -160,12 +192,10 @@ export function printedText(input: FigureInput): string[] {
  * input) and a value exactly half a unit away (88 for a bar measured at 87.5, which rounds either way).
  */
 export function unwitnessedNumbers(text: string, input: FigureInput): string[] {
-  const printed = printedText(input);
-  const words = new Set(printed.flatMap((t) => (t.match(NUMBER_WORD) ?? []).map((w) => canon(w).toLowerCase())));
+  const words = new Set(printedText(input).flatMap((t) => signedWords(t).map((w) => w.toLowerCase())));
   const values = measuredValues(input);
   const out: string[] = [];
-  for (const raw of text.match(NUMBER_WORD) ?? []) {
-    const w = canon(raw);
+  for (const w of signedWords(text)) {
     if (!/\d/.test(w)) continue;
     if (words.has(w.toLowerCase())) continue;
     const plain = w.match(/^-?\d+(?:\.(\d+))?$/);
@@ -173,7 +203,7 @@ export function unwitnessedNumbers(text: string, input: FigureInput): string[] {
       const half = 0.5 * 10 ** -(plain[1]?.length ?? 0);
       if (values.some((v) => Math.abs(v - Number(w)) < half - 1e-9)) continue;
     }
-    out.push(raw);
+    out.push(w);
   }
   return out;
 }
@@ -182,62 +212,177 @@ export function unwitnessedNumbers(text: string, input: FigureInput): string[] {
 // Checks
 
 const INTERNAL_ID = /\b(?:c\d+)?(?:p\d+[mlb]\d+|t\d+)\b/;
-const LINK = /(?:https?:\/\/|www\.|@[A-Za-z0-9_]|\]\(|<a\s)/i;
+/** A link or web address. The alphabet keeps out markup links, autolink brackets and handles, but not these. */
+const LINK = /[A-Za-z][A-Za-z0-9+.-]*:\/\/|\bwww\./i;
 
-/** Problems with the model's output for this input; empty when code can write the agent files from it. */
+/**
+ * The characters the model's own text (type, reading, image_text) may use: ASCII letters and digits, the space, and
+ * . , ; : ' " ( ) - + = % / and ×. None of them opens Markdown or HTML structure on its own, and no line break is in
+ * the set, so the text stays on the line code put it on. Non-ASCII letters wait for the harness's shared allowlist.
+ */
+export const MODEL_ALPHABET = /^[A-Za-z0-9 .,;:'"()\-+=%/×]*$/;
+
+/** Problems with one free string of the model's, named by its field; the string itself is never repeated. */
+function freeTextProblems(field: string, value: string, input: FigureInput): string[] {
+  const out: string[] = [];
+  const chars = [...value];
+  const bad = chars.findIndex((c) => !MODEL_ALPHABET.test(c));
+  if (/[\n\r\u2028\u2029]/.test(value)) out.push(`${field}: holds a line break`);
+  else if (bad >= 0) out.push(`${field}: character ${bad + 1} is not one of the allowed characters`);
+  const words = signedWords(value).filter((w) => /\d/.test(w));
+  const unwitnessed = new Set(unwitnessedNumbers(value, input));
+  const at = words.flatMap((w, k) => (unwitnessed.has(w) ? [k + 1] : []));
+  if (at.length) out.push(`${field}: number${at.length > 1 ? "s" : ""} ${at.join(", ")} of the numbers in it ${at.length > 1 ? "are" : "is"} not in the input`);
+  if (INTERNAL_ID.test(value)) out.push(`${field}: refers to an input id; describe the thing instead`);
+  if (LINK.test(value)) out.push(`${field}: holds a link or web address`);
+  return out;
+}
+
+/**
+ * Problems with the model's output for this input; empty when code can write the agent files from it. Each problem
+ * names a field and a position ("name 3", "box 2"), never the model's or the paper's text, so a retry prompt can carry
+ * it as it is.
+ */
 export function checkFigureOutput(input: FigureInput, out: FigureOutput): string[] {
   const problems: string[] = [];
   const refs = refsOf(input);
   const text = textOf(input);
-  if (out.id !== input.id) problems.push(`id is ${JSON.stringify(out.id)}, not ${JSON.stringify(input.id)}`);
+  if (out.id !== input.id) problems.push("id: is not this figure's id");
 
-  const seenRef = new Set<string>();
-  const namesInPanel = new Map<PanelInput, Map<string, string>>();
-  for (const n of out.names) {
+  // kind against content: a chart's items are named, a diagram's boxes and arrows built
+  if (out.names.length && out.kind !== "chart") problems.push("names: only a chart names markers, lines or bars");
+  if ((out.boxes.length || out.arrows.length) && out.kind !== "diagram") problems.push("boxes and arrows: only a diagram has them");
+  if (out.names.length && refs.size === 0) problems.push("names: this figure has no measured marker, line or bar");
+
+  const given = new Map<string, { k: number; name: string }>();
+  out.names.forEach((n, k) => {
+    const at = `name ${k + 1}`;
     const r = refs.get(n.ref);
-    if (!r) { problems.push(`names: ${n.ref} is not a marker, line or bar of this figure`); continue; }
-    if (seenRef.has(n.ref)) problems.push(`names: ${n.ref} is named twice`);
-    seenRef.add(n.ref);
+    if (!r) return void problems.push(`${at}: its ref is not a marker, line or bar of this figure`);
+    const first = given.get(n.ref);
+    if (first) problems.push(`${at}: names the same item as name ${first.k + 1}`);
     const lines = n.text_ids.map((id) => text.get(id));
-    if (lines.some((l) => !l)) { problems.push(`names: ${n.ref} uses a text id that is not in the input`); continue; }
-    const ok = lines.every((l, i) => l!.chart === r.chartIndex && (i === 0 || l!.index === lines[i - 1]!.index + 1));
-    if (!ok) problems.push(`names: ${n.ref}'s text ids must be consecutive lines of its own chart`);
-    if (r.kind === "marker") {
-      const name = joined(n.text_ids, text);
-      const panelNames = namesInPanel.get(r.panel) ?? new Map<string, string>();
-      if (panelNames.has(name)) problems.push(`names: ${n.ref} and ${panelNames.get(name)} have the same name "${name}"`);
-      panelNames.set(name, n.ref);
-      namesInPanel.set(r.panel, panelNames);
+    if (lines.some((l) => !l)) return void problems.push(`${at}: uses a printed-line id that is not in the input`);
+    if (!lines.every((l, i) => l!.chart === r.chartIndex && (i === 0 || l!.index === lines[i - 1]!.index + 1))) {
+      problems.push(`${at}: its printed lines must be consecutive lines of its own chart`);
+    }
+    if (!first) given.set(n.ref, { k, name: joined(n.text_ids, text) });
+  });
+  // in a panel no two markers, no two lines, and no two bars at one place may share a name, where the model gave one
+  for (const chart of input.charts) {
+    for (const p of chart.panels) {
+      const clash = (items: { id: string; key: string | null }[], what: string) => {
+        const seen = new Map<string, string>();
+        for (const it of items) {
+          if (it.key === null) continue;
+          const prev = seen.get(it.key);
+          if (prev === undefined) seen.set(it.key, it.id);
+          else if (given.has(it.id) || given.has(prev)) {
+            problems.push(`name ${(given.get(it.id) ?? given.get(prev))!.k + 1}: gives a ${what} the same name as another ${what} in its panel`);
+          }
+        }
+      };
+      const nameOf = (id: string, code: string | null) => given.get(id)?.name ?? code;
+      clash(p.markers.map((m) => ({ id: m.id, key: nameOf(m.id, null) })), "marker");
+      clash(p.lines.map((l) => ({ id: l.id, key: nameOf(l.id, l.name) })), "line");
+      clash(p.bars.map((b) => {
+        const n = nameOf(b.id, b.series);
+        return { id: b.id, key: n === null ? null : `${b.x ?? b.category ?? ""}\u0000${n}` };
+      }), "bar");
     }
   }
 
-  const boxIds = new Set(out.boxes.map((b) => b.id));
-  if (boxIds.size !== out.boxes.length) problems.push("boxes: two boxes share an id");
-  for (const b of out.boxes) {
-    if (b.text_ids.some((id) => !text.has(id))) problems.push(`boxes: ${b.id} uses a text id that is not in the input`);
-    if (b.inside !== null && !boxIds.has(b.inside)) problems.push(`boxes: ${b.id} is inside ${b.inside}, which is not a box`);
-  }
-  for (const b of out.boxes) {
+  const boxAt = new Map<string, number>();
+  out.boxes.forEach((b, k) => {
+    if (boxAt.has(b.id)) problems.push(`box ${k + 1}: its id is the id of box ${boxAt.get(b.id)! + 1}`);
+    else boxAt.set(b.id, k);
+  });
+  // each printed line goes in at most one box or arrow, from one chart, in printed order
+  const owner = new Map<string, string>();
+  const place = (ids: string[], at: string) => {
+    const lines = ids.map((id) => text.get(id));
+    if (lines.some((l) => !l)) return void problems.push(`${at}: uses a printed-line id that is not in the input`);
+    if (lines.some((l) => l!.chart !== lines[0]!.chart)) problems.push(`${at}: its printed lines come from more than one chart`);
+    else if (lines.some((l, i) => i > 0 && l!.index <= lines[i - 1]!.index)) problems.push(`${at}: its printed lines are not in printed order`);
+    for (const id of ids) {
+      const o = owner.get(id);
+      if (o) problems.push(`${at}: uses a printed line that ${o} already uses`);
+      else owner.set(id, at);
+    }
+  };
+  out.boxes.forEach((b, k) => {
+    place(b.text_ids, `box ${k + 1}`);
+    if (b.inside !== null && !boxAt.has(b.inside)) problems.push(`box ${k + 1}: is inside an id that is not a box`);
+  });
+  for (const [k, b] of out.boxes.entries()) {
     // no box may end up inside itself
     const seen = new Set<string>();
     let cur: string | null = b.id;
-    while (cur !== null && !seen.has(cur)) { seen.add(cur); cur = out.boxes.find((x) => x.id === cur)?.inside ?? null; }
-    if (cur !== null) { problems.push(`boxes: ${b.id} is inside itself`); break; }
+    while (cur !== null && !seen.has(cur)) {
+      seen.add(cur);
+      cur = out.boxes.find((x) => x.id === cur)?.inside ?? null;
+    }
+    if (cur !== null) {
+      problems.push(`box ${k + 1}: is inside itself`);
+      break;
+    }
   }
-  for (const a of out.arrows) {
-    if (!boxIds.has(a.from) || !boxIds.has(a.to)) problems.push(`arrows: ${a.from} → ${a.to} names a box that is not in boxes`);
-    if (a.text_ids.some((id) => !text.has(id))) problems.push(`arrows: ${a.from} → ${a.to} uses a text id that is not in the input`);
-  }
-  if (out.image_text.length && text.size) problems.push("image_text is only for a figure with no printed lines");
-  if (input.charts.every((c) => c.panels.length === 0) && out.names.length) problems.push("names: this figure has no measured marker, line or bar");
+  out.arrows.forEach((a, k) => {
+    if (!boxAt.has(a.from) || !boxAt.has(a.to)) problems.push(`arrow ${k + 1}: joins an id that is not a box`);
+    place(a.text_ids, `arrow ${k + 1}`);
+  });
 
-  for (const [field, value] of [["type", out.type], ["reading", out.reading], ...out.image_text.map((t) => ["image_text", t])] as [string, string][]) {
-    const bad = unwitnessedNumbers(value, input);
-    if (bad.length) problems.push(`${field}: numbers not in the input: ${bad.join(", ")}`);
-    if (INTERNAL_ID.test(value)) problems.push(`${field}: refers to an input id (${value.match(INTERNAL_ID)![0]}); describe the thing instead`);
-    if (LINK.test(value)) problems.push(`${field}: holds a link, handle or markup`);
-  }
+  if (out.image_text.length && text.size) problems.push("image_text: only for a figure with no printed lines");
+  problems.push(...freeTextProblems("type", out.type, input), ...freeTextProblems("reading", out.reading, input));
+  out.image_text.forEach((t, k) => problems.push(...freeTextProblems(`image_text line ${k + 1}`, t, input)));
   return problems;
+}
+
+/** Longest raw answer read; the schema's own bounds are far below it. */
+export const MAX_ANSWER_CHARS = 1_000_000;
+
+const SCHEMA_KEYS = new Set(["id", "kind", "type", "names", "ref", "text_ids", "boxes", "inside", "arrows", "from", "to", "image_text", "reading"]);
+const ISSUE_WORDS: Record<string, string> = {
+  invalid_type: "has the wrong type",
+  too_big: "is too long or has too many items",
+  too_small: "is too short or has too few items",
+  invalid_value: "is not one of the allowed values",
+  unrecognized_keys: "has a field the schema doesn't have",
+  invalid_format: "doesn't have the required form",
+};
+
+/**
+ * A schema problem as field path and kind of problem; zod's own message can repeat the value or an unknown key's name.
+ * A path step that is not one of the schema's keys is written "a field", so no key the model chose is repeated.
+ */
+export function issueMessage(issue: { code: string; path: PropertyKey[] }): string {
+  const path = issue.path.map((k) => (typeof k === "number" ? `item ${k + 1}` : SCHEMA_KEYS.has(String(k)) ? String(k) : "a field")).join(", ");
+  return `${path || "the answer"}: ${ISSUE_WORDS[issue.code] ?? "is not allowed"}`;
+}
+
+export type Parsed = { ok: true; output: FigureOutput } | { ok: false; problems: string[] };
+
+/** The model's raw answer read strictly (strict-json.ts) and checked against the schema. */
+export function parseFigureOutput(raw: string): Parsed {
+  const j = parseStrictJson(raw, MAX_ANSWER_CHARS);
+  if (!j.ok) return { ok: false, problems: [`the answer is not JSON this step reads: ${j.error}`] };
+  const r = figureOutputSchema.safeParse(j.value);
+  if (!r.success) return { ok: false, problems: r.error.issues.map(issueMessage) };
+  return { ok: true, output: r.data };
+}
+
+export type FigureAnswer = { ok: true; output: FigureOutput; files: AgentFile[] } | { ok: false; problems: string[] };
+
+/**
+ * The only way to the agent files: the model's raw answer is read (parseFigureOutput), checked against this input
+ * (checkFigureOutput), and only then rendered; the rendered figure file is checked once more for its blocks.
+ */
+export function answerFigure(input: FigureInput, raw: string, charts: Record<string, ChartJson>): FigureAnswer {
+  const parsed = parseFigureOutput(raw);
+  if (!parsed.ok) return parsed;
+  const problems = checkFigureOutput(input, parsed.output);
+  if (problems.length) return { ok: false, problems };
+  return renderFigure(input, parsed.output, charts);
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -252,10 +397,8 @@ export interface AgentFile {
 const letter = (i: number) => String.fromCharCode(97 + (i % 26));
 const quote = (s: string) => `"${s}"`;
 const cell = (s: string) => s.replace(/\|/g, "\\|");
-const sentence = (s: string) => {
-  const t = s.trim();
-  return /[.!?]$/.test(t) ? t : `${t}.`;
-};
+/** Text the model wrote, between the declared block's open and close strings (harness/blocks.json). */
+const modelText = (s: string) => `${BLOCKS.model_text.open}${s.trim()}${BLOCKS.model_text.close}`;
 
 function axisLine(p: PanelInput): string | null {
   const ax = (name: string, a: PanelInput["x"]) =>
@@ -313,14 +456,14 @@ function allVertices(raw: Record<string, ChartJson>, chart: ChartInput, p: Panel
 }
 
 /**
- * The agent files for one figure: agent/figures/<id>.md and its agent/data files, from the input, the model's
- * output and the chart files the input was built from (by stem). Call only when checkFigureOutput found no problem.
+ * The agent files for one figure: agent/figures/<id>.md and its agent/data files, from the input, the checked output
+ * and the chart files the input was built from (by stem). Reached only through answerFigure, after the checks.
  */
-export function renderFigure(input: FigureInput, out: FigureOutput, raw: Record<string, ChartJson>): AgentFile[] {
+function renderFigure(input: FigureInput, out: FigureOutput, raw: Record<string, ChartJson>): FigureAnswer {
   const text = textOf(input);
   const nameOf = new Map(out.names.map((n) => [n.ref, joined(n.text_ids, text)]));
-  const used = new Set<string>();
-  const md: string[] = [`Type: ${sentence(out.type)}`, ""];
+  let blocks = 1;
+  const md: string[] = [`Type: ${modelText(out.type)}`, ""];
   const files: AgentFile[] = [];
   const measured = input.charts.some((c) => c.panels.length);
   const pointCandidates: { panel: number; rawPanel: ChartPanel; markers: PanelInput["markers"] }[] = [];
@@ -420,7 +563,6 @@ export function renderFigure(input: FigureInput, out: FigureOutput, raw: Record<
     const kids = (parent: string | null, depth: number) => {
       for (const b of out.boxes.filter((x) => x.inside === parent)) {
         const t = joined(b.text_ids, text);
-        b.text_ids.forEach((id) => used.add(id));
         md.push(`${"  ".repeat(depth)}- ${t || "(a box with no printed text)"}`);
         kids(b.id, depth + 1);
       }
@@ -431,7 +573,6 @@ export function renderFigure(input: FigureInput, out: FigureOutput, raw: Record<
       const label = (id: string) => joined(out.boxes.find((b) => b.id === id)!.text_ids, text) || "an unlabelled box";
       md.push("**Arrows.**", "");
       for (const a of out.arrows) {
-        a.text_ids.forEach((id) => used.add(id));
         const t = joined(a.text_ids, text);
         md.push(`- ${label(a.from)} → ${label(a.to)}${t ? ` (labelled ${quote(t)})` : ""}`);
       }
@@ -439,18 +580,27 @@ export function renderFigure(input: FigureInput, out: FigureOutput, raw: Record<
     }
   }
 
-  // every printed line verbatim (meaning.py); lines a box or arrow already printed are not repeated
-  const rest = input.charts.flatMap((c) => c.text.filter((t) => !used.has(t.id)).map((t) => t.text));
-  if (rest.length) md.push("**Text printed in the figure**, line by line as the PDF's text layer holds it:", "", ...rest.map((t) => `- ${t}`), "");
+  // every printed line verbatim (meaning.py), each in this list whether or not a box or arrow also holds it
+  const printed = input.charts.flatMap((c) => c.text.map((t) => t.text));
+  if (printed.length) md.push("**Text printed in the figure**, line by line as the PDF's text layer holds it:", "", ...printed.map((t) => `- ${t}`), "");
   if (!text.size && input.image) {
     md.push("The figure has no text layer: its labels were read off the image.", "");
-    if (out.image_text.length) md.push(...out.image_text.map((t) => `- ${t}`), "");
+    if (out.image_text.length) md.push(...out.image_text.map((t) => `- Read: ${modelText(t)}`), "");
+    blocks += out.image_text.length;
   }
   if (measured) {
     md.push("Values are positions in the drawing read through each axis fit by code, at the fewest decimals that keep each within a twentieth of a point of where it is drawn. Names were matched to markers and lines by reading the image.", "");
   }
-  md.push(`**Reading.** ${out.reading.trim()}`, "");
+  md.push(`**Reading.** ${modelText(out.reading)}`, "");
+  blocks += 1;
   const content = md.join("\n");
+  // the file's blocks are exactly the ones written here: open and close alternate, once each per block, so no printed
+  // line, label or caption the file repeats can open or close one
+  const { open, close } = BLOCKS.model_text;
+  const marks = [...content.matchAll(new RegExp(`${escapeRe(open)}|${escapeRe(close)}`, "g"))].map((m) => m[0]);
+  if (marks.length !== 2 * blocks || marks.some((m, k) => m !== (k % 2 === 0 ? open : close))) {
+    return { ok: false, problems: ["the figure's printed text holds a block's open or close string, so no file is written"] };
+  }
   files.push({ path: `figures/${input.id}.md`, content });
 
   // the points meaning.py can check without failing: claimable by style and position, and each found at its own row
@@ -482,5 +632,7 @@ export function renderFigure(input: FigureInput, out: FigureOutput, raw: Record<
     files.push({ path, content: JSON.stringify({ panel: pf.panel, x_key: "x", y_key: "y", points: pf.points }, null, 1) + "\n" });
   }
   if (linePanels.length) files.push({ path: `data/${input.id}_lines.json`, content: JSON.stringify({ panels: linePanels }, null, 1) + "\n" });
-  return files;
+  return { ok: true, output: out, files };
 }
+
+const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");

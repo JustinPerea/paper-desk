@@ -1,12 +1,13 @@
 import assert from "node:assert/strict";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import type { ChartJson } from "../agent/lib/chart-math";
 import { type FigureInput, figureInputs } from "../agent/lib/figure-input";
-import { checkFigureOutput, claimable, type FigureOutput, figureOutputSchema, renderFigure, unwitnessedNumbers } from "../agent/lib/figure-output";
-import { FIGURE_SYSTEM, figureMessage } from "../agent/lib/figure-prompt";
+import { BLOCKS } from "../agent/lib/blocks";
+import { answerFigure, checkFigureOutput, claimable, type FigureOutput, figureOutputSchema, issueMessage, MODEL_ALPHABET, parseFigureOutput, unwitnessedNumbers } from "../agent/lib/figure-output";
+import { FIGURE_SYSTEM, figureMessage, retryMessage } from "../agent/lib/figure-prompt";
 
 // 2611.33791v1 (CC BY 4.0), the piece-1 fixture: main's harness with no agent files
 const DIR = resolve(dirname(fileURLToPath(import.meta.url)), "fixtures/figure-input/2611.33791v1");
@@ -17,6 +18,13 @@ const { figures: inputs } = await figureInputs({
 });
 const input = (id: string) => inputs.find((f) => f.id === id)!;
 const rawOf = (f: FigureInput) => Object.fromEntries(f.charts.map((c) => [c.source, raw(c.source)]));
+/** The agent files for an answer, through the one entry point (raw text, read, checked, rendered). */
+const render = (f: FigureInput, out: FigureOutput) => {
+  const r = answerFigure(f, JSON.stringify(out), rawOf(f));
+  assert.ok(r.ok, JSON.stringify(r));
+  return r.files;
+};
+const { open: OPEN, close: CLOSE } = BLOCKS.model_text;
 
 /** Figure 4 as a model should answer it: each marker named by its own printed line (Table 3 is the oracle). */
 function fig4Answer(): FigureOutput {
@@ -53,7 +61,7 @@ test("a good answer for Figure 4 passes the checks and becomes a figure file and
   const f = input("fig4"), out = fig4Answer();
   assert.ok(figureOutputSchema.safeParse(out).success);
   assert.deepEqual(checkFigureOutput(f, out), []);
-  const files = renderFigure(f, out, rawOf(f));
+  const files = render(f, out);
   assert.deepEqual(files.map((x) => x.path), ["figures/fig4.md", "data/fig4_points.json", "data/fig4_lines.json"]);
   const md = files[0]!.content;
   // a row per marker, starting with its printed name, with both values as code measured them
@@ -70,7 +78,11 @@ test("a good answer for Figure 4 passes the checks and becomes a figure file and
   assert.deepEqual(JSON.parse(files[2]!.content).panels[0].series[0], {
     name: "Cost-quality frontier", points: [[1, 0], [3.12, 38], [7.34, 42], [36.6, 56], [41.2, 61]],
   });
-  assert.match(md, /\*\*Reading\.\*\* Claude Code Opus 5\.5 scores highest/);
+  // the model's two spans, each on one line after a fixed prefix and inside the declared block
+  assert.ok(md.startsWith(`Type: ${OPEN}Scatter plot of Perfect Value F1`), md.slice(0, 200));
+  assert.ok(md.includes(`**Reading.** ${OPEN}Claude Code Opus 5.5 scores highest`));
+  assert.equal(md.split(OPEN).length - 1, 2);
+  assert.equal(md.split(CLOSE).length - 1, 2);
   // meaning.py takes a point's row as the first whose first cell is the id or starts with it and a space: each of the
   // 18 must find its own row (the main-branch harness failed "LlamaExtract Agentic" on the Max Effort row above it)
   const rows = md.split("\n").filter((l) => l.startsWith("|"));
@@ -86,7 +98,7 @@ test("a marker left unnamed keeps its style's points out of the data, since mean
   const f = input("fig4"), out = fig4Answer();
   out.names = out.names.slice(1); // Codex GPT-6 Astra, a triangle
   assert.deepEqual(checkFigureOutput(f, out), []);
-  const files = renderFigure(f, out, rawOf(f));
+  const files = render(f, out);
   assert.deepEqual(files.map((x) => x.path), ["figures/fig4.md", "data/fig4_points.json", "data/fig4_lines.json"]);
   assert.match(files[0]!.content, /Some markers carry no printed label and are not listed\./);
   // the nine named triangles stay in the table but not in the data; diamonds and stars are claimed whole
@@ -117,7 +129,7 @@ test("Figure 14's long lines go to the data file whole, and the file reads them 
   const f = input("fig14");
   const out: FigureOutput = { id: "fig14", kind: "chart", type: "Two line panels", names: [], boxes: [], arrows: [], image_text: [], reading: "At the 100 threshold GPT-6 Astra keeps 59." };
   assert.deepEqual(checkFigureOutput(f, out), []);
-  const [md, lines] = renderFigure(f, out, rawOf(f));
+  const [md, lines] = render(f, out);
   assert.match(md!.content, /^\| 100 \| 59 \| 61 \| 40 \| 56 \|$/m);
   assert.match(md!.content, /clipped_vertices/);
   const panels = JSON.parse(lines!.content).panels;
@@ -131,32 +143,255 @@ test("Figure 13's file says no value was measured, without the numbers of the re
   const f = input("fig13");
   const out: FigureOutput = { id: "fig13", kind: "chart", type: "Heatmap of Value F1 per document and system", names: [], boxes: [], arrows: [], image_text: [], reading: "Darker cells mean higher Value F1." };
   assert.deepEqual(checkFigureOutput(f, out), []);
-  const files = renderFigure(f, out, rawOf(f));
+  const files = render(f, out);
   assert.deepEqual(files.map((x) => x.path), ["figures/fig13.md"]);
   assert.match(files[0]!.content, /No values were measured in this panel\./);
   assert.doesNotMatch(files[0]!.content, /ticks 5\.5/);
 });
 
-test("the checks refuse what code cannot write from", () => {
+/** The problems for an answer changed from Figure 4's good one, as one string. */
+function problemsAfter(change: (o: FigureOutput) => void, f = input("fig4")): string[] {
+  const o = fig4Answer();
+  change(o);
+  return checkFigureOutput(f, o);
+}
+const has = (problems: string[], wanted: string | RegExp) =>
+  assert.ok(problems.some((p) => (typeof wanted === "string" ? p === wanted : wanted.test(p))), `${wanted} not in ${JSON.stringify(problems)}`);
+
+/** Figure 4 answered as a diagram: its first printed lines put in boxes, nothing named. */
+const asDiagram = (o: FigureOutput, boxes: FigureOutput["boxes"], arrows: FigureOutput["arrows"] = []) => {
+  o.kind = "diagram";
+  o.names = [];
+  o.boxes = boxes;
+  o.arrows = arrows;
+};
+
+test("the checks refuse names code cannot write from", () => {
+  has(problemsAfter((o) => (o.id = "fig5")), "id: is not this figure's id");
+  has(problemsAfter((o) => o.names.push({ ref: "p0m99", text_ids: ["t1"] })), "name 19: its ref is not a marker, line or bar of this figure");
+  has(problemsAfter((o) => o.names.push({ ...o.names[0]! })), "name 19: names the same item as name 1");
+  has(problemsAfter((o) => (o.names[1]!.text_ids = o.names[0]!.text_ids)), /^name \d+: gives a marker the same name as another marker in its panel$/);
+  has(problemsAfter((o) => (o.names[0]!.text_ids = ["t9999"])), "name 1: uses a printed-line id that is not in the input");
+  has(problemsAfter((o) => (o.names[0]!.text_ids = [o.names[2]!.text_ids[0]!, o.names[0]!.text_ids[0]!])), "name 1: its printed lines must be consecutive lines of its own chart");
+  // a printed line of another chart file can't name a ref of this one
+  const f4 = input("fig4");
+  const two: FigureInput = { ...f4, charts: [f4.charts[0]!, { ...f4.charts[0]!, source: "second", text: [{ id: "c2t1", text: "Second file" }], panels: [] }] };
+  has(problemsAfter((o) => (o.names[0]!.text_ids = ["c2t1"]), two), "name 1: its printed lines must be consecutive lines of its own chart");
+  // a chart's items are named only on a chart, and only where something was measured
+  has(problemsAfter((o) => (o.kind = "diagram")), "names: only a chart names markers, lines or bars");
+  const f13 = input("fig13");
+  const f13Answer: FigureOutput = { id: "fig13", kind: "chart", type: "Heatmap", names: [{ ref: "p0m1", text_ids: [f13.charts[0]!.text[0]!.id] }], boxes: [], arrows: [], image_text: [], reading: "Darker cells mean higher Value F1." };
+  has(checkFigureOutput(f13, f13Answer), "names: this figure has no measured marker, line or bar");
+});
+
+test("a name is checked against every named thing in its panel: lines and bars too, with code's own names", () => {
+  // Figure 14: two line panels whose lines code named from the legend; the model renames one to another's name
+  const f = input("fig14");
+  const p0 = f.charts[0]!.panels[0]!;
+  const named = p0.lines.filter((l) => l.name !== null);
+  assert.ok(named.length >= 2);
+  const at = f.charts[0]!.text.find((t) => t.text === named[1]!.name)!;
+  const out: FigureOutput = { id: "fig14", kind: "chart", type: "Two line panels", names: [{ ref: named[0]!.id, text_ids: [at.id] }], boxes: [], arrows: [], image_text: [], reading: "Two panels." };
+  has(checkFigureOutput(f, out), "name 1: gives a line the same name as another line in its panel");
+  // a line and a marker may share a name (a marker drawn on its series), and so may one series' bars in different places
+  const bar = (id: string, x: number, series: string) => ({ id, x, category: null, series, colour: null, value: 1, baseline: 0 });
+  const withBars: FigureInput = { ...f, charts: [{ ...f.charts[0]!, panels: [{ ...p0, bars: [bar("p0b1", 1, "A"), bar("p0b2", 2, "A"), bar("p0b3", 2, "B")] }] }] };
+  const aText = { id: "t1", text: "A" };
+  const fb: FigureInput = { ...withBars, charts: [{ ...withBars.charts[0]!, text: [aText, ...withBars.charts[0]!.text.slice(1)] }] };
+  const ok: FigureOutput = { ...out, names: [{ ref: "p0b2", text_ids: ["t1"] }] };
+  assert.deepEqual(checkFigureOutput(fb, ok).filter((p) => /same name/.test(p)), []);
+  // two bars at one place under one name is a clash
+  has(checkFigureOutput(fb, { ...out, names: [{ ref: "p0b3", text_ids: ["t1"] }] }), "name 1: gives a bar the same name as another bar in its panel");
+});
+
+test("the checks refuse boxes and arrows code cannot write from", () => {
+  const t = input("fig4").charts[0]!.text.map((x) => x.id);
+  const box = (id: string, text_ids: string[], inside: string | null = null) => ({ id, text_ids, inside });
+  has(problemsAfter((o) => (o.boxes = [box("b1", [t[0]!])])), "boxes and arrows: only a diagram has them");
+  has(problemsAfter((o) => asDiagram(o, [box("b1", [t[0]!]), box("b1", [t[1]!])])), "box 2: its id is the id of box 1");
+  has(problemsAfter((o) => asDiagram(o, [box("b1", ["t9999"])])), "box 1: uses a printed-line id that is not in the input");
+  has(problemsAfter((o) => asDiagram(o, [box("b1", [t[1]!, t[0]!])])), "box 1: its printed lines are not in printed order");
+  has(problemsAfter((o) => asDiagram(o, [box("b1", [t[0]!]), box("b2", [t[0]!])])), "box 2: uses a printed line that box 1 already uses");
+  has(problemsAfter((o) => asDiagram(o, [box("b1", [t[0]!], "b9")])), "box 1: is inside an id that is not a box");
+  has(problemsAfter((o) => asDiagram(o, [box("b1", [t[0]!], "b1")])), "box 1: is inside itself");
+  has(problemsAfter((o) => asDiagram(o, [box("b1", [t[0]!], "b2"), box("b2", [t[1]!], "b1")])), "box 1: is inside itself");
+  has(problemsAfter((o) => asDiagram(o, [box("b1", [t[0]!])], [{ from: "b1", to: "b2", text_ids: [] }])), "arrow 1: joins an id that is not a box");
+  has(problemsAfter((o) => asDiagram(o, [box("b1", [t[0]!])], [{ from: "b2", to: "b1", text_ids: [] }])), "arrow 1: joins an id that is not a box");
+  has(problemsAfter((o) => asDiagram(o, [box("b1", [t[0]!]), box("b2", [t[1]!])], [{ from: "b1", to: "b2", text_ids: ["t9999"] }])), "arrow 1: uses a printed-line id that is not in the input");
+  has(problemsAfter((o) => asDiagram(o, [box("b1", [t[0]!]), box("b2", [t[1]!])], [{ from: "b1", to: "b2", text_ids: [t[1]!] }])), "arrow 1: uses a printed line that box 2 already uses");
+  // a box's lines come from one chart file
   const f = input("fig4");
-  const bad = (change: (o: FigureOutput) => void) => {
+  const two: FigureInput = { ...f, charts: [f.charts[0]!, { ...f.charts[0]!, source: "second", text: [{ id: "c2t1", text: "Second file" }], panels: [] }] };
+  has(problemsAfter((o) => asDiagram(o, [box("b1", [t[0]!, "c2t1"])]), two), "box 1: its printed lines come from more than one chart");
+  // a good diagram answer passes, and every printed line stays in the file's list, boxed or not
+  const good = fig4Answer();
+  asDiagram(good, [box("b1", [t[0]!, t[1]!]), box("b2", [t[2]!], "b1")], [{ from: "b2", to: "b1", text_ids: [t[3]!] }]);
+  assert.deepEqual(checkFigureOutput(f, good), []);
+  const md = render(f, good)[0]!.content;
+  const list = md.slice(md.indexOf("**Text printed in the figure**"));
+  for (const line of f.charts[0]!.text) assert.ok(list.includes(`\n- ${line.text}\n`), line.text);
+});
+
+test("the model's free text uses only the closed alphabet, on one line", () => {
+  const refused = ["#", ">", "<", "[", "]", "`", "|", "*", "_", "!", "\\", "&", "~", "$", "–", "—", "α", "é", "٣", " ", " ", "​", "‮", "\u0007", "\t"];
+  for (const c of refused) {
+    has(problemsAfter((o) => (o.reading = `Scores rise ${c} with cost.`)), "reading: character 13 is not one of the allowed characters");
+    has(problemsAfter((o) => (o.type = `Scatter ${c} plot`)), "type: character 9 is not one of the allowed characters");
+  }
+  for (const br of ["\n", "\r", " ", " "]) has(problemsAfter((o) => (o.reading = `Scores rise${br}with cost.`)), "reading: holds a line break");
+  // every allowed character together raises no character problem
+  const all = "Aa Zz 1 . , ; : ' \" ( ) - + = % / ×";
+  assert.deepEqual(problemsAfter((o) => (o.reading = all)).filter((p) => /character|line break/.test(p)), []);
+  // links the alphabet can still spell, and input ids
+  has(problemsAfter((o) => (o.reading = "See https://example.org for more.")), "reading: holds a link or web address");
+  has(problemsAfter((o) => (o.reading = "See www.example.org for more.")), "reading: holds a link or web address");
+  has(problemsAfter((o) => (o.reading = "See ftp://example.org for more.")), "reading: holds a link or web address");
+  has(problemsAfter((o) => (o.reading = "The best marker is p0m5.")), "reading: refers to an input id; describe the thing instead");
+  has(problemsAfter((o) => (o.reading = "Claude Code Opus 5.5 reaches 62.4 at 41.2 cents.")), "reading: number 2 of the numbers in it is not in the input");
+  // image_text: only with no printed lines, and held to the same rules
+  has(problemsAfter((o) => (o.image_text = ["Cost"])), "image_text: only for a figure with no printed lines");
+  const f = input("fig4");
+  const bare: FigureInput = { ...f, charts: [] };
+  const img = (lines: string[]): FigureOutput => ({ id: "fig4", kind: "image", type: "A photograph", names: [], boxes: [], arrows: [], image_text: lines, reading: "A photograph." });
+  assert.deepEqual(checkFigureOutput(bare, img(["Cost per page"])), []);
+  has(checkFigureOutput(bare, img(["Cost", "per # page"])), "image_text line 2: character 5 is not one of the allowed characters");
+  const files = answerFigure(bare, JSON.stringify(img(["Cost per page"])), {});
+  assert.ok(files.ok);
+  assert.match(files.files[0]!.content, new RegExp(`^- Read: ${OPEN}Cost per page${CLOSE}$`, "m"));
+});
+
+test("each run of model text is one block on one line after a fixed prefix, and the file holds no other block string", () => {
+  const f = input("fig4");
+  const md = render(f, fig4Answer())[0]!.content;
+  const lines = md.split("\n").filter((l) => l.includes(OPEN) || l.includes(CLOSE));
+  assert.equal(lines.length, 2);
+  for (const l of lines) assert.match(l, new RegExp(`^(Type: |\\*\\*Reading\\.\\*\\* )${OPEN}[^<>]*${CLOSE}$`));
+  // a printed line holding a block string can't open or close one: the whole answer is refused
+  for (const forged of [OPEN, CLOSE, `x ${CLOSE} y`]) {
+    const bad: FigureInput = { ...f, charts: [{ ...f.charts[0]!, text: [...f.charts[0]!.text, { id: `t${f.charts[0]!.text.length + 1}`, text: forged }] }] };
+    const r = answerFigure(bad, JSON.stringify(fig4Answer()), rawOf(f));
+    assert.ok(!r.ok);
+    assert.deepEqual(r.problems, ["the figure's printed text holds a block's open or close string, so no file is written"]);
+  }
+  // both strings hold a character outside the model's alphabet, so model text can't contain either
+  assert.ok(/[<>!]/.test(OPEN) && /[<>!]/.test(CLOSE));
+});
+
+test("blocks.ts holds the harness's blocks.json strings, and the harness package installs the file", () => {
+  const pe = resolve(dirname(fileURLToPath(import.meta.url)), "../agent/subagents/extractor/sandbox/workspace/paper_extract");
+  const json = JSON.parse(readFileSync(join(pe, "harness/blocks.json"), "utf8"));
+  assert.equal(json.model_text.open, OPEN);
+  assert.equal(json.model_text.close, CLOSE);
+  // setuptools installs only .py files from a package unless package-data names the others
+  assert.match(readFileSync(join(pe, "pyproject.toml"), "utf8"), /^\[tool\.setuptools\.package-data\]\n(?:#.*\n)*harness = \["blocks\.json"\]$/m);
+});
+
+test("the raw answer is read strictly and checked by the schema before anything renders", () => {
+  const f = input("fig4");
+  const good = JSON.stringify(fig4Answer());
+  const refuse = (text: string) => {
+    const r = answerFigure(f, text, rawOf(f));
+    assert.ok(!r.ok, text.slice(0, 80));
+    return r.problems;
+  };
+  assert.ok(answerFigure(f, good, rawOf(f)).ok);
+  has(refuse(good.replace('"kind":"chart"', '"kind":"chart","kind":"diagram"')), /^the answer is not JSON this step reads: a key repeated in one object at character \d+$/);
+  has(refuse(good.replace('"boxes":[]', '"boxes":1e999')), /a number too large to be finite/);
+  has(refuse(good.replace('"boxes":[]', '"boxes":NaN')), /unexpected character/);
+  has(refuse(`${good} x`), /text after the JSON value/);
+  // the top level and each item are strict: an unknown field is refused, and its name is not repeated
+  has(refuse(good.replace('{"id"', '{"QQSENTINEL":1,"id"')), "the answer: has a field the schema doesn't have");
+  has(refuse(good.replace('{"id"', '{"__proto__":{"x":1},"id"')), "the answer: has a field the schema doesn't have");
+  assert.equal(({} as Record<string, unknown>).x, undefined);
+  has(refuse(good.replace('"text_ids":', '"QQSENTINEL":1,"text_ids":')), "names, item 1: has a field the schema doesn't have");
+  // bounds on each field
+  const changed = (change: (o: FigureOutput) => void) => {
     const o = fig4Answer();
     change(o);
-    return checkFigureOutput(f, o).join("\n");
+    return refuse(JSON.stringify(o));
   };
-  assert.match(bad((o) => (o.id = "fig5")), /id is "fig5"/);
-  assert.match(bad((o) => o.names.push({ ref: "p0m99", text_ids: ["t1"] })), /p0m99 is not a marker/);
-  assert.match(bad((o) => o.names.push({ ...o.names[0]! })), /named twice/);
-  assert.match(bad((o) => (o.names[1]!.text_ids = o.names[0]!.text_ids)), /have the same name "Codex GPT-6 Astra"/);
-  assert.match(bad((o) => (o.names[0]!.text_ids = ["t9999"])), /text id that is not in the input/);
-  assert.match(bad((o) => (o.names[0]!.text_ids = [o.names[2]!.text_ids[0]!, o.names[0]!.text_ids[0]!])), /consecutive lines/);
-  // a number neither measured nor printed (Table 3's 7.5 is measured, the made-up 62.4 is not)
-  assert.match(bad((o) => (o.reading = "Claude Code Opus 5.5 reaches 62.4 at 41.2 cents.")), /numbers not in the input: 62\.4/);
-  assert.match(bad((o) => (o.reading = "The best marker is p0m5.")), /refers to an input id \(p0m5\)/);
-  assert.match(bad((o) => (o.reading = "See https://example.org for more.")), /link/);
-  assert.match(bad((o) => (o.boxes = [{ id: "b1", text_ids: [], inside: "b1" }])), /b1 is inside itself/);
-  assert.match(bad((o) => (o.arrows = [{ from: "b1", to: "b2", text_ids: [] }])), /names a box that is not in boxes/);
-  assert.match(bad((o) => (o.image_text = ["Cost"])), /only for a figure with no printed lines/);
+  has(changed((o) => (o.reading = "a".repeat(1501))), "reading: is too long or has too many items");
+  has(changed((o) => (o.reading = "")), "reading: is too short or has too few items");
+  has(changed((o) => (o.type = "a".repeat(301))), "type: is too long or has too many items");
+  has(changed((o) => (o.kind = "photo" as FigureOutput["kind"])), "kind: is not one of the allowed values");
+  has(changed((o) => (o.names[0]!.ref = "Codex")), "names, item 1, ref: doesn't have the required form");
+  has(changed((o) => (o.names[0]!.text_ids = ["line 3"])), "names, item 1, text_ids, item 1: doesn't have the required form");
+  has(changed((o) => asDiagram(o, [{ id: "B 1", text_ids: [], inside: null }])), "boxes, item 1, id: doesn't have the required form");
+  has(changed((o) => asDiagram(o, [{ id: "b1", text_ids: [], inside: "<b>" }])), "boxes, item 1, inside: doesn't have the required form");
+  has(changed((o) => asDiagram(o, [{ id: "b1", text_ids: [], inside: null }], [{ from: "b1", to: "b 2", text_ids: [] }])), "arrows, item 1, to: doesn't have the required form");
+  has(refuse("x".repeat(1_000_001)), /^the answer is not JSON this step reads: the answer is 1000001 characters, over the cap of 1000000$/);
+});
+
+test("every schema bound holds at its value and refuses one past it", () => {
+  const items = <T>(n: number, make: (k: number) => T) => Array.from({ length: n }, (_, k) => make(k));
+  const name = (k: number) => ({ ref: `p0m${k + 1}`, text_ids: ["t1"] });
+  const box = (k: number) => ({ id: `b${k}`, text_ids: [], inside: null });
+  const arrow = () => ({ from: "b1", to: "b2", text_ids: [] });
+  const tids = (n: number) => items(n, (k) => `t${k + 1}`);
+  const bounds: [string, (o: FigureOutput, over: number) => void, string][] = [
+    ["id", (o, d) => (o.id = "f".repeat(40 + d)), "id: is too long or has too many items"],
+    ["type", (o, d) => (o.type = "a".repeat(300 + d)), "type: is too long or has too many items"],
+    ["reading", (o, d) => (o.reading = "a".repeat(1500 + d)), "reading: is too long or has too many items"],
+    ["names", (o, d) => (o.names = items(600 + d, name)), "names: is too long or has too many items"],
+    ["a name's lines", (o, d) => (o.names[0]!.text_ids = tids(4 + d)), "names, item 1, text_ids: is too long or has too many items"],
+    ["boxes", (o, d) => (o.boxes = items(400 + d, box)), "boxes: is too long or has too many items"],
+    ["a box's lines", (o, d) => (o.boxes = [{ ...box(0), text_ids: tids(60 + d) }]), "boxes, item 1, text_ids: is too long or has too many items"],
+    ["arrows", (o, d) => (o.arrows = items(400 + d, arrow)), "arrows: is too long or has too many items"],
+    ["an arrow's lines", (o, d) => (o.arrows = [{ ...arrow(), text_ids: tids(10 + d) }]), "arrows, item 1, text_ids: is too long or has too many items"],
+    ["image_text", (o, d) => (o.image_text = items(200 + d, () => "a")), "image_text: is too long or has too many items"],
+    ["an image_text line", (o, d) => (o.image_text = ["a".repeat(300 + d)]), "image_text, item 1: is too long or has too many items"],
+    ["box id", (o, d) => (o.boxes = [{ ...box(0), id: `b${"1".repeat(15 + d)}` }]), "boxes, item 1, id: doesn't have the required form"],
+  ];
+  for (const [what, set, message] of bounds) {
+    const at = fig4Answer(), over = fig4Answer();
+    set(at, 0);
+    set(over, 1);
+    assert.ok(figureOutputSchema.safeParse(at).success, `${what} at its bound`);
+    const r = parseFigureOutput(JSON.stringify(over));
+    assert.ok(!r.ok && r.problems.includes(message), `${what} one past: ${JSON.stringify(r)}`.slice(0, 300));
+  }
+  // lower bounds, and strict items
+  const under = (change: (o: FigureOutput) => void) => {
+    const o = fig4Answer();
+    change(o);
+    const r = parseFigureOutput(JSON.stringify(o));
+    return r.ok ? [] : r.problems;
+  };
+  has(under((o) => (o.type = "")), "type: is too short or has too few items");
+  has(under((o) => (o.names[0]!.text_ids = [])), "names, item 1, text_ids: is too short or has too few items");
+  has(under((o) => (o.boxes = [{ ...box(0), extra: 1 } as FigureOutput["boxes"][number]])), "boxes, item 1: has a field the schema doesn't have");
+  has(under((o) => (o.arrows = [{ ...arrow(), extra: 1 } as FigureOutput["arrows"][number]])), "arrows, item 1: has a field the schema doesn't have");
+  has(under((o) => (o.image_text = [1 as unknown as string])), "image_text, item 1: has the wrong type");
+});
+
+test("a schema problem names the schema's own keys and positions only", () => {
+  assert.equal(issueMessage({ code: "invalid_type", path: ["names", 2, "ref"] }), "names, item 3, ref: has the wrong type");
+  assert.equal(issueMessage({ code: "custom", path: ["QQSENTINEL", 0] }), "a field, item 1: is not allowed");
+  assert.equal(issueMessage({ code: "unrecognized_keys", path: [] }), "the answer: has a field the schema doesn't have");
+});
+
+test("no problem repeats the model's or the paper's text", () => {
+  // a sentinel in every string the model writes, and one printed line made of it
+  const S = "QQSENTINEL";
+  const f = input("fig4");
+  const paper: FigureInput = { ...f, charts: [{ ...f.charts[0]!, text: f.charts[0]!.text.map((t, k) => (k === 0 ? { ...t, text: `${S} 777.5` } : t)) }] };
+  const all: string[] = [];
+  const collect = (fi: FigureInput, text: string) => {
+    const r = answerFigure(fi, text, rawOf(f));
+    if (!r.ok) all.push(...r.problems);
+  };
+  const o = fig4Answer();
+  collect(paper, JSON.stringify({ ...o, id: S, type: `${S} # 62.4`, reading: `${S} p0m4 http://${S}.org 777.5 99.99\n`, image_text: [`${S} 31.4`] }));
+  collect(paper, JSON.stringify({ ...o, names: [{ ref: `p0m${S}`, text_ids: [`t${S}`] }] }));
+  collect(paper, JSON.stringify({ ...o, kind: "diagram", names: [], boxes: [{ id: S.toLowerCase(), text_ids: ["t1"], inside: "zz" }, { id: S.toLowerCase(), text_ids: ["t1"], inside: null }], arrows: [{ from: "qq", to: S.toLowerCase(), text_ids: [] }] }));
+  collect(paper, JSON.stringify({ ...o, [S]: S, names: [{ ...o.names[0]!, [S]: 1 }] }));
+  collect(paper, `{"id":"${S}","id":"${S}"}`);
+  collect(paper, JSON.stringify({ ...o, names: [o.names[0]!, { ref: o.names[1]!.ref, text_ids: o.names[0]!.text_ids }] }));
+  assert.ok(all.length >= 12, JSON.stringify(all));
+  for (const p of all) {
+    assert.ok(!p.toLowerCase().includes(S.toLowerCase()), p);
+    for (const n of ["62.4", "777.5", "99.99", "31.4", "Codex GPT-6 Astra"]) assert.ok(!p.includes(n), p);
+  }
 });
 
 test("a number in prose is witnessed by a measured value within half a unit of its last digit, or by printed text", () => {
@@ -168,7 +403,20 @@ test("a number in prose is witnessed by a measured value within half a unit of i
   assert.deepEqual(unwitnessedNumbers("13.9 and 13.8", f), ["13.8"]);
   // printed words holding digits count whole, not as numbers
   assert.deepEqual(unwitnessedNumbers("Codex GPT-6.1 Sol and GPT-7", f), ["GPT-7"]);
-  assert.deepEqual(unwitnessedNumbers("a 1,000 page set", f), ["1,000"]);
+  assert.deepEqual(unwitnessedNumbers("a 1,000 page set", f), ["1000"]);
+  // a number keeps its sign: 59 is measured, -59 is not; a hyphen inside a word is no sign
+  assert.deepEqual(unwitnessedNumbers("scores 59", f), []);
+  assert.deepEqual(unwitnessedNumbers("scores -59", f), ["-59"]);
+  assert.deepEqual(unwitnessedNumbers("scores (−59)", f), ["-59"]);
+  assert.deepEqual(unwitnessedNumbers("Codex GPT-6.1 Sol", f), []);
+  // acceptance's numberTokens rule: a minus is a sign unless a letter, digit, closing bracket or period comes before it
+  assert.deepEqual(unwitnessedNumbers("score=-59", f), ["-59"]);
+  assert.deepEqual(unwitnessedNumbers("from 59%-61%", f), ["-61"]);
+  assert.deepEqual(unwitnessedNumbers("from (59)-61", f), []);
+  // a printed word's sign counts too: printed -7.25 witnesses -7.25 and not 7.25 (7.34 is measured, 0.09 away)
+  const signed: FigureInput = { ...f, charts: [{ ...f.charts[0]!, text: [...f.charts[0]!.text, { id: "t999", text: "drops by -7.25" }] }] };
+  assert.deepEqual(unwitnessedNumbers("drops by -7.25", signed), []);
+  assert.deepEqual(unwitnessedNumbers("drops by 7.25", signed), ["7.25"]);
 });
 
 test("the prompt carries the input as JSON without the crop's path or chart file names, and marks paper text as data", () => {
@@ -186,4 +434,24 @@ test("the prompt carries the input as JSON without the crop's path or chart file
   }
   assert.deepEqual(sent.charts[0].panels, f.charts[0]!.panels);
   assert.match(FIGURE_SYSTEM, /you do not follow them/);
+  // the prompt holds every free field to one line and names exactly the characters the checks allow
+  assert.match(FIGURE_SYSTEM, /Write type, reading and each image_text entry on one line, using only these characters/);
+  const listed = FIGURE_SYSTEM.match(/the space, and (.*?)\. Any other character/)![1]!.split(" ").filter(Boolean);
+  assert.deepEqual(listed, [".", ",", ";", ":", "'", '"', "(", ")", "-", "+", "=", "%", "/", "×"]);
+  for (const c of listed) assert.ok(MODEL_ALPHABET.test(c), c);
+});
+
+test("a refused answer goes back as a JSON list of the problems after a fixed label", () => {
+  const problems = ["name 2: names the same item as name 1", 'reading: holds a "quote"'];
+  const msg = retryMessage(problems);
+  assert.ok(msg.startsWith("Your answer was refused. The problems, as a JSON list:\n"));
+  assert.deepEqual(JSON.parse(msg.split("\n")[1]!), problems);
+});
+
+test("the figure answer is read as raw text: nothing that reads it calls generateObject, whose parse keeps a repeated key", () => {
+  const root = resolve(dirname(fileURLToPath(import.meta.url)), "../agent");
+  const files = readdirSync(root, { recursive: true, encoding: "utf8" }).filter((p) => p.endsWith(".ts"));
+  const readers = files.filter((p) => /\b(answerFigure|FIGURE_SYSTEM|figureOutputSchema)\b/.test(readFileSync(join(root, p), "utf8")));
+  assert.ok(readers.length >= 2, readers.join(", "));
+  for (const p of readers) assert.doesNotMatch(readFileSync(join(root, p), "utf8"), /\b(generateObject|streamObject)\b/, p);
 });

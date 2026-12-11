@@ -1176,20 +1176,52 @@ The TeX route needs TeX Live in the extractor's sandbox. `sandbox.ts` installs o
   diagram's boxes and arrows, words read in an image with no text layer, and a reading. Names and diagram text are
   printed-line ids from the input, so the model never types a printed string, and the schema has no field for a
   value.
+- The only way from an answer to agent files is `answerFigure(input, rawText, charts)`. It reads the raw text
+  with `parseStrictJson` (`agent/lib/strict-json.ts`), checks it against the schema, then against the input
+  (`checkFigureOutput`), and only then renders. The reader refuses a key repeated in one object, a number that
+  isn't finite (`1e999`), `NaN`, nesting past 64 and text over 1,000,000 characters, and treats `__proto__` as an
+  ordinary key. The renderer is not exported.
+- The schema is strict at every level. Ids have fixed forms: printed lines `t3` or `c2t3`, measured items `p0m4`
+  or `c2p0l2`, and the model's own box ids lowercase letters and digits starting with a letter (`b1`).
+- Every free string the model writes (`type`, `reading`, each `image_text` entry) uses only `MODEL_ALPHABET`: ASCII
+  letters and digits, the space, and `. , ; : ' " ( ) - + = % /` and `×`, with no line break. None of those opens
+  Markdown or HTML structure, so the text can't form a heading, list, table, link, emphasis or tag. Non-ASCII
+  letters (α, é) wait for the harness's shared allowlist (#47's rule 1). The prompt lists the same characters,
+  and a test holds the two lists equal. Links the alphabet can still spell (`https://…`, `www.`) and input ids are
+  refused by their own rules.
+- The renderer writes each model string on one line after a fixed prefix (`Type: `, `**Reading.** `,
+  `- Read: `), between the open and close strings of the `model_text` block. The block is defined once in
+  `harness/blocks.json`; `agent/lib/blocks.ts` holds the same strings, since agent code can't read workspace
+  files, and a test holds the two equal. Both strings contain characters outside the alphabet. After rendering,
+  the file must hold the open and close strings exactly once per block written, alternating, and every printed line
+  of the figure; otherwise no file is written. That covers a printed line, label or caption that holds a block
+  string.
 - `checkFigureOutput` refuses, before any harness round:
-  - unknown ids;
-  - a ref named twice, or two markers of one panel with the same name;
+  - unknown ids, and a box id used twice;
+  - `names` unless kind is `chart` and something was measured; boxes or arrows unless kind is `diagram`;
+  - a ref named twice; in one panel, two markers, two lines (counting the names code gave lines from the legend),
+    or two bars at one position with the same name. A marker and a line may share a name (a marker on its
+    series), and so may one series' bars at different positions;
   - name lines that are not consecutive lines of the ref's own chart;
-  - boxes nested in themselves, and arrows to unknown boxes;
+  - box and arrow lines from more than one chart, out of printed order, or used by an earlier box or arrow;
+  - a box inside an id that is not a box or inside itself, and arrows to ids that are not boxes;
   - `image_text` on a figure that has printed lines;
-  - in prose, any number the input does not witness, an input id, or a link.
+  - in free text: a character outside the alphabet, a line break, any number the input does not witness, an input
+    id, or a link.
   A number is witnessed when it is printed in the caption, the mentions or the figure's lines, or when it lies
-  strictly within half a unit of its last digit of a measured value. That is stricter than #47's number rule, which
-  takes numbers printed anywhere in the PDF and a value exactly half a unit away (88 for a bar at 87.5).
+  strictly within half a unit of its last digit of a measured value. A number keeps its sign, read the way
+  acceptance's `numberTokens` reads one (a minus is a sign unless a letter, digit, closing bracket or period comes
+  before it), so `-59` and `=-59` need a measured or printed `-59`, and `GPT-5.6` or `5-10` carry no sign. That is stricter than #47's
+  number rule, which takes numbers printed anywhere in the PDF, a value exactly half a unit away (88 for a bar at
+  87.5), and ignores sign.
+- Problems name a field and a position ("name 3", "box 2", "reading: number 2 of the numbers in it") and never
+  repeat the model's or the paper's text, including the names of unknown fields; a test plants a sentinel in every
+  model string and in a printed line and checks no problem holds it. `retryMessage` sends the list back as one JSON
+  value after a fixed label.
 - `renderFigure` writes `figures/<id>.md` and the data files from the input, the answer and the chart files. Code
-  writes the axes, legend, values, the line-by-line printed text (`meaning.py` wants every printed line verbatim),
-  the `clipped_vertices` sentence, the "read off the image" sentence, and how values were measured. None of code's
-  sentences holds a digit.
+  writes the axes, legend, values, every printed line in the list (`meaning.py` wants each verbatim; a line a box
+  or arrow holds stays in the list too), the `clipped_vertices` sentence, the "read off the image" sentence, and
+  how values were measured. None of code's sentences holds a digit.
 - Points files claim markers the way `meaning.py`'s `_check_points` does. Each point claims the nearest drawn marker
   (the first, on a tie), and every marker drawn in a claimed style (shape, size, fill) inside the tick range must be
   claimed. `claimable` leaves out a named marker drawn on another marker: on 2611.33402's Figure 2, MiniMax M3 sits on
@@ -1226,3 +1258,23 @@ The TeX route needs TeX Live in the extractor's sandbox. `sandbox.ts` installs o
   transcriptions as evidence for exact matches. The figure's printed text moves from "exact 8-gram match" to
   "figure text → transcription / figure JSON", the words reconcile paper by paper, "accounted for" stays at 100%,
   and "unaccounted" does not change.
+- Prompt v3 (the alphabet, box ids, one owner per printed line, kind rules) ran on the same nine figures: all nine
+  answers were accepted on the first round, where the v2 answers would have lost three to the alphabet (an en dash
+  for a range, a dollar sign, Greek letters). Names on 2611.33402's Figure 2 and 2611.33791's Figure 4 match v2's
+  hand-checked ones exactly. On 2611.33896's Figure 7 v3 names the purple point at each batch size "1", "4", "16",
+  where v2 named the grey iso-batch line ending there; the label sits at both, so both are right. On 2611.26897's
+  Figure 6 v3 leaves "9,10" (one printed line for two points) unnamed.
+
+### Piece 3 requirements from piece 2
+
+- The model call goes through `generateText` and hands the raw text to `answerFigure`. `generateObject` parses
+  before code sees the text, so a repeated key would already be collapsed. A test in `figure-output.test.ts` fails
+  if any agent file that reads the figure answer uses `generateObject` or `streamObject`.
+- `validate.py` reads `harness/blocks.json` and exempts exactly the declared pairs (in order, balanced, never
+  nested, on one line) before its html-comment leftover scan; any other comment, and an unbalanced or nested pair,
+  still fails. Every acceptance family drops the block's text. Adding `blocks.json` changes the extractor template's
+  key, so the next `eve build` builds a new template.
+- A name is checked as a printed line of the figure, not as the right line for that series. An answer can swap two
+  series' names (the renderer's `nameOf` writes whatever the model chose), and only the harness's geometry checks
+  can catch it. Where the legend has swatches, code could match each swatch's colour and shape to the series it
+  names and refuse a name that contradicts it.
