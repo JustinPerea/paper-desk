@@ -929,10 +929,50 @@ def given_names(man, data_names):
             | {f"agent/data/{n}" for n in agent_data.claimed(figs, data_names)})
 
 
-def run(P, man, pdf_text, page_text="", sup_text=""):
-    """(report lines, failures) for validate.py. pdf_text: the PDF's text as validate.py's text accounting reads it;
-    page_text: the same pages as printed, with running heads, footers and the arXiv stamp; sup_text: the printed
-    pages with each superscript span marked by ^ (for powers of ten)."""
+class Witness:
+    """Where a number in agent text comes from, for one paper: printed in the PDF's text (or in the paper's own arXiv
+    id), or measured by code in a figure. Section 6 reads the numbers of every agent file through one of these and
+    section 4 the numbers of claims.json, so a number passes the same way in both. Measured values come only through
+    chart_witnesses, one call per figure.
+
+    pdf_text: the PDF's text as validate.py's text accounting reads it; page_text: the same pages as printed, with
+    running heads, footers and the arXiv stamp; sup_text: the printed pages with each superscript span marked by ^
+    (for powers of ten)."""
+
+    def __init__(self, P, man, pdf_text, page_text="", sup_text=""):
+        P = Path(P)
+        self.pdf_n = _prep(_unmarked(pdf_text + "\n" + page_text))
+        sup_n = _norm(sup_text)
+        while re.search(r"\^([-+]?\d*)\^", sup_n):  # a sign and its digits set as separate superscript spans: 10^-^9
+            sup_n = re.sub(r"\^([-+]?\d*)\^", r"^\1", sup_n)
+        self.sup_n = sup_n
+        self.paper, self.pdf_words = paper_numbers(self.pdf_n), words(self.pdf_n)
+        try:
+            meta = json.loads((P / "raw/metadata.json").read_text())
+        except (OSError, ValueError, RecursionError):
+            meta = {}
+        self.meta = meta if isinstance(meta, dict) else {}
+        aid = str(self.meta.get("id") or "")
+        if ARXIV_ID.fullmatch(aid):      # the paper's own id (see own_urls), which the PDF prints only in its stamp
+            self.paper |= paper_numbers(re.sub(r"v\d+$", "", aid))
+            self.pdf_words |= words(aid.lower())
+        figures = man.get("figures") if isinstance(man.get("figures"), list) else []
+        self.figs = {(f.get("id") or f"fig{f.get('number')}"): f for f in figures if isinstance(f, dict)}
+        self.measured = {fid: chart_witnesses(P, f) for fid, f in self.figs.items()}
+        ids = {str(x["id"]).lower() for k in ("figures", "tables", "equations") for x in man.get(k) or []
+               if isinstance(x, dict) and x.get("id")}
+        self.ids = ids | {Path(str(src)).stem.lower().strip("_") for f in self.figs.values()
+                          for src in (f.get("sources") or []) + [f.get("source_file")] if src}
+        self.every = [v for w in self.measured.values() for v in w]
+
+    def where(self, num, vals):
+        """'pdf', 'chart' or None for a Num (see witnessed), with vals the measured values it may match."""
+        return witnessed(num, self.paper, vals, self.pdf_n, self.pdf_words, self.ids, self.sup_n)
+
+
+def run(P, man, pdf_text, page_text="", sup_text="", witness=None):
+    """(report lines, failures) for validate.py. pdf_text, page_text and sup_text as for Witness; witness: one
+    validate.py already built from them, for section 4 too (built here when None)."""
     P = Path(P)
     A = P / "agent"
     rep = ["", "## 6. Agent text (written during extraction)", ""]
@@ -941,29 +981,10 @@ def run(P, man, pdf_text, page_text="", sup_text=""):
     if not A.is_dir():
         return rep + ["- no agent/ folder"], []
     fails = []
-    pdf_n = _prep(_unmarked(pdf_text + "\n" + page_text))
-    sup_n = _norm(sup_text)
-    while re.search(r"\^([-+]?\d*)\^", sup_n):      # a sign and its digits set as separate superscript spans: 10^-^9
-        sup_n = re.sub(r"\^([-+]?\d*)\^", r"^\1", sup_n)
-    paper, pdf_words = paper_numbers(pdf_n), words(pdf_n)
-    try:
-        meta = json.loads((P / "raw/metadata.json").read_text())
-    except (OSError, ValueError, RecursionError):
-        meta = {}
-    meta = meta if isinstance(meta, dict) else {}
-    own = own_urls(meta)
-    aid = str(meta.get("id") or "")
-    if ARXIV_ID.fullmatch(aid):          # the paper's own id (see own_urls), which the PDF prints only in its stamp
-        paper |= paper_numbers(re.sub(r"v\d+$", "", aid))
-        pdf_words |= words(aid.lower())
+    W = witness if witness is not None else Witness(P, man, pdf_text, page_text, sup_text)
+    own = own_urls(W.meta)
     tokens = [a | b for a, b in zip(printed_tokens(pdf_text), printed_tokens(page_text, line_end_links=False))]
-    figs = {(f.get("id") or f"fig{f.get('number')}"): f for f in man.get("figures", []) if isinstance(f, dict)}
-    wit = {fid: chart_witnesses(P, f) for fid, f in figs.items()}
-    ids = {str(x["id"]).lower() for k in ("figures", "tables", "equations") for x in man.get(k) or []
-           if isinstance(x, dict) and x.get("id")}
-    ids |= {Path(str(src)).stem.lower().strip("_") for f in figs.values()
-            for src in (f.get("sources") or []) + [f.get("source_file")] if src}
-    every = [v for w in wit.values() for v in w]
+    figs, wit, ids, every = W.figs, W.measured, W.ids, W.every
 
     files, code, symlinks, dirs = agent_files(A)
     texts, unreadable, ambiguous = agent_texts(files, P)
@@ -995,7 +1016,7 @@ def run(P, man, pdf_text, page_text="", sup_text=""):
         counts, bad = None, []
         for v in views(text):
             nums = numbers(links_out(_blank(_norm(v), [GROUPED, EMAIL])))
-            src = [witnessed(x, paper, vals, pdf_n, pdf_words, ids, sup_n) for x in nums]
+            src = [W.where(x, vals) for x in nums]
             counts = counts or (len(nums), src.count("pdf"), src.count("chart"))
             bad += [x.text for x, w in zip(nums, src) if w is None]
         bad = list(dict.fromkeys(bad))

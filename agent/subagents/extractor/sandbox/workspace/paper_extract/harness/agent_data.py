@@ -225,6 +225,26 @@ def load_json(text):
     return json.loads(text, object_pairs_hook=_unique_pairs, parse_constant=_no_constant, parse_float=_finite)
 
 
+class Spelled:
+    """A JSON number as the file writes it (0.750 keeps its last zero, which says how precise the value is)."""
+    __slots__ = ("text",)
+
+    def __init__(self, text):
+        self.text = text
+
+    def __repr__(self):
+        return f"Spelled({self.text!r})"
+
+
+def load_json_spelled(text):
+    """load_json, with every number a Spelled instead of an int or float; the same three refusals."""
+    def num(s):
+        _finite(s)
+        return Spelled(s)
+    return json.loads(text, object_pairs_hook=_unique_pairs, parse_constant=_no_constant, parse_float=num,
+                      parse_int=num)
+
+
 # the part of a data file's name after <fid>_: a fixed word for what the file holds, a panel letter, or a panel
 # letter and a word (fig1_curves.json, fig1_b.json, fig1_b_points.json). The checks tell a file's kind by its shape,
 # not its name, so the vocabulary only keeps a name from carrying text: the report and the bundle both show it.

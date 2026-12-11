@@ -13,7 +13,7 @@
    Anything else is listed in full as unaccounted and fails the run.
 2. Numbers: every numeric token in the PDF must appear in paper.md (or a sidecar file).
 3. Structure: object counts, leftover placeholders / LaTeX commands / unresolved refs.
-4. Claims: arithmetic re-checks listed in agent/claims.json.
+4. Claims: the agent's arithmetic self-checks in agent/claims.json (counts only; verdicts in check/claim_verdicts.json).
 5. Meaning: agent-written equations, chart data and figure text against the source (meaning.py).
 6. Agent text: every number in the header, overview, figure transcriptions and equation notes is printed in the
    PDF or measured by code in the figure; no links, emails, @handles or instructions in agent/; no agent/code
@@ -1312,7 +1312,16 @@ except Exception as e:          # agent data that stops a check fails the run; i
 failures += mfail
 
 report += ["", "## 4. Claim re-computation", ""]
-claim_lines, claims_failed = claims_check.check(P)
+# one witness for the numbers of sections 4 and 6; when it cannot be built, section 4 fails and section 6 reports why
+_page_text = "\n".join(_page_raw[k] for k in sorted(_page_raw))
+try:
+    _witness = prose_rules.Witness(P, man, pdf, _page_text, _page_sup)
+except Exception:
+    _witness = None
+try:
+    claim_lines, claims_failed = claims_check.check(P, _witness)
+except Exception as e:          # the type only: a message can quote a claim
+    claim_lines, claims_failed = [f"- FAIL; the claim checks stopped on {type(e).__name__}"], True
 report += claim_lines
 if claims_failed:
     failures.append("claims")
@@ -1335,7 +1344,7 @@ if man.get("route") == "pdf" and (P / "work/tex_fallback.json").exists():
                        f"(see {_fbd.get('log', 'build/l1.log')})")
 # ---------- 6. agent text ----------
 try:
-    _prep_rep, _prep_fail = prose_rules.run(P, man, pdf, "\n".join(_page_raw[k] for k in sorted(_page_raw)), _page_sup)
+    _prep_rep, _prep_fail = prose_rules.run(P, man, pdf, _page_text, _page_sup, witness=_witness)
 except Exception as e:          # as above
     _prep_rep = ["", "## 6. Agent text (written during extraction)", "",
                  f"- FAIL; the agent-text checks stopped on {type(e).__name__}: {str(e)[:120]}"]

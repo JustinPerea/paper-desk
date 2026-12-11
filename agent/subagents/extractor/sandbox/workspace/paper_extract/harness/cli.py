@@ -123,6 +123,79 @@ def _reference_id(f):
     return i if isinstance(i, str) and i else f"fig{f.get('number')}"
 
 
+def _STRS(v):
+    return isinstance(v, list) and all(isinstance(x, str) for x in v)
+
+
+# each verdict's record in check/claim_verdicts.json, as claims_check.verdict writes it: its keys and their test
+_CLAIM_RECORDS = {
+    "OK": {},
+    "ERROR": {"why": lambda v: isinstance(v, str)},
+    "UNPRINTED": {"numbers": _STRS},
+    **{v: {"expr": _STRS, "op": _STRS, "gives": _STRS, "prints": _STRS} for v in ("DIFF", "PAPER", "STALE")},
+}
+
+
+def _claim_verdicts(P):
+    """Each claim's record from check/claim_verdicts.json, in claims.json's order, or [] when the file is absent or
+    of another shape. validate.py writes it on every run, from a check/ folder of its own (owned), as for
+    check/figure_reference.json; it decides what the worklist says and nothing else."""
+    fd = owned.folder(P / "check", create=False)
+    if fd is None:
+        return []
+    try:
+        d = owned.read_json(fd, "claim_verdicts.json")
+    finally:
+        os.close(fd)
+    if not (isinstance(d, dict) and set(d) == {"version", "claims"} and d["version"] == 1
+            and isinstance(d["claims"], list)):
+        return []
+    for r in d["claims"]:
+        ok = isinstance(r, dict) and isinstance(r.get("verdict"), str)
+        keys = _CLAIM_RECORDS.get(r["verdict"]) if ok else None
+        if keys is None or set(r) != {"verdict", *keys} or not all(t(r[k]) for k, t in keys.items()):
+            return []
+        if "gives" in r and not (len(r["op"]) == len(r["gives"]) == len(r["prints"]) and r["expr"]):
+            return []
+    return d["claims"]
+
+
+def _claim_says(r):
+    """What a claim's expr gives against what the paper prints, as the worklist words it."""
+    prints = [p if o == "==" else f"{o} {p}" for o, p in zip(r["op"], r["prints"])]
+    verb = "prints" if set(r["op"]) == {"=="} else "states"
+    if len(r["expr"]) == len(r["gives"]):
+        return "; ".join(f"`{e}` gives {g}, the paper {verb} {p}" for e, g, p in zip(r["expr"], r["gives"], prints))
+    return f"`{r['expr'][0]}` gives {', '.join(r['gives'])}, the paper {verb} {', '.join(prints)}"
+
+
+def claim_items(P):
+    """The worklist's line for each claim that is not OK, from check/claim_verdicts.json."""
+    out = []
+    for i, r in enumerate(_claim_verdicts(P), 1):
+        v = r["verdict"]
+        if v == "OK":
+            continue
+        if v == "PAPER":
+            text = (f"Claim {i}: the printed values disagree: {_claim_says(r)}. Where overview.md's Extraction notes "
+                    "mention it, word it this way, as values the paper prints that disagree, never as an error by "
+                    "the authors.")
+        elif v == "DIFF":
+            text = (f"Claim {i} does not check: {_claim_says(r)}. Correct expr or stated; if the printed values "
+                    "themselves disagree, set expect to mismatch.")
+        elif v == "STALE":
+            text = f"Claim {i} has expect mismatch, but the printed values agree: {_claim_says(r)}. Remove expect."
+        elif v == "UNPRINTED":
+            text = (f"Claim {i} uses numbers the paper does not print and code did not measure in a figure: "
+                    f"{', '.join(r['numbers'])}. Write each number in expr as the paper prints it and convert there "
+                    "with 0, 1, 2, 12, 24, 60, 365, 3600, 1024 or a power of ten (61.7/100 for 61.7%, 43.9*1000 for "
+                    "43.9K); a stated value must be printed or measured.")
+        else:
+            text = f"Claim {i} cannot be evaluated: {r['why']}."
+        out.append({"claim": i, "verdict": v, "instructions": text})
+    return out
+
+
 def _find_missing_agent_files(P):
     """Determine which agent/ files are still missing for a paper based on work/manifest.json."""
     man_path = P / "work/manifest.json"
@@ -305,7 +378,9 @@ def build_worklist(P):
             "evidence": [str(P / "out/paper.md"), str(P / "out/index.json")],
             "instructions": (
                 "Write a concise reading guide: paper map, 1-paragraph summary, key numbers table with exact "
-                "locations, notation/abbreviations, and any internal inconsistencies."
+                "locations, notation/abbreviations, and Extraction notes: where the printed values disagree, "
+                "say so in those words (\"the printed values disagree: <expr> gives X, the paper prints Y\"), "
+                "never as an error by the authors."
             ),
         })
 
@@ -394,6 +469,7 @@ def build_worklist(P):
         "warnings": rep["warnings"],
         "missing_count": len(items),
         "items": items,
+        "claims": claim_items(P),
         "omitted_plot_figures": omitted_figs,
     }
 
@@ -459,6 +535,10 @@ def cmd_worklist(args):
         print(f"Missing agent files ({wl['missing_count']}):")
         for it in wl["items"]:
             print(f"  - {it['target']} ({it['kind']}) -> evidence: {', '.join(it['evidence'][:4])}")
+        if wl["claims"]:
+            print(f"Claims in agent/claims.json ({len(wl['claims'])}):")
+            for c in wl["claims"]:
+                print(f"  - {c['instructions']}")
     return 0
 
 

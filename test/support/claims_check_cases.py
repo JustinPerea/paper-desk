@@ -1,0 +1,190 @@
+"""Cases for test/claims-check.test.ts: claims_check's verdicts, the worklist's lines from check/claim_verdicts.json,
+and the guards that no other check takes a number from claims.json. Prints JSON.
+Usage: python3 claims_check_cases.py <harness dir> <scratch dir>
+
+Every claim here is invented; PRINTED stands in for the text of a paper.
+"""
+import json
+import os
+import sys
+import time
+import types
+from pathlib import Path
+
+sys.path.insert(0, sys.argv[1])
+sys.modules.setdefault("pymupdf", types.ModuleType("pymupdf"))
+import agent_data  # noqa: E402
+import claims_check  # noqa: E402
+import cli  # noqa: E402
+import prose_rules  # noqa: E402
+
+D = Path(sys.argv[2])
+PRINTED = ("Figure 1. Table 2. Accuracy 61.7 and 0.617, recall 43.9K of 43,900, 1.250 and 1.26 and 0.4 and 0.5, "
+           "rows 100 and 200 and 300 and 301, a gain of 3.3e9, rate 2.5 and 7.5, sizes 30 10 40 41 50, scores 0.1 0.2 "
+           "0.3 0.6 1.4 3 4 5 7 8.")
+P0 = D / "witness"
+(P0 / "agent").mkdir(parents=True)
+W = prose_rules.Witness(P0, {}, PRINTED)
+W.every = [0.55]     # a value code measured in a figure
+
+
+def claim(**c):
+    """The verdict record of one claim, as claims_check reads it from a file."""
+    return claims_check.verdict(agent_data.load_json_spelled(json.dumps(c)), W)
+
+
+def raw(text):
+    return claims_check.verdict(agent_data.load_json_spelled(text), W)
+
+
+out = {"verdicts": {
+    # precision comes from the printed digits: a decimal is everything that rounds to it, an integer in expr is exact
+    "decimals add": claim(expr="0.2 + 0.4", stated=0.6),
+    "percent converted": claim(expr="61.7/100", stated=0.617),
+    "thousands converted": claim(expr="43.9*1000", stated=43900),
+    "trailing zero kept": raw('{"expr": "1.26", "stated": 1.250}'),
+    "trailing zero, within": raw('{"expr": "1.250", "stated": 1.25}'),
+    "integers exact": claim(expr="30 + 10", stated=41),
+    "integers exact, OK": claim(expr="30 + 10", stated=40),
+    # the agent's tol is not read, either way
+    "wide tol": claim(expr="30 + 10", stated=50, tol=20),
+    "zero tol on rounding": claim(expr="0.1 + 0.2", stated=0.3, tol=0, expect="mismatch"),
+    "printed values disagree": claim(expr="100 + 200", stated=301, expect="mismatch"),
+    "stale": claim(expr="100 + 200", stated=300, expect="mismatch"),
+    "less than": claim(expr="2.5", stated=7.5, op="<"),
+    "less than, false": claim(expr="7.5", stated=2.5, op="<"),
+    "several": claim(expr=["0.1 + 0.2", "100 + 200"], stated=[0.3, 300]),
+    "one expr, several values": claim(expr="[0.1 + 0.2, 7.5]", stated=[0.3, 7.5], op=["==", ">="]),
+    "op count": claim(expr=["0.1", "0.2"], stated=[0.1, 0.2], op=["=="]),
+    # a bare power of ten is exact, another e-notation number is a printed decimal
+    "power of ten exact": raw('{"expr": "3 * 1e9", "stated": 3.3e9}'),
+    "e-notation decimal": raw('{"expr": "3.3e9", "stated": 3.3e9}'),
+    # exact fractions: a sum of integers equals its printed total exactly
+    "exact comparison": claim(expr="(100 + 200 == 300) * (30 + 10 == 40)", stated=1),
+    "comparison left open": claim(expr="0.5 == 0.5", stated=1),
+    # round: a half away from zero (Python's round would give 2 and -2)
+    "round half up": claim(expr="round(5/2)", stated=3),
+    "round half down": claim(expr="-round(-5/2)", stated=3),
+    "round places": claim(expr="round(0.617, 1)", stated=0.6),
+    "functions": claim(expr="max([0.1, 0.2]) + min(0.3, 0.4) + abs(-0.1) + sum([0.1, 0.1]) + len([0.1, 0.2])",
+                       stated=3),
+    "sqrt": claim(expr="sqrt(2)", stated=1.4),
+    "non-integer power": claim(expr="2 ** 0.5", stated=1.4),
+    "exp and log": claim(expr="log(exp(1))", stated=1),
+    # measured in a figure counts for a stated value as it does in overview.md
+    "stated measured": claim(expr="0.5", stated=0.55),
+    # the numbers rule
+    "constant": claim(expr="7 * 3600", stated=0.4, op=">"),
+    "unprinted constant": claim(expr="8 * 86400", stated=0.4, op=">"),
+    "unprinted integer": claim(expr="13 * 4", stated=0.4, op=">"),
+    "decimal power of ten unprinted": claim(expr="61.7 * 0.01", stated=0.617),
+    "exponent power of ten": claim(expr="61.7 * 1e-2", stated=0.617),
+    "physical constant": claim(expr="299792458 * 0", stated=0.4, op="<"),
+    "stated unprinted": claim(expr="61.7/100", stated=0.6170001),
+    "mismatch with an unprinted number": claim(expr="100 + 199", stated=301, expect="mismatch"),
+    # what cannot be evaluated is ERROR
+    "list comprehension": claim(expr="sum([x for x in [0.1, 0.2]])", stated=0.3),
+    "name": claim(expr="pi * 2", stated=7),
+    "attribute": claim(expr="(1).real", stated=1),
+    "floor division": claim(expr="7 // 2", stated=3),
+    "underscore literal": claim(expr="1_000", stated=1),
+    "hex literal": claim(expr="0x10", stated=1),
+    "bare fraction": claim(expr=".5", stated=0.5),
+    "trailing point": claim(expr="5.", stated=0.5),
+    "complex": claim(expr="1j", stated=1),
+    "huge exponent": claim(expr="1e400", stated=1),
+    "divisor holding 0": claim(expr="1 / (0.1 - 0.1)", stated=1),
+    "stated as text": raw('{"expr": "0.1", "stated": "0.1"}'),
+    "stated true": raw('{"expr": "1", "stated": true}'),
+    "unknown expect": claim(expr="0.1", stated=0.1, expect="maybe"),
+    "not ASCII": claim(expr="0.1 + 0.1 ", stated=0.2),
+    "too long": claim(expr="+".join(["0.1"] * 600), stated=60),
+    "too many parts": claim(expr="+".join(["1"] * 250), stated=250),
+    "power past the size limit": claim(expr="7 ** 5000", stated=1),
+    "exp past a float": claim(expr="exp(1000)", stated=1),
+}}
+
+# hostile expressions: each is refused by a cap, so the whole set is cheap; the test bounds the total loosely
+hostile = ["7 ** 4096", "(((((((((((((((((((((((((((((((0.1)))))))))))))))))))))))))))))))", "1" + "*1" * 199,
+           "+".join(["0.123456789"] * 150), "10 ** 300 * 10 ** 300 * 10 ** 300", "(0.1 ** 0.5) ** 0.5 ** 0.5",
+           "[" + ",".join(["0.1"] * 190) + "]", "round(10 ** 300 / 7, 15)", "sqrt(" * 60 + "2" + ")" * 60]
+t0 = time.process_time()
+out["hostile"] = {h[:40]: claim(expr=h, stated=1)["verdict"] for h in hostile}
+out["hostile_seconds"] = time.process_time() - t0
+
+# the file: section 4's lines, check/claim_verdicts.json and the worklist's lines from it
+P = D / "paper"
+(P / "agent").mkdir(parents=True)
+(P / "agent/claims.json").write_text(json.dumps([
+    {"claim": "a", "where": "b", "expr": "100 + 200", "stated": 301, "expect": "mismatch"},
+    {"claim": "a", "where": "b", "expr": "0.2 + 0.4", "stated": 0.6},
+    {"claim": "a", "where": "b", "expr": "30 + 10", "stated": 41},
+    {"claim": "a", "where": "b", "expr": "100 + 200", "stated": 300, "expect": "mismatch"},
+    {"claim": "a", "where": "b", "expr": "8 * 86400", "stated": 0.4, "op": ">"},
+    {"claim": "a", "where": "b", "expr": "pi", "stated": 3},
+    {"claim": "a", "where": "b", "expr": "2.5", "stated": 0.5, "op": "<"},
+]))
+lines, failed = claims_check.check(P, W)
+out["file"] = {"lines": lines, "failed": failed, "sidecar": json.loads((P / "check/claim_verdicts.json").read_text()),
+               "worklist": cli.claim_items(P), "in_worklist": cli.build_worklist(P)["claims"] == cli.claim_items(P)}
+# with no claims.json the file is written again, empty, so no earlier verdict stays on the worklist
+(P / "agent/claims.json").unlink()
+out["file"]["after_removal"] = (claims_check.check(P, W), json.loads((P / "check/claim_verdicts.json").read_text()),
+                                cli.claim_items(P))
+# no witness: no claim passes
+(P / "agent/claims.json").write_text(json.dumps([{"expr": "0.2 + 0.4", "stated": 0.6}]))
+out["file"]["no_witness"] = claims_check.check(P, None)
+
+# the worklist reads the file only in the shape claims_check writes
+good = {"verdict": "DIFF", "expr": ["1"], "op": ["=="], "gives": ["1"], "prints": ["2"]}
+shapes = {
+    "as written": {"version": 1, "claims": [{"verdict": "OK"}, good]},
+    "another version": {"version": 2, "claims": [good]},
+    "a key more": {"version": 1, "claims": [good | {"note": "x"}]},
+    "a key missing": {"version": 1, "claims": [{k: v for k, v in good.items() if k != "gives"}]},
+    "a verdict it never writes": {"version": 1, "claims": [good | {"verdict": "FINE"}]},
+    "a list verdict": {"version": 1, "claims": [good | {"verdict": ["DIFF"]}]},
+    "a number for a string": {"version": 1, "claims": [good | {"gives": [1]}]},
+    "lengths differ": {"version": 1, "claims": [good | {"prints": ["2", "3"]}]},
+    "an extra top key": {"version": 1, "claims": [good], "note": "x"},
+}
+out["shapes"] = {}
+for name, body in shapes.items():
+    Q = D / "shapes" / name.replace(" ", "_")
+    (Q / "check").mkdir(parents=True, mode=0o700)
+    (Q / "check/claim_verdicts.json").write_text(json.dumps(body))
+    out["shapes"][name] = len(cli.claim_items(Q))
+# check/ that is not the validator's own: nothing is written through it, and the worklist reads nothing there
+for name in ("symlink", "shared"):
+    Q = D / name
+    (Q / "agent").mkdir(parents=True)
+    (Q / "agent/claims.json").write_text(json.dumps([{"expr": "30 + 10", "stated": 41}]))
+    if name == "symlink":
+        (D / "elsewhere").mkdir()
+        (Q / "check").symlink_to(D / "elsewhere")
+    else:
+        (Q / "check").mkdir()
+        os.chmod(Q / "check", 0o777)
+    out[name] = {"check": claims_check.check(Q, W), "worklist": cli.claim_items(Q),
+                 "target": sorted(os.listdir(D / "elsewhere")) if name == "symlink" else None}
+
+# the guard: a number only claims.json holds is a witness for no other rule. overview.md and a figure transcription
+# write it, claims.json states it, and section 6 fails it the same with claims.json there or not.
+G = D / "guard"
+(G / "agent/figures").mkdir(parents=True)
+man = {"figures": [{"id": "fig1", "number": 1}]}
+(G / "agent/overview.md").write_text("The model reaches 98765.4 on the task.\n")
+(G / "agent/figures/fig1.md").write_text("Labels read off the image: 98765.4\n")
+
+
+def numbers_lines():
+    rep, fails = prose_rules.run(G, man, PRINTED)
+    return [l for l in rep if "numbers" in l or l.startswith("  - `")], [f for f in fails if "numbers" in f]
+
+
+without = numbers_lines()
+(G / "agent/claims.json").write_text(json.dumps([{"claim": "a", "where": "b", "expr": "98765.4", "stated": 98765.4}]))
+out["guard"] = {"without": without, "with": numbers_lines(),
+                "claim": claims_check.verdict(agent_data.load_json_spelled((G / "agent/claims.json").read_text())[0],
+                                              prose_rules.Witness(G, man, PRINTED))}
+print(json.dumps(out, default=str))

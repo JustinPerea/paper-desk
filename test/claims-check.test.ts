@@ -1,0 +1,165 @@
+import assert from "node:assert/strict";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join, resolve } from "node:path";
+import { test } from "node:test";
+import { fileURLToPath } from "node:url";
+import { hasPython, runPython } from "./support/python";
+
+/**
+ * agent/claims.json is the agent's own arithmetic over the paper's numbers. claims_check recomputes each claim from
+ * the numbers as printed (how exact each is comes from its printed digits, never from the claim), requires every
+ * number to be one the paper prints or code measured (or a unit constant in expr), and gives the published report
+ * counts only. Each claim's verdict goes to check/claim_verdicts.json for the worklist. No other check reads a
+ * number from claims.json.
+ */
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const HARNESS = join(ROOT, "agent/subagents/extractor/sandbox/workspace/paper_extract/harness");
+
+type Rec = { verdict: string; why?: string; numbers?: string[]; expr?: string[]; op?: string[]; gives?: string[]; prints?: string[] };
+let cases: any;
+const run = () => {
+  if (!cases) {
+    const dir = mkdtempSync(join(tmpdir(), "paper-desk-claims-"));
+    try {
+      const r = runPython([join(ROOT, "test/support/claims_check_cases.py"), HARNESS, dir]);
+      assert.equal(r.status, 0, r.stderr);
+      cases = JSON.parse(r.stdout);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }
+  return cases;
+};
+const verdicts = () => run().verdicts as Record<string, Rec>;
+const v = (name: string) => verdicts()[name]!.verdict;
+
+test("how exact a number is comes from its printed digits, and the claim's tol is not read", { skip: !hasPython }, () => {
+  for (const name of ["decimals add", "percent converted", "thousands converted", "trailing zero, within", "integers exact, OK", "less than", "several", "one expr, several values", "e-notation decimal"])
+    assert.equal(v(name), "OK", name);
+  // 1.250 is 1.2495 to 1.2505, which 1.26 misses; 30 + 10 is exactly 40
+  assert.deepEqual(verdicts()["trailing zero kept"], { verdict: "DIFF", expr: ["1.26"], op: ["=="], gives: ["1.255 to 1.265"], prints: ["1.250"] });
+  assert.deepEqual(verdicts()["integers exact"], { verdict: "DIFF", expr: ["30 + 10"], op: ["=="], gives: ["40"], prints: ["41"] });
+  assert.equal(v("less than, false"), "DIFF");
+  // a wide tol passes no false statement, and a zero tol turns no rounding into a disagreement
+  assert.equal(v("wide tol"), "DIFF");
+  assert.equal(v("zero tol on rounding"), "STALE");
+  assert.equal(v("printed values disagree"), "PAPER");
+  assert.equal(v("stale"), "STALE");
+  // a bare power of ten is exact: 3 * 1e9 misses a printed 3.3e9
+  assert.deepEqual(verdicts()["power of ten exact"]!.gives, ["3e+09"]);
+  assert.equal(v("power of ten exact"), "DIFF");
+});
+
+test("the arithmetic is exact over fractions, round takes a half away from zero, and the functions round outward", { skip: !hasPython }, () => {
+  for (const name of ["exact comparison", "round half up", "round half down", "round places", "functions", "sqrt", "non-integer power", "exp and log"])
+    assert.equal(v(name), "OK", name);
+  assert.deepEqual(verdicts()["comparison left open"], { verdict: "ERROR", why: "a comparison the printed precision leaves open" });
+});
+
+test("every number is printed or measured; in expr a unit constant or a power of ten passes too", { skip: !hasPython }, () => {
+  assert.equal(v("constant"), "OK");
+  assert.equal(v("exponent power of ten"), "OK");
+  assert.equal(v("stated measured"), "OK");
+  assert.deepEqual(verdicts()["unprinted constant"], { verdict: "UNPRINTED", numbers: ["86400"] });
+  assert.deepEqual(verdicts()["unprinted integer"], { verdict: "UNPRINTED", numbers: ["13"] });
+  // a power of ten written as a decimal is a printed number like any other
+  assert.deepEqual(verdicts()["decimal power of ten unprinted"], { verdict: "UNPRINTED", numbers: ["0.01"] });
+  assert.deepEqual(verdicts()["physical constant"], { verdict: "UNPRINTED", numbers: ["299792458"] });
+  assert.deepEqual(verdicts()["stated unprinted"], { verdict: "UNPRINTED", numbers: ["0.6170001"] });
+  // the printed values disagree only when every number is the paper's
+  assert.deepEqual(verdicts()["mismatch with an unprinted number"], { verdict: "UNPRINTED", numbers: ["199"] });
+});
+
+test("what the evaluator does not support is ERROR, with a reason of its own words; hostile input stops at a cap", { skip: !hasPython }, () => {
+  const errors: Record<string, string> = {
+    "list comprehension": "an expression other than arithmetic over numbers",
+    name: "an expression other than arithmetic over numbers",
+    attribute: "an expression other than arithmetic over numbers",
+    complex: "an expression other than arithmetic over numbers",
+    "floor division": "an operator other than + - * / and **",
+    "underscore literal": "a number written other than as digits, a point and an exponent",
+    "hex literal": "a number written other than as digits, a point and an exponent",
+    "bare fraction": "a number written other than as digits, a point and an exponent",
+    "trailing point": "a number written other than as digits, a point and an exponent",
+    "huge exponent": "a number too long or with too large an exponent",
+    "divisor holding 0": "a divisor that can be 0",
+    "stated as text": "a stated value that is not a JSON number",
+    "stated true": "a stated value that is not a JSON number",
+    "unknown expect": "an expect other than match and mismatch",
+    "op count": "an op other than ==, <, >, <= and >=, or not one per stated value",
+    "not ASCII": "an expr too long or with a character outside ASCII",
+    "too long": "an expr too long or with a character outside ASCII",
+    "too many parts": "an expr with too many parts",
+    "power past the size limit": "a value past the size limit",
+    "exp past a float": "arithmetic past the evaluator's range",
+  };
+  for (const [name, why] of Object.entries(errors)) assert.deepEqual(verdicts()[name], { verdict: "ERROR", why }, name);
+  const h = run().hostile as Record<string, string>;
+  assert.equal(Object.keys(h).length, 9);
+  assert.equal(h["7 ** 4096"], "ERROR");
+  // the caps bound the work, so nine hostile expressions take milliseconds; a second is far above that on any load
+  assert.ok(run().hostile_seconds < 1, String(run().hostile_seconds));
+});
+
+test("section 4 gives counts; check/claim_verdicts.json holds each verdict, and the worklist words each claim that is not OK", { skip: !hasPython }, () => {
+  const f = run().file;
+  assert.deepEqual([f.lines, f.failed], [["- FAIL; claims: 7 checked, 5 do not check"], true]);
+  assert.deepEqual(f.sidecar.claims.map((r: Rec) => r.verdict), ["PAPER", "OK", "DIFF", "STALE", "UNPRINTED", "ERROR", "DIFF"]);
+  assert.equal(f.in_worklist, true);
+  assert.deepEqual(f.worklist.map((w: { claim: number; verdict: string }) => [w.claim, w.verdict]), [[1, "PAPER"], [3, "DIFF"], [4, "STALE"], [5, "UNPRINTED"], [6, "ERROR"], [7, "DIFF"]]);
+  const text = (i: number) => f.worklist.find((w: { claim: number }) => w.claim === i).instructions as string;
+  // the printed values disagree: never an error by the authors
+  assert.match(text(1), /^Claim 1: the printed values disagree: `100 \+ 200` gives 300, the paper prints 301\. /);
+  assert.match(text(1), /never as an error by the authors\.$/);
+  assert.match(text(3), /^Claim 3 does not check: `30 \+ 10` gives 40, the paper prints 41\. /);
+  assert.match(text(4), /^Claim 4 has expect mismatch, but the printed values agree: /);
+  assert.match(text(5), /: 86400\. Write each number in expr as the paper prints it /);
+  assert.equal(text(6), "Claim 6 cannot be evaluated: an expression other than arithmetic over numbers.");
+  assert.match(text(7), /`2\.5` gives 2\.45 to 2\.55, the paper states < 0\.5\. /);
+  // with claims.json gone the file is written again, so the worklist shows no earlier verdict
+  assert.deepEqual(f.after_removal, [[["- none (no `agent/claims.json`)"], false], { version: 1, claims: [] }, []]);
+  // with no witness no claim passes
+  assert.deepEqual(f.no_witness, [["- FAIL; claims: the paper's numbers could not be read, so no claim is checked"], true]);
+});
+
+test("check/claim_verdicts.json is written only into a folder of the validator's own, and read only in its shape", { skip: !hasPython }, () => {
+  const c = run();
+  for (const name of ["symlink", "shared"]) {
+    assert.deepEqual(c[name].check, [["- FAIL; claims: 1 checked, 1 does not check", "- FAIL; `check/claim_verdicts.json` could not be written"], true], name);
+    assert.deepEqual(c[name].worklist, [], name);
+  }
+  assert.deepEqual(c.symlink.target, []);
+  assert.deepEqual(c.shapes, {
+    "as written": 1,
+    "another version": 0,
+    "a key more": 0,
+    "a key missing": 0,
+    "a verdict it never writes": 0,
+    "a list verdict": 0,
+    "a number for a string": 0,
+    "lengths differ": 0,
+    "an extra top key": 0,
+  });
+});
+
+test("no other check takes a number from claims.json", { skip: !hasPython }, () => {
+  // a number only claims.json holds: overview.md and a figure transcription still fail it, the same with claims.json
+  // there or not, and the claim itself fails the numbers rule
+  const g = run().guard;
+  assert.deepEqual(g.with, g.without);
+  assert.deepEqual(g.with[1], ["agent text: numbers not in the paper"]);
+  assert.equal(g.with[0].filter((l: string) => l.includes("['98765.4']")).length, 2);
+  assert.deepEqual(g.claim, { verdict: "UNPRINTED", numbers: ["98765.4"] });
+
+  // and in the code: only claims_check reads claims.json; prose_rules names it in its sets of agent file names (the
+  // text rules read every agent file, and NOT_PROSE keeps this one out of the numbers rule), cli only in a heading.
+  // The verdict file is claims_check's to write and cli's to read.
+  const r = runPython([join(ROOT, "test/support/claims_readers.py"), HARNESS]);
+  assert.equal(r.status, 0, r.stderr);
+  const readers = JSON.parse(r.stdout) as Record<string, [string, string][]>;
+  assert.deepEqual(Object.keys(readers).sort(), ["claims_check.py", "cli.py", "prose_rules.py"]);
+  assert.deepEqual(readers["prose_rules.py"], [["AGENT_TOP", "claims.json"], ["BUNDLE_FILES", "claims.json"], ["NOT_PROSE", "agent/claims.json"]]);
+  assert.deepEqual(readers["cli.py"], [["_claim_verdicts", "claim_verdicts.json"], ["cmd_worklist", "Claims in agent/claims.json ("]]);
+  assert.deepEqual([...new Set(readers["claims_check.py"]!.map(([name]) => name))].sort(), ["SIDECAR", "_records"]);
+});

@@ -441,14 +441,14 @@ so agent files must keep it. Section 3 of the report counts both kinds.
 | File | Content | Rules |
 |---|---|---|
 | `header.md` | Title, authors, affiliations, contact emails as printed, arXiv/DOI/code/licence lines | From metadata and the title page only; include everything the title page prints, word for word (the validator checks it). If the page prints no affiliation or e-mail, say so. Code or funding lines printed elsewhere may be added if labelled with where they are printed. The licence is in `raw/metadata.json` (`license`, from arXiv's OAI-PMH record) |
-| `overview.md` | "About this file", map of the paper, one-paragraph summary, key numbers with locations, setup, notation, abbreviations, paper inconsistencies | Every number must come from the paper, with its location |
+| `overview.md` | "About this file", map of the paper, one-paragraph summary, key numbers with locations, setup, notation, abbreviations, where the printed values disagree | Every number must come from the paper, with its location |
 | `figures/figN.md` | Figure type, axes and ticks, legend, data table or structured diagram (exact PDF strings), short reading | No heading line: the assembler prints `**Figure N.** caption` above it. Plotted values come from `chart_points.py`, `raster_chart.py` and `crop_read.py` (raster charts: say the values are measured or read from the image, with the axis precision, and look at every `check` point of the reading) or your own measurement of the drawing (state the method and precision), never from eyeballing. Label inferences as such. When the figure has no text layer (a raster image, or a vector figure whose text is drawn as outlines), the file must say the labels were "read off the image" (the run fails otherwise) |
 | `equations/eqN.md` | Heading, a `text` block with Unicode math and the number, then `*Explanation added during extraction (not paper text):*` and bullets | PDF route: the block must hold the characters the page prints for the display (`glyphs` in `out/equations.json`, crop in `out/equations/eqN.png`), letter for letter, with words in printed order; layout is yours to restore. Heading is `**Eq. (N): title**`, `**Eq. (13) to (14): title**` for a display with several numbers (tag each row `(13)`, `(14)`), or `**Unnumbered equation (eqN): title**` with **no** `(N)` tag in the block. Explain every symbol; give parameter values the paper uses. Explanation bullets are scanned for leftover LaTeX too, so write symbols, not commands |
 | `glyphs.json` (PDF route) | `{"<font xref>:<hex code>": "<character>"}` for glyphs listed in `work/glyphs/unmapped.json` | One character per key, read off `work/glyphs/sheetN.png` and the page around it (a stretched bracket is `(`, a summation sign `∑`, a hat accent `ˆ`). Only needed when `paper.md` has an **Unknown glyphs** note |
 | `table_overrides.json` | `{"N": {"header_rows": k, "columns": [...], "notes": "> **Extraction note:** ..."}}`; PDF route also `"merge_columns": [[a, b]]` and `"merge_rows": [[a, b]]` (0-based, inclusive, indices of the CSV written without overrides) | Use only when automatic headers or structure are wrong or need context. `header_rows` is how many tabular rows form the header (joined per column with " / "). `columns` on the TeX route replaces the whole header with one name per tabular column, empty spacer columns included (they are then kept); on the PDF route it renames the first `len(columns)` columns of the header row. Merges join cell text with spaces; cells cannot be edited; a wrong cell is a converter bug |
-| `ocr_misreads.json` (optional) | `{"figN": ["word", ...]}` | Only for a word the report says OCR reads in the image but the transcription lacks, after you have looked at the image and found that the word is not printed there (OCR misread). The report lists each excused word |
+| `ocr_misreads.json` (optional) | `{"figN": ["word", ...]}` | Only for a word the report says OCR reads in the image but the transcription lacks, after you have looked at the image and found that the word is not printed there (OCR misread). The word is still checked: a listed misread excuses nothing, and the report gives only how many words are listed. A file of another shape fails |
 | `measure_disputes.json` (optional) | `{"figN": ["<bar category, point id or series name>", ...]}` | Only after you have looked at the image and found that `raster_chart.py` measured that bar or marker wrongly (a label over the bar, a merged marker), or that the model reading of that series is wrong. The item is still checked: a dispute excuses nothing, and the report gives only how many values were disputed. Say in the transcription how you read it instead |
-| `claims.json` (optional) | `[{"claim", "where", "expr", "stated", "tol", "op", "expect"}]` | See "Claims" below |
+| `claims.json` (optional) | `[{"claim", "where", "expr", "stated", "op", "expect"}]` | See "Claims" below |
 | `data/figN.json`, `data/figN_<part>.json` (optional) | `<part>` is one lowercase panel letter (`fig1_b.json`), one of the words `curves`, `lines`, `series`, `points`, `markers`, `segments`, `bars` (`fig1_points.json`), or a letter and one of those words (`fig1_b_points.json`); any other name fails. Curated figure data (copied to `out/figures/` and linked from the figure). Checked shapes, see "Figure data JSON" below: `points` (markers), `panels[].series` or top-level `series` (lines), `panels[].segments` (word-link figures) | Record the method and the axis-fit residual. Values are published as the drawing places them (x where the vertex is drawn, even if a label says otherwise); a value at a `clipped_vertices` vertex is the axis limit, so say so and name `clipped_vertices` in the transcription (otherwise a warning lists those values). A file of none of these shapes fails, unless the figure has no chart JSON (a raster image), when it is listed as not checked |
 | `code/*.py` (optional) | Executable versions of algorithms (copied to `out/code/`) | Mark every gap in the paper with `ASSUMPTION`; include a self-test |
 
@@ -458,7 +458,7 @@ Skeletons (copy the examples for full layouts):
 header.md       # Title / **Authors:** … / **Affiliations:** … / **arXiv:** id · dates · categories · pages / **Code:** … · **License:** …
 overview.md     ## About this file (added during extraction, not part of the paper) / **Map of the paper** / **Paper in one
                 paragraph.** / **Key numbers** (| Quantity | Value | Where |) / **Setup at a glance.** / **Notation** (| Symbol |
-                Meaning |) / **Abbreviations.** / **Extraction notes** (inconsistencies in the paper itself). Only the first
+                Meaning |) / **Abbreviations.** / **Extraction notes** (where the printed values disagree). Only the first
                 line is a heading: each extra ## heading becomes a section in index.json
 figures/figN.md Type: … / Axes and ticks / Legend / | data table | or nested list of boxes and arrows / Reading (no heading line)
 equations/eqN.md **Eq. (N): title** / ```text <Unicode math> (N)``` / *Explanation added during extraction (not paper text):* / - `sym`: meaning
@@ -490,16 +490,31 @@ segments {"panels": [{"source_file": "...", "segments": [{"from", "from_pos", "t
 `chart_points.py` already gives each line its `series` name (from the legend swatch drawn in its style) and
 its `error_bars` (vertical strokes of the line's colour through a vertex, with `lo`/`hi` in data units).
 
-**Claims.** `expr` is a Python expression over numbers copied from the paper; it may use `abs`, `min`, `max`,
-`round`, `sum`, `sqrt`, `log` and `exp`, and nothing else. `op` is `==` (default: within `tol`, default
-0.005) or one of `<`, `>`, `<=`, `>=` against `stated`. A claim that states several values ("improve by
-4.5 and 7.0") gives `stated` as a list, paired with a list of expressions (or one expression returning a
-list); `op` and `tol` are one value or one per stated value, and the claim holds only if every pair holds.
-The report marks each claim `OK`, `DIFF`, `PAPER`,
-`STALE` or `ERROR`, and names it only by its place in the list (`- DIFF claim 3`; an `ERROR` adds the exception's
-type), since the report is published and `claims.json` is not. A `DIFF` (recomputed value disagrees) or `ERROR` (expression fails) fails the run. When
-the paper itself is inconsistent, write it up in `overview.md` and set `"expect": "mismatch"`: the claim is
-then reported as `PAPER` and does not fail, and it fails as `STALE` if it ever matches.
+**Claims.** A claim checks your own arithmetic over the paper's numbers, and vouches for nothing else: no other
+check reads `claims.json`. `expr` is a Python expression over numbers as the paper prints them, using `+ - * / **`,
+a list, a comparison, `abs`, `min`, `max`, `round`, `sum`, `len`, `sqrt`, `log` and `exp`, and nothing else.
+`stated` is the value the paper prints for it, and `op` (`==` by default, or `<`, `>`, `<=`, `>=`) the relation
+the claim states. A claim that states several values ("improve by 4.5 and 7.0") gives `stated` as a list, paired
+with a list of expressions (or one expression returning a list); `op` is one value or one per stated value, and
+the claim holds only if every pair holds.
+
+Every number in `expr`, and every stated value, must be printed in the paper or measured by code in a figure, the
+same rule as numbers in your text. A number in `expr` may also be 0, 1, 2, 12, 24, 60, 365, 3600, 1024 or a power
+of ten, which convert a printed spelling inside `expr`: `61.7/100` for 61.7%, `43.9*1000` for 43.9K, `1 + 40/100`
+for +40%. Physical constants are not numbers the paper prints. How exact a number is comes from how it is printed:
+a number with a decimal point stands for every value that rounds to it (`0.50` is 0.495 to 0.505), an integer
+in `expr` and a bare power of ten (`1e9`) are exact, and a stated value stands for every value that rounds to it,
+an integer too. Round explicitly with `round()` (a half rounds away from zero). A `tol` key is not read.
+
+A claim is `OK` when its relation can hold over those values and `DIFF` when it cannot. When the printed values
+themselves disagree (a total that is not the sum of its printed rows), set `"expect": "mismatch"`: the claim is
+`PAPER` when they disagree and `STALE` when they agree. `UNPRINTED` marks a number that passes none of the rules
+above, `ERROR` a claim that cannot be evaluated. `DIFF`, `STALE`, `UNPRINTED` and `ERROR` fail the run. The report
+is published and `claims.json` is not, so the report counts the claims and the ones that do not check; each
+claim's verdict, with what its `expr` gives and what the paper prints, is on the worklist (from
+`check/claim_verdicts.json`). Where `overview.md`'s Extraction notes mention a `PAPER` claim, word it as the
+worklist does: "the printed values disagree: <expr> gives X, the paper prints Y", never as an error by the
+authors.
 ## Output bundle (`<papers_root>/<id>/out/`)
 
 - `paper.md`: the full paper, in reading order, with labeled extraction notes
@@ -528,8 +543,12 @@ then reported as `PAPER` and does not fail, and it fails as `STALE` if it ever m
   or more, must be in the transcription, or the run fails (`figure N OCR words`); at confidence 60–80 it is a
   warning. On 37 such figures with finished transcriptions, all 679 words read at 80+ were in them, and the
   only missing words were read below 60. Words the paper prints nowhere else are not checked (on the same
-  figures, every one missing at 80+ was an OCR fragment such as "marriag" or "hifla"). An excused misread goes in
-  `agent/ocr_misreads.json`. In a vector figure, a word OCR reads that is a whole part of a word in the
+  figures, every one missing at 80+ was an OCR fragment such as "marriag" or "hifla"). A misread you have
+  checked on the image may be listed in `agent/ocr_misreads.json`, but it excuses nothing. A figure that prints no
+  line in its text layer and in whose image OCR reads no such word at 80+ (an icon, a photo, a logo), or whose image
+  OCR could not read, has nothing a transcription could be checked against: a transcription of it fails
+  (`figure N text unchecked`), and the worklist asks for none. Each run writes those figures to
+  `check/figure_reference.json` (beside `out/`, not published). In a vector figure, a word OCR reads that is a whole part of a word in the
   figure's text layer counts as in the text layer, because OCR can split one printed word in two (2611.33791
   Figure 4's label "LlamaExtract" is read as "Mama" and "Extract"). A part is a run of 4+ letters, cut at a
   camelCase boundary as well as at hyphens, digits and other non-letters; a word that is only a piece of a printed word, such as
@@ -594,7 +613,7 @@ then reported as `PAPER` and does not fail, and it fails as `STALE` if it ever m
   table's extraction note is now caught. The two remaining misses delete words that the same object
   prints again nearby: the tail of DPO's Eq. (14), whose words the break rule finds in Eq. (13) and the next
   paragraph, and a venue name ("Conference on Computer Vision and") that other reference entries also print.
-- Claims: see "Claims" above. Section 4 lists every claim; `PAPER` lines are known inconsistencies.
+- Claims: see "Claims" above. Section 4 counts the claims and the ones that do not check.
 - **Views:** expanding `paper.slim.md` must reproduce `paper.md` exactly, and every `index.json` range must
   start at its heading or object.
 - **Meaning checks** (section 5, `meaning.py`). Presence of words does not prove an equation or chart is

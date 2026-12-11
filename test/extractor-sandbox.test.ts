@@ -4,7 +4,7 @@ import { dirname, join, resolve } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import * as core from "../agent/lib/extract-core";
-import { EXTRACT_ENV, EXTRACT_HOME, INSTALL_COMMANDS, PAPER_EXTRACT_BIN, SMOKE_COMMAND, SMOKE_SENTINEL } from "../agent/subagents/extractor/sandbox/sandbox";
+import { EXTRACT_ENV, EXTRACT_HOME, INSTALL_COMMANDS, PAPER_EXTRACT_BIN, SMOKE_COMMAND, SMOKE_EXPR, SMOKE_SENTINEL } from "../agent/subagents/extractor/sandbox/sandbox";
 
 /**
  * The extractor's sandbox: what its template installs, how it is pinned, and how sessions open it. eve's template key
@@ -130,14 +130,17 @@ test("the smoke run reruns the paper with a sentinel in the unpublished agent fi
   // the rerun must pass, and out/ must hold the sentinel nowhere; the failure names files, never a line
   assert.ok(at(`${PAPER_EXTRACT_BIN} run "$W" --route pdf --out "$S/out"`) > at("printf "));
   assert.ok(at("sentinel run: the report is not PASS") > at(`${PAPER_EXTRACT_BIN} run "$W"`));
-  // the report shows each sentinel file was read: the claim checked, each excuse file's entry counted under the
-  // synthetic paper's one figure, unnumbered1 (an id it lacks would be read by no check)
-  assert.ok(at("section 4 did not check the claim") > at("sentinel run: the report is not PASS"));
+  // the report shows each sentinel file was read: the claims counted (and the second one's verdict, with its expr,
+  // beside out/ in check/), each excuse file's entry counted under the synthetic paper's one figure, unnumbered1 (an id
+  // it lacks would be read by no check)
+  assert.ok(at("section 4 did not check the claims") > at("sentinel run: the report is not PASS"));
+  assert.ok(at("sentinel run: no claim verdicts beside out/") > at("sentinel run: the report is not PASS"));
+  assert.ok(lines.some((l) => l.startsWith("printf ") && l.includes(SMOKE_EXPR) && l.endsWith('>"$W/agent/claims.json"')));
   for (const name of ["measure_disputes.json", "ocr_misreads.json"]) {
     assert.ok(at(`section 5 did not count agent/${name}`) > at("sentinel run: the report is not PASS"), name);
     assert.ok(lines.some((l) => l.startsWith("printf ") && l.includes('{"unnumbered1":[') && l.endsWith(`>"$W/agent/${name}"`)), name);
   }
-  assert.ok(lines.includes(`H=$(cd "$B" && grep -rlF -e ${SMOKE_SENTINEL} -e 7.31337 .) || test $? = 1`));
+  assert.ok(lines.includes(`H=$(cd "$B" && grep -rlF -e ${SMOKE_SENTINEL} -e '${SMOKE_EXPR}' .) || test $? = 1`));
   // after the scratch folder is gone, no file written since the rerun began holds it either
   assert.ok(at('rm -rf "$S"') < at('-newer "$M"'));
   assert.ok(at('-newer "$M"') < at("sentinel left after the smoke run in:"));

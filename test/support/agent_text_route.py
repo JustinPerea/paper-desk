@@ -14,9 +14,12 @@ sys.path.insert(0, sys.argv[1])
 sys.modules.setdefault("pymupdf", types.ModuleType("pymupdf"))
 import claims_check  # noqa: E402
 import meaning  # noqa: E402
+import prose_rules  # noqa: E402
 import report_guard  # noqa: E402
 
 S, NUMBER = "Zqxvsentinel", "7.31337"
+# what the paper prints, for the numbers rule: NUMBER and the integers the cases use
+PRINTED = f"The score is {NUMBER} on 2 runs."
 
 CLAIMS = {
     "OK": [{"claim": f"{S} claim", "where": f"{S} where", "expr": NUMBER, "stated": float(NUMBER)}],
@@ -24,7 +27,8 @@ CLAIMS = {
     "DIFF": [{"claim": S, "where": S, "expr": "1 + 1", "stated": float(NUMBER)}],
     "PAPER": [{"claim": S, "where": S, "expr": "1 + 1", "stated": float(NUMBER), "expect": "mismatch"}],
     "STALE": [{"claim": S, "where": S, "expr": NUMBER, "stated": float(NUMBER), "expect": "mismatch"}],
-    # each error's message would quote the claim: unknown name 'Zqxvsentinel', could not convert 'Zqxvsentinel', …
+    "unprinted": [{"claim": S, "where": S, "expr": "7.31338", "stated": float(NUMBER)}],
+    # the claim's own text in a place an error message would quote: unknown name 'Zqxvsentinel', …
     "unknown name": [{"claim": S, "where": S, "expr": f"{S} + 1", "stated": 1}],
     "stated as text": [{"claim": S, "where": S, "expr": "1", "stated": S}],
     "unknown op": [{"claim": S, "where": S, "expr": "1", "stated": 1, "op": S}],
@@ -48,8 +52,10 @@ def claims_case(text):
         P = Path(d)
         (P / "agent").mkdir()
         (P / "agent/claims.json").write_text(text)
-        lines, failed = claims_check.check(P)
-    return {"lines": lines, "failed": failed}
+        lines, failed = claims_check.check(P, prose_rules.Witness(P, {}, PRINTED))
+        side = json.loads((P / "check/claim_verdicts.json").read_text())
+    return {"lines": lines, "failed": failed, "verdicts": [r["verdict"] for r in side["claims"]],
+            "errors": [r["why"] for r in side["claims"] if "why" in r]}
 
 
 AXIS = {"ticks": [[0.0, 0.0], [10.0, 100.0]]}
@@ -85,7 +91,7 @@ FAIL_ONLY_LINES = {
                       "float's range): ['agent/glyphs.json (repeated key)']",
     "agent text excerpt": f"  - `agent/overview.md`: link: `https://{S}.example/x`",
 }
-PASS_LINES = ["- OK claim 1", "- Figure 1: OK; 3 published raster values: no model reading (`crop_read.py` not run), "
+PASS_LINES = ["- claims: 1 checked; OK", "- Figure 1: OK; 3 published raster values: no model reading (`crop_read.py` not run), "
               "3 on a curve or marker measured in the image, 0 with neither (FAIL: not checked)",
               "- links, emails, @handles, look-alike characters and instructions in 2 agent files: OK",
               "- none (no `agent/claims.json`)"]

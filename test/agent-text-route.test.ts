@@ -11,14 +11,16 @@ import { hasPython, runPython } from "./support/python";
 /**
  * agent/claims.json and agent/measure_disputes.json feed the validator's checks and are never published: assemble_pdf
  * copies only agent/data and agent/code into out/, and extract_pdf uploads only allowed paths under out/. The one way
- * out is validation_report.md, which a PASS bundle publishes. These tests hold that the report names a claim by its
- * number and a dispute by a count, that a line which may quote agent text is written only beside a failure, and, with
- * the harness's own Python, that a real bundle built from a paper whose agent files hold a sentinel publishes it nowhere.
+ * out is validation_report.md, which a PASS bundle publishes. These tests hold that the report gives claims and
+ * disputes as counts (each claim's verdict goes to check/, beside out/, for the worklist), that a line which may quote
+ * agent text is written only beside a failure, and, with the harness's own Python, that a real bundle built from a
+ * paper whose agent files hold a sentinel publishes it nowhere.
  */
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const HARNESS = join(ROOT, "agent/subagents/extractor/sandbox/workspace/paper_extract/harness");
 const S = "Zqxvsentinel";
 const NUMBER = "7.31337";
+const EXPR = "300 * 7.5 - 0.4";
 
 const sandboxes: FakeExtractSandbox[] = [];
 const temps: string[] = [];
@@ -48,30 +50,32 @@ const run = () => {
   return cases;
 };
 
-test("section 4 names a claim by its number and verdict, and an error by its type only", { skip: !hasPython }, () => {
-  const c = run().claims as Record<string, { lines: string[]; failed: boolean }>;
+test("section 4 gives counts only; each claim's verdict goes to check/, and an error's reason is the harness's own text", { skip: !hasPython }, () => {
+  type Case = { lines: string[]; failed: boolean; verdicts: string[]; errors: string[] };
+  const c = run().claims as Record<string, Case>;
   for (const [name, v] of Object.entries(c)) {
     assert.deepEqual(holds(v.lines, S), [], name);
     assert.deepEqual(holds(v.lines, NUMBER), [], name);
+    assert.deepEqual(holds(v.errors, S), [], name);
   }
-  const lines = (name: string) => [c[name]!.lines, c[name]!.failed];
-  assert.deepEqual(lines("OK"), [["- OK claim 1"], false]);
-  assert.deepEqual(lines("OK, several values"), [["- OK claim 1"], false]);
-  assert.deepEqual(lines("DIFF"), [["- DIFF claim 1"], true]);
-  assert.deepEqual(lines("PAPER"), [["- PAPER claim 1"], false]);
-  assert.deepEqual(lines("STALE"), [["- STALE claim 1"], true]);
-  assert.deepEqual(lines("unknown name"), [["- ERROR claim 1 (ValueError)"], true]);
-  assert.deepEqual(lines("stated as text"), [["- ERROR claim 1 (ValueError)"], true]);
-  assert.deepEqual(lines("unknown op"), [["- ERROR claim 1 (KeyError)"], true]);
-  assert.deepEqual(lines("syntax error"), [["- ERROR claim 1 (SyntaxError)"], true]);
-  assert.deepEqual(lines("not an object"), [["- ERROR claim 1 (TypeError)"], true]);
-  assert.deepEqual(lines("no expr"), [["- ERROR claim 1 (KeyError)"], true]);
-  assert.deepEqual(lines("two claims"), [["- OK claim 1", "- ERROR claim 2 (ValueError)"], true]);
-  assert.deepEqual(lines("not a list"), [["- FAIL; `agent/claims.json` is not a list of claims"], true]);
-  assert.deepEqual(lines("repeated key"), [["- FAIL; `agent/claims.json`: repeated key"], true]);
-  assert.deepEqual(lines("NaN"), [["- FAIL; `agent/claims.json`: NaN or Infinity"], true]);
-  assert.deepEqual(lines("not JSON"), [["- FAIL; `agent/claims.json` is not readable JSON"], true]);
-  assert.deepEqual(lines("empty"), [["- none (`agent/claims.json` lists no claims)"], false]);
+  const ok = ["- claims: 1 checked; OK"];
+  const one = ["- FAIL; claims: 1 checked, 1 does not check"];
+  const lines = (name: string) => [c[name]!.lines, c[name]!.failed, c[name]!.verdicts];
+  assert.deepEqual(lines("OK"), [ok, false, ["OK"]]);
+  assert.deepEqual(lines("OK, several values"), [ok, false, ["OK"]]);
+  assert.deepEqual(lines("DIFF"), [one, true, ["DIFF"]]);
+  // the printed values disagree: a count in the report like any claim that checks, the sentence on the worklist only
+  assert.deepEqual(lines("PAPER"), [ok, false, ["PAPER"]]);
+  assert.deepEqual(lines("STALE"), [one, true, ["STALE"]]);
+  assert.deepEqual(lines("unprinted"), [one, true, ["UNPRINTED"]]);
+  for (const name of ["unknown name", "stated as text", "unknown op", "syntax error", "not an object", "no expr"])
+    assert.deepEqual(lines(name), [one, true, ["ERROR"]], name);
+  assert.deepEqual(lines("two claims"), [["- FAIL; claims: 2 checked, 1 does not check"], true, ["OK", "ERROR"]]);
+  assert.deepEqual(lines("not a list"), [["- FAIL; `agent/claims.json` is not a list of claims"], true, []]);
+  assert.deepEqual(lines("repeated key"), [["- FAIL; `agent/claims.json`: repeated key"], true, []]);
+  assert.deepEqual(lines("NaN"), [["- FAIL; `agent/claims.json`: NaN or Infinity"], true, []]);
+  assert.deepEqual(lines("not JSON"), [["- FAIL; `agent/claims.json` is not readable JSON"], true, []]);
+  assert.deepEqual(lines("empty"), [["- none (`agent/claims.json` lists no claims)"], false, []]);
 });
 
 test("a measure dispute is a count in the report, on an OK line as well", { skip: !hasPython }, () => {
@@ -109,10 +113,15 @@ test("every report line that may quote agent text is one report_guard knows, and
       'line, ok = f"- Figure {n}: FAIL; pgfplots coordinates are not numbers ({e})", False',
     ],
     "prose_rules.py": ['ambiguous.append(f"{rel} ({e.reason})")'],
-    "claims_check.py": ['return [f"- FAIL; `agent/claims.json`: {e.reason}"], True'],
+    // a claim's ERROR reason goes to check/claim_verdicts.json, never the report, and is one of claims_check's own
+    // fixed phrases (Bad is raised only with them; see below)
+    "claims_check.py": ['return {"verdict": "ERROR", "why": str(e)}', 'return [f"- FAIL; `agent/claims.json`: {e.reason}"], True, []'],
     "agent_data.py": [],
     "report_guard.py": [],
   });
+  // Bad's reasons are fixed strings, or name one of the functions claims_check allows
+  assert.deepEqual([...src("claims_check.py").matchAll(/raise Bad\((?!"[^"{}]*"\)|f"\{name\} [^"{}]*"\))/g)].length, 0);
+  assert.ok([...src("claims_check.py").matchAll(/raise Bad\(/g)].length > 20);
   // AmbiguousJSON's reasons are fixed strings
   assert.deepEqual([...src("agent_data.py").matchAll(/raise AmbiguousJSON\(([^)]*)\)/g)].map((m) => m[1]), ['"repeated key"', '"NaN or Infinity"', '"number past a float\'s range"']);
   assert.match(src("meaning.py"), /FAIL; `\{rel\}` is not a readable JSON file "/);
@@ -188,7 +197,12 @@ test("a real bundle from a paper whose agent files hold a sentinel publishes it 
   // A PASS run with the sentinel in every unpublished agent file: nothing under out/ holds it, nor does GitHub after
   // extract_pdf uploads the bundle and the root opens the PR.
   mkdirSync(join(paper, "agent"));
-  writeFileSync(join(paper, "agent/claims.json"), JSON.stringify([{ claim: `${S} claim`, where: `${S} where`, expr: NUMBER, stated: Number(NUMBER) }]));
+  // claims over numbers synth.pdf prints (7.5, 300, 0.4): one that holds and one whose printed values disagree, whose
+  // expr goes to check/claim_verdicts.json; that expr is the sentinel, since every number in a claim is the paper's
+  writeFileSync(join(paper, "agent/claims.json"), JSON.stringify([
+    { claim: `${S} claim`, where: `${S} where`, expr: "7.5 * 0.4", stated: 0.4, op: ">" },
+    { claim: `${S} claim`, where: `${S} where`, expr: EXPR, stated: 0.4, expect: "mismatch" },
+  ]));
   writeFileSync(join(paper, "agent/measure_disputes.json"), JSON.stringify({ unnumbered1: [`${S} bar`] }));
   writeFileSync(join(paper, "agent/ocr_misreads.json"), JSON.stringify({ unnumbered1: [S.toLowerCase()] }));
   const pass = harness(paper);
@@ -196,19 +210,22 @@ test("a real bundle from a paper whose agent files hold a sentinel publishes it 
   const out = files(join(paper, "out"));
   const report = out["validation_report.md"]!.toString("utf8");
   assert.match(report, /\*\*Verdict: PASS\*\*/);
-  assert.match(report, /^- OK claim 1$/m);
+  assert.match(report, /^- claims: 2 checked; OK$/m);
+  const verdicts = JSON.parse(readFileSync(join(paper, "check/claim_verdicts.json"), "utf8"));
+  assert.deepEqual(verdicts.claims.map((r: { verdict: string }) => r.verdict), ["OK", "PAPER"]);
+  assert.deepEqual(verdicts.claims[1].expr, [EXPR]);
   // section 5 read both excuse files, under the synthetic paper's one figure, and gives only their counts
   assert.match(report, /^- `agent\/measure_disputes\.json`: 1 entry, 1 under a figure of this paper$/m);
   assert.match(report, /^- `agent\/ocr_misreads\.json`: 1 entry, 1 under a figure of this paper$/m);
-  for (const needle of [S, NUMBER])
+  for (const needle of [S, EXPR])
     assert.deepEqual(Object.entries(out).filter(([, b]) => b.toString("utf8").toLowerCase().includes(needle.toLowerCase())).map(([p]) => p), [], needle);
-  const beside = () => Object.fromEntries(["agent", "work", "raw"].flatMap((d) => Object.entries(files(paper, d)).map(([p, b]) => [`${d}/${p}`, b])));
+  const beside = () => Object.fromEntries(["agent", "work", "raw", "check"].flatMap((d) => Object.entries(files(paper, d)).map(([p, b]) => [`${d}/${p}`, b])));
   const box = sandbox();
   box.bundle = () => out;
   box.beside = beside;
   const { result, github } = await runExtract({ sandbox: box });
   assert.equal(result.pr, 1, result.summary);
-  for (const needle of [S, NUMBER]) assert.deepEqual(holds([...published(github), result.summary], needle), [], needle);
+  for (const needle of [S, EXPR]) assert.deepEqual(holds([...published(github), result.summary], needle), [], needle);
 
   // A link in overview.md is quoted in its FAIL line: the run fails, and the FAIL bundle is never uploaded.
   writeFileSync(join(paper, "agent/overview.md"), `Mirror at https://${S}.example/x\n`);
