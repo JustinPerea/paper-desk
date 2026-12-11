@@ -2317,6 +2317,8 @@ The PDF route's paragraph text had three defects, all listed in the PR #38 revie
   says the text starts a line; `before` is the text already on its line, and with none the worst case is assumed. No
   writer calls it yet. A second change wires the call sites: `ref_block`, the text loop's list items and
   `figure_block` on the PDF route, and `fig_block` and `vector_text_block` on the TeX route.
+- `prose_rules.HARNESS_MODULES` gains `md_escape.py`, the only change to `prose_rules.py`: the link rule lets the
+  harness's own file names through, and a test checks the list against the folder.
 - What it gives, read by micromark 4.0.3 with GFM: placed where a writer puts paper text, the escaped text adds no
   block, raw HTML, definition, footnote or `<...>` autolink, and shows the printed characters. Emphasis,
   strikethrough, links and footnote calls (`[^1]` mid-line) are out of its scope.
