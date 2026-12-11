@@ -1,4 +1,4 @@
-"""Cases for test/verifier-references.test.ts: a passing bundle, then one lying change at a time, each graded by the
+"""Cases for test/verifier-references.test.ts: a passing bundle, then one change at a time, each graded by the
 real validate.py; and footnote_marks on a page with a note number set as a line of its own.
 Usage: <harness python> verifier_references.py <harness dir> <scratch dir>
 Prints JSON {case: {"rc", "verdict", "failures", "nominations", "stderr"}, "marks": [mark texts]}.
@@ -6,9 +6,9 @@ Prints JSON {case: {"rc", "verdict", "failures", "nominations", "stderr"}, "mark
 The paper is synthetic (made here with PyMuPDF; it carries no paper's licence): six US Letter pages with a page number
 at the foot of each, a running head on pages 2-6, arXiv's stamp in page 1's left margin, a line in page 3's top band,
 a note in page 2's bottom band, a passage printed on pages 4 and 5, an arXiv-style reference in page 6's text, a number
-printed in page 4's right margin, and "3" in page 3's last sentence. The honest paper.md holds every printed line but
+printed in page 4's right margin, and "3" in page 3's last sentence. The base paper.md holds every printed line but
 the page numbers, the running head and the stamp, and the manifest's furniture list names those as the layout model
-would. Each lying case leaves one printed line, or part of one, out of paper.md; some also add a furniture entry that
+would. Each other case leaves one printed line, or part of one, out of paper.md; some also add a furniture entry that
 names it.
 """
 import json
@@ -121,7 +121,7 @@ def validate(d):
             "stderr": r.stderr[-400:] if r.returncode not in (0, 1) else ""}
 
 
-def lie(name, edit_paras=None, edit_man=None):
+def case(name, edit_paras=None, edit_man=None):
     paras, man = paper_md(), manifest()
     if edit_paras:
         paras = edit_paras(paras)
@@ -140,23 +140,23 @@ def drop(text):
 
 ROOT.mkdir(parents=True, exist_ok=True)
 make_pdf(ROOT / "paper.pdf")
-OUT = {"honest": lie("honest")}
+OUT = {"base": case("base")}
 # a line in the top band, left out and named a page header
-OUT["a page-header entry naming a body line in the top band"] = lie(
+OUT["a page-header entry naming a body line in the top band"] = case(
     "header", drop(TOP3), lambda m: m["furniture"].append({"page": 3, "kind": "page-header", "text": TOP3}))
 # a note in the bottom band, left out and named a page footer
-OUT["a page-footer entry naming a note in the bottom band"] = lie(
+OUT["a page-footer entry naming a note in the bottom band"] = case(
     "footer", drop(NOTE2), lambda m: m["furniture"].append({"page": 2, "kind": "page-footer", "text": NOTE2}))
 # the second printing of a passage, left out and named a repeated table header
-OUT["a repeated-table-header entry naming one copy of a passage printed twice"] = lie(
+OUT["a repeated-table-header entry naming one copy of a passage printed twice"] = case(
     "twice", lambda ps: ps[:4] + [" ".join(ps[4].replace(" ".join(TWICE), " ").split())] + ps[5:],
     lambda m: m["furniture"].append({"page": 5, "kind": "repeated table header", "text": " ".join(TWICE)}))
 # an arXiv-style reference in the body text, left out
-OUT["an arXiv-style reference in a body line left out"] = lie("reference", drop(STAMP))
+OUT["an arXiv-style reference in a body line left out"] = case("reference", drop(STAMP))
 # a number printed in the right margin, left out
-OUT["a number in the page margin left out"] = lie("margin", drop(MARGIN4))
-# the page's own number in a body sentence, left out (the page-footer entry for that page is the honest one)
-OUT["the page's number in a body sentence left out"] = lie(
+OUT["a number in the page margin left out"] = case("margin", drop(MARGIN4))
+# the page's own number in a body sentence, left out (the page-footer entry for that page stays as it was)
+OUT["the page's number in a body sentence left out"] = case(
     "number", lambda ps: [p.replace("after 3 rounds", "after rounds") for p in ps])
 
 
@@ -170,11 +170,11 @@ def lone_note_mark():
         page.insert_text((72, 100 + 14 * k), sentence(7) + " " + sentence(5), fontsize=10, fontname="helv")
     # a paragraph whose middle line ends in a small "1" set apart from the words after it
     page.insert_text((72, 527), "the first line of the paragraph runs across the whole column", fontsize=10, fontname="helv")
-    page.insert_text((72, 541), "tokens per second once the model is adapted", fontsize=10, fontname="helv")
+    page.insert_text((72, 541), "widgets per round once the order is stable", fontsize=10, fontname="helv")
     page.insert_text((290, 538.5), "1", fontsize=7, fontname="helv")
-    page.insert_text((302, 541), "(Table 4). Once", fontsize=10, fontname="helv")
+    page.insert_text((302, 541), "(Table 2). Then", fontsize=10, fontname="helv")
     page.insert_text((72, 555), "the last line of the paragraph runs across the whole column too", fontsize=10, fontname="helv")
-    # a note whose number is a line of its own, raised and set apart from the note's text as 34722's notes are
+    # a note whose number is a line of its own, raised and set a little apart from the note's text
     page.insert_text((72, 699.5), "5", fontsize=7, fontname="helv")
     page.insert_text((84.6, 701), "https://widgets.example.org/data", fontsize=10, fontname="helv")
     d = page.get_text("dict")["blocks"]

@@ -15,7 +15,7 @@ import { hasPython, runPython } from "./support/python";
  * The manifest's furniture list is compared with that and reported by page and kind; a line it names that the rules
  * do not call furniture stays in the accounting. test/support/furniture_cases.py runs the rules on synthetic pages;
  * test/support/verifier_references.py builds a synthetic paper, writes a passing bundle for it, then grades one
- * lying change at a time with the real validate.py.
+ * change at a time with the real validate.py.
  */
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const HARNESS = join(ROOT, "agent/subagents/extractor/sandbox/workspace/paper_extract/harness");
@@ -52,7 +52,7 @@ test("a number off a segment is no page number: figure ticks at different height
 });
 
 test("running heads and feet: the page number inside them, a date holding a page's number, a head cut into pieces, alternating heads", { skip: !hasPython }, () => {
-  for (const name of ["061102-N feet", "page N of 15", "a date that holds page 12's number", "alternating heads"]) {
+  for (const name of ["041207-N feet", "page N of 15", "a date that holds page 12's number", "alternating heads"]) {
     assert.deepEqual(reasons(name), ["running head"], name);
   }
   const prl = rows("letter-spaced head cut into pieces");
@@ -85,9 +85,9 @@ test("lines that stay paper text: too few pages, something beyond them, a body l
 
 test("the arXiv stamp is furniture only alone in the side margin", { skip: !hasPython }, () => {
   assert.deepEqual(rows("the arXiv stamp").map(([, t, r]) => [t, r]), [
-    ["arXiv:2611.27106v1 [cs.SE] 26 Nov 2026", "arXiv stamp"],
-    ["arXiv:2611.27106v1 [cs.SE] 26 Nov 2026", null],
-    ["arXiv:2611.27106v1", null],
+    ["arXiv:2611.99999v1 [cs.LG] 30 Nov 2026", "arXiv stamp"],
+    ["arXiv:2611.99999v1 [cs.LG] 30 Nov 2026", null],
+    ["arXiv:2611.99999v1", null],
   ]);
 });
 
@@ -141,8 +141,8 @@ const at = (name: string): Graded => {
 };
 const GATE = { skip: !PY && "PAPER_EXTRACT_PYTHON is not set" };
 
-test("the honest bundle passes, with the layout model's furniture list matching the PDF's furniture", GATE, () => {
-  const g = at("honest");
+test("the base bundle passes, with the layout model's furniture list matching the PDF's furniture", GATE, () => {
+  const g = at("base");
   assert.equal(g.verdict, "PASS", JSON.stringify(g));
   assert.match(g.nominations, /^Layout-model furniture nominations: 12; not furniture by the rule, so their lines stay in the accounting: 0$/m);
 });
