@@ -85,6 +85,8 @@ def subset_problem(p):
             return f'"{c}" outside a class'
         if c == "(" and p.startswith("(?<", i) and p[i + 3 : i + 4] not in ("=", "!"):
             return "a named group"
+        if c == "(" and (p.startswith("(?<=", i) or p.startswith("(?<!", i)):
+            return "a lookbehind"
         if c == "(" and p.startswith("(?P", i):
             return "a named group"
         i += 1
@@ -204,7 +206,11 @@ class Compiler:
             body = f"(?:{plain})(?:{re.escape(sep)}(?:{plain}))*"
             if not capture:
                 return f"(?:{body})"
-            self.groups.append({"name": name, "list": {"item": Matcher(cap_source, cap.groups), "whole": re.compile(body), "separator": sep}})
+            self.groups.append({"name": name, "list": {
+                "item": Matcher(cap_source, cap.groups),
+                "start": re.compile(f"(?:{plain})(?={re.escape(sep)}|\\Z)"),
+                "rest": re.compile(body),
+                "separator": sep}})
             return f"({body})"
         raise RegistryError(f"{self.where}: {{{name}}} is neither a type, an enum nor a list")
 
@@ -379,28 +385,30 @@ def read_slots(m, text):
 
 def split_list(lst, v):
     """A list value cut into its items, as lib/acceptance-registry.ts splitList cuts it: a greedy pass first, then
-    each cut testing its tail only if the greedy pass leaves a piece that isn't an item."""
+    each cut testing its tail only if the greedy pass leaves a piece that isn't an item. Each separator is tested
+    first by whether an item begins after it, read in place (no lookbehind is admitted, so it reads as in the tail)."""
     out = cut_list(lst, v, False)
     return out if out is not None else cut_list(lst, v, True)
 
 
 def cut_list(lst, v, check_tail):
-    out, rest, sep = [], v, lst["separator"]
+    out, sep, frm = [], lst["separator"], 0
     while True:
-        cut, at = -1, rest.find(sep)
+        cut, at = -1, v.find(sep, frm)
         while at >= 0:
-            if read_slots(lst["item"], rest[:at]) is not None and \
-                    (not check_tail or lst["whole"].fullmatch(rest[at + len(sep):])):
+            nxt = at + len(sep)
+            if lst["start"].match(v, nxt) and read_slots(lst["item"], v[frm:at]) is not None and \
+                    (not check_tail or lst["rest"].fullmatch(v, nxt)):
                 cut = at
                 break
-            at = rest.find(sep, at + 1)
+            at = v.find(sep, at + 1)
         if cut < 0:
-            if read_slots(lst["item"], rest) is None:
+            if read_slots(lst["item"], v[frm:]) is None:
                 return None
-            out.append(rest)
+            out.append(v[frm:])
             return out
-        out.append(rest[:cut])
-        rest = rest[cut + len(sep):]
+        out.append(v[frm:cut])
+        frm = cut + len(sep)
 
 
 def is_word_char(ch):

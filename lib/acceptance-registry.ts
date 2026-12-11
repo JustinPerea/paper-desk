@@ -92,7 +92,11 @@ export interface SlotValue {
 interface Group {
   name: string;
   type?: SlotType;
-  list?: { item: Matcher; whole: RegExp; separator: string };
+  /**
+   * `start` and `rest` are sticky (set lastIndex): `start` matches where an item begins that the separator or the end
+   * follows, `rest` where a whole list runs to the end.
+   */
+  list?: { item: Matcher; start: RegExp; rest: RegExp; separator: string };
 }
 
 /** An anchored regular expression for one template, with the slot each capturing group holds. */
@@ -165,6 +169,9 @@ export function subsetProblem(p: string): string | null {
     if (c === ".") return '"." outside a class';
     if (c === "^" || c === "$") return `"${c}" outside a class`;
     if (c === "(" && p.startsWith("(?<", i) && p[i + 3] !== "=" && p[i + 3] !== "!") return "a named group";
+    // JavaScript reads a lookbehind of any width and Python only a fixed one; and the list reader tests where an item
+    // begins inside the whole value, where a lookbehind would see the separator before it
+    if (c === "(" && (p.startsWith("(?<=", i) || p.startsWith("(?<!", i))) return "a lookbehind";
     if (c === "(" && p.startsWith("(?P", i)) return "a named group";
   }
   return null;
@@ -275,7 +282,13 @@ class Compiler {
       for (const u of [...inner.used, ...itemCap.used]) if (u !== `${name}__item`) this.used.add(u);
       const body = `(?:${itemPlain})(?:${escapeRe(sep)}(?:${itemPlain}))*`;
       if (!capture) return `(?:${body})`;
-      this.groups.push({ name, list: { item: matcher(capSource, itemCap.groups), whole: new RegExp(`^(?:${body})$`, "u"), separator: sep } });
+      const list = {
+        item: matcher(capSource, itemCap.groups),
+        start: new RegExp(`(?:${itemPlain})(?=${escapeRe(sep)}|$)`, "uy"),
+        rest: new RegExp(`(?:${body})$`, "uy"),
+        separator: sep,
+      };
+      this.groups.push({ name, list });
       return `(${body})`;
     }
     throw new RegistryError(`${this.where}: {${name}} is neither a type, an enum nor a list`);
@@ -462,32 +475,42 @@ export function readSlots(m: Matcher, text: string): SlotValue[] | null {
  * A list value cut into its items: the first item ends at the leftmost separator where what comes before is one item
  * and what comes after is still a list, so a separator inside an item's text doesn't cut it.
  *
- * First a greedy pass cuts at the leftmost separator where what comes before is one item. When every piece it leaves
- * is an item, each of its tails was a list, so its cuts are the ones above, found in time linear in the list. Only a
- * list whose items hold the separator can leave a piece that isn't an item; then each cut also tests its tail.
+ * First a greedy pass cuts at the leftmost separator where what comes before is one item and what comes after begins
+ * with one. When every piece it leaves is an item, each of its tails was a list, so its cuts are the ones above. Only a
+ * list whose items hold the separator followed by what begins an item can leave a piece that isn't an item; then each
+ * cut also tests its whole tail. Each separator is tested first by whether an item begins after it, which inside an
+ * item's own text fails within a few characters ("a; a" in a cell begins no "row"), so a separator an item's text
+ * holds costs no read of the text before it, and the list is cut in time linear in its length. The registry admits no
+ * lookbehind (`subsetProblem`), so what begins after a separator reads the same in the whole value as in its tail.
  */
 function splitList(list: NonNullable<Group["list"]>, v: string): string[] | null {
   return cutList(list, v, false) ?? cutList(list, v, true);
 }
 
 function cutList(list: NonNullable<Group["list"]>, v: string, checkTail: boolean): string[] | null {
+  const sep = list.separator;
   const out: string[] = [];
-  let rest = v;
+  let from = 0;
   for (;;) {
     let cut = -1;
-    for (let at = rest.indexOf(list.separator); at >= 0; at = rest.indexOf(list.separator, at + 1)) {
-      if (readSlots(list.item, rest.slice(0, at)) === null) continue;
-      if (checkTail && !list.whole.test(rest.slice(at + list.separator.length))) continue;
+    for (let at = v.indexOf(sep, from); at >= 0; at = v.indexOf(sep, at + 1)) {
+      const next = at + sep.length;
+      list.start.lastIndex = next;
+      if (!list.start.test(v)) continue;
+      if (readSlots(list.item, v.slice(from, at)) === null) continue;
+      list.rest.lastIndex = next;
+      if (checkTail && !list.rest.test(v)) continue;
       cut = at;
       break;
     }
     if (cut < 0) {
-      if (readSlots(list.item, rest) === null) return null;
-      out.push(rest);
+      const last = v.slice(from);
+      if (readSlots(list.item, last) === null) return null;
+      out.push(last);
       return out;
     }
-    out.push(rest.slice(0, cut));
-    rest = rest.slice(cut + list.separator.length);
+    out.push(v.slice(from, cut));
+    from = cut + sep.length;
   }
 }
 

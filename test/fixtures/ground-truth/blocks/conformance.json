@@ -3110,6 +3110,98 @@
      }
     ]
    }
+  },
+  {
+   "why": "a lookbehind",
+   "registry": {
+    "format": 1,
+    "about": "",
+    "syntax": {},
+    "inline": {
+     "about": "",
+     "forms": [
+      {
+       "id": "f",
+       "form": "x\\(([^()]+)\\)",
+       "reads": "{1}",
+       "means": "m"
+      }
+     ]
+    },
+    "slot_types": {
+     "int": {
+      "pattern": "(?<=x)[0-9]+",
+      "check": "c"
+     },
+     "figure-number": {
+      "pattern": "[0-9]+",
+      "check": "c"
+     }
+    },
+    "blocks": [
+     {
+      "id": "a",
+      "template": "A {n}",
+      "slots": {
+       "n": "int"
+      },
+      "then": [
+       {
+        "list": "+ {k}",
+        "slots": {
+         "k": "int"
+        }
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "why": "a lookbehind",
+   "registry": {
+    "format": 1,
+    "about": "",
+    "syntax": {},
+    "inline": {
+     "about": "",
+     "forms": [
+      {
+       "id": "f",
+       "form": "x\\(([^()]+)\\)",
+       "reads": "{1}",
+       "means": "m"
+      }
+     ]
+    },
+    "slot_types": {
+     "int": {
+      "pattern": "(?<!x)[0-9]+",
+      "check": "c"
+     },
+     "figure-number": {
+      "pattern": "[0-9]+",
+      "check": "c"
+     }
+    },
+    "blocks": [
+     {
+      "id": "a",
+      "template": "A {n}",
+      "slots": {
+       "n": "int"
+      },
+      "then": [
+       {
+        "list": "+ {k}",
+        "slots": {
+         "k": "int"
+        }
+       }
+      ]
+     }
+    ]
+   }
   }
  ],
  "types": [

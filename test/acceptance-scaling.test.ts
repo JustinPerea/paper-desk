@@ -1,6 +1,7 @@
 /**
  * The registry readers take time linear in their input on the inputs that once took exponential or quadratic time: a
- * merged-cells list whose end doesn't match, and long runs of space inside an inline form's brackets. Both readers
+ * merged-cells list whose end doesn't match, one merged-cells item whose own text holds the list's separator many
+ * times, and long runs of space inside an inline form's brackets. Both readers
  * are timed, TypeScript here and Python in its own process (it reports CPU seconds per call), each on CPU time, not
  * wall time, so a busy machine doesn't fail the check. Each check runs at small sizes first, so a reader that
  * regressed fails in milliseconds instead of hanging on the large input.
@@ -57,6 +58,18 @@ const badTail = (n: number): string => `${HEAD}${items(n)} and more`;
 const whole = (n: number): string => `${HEAD}${items(n)}.`;
 // each size about twice the one before, so an exponential reader fails at a small size instead of hanging at a large one
 const LADDER = [3, 6, 12, 25, 50, 100, 200];
+// one item whose own text holds the list's separator n times, in each place an item's text can hold it: its quoted
+// cell, its quoted row cell, and a header path at either end of the span. Each is a whole block, so the list is split.
+const runs = (n: number): string => Array.from({ length: n }, () => "a").join("; ");
+const INNER = {
+  "cell": (n: number) => `${HEAD}row 1: "${runs(n)}" spans column 1 through column 2.`,
+  "row cell": (n: number) => `${HEAD}row "${runs(n)}": "x" spans column 1 through column 2.`,
+  "first header path": (n: number) => `${HEAD}row 1: "x" spans Model ${runs(n)} through column 3.`,
+  "last header path": (n: number) => `${HEAD}row 1: "x" spans column 1 through Model ${runs(n)}.`,
+};
+// separators in one item: about 3 to 24 KB, each step twice the one before, and the whole span checked at once,
+// since a quadratic reader grows 4 times a step, which twice linear growth allows
+const SEPARATORS = [1_000, 2_000, 4_000, 8_000];
 
 const SPACE = [1_000, 8_000, 64_000];
 const unclosed = (n: number): string[] => [
@@ -85,6 +98,17 @@ describe("the TypeScript registry reader scales linearly", () => {
     linear("25 to 200 items", perCall(() => readSlots(m, whole(25))), perCall(() => readSlots(m, whole(200))), 8);
   });
 
+  for (const [where, text] of Object.entries(INNER)) {
+    it(`on one merged-cells item whose ${where} holds the separator (1,000 to 8,000 times)`, () => {
+      const t = SEPARATORS.map((n) => perCall(() => readSlots(m, text(n))));
+      for (let i = 1; i < SEPARATORS.length; i++) linear(`${SEPARATORS[i - 1]} to ${SEPARATORS[i]}`, t[i - 1] as number, t[i] as number, 2);
+      linear("1,000 to 8,000", t[0] as number, t[3] as number, 8);
+      // the separators stay inside the one item
+      const v = readSlots(m, text(8));
+      ok(v !== null && v.length === 4 && v.every((x) => x.item === 0), JSON.stringify(v));
+    });
+  }
+
   it("on long runs of space inside unclosed widehat(, hat( and binom( (1,000 to 8,000 characters, then 64,000)", () => {
     const small = perCall(() => foldInline(reg, spaced(SPACE[0] as number)));
     const mid = perCall(() => foldInline(reg, spaced(SPACE[1] as number)));
@@ -98,6 +122,7 @@ describe("the Python registry reader scales linearly", { skip: !hasPython && "no
     { kind: "matcher", matcher: "merged-cells", texts: LADDER.map(badTail), sizes: LADDER },
     { kind: "matcher", matcher: "merged-cells", texts: [whole(25), whole(200)] },
     { kind: "inline", texts: SPACE.map(spaced), sizes: SPACE },
+    ...Object.values(INNER).map((text) => ({ kind: "matcher", matcher: "merged-cells", texts: SEPARATORS.map(text), sizes: SEPARATORS })),
   ];
   const run = runPython([here("./support/blocks_conformance.py"), REGISTRY_FILE, "-"], {
     input: JSON.stringify({ cases: [], timing }),
@@ -115,6 +140,13 @@ describe("the Python registry reader scales linearly", { skip: !hasPython && "no
     const t = ms?.[1] ?? [];
     linear("25 to 200 items", t[0] ?? null, t[1] ?? null, 8);
   });
+  for (const [k, where] of Object.keys(INNER).entries()) {
+    it(`on one merged-cells item whose ${where} holds the separator (1,000 to 8,000 times)`, () => {
+      const t = ms?.[3 + k] ?? [];
+      for (let i = 1; i < SEPARATORS.length; i++) linear(`${SEPARATORS[i - 1]} to ${SEPARATORS[i]}`, t[i - 1] ?? null, t[i] ?? null, 2);
+      linear("1,000 to 8,000", t[0] ?? null, t[3] ?? null, 8);
+    });
+  }
   it("on long runs of space inside unclosed widehat(, hat( and binom( (1,000 to 8,000 characters, then 64,000)", () => {
     const t = ms?.[2] ?? [];
     linear("1,000 to 8,000", t[0] ?? null, t[1] ?? null, 8);

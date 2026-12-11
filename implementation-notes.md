@@ -2159,6 +2159,24 @@ Rules beyond the limits: regular files and directories only (every other typefla
   fraktur letters, with nfkcKeeping's `letterforms` set, as the tables family already did: 2611.33402v1's tables print
   q_ℒ and q_𝒲, and a cell written q_L is another cell. Bold is not kept in cells, where it marks emphasis.
 
+### Second review of #63: seven fixes (2026-12-11)
+
+A Sonnet check of 6ae887a..ed606e3 confirmed two defects and found five gaps; each fix is its own commit.
+
+- The list reader cut one merged-cells item whose quoted cell held many "; " in quadratic time (143 ms at 24 KB and
+  543 ms at 48 KB in the check): its greedy pass read the text before every separator as a possible item. Each
+  separator is now first tested by whether an item begins after it (the item, then the separator or the end, matched
+  in place), which inside an item's own text fails within a few characters, so the text before a separator is read
+  only where the next item could begin. On one item holding 8,000 separators (24 KB) in its cell, its row cell, or a
+  header path at either end of its span, TypeScript takes 0.4 ms and Python 1 to 4.5 ms, and 16,000 take twice that.
+  Before, TypeScript grew 35 to 62 times from 1,000 to 8,000 separators, and Python took up to 670 ms at 4,000. Both
+  readers keep the exact pass, which tests each cut's whole tail, for a list the greedy pass can't cut, and both now
+  walk the value by index instead of slicing off its rest. The scaling test times the four shapes in both readers,
+  each doubling and the whole 1,000-to-8,000 span, since a quadratic reader grows four times a doubling and the
+  per-step bound allows that. The regex subset now refuses lookbehind: the start test reads an item where it begins
+  inside the whole value, where a lookbehind would see the separator before it, and JavaScript reads a lookbehind of
+  any width where Python reads only a fixed one. No registry pattern used one.
+
 ## Prompt, output schema and agent files (figure step, piece 2, 2026-12-10, branch `figure/prompt`)
 
 - The model answers in `figureOutputSchema` (`agent/lib/figure-output.ts`): a kind, a one-sentence type, names, a
