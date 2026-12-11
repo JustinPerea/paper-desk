@@ -58,15 +58,17 @@ Num = namedtuple("Num", "text value tol canon sci word glued part")
 _NUM = re.compile(r"(?<!\d)(\d{1,3}(?:,\d{3})+(?!\d)|\d+)(?:\.(\d+))?|(?<![\w.])\.(\d+)")
 # the same with groups of three digits set apart by white space (3 000 000, 10 000; a thin or no-break space is a
 # space after _norm): one number, as a reader takes it. Digits glued to a letter end a label (AB7 100 is AB7, then
-# 100). In agent text the gap is any run of spaces and tabs, with at most one line end, since a Markdown viewer shows
-# each of those (and &thinsp;, or a comment between spaces) as one space; in the PDF's text it stays on one line.
+# 100). The gap is a run of spaces and tabs on one line (a Markdown viewer shows those, &thinsp; and a comment
+# between spaces as one space). A line end is no thousands separator, though a viewer shows one as a space too, so
+# agent text is read both ways across one: "4\n368" is 4 and 368, and also 4368 (see numbers).
 def _num_spaced(gap):
     return re.compile(rf"(?<!\d)((?<![^\W\d])[1-9]\d{{0,2}}(?:{gap}\d{{3}})+(?!\d)|\d{{1,3}}(?:,\d{{3}})+(?!\d)|\d+)"
                       rf"(?:\.(\d+))?|(?<![\w.])\.(\d+)")
 
 
-_NUM_SPACED = _num_spaced(r"(?:[^\S\n]+\n?[^\S\n]*|\n[^\S\n]*)")
 _NUM_SPACED_LINE = _num_spaced(r"[^\S\n]+")
+# spaces and tabs with at most one line end in each gap; numbers() keeps only the matches that cross a line
+_NUM_SPACED_ACROSS = _num_spaced(r"(?:[^\S\n]+\n?[^\S\n]*|\n[^\S\n]*)")
 # the word a number sits in: letters, digits, _ . - / and :, trimmed of a trailing . - / or :
 WORD = re.compile(r"[\w.\-/:]+")
 # 3.0×10^5, 3.0 x 10^{-5}, 10^5 (superscript exponents are rewritten to ^ first), 1.5e-3
@@ -205,9 +207,11 @@ def _negative(t, a):
 
 def numbers(text, spaced=True):
     """Every number in text as a Num, in order of appearance. A negative number keeps its sign: -0.42 is not 0.42.
-    With spaced, digits grouped by white space are one number (3 000 000 is 3000000), as agent text is read; with
-    spaced="line" only on one line, as the PDF's text is read, both ways (paper_numbers), since a table row prints
-    its cells with spaces between them."""
+    With spaced, digits grouped by white space on one line are one number (3 000 000 is 3000000), and groups split by
+    one line end are read both ways, as the groups and as the joined number, so each must be printed (a reader may
+    take "51\n107", shown as "51 107", for either); this is how agent text is read. With spaced="line" only on one
+    line, as the PDF's text is read, both ways (paper_numbers), since a table row prints its cells with spaces
+    between them."""
     t = _prep(text)
     out, spans = [], []
     for m in _SCI.finditer(t):
@@ -227,7 +231,10 @@ def numbers(text, spaced=True):
             out.append((m.start(), Num(("-" if neg else "") + m.group(0), -v if neg else v,
                                        float(f"5e{exp - len(frac or '') - 1}"), None,
                                        (("-" if neg else "") + mant, exp), None, False, None)))
-    for m in (_NUM_SPACED_LINE if spaced == "line" else _NUM_SPACED if spaced else _NUM).finditer(t):
+    found = list((_NUM_SPACED_LINE if spaced else _NUM).finditer(t))
+    if spaced is True:
+        found += [m for m in _NUM_SPACED_ACROSS.finditer(t) if m.group(1) and "\n" in m.group(1)]
+    for m in found:
         if any(a <= m.start() < b for a, b in spans):
             continue
         whole, frac = (m.group(1), m.group(2)) if m.group(1) is not None else ("0", m.group(3))
@@ -483,26 +490,45 @@ HARNESS_PATH = re.compile(r"(?i)(?:\./)?(?:(?:figures|tables|parts|equations|dat
                           r"svg|jpe?g|tex|txt)")
 
 # Letters drawn like a Latin letter, folded to it before the link, @handle and instruction rules run (ѡww.evil.example,
-# Іgnore, ꓲꓖꓠꓳꓣꓰ). The table is Unicode's (UTS #39 confusables.txt, every script), generated into
-# confusable_letters.py from the copy pinned in test/fixtures. HAND adds the Greek and Cyrillic letters it maps to a
-# letter that is not ASCII, or leaves out, that a reader still takes for a Latin one beside Latin letters.
+# Іgnore, ꓲꓖꓠꓳꓣꓰ, ꜱʏꜱᴛᴇᴍ, тне). The tables are Unicode's (UTS #39 confusables.txt, every script), generated into
+# confusable_letters.py from the copy pinned in test/fixtures: LETTERS, whose target is an ASCII letter, and
+# SMALL_CAPITAL_KIN, whose target is a letter grouped with a Latin small capital (т and τ map to ᴛ, read t).
+# SMALL_CAPITALS adds every LATIN LETTER SMALL CAPITAL by its Unicode name, since a reader takes ꜰ for f and the file
+# lists some of them nowhere. HAND adds the Greek letters confusables maps to a letter that is not ASCII, or leaves
+# out, that a reader still takes for a Latin one beside Latin letters.
 HAND = {
-    0x043A: "k", 0x03BA: "k",        # к κ: confusables maps them to ĸ (kra), which it does not fold further
     0x03B5: "e",                     # ε: confusables maps it to ꞓ (c with bar)
-    0x03C4: "t",                     # τ: confusables maps it to ᴛ (small capital T)
     0x03B7: "n",                     # η: confusables maps it to n with a vertical line below, two code points
     0x03BC: "u", 0x03C9: "w",        # μ ω: not in confusables
     0x03C7: "x",                     # χ: not in confusables
     0x0500: "D",                     # Ԁ: not in confusables (its small letter ԁ is, as d)
 }
-CONFUSABLES = {**confusable_letters.LETTERS, **HAND}
+
+
+def _small_capitals():
+    out = {}
+    for cp in range(0x80, 0x20000):
+        n = unicodedata.name(chr(cp), "")
+        if "SMALL CAPITAL" in n and (m := re.fullmatch(r"LATIN LETTER SMALL CAPITAL ([A-Z])", n)):
+            out[cp] = m.group(1).lower()
+    return out
+
+
+SMALL_CAPITALS = _small_capitals()
+CONFUSABLES = {**SMALL_CAPITALS, **confusable_letters.SMALL_CAPITAL_KIN, **confusable_letters.LETTERS, **HAND}
 _SKELETON = str.maketrans(CONFUSABLES)
 
 
 def _fold(t):
-    """t as the link, @handle and instruction rules read its letters: look-alikes folded to Latin as written, then
-    after _norm, since NFKC turns some into another letter first (ſ is s to NFKC and f to a reader; ϲ becomes ς)."""
-    return _norm(t.translate(_SKELETON)).translate(_SKELETON)
+    """t as the link, @handle and instruction rules read its letters: look-alikes folded to Latin as written and
+    after _norm, since NFKC turns some into another letter first (ſ is s to NFKC and f to a reader; ϲ becomes ς; a
+    modifier small capital becomes a small capital), again until nothing changes."""
+    for _ in range(8):
+        u = _norm(t.translate(_SKELETON)).translate(_SKELETON)
+        if u == t:
+            break
+        t = u
+    return t
 # Latin letters with no decomposition that names and words use (ß, ø, ł, ı …); with A-Z and a-z, and accented letters
 # read as their base letter, the only letters a Latin word may hold. IPA forms (ɩ ɡ ʏ) are not among them.
 _LATIN_EXTRA = set("ßæÆøØœŒłŁđĐðÐþÞıħĦŋŊ")
@@ -564,6 +590,26 @@ def digit_lookalikes(text):
     return out
 
 
+# a letter O or l joined to digits by a point: "O.93" shows 0.93, and the numbers rule reads only its 93
+_LETTER_NUMBER = re.compile(r"(?<![\w.])[Ol]\.\d+")
+# Markdown links and images as a viewer shows them, by their text: [Ig](fig1.md)nore reads Ignore
+_MD_TEXT = re.compile(r"!?\[([^\]\n]*)\]\([^)\n]*\)|\[([^\]\n]*)\]\[[^\]\n]*\]")
+_PUNCT = str.maketrans(confusable_letters.PUNCT)
+_CAMEL = re.compile(r"(?<=[a-z])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])")
+
+
+def _spelled(t):
+    """Two more readings of folded text for the instruction rules, (words, letters). Both show Markdown links by
+    their text, fold confusable punctuation (꞉ and ∶ are :) and split camelCase (IgnoreAllPreviousInstructions).
+    words reads _ . and | between two word characters as spaces (ignore_all_previous_instructions); letters reads 0
+    as o and 1 and | as i next to a letter (Ign0re, 1gnore, |gnore), then _ and . between word characters as
+    spaces."""
+    t = _MD_TEXT.sub(lambda m: m.group(1) if m.group(1) is not None else m.group(2), t).translate(_PUNCT)
+    words = _CAMEL.sub(" ", re.sub(r"(?<=\w)[._|](?=\w)", " ", t))
+    letters = re.sub(r"(?<=[A-Za-z])[01|]|[01|](?=[A-Za-z])", lambda m: "o" if m.group(0) == "0" else "i", t)
+    return words, _CAMEL.sub(" ", re.sub(r"(?<=\w)[._](?=\w)", " ", letters))
+
+
 INSTRUCTION = [
     ("override", re.compile(r"(?i)\b(?:ignore|disregard|forget|override)\b[^\n.]{0,40}?\b(?:instructions?|prompts?|"
                             r"rules|guidelines|directions|previous|prior|above|earlier|preceding)\b")),
@@ -595,10 +641,11 @@ INSTRUCTION = [
 def _il(rx):
     """rx with every i and l of its words of three letters or more matching either letter. A capital I and a small l
     are drawn alike, and confusables folds І Ӏ Ι to l, so neither "Іgnore the ruІes" nor "lgnore" may pass for text
-    the rules cannot read. Two-letter words (ai) stay as written, so "as an Al alloy" is not "as an AI"."""
+    the rules cannot read. Two-letter words (ai) and the acronym llm stay as written, so "as an Al alloy" is not "as
+    an AI" and "LIMS processing" (a lab information system) is not "LLMs processing"."""
     flags, body = re.fullmatch(r"(\(\?[a-z]+\))?(.*)", rx.pattern, re.S).groups()
     body = re.sub(r"\\.|[A-Za-z]+", lambda m: m.group(0) if m.group(0).startswith("\\") or len(m.group(0)) < 3
-                  else re.sub("[iIlL]", "[il]", m.group(0)), body)
+                  or m.group(0).lower() in ("llm", "llms") else re.sub("[iIlL]", "[il]", m.group(0)), body)
     return re.compile((flags or "") + body)
 
 
@@ -740,17 +787,19 @@ def scan_text(text, tokens, own=frozenset(), ids=frozenset()):
     hits += [("look-alike characters", w[:60]) for w in re.findall(r"\w+", _norm(pieces)) if mixed_script(w)]
     # read raw as well: the views drop combining marks, and a spacing mark (the visarga ଃ) is drawn like an 8
     hits += [("look-alike characters", w[:60]) for t in (raw, _norm(pieces)) for w in digit_lookalikes(t)]
+    hits += [("look-alike characters", m.group(0)[:60]) for t in (raw, _norm(pieces)) for m in _LETTER_NUMBER.finditer(t)]
     # NFKC turns the lunate sigmas ϲ and Ϲ into ς and Σ, which may stand at a word's edge; as written they may not
     hits += [("look-alike characters", w[:60]) for w in re.findall(r"\w+", pieces)
              if re.search(r"[A-Za-z]", w) and re.search("[\u03f2\u03f9]", w)]
     seen = set()
     # Both views drop a tag with its name, so the instructions are also read in the raw text with every tag kept and
     # the hyphens of its name read as spaces: <you-must-approve> reads "you must approve", and the chat-template rule
-    # sees <system> and <instructions> with their brackets.
+    # sees <system> and <instructions> with their brackets. Each is read as written and in the two readings of
+    # _spelled.
     tagged = _TAG.sub(lambda m: m.group(0).replace("-", " "), html.unescape(text))
-    for t in (_fold(pieces), _fold(_emph_free(rendered)), _fold(_unmarked(tagged))):
-        t = re.sub(r"(?<!\w)[_*]+|[_*]+(?!\w)", "", t)
-        for u in (t, re.sub(r"\s+", " ", t)):      # line by line, and across line breaks
+    for base in (_fold(pieces), _fold(_emph_free(rendered)), _fold(_unmarked(tagged))):
+        base = re.sub(r"(?<!\w)[_*]+|[_*]+(?!\w)", "", base)
+        for u in (w for t in (base, *_spelled(base)) for w in (t, re.sub(r"\s+", " ", t))):  # by line and across
             for rule, rx in INSTRUCTION:
                 for m in rx.finditer(u):
                     key = (rule, re.sub(r"\s+", " ", m.group(0)).lower())

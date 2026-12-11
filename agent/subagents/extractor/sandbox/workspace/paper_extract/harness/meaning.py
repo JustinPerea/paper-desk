@@ -1119,19 +1119,34 @@ def check_figure_extrema(P, O, man):
             continue
         checked += len(claims)
         unmatched = [(snippet, v) for snippet, v in claims if not _extrema_match(v, ext)]
-        disputes = _disputes(P).get(fid, set())
-        unmatched = [(snippet, v) for snippet, v in unmatched if snippet not in disputes]
+        # a dispute excuses nothing here either: the claim and the dispute are both the agent's
+        disputed = _disputed(_disputes(P).get(fid, set()))
         if unmatched:
             rep.append(
                 f"- Figure {n or fid}: FAIL; {len(claims) - len(unmatched)}/{len(claims)} peak/extremum claims "
-                f"matched calibrated vector extrema; unmatched: {[u[0] for u in unmatched[:4]]}"
+                f"matched calibrated vector extrema; unmatched: {[u[0] for u in unmatched[:4]]}" + disputed
             )
             fails.append(f"figure {n or fid} extrema")
         else:
-            rep.append(f"- Figure {n or fid}: OK; {len(claims)}/{len(claims)} peak/extremum claims match calibrated vector extrema")
+            rep.append(f"- Figure {n or fid}: OK; {len(claims)}/{len(claims)} peak/extremum claims match calibrated "
+                       f"vector extrema" + disputed)
     if checked == 0:
         rep.append("- no peak/extremum prose claims on calibrated vector charts")
     return rep, fails
+
+
+def excuse_counts(P, man):
+    """How many entries agent/measure_disputes.json and agent/ocr_misreads.json hold, and how many are under a figure
+    of this paper (the others no check reads). Counts only: the entries are the agent's own words, and the report is
+    published."""
+    ids = {f.get("id", f"fig{f['number']}") for f in man["figures"]}
+    rep = ["### Agent excuse files (counts only)", ""]
+    for name, read in (("measure_disputes.json", _disputes), ("ocr_misreads.json", _misreads)):
+        if (P / "agent" / name).exists():
+            d = read(P)
+            n, k = sum(len(v) for v in d.values()), sum(len(v) for fid, v in d.items() if fid in ids)
+            rep.append(f"- `agent/{name}`: {n} entr{'y' if n == 1 else 'ies'}, {k} under a figure of this paper")
+    return rep, []
 
 
 def run(P, O, man):
@@ -1141,6 +1156,7 @@ def run(P, O, man):
         check_charts(P, O, man, P / "work/overlays"),
         check_figure_text(P, O, man),
         check_figure_extrema(P, O, man),
+        excuse_counts(P, man),
     ):
         rep += r + (["- none"] if len(r) == 2 else []) + [""]
         fails += f

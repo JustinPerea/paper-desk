@@ -91,18 +91,34 @@ test("every report line that may quote agent text is one report_guard knows, and
   for (const name of g.templates) assert.deepEqual(g.each[name], [name], name);
   assert.deepEqual(g.pass_lines, []);
 
-  // Each template is a line the harness writes, and every report line that formats an exception or a hit's excerpt
-  // is one of them: a new one fails here until report_guard.py lists it.
+  // Each template is a line the harness writes. Every use of an exception's variable in the modules that write the
+  // report (read from their syntax tree, so str(e), e.args, "%s" % e and an alias all count; type(e) and isinstance
+  // do not), and every read of the current exception without one (traceback, sys.exc_info), is one of the stopped-on
+  // and pgfplots templates, or an AmbiguousJSON reason, which the code writes: a new one fails here until
+  // report_guard.py lists it or it is shown to quote no agent text.
   const src = (f: string) => readFileSync(join(HARNESS, f), "utf8");
-  const quoting = (f: string) => src(f).split("\n").filter((l) => /\{(?:str\((?:e|ex)\)(?:\[[^\]]*\])?|e|ex)(?:!r)?\}/.test(l)).map((l) => l.trim());
-  assert.deepEqual(quoting("validate.py").map((l) => /stopped on/.test(l)), [true, true]);
-  assert.match(src("validate.py"), /f"- FAIL; the meaning checks stopped on \{type\(e\)\.__name__\}/);
-  assert.match(src("validate.py"), /f"- FAIL; the agent-text checks stopped on \{type\(e\)\.__name__\}/);
-  assert.deepEqual(quoting("meaning.py"), ['line, ok = f"- Figure {n}: FAIL; pgfplots coordinates are not numbers ({e})", False']);
+  const scan = runPython([join(ROOT, "test/support/exception_uses.py"), HARNESS, "validate.py", "meaning.py", "prose_rules.py", "claims_check.py", "agent_data.py", "report_guard.py"]);
+  assert.equal(scan.status, 0, scan.stderr);
+  assert.deepEqual(JSON.parse(scan.stdout), {
+    "validate.py": [
+      'mrep, mfail = [f"- FAIL; the meaning checks stopped on {type(e).__name__}: {str(e)[:120]}"], ["meaning checks stopped"]',
+      'f"- FAIL; the agent-text checks stopped on {type(e).__name__}: {str(e)[:120]}"]',
+    ],
+    "meaning.py": [
+      'f"({e.reason if isinstance(e, agent_data.AmbiguousJSON) else type(e).__name__})")',
+      'line, ok = f"- Figure {n}: FAIL; pgfplots coordinates are not numbers ({e})", False',
+    ],
+    "prose_rules.py": ['ambiguous.append(f"{rel} ({e.reason})")'],
+    "claims_check.py": ['return [f"- FAIL; `agent/claims.json`: {e.reason}"], True'],
+    "agent_data.py": [],
+    "report_guard.py": [],
+  });
+  // AmbiguousJSON's reasons are fixed strings
+  assert.deepEqual([...src("agent_data.py").matchAll(/raise AmbiguousJSON\(([^)]*)\)/g)].map((m) => m[1]), ['"repeated key"', '"NaN or Infinity"', '"number past a float\'s range"']);
   assert.match(src("meaning.py"), /FAIL; `\{rel\}` is not a readable JSON file "/);
-  assert.deepEqual(quoting("prose_rules.py"), ['rep += [f"  - `{rel}`: {rule}: `{ex}`" for rel, rule, ex in found[:30]]']);
+  // the excerpt template quotes a hit, not an exception
+  assert.ok(src("prose_rules.py").includes('rep += [f"  - `{rel}`: {rule}: `{ex}`" for rel, rule, ex in found[:30]]'));
   assert.match(src("prose_rules.py"), /"- FAIL; JSON that readers may take two ways /);
-  for (const f of ["claims_check.py", "report_guard.py", "agent_data.py"]) assert.deepEqual(quoting(f), [], f);
   // validate.py runs the guard on the finished report, before it sets the verdict
   const v = src("validate.py");
   assert.ok(v.indexOf("report_guard.stray(report)") > 0 && v.indexOf("report_guard.stray(report)") < v.indexOf('head = [f"**Verdict:'));
@@ -181,6 +197,9 @@ test("a real bundle from a paper whose agent files hold a sentinel publishes it 
   const report = out["validation_report.md"]!.toString("utf8");
   assert.match(report, /\*\*Verdict: PASS\*\*/);
   assert.match(report, /^- OK claim 1$/m);
+  // section 5 read both excuse files, under the synthetic paper's one figure, and gives only their counts
+  assert.match(report, /^- `agent\/measure_disputes\.json`: 1 entry, 1 under a figure of this paper$/m);
+  assert.match(report, /^- `agent\/ocr_misreads\.json`: 1 entry, 1 under a figure of this paper$/m);
   for (const needle of [S, NUMBER])
     assert.deepEqual(Object.entries(out).filter(([, b]) => b.toString("utf8").toLowerCase().includes(needle.toLowerCase())).map(([p]) => p), [], needle);
   const beside = () => Object.fromEntries(["agent", "work", "raw"].flatMap((d) => Object.entries(files(paper, d)).map(([p, b]) => [`${d}/${p}`, b])));

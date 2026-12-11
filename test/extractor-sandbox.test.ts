@@ -104,6 +104,13 @@ test("the smoke run reruns the paper with a sentinel in the unpublished agent fi
   // the rerun must pass, and out/ must hold the sentinel nowhere; the failure names files, never a line
   assert.ok(at(`${PAPER_EXTRACT_BIN} run "$W" --route pdf --out "$S/out"`) > at("printf "));
   assert.ok(at("sentinel run: the report is not PASS") > at(`${PAPER_EXTRACT_BIN} run "$W"`));
+  // the report shows each sentinel file was read: the claim checked, each excuse file's entry counted under the
+  // synthetic paper's one figure, unnumbered1 (an id it lacks would be read by no check)
+  assert.ok(at("section 4 did not check the claim") > at("sentinel run: the report is not PASS"));
+  for (const name of ["measure_disputes.json", "ocr_misreads.json"]) {
+    assert.ok(at(`section 5 did not count agent/${name}`) > at("sentinel run: the report is not PASS"), name);
+    assert.ok(lines.some((l) => l.startsWith("printf ") && l.includes('{"unnumbered1":[') && l.endsWith(`>"$W/agent/${name}"`)), name);
+  }
   assert.ok(lines.includes(`H=$(cd "$B" && grep -rlF -e ${SMOKE_SENTINEL} -e 7.31337 .) || test $? = 1`));
   // after the scratch folder is gone, no file written since the rerun began holds it either
   assert.ok(at('rm -rf "$S"') < at('-newer "$M"'));

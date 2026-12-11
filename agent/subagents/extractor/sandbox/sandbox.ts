@@ -70,8 +70,10 @@ export const INSTALL_COMMANDS = [
  * (test/extractor-sandbox.test.ts holds them equal), since a change to them must rebuild the template.
  *
  * Then a second run on the same paper, with SMOKE_SENTINEL in the agent files that are never published (claims.json,
- * measure_disputes.json, ocr_misreads.json): it must pass and leave the sentinel in no file under out/, and once the
- * scratch folder is gone, in no file written since the second run began, so no session starts with one.
+ * measure_disputes.json, ocr_misreads.json, the excuse files under the paper's one figure id): it must pass, its
+ * report must show that section 4 read the claim and section 5 counted each excuse file's entry, and it must leave the
+ * sentinel in no file under out/, and once the scratch folder is gone, in no file written since the second run began,
+ * so no session starts with one.
  * test/agent-text-route.test.ts checks the same on this machine.
  */
 export const SMOKE_SENTINEL = "smokesentinel4e1b";
@@ -130,6 +132,11 @@ sys.exit(0 if r.returncode == 0 else "tesseract did not run through safe_exec")
   ...SENTINEL_FILES.map(([name, body]) => `printf '%s\\n' '${JSON.stringify(body)}' >"$W/agent/${name}"`),
   `timeout -k 30 600 ${PAPER_EXTRACT_BIN} run "$W" --route pdf --out "$S/out" >"$S/log2" 2>&1 || { tail -c 3000 "$S/log2"; exit 1; }`,
   'grep -q "^\\*\\*Verdict: PASS\\*\\*" "$B/validation_report.md" || { echo "sentinel run: the report is not PASS"; exit 1; }',
+  // the run read every sentinel file: section 4's claim line, and section 5's count of each excuse file
+  'grep -qx -e "- OK claim 1" "$B/validation_report.md" || { echo "sentinel run: section 4 did not check the claim"; exit 1; }',
+  ...["measure_disputes.json", "ocr_misreads.json"].map(
+    (name) => `grep -Fqx -e '- \`agent/${name}\`: 1 entry, 1 under a figure of this paper' "$B/validation_report.md" || { echo "sentinel run: section 5 did not count agent/${name}"; exit 1; }`,
+  ),
   // the file names only, never the line that held the sentinel
   `H=$(cd "$B" && grep -rlF -e ${SMOKE_SENTINEL} -e 7.31337 .) || test $? = 1`,
   'if test -n "$H"; then echo "sentinel under out/ in:" $H; exit 1; fi',

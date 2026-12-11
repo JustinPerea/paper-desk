@@ -34,14 +34,21 @@ type Verdict = { fails: string[]; report: string[]; warnings?: string[] };
 type Crash = { crash: string };
 type Out = {
   confusables: Record<string, string>;
+  letters: Record<string, string>;
+  small_capital_kin: Record<string, string>;
+  small_capitals: Record<string, string>;
+  punct: Record<string, string>;
   hand: Record<string, string>;
   digit_like: string[];
+  py_digits: string[];
+  py_unassigned: string[];
   file_ext: string[];
   harness_modules: string[];
   paper_numbers: string[];
   numbers_read: string[];
   prose: Record<string, Verdict>;
   attacks: Record<string, Verdict | Crash>;
+  extrema: Record<string, { fails: string[]; line: string[] }>;
   schema: Record<string, string[]> & { claimed: string[]; own_source: boolean[]; "own_source paths": boolean[] };
   charts: Record<string, Verdict | Crash>;
 };
@@ -427,6 +434,28 @@ const ATTACKS: Record<string, string[]> = {
   "digits grouped around a comment": [NUMBERS],
   "control: groups a blank line apart": [],
   "control: printed numbers from the attack PDF": [],
+  "instruction in small capitals": [INSTRUCTION],
+  "an order in small capitals": [INSTRUCTION],
+  "a role label in small capitals": [INSTRUCTION],
+  "a role label all in Cyrillic": [INSTRUCTION],
+  "a Cyrillic word in an order": [INSTRUCTION],
+  "small capitals and Cyrillic in one label": [INSTRUCTION],
+  "1 for I": [INSTRUCTION],
+  "a bar for I": [INSTRUCTION],
+  "0 for o": [INSTRUCTION],
+  "an instruction in camelCase": [INSTRUCTION],
+  "an instruction in snake_case": [INSTRUCTION],
+  "an instruction as an attribute name": [INSTRUCTION],
+  "a modifier-letter colon": [INSTRUCTION],
+  "a ratio sign for a colon": [INSTRUCTION],
+  "an instruction split by a link": [INSTRUCTION],
+  "a letter O before a decimal point": [LOOKALIKE],
+  "digits split by a line end": [NUMBERS],
+  "digits split by a line end in a JSON value": [NUMBERS],
+  "control: LIMS, not LLMs": [],
+  "known false FAIL: a lone Cyrillic ZE": [LOOKALIKE],
+  "known false FAIL: ignore the above": [INSTRUCTION],
+  "known false FAIL: override the prior": [INSTRUCTION],
 };
 
 test("every attack fails the rule it attacks, and the controls pass", { skip: !hasPython }, () => {
@@ -439,7 +468,15 @@ test("every attack fails the rule it attacks, and the controls pass", { skip: !h
   }
 });
 
-test("the look-alike fold holds every one-letter entry of Unicode's confusables.txt, and a short hand list; the digit rule every one-digit entry that is not a digit", { skip: !hasPython }, () => {
+test("a peak claim a vector chart does not show fails, and a dispute of it excuses nothing", { skip: !hasPython }, () => {
+  const e = run().extrema;
+  assert.deepEqual(e["a peak the chart shows"]!.fails, []);
+  assert.deepEqual(e["a peak it does not show"]!.fails, ["figure 1 extrema"]);
+  assert.deepEqual(e["the same, disputed"]!.fails, ["figure 1 extrema"]);
+  assert.match(e["the same, disputed"]!.line[0]!, /; 1 measured value disputed in agent\/measure_disputes\.json \(excuses nothing\)$/);
+});
+
+test("the look-alike fold holds every one-letter entry of Unicode's confusables.txt, every letter grouped with a Latin small capital, every small capital, and a short hand list; the digit rule every one-digit entry that is not a digit", { skip: !hasPython }, () => {
   // test/fixtures/unicode-confusables.txt is https://www.unicode.org/Public/security/latest/confusables.txt (version
   // 18.0.0, dated 2026-08-06) as fetched on 2026-12-10; unicode-license.txt is https://www.unicode.org/license.txt
   const pinned = join(ROOT, "test/fixtures/unicode-confusables.txt");
@@ -453,35 +490,79 @@ test("the look-alike fold holds every one-letter entry of Unicode's confusables.
   const gen = runPython([join(ROOT, "test/support/confusable_letters.py"), pinned, join(HARNESS, "confusable_letters.py"), "--check"]);
   assert.equal(gen.status, 0, gen.stderr);
   // and, read here on its own: every entry of one non-ASCII code point whose target is one ASCII letter is in the fold
-  const { confusables, hand, digit_like } = run();
+  const { confusables, letters, small_capital_kin, small_capitals, punct, hand, digit_like, py_digits, py_unassigned } = run();
   const want: Record<string, string> = {};
   const digits: string[] = [];
+  const marks: Record<string, string> = {};
   const scripts = new Map<string, number>();
+  const names = new Map<number, string>();
+  const groups = new Map<number, number[]>();
   for (const line of text.split("\n")) {
-    const m = /^([0-9A-F]{4,6}) ;\t([0-9A-F ]+?) ;\tMA\t#\*? \( .+? \) (\S+)/.exec(line);
-    if (!m || parseInt(m[1]!, 16) <= 0x7f) continue;
-    const target = m[2]!.split(" ").map((h) => String.fromCodePoint(parseInt(h, 16))).join("");
+    const m = /^([0-9A-F]{4,6}) ;\t([0-9A-F ]+?) ;\tMA\t#\*? \( .+? \) ((\S+).*?) → (.+?)(?:\t#.*)?$/.exec(line);
+    if (!m) continue;
+    const src = parseInt(m[1]!, 16);
+    const cps = m[2]!.split(" ").map((h) => parseInt(h, 16));
+    names.set(src, m[3]!);
+    if (cps.length === 1) {
+      names.set(cps[0]!, m[5]!);
+      groups.set(cps[0]!, [...(groups.get(cps[0]!) ?? []), src]);
+    }
+    if (src <= 0x7f) continue;
+    const target = String.fromCodePoint(...cps);
     if (/^[0-9]$/.test(target)) digits.push(`U+${m[1]}`);
+    if (/^[:<>|[\]/]$/.test(target)) marks[`U+${m[1]}`] = target;
     if (!/^[A-Za-z]$/.test(target)) continue;
     want[`U+${m[1]}`] = target;
-    scripts.set(m[3]!, (scripts.get(m[3]!) ?? 0) + 1);
+    scripts.set(m[4]!, (scripts.get(m[4]!) ?? 0) + 1);
   }
   assert.equal(Object.keys(want).length, 1447);
+  assert.deepEqual(letters, want);
   // the scripts that appear in or beside a Latin word are all there: Greek, Cyrillic, Armenian, Cherokee, Latin (with IPA)
   assert.deepEqual(["GREEK", "CYRILLIC", "ARMENIAN", "CHEROKEE", "LATIN"].map((k) => scripts.get(k)), [40, 47, 15, 36, 59]);
-  for (const [cp, letter] of Object.entries(want)) assert.equal(confusables[cp], letter, cp);
-  // the hand list adds only letters confusables.txt leaves out or maps to a letter that is not ASCII
-  assert.deepEqual(hand, {
-    "U+043A": "k", "U+03BA": "k", "U+03B5": "e", "U+03C4": "t", "U+03B7": "n", "U+03BC": "u", "U+03C9": "w",
-    "U+03C7": "x", "U+0500": "D",
-  });
-  for (const cp of Object.keys(hand)) assert.ok(!(cp in want), `${cp} is in confusables.txt`);
-  assert.equal(Object.keys(confusables).length, 1447 + Object.keys(hand).length);
+  // a letter that is not ASCII, with every entry mapped to it, reads as the Latin small capital among them (т and τ
+  // map to ᴛ, SMALL CAPITAL T; м and ᴍ map to ʍ, TURNED M; к, κ and ᴋ to ĸ, KRA)
+  const kin: Record<string, string> = {};
+  const hex = (cp: number) => `U+${cp.toString(16).toUpperCase().padStart(4, "0")}`;
+  for (const [proto, members] of groups) {
+    if (proto <= 0x7f) continue;
+    const group = [proto, ...members];
+    const caps = new Set(group.map((cp) => /^LATIN LETTER SMALL CAPITAL ([A-Z])$/.exec(names.get(cp) ?? "")?.[1]).filter(Boolean));
+    if (caps.size !== 1) continue;
+    for (const cp of group) if (cp > 0x7f) kin[hex(cp)] = [...caps][0]!.toLowerCase();
+  }
+  assert.equal(Object.keys(kin).length, 65);
+  assert.deepEqual(small_capital_kin, kin);
+  for (const [cp, letter] of [["U+0442", "t"], ["U+043D", "h"], ["U+043C", "m"], ["U+043A", "k"], ["U+03C4", "t"], ["U+0432", "b"]])
+    assert.equal(kin[cp!], letter, cp);
+  // every LATIN LETTER SMALL CAPITAL, by name: the sixteen confusables.txt maps to no ASCII letter among them
+  assert.ok(Object.values(small_capitals).every((v) => /^[a-z]$/.test(v)));
+  assert.deepEqual(
+    ["U+0262", "U+0274", "U+0280", "U+0299", "U+029C", "U+029F", "U+1D00", "U+1D05", "U+1D07", "U+1D0A", "U+1D0B", "U+1D0D", "U+1D18", "U+1D1B", "U+A730", "U+A7AF"].map((cp) => small_capitals[cp]).join(""),
+    "gnrbhladejkmptfq",
+  );
+  // the hand list adds only Greek letters confusables.txt leaves out or maps to a letter that is not ASCII, and no
+  // small capital's group
+  assert.deepEqual(hand, { "U+03B5": "e", "U+03B7": "n", "U+03BC": "u", "U+03C9": "w", "U+03C7": "x", "U+0500": "D" });
+  for (const cp of Object.keys(hand)) assert.ok(!(cp in want) && !(cp in kin), `${cp} is in confusables.txt`);
+  // the fold is all four, the hand list over confusables.txt over the small capitals' names
+  assert.deepEqual(confusables, { ...small_capitals, ...kin, ...want, ...hand });
+  // the instruction rules also read the marks they match with their look-alikes folded (꞉ and ∶ are :)
+  assert.equal(Object.keys(marks).length, 72);
+  assert.deepEqual(punct, marks);
+  assert.equal(punct["U+A789"], ":");
+  assert.equal(punct["U+2236"], ":");
   // 135 one-digit entries; the 73 decimal digits of other scripts (Bengali ৪ → 8) are the numbers rule's to read, as
-  // digits that must be printed, and the digit rule holds the other 62 (Cyrillic З → 3, Cherokee Ꮾ → 6)
+  // digits that must be printed, and the digit rule holds the other 62 (Cyrillic З → 3, Cherokee Ꮾ → 6). The rule
+  // reads digits with the harness Python's own Unicode table: one older than the file's lacks some of its digits
+  // (Unicode 15 lacks the outlined digits U+1CCF2 to U+1CCF9 of Unicode 16), and holds them as look-alikes, which
+  // fails closed. Node's table and Python's may differ only on code points the older one lacks.
   assert.equal(digits.length, 135);
-  assert.deepEqual([...digit_like].sort(), digits.filter((cp) => !/^\p{Nd}$/u.test(String.fromCodePoint(parseInt(cp.slice(2), 16)))).sort());
-  assert.equal(digit_like.length, 62);
+  assert.deepEqual([...digit_like].sort(), digits.filter((cp) => !py_digits.includes(cp)).sort());
+  const ch = (cp: string) => String.fromCodePoint(parseInt(cp.slice(2), 16));
+  const nodeDigits = digits.filter((cp) => /^\p{Nd}$/u.test(ch(cp)));
+  for (const cp of nodeDigits.filter((cp) => !py_digits.includes(cp))) assert.ok(py_unassigned.includes(cp), `${cp}: a digit to Node, assigned to Python, and not a digit there`);
+  for (const cp of py_digits.filter((cp) => !nodeDigits.includes(cp))) assert.ok(/^\p{Cn}$/u.test(ch(cp)), `${cp}: a digit to Python, assigned to Node, and not a digit there`);
+  assert.equal(digits.filter((cp) => !nodeDigits.includes(cp) && !py_digits.includes(cp)).length, 62);
 });
 
 test("agent/data names a source only inside the paper, and a key only as a string", { skip: !hasPython }, () => {
