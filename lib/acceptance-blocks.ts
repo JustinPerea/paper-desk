@@ -117,6 +117,8 @@ export function mdBlocks(md: string): MdBlock[] {
       }
       close();
       stack.length = matched;
+      // an item closed before a block opened in it gives the next block nothing to start
+      pendingItem = false;
     }
     // 2. a fenced block in this container goes on until its closing fence
     if (inFence) {

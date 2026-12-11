@@ -60,6 +60,7 @@ describe("Markdown blocks", () => {
   });
   it("end a list item that opens with a blank line at the next blank line", () => {
     equal(mdBlocks("-\n\n  text")[0]?.items, 0);
+    equal(mdBlocks("-\n\n  text")[0]?.itemStart, false);
     equal(mdBlocks("-\n  text")[0]?.items, 1);
     equal(mdBlocks("- a\n\n  text")[1]?.items, 1);
   });

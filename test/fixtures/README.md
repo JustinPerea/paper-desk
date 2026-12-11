@@ -36,7 +36,7 @@ On 2026-12-10 every quoted string in the records (caption starts, cells, heading
 Fields, each with the page it is printed on. Every field is required: `null` or `[]` says the PDF has none, and the checks fail a truth file that leaves one out.
 
 - `tables.count`: the number of numbered tables printed. `tables.items[]`: label, caption above or below the grid, the caption's first words, the first printed row, and `distinct_cell`. `distinct_cell` is a cell that appears in no other table of the paper. It comes from the first row where one qualifies and from a data row otherwise (`distinct_cell_row`), and it was checked as a whole cell against every table in the HTML and counted in the PDF text.
-- `headings[]`: every heading printed on a line of its own, in reading order, with `text_directly_under` saying whether body text follows before the next heading. Run-in headings that start a paragraph are left out.
+- `headings[]`: every heading printed on a line of its own, in reading order, with `text_directly_under` saying whether body text follows before the next heading. Run-in headings that start a paragraph are left out. The check compares heading text without emphasis marks, with runs of space read as one, and without a period right after the section number or the spaces around a relation symbol (= < > ≤ ≥ ≈ ≠ ∈): the PDF sets "δ = 0.75" where the TeX source writes "δ=0.75".
 - `references`: the number of printed entries, and the first words of the first and last.
 - `line_end_hyphens[]`: a hand-read sample of words the PDF splits across a line end with a hyphen, and the word as it reads joined. The complete list is in `hyphens/` (below), which must hold each of these as it is.
 - `accented_names[]`: names printed with a diacritic, in composed form.
