@@ -128,7 +128,6 @@ def _STRS(v):
     return isinstance(v, list) and all(isinstance(x, str) for x in v)
 
 
-# each verdict's record in check/claim_verdicts.json, as claims_check.verdict writes it: its keys and their test
 # The worklist's instructions for agent/overview.md. Section 6 fails Extraction notes that word a disagreement as the
 # authors' error (prose_rules.BLAME), so these say how to word both things the notes hold, and pass that check
 # themselves (test/claims-check.test.ts).
@@ -140,6 +139,7 @@ OVERVIEW_INSTRUCTIONS = (
 )
 
 
+# each verdict's record in check/claim_verdicts.json, as claims_check.verdict writes it: its keys and their test
 _CLAIM_RECORDS = {
     "OK": {},
     "ERROR": {"why": lambda v: isinstance(v, str)},
