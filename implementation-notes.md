@@ -988,3 +988,28 @@ After an independent review of #46:
   - Not fixed: in a paper whose captions have no separator after the number (2611.33896's style), a text block that
     starts "Figure 5 Results are …" with at least 10 drawings ending within 24 pt above it still counts as a caption;
     the first line alone cannot tell it from one.
+
+## OCR words split in two (extraction build, 2026-12-11, branch `extract/ocr-split`)
+
+- 2611.33791v1 Figure 4 failed `figure 4 OCR words: extract`. The label "LlamaExtract" is in the figure's text layer,
+  and Tesseract (`--psm 11`, 300 dpi render) reads it as two words, "Mama" and "Extract" (96). The paper prints
+  "extract" elsewhere, so the whole-word comparison counted it as text drawn as outlines; "mama" is printed nowhere
+  and was never checked.
+- The coordinator ruled that the fix goes in `meaning.py`, not in a model-written `agent/ocr_misreads.json`: an
+  excuse file written by the agent would vouch for its own transcription.
+- Rule: an OCR word counts as in the figure's text layer when it is a whole part of a printed word. Printed words are
+  cut at a camelCase boundary (`(?<=[a-z])(?=[A-Z])` and, for runs of capitals, `(?<=[A-Z])(?=[A-Z][a-z])`), a
+  hyphen or a digit/letter edge, before lowercasing (case is the evidence of the boundary). Parts of 4+ letters are
+  kept, as the ruling says; the check compares only OCR words of 4+ letters, so a shorter part could not match one
+  anyway. `_outlined_words` holds the rule as a pure function, so `test/ocr-words.test.ts` runs it without rendering
+  or OCR.
+- Main's word match (`[a-z]{4,}` on the lowercased line) already stops at a hyphen or a digit, so "Self-Attention"
+  and "GPT4Vision" were split before; the new reach is the case boundary. The hyphen and digit cases stay in the test
+  so the split keeps them.
+- What still fails: a word that is only a piece of a printed word ("tract" in "LlamaExtract", "extract" in
+  "extraction") and a word the figure doesn't print. Against main's rule the test fails on the two camelCase cases;
+  against a plain substring rule it fails on both pieces.
+- The transcription side is unchanged: a word OCR reads must still be in the transcription unless the text layer
+  holds it. `have` is built from lowercased text, so it could not be split at case changes anyway.
+- Counts, `check_figure_text` on the 20 corpus papers with agent files and the six e2e papers, main 63f151d against
+  this branch, from cached OCR: COUNTS

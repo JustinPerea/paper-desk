@@ -12,7 +12,8 @@ the same thing as the source:
   reads in the image that the paper prints elsewhere must be in it: missing at confidence 80 or more fails,
   below that warns, and agent/ocr_misreads.json excuses words the agent found misread. The same holds for
   words OCR reads in a vector figure that are in neither its text layer (text drawn as outlines) nor the
-  transcription.
+  transcription. OCR can split a printed word in two, so a word that is a whole part of a word in the text layer
+  (split at a camelCase boundary, a hyphen or a digit/letter edge, 4+ letters) counts as in the text layer.
 """
 import hashlib, json, math, re, statistics as st, tempfile, unicodedata
 from collections import Counter
@@ -842,6 +843,25 @@ def _misreads(P):
     return {k: set(v) for k, v in json.loads(f.read_text()).items()} if f.exists() else {}
 
 
+# where a printed word's parts meet: a camelCase boundary (LlamaExtract, LLaMAExtract), a hyphen or a digit/letter edge
+_PART_EDGE = re.compile(r"(?<=[a-z])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])|(?<=[A-Za-z])(?=\d)|(?<=\d)(?=[A-Za-z])|-")
+
+
+def _printed_parts(lines):
+    """The 4+ letter parts of the words a figure's text layer prints, split where _PART_EDGE says, before lowercasing
+    (where the case changes is lost after it): "LlamaExtract" gives llama and extract, and "tract" is no part of it."""
+    return {w for l in lines for w in re.findall(r"[a-z]{4,}", _PART_EDGE.sub(" ", unicodedata.normalize("NFKC", l)).lower())}
+
+
+def _outlined_words(ocr, vocab, printed):
+    """{word: confidence} of the words OCR reads in a vector figure's render that the paper prints somewhere (vocab)
+    but the figure's text layer does not: candidates for text drawn as outlines. A word that is a whole part of a
+    printed word is in the text layer: OCR can split one word in two (LlamaExtract read as "Mama" and "Extract")."""
+    norm = lambda s: re.sub(r"\s+", " ", unicodedata.normalize("NFKC", s)).strip().lower()
+    layer = set(re.findall(r"[a-z]{4,}", norm(" ".join(printed)))) | _printed_parts(printed)
+    return {w: c for w, c in ocr.items() if w in vocab and w not in layer}
+
+
 def _ocr_verdict(words, have, excused):
     """(missing words at fail confidence, missing words below it, excused words) of one figure's OCR words."""
     miss = {w: c for w, c in words.items() if w not in have}
@@ -963,10 +983,9 @@ def check_figure_text(P, O, man):
             if vocab is None:
                 pdf = P / man.get("text_pdf", "work/text.pdf" if (P / "work/text.pdf").exists() else "raw/paper.pdf")
                 vocab = set(re.findall(r"[a-z]{4,}", norm(" ".join(p.get_text() for p in pymupdf.open(pdf)))))
-            layer = set(re.findall(r"[a-z]{4,}", norm(" ".join(printed))))
             have = set(re.findall(r"[a-z]{4,}", tr)) | set(re.findall(r"[a-z]{4,}", tr_j))
-            for w, c in ocr.items():
-                if w in vocab and w not in layer and c > outlined.get(w, 0):
+            for w, c in _outlined_words(ocr, vocab, printed).items():
+                if c > outlined.get(w, 0):
                     outlined[w] = c
         strong, weak, excused = _ocr_verdict(outlined, have if outlined else set(), misreads.get(fid, set()))
         if strong:
