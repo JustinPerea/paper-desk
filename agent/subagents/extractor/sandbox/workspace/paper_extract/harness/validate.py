@@ -14,12 +14,17 @@
 2. Numbers: every numeric token in the PDF must appear in paper.md (or a sidecar file).
 3. Structure: object counts, leftover placeholders / LaTeX commands / unresolved refs.
 4. Claims: arithmetic re-checks listed in agent/claims.json.
+5. Meaning: agent-written equations, chart data and figure text against the source (meaning.py).
+6. Agent text: every number in the header, overview, figure transcriptions and equation notes is printed in the
+   PDF or measured by code in the figure; no links, emails, @handles or instructions in agent/; no agent/code
+   (prose_rules.py).
 Writes out/validation_report.md and exits non-zero on failures.
 usage: validate.py <paper_dir>
 """
 import ast, bisect, functools, json, math, operator, pathlib, re, sys, unicodedata
 import pymupdf
 import meaning
+import prose_rules
 from pdftext import MATHFONT, footnote_marks, text_dict
 from texmath import tex_to_text
 from collections import Counter, defaultdict
@@ -1295,6 +1300,11 @@ if man.get("route") == "pdf" and (P / "work/tex_fallback.json").exists():
     _fbd = json.loads((P / "work/tex_fallback.json").read_text())
     warnings.insert(0, f"TeX stage {_fbd.get('stage', '1b build TeX')!r} failed; fell back automatically to the PDF route "
                        f"(see {_fbd.get('log', 'build/l1.log')})")
+# ---------- 6. agent text ----------
+_prep_rep, _prep_fail = prose_rules.run(P, man, pdf, "\n".join(_page_raw[k] for k in sorted(_page_raw)))
+report += _prep_rep
+failures += _prep_fail
+
 mf = P / "work/missing_agent_files.json"
 if mf.exists() and json.loads(mf.read_text()):
     warnings.insert(0, f"agent files not written yet: {json.loads(mf.read_text())} (the run can pass without them, "

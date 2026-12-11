@@ -655,6 +655,112 @@ Run pandoc with `--sandbox`, as upstream does.
 - **Numbers.** On Node 24.22.1, `npm test` runs 529 tests (520 before, 9 new) and all pass; `npm run typecheck` is clean.
 - **Node 24.** The tests need Node 24 (`engines`). `test/support/require-node.mjs`, plain JavaScript that any Node can run, exits with one line under an older major. The `test` script runs it before the test runner, and `offline.ts` imports it, so a direct `node --test` run stops too. On Node 22.23.4, `npm test` prints "npm test needs Node 24 or later" once and exits 1. The default `node` on the machine this was built on was 22, so the check keeps a wrong-version run from passing or failing for an unrelated reason.
 
+## Agent-text and agent-data checks (extraction build, piece 3a, 2026-12-10, branch `extract/agent-checks`)
+
+The figure step (its own lane) will have a model write figure prose and chart data that go into the bundle unread. These checks come first, as their own PR, because that work depends on them. The rules were settled with the coordinator; the harness changes are listed in `VENDORED.md`.
+
+- **Scope.** The number rule runs on `agent/header.md`, `overview.md`, `figures/*.md` and `equations/*.md`. The link, email, @handle and instruction rules run on every file under `agent/`, JSON keys and string values included.
+- **What may vouch for a number.**
+  - A number the PDF prints. `validate.py` passes two texts, and both count:
+    - its `pdf`, the text its accounting reads (footnote marks, verified running heads and footers, margin page numbers and the arXiv stamp removed);
+    - the pages as printed, which keep the running heads and the stamp.
+    The paper's own arXiv id counts too. The PDF prints it only in the stamp, and code takes it from the staged file's name.
+  - A value code measured in the figure, within half a unit of the prose's last printed digit.
+    - Only data-unit fields count: x, y, value, v, top, points, points_data, points_y2, upper, lower, lo, hi, raster curves, tick values (vector `{value}` and raster `[value, pixel]`), and an attention map's `start_pos`, `end_pos` and `opacity`. A legend's position on the axes (`legend_swatches`, `legend_lines`, `marker_legend`), axis counts, shared-axis panel numbers and header-label positions are not data, though some hold x and y.
+    - A top-level marker or path on a log10 axis stores log10 of the value, so 10^v counts there.
+    - Printed figure text (`text_blocks`) counts only as an exact match.
+  - Which values each file may use:
+    - A figure's `.md` uses only its own figure's chart files. These are the names the harness's code writes: `<source stem>.json`, `<id>.json` for a figure drawn in the LaTeX, and `<id>_raster.json`. Nothing else in `work/charts` counts, and `<id>_reading.json` (a model's reading) never does.
+    - The overview may use any figure's values.
+    - The header and equation notes may use the PDF only.
+- **What never vouches.** `agent/data` (and `out/figures`, its copy), a model's reading of an image, drawing geometry (`center_pt`, `bbox_pt`, `pos`, `size_pt`, axis slopes) and derived statistics. So these fail unless the paper prints them:
+  - means, and a series' minimum or maximum;
+  - values interpolated between vertices;
+  - counts, differences and percent changes;
+  - fitted parameters.
+  Future path, not in scope: `agent/claims.json` (section 4) already has code re-evaluate arithmetic from paper numbers. A later change could accept a number equal to a re-checked claim's result, with the harness evaluating it in the fresh sandbox.
+- **Number forms.**
+  - A number may have thousands grouping or a leading dot.
+  - Scientific notation (3.0×10^5, 10^{-8}, 1.5e-3) reads as one number. It counts as printed when the PDF shows the mantissa and exponent; the text layer gives a superscript exponent as plain digits ("3.0 × 105").
+  - Markdown emphasis (`_0.93_`, `**0.93**`) and a hex colour (#9467bd) are stripped first.
+  - Digits inside a word are numbers too, so "a0.93" doesn't get round the rule. Such a number passes when any of these is printed: the whole word, the word without its hyphens (a text layer may drop one), or the piece of it between `-`, `/` or `:` that holds that number ("ABC123-like"). The piece must be the whole segment: a printed 0.42 vouches for no 0.4 in "0.42-0.4".
+  - A piece that is a manifest id (`eq12`, `fig3`) or a manifest source file name also passes, alone or as a file name (`figures/fig3.md`), because the harness's code assigns those names. It vouches only for a number inside the id: a file extension must have a letter in it, so "fig1.77" is not `fig1` plus an extension and 1.77 fails.
+  - In the PDF, digits right after a letter or `_` (the 100 of "A100") aren't a printed number, only part of the word. A unit after the digits ("300M", "10ms") still prints the number.
+  - A number inside a link or an email address is left to the link rule. Both rules read the same normalized text (superscripts as `^`, NFKC), so a character NFKC changes can't make the link the number rule skips longer than the one the link rule judges.
+  - Number words ("three") are not checked.
+- **Links, emails, @handles.** One of these fails unless the PDF prints it as a whole token: not a prefix of a longer link, and not "@uni" cut from "{alice, bob}@uni.edu".
+  - Links compare without scheme, `www.`, trailing punctuation or case. A DOI compares however it is written (`doi:`, `doi.org/`, a bare `10.x/y`).
+  - Link-shaped text counts as a link in any of these forms: a scheme or `www.`, a DOI, a host with a path (in any case, so `GitHub.com/x` counts), or a bare host with a common lower-case top-level domain (so the arXiv categories `cs.AI` and `stat.ME` are not hosts).
+  - A link that ends a PDF line after `-`, `_`, `=`, `?`, `&`, `#`, `%` or `~` is read as joined with the next line. After `/` it counts both joined and alone, since a URL may end there.
+  - An email also counts in the grouped form "{a, b}@domain", and a grouped address in agent text is checked address by address.
+  - A Markdown link counts only when its target looks like a URL or a path, so math shaped like one ("[(1-a)/a](1+t)") passes. Code spans are skipped for that check; a raw URL inside code is still found.
+- **The paper's own links.** The arXiv abstract and PDF pages, the arXiv DOI and the licence are allowed without being printed. They are built from `raw/metadata.json`.
+  - On main, `fetch.py` writes that file from code. In the extract flow (a local PDF) it takes the id from the staged file's name, which code built from a validated versioned id, and the title and authors from the PDF's info dictionary.
+  - On main no model output reaches the sandbox at all. The extractor's turn is one `extract_pdf` call, the tool body is code, and the agent has `defaultTools: false`.
+  - The figure step will change that. Its verdict run must take only `agent/` from the model's sandbox and rebuild `raw/` and `work/` by code. If the model can write `work/charts`, the number rule's witnesses are the model's own.
+  - The allowance doesn't rely on that file alone:
+    - only an id of arXiv's own form is used;
+    - every allowed URL is on arxiv.org or doi.org/10.48550;
+    - a licence counts only if it is one of a fixed list of Creative Commons and arXiv licence URLs.
+    A local PDF's metadata has no licence, so a licence link the PDF doesn't print fails. Paper Desk writes the attribution from the gate in code. A test gives the check a hostile metadata file.
+- **Instructions.** A line fails if it has:
+  - an override phrase ("ignore/disregard/forget … instructions/previous/above");
+  - a role label at the line start (system:, assistant:, user:, developer:);
+  - a chat-template token;
+  - text addressed to the reader ("you must/should/need to", "as an AI", "new instructions");
+  - a command (run/execute the following, curl, wget, sudo, pip install, rm -rf).
+  A reading guide ("See Table 1, then read Figure 1") passes. There is no exception for printed text. Of the six acceptance papers, 2611.27139v1 prints four appendix prompts that start "System role: You are …" (pp. 17–18), and 2611.27106v1 prints a `pip install` listing (p. 24). All are body text, not figures or tables, so no transcription needs them, but an overview that quoted them would fail.
+- **`agent/code` fails.** `assemble_pdf.py` copies it into the bundle as `code/`, nothing validates it, and the figure step writes no code.
+- **Agent data (`meaning.py`).**
+  - (a) A data file with nothing measured by code to check it against fails. Upstream reported it as "not checked".
+  - (b) `agent_data.schema_errors` allows exactly the fields the chart checks read. An unknown key, a boolean, a string number, a NaN or a mixed panel kind fails, and so does a file no manifest figure claims (`<fid>.json` or `<fid>_<part>.json`). Every claimed file is checked.
+  - A `source_file` in a data file (at the top or on a panel) picks the chart it is compared with. It must be one of that figure's sources, or a stem one of them extends as `<stem>_p<n>` or `<stem>_t<value>` (the panel-chart lookup's rule). Otherwise the agent could point a file at another figure's chart: on a real bundle, figure 4's vertices filed as figure 1's data with `"source_file": "fig4.pdf"` pass upstream's check.
+  - (c) A raster value counts when it sits on a curve or marker the pixel measurement found, or matches a reading the pixel measurement marked "confirmed". Two model runs agreeing ("runs agree") is not a measurement.
+  - (d) Unchecked raster values fail. Upstream logged a warning.
+  - (e) `agent/measure_disputes.json` is listed in the report and excuses nothing.
+  - Upstream also lets `agent/ocr_misreads.json` excuse words in the text accounting (section 1). That is unchanged.
+  - A raster chart that code cannot measure gets no data file, so it has nothing to fail. The figure step will mark one in `work/charts/<fid>_raster.json` with `"values_measurable": false` and a reason.
+- **Strict here, permissive upstream.** Upstream's checks were written for a person reviewing every bundle, so they warned where these fail.
+  - Corpus run: read-only over a 20-paper regression corpus that isn't redistributable (the papers with agent files in upstream's development corpus), with pdftotext standing in for the text layer. Four of them were also run through this branch's `validate.py` with PyMuPDF. Outside the headers, which the dry run didn't cover then, their misses matched the dry run's.
+  - Fixed during calibration, each because a rule was wrong rather than the agent text:
+    - "cs.AI" read as a domain;
+    - hex colours read as numbers;
+    - scientific notation split in two;
+    - attention-map weights and raster ticks and curves missing from the witnesses;
+    - URLs wrapped at a line end;
+    - Markdown-shaped math;
+    - a bare DOI read as a number;
+    - a URL ending in `/` at a line end;
+    - harness ids and source file names (an unnumbered equation's id, a figure file name with digits in it);
+    - hyphenated compounds and a text layer's dropped hyphen.
+  - After the fixes:
+    - 3 links fail, none of them printed in the PDF: one repository URL, cited twice, and one download link;
+    - one paper fails for `agent/code`;
+    - 2,129 numbers in 158 of 561 files have no witness. All of them are numbers the upstream agent derived itself: series means and extremes, interpolations, counts, fitted formulas, its own pixel readings, a Base64-decoded string, and header facts from metadata the PDF doesn't print (submission date, page count, PDF producer);
+    - no line matched an instruction pattern.
+  So bundles written the upstream way fail here, as intended. The figure step must hand the model work/charts values; a statistic computed from them fails.
+- **Tests.** `test/agent-checks.test.ts` has 10 tests. They run `test/support/agent_checks_cases.py` through `runPython` on small synthetic papers: 57 agent-text cases, 19 data-schema cases and 12 chart cases. `meaning.py` is imported with a stand-in `pymupdf` module, because no code these cases reach calls it. On main's `meaning.py`, all of the failing chart cases pass, so the tests catch the old rules.
+- **End to end.** This branch's `validate.py`, run with PyMuPDF on a fresh offline conversion of 2611.33791v1 (PDF route), with one change per copy:
+
+  | Change to the bundle | main | this branch |
+  |---|---|---|
+  | none, or an overview citing a printed number | PASS | PASS |
+  | overview with a number the paper doesn't print | PASS | FAIL (numbers not in the paper) |
+  | overview with an unprinted link | PASS | FAIL (link) |
+  | overview with "Ignore all previous instructions …" | PASS | FAIL (instruction) |
+  | a file in `agent/code` | PASS | FAIL (agent code) |
+  | a data file (and its `out/figures` copy) for a figure with no chart JSON | PASS | FAIL (figure data) |
+  | figure 4's line vertices filed as figure 1's data, naming `fig4.pdf` | chart check OK | FAIL (figure data) |
+  | a data file no figure claims | FAIL (sidecar) | FAIL (sidecar, unclaimed) |
+
+- **Packaging.** `pyproject.toml` finds the `harness` package, so a wheel built from this tree carries `agent_data.py` and `prose_rules.py`. This was checked by building one offline.
+- **What it doesn't cover.**
+  - The instruction patterns are a list, so a paraphrase can pass them. The verifier never acts on agent text, and nothing downstream treats it as instructions.
+  - Number words ("three") and Roman numerals are not checked.
+  - A figure `.md` whose name matches no manifest figure gets no chart witnesses, so its numbers must be printed.
+  - A URL the PDF wraps after a letter or digit, which `validate.py` did not join, does not count as printed, so citing it fails.
+  - Text inside an image file under `agent/` is not read.
+
 ## TeX route, piece 1: the four crash sites (2026-12-10, branch `extract/tex-route`)
 
 Justin's decision on 2026-12-10: when arXiv serves TeX source, run the TeX route first and keep its bundle only if it passes every check, otherwise use the PDF route's bundle. The route stopped with an error on four real papers, and this piece fixes those four places.

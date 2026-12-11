@@ -26,7 +26,7 @@ Paper Desk runs `paper-extract run`, `worklist` and `read`. The commands and set
 
 ## Local changes
 
-Apart from the removals and settings above, every change is behaviour-neutral on Linux except the cmex change, which changes the PDF route's output, and the TeX route fixes, which change that route's output. The code finds tools through `PATH` only.
+Apart from the removals and settings above, every change is behaviour-neutral on Linux except those marked "changes output" or "changes verdicts". The code finds tools through `PATH` only.
 
 - `assemble_pdf.py`: `ocrmypdf` and `docling` are looked up on `PATH` instead of in a `~/miniconda3/bin` path; `/opt/homebrew/bin` is dropped from the PATH given to `ocrmypdf`; the install hint no longer names Homebrew.
 - `glyphs.py`: the macOS font directories (`/System/Library/Fonts`, `/Library/Fonts`, `~/Library/Fonts`), the Microsoft Office app-bundle fonts and the `~/miniconda3` and `~/anaconda3` matplotlib font paths are removed; the Linux and Windows directories, `PAPER_EXTRACT_FONT_DIRS` and the running interpreter's matplotlib fonts stay. The `/opt/homebrew/bin/tesseract` fallback is removed.
@@ -37,7 +37,22 @@ Apart from the removals and settings above, every change is behaviour-neutral on
 - `README.md`, `crop_read.py`, `meaning.py`: references to the private process log and to the Mac install paths are removed.
 - `README.md`: the docling line says it is found on `PATH` only, and the stage 4c notes keep how readings are compared and drop the reader runs and their model-comparison figures.
 - `eqlayout.py`, `assemble_pdf.py`, `meaning.py`, `validate.py` (changes output): TeX's extension font (cmex10, LM Math Extension) prints each big operator in a text size and a display size, and the text layer gives the glyph's code as an ASCII character. The harness mapped only the text-size ∑ and ∏ (`P`, `Q`) and the display-size ∫ (`Z`), so a display ∑ came out as a lone `X` line with its limit attached to the term before it. `eqlayout.CMEX_BIG_OPS` now maps all 28 codes from `F` to `a` (0x46-0x61, the OMX encoding in the AMS `cmex10.afm`), for those fonts only. `CMEX_CODES` also maps the \Big brackets, floors, ceilings and braces (`h` to `o`, 0x68-0x6F), which were left as letters and split a display such as 2611.33896v1's (2) into two rows. `eqlayout.cmex_text` maps a span's text character by character, for those fonts only. `cmex_clean`, `span_text` and the glyphs an equation is checked against (`clean_text` with `big_ops`) use it, so `meaning.glyph_check` gets Σ for a cmex `X` and no longer equates Σ, Π or ∫ with a letter in any font. Text printed inside a figure or algorithm region (`clip_lines`) keeps the letter, as before, because the validator matches a sum there glued to what follows it ("Pk"). `meaning._GLYPH` compares ⋃ ⋂ ⨁ ⨂ ⨀ ⨄ ⨆ ⋀ ⋁ ∮ ∐ as well as Σ Π ∫, so a rendering that drops one fails, and `texmath` renders `\bigodot`, `\biguplus`, `\bigsqcup`, `\bigwedge` and `\bigvee` as those symbols rather than as their names. `BIG_OPS` gains ⨄ and ⨆, and `validate.py`'s `CMEX_UNI` and `CMEX_TEX` add the letters for ⨄, ⋀, ⋁ and ⨆. `test/cmex-big-operators.test.ts` covers it.
-- `prepare_tex.py`, `meaning.py` (TeX route; changes its output): four places where the TeX route stopped with an error on a real paper.
+- `agent_data.py` and `prose_rules.py` (new), `meaning.py`, `validate.py` (changes verdicts): stricter checks on what the extraction agent writes. Upstream lets an agent file vouch for itself in a few places, and Paper Desk publishes these files without a person reading them first.
+  - `validate.py` gains section 6, `prose_rules.run`.
+    - Every number in `agent/header.md`, `overview.md`, `figures/*.md` and `equations/*.md` must be printed in the PDF text layer, or be a value code measured in that figure (`work/charts`, within half a unit of its last printed digit; not for the header or equation notes).
+    - `agent/data`, a model reading (`*_reading.json`) and drawing positions never count.
+    - No file under `agent/` may hold a link, email or @handle the PDF does not print as a whole token. The exceptions are the paper's own arXiv page, arXiv DOI and Creative Commons or arXiv licence.
+    - No file under `agent/` may hold a line addressed to an agent: an override phrase, a role label, a chat-template token, "you must …", or a command to run.
+    - `agent/code` must be empty.
+  - `meaning.check_charts` fails a file in `agent/data` that:
+    - has fields the chart checks do not compare (`agent_data.schema_errors`);
+    - names a `source_file` that is not its figure's;
+    - has no code measurement to compare it with (upstream reported this as "not checked");
+    - is claimed by no figure.
+  - A raster value counts only when the pixel measurement confirms it.
+  - `agent/measure_disputes.json` is listed in the report but excuses nothing.
+  - `test/agent-checks.test.ts` covers it.
+- `prepare_tex.py`, `meaning.py` (changes output, TeX route): four places where the TeX route stopped with an error on a real paper.
   - `float_notes` returned a TikZ figure's setup as note text: `\tikzset{...}` keys read as words, and `\begingroup`, `\endgroup` and the brace kept from `\resizebox` (made `\mbox` earlier) held blank lines where definitions were removed. pandoc 3.7 stops on a blank line inside `{\begingroup ...}`, `\mbox{...}` or `\textbf{...}`. It now drops TikZ and PGF setup commands with their arguments (`\tikzset`, `\tikzstyle`, `\pgfplotsset`, `\pgfkeys`, `\pgfset...`, `\pgfdeclare...`, `\pgfmath...macro`, `\use...library` and a few more; not the ones that print), drops `\begingroup`, `\endgroup` and `\(non)frenchspacing`, and turns a paragraph break inside a brace group of the note into a line break.
   - Macros were read from `.sty` files with their comments, and fancyhdr's change log quotes code with an unbalanced brace. Comments are stripped first, and `collect_macros` skips a definition whose braces never close instead of stopping.
   - `_unwrap_prose_text` cut the text at every `$`, so `\text{if $v$ ...}` in a display environment, or `\text{some $x$ text}` in prose, lost its closing brace. It now reads each `\text{...}` group by its braces and skips math whole, display environments (`equation`, `align` and the rest) included.

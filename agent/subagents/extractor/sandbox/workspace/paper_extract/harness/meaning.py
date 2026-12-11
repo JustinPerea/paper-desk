@@ -19,6 +19,7 @@ from collections import Counter
 from pathlib import Path
 
 import pymupdf
+import agent_data
 import safe_exec
 from texmath import tex_to_text
 
@@ -361,6 +362,23 @@ def check_charts(P, O, man, out_dir):
                 rep.append(f"- Figure {n}: FAIL; `{rel}` is not valid JSON ({e})")
                 fails.append(f"figure {n} data")
                 continue
+            # every key is one the checks below compare: a file is published as figures/<name>, so a key no check
+            # reads would ship unchecked
+            bad = agent_data.schema_errors(data)
+            if bad:
+                rep.append(f"- Figure {n}: FAIL; `{rel}` has fields the chart checks do not compare, so they would be "
+                           f"published unchecked ({len(bad)}): {bad[:6]}")
+                fails.append(f"figure {n} data")
+                continue
+            # the chart a file is checked against is chosen by the source_file it names, so a name must be this
+            # figure's own; otherwise the file could be checked against another figure's chart
+            stems = {Path(s).stem for s in (f.get("sources") or []) + [f.get("source_file"), _drawn_src(P, f)] if s}
+            foreign = [s for s in agent_data.source_files(data) if not agent_data.own_source(s, stems)]
+            if foreign:
+                rep.append(f"- Figure {n}: FAIL; `{rel}` names source files that are not this figure's, so it would be "
+                           f"checked against another chart: {foreign[:4]}")
+                fails.append(f"figure {n} data")
+                continue
             panels = data.get("panels") if isinstance(data, dict) and isinstance(data.get("panels"), list) else []
             if not panels and isinstance(data, dict) and isinstance(data.get("series"), list):
                 data = {**data, "panels": [{"panel": 0, "series": data["series"]}]}       # one panel, series at the top
@@ -385,9 +403,13 @@ def check_charts(P, O, man, out_dir):
                     fails.append(f"figure {n} data")
                 continue
             if not (src and (P / "work/charts" / f"{Path(src).stem}.json").exists()):
-                rep.append(f"- Figure {n}: `{rel}` not checked (no vector chart JSON for this figure: it is a raster "
-                           f"image or drawn in LaTeX; its values must say how they were measured"
-                           + (f", e.g. `work/charts/{fid}_raster.json`" if (P / "work/charts" / f"{fid}_raster.json").exists() else "") + ")")
+                # a data file is published as figures/<name>; one with nothing measured by code to compare it with
+                # would ship values nobody checked
+                rep.append(f"- Figure {n}: FAIL; `{rel}` has nothing measured by code to be checked against (no vector "
+                           f"chart JSON for this figure"
+                           + (f", and `work/charts/{fid}_raster.json` holds no measurement of this shape"
+                              if raster_f.exists() else ", and no raster measurement") + ")")
+                fails.append(f"figure {n} data")
                 continue
             if kind is None:
                 rep.append(f"- Figure {n}: FAIL; `{rel}` has none of the checked shapes (`points`, `panels[].series`, "
@@ -429,6 +451,14 @@ def check_charts(P, O, man, out_dir):
                 rep.append(line.replace(f"- Figure {n}:", f"- Figure {n} (pgfplots source vs `{_drawn_src(P, f)}`):", 1))
                 if not ok:
                     fails.append(f"figure {n} pgfplots")
+    # every file in agent/data is copied into the bundle; one that no figure claims is never checked
+    if (P / "agent/data").is_dir():
+        names = sorted(f.name for f in (P / "agent/data").iterdir())
+        mine = agent_data.claimed([f.get("id", f"fig{f['number']}") for f in man["figures"]], names)
+        for name in (x for x in names if x not in mine):
+            rep.append(f"- FAIL; `agent/data/{name}` belongs to no figure of the paper (a figure's data is "
+                       f"`<figure id>.json` or `<figure id>_<part>.json`), so it would be published unchecked")
+            fails.append(f"agent/data/{name} unclaimed")
     return rep, fails
 
 
@@ -533,7 +563,8 @@ def _span(ax):
 
 def _disputes(P):
     """agent/measure_disputes.json: {"figN": ["<bar category or point id>", ...]} where the agent has checked the
-    image and found the raster measurement wrong."""
+    image and found the raster measurement wrong. The report lists them; they excuse nothing, since the agent that
+    wrote the value would be vouching for it."""
     f = P / "agent/measure_disputes.json"
     return {k: set(v) for k, v in json.loads(f.read_text()).items()} if f.exists() else {}
 
@@ -575,8 +606,6 @@ def _check_raster_bars(P, n, fid, raster, tr_text):
                     absent.append(cat)
                     continue
                 err = min(abs(v - b["top"]) for v in vals) / span
-                if cat in excused:
-                    continue
                 given.append(err)
                 if err > RASTER_BAR_TOL:
                     far.append(f"panel {p['panel']} {cat}: measured {b['top']:g}, nearest transcribed "
@@ -590,7 +619,7 @@ def _check_raster_bars(P, n, fid, raster, tr_text):
             + (f"; FAIL: {far[:6]}" if far else "")
             + (f"; categories with no table value (not compared): {sorted(set(absent))[:8]}" if absent else "")
             + (f"; bars without a category label (not compared): {skipped}" if skipped else "")
-            + (f"; excused by agent/measure_disputes.json: {sorted(excused)}" if excused else ""))
+            + (f"; disputed in agent/measure_disputes.json (excuses nothing): {sorted(excused)}" if excused else ""))
     return line, ok
 
 
@@ -614,7 +643,7 @@ def _check_points_raster(P, n, fid, data, raster):
         j, d = min(((j, max(abs(m["x"] - q[xkey]) / xs, abs(m["y"] - q[ykey]) / ys)) for j, m in enumerate(markers)),
                    key=lambda t: t[1])
         claimed.add(j)
-        if d > RASTER_PT_TOL and str(q["id"]) not in excused:
+        if d > RASTER_PT_TOL:
             far.append(f"{q['id']}: nearest measured marker ({markers[j]['x']:g}, {markers[j]['y']:g}), {d:.1%} of the axis span")
         else:
             worst = max(worst, d)
@@ -636,7 +665,7 @@ def _check_points_raster(P, n, fid, data, raster):
             f"(limit {RASTER_PT_TOL:.0%}); measured markers no point claims: {unclaimed} (not a failure: legend and "
             f"annotation dots are measured too); points far from every measured marker: {len(far)}"
             + (f" {far[:6]}" if far else "") + f"; table/JSON mismatches: {len(mism)}" + (f" {mism[:6]}" if mism else "")
-            + (f"; excused by agent/measure_disputes.json: {sorted(excused)}" if excused else ""))
+            + (f"; disputed in agent/measure_disputes.json (excuses nothing): {sorted(excused)}" if excused else ""))
     return line, ok
 
 
@@ -653,8 +682,9 @@ def _reading_points(reading, panel_no):
 
 
 def _check_lines_raster(P, n, fid, data, raster, reading, tr_text):
-    """Line data of a raster figure: each point against the model reading of the same series at that x (where its
-    runs agree: crop_read.py), else against the curves, markers and dots raster_chart.py measured in that panel."""
+    """Line data of a raster figure: each point against the model reading of the same series at that x where the
+    pixel measurement confirms that reading (crop_read.py status "confirmed"), else against the curves, markers and
+    dots raster_chart.py measured in that panel. A point that matches neither fails."""
     panels = raster.get("panels") or []
     tol_share = RASTER_PT_TOL
     total, by_read, by_pixel, unchecked, far, names_missing, nopanel = 0, [], 0, 0, [], [], []
@@ -710,7 +740,7 @@ def _check_lines_raster(P, n, fid, data, raster, reading, tr_text):
                 hit = None
                 if rs and xspan:
                     hit = next((ry for rx, ry, stt in rs[1] if not isinstance(rx, str) and abs(rx - x) <= 0.005 * xspan
-                                and stt in ("confirmed", "runs agree")), None)
+                                and stt == "confirmed"), None)
                 if hit is not None:
                     d = abs(hit - y) / yspan
                     by_read.append(d)
@@ -734,19 +764,17 @@ def _check_lines_raster(P, n, fid, data, raster, reading, tr_text):
                 else:
                     unchecked += 1
     excused = _disputes(P).get(fid, set())
-    far = [f for f in far if f.split(" x=")[0] not in excused]
-    ok = not far and not names_missing and not nopanel
-    if unchecked:
-        WARNINGS.append(f"Figure {n}: {unchecked} of {total} published raster values match neither a model reading nor a "
-                        f"measured curve or marker" + ("" if reading else " (no model reading: run crop_read.py)"))
+    # a value is published only when code confirmed it in the image: a reading whose runs agree but that no pixel
+    # measurement confirms is a model vouching for itself, and a value that matches nothing is not checked at all
+    ok = not far and not names_missing and not nopanel and not unchecked
     line = (f"- Figure {n}: {'OK' if ok else 'FAIL'}; {total} published raster values: "
-            + (f"{len(by_read)} against the model reading of the same series where its runs agree "
+            + (f"{len(by_read)} against the model reading of the same series where the pixel measurement confirms it "
                f"(`work/charts/{fid}_reading.json`" + (f", max difference {max(by_read):.1%} of the axis span" if by_read else "")
                + f", limit {tol_share:.0%}), " if reading else "no model reading (`crop_read.py` not run), ")
-            + f"{by_pixel} on a curve or marker measured in the image, {unchecked} with neither (not checked)"
+            + f"{by_pixel} on a curve or marker measured in the image, {unchecked} with neither (FAIL: not checked)"
             + (f"; FAIL: {far[:6]}" if far else "") + (f"; series names missing from the transcription: {names_missing[:5]}" if names_missing else "")
             + (f"; no measured panel: {nopanel}" if nopanel else "")
-            + (f"; excused by agent/measure_disputes.json: {sorted(excused)}" if excused else ""))
+            + (f"; disputed in agent/measure_disputes.json (excuses nothing): {sorted(excused)}" if excused else ""))
     return line, ok
 
 
