@@ -1753,6 +1753,43 @@ Rules beyond the limits: regular files and directories only (every other typefla
   on a line fail this rule beside the rule they test. The reader tests in `test/agent-text-route.test.ts` fail when an
   assembler prints agent/data strings or a new module names these files (both checked with a mutant).
 
+## Slim-view pointer lines (2026-12-11, branch `verify/slim-pointers`)
+
+paper.slim.md replaces each part of paper.md with a one-line pointer. `views.py` builds every pointer line, and both writers call it:
+- `pointer`, the line;
+- the descriptions: `FIGURE_TRANSCRIPTION`, `FIGURE_TEXT`, `FIGURE_DATA`, `TABLE_TEXT`, `table_what`, `references_what`, `prompt_what`;
+- the file names after the part's path: `table_extra`, `figure_data_files`, `figure_data_extra`, `REFERENCES_DATA`.
+
+`validate.py` (§3b) accepts a line that opens with `> **Slim view:**` only when `views.slim_part` returns its part. That needs all of these:
+- the whole line follows the pointer grammar (`views.SLIM_POINTER`);
+- it holds no control or format character and no HTML comment;
+- it names a part file;
+- it equals one of the lines `views.slim_pointers` builds from that part file and the bundle's own files.
+
+Those lines are:
+- **An agent's transcription.** When `agent/figures/<key>.md` holds text, the part must be that text, and its line names the agent's data files for the figure (`agent/data/<key>.json`, then `<key>_*.json`), which `figures/` must hold. No other description fits that part.
+- **Figure text, or figure data.** Figure data names `figures/<fid>.json`, which `figures/` must hold, except for a pgfplots part beside a transcription whose agent wrote that file.
+- **A table** whose CSV `tables/<key>.csv` the bundle holds. The line gives its rows (the part's lines that start with `|`, less the header and the rule) and the CSV. On the TeX route it also gives the CSV's first line, cut to 160 characters.
+- **Text in a fence.** This is table text with no cell grid, or a verbatim prompt with its word count.
+- **The reference list**, when the bundle holds `references.json`. The line gives its entries, one a line.
+
+The token count is `views.count_tokens` of the part. A line that is none of these fails the run ("slim view pointers"). The report gives how many lines fail, not their text, and leaves them unexpanded, so the expansion check fails as well.
+
+- **Corpus.** On the 26 PDF-route and 18 TeX-route bundles, all 680 pointer lines are the lines the writers write. Every report is `main`'s with one line added: "- pointer lines in paper.slim.md that are not the line the writer writes for their part: 0".
+- **Time.** `validate.py` CPU seconds per paper on the 44 bundles, run in Vercel Sandbox (2 vCPU) in the order main, this branch, this branch, main: the median change is +0.32 s on the PDF route (largest +0.94 s, 2611.34722) and −0.05 s on the TeX route (largest +0.46 s, 2611.31334).
+- **Tests.** `test/verifier-slim.test.ts` runs when `PAPER_EXTRACT_PYTHON` names the harness's Python. `test/support/verifier_slim.py` writes a bundle with every kind of part through `views.Views`, then changes one line or one file at a time and asks `views.slim_part`. Each change below is refused:
+  - text after the path or before the arrow;
+  - a wrong row, token, entry or word count;
+  - another table's CSV, or a part file that does not exist;
+  - a missing CSV, `references.json` or data file;
+  - another row as the columns;
+  - a data file the transcription does not name, or another figure's;
+  - a transcription that is not the agent's file, or figure text where the agent wrote one;
+  - a format character in the line or in the CSV's first line;
+  - an HTML comment in the CSV's first line.
+
+  A one-page synthetic paper passes the real `validate.py`. The same paper with text appended to a pointer line fails with "slim view pointers" and "slim view expansion".
+
 ## Prompt, output schema and agent files (figure step, piece 2, 2026-12-10, branch `figure/prompt`)
 
 - The model answers in `figureOutputSchema` (`agent/lib/figure-output.ts`): a kind, a one-sentence type, names, a

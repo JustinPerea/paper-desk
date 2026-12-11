@@ -246,13 +246,13 @@ test("a real bundle from a paper whose agent files hold a sentinel publishes it 
 test("no harness module puts the strings of agent/data or agent/claims.json into Markdown", () => {
   // prose_rules.shown_as_markdown skips the rules on HTML first on a line and on tags other than the bare ones allowed
   // for these two, on this ground. The checkers read them (their report lines are report_guard's); the two
-  // assemblers only test, list and copy the files, and print their names. A new reader fails here until the rule is
-  // looked at again.
+  // assemblers only test, list and copy the files, and print their names, and views.py only tests and lists them for
+  // the slim view's pointer lines. A new reader fails here until the rule is looked at again.
   const MENTION = /agent\/data|A \/ "data"|\("data",|claims\.json/;
   const CHECKERS = new Set(["agent_data.py", "claims_check.py", "meaning.py", "prose_rules.py", "validate.py"]);
   const PATH_ONLY = /\.exists\(\)|\.glob\(|^for sub, dest in \(\("data", O \/ "figures"\), \("code", O \/ "code"\)\):$/;
   const mentions = readdirSync(HARNESS).filter((f) => f.endsWith(".py")).flatMap((f) =>
     readFileSync(join(HARNESS, f), "utf8").split("\n").filter((l) => MENTION.test(l)).map((l) => [f, l.trim()] as const));
-  assert.deepEqual([...new Set(mentions.map(([f]) => f).filter((f) => !CHECKERS.has(f)))].sort(), ["assemble.py", "assemble_pdf.py"]);
+  assert.deepEqual([...new Set(mentions.map(([f]) => f).filter((f) => !CHECKERS.has(f)))].sort(), ["assemble.py", "assemble_pdf.py", "views.py"]);
   assert.deepEqual(mentions.filter(([f, l]) => !CHECKERS.has(f) && !PATH_ONLY.test(l)), []);
 });

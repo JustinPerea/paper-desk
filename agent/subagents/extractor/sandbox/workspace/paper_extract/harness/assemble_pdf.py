@@ -18,6 +18,7 @@ import pairing
 import table_grid
 from pymupdf4llm.helpers.document_layout import parse_document
 from texmath import tex_to_text
+import views
 from views import Views, auto_header, count_tokens
 from pdftext import ACCENTS, footnote_marks, mark_boxes, script_words, text_dict
 import hyphenation
@@ -682,16 +683,13 @@ def figure_block(cap, objs):
                            "source_file": source, "sources": [source] if source else [],
                            "source_text": "\n".join(cap["lines"] + inner + legend_src)})
     body = agent_file(f"figures/{fid}.md")
-    files = ([A / "data" / f"{fid}.json"] if (A / "data" / f"{fid}.json").exists() else []) + sorted(
-        (A / "data").glob(f"{fid}_*.json"))
-    data = "".join(f" · data: `figures/{p.name}`" for p in files)
     if body:
-        body = V.part(fid, body, "figure transcription", data)
+        body = V.part(fid, body, views.FIGURE_TRANSCRIPTION, views.figure_data_files(A, fid))
     else:
         note = "> **Extraction note:** no transcription written for this figure yet."
         auto = ("Text printed inside the figure, machine-extracted from the PDF text layer in block order "
                 "(positions and meaning not interpreted):\n\n" + "\n".join(f"- {l}" for l in inner)) if inner else None
-        body = note + ("\n\n" + V.part(fid, auto, "figure text") if auto else "")
+        body = note + ("\n\n" + V.part(fid, auto, views.FIGURE_TEXT) if auto else "")
         if unreadable[0]:
             k = unreadable[0]
             body += (f"\n\n> {k} text line{'s are' if k > 1 else ' is'} printed inside this figure in a font with no "
@@ -809,10 +807,10 @@ def table_block(cap, objs):
         csv.writer(buf).writerows([[c.replace("\\|", "|") for c in r] for r in rows])
         (O / "tables" / f"{tid}.csv").write_text(buf.getvalue())
         md = "\n".join(["| " + " | ".join(rows[0]) + " |", "|" + "---|" * width] + ["| " + " | ".join(r) + " |" for r in rows[1:]])
-        body = V.part(tid, md, f"table ({len(rows) - 1} rows)", f" · CSV: `tables/{tid}.csv`")
+        body = V.part(tid, md, views.table_what(md), views.table_extra(tid))
         tail = f"\n\n*Data: `tables/{tid}.csv`*"
     else:
-        body = V.part(tid, "```text\n" + "\n".join(src) + "\n```", "table text (no cell grid detected)")
+        body = V.part(tid, views.FENCE_OPEN + "\n".join(src) + views.FENCE_CLOSE, views.TABLE_TEXT)
         tail = ""
     span = f" Printed across pages {pages[0]}–{pages[-1]}; the header row repeated on later pages is given once." \
         if len(pages) > 1 else ""
@@ -1149,10 +1147,7 @@ for it in items:
              "source_text": "\n".join(inner)})
         body = agent_file(f"figures/{name}.md") if cls == "picture" else None
         if body:
-            files = ([A / "data" / f"{name}.json"] if (A / "data" / f"{name}.json").exists() else []) + sorted(
-                (A / "data").glob(f"{name}_*.json"))
-            data = "".join(f" · data: `figures/{p.name}`" for p in files)
-            body = V.part(name, body, "figure transcription", data)
+            body = V.part(name, body, views.FIGURE_TRANSCRIPTION, views.figure_data_files(A, name))
             out.append(f"**{what} (unnumbered).**\n\n*Image: `figures/{name}.png` (page {it['page']} of the PDF, cropped; "
                        f"no caption found). The transcription below was written during extraction; it is not text from the paper.*\n\n{body}")
         else:
@@ -1233,8 +1228,8 @@ while _k < len(out):
     if _e - _k >= 5:
         out[_k:_e] = ["- " + r for r in numbered_list_order([x[2:] for x in out[_k:_e]])]
     _k = max(_e, _k + 1)
-ref_block = V.part("references", "\n".join(f"- {r}" for r in refs), f"reference list ({len(refs)} entries)",
-                   " · data: `references.json`") if refs else None
+ref_text = "\n".join(f"- {r}" for r in refs)
+ref_block = V.part("references", ref_text, views.references_what(ref_text), views.REFERENCES_DATA) if refs else None
 if "ZZREFSZZ" in out:
     k = out.index("ZZREFSZZ")
     out[k:k + 1] = [ref_block] if ref_block else []

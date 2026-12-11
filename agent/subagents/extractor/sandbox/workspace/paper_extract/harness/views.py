@@ -3,7 +3,7 @@
 paper.md (full), paper.slim.md (pointers to parts/*.md), index.json (line/byte ranges, token counts), and the
 header built from arXiv metadata. Both routes write the same formats, so validate.py and agents read them the same way.
 """
-import json, re, shutil
+import json, re, shutil, unicodedata
 import safe_exec
 
 try:
@@ -16,6 +16,107 @@ except ImportError:  # rough fallback; index.json records which one was used
     TOKENIZER = "chars/4 estimate"
 
 
+# The slim view's pointer lines. The writers build each one with these functions, and validate.py builds it again
+# from the part file and the bundle's own files, so a pointer line holds nothing those do not give.
+FIGURE_TRANSCRIPTION, FIGURE_TEXT, FIGURE_DATA = "figure transcription", "figure text", "figure data"
+TABLE_TEXT = "table text (no cell grid detected)"
+REFERENCES_DATA = " · data: `references.json`"
+FENCE_OPEN, FENCE_CLOSE = "```text\n", "\n```"
+
+
+def pointer(key, text, what, extra=""):
+    """The slim view's line for part <key>, whose text is the part file without its last newline."""
+    return f"> **Slim view:** {what} omitted ({count_tokens(text)} tokens) → `parts/{key}.md`{extra}"
+
+
+def table_what(md):
+    """A Markdown table: its rows, the lines that start with "|" less the header and the rule."""
+    return f"table ({sum(1 for l in md.splitlines() if l.startswith('|')) - 2} rows)"
+
+
+def table_extra(key, csv_text=None):
+    """A table's CSV, and on the TeX route also the CSV's first line (160 characters at most)."""
+    extra = f" · CSV: `tables/{key}.csv`"
+    if csv_text is None:
+        return extra
+    cols = csv_text.splitlines()[0] if csv_text else ""
+    return extra + f" · columns: {cols if len(cols) <= 160 else cols[:157] + '…'}"
+
+
+def references_what(text):
+    """A reference list part has one entry a line."""
+    return f"reference list ({len(text.split(chr(10))) if text else 0} entries)"
+
+
+def prompt_what(text):
+    """A verbatim prompt part is the prompt in a text fence; its words are the prompt's."""
+    return f"verbatim prompt ({len(text.removeprefix(FENCE_OPEN).removesuffix(FENCE_CLOSE).split())} words)"
+
+
+def figure_data_files(A, key):
+    """The data files an agent wrote for figure <key> (agent/data/<key>.json, then <key>_*.json), which the writers copy
+    into figures/ and its transcription's pointer names."""
+    files = ([A / "data" / f"{key}.json"] if (A / "data" / f"{key}.json").exists() else []) + sorted(
+        (A / "data").glob(f"{key}_*.json"))
+    return "".join(f" · data: `figures/{p.name}`" for p in files)
+
+
+def figure_data_extra(A, key):
+    """A figure's pgfplots part (<fid>, or <fid>_pgfplots beside a transcription) names figures/<fid>.json, except beside
+    a transcription whose agent wrote that file."""
+    fid = key.removesuffix("_pgfplots")
+    return "" if key != fid and (A / "data" / f"{fid}.json").exists() else f" · data: `figures/{fid}.json`"
+
+
+
+SLIM_POINTER = re.compile(
+    r"> \*\*Slim view:\*\* (?:figure transcription|figure text|figure data|table \(\d+ rows\)"
+    r"|table text \(no cell grid detected\)|reference list \(\d+ entries\)|verbatim prompt \(\d+ words\))"
+    r" omitted \(\d+ tokens\) → `parts/([\w.]+)\.md`"
+    r"(?: · CSV: `tables/[\w.]+\.csv`(?: · columns: [^\n]*)?| · data: `references\.json`"
+    r"|(?: · data: `figures/[^`\n]+\.json`)*)")
+
+
+def slim_pointers(P, key, text):
+    """Every line the writers write for part <key> of bundle <P> whose text is <text>: the descriptions and counts
+    from the text, and only names of the part's own files that the bundle holds."""
+    A, O, want = P / "agent", P / "out", set()
+    present = lambda extra: all((O / n).is_file() for n in re.findall(r"`((?:figures|tables)/[^`]+)`", extra))
+    tr = A / "figures" / f"{key}.md"
+    tr_text = tr.read_text().strip() if tr.is_file() else ""
+    if tr_text:      # the agent's transcription is the part, and it names the agent's data files for the figure
+        data = figure_data_files(A, key)
+        if tr_text == text and present(data):
+            want.add(pointer(key, text, FIGURE_TRANSCRIPTION, data))
+    else:
+        want.add(pointer(key, text, FIGURE_TEXT))
+        if present(figure_data_extra(A, key)):
+            want.add(pointer(key, text, FIGURE_DATA, figure_data_extra(A, key)))
+    csv_f = O / "tables" / f"{key}.csv"
+    if csv_f.is_file():
+        for csv_text in (None, csv_f.read_text()):
+            want.add(pointer(key, text, table_what(text), table_extra(key, csv_text)))
+    if text.startswith(FENCE_OPEN) and text.endswith(FENCE_CLOSE):
+        want |= {pointer(key, text, TABLE_TEXT), pointer(key, text, prompt_what(text))}
+    if key == "references" and (O / "references.json").is_file():
+        want.add(pointer(key, text, references_what(text), REFERENCES_DATA))
+    return want
+
+
+def slim_part(P, line):
+    """The text of the part a slim-view pointer line stands for, or None when the line is not the line the writers
+    write for that part: off the grammar, holding a control or format character or an HTML comment, naming no part
+    file, or not one of slim_pointers."""
+    m = SLIM_POINTER.fullmatch(line)
+    if not m or "<!--" in line or any(unicodedata.category(c) in ("Cc", "Cf") for c in line):
+        return None
+    pf = P / "out" / "parts" / f"{m.group(1)}.md"
+    if not pf.is_file():
+        return None
+    text = pf.read_text().rstrip("\n")
+    return text if line in slim_pointers(P, m.group(1), text) else None
+
+
 class Views:
     def __init__(self, O, meta, man):
         self.O, self.meta, self.man = O, meta, man
@@ -24,8 +125,7 @@ class Views:
     def part(self, key, text, what, extra=""):
         """Register a block that the slim view replaces with a one-line pointer."""
         text = text.strip("\n")
-        pointer = f"> **Slim view:** {what} omitted ({count_tokens(text)} tokens) → `parts/{key}.md`{extra}"
-        self.parts[key] = (text, pointer)
+        self.parts[key] = (text, pointer(key, text, what, extra))
         return f"ZZPART{key}ZZ"
 
     PROVENANCE_NOTE = (

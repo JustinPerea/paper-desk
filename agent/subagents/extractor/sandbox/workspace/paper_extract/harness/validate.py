@@ -27,6 +27,7 @@ import claims_check
 import meaning
 import prose_rules
 import report_guard
+import views
 from pdftext import MATHFONT, footnote_marks, text_dict
 from texmath import tex_to_text
 from collections import Counter, defaultdict
@@ -1278,9 +1279,21 @@ report += ["", "## 3b. Slim view and index", ""]
 slim_f, idx_f = O / "paper.slim.md", O / "index.json"
 if slim_f.exists() and idx_f.exists():
     slim = slim_f.read_text()
-    expanded = re.sub(r"(?m)^> \*\*Slim view:\*\* .*?→ `(parts/[\w.]+\.md)`.*$",
-                      lambda m: (O / m.group(1)).read_text().rstrip("\n"), slim)
-    same = expanded == md
+    # A pointer line must be the line the writers write for its part (views.slim_part). Every line that opens like a
+    # pointer and is not one is counted and left as it is, so the expansion below differs from paper.md too.
+    slim_lines, bad_pointers = slim.split("\n"), 0
+    for k, line in enumerate(slim_lines):
+        if line.startswith("> **Slim view:**"):
+            part_text = views.slim_part(P, line)
+            if part_text is None:
+                bad_pointers += 1
+            else:
+                slim_lines[k] = part_text
+    report.append(f"- pointer lines in paper.slim.md that are not the line the writer writes for their part: {bad_pointers}"
+                  + (": FAIL" if bad_pointers else ""))
+    if bad_pointers:
+        failures.append("slim view pointers")
+    same = "\n".join(slim_lines) == md
     report.append(f"- expanding every pointer in paper.slim.md reproduces paper.md exactly: {'OK' if same else 'FAIL'}")
     if not same:
         failures.append("slim view expansion")

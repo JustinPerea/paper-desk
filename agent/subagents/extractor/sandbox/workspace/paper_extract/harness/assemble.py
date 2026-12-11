@@ -10,6 +10,7 @@ import json, pathlib, re, shutil, sys
 import safe_exec
 from texmath import tex_to_text
 import latex_tables
+import views
 from views import Views, auto_header, count_tokens
 
 P = pathlib.Path(sys.argv[1]).resolve()
@@ -152,11 +153,8 @@ def fig_block(m):
     n = f["number"]
     images = render_images(f)
     body = agent_file(f"figures/{fid}.md")
-    files = ([A / "data" / f"{fid}.json"] if (A / "data" / f"{fid}.json").exists() else []) + sorted(
-        (A / "data").glob(f"{fid}_*.json"))
-    data = "".join(f" · data: `figures/{p.name}`" for p in files)
     if body:
-        body = part(fid, body, "figure transcription", data)
+        body = part(fid, body, views.FIGURE_TRANSCRIPTION, views.figure_data_files(A, fid))
         if f.get("pgfplots") and pgfplots_in_transcription(f, agent_file(f"figures/{fid}.md")):
             pgfplots_block(f)                     # writes figures/<id>.json unless the agent wrote one
             body += ("\n\n> **Extraction note:** every coordinate typed in the figure's pgfplots source appears, as typed, "
@@ -164,18 +162,17 @@ def fig_block(m):
                      + ("." if (A / "data" / f"{fid}.json").exists() else f"; machine-readable copy: `figures/{fid}.json`."))
         elif f.get("pgfplots"):
             # the values typed in the LaTeX stay with the figure; a transcription cannot replace them
-            body += "\n\n" + part(f"{fid}_pgfplots", pgfplots_block(f), "figure data",
-                                  "" if (A / "data" / f"{fid}.json").exists()
-                                  else f" · data: `figures/{fid}.json`")
+            body += "\n\n" + part(f"{fid}_pgfplots", pgfplots_block(f), views.FIGURE_DATA,
+                                  views.figure_data_extra(A, f"{fid}_pgfplots"))
     elif f.get("pgfplots"):
-        body = part(fid, pgfplots_block(f), "figure data", f" · data: `figures/{fid}.json`")
+        body = part(fid, pgfplots_block(f), views.FIGURE_DATA, views.figure_data_extra(A, fid))
         auto = vector_text_block(f)
         if auto:
-            body += "\n\n" + part(f"{fid}_text", auto, "figure text")
+            body += "\n\n" + part(f"{fid}_text", auto, views.FIGURE_TEXT)
     else:
         auto = vector_text_block(f)
         note = "> **Extraction note:** no transcription written for this figure yet."
-        body = note + ("\n\n" + part(fid, auto, "figure text") if auto else "")
+        body = note + ("\n\n" + part(fid, auto, views.FIGURE_TEXT) if auto else "")
     where = f"page {f['page']} of the PDF" if f.get("page") else "page not labelled in the source"
     shots = ", ".join(f"`{i}`" for i in images) or "none (no image file in the source)"
     kind = "Image" if len(images) <= 1 else "Images"
@@ -192,10 +189,8 @@ def table_block(m):
     key = m.group(1)
     caption, _, body = tables[key].partition("\n\n")
     csv = O / "tables" / f"{key}.csv"
-    cols = csv.read_text().splitlines()[0] if csv.exists() else ""
-    cols = cols if len(cols) <= 160 else cols[:157] + "…"
-    rows = sum(1 for l in body.splitlines() if l.startswith("|")) - 2
-    return (f"{caption}\n\n{part(key, body, f'table ({rows} rows)', f' · CSV: `tables/{key}.csv` · columns: {cols}')}"
+    extra = views.table_extra(key, csv.read_text() if csv.exists() else "")
+    return (f"{caption}\n\n{part(key, body, views.table_what(body), extra)}"
             f"\n\n*Data: `tables/{key}.csv`*")
 
 
@@ -233,9 +228,9 @@ def eq_block(m):
 
 def prompt_block(m):
     p = man["prompts"][int(m.group(1)) - 1]
-    words = len(p["text"].split())
+    text = views.FENCE_OPEN + p["text"] + views.FENCE_CLOSE
     return (f"**{p['title']}** (verbatim from the paper)\n\n"
-            f"{part(f'prompt{m.group(1)}', f'```text\n{p['text']}\n```', f'verbatim prompt ({words} words)')}")
+            f"{part(f'prompt{m.group(1)}', text, views.prompt_what(text))}")
 
 
 def clean_title(b):
@@ -251,8 +246,8 @@ def refs_block(_):
         title = f" *{pr[1]}*" if len(pr) > 1 else ""
         rest = (" " + link(" ".join(pr[2:]))) if len(pr) > 2 else ""
         lines.append(f"- **[{b['label']}]** {link(pr[0])}{title}{rest}")
-    return "## References\n\n" + part("references", "\n".join(lines), f"reference list ({len(lines)} entries)",
-                                        " · data: `references.json`")
+    text = "\n".join(lines)
+    return "## References\n\n" + part("references", text, views.references_what(text), views.REFERENCES_DATA)
 
 
 md = re.sub(r"ZZFIGURE(\w+)ZZ", fig_block, md)
