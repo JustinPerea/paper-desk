@@ -1110,6 +1110,123 @@ layout row, within the table's first three, above any number (a range in parenth
 across the table, whose columns' words stay apart. Main joined every two-line header per column, group labels into
 the names under them; the truth files keep group headers on a row of their own.
 
+## Chart math and the per-figure input (figure step, piece 1, 2026-12-10, branch `figure/chart-input`)
+
+- The figure step has one branch and draft PR per piece (`figure/chart-input`, then `figure/prompt` and so on), not
+  the single `extract/figure-step` its brief named. Scope, from the coordinator: the model writes only
+  `agent/figures/<id>.md`, and code writes `agent/data/`. Header, equations, table overrides, glyphs, overview and
+  claims are left to code or out of the bar.
+- `agent/lib/chart-math.ts` and `agent/lib/figure-input.ts`, in TypeScript rather than in the harness:
+  - The input builder feeds the model call, which runs in the app (an eve tool), so no extra sandbox step sits
+    between them.
+  - The vendored harness stays as it is. A harness change rebuilds the sandbox template for every lane.
+  - The values code publishes come from code other than the Python that checks them (`meaning.py`,
+    `prose_rules.py`), so a slip in one is not hidden by the same slip in the other.
+  - Both modules avoid Node built-ins, because eve's workflow bundle refuses them; files come in through a reader
+    the caller passes.
+- No axis is fitted again here. `chart_points.py` already gives each panel's markers, line vertices and bars in data
+  units, log10 axes included (2611.33791 Figure 4: 95.2 cents, where the top-level marker holds log10 = 1.9786).
+  Only `panels[]` is read. The top-level fit spans all panels of a multi-panel figure, and on a diagram it runs
+  through whatever numbers are printed.
+- Display precision: the fewest decimals that put a value within `DISPLAY_PT` (0.05 pt) of where the drawing places
+  it, measured through the axis fit (in log space on a log axis), rounded once from the harness's value.
+  - On Figure 4, 4.7057 cents becomes 4.706, because 4.71 is 0.07 pt off.
+  - All 18 markers round to Table 3's printed values at its one decimal, one marker per row.
+  - 0.05 pt is ten times below `meaning.py`'s 0.5 pt vertex floor, and thirty below its 1.5 pt marker floor.
+  - Rounding once matters because the prose number rule compares a number with the measured value within half a
+    unit of its last decimal: a rounding of a rounding can land outside that.
+  - A log axis also measures only the upward half-unit (`_tol_pt`). Choosing decimals from the fit keeps a value
+    such as 1.051 from becoming 1.1, which would sit 3.6 pt off.
+- Lines with more than 30 vertices (step functions) are read at the x ticks.
+  - At each tick the reading is one of: the vertex drawn at the tick; a vertical step there (the levels before and
+    after); the level of a flat run through it; or else the two vertices on either side.
+  - Nothing is interpolated. `_check_lines` compares published vertices with the drawn vertices, and the prose rule
+    accepts only measured values and printed tokens.
+  - Figure 14(a)'s four named series match the spike's table (checked against the PDF by hand) at 0 to 100. Their values at 100 are
+    Table 3's Perfect Value F1.
+  - Both end vertices are in `clipped_vertices`, so the input marks them `on_edge` and the transcription has to name
+    `clipped_vertices`. On this figure the ends are real data (thresholds 0 and 100) that touch the frame.
+  - Shorter lines are given whole: 14(b) reads as §F.2 does (61, 79, 84, then 91).
+- An axis fit whose tick values are not all printed as numbers on a line of numbers is dropped, and the panel says
+  why.
+  - Figure 13 (a heatmap) has a y fit through "5.5" and "1.0" of the row labels "Claude Code Haiku 5.5" and "Muse
+    Code Ember 1.0". Through it the white dots would read as values such as 68.5.
+  - Of the 69 panel axes in the six papers' main-branch runs, it is the only one that fails. The fix in
+    `chart_points.py` belongs to 1a-axes.
+  - The build lane was told: its prose number rule accepts values measured through such a fit.
+- Marker names: the input lists every printed line of the figure with an id (`t1`, `t2`, …), and each marker carries
+  its legend group (same shape and fill) and the ids of the three nearest lines with their distances, as hints. A
+  line's box is its block's box cut into equal bands, since the chart files keep boxes per block.
+  - On Figure 4 every system is printed as a line of its own. The nearest line is the right name for 14 of 18
+    markers, the second for three, and the fourth for Muse Code Ember 1.0 (22 pt away).
+  - A one-to-one match by distance gets 13 right, so code cannot settle names, and the model has to read the image.
+  - The model will choose names by line id from all the printed lines, so it never types a name. Code will check
+    that each id exists and is used once per panel.
+- Bars on a numeric x axis get their x through the axis fit, and no category word: on 2611.33896's Figure 4,
+  `chart_points.py` gave the four bars the words of the x title ("Loop", "of", "the", "context").
+- A panel with axis fits and nothing measured in it is left out (2611.33402's Figure 1, a diagram, has two).
+- With several chart files, ids from the second on are prefixed (`c2p0m1`, `c2t1`).
+- A figure whose id or number another manifest figure shares gets no input, and `figureInputs` returns it under
+  `refused` with the reason. The crop (`out/figures/<id>.png`), the agent file (`figures/<id>.md`) and the mentions
+  (found by number) would each fit either figure. On the TeX route (5ada5ee), 2611.33896's manifest lists its two
+  algorithm floats as a second fig1 and fig2, with no source file. The builder would have sent the teaser's crop
+  with the caption "Training". On the same paper's TeX-route bundle, Figures 3 to 10 give the same panels as on the
+  PDF route; only the chart file names differ (`mature_narrow` for `fig4`). The TeX route's trimmed charts
+  (`<stem>_t0-0-0-36.json`) are found through the manifest's `sources`, which name the one-page copy.
+- What the figure files may contain (for piece 2):
+  - `meaning.py` wants every printed line of the figure verbatim in its transcription, so code will write them all.
+  - #47's number rule wants every number in agent files printed in the PDF or measured in that figure. Internal
+    ids such as `p0m1` hold numbers that are neither, so they must stay out of every file code writes.
+- Paper text in the input: the caption, axis and legend labels, printed lines, and paragraphs of `paper.md` that
+  mention the figure ("Figure 4", "Fig. 4(a)", "Figures 4 and 14", "Figs. 3–5"). Captions, figure notes, lists,
+  tables and headings are left out.
+  - The builder must be fed the harness's first, agent-less pass. Later passes hold the model's own transcriptions
+    in `paper.md`, which would come back as paper text.
+- Follow-ups from #50's review, in this branch:
+  - Figure ids, numbers and chart file names are checked against fixed patterns (`FIGURE_ID`, `FIGURE_NUMBER`,
+    `CHART_STEM`) before any is used, and a manifest entry with a field of the wrong type is refused. A refusal names
+    a figure whose id fails by its place in the manifest ("manifest figure 3"), so no unchecked text is echoed. The
+    patterns admit every id and number in 1,369 manifest figures of local runs on both routes (`fig4`, `figS2`,
+    `figU12`, `unnumbered1`; `10a`, `S2`, `B.1`).
+  - Size caps (`CAPS`), each refusing the figure with the cap and its measured size, never cutting it: a caption of
+    2,000 characters; 300 printed lines of 300 characters; per measured panel 200 markers, 60 lines, 200 bars and 50
+    ticks on each axis; 60,000 characters of JSON for the whole input. They are about twice the largest seen on the
+    six test papers. A panel with no y-axis fit is not measured, so its counts don't matter: 2611.33791's Figure 13
+    heatmap draws 555 cells. The panel caps are checked before `nearestLines`, which compares every marker with
+    every printed line.
+  - A chart file that is not JSON (Python's `json` writes `NaN` and `Infinity`) or not a chart file refuses its own
+    figure only. A manifest that is not JSON, or has no figure list, gives no input and says why in `error`.
+  - A paragraph that would pass the mentions budget is skipped, so later, shorter mentions are still taken.
+  - On a log axis a value below 10^-6 rounds to 0 at every decimal place, which the axis cannot place. Such values
+    are rounded to the fewest significant digits (1 to 7) instead (3e-7 stays 3e-7). A value the axis cannot place is
+    dropped (null), never given as 0.
+  - A chart's `source` (the author's file name) is for code; the model's message leaves it out.
+  - A printed line is a panel's own (title, axis title, legend label) only when its whole words appear in one, so a
+    short label such as "GPT" next to a marker is not dropped from the hints because a title reads "GPT-4 results".
+  - `tickNumber` replaces every U+2212 minus ("−1e−3"), and a bar on a log x axis tests `fromPos`' log branch.
+  - From the check of those fixes: an entry with no id and no number is refused on its own; before, it became
+    "fignull", and two such entries refused each other as duplicates. Two more caps, each twice the most seen on the
+    six papers and 146 bundles of the TeX route's runs: 24 chart files (12 seen) and 74 panels per figure (37 seen),
+    the panels counted file by file before any of a file's panels is read. Tick lists are counted on every panel,
+    measured or not, before any tick is read; figures read at most 13 ticks on an axis, under the cap of 50. A test
+    for each cap uses null items, which fail on any read, so a refusal for the count shows it came before the work.
+    No figure on those bundles is refused that was not before.
+- Requirements on pieces 2 and 3 from #50's review:
+  - The input goes to the model as one JSON value after a fixed label, and the system prompt says every string in it
+    is paper data, never instructions.
+  - The model may use only ids code made; code rejects an unknown or duplicate id.
+  - The crop's path stays out of the message. A crop is opened only after its resolved path is checked to lie under
+    the paper folder's `out/figures/`, and writes go only to `agent/figures/<checked id>.md` and code's
+    `agent/data/` files.
+  - `CAPS` and the $3 cap estimate apply before every model call, retries included.
+  - Every input is built from the first-pass bundle before any agent file is written, with `out/paper.md`'s hash
+    recorded.
+  - The prose and data checks run on all model text before it is written.
+  - A refused figure gets no agent file, and the refusal is reported.
+- Fixture: `test/fixtures/figure-input/2611.33791v1/` comes from an agent-less run of the main-branch harness in the
+  clean environment (`env -i`, PATH of the venv, Homebrew and system bins, network denied). It holds the manifest's
+  figures, three chart files (without `point_cloud` and the absolute `file` path) and `paper.md`.
+
 ## Complete table checks (2026-12-10, branch `extract/acceptance-complete`)
 
 The `table` family samples: a caption start and one distinct cell per table. `table-shape` and `table-numbers` (`lib/acceptance-tables.ts`) check every row, column and number, against a grid truth with every printed row of all 76 tables (`test/fixtures/ground-truth/tables/`, method in `test/fixtures/README.md`). Decisions:
@@ -1126,3 +1243,50 @@ The `table` family samples: a caption start and one distinct cell per table. `ta
 - **One header convention for both routes** (the coordinator's ruling). A grouped header is two rows, with the spanning label in the leftmost column of its span. The PDF route centres a spanning label over its span ("Vanilla" in column 3 of 2611.27139v1 Table 1, printed over columns 2 to 4), so `table-cells` fails those tables. The TeX route's "Group / Column" flattening is a converter defect, assigned to the TeX lane; `table-shape` is not loosened for it. Row-wise, the same rule: a label spanning several rows goes in the first row of its span, with the cells below it empty (also the coordinator's ruling; `latex_tables` does this on the TeX route).
 - **Text drawn over is still printed.** 2611.33896v1 Table 12's note "prompts exceed max context length" has its second line covered by the next row's shading, which the PDF draws after the text. The truth first recorded only the visible "prompts exceed". It now records the whole cell, since the text layer's content order makes it one cell and a converter reading the text layer can't be asked to detect fills.
 - **Bundles for a before/after run come from a clean environment.** The harness looks for `docling` on PATH (`safe_exec.which`), and a shell on a developer machine may have one (a conda install, say), while the sandbox doesn't. With it, Eq. (1) gets a Docling LaTeX proposal and paper.md, equations.json and index.json change. The runs behind the PR tables use `env -i` with PATH set to the venv, Homebrew and system bins, and `sandbox-exec` denying the network, as the PDF Fixes lane does. Offline, `views.py` needs tiktoken's o200k_base already cached, so `TIKTOKEN_CACHE_DIR` points at a prewarmed copy, as the sandbox does (`EXTRACT_ENV` in `agent/subagents/extractor/sandbox/sandbox.ts`).
+
+## Complete hyphen checks (2026-12-11, branch `extract/acceptance-hyphens`)
+
+The `hyphen` family graded eight hand-read line-end hyphens per paper. It now grades every one the text layer shows (`ground-truth/hyphens/<id>.json`, `lib/acceptance-hyphens.ts`); the method and the per-paper counts are in `test/fixtures/README.md`.
+
+- **The truth counts itself.** `found` is every line-end hyphen the enumerator sees, and each is an entry or an exclusion, so a dropped hyphen is a `truth` FAIL. `pdftotext -raw` finds the same hyphens on the same pages, which is the outside check that the enumerator misses none.
+- **Read at its anchor, with every wrong form ruled out.** The check needs the PDF's form between the anchor tokens and rejects the others there: the hyphen kept, dropped, followed by a space, or a space in its place. It also rejects the first half ending in a hyphen right after the token before, which is how a running head or a figure spliced into the word shows ("Termi-" before Figure 3 in 2611.26897v1). A bundle that holds the right form once and a broken form at the same anchor elsewhere fails, so a correct copy of a sentence can't vouch for a broken one.
+- **Anchors are one token, and the truth proves them.** Two tokens either side gave more false FAILs than they prevented on the TeX route (math, reference punctuation, a heading number next to a break). A one-sided fallback gave a false PASS on 2611.33896v1, where "Flood-" and "gates" are split by a caption. So the anchor is strict on both sides, a side whose nearest word is math or part of a URL is dropped (and flagged), and the builder checks every anchor against the PDF's own text with every break joined: no broken form occurs at it. None had to be widened.
+- **Context comes from the text block.** Taking the four words either side in content order pulled heading numbers, the next reference or a running head into the anchor. The builder takes them from the hyphen's own block and its continuation's, after joining every other break, so an anchor word is never itself half a broken word.
+- **Entries that share an anchor need one occurrence each** (from the advisor's review). Three references on 2611.33402v1 page 8 end "Ac-/cessed 2026-10-06" with a URL before, so their anchors are identical, and a bundle missing one of them passed all three. Of k breaks at a form the PDF prints n times, the i-th now needs it n - k + i times.
+- **The check asks for the anchored form as often as the PDF prints it** (the coordinator's #51 review). Asking for it once let a bundle drop the word at its break and pass on the same words printed elsewhere. Asking for `repeats` flipped one correct TeX-route PASS: 2611.33791v1 prints "conditional aggregation, relational" again as Table 4's column heads, which the TeX bundle writes "Conditional aggregation / Perfect". So the builder lists in `uncounted` the occurrences a bundle may rightly not print as adjacent words (across a table's cells, by the grid truth; in a figure's picture, by a reader's look at the page image), and the check asks for the rest. Finding figure text by geometry alone failed both ways: the 2611.33791v1 abstract sits in a drawn box, and the "subtask set" label in 2611.33402v1 Figure 1 sits outside the drawing clusters. So any occurrence the HTML doesn't hold with two words either side, or that sits in a drawing or image, goes to a reader (`READ`, 16 blocks). Moved no verdict on the twelve bundles; a TeX copy with "extraction" dropped at 2611.33791v1 p2 "extrac-/tion" passed before and fails now. Both routes print figure text, so for the three entries with `uncounted` occurrences a loss at the break can still hide (README).
+- **No anchor means a document-wide count.** 2611.33402v1 p3 "sub-/task" has math on both sides. Widening the anchor past the math would need a matcher that skips tokens, which the routes write differently; the entry stays unanchored and the count makes it need "subtask" 57 times.
+- **Emphasis is unwrapped before tokenizing**, with the CommonMark pairing `renderedCell` uses, per paragraph, heading, list item and table cell, and not inside fenced code ("x**2 + y**2" stays). "**eval**uation" and "MATH-*500*" were false FAILs (a space where the word has none). Moved no verdict on the twelve bundles.
+- **The count is a floor.** A bundle that prints the anchored form more often than the PDF can lose that many copies at the breaks and still pass. On the twelve bundles, six entries pass with copies to spare: the three with `uncounted` occurrences, on both routes, and three on the TeX route only, where the bundle prints text the PDF prints once or not at all (2611.26897v1 "cor-/pus": an appendix paragraph absent from the PDF; 2611.33402v1 "applica-/tions": Figure 2's caption again as a list item; 2611.33896v1 "au-/toregressive": Figure 1's caption twice). No family checks for text the PDF doesn't print.
+- **A hyphen file is validated whenever it exists.** A main truth without `line_end_hyphens` already failed the truth check (every field is required); a file that reads `null` was treated as absent and passed with no hyphen verdicts. It now fails as "not an object".
+- **The tokenizer.** NFKC, U+2010 and U+2011 as "-", soft hyphens dropped, lower case, letter and digit runs joined by single hyphens, and a hyphen before a space or the end kept on its token ("re- view" is ["re-", "view"], "re-view" is ["re-view"]). paper.md is read as it renders: link destinations dropped, backslash escapes undone. The builder's Python tokenizer is the same; the TypeScript check and a Python prototype gave identical verdicts on all twelve bundles.
+- **The builder is in the repo** (`test/fixtures/ground-truth/hyphens/build.py`) and reproduces the committed files byte for byte. The dictionary tier takes word lists as an argument; no entry needed one.
+- **Defects the TeX route shows here.** 2611.33402v1's references keep "hskip .11em plus .33em minus -.07em" between fields, which fails four hyphen entries whose anchor sits next to it, and 2611.33896v1 prints "Section B.5" where the PDF prints "Appendix B.5".
+
+## TeX in the extractor template (TeX infra piece 4, 2026-12-11, branch `tex/infra`)
+
+The TeX route needs TeX Live in the extractor's sandbox. `sandbox.ts` installs only the parts that the six papers' sources and twelve more arXiv sources were measured to need. 17 of the 18 build with them, the six papers among them. The 18th has an EPS figure, which needs ghostscript (see "EPS figures" below).
+
+- **How it was measured.** Each source was built with full TeX Live 2024 and `-recorder`, using the converter's own `build_tex.py`. Each `.fls` was mapped to TeX Live packages through TeX Live's package database. 17 build with pdflatex and one (2611.26897v1) with xelatex. None uses lualatex or biber. The recorder misses OpenType fonts that XeTeX opens itself: 2611.26897v1's `texgyrepagella-math.otf` and `NewCMMath-Book.otf` showed up only when it was built in the template. bibtex's reads aren't recorded either: `econ.bst` (from `econ-bst`, not `economic`) came from a build that failed without it.
+- **Why not Ubuntu's whole font set.** Seven of the needed font packages, plus `econ.bst`, are in Ubuntu only as part of `texlive-fonts-extra` (1.8 GB installed) or `texlive-bibtex-extra`. The template instead takes Ubuntu 26.04's TeX Live 2025 for the common collections and nine packages from TeX Live 2025's final repository, `tlnet-final`, frozen on 2026-03-01: fontawesome5, inconsolata, plex, newtx, mweights, xcharter, zlmtt, econ-bst, newcomputermodern. Each archive is checked against the SHA-512 in that repository's package database, so either of the two mirrors may serve it. The packages go into TEXMFLOCAL (`/usr/local/share/texmf`), then `mktexlsr` and `updmap-sys` run. Nothing goes into a home tree, and tlmgr isn't used.
+- **Pinning.** Ubuntu 26.04's TeX Live packages sit only in the release pocket, which never changes, and nothing for them is in -updates or -security. So `apt-get install pkg=version` installs the same files on every rebuild. The shared libraries are left unpinned, as poppler's are: 9 of `texlive-binaries`' 31 dependencies have newer builds in -updates or -security (libc6, freetype, graphite2, icu, png, x11, xi, xpm, zlib). `xz-utils`, needed to unpack the `.tar.xz` archives, also has a security update and is unpinned. A template is built once per key and then reused, so a version matters only when `sandbox.ts` changes.
+- **Packages a plain install misses.** `lmodern` (Latin Modern's TeX files) is only a Recommends of `texlive-base`. Without luatex nothing depends on it, so it's named. Paper 2611.26897v1's math fonts come from `fonts-texgyre-math`, which kpathsea finds through `OSFONTDIR=/usr/share/fonts`. `plex` ships its own fontspec branch, so xelatex needs no `plex-otf`.
+- **texmf.cnf.** `/etc/texmf/web2c/texmf.cnf` is the first file on Debian's TEXMFCNF. The template appends `shell_escape = f`, `parse_first_line = f`, `openin_any = p`, `openout_any = p` and `MKTEX{TEX,PK,TFM,MF,FMT} = 0`. These are every TeX program's defaults. An environment variable of the same name overrides texmf.cnf (`shell_escape=p` in the environment gives pdflatex restricted mode), so the harness runs TeX with a fixed environment. The smoke run reads each value back as pdflatex, xelatex and bibtex see it, since kpathsea prefers a program-qualified value such as `shell_escape.tex`; Debian sets those only for `tex` and `initex`, and only stricter. `parse_first_line = f` stops a `%&` first line from naming a format or options; none of the 18 sources' 156 `.tex` files has one. Debian's defaults are `openin_any = a` and a restricted shell escape. kpathsea warns on a key with an empty value and ignores the line, so `shell_escape_commands =` is left out: `shell_escape = f` turns off shell escape on its own. With the MKTEX settings off, a font with no map entry stops the build, where Debian would otherwise make a bitmap font.
+- **lualatex.** `texlive-binaries` ships `luahbtex`, so the `lualatex` command exists. Under `openout_any = p`, luaotfload can't write its font cache under `~/.texlive2025`, and lualatex exits 255 on an empty article. The TeX route doesn't run it and falls back to the PDF route. `texlive-luatex` isn't installed.
+- **biber** is not installed; none of the measured papers needs it.
+- **pandoc 3.7.0.2** comes from its own GitHub release, the static amd64 build. The tarball's SHA-256 is the same as in conda-forge's pandoc recipe. The smoke run also checks the unpacked binary's SHA-256. Only `bin/pandoc` is unpacked, into `/usr/local/bin`, which is on the sandbox's PATH.
+- **The TeX smoke run** runs last in `prepare`, offline, on synthetic files only. It checks:
+  - the machine (x86_64);
+  - each program's version, and that biber, gs, latexmk, pythontex, arara and pygmentize are absent;
+  - texmf.cnf's values, read back through kpsewhich as pdflatex, xelatex and bibtex see them;
+  - that every added package's main file resolves inside TEXMFLOCAL;
+  - three documents that use every added font (pdflatex, with bibtex and `econ.bst`; xelatex with fontspec and unicode-math), built with empty TEXMFHOME and TEXMFCONFIG, whose `pdffonts` lists show no bitmap Type 3 font;
+  - reads, writes and shell escape for pdflatex and xelatex, and bibtex's database reads, in both the plain environment and the TeX route's;
+  - that pdflatex's `\pdfshellescape` and xelatex's `\shellescape` read 0 (off) in both environments, with a control run under `shell_escape=p` that must read 2 (restricted);
+  - that lualatex fails;
+  - that `pandoc --sandbox` refuses an `\input` of an absolute path.
+
+  Each refusal has a control beside it: an in-folder read and an in-folder write must succeed, and pandoc without `--sandbox` must read the file. Run with Debian's stock texmf.cnf, the same script fails "pdflatex read outside its folder" and "bibtex read a .bib by absolute path". With shell escape or `openout_any` loosened in the environment, it fails "ran a shell" and "wrote outside its folder". With the route's environment it passes. With `shell_escape = p` in texmf.cnf it fails "shell escape is not off" (a `\write18{touch ...}` probe alone passes there, since restricted mode refuses `touch` too); without `parse_first_line = f` it fails on that value; with a `latexmk` on PATH it fails "latexmk is installed". It took 6.8 s in the preview build's template build (2 vCPUs) and 4.1 s on its first run in a session from the new snapshot (4 vCPUs), against 2.0 s in the local image.
+- **Local proof.** An arm64 image ran the install commands generated from `sandbox.ts` itself, with only the pandoc tarball switched to arm64. The install took 71 s (apt 61 s, the nine archives 7 s, `updmap-sys` 2 s, pandoc 1 s). It added 963 MB of TeX Live (868 MB from apt, 91 MB of archives, 4 MB of font maps) and 173 MB of pandoc (the arm64 binary; the amd64 one is 158 MB). All 18 sources built there as the sandbox user, with no network and empty TEXMFHOME and TEXMFCONFIG, and 17 of them match the Mac builds' engine, bibliography mode and page count. The image's nine install steps and its smoke script were checked equal to the committed `sandbox.ts`. The probe ran in both the route's environment and a plain one: pdflatex, xelatex and bibtex refused every read and write outside the folder, `\write18`, pipe input, `\pdffiledump` and `\pdfmdfivesum`, while each in-folder control read. The TeX smoke run passed there in 1,994 ms.
+- **On Vercel (preview of 31852e7).** eve built `eve-sbx-tpl-vercel-8942b51dc6fcee97fd44ab1038c5cf7d` in 160 s, against 29 s for the current extractor template (`eve-sbx-tpl-vercel-3768c2ee9d6e949333d022c3e62d3001`, built by #45's preview). Its snapshot, `snap_ze9vjZZhgigIzgtyhePXKkirANPH`, is 1.1 GiB, against 410 MiB. The TeX install took 107.5 s on amd64: apt 92.6 s, the nine archives 6.9 s, `updmap-sys` 6.1 s, pandoc 1.5 s, the rest under a second. A session sandbox from each snapshot (deny-all, 4 vCPUs, created with the Vercel CLI, three times each) took 2.2 to 2.5 s from create to its first command's result, against 2.0 to 2.2 s from the current one. In a session from the new snapshot, the probe used for the local proof printed the same 122 lines in the route's and the plain environment.
+- **EPS figures.** arXiv 2611.31334 includes an `.eps` figure. TeX Live 2025's `pdftex.def` (2025/09/29, v1.2d) loads epstopdf even with shell escape off, then stops because the converted PDF (`<name>-eps-converted-to.pdf`) doesn't exist. TeX Live 2024's (2022/09/22) handed `.eps` to its MPS converter, so the Mac build didn't stop. arXiv's `00README.json` names xelatex for this paper; under xelatex, `xdvipdfmx` also stops ("Image inclusion failed"), because the template has `rungs` but no ghostscript. Either way the build fails loudly and the paper falls back to the PDF route, as it would today. Ghostscript stays out (the coordinator's ruling, 2026-12-11): it would run the paper's PostScript, its `-dSAFER` mode has a history of escapes, it would float for security updates, and pdflatex would still need a harness step to convert EPS with shell escape off. `build_tex.py` doesn't read `00README.json` yet; the TeX Route lane is adding it, with `process.compiler` deciding the engine when present.
+- **Not covered yet.** No harness-level TeX-route run in the smoke. The run command is still `--route pdf`, and piece 6 changes it to `--route auto` with the source in `raw/src`; that smoke run has to run the exact new command, as the PDF route's does today. The TeX route starts only tools proved here or by the PDF route's smoke run (the engines, bibtex, pandoc, pdfinfo and pdftoppm), plus Python from the same locked venv.
