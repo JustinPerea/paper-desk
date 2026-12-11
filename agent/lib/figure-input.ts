@@ -2,7 +2,8 @@
  * The per-figure input of the figure step: what code gives the model for one figure, built from a bundle the harness
  * wrote. The model gets the figure's crop (out/figures/<id>.png), its caption (from work/manifest.json), what
  * chart_points.py measured in it (work/charts/<stem>.json, through chart-math.ts), the text printed in it, and the
- * paragraphs of paper.md that mention it.
+ * paragraphs of paper.md that mention it. A figure with no printed lines also needs the verifier's own reference
+ * (FIGURE_REFERENCE) to show something could check a transcription of it, or it gets no input.
  *
  * Every string here except the ids, shapes and colours is paper text: captions, axis labels, legend labels, text
  * blocks and paragraphs come from the PDF. Build the input from the first, agent-less pass of the harness only, and
@@ -35,6 +36,7 @@ import {
   textLines,
   unprintedTicks,
 } from "./chart-math";
+import { parseStrictJson } from "./strict-json";
 
 /** Reads a bundle's files by their paths in the paper folder (work/…, out/…). */
 export interface BundleReader {
@@ -146,6 +148,48 @@ export const figureId = (f: ManifestFigure): string | null => f.id ?? (f.number 
 /** The figure ids the harness writes (fig4, figS2, figU12, unnumbered1). An id names files (out/figures/<id>.png,
  * agent/figures/<id>.md), so nothing else is accepted. */
 export const FIGURE_ID = /^(?:fig[A-Za-z0-9_-]{1,40}|unnumbered\d{1,4})$/;
+/**
+ * The verifier's reference for the figures with no printed lines, which the validator writes into its own folder on
+ * every pass: for each such figure, how many words OCR reads in its image that could fail a transcription (4+
+ * letters, printed elsewhere in the paper, OCR confidence 80 or more; 0 when there is no image), or null when OCR did
+ * not run. Shape: {"version": 1, "figures": {"<id>": {"printed_lines": 0, "ocr_words": <integer or null>}}}.
+ *
+ * It is read only to skip a figure the verifier would fail as unchecked, and only in that direction: a wrong entry
+ * can cost a figure its file, never let an unchecked transcription through, since the verifier checks every
+ * transcription against its own reference at the end.
+ */
+export const FIGURE_REFERENCE = "check/figure_reference.json";
+/** Over this, the reference file counts as unreadable (an entry is about 50 characters). */
+export const FIGURE_REFERENCE_MAX_CHARS = 200_000;
+
+const plain = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
+const keysAre = (v: Record<string, unknown>, keys: string[]) => {
+  const own = Object.keys(v).sort();
+  return own.length === keys.length && own.every((k, i) => k === keys[i]);
+};
+
+/**
+ * The reference's OCR word count by figure id, or null when the file is missing or not exactly the shape above:
+ * strict JSON (no repeated key), version 1, every key a figure id, every entry exactly printed_lines 0 and ocr_words
+ * a non-negative integer or null. Any departure makes the whole file count as absent, so every figure with no
+ * printed lines gets no input.
+ */
+export function figureReference(text: string | null): ReadonlyMap<string, number | null> | null {
+  if (text === null) return null;
+  const read = parseStrictJson(text, FIGURE_REFERENCE_MAX_CHARS);
+  if (!read.ok) return null;
+  const v = read.value;
+  if (!plain(v) || !keysAre(v, ["figures", "version"]) || v.version !== 1 || !plain(v.figures)) return null;
+  const out = new Map<string, number | null>();
+  for (const [id, e] of Object.entries(v.figures)) {
+    if (!FIGURE_ID.test(id) || !plain(e) || !keysAre(e, ["ocr_words", "printed_lines"]) || e.printed_lines !== 0) return null;
+    const words = e.ocr_words;
+    if (words !== null && !(typeof words === "number" && Number.isSafeInteger(words) && words >= 0)) return null;
+    out.set(id, words);
+  }
+  return out;
+}
+
 /** A figure number as the routes give it: "4", "10a", "S2", "B.1". */
 export const FIGURE_NUMBER = /^[A-Za-z0-9.]{1,12}$/;
 /** A chart file's stem (work/charts/<stem>.json): no path separators, and no leading dot. */
@@ -424,15 +468,17 @@ function printedOverCap(chart: ChartJson, stem: string): string | null {
 
 /**
  * Every figure's input, in manifest order, from a bundle's first (agent-less) pass. Reads work/manifest.json,
- * work/charts/<stem>.json, out/paper.md and checks for out/figures/<id>.png. `error` says why there is no input at
- * all (a manifest that is not JSON, or has no figure list).
+ * work/charts/<stem>.json, out/paper.md and FIGURE_REFERENCE, and checks for out/figures/<id>.png. `error` says why
+ * there is no input at all (a manifest that is not JSON, or has no figure list).
  *
  * A figure is refused, with the reason, when: its manifest entry has fields of the wrong type; its id fails
  * FIGURE_ID, its number FIGURE_NUMBER or a chart file's stem CHART_STEM; another manifest figure shares its id or
  * number (the crop out/figures/<id>.png, the agent file figures/<id>.md and the mentions, found by number, would each
  * belong to either one: the TeX route listed a subfigure caption of 2611.33896v1 as a second fig1 and fig2, and the
  * second fig1 would have been sent the teaser's crop); one of its chart files is not JSON or not a chart file; or its
- * input is over a cap in CAPS. A refused figure gets no input, so no agent file.
+ * input is over a cap in CAPS; or it has no printed lines and the reference does not show OCR words in its image
+ * (no readable reference, no entry for it, OCR not run, or no word), so the verifier would have nothing to check a
+ * transcription of it against. A refused figure gets no input, so no agent file.
  */
 export async function figureInputs(bundle: BundleReader): Promise<{ figures: FigureInput[]; refused: RefusedFigure[]; error?: string }> {
   let manifest: unknown;
@@ -444,6 +490,7 @@ export async function figureInputs(bundle: BundleReader): Promise<{ figures: Fig
   const listed = (manifest as { figures?: unknown } | null)?.figures ?? [];
   if (!Array.isArray(listed)) return { figures: [], refused: [], error: "work/manifest.json has no figure list" };
   const paragraphs = bodyParagraphs((await bundle.text("out/paper.md")) ?? "");
+  const reference = figureReference(await bundle.text(FIGURE_REFERENCE));
   const out: FigureInput[] = [];
   const refused: RefusedFigure[] = [];
   const entries = listed.map((v, k) => ({ k, f: manifestFigure(v) }));
@@ -520,6 +567,21 @@ export async function figureInputs(bundle: BundleReader): Promise<{ figures: Fig
     if (why) {
       refuse(why);
       continue;
+    }
+    if (printed === 0) {
+      // the verifier's only reference for such a figure is OCR of its image; without words there, nothing checks a
+      // transcription, and the verifier fails it as unchecked
+      const words = reference?.get(id);
+      const unknown = reference === null ? `${FIGURE_REFERENCE} is missing or unreadable`
+        : words === undefined ? `${FIGURE_REFERENCE} has no entry for it` : null;
+      const reason = unknown ? `it has no printed lines, and ${unknown}, so nothing is known to check a transcription of it`
+        : words === null ? "it has no printed lines, and the verifier's OCR did not run on it, so nothing would check a transcription of it"
+        : words === 0 ? "it has no printed lines, and OCR reads no word in its image, so nothing would check a transcription of it"
+        : null;
+      if (reason) {
+        refuse(reason);
+        continue;
+      }
     }
     const image = `out/figures/${id}.png`;
     const input: FigureInput = {

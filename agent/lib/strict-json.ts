@@ -1,5 +1,6 @@
 /**
- * A JSON reader for text a model wrote. It accepts only RFC 8259 JSON and refuses what JSON.parse lets through:
+ * A JSON reader for text agent code doesn't trust: a model's answer, or a file another stage wrote (the verifier's
+ * figure reference). It accepts only RFC 8259 JSON and refuses what JSON.parse lets through:
  * an object with the same key twice (JSON.parse keeps the last one silently), a number too large to be finite
  * (JSON.parse reads 1e999 as Infinity), nesting deeper than MAX_DEPTH, and text longer than the caller's cap. Errors
  * name a character position, never the text found there. Objects are built with defineProperty, so a "__proto__"
