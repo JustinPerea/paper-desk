@@ -272,3 +272,40 @@ def script_words(page):
         k = n[w["key"]] = n.get(w["key"], -1) + 1
         out.append((*w["bbox"], t, w["key"][0], w["key"][1], k))
     return out
+
+
+def venue_lines(doc):
+    """Venue/copyright/date/reference-format lines a class file prints on page 1 (not in the LaTeX source). doc is
+    the PDF, open: validate.py passes the one it opened from the bytes it graded."""
+    page = doc[0]
+    H = page.rect.height
+    out = []
+    VENUE_CUE = re.compile(
+        r"\b(Conference|Proceedings|Workshop|Symposium|Preprint|Copyright|Accepted|Published|Under review"
+        r"|Creative Commons|ACM ISBN|ISBN|Licensed under)\b|©|doi\.org/10\.\d+",
+        re.I,
+    )
+    for b in page.get_text("dict")["blocks"]:
+        blines = [
+            (l["bbox"][1], " ".join("".join(s["text"] for s in l["spans"]).split()))
+            for l in b.get("lines", [])
+        ]
+        blines = [(y, t) for y, t in blines if t]
+        if not blines:
+            continue
+        btext = " ".join(t for _, t in blines)
+        # acmart prints an "ACM Reference Format:" block on page 1 (typically mid-left column)
+        if btext.startswith("ACM Reference Format:"):
+            out.extend(t for _, t in blines)
+            continue
+        # Bottom-margin copyright/venue block: keep all lines in the block when any line has a venue/copyright cue
+        if blines[0][0] > 0.75 * H and VENUE_CUE.search(btext):
+            out.extend(t for _, t in blines)
+            continue
+        for y, t in blines:
+            if y > 0.75 * H and VENUE_CUE.search(t):
+                out.append(t)
+            elif y < 0.12 * H and re.fullmatch(
+                    r"(?:20\d{2}-\d{1,2}-\d{1,2}|\d{1,2}\s+[A-Z][a-z]+\s+20\d{2}|[A-Z][a-z]+\s+\d{1,2},?\s+20\d{2})", t):
+                out.append(t)
+    return out

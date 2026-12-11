@@ -19,15 +19,19 @@
    PDF or measured by code in the figure; no links, emails, @handles or instructions in agent/; no agent/code
    (prose_rules.py).
 Writes out/validation_report.md and exits non-zero on failures.
-usage: validate.py <paper_dir>
+usage: validate.py <paper_dir>, with the SHA-256 of the PDF it is to grade in the environment (paper_pdf.py)
 """
-import bisect, functools, itertools, json, operator, pathlib, re, sys, unicodedata
-import pymupdf
+import safe_exec
+# first: an extraction stage's leftover process runs as the same user; it can't ptrace this process from here on
+safe_exec.not_dumpable()
+import bisect, functools, itertools, json, operator, os, pathlib, re, sys, unicodedata  # noqa: E402
+import pymupdf  # noqa: E402
+import paper_pdf  # noqa: E402
 import claims_check
 import meaning
 import prose_rules
 import report_guard
-from pdftext import MATHFONT, footnote_marks, text_dict
+from pdftext import MATHFONT, footnote_marks, text_dict, venue_lines  # noqa: E402
 from texmath import tex_to_text
 from collections import Counter, defaultdict
 
@@ -35,9 +39,24 @@ P = pathlib.Path(sys.argv[1]).resolve()
 O = P / "out"
 # a report an earlier run left must not outlive this run: if anything below stops with an error, there is no report
 (O / "validation_report.md").unlink(missing_ok=True)
+# The paper's own PDF, read once and only here: every check below grades these bytes (meaning.py's too), which must
+# have the SHA-256 the run was started with. Anything else (no hash, a symlink, not a regular file, other bytes) fails
+# the run before a check runs.
+try:
+    PDF_BYTES = paper_pdf.bound(P / "raw/paper.pdf", os.environ.get(paper_pdf.ENV))
+except paper_pdf.Refused as e:
+    O.mkdir(parents=True, exist_ok=True)
+    _head = "**Verdict: FAIL** (failures: paper PDF)"
+    (O / "validation_report.md").write_text(f"# Validation report\n\n{_head}\n\n## Paper PDF\n\n"
+                                            f"- FAIL: raw/paper.pdf was not graded: {e}\n")
+    print(_head)
+    print("failures: ['paper PDF']")
+    sys.exit(1)
 man = json.loads((P / "work/manifest.json").read_text())
 md = (O / "paper.md").read_text()
-PDF = P / man.get("text_pdf", "raw/paper.pdf")   # PDF route on a scan: the OCRed copy
+# The verifier grades the paper's own PDF. A text layer the extraction made (an OCRed or glyph-repaired copy) is not
+# graded, and a manifest that names one fails the run (section "Text layer").
+OWN_PDF = man.get("text_pdf", "raw/paper.pdf") == "raw/paper.pdf"
 EXCLUDE = [("arXiv identifier stamp in the page margin", r"arXiv:\d{4}\.\d{4,5}v\d+\s*\[[^\]\n]+\]\s*\d{1,2}\s+\w{3}\s+\d{4}")]
 # a glyph the PDF maps to no character prints as ⍰ (glyphs.py); the word it touches cannot be checked, so word pieces
 # joined to one are taken out on both sides and counted
@@ -47,7 +66,7 @@ UNKNOWN_RULE = "word pieces joined to a glyph the PDF maps to no character (⍰)
 # PyMuPDF rather than pdftotext: pdftotext always removes line-end hyphens (turning real compounds
 # like free-form into "freeform") and merges side-by-side captions; PyMuPDF keeps both as printed.
 
-_doc = pymupdf.open(PDF)
+_doc = pymupdf.open(stream=PDF_BYTES, filetype="pdf")
 _marks = footnote_marks(_doc)
 n_marks = sum(len(v) for v in _marks.values())
 sidecars = " ".join(p.read_text() for p in (O / "tables").glob("*.csv"))
@@ -245,6 +264,10 @@ if "∑" in md or "∏" in md:
         SIGN_GRAMS.update(tuple(_w[i:i + 3]) for i in range(len(_w) - 2))
 
 report, failures = ["# Validation report", ""], []
+if not OWN_PDF:
+    report += ["## Text layer", "", "- FAIL: the manifest names a text layer other than the paper's own PDF; the verifier "
+               "grades only `raw/paper.pdf`", ""]
+    failures.append("text layer")
 
 # ---------- 1. text accounting ----------
 # Text written during extraction (overview, figure transcriptions, explanations) is not evidence that a paper
@@ -841,8 +864,7 @@ else:
     if man["title_block"].get("correspondingauthor") or any(
             "corresponding" in t.lower() for t in (man["title_block"].get("thanks") or ())):
         front_bag += Counter(norm("corresponding author s"))
-    from views import venue_lines as _venue_lines
-    _vl = _venue_lines(PDF)
+    _vl = venue_lines(_doc)
     if _vl:
         front_bag += Counter(norm(" ".join(_vl)))
 objects[1].append(("front matter", "title block", front_bag, Counter(norm(strip_md(header)))))
@@ -1068,14 +1090,16 @@ if man.get("route") == "pdf":
         why = f"automatic PDF-route fallback after {_fbd.get('stage', 'TeX build')} failed (see {_fbd.get('log', 'build/l1.log')})"
     else:
         why = "no TeX source" if (P / "raw/no_tex_source").exists() else "PAPER_ROUTE=pdf"
-    head = [f"Route: PDF text layer ({why}). {('Text layer: ' + man['ocr'] + '. ') if man.get('ocr') else ''}"
+    # The manifest's own OCR note is the extraction's text: the report says only that it made an OCR text layer.
+    head = [f"Route: PDF text layer ({why}). "
+            f"{'Extraction text layer (not graded): an OCR text layer the extraction made. ' if man.get('ocr') else ''}"
             f"Equation LaTeX engine: {man.get('equation_engine')}."]
     gr = man.get("glyph_repair") or {}
     if gr.get("unmapped"):
-        head.append(f"Text layer: `work/text.pdf`, the PDF with characters added for {gr['unmapped']} glyphs its text layer "
-                    f"maps to none ({gr['labelled_exact']} by exact outline match with a full copy of the font, "
-                    f"{gr['labelled_agent']} from agent/glyphs.json, {gr['unknown']} unknown and shown as ⍰); every count "
-                    f"below is against that text.")
+        head.append(f"Extraction text layer (not graded): `work/text.pdf`, the PDF with characters added for {gr['unmapped']} "
+                    f"glyphs its text layer maps to none ({gr['labelled_exact']} by exact outline match with a full copy of "
+                    f"the font, {gr['labelled_agent']} from agent/glyphs.json, {gr['unknown']} unknown and shown as ⍰); "
+                    f"every count below is against the paper's own PDF, `raw/paper.pdf`.")
         head += [f"- glyph label error: {p}" for p in gr.get("problems", [])]
         head += [f"- glyph label warning (shape suggestion disagrees; not a failure): {w}" for w in gr.get("warnings", [])]
         if gr.get("engine_read"):
@@ -1307,7 +1331,7 @@ else:
     report.append("- paper.slim.md / index.json missing")
     failures.append("slim view / index missing")
 try:
-    mrep, mfail = meaning.run(P, O, man)
+    mrep, mfail = meaning.run(P, O, man, PDF_BYTES)
 except Exception as e:          # agent data that stops a check fails the run; it does not end it without a verdict
     mrep, mfail = [f"- FAIL; the meaning checks stopped on {type(e).__name__}: {str(e)[:120]}"], ["meaning checks stopped"]
 failures += mfail

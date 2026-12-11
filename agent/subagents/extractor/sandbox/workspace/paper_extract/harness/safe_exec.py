@@ -49,3 +49,21 @@ def run(cmd, **kwargs):
             raise FileNotFoundError(errno.ENOENT, "not found on PATH", name)
         cmd[0] = path
     return subprocess.run(cmd, **kwargs)
+
+
+PR_SET_DUMPABLE, PR_GET_DUMPABLE = 4, 3
+
+
+def not_dumpable():
+    """Mark this process not dumpable (prctl PR_SET_DUMPABLE 0), on Linux: another process of the same user, which is
+    what a stage's leftover process is, can then neither ptrace it nor open its /proc/<pid>/mem, whatever Yama's
+    ptrace_scope. cli.py and validate.py call it first. The flag does not pass through exec, so each one sets its own.
+    True when set; False elsewhere (macOS), where there is no such flag. A failed prctl raises OSError."""
+    if not sys.platform.startswith("linux"):
+        return False
+    import ctypes
+    libc = ctypes.CDLL(None, use_errno=True)
+    if libc.prctl(PR_SET_DUMPABLE, 0, 0, 0, 0) != 0 or libc.prctl(PR_GET_DUMPABLE, 0, 0, 0, 0) != 0:
+        e = ctypes.get_errno()
+        raise OSError(e, f"prctl(PR_SET_DUMPABLE, 0) did not hold: {os.strerror(e)}")
+    return True

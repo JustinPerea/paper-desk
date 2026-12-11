@@ -896,9 +896,10 @@ def _tesseract():
     return exe if Path(exe).exists() else None
 
 
-def _raster_image(P, man, f, vector=False):
-    """A 300 dpi PNG of a figure for OCR: the source image (TeX route), the figure's region of the PDF (PDF route),
-    or a render of a vector figure file whose text has no text layer."""
+def _raster_image(P, man, f, paper, vector=False):
+    """A 300 dpi PNG of a figure for OCR: the source image (TeX route), the figure's region of the paper's own PDF
+    (PDF route; paper is that PDF, opened from the bytes validate.py graded), or a render of a vector figure file whose
+    text has no text layer."""
     if vector:
         out = Path(tempfile.mkdtemp()) / "fig.png"
         src = f.get("source_file") or _drawn_src(P, f)
@@ -908,10 +909,9 @@ def _raster_image(P, man, f, vector=False):
         sroot = _src_root(P, man)
         src = _confine((sroot, P / "work/pages"), sroot / f["source_file"])
         return src if src.exists() else None
-    if f.get("bbox") and f.get("page") and (P / "raw/paper.pdf").exists():
-        doc = pymupdf.open(P / "raw/paper.pdf")
+    if f.get("bbox") and f.get("page"):
         out = Path(tempfile.mkdtemp()) / "fig.png"
-        doc[int(f["page"]) - 1].get_pixmap(dpi=300, clip=pymupdf.Rect(f["bbox"])).save(out)
+        paper[int(f["page"]) - 1].get_pixmap(dpi=300, clip=pymupdf.Rect(f["bbox"])).save(out)
         return out
     return None
 
@@ -1010,12 +1010,12 @@ def _cached_words(folder, name):
 
 def _ocr_words(img, cache=None):
     """{word: best confidence}, sorted by word, for the words of OCR_SETTINGS["words"] that Tesseract reads at
-    confidence OCR_SETTINGS["min_conf"] or more. With a cache folder (<paper>/cache/ocr) a result is kept there under
+    confidence OCR_SETTINGS["min_conf"] or more. The validator passes no cache (check_figure_text): every run reads
+    the image with Tesseract. With a cache folder (the template's smoke run passes one) a result is kept there under
     a SHA-256 of the image, _ocr_identity and OCR_SETTINGS, so a rerun on the same image with the same Tesseract
     costs nothing. Nothing is cached when any part of that key can't be read, and an entry that isn't a
-    {word: confidence} object is a miss and is written again. Every part of the key can be worked out from the paper
-    folder, so the cache reads only entries the validator itself wrote: the folder and each entry must be this user's
-    own and writable by no one else (_cache_folder, _cached_words). The folder is not published."""
+    {word: confidence} object is a miss and is written again. Every part of the key can be worked out from the image,
+    so the folder and each entry must be this user's own and writable by no one else (_cache_folder, _cached_words)."""
     exe = _tesseract()
     if not exe or not img:
         return None
@@ -1172,11 +1172,14 @@ def figure_line_finder(raw_tf):
     return found
 
 
-def check_figure_text(P, O, man):
+def check_figure_text(P, O, man, pdf):
+    """pdf: the bytes of the paper's own PDF that validate.py graded. OCR runs with no cache folder: a folder that
+    outlives this run, or one another process of the same user can write, could hand back words Tesseract never read."""
     rep, fails = ["### Figure text (every printed line appears verbatim in the transcription)", ""], []
     norm = _fig_norm
+    paper = pymupdf.open(stream=pdf, filetype="pdf")
     vocab = None      # words of the paper's text layer: OCR words outside it are mostly misreads of plot marks
-    cache, misreads = P / "cache/ocr", _misreads(P)
+    misreads = _misreads(P)
     for f in man["figures"]:
         n, fid = f["number"], f.get("id", f"fig{f['number']}")
         tf = P / "agent/figures" / f"{fid}.md"
@@ -1189,17 +1192,16 @@ def check_figure_text(P, O, man):
         blocks = [(b["text"], b.get("text_marked")) for c in cfs for b in json.loads(c.read_text())["text_blocks"]]
         printed = [l for t, _ in blocks for l in t.split("\n") if l.strip()]
         if not printed:       # a raster image, or a vector figure whose text is drawn as outlines: read off the image
-            img = _raster_image(P, man, f, vector=bool(cf and cf.exists()))
+            img = _raster_image(P, man, f, paper, vector=bool(cf and cf.exists()))
             if img is None:
                 rep.append(f"- Figure {n or fid}: skipped (no image found for this figure)")
                 continue
             body = tf.read_text()
             omitted_vals = _check_omitted_plot_values(P, f, fid, n, body)
             marked = re.search(r"read off the (?:[\w-]+ ){0,3}images?\b", body, re.I) is not None
-            words = _ocr_words(img, cache)
+            words = _ocr_words(img)
             if words is not None and vocab is None:
-                pdf = P / man.get("text_pdf", "work/text.pdf" if (P / "work/text.pdf").exists() else "raw/paper.pdf")
-                vocab = set(re.findall(r"[a-z]{4,}", norm(" ".join(p.get_text() for p in pymupdf.open(pdf)))))
+                vocab = set(re.findall(r"[a-z]{4,}", norm(" ".join(p.get_text() for p in paper))))
             words = {w: c for w, c in words.items() if w in vocab} if words is not None else None
             have = set(re.findall(r"[a-z]{4,}", norm(body)))
             strong, weak, excused = _ocr_verdict(words or {}, have, misreads.get(fid, set()))
@@ -1249,12 +1251,11 @@ def check_figure_text(P, O, man):
                 continue
             img = Path(tempfile.mkdtemp()).resolve() / "fig.png"
             pymupdf.open(_fig_pdf(P, man, s))[0].get_pixmap(dpi=300).save(img)
-            ocr = _ocr_words(img, cache)
+            ocr = _ocr_words(img)
             if ocr is None:
                 break
             if vocab is None:
-                pdf = P / man.get("text_pdf", "work/text.pdf" if (P / "work/text.pdf").exists() else "raw/paper.pdf")
-                vocab = set(re.findall(r"[a-z]{4,}", norm(" ".join(p.get_text() for p in pymupdf.open(pdf)))))
+                vocab = set(re.findall(r"[a-z]{4,}", norm(" ".join(p.get_text() for p in paper))))
             have = set(re.findall(r"[a-z]{4,}", tr)) | set(re.findall(r"[a-z]{4,}", tr_j))
             for w, c in _outlined_words(ocr, vocab, printed).items():
                 if c > outlined.get(w, 0):
@@ -1412,12 +1413,13 @@ def excuse_counts(P, man):
     return rep, []
 
 
-def run(P, O, man):
+def run(P, O, man, pdf):
+    """pdf: the bytes of the paper's own PDF that validate.py graded; nothing here opens raw/paper.pdf by its path."""
     rep, fails = ["", "## 5. Meaning checks (agent-written content vs source)", ""], []
     for r, f in (
         check_equations(P, O, man),
         check_charts(P, O, man, P / "work/overlays"),
-        check_figure_text(P, O, man),
+        check_figure_text(P, O, man, pdf),
         check_figure_extrema(P, O, man),
         excuse_counts(P, man),
     ):
