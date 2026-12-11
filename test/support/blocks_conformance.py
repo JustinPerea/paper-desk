@@ -294,7 +294,7 @@ def compile_registry(raw):
         if not isinstance(m, dict) or not isinstance(m.get("open"), str) or not isinstance(m.get("close"), str) \
                 or not m["open"] or not m["close"] or m["open"] == m["close"]:
             raise RegistryError("model_text: needs two different, non-empty strings open and close")
-        unknown_keys(m, {"open", "close", "rule"}, "model_text")
+        unknown_keys(m, {"open", "close", "about"}, "model_text")
     if not isinstance(raw["blocks"], list) or not raw["blocks"]:
         raise RegistryError("registry: blocks is not a list")
     seen, matchers, heads = set(), {}, []

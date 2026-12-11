@@ -172,6 +172,29 @@ test("the chart input groups Figure 4's markers by legend and gives the printed 
   assert.deepEqual(p.lines.map((l) => [l.name, l.dashed, l.vertices!.length]), [["Cost-quality frontier", true, 5]]);
 });
 
+test("a legend label is cleaned to one line wherever it goes, and a shape is one the harness names", () => {
+  const withLegend = (legend: (l: string) => string, shape: (s: string) => string, markerShape = (s: string) => s): ChartJson => {
+    const c = chart("fig4");
+    const p = c.panels![0]!;
+    return { ...c, panels: [{ ...p, marker_legend: p.marker_legend!.map((e) => ({ ...e, label: legend(e.label), shape: shape(e.shape) })),
+      markers: p.markers!.map((m) => ({ ...m, shape: markerShape(m.shape) })) }] };
+  };
+  const p = chartInput("fig4", withLegend((l) => l.replace(" ", "\n# "), (s) => s)).panels[0]!;
+  assert.deepEqual([...new Set(p.markers.map((m) => m.legend))].sort(), ["Coding # agents", "LlamaExtract", "Other # extraction APIs"]);
+  assert.ok(p.legend.every((e) => !/\s\s|\n/.test(e.label)));
+  // a shape the harness doesn't name means the file isn't the harness's: the whole chart file is unreadable
+  for (const bad of ["<img src=x onerror=alert(1)>", "Circle", "open circle", "_x", "x_", "a__b", "", "x".repeat(41)]) {
+    assert.throws(() => chartInput("fig4", withLegend((l) => l, () => bad)), /shape/, bad);
+    assert.throws(() => chartInput("fig4", withLegend((l) => l, (s) => s, () => bad)), /shape/, bad);
+  }
+  // an unmeasured panel's legend is still written, so its shapes are checked too
+  const c = withLegend((l) => l, () => "<b>");
+  assert.throws(() => chartInput("fig4", { ...c, panels: [{ ...c.panels![0]!, y_axis: null }] }), /shape/);
+  for (const good of ["circle", "diamond", "square", "diamond_or_square", "triangle", "star", "plus", "x", "cross", "open_circle", "open_triangle", "open_square_or_diamond"]) {
+    assert.doesNotThrow(() => chartInput("fig4", withLegend((l) => l, () => good, () => good)), good);
+  }
+});
+
 test("an axis fit through numbers inside words gives no values, and says why (Figure 13, a heatmap)", () => {
   // chart_points.py fitted a y axis through "5.5" and "1.0" of the row labels "Claude Code Haiku 5.5" and "Muse Code
   // Ember 1.0"; through it the heatmap's white dots would read as values such as 68.5

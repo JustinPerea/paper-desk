@@ -72,7 +72,7 @@ export interface RegistryFile {
   syntax: Record<string, string>;
   inline: { about: string; forms: InlineForm[] };
   slot_types: Record<string, { pattern: string; check: string }>;
-  model_text?: { open: string; close: string; rule?: string };
+  model_text?: { open: string; close: string; about?: string };
   blocks: FormDef[];
 }
 
@@ -374,7 +374,7 @@ export function compileRegistry(raw: unknown): Registry {
     const m = raw.model_text;
     if (!isObj(m) || typeof m.open !== "string" || typeof m.close !== "string" || !m.open || !m.close || m.open === m.close)
       throw new RegistryError("model_text: needs two different, non-empty strings open and close");
-    unknownKeys(m, new Set(["open", "close", "rule"]), "model_text");
+    unknownKeys(m, new Set(["open", "close", "about"]), "model_text");
   }
   if (!Array.isArray(raw.blocks) || raw.blocks.length === 0) throw new RegistryError("registry: blocks is not a list");
   const seen = new Set<string>();

@@ -200,6 +200,11 @@
       "check": "numbered references: the keys read 1 to N in order, N the truth's reference count, and each reads as the printed \"[n]\" (reference-key's note); author-year: printed in the running text as a run or inside a compressed group, and never consumed"
     }
   },
+  "model_text": {
+    "open": "<!-- model text -->",
+    "close": "<!-- end model text -->",
+    "about": "Text a model wrote, which the figure step writes into agent/figures/<id>.md: each run of it sits between open and close, on one line after a fixed prefix. Both strings hold characters outside the model's alphabet, so the text can't contain them."
+  },
   "blocks": [
     {
       "id": "provenance-note",
