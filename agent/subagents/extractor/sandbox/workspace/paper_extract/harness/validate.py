@@ -24,6 +24,7 @@ usage: validate.py <paper_dir>
 import bisect, functools, itertools, json, operator, pathlib, re, sys, unicodedata
 import pymupdf
 import claims_check
+import fixed_notes
 import meaning
 import prose_rules
 import report_guard
@@ -1163,6 +1164,7 @@ for _ln in md_lines:
         _past_hdr and not _in_code and not _in_refs and bool(_s)
         and not _s.startswith(("#", "|", ">", "![", "[^", "---"))
         and not _BOILER_RE.match(_s)
+        and not fixed_notes.excused(_s, O)
     )
 _pw_vocab = set(pw)
 _prose_toks = [k for k in range(len(mw)) if _prose_line[ml[k]]]
@@ -1245,6 +1247,11 @@ if (P / "agent/data").is_dir():
 if _sidecar_bad:
     report += [f"- sidecar consistency: FAIL ({len(_sidecar_bad)})"] + [f"  - {b}" for b in _sidecar_bad]
     failures.append("sidecar consistency")
+# Stage 4b's job folders (work/raster-chart-*) are removed as each figure is written, and by the next run when a stage
+# was stopped first: one still here means a stage ended without either
+if any((P / "work").glob("raster-chart-*")):
+    report.append("- stage 4b job folders left in work/: FAIL")
+    failures.append("job folders left")
 report += ["", "## 3. Structure", ""]
 eq_code = "\n".join(re.findall(r"```text\n(.*?)```", md, re.S))
 eq_numbers = {n for e in man["equations"] for n in (e.get("numbers") or ([e["number"]] if e["number"] else []))}

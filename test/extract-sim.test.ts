@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
 import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { afterEach, test } from "node:test";
-import { COMMAND_SECONDS, INBOX_PDF, INBOX_SEAL, MAX_REPORT_BYTES, readCommand, RUN_SECONDS, stageCommand, SWEEP_COMMAND, unprivileged, unprivilegedText } from "../agent/lib/extract-core";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { COMMAND_SECONDS, INBOX_PDF, INBOX_SEAL, MAX_REPORT_BYTES, NETWORK_PROBE, NETWORK_PROBE_TEXT, NODE, readCommand, RUN_SECONDS, stageCommand, SWEEP_COMMAND, unprivileged, unprivilegedText } from "../agent/lib/extract-core";
+import * as steps from "../agent/lib/extract-steps";
 import { gatePaper, openPaperPr } from "../agent/lib/extract-steps";
 import extractPdf from "../agent/subagents/extractor/tools/extract_pdf";
 import publishNight from "../agent/tools/publish_night";
@@ -95,18 +97,19 @@ test("a CC BY paper becomes a PR adding papers/<id>/ with its attribution; nothi
   // In the sandbox: the probe before any input, then a clean folder, the PDF under its versioned id, its page count,
   // and the one command under its time limit.
   assert.equal(box.probes, 1);
-  // each one, the probe included, arrived inside core.unprivileged(): user namespaces off, a time limit, its own PID
-  // namespace, no capabilities, no_new_privs
-  // but the sweep before the PDF goes in and before the bundle is listed, and the seal right after the write
-  assert.deepEqual(box.full, ["sweep", "seal", "sweep"]);
-  const wrapped = box.sent.filter((c) => c !== SWEEP_COMMAND && c !== INBOX_SEAL);
-  assert.equal(box.sent.length, wrapped.length + 3);
-  assert.equal(wrapped.length, box.commands.length + box.probes);
+  // each one arrived inside core.unprivileged(): user namespaces off, a time limit, its own PID namespace, no
+  // capabilities, no_new_privs; but, with full capabilities from /, the probe first and in the sandbox's own network
+  // namespace, the sweep before the PDF goes in and before the bundle is listed, and the seal right after the write
+  assert.deepEqual(box.full, ["probe", "sweep", "seal", "sweep"]);
+  assert.equal(box.sent[0], NETWORK_PROBE);
+  const wrapped = box.sent.filter((c) => c !== NETWORK_PROBE && c !== SWEEP_COMMAND && c !== INBOX_SEAL);
+  assert.equal(box.sent.length, wrapped.length + 4);
+  assert.equal(wrapped.length, box.commands.length);
   assert.ok(wrapped.every((c) => c.startsWith("printf 0 > /proc/sys/user/max_user_namespaces || exit 120; ")));
   assert.ok(wrapped.every((c) => unprivilegedText(c) !== null));
   assert.deepEqual(
-    box.sent.map((c) => (c === SWEEP_COMMAND ? "sweep" : c === INBOX_SEAL ? "seal" : unprivilegedText(c)!.startsWith("rm -rf extract && ") ? "stage" : unprivilegedText(c)!.startsWith("set -o pipefail; P=") || unprivilegedText(c)!.includes("find extract/out/") ? "list" : "other")).filter((k) => k !== "other"),
-    ["sweep", "seal", "stage", "sweep", "list"],
+    box.sent.map((c) => (c === NETWORK_PROBE ? "probe" : c === SWEEP_COMMAND ? "sweep" : c === INBOX_SEAL ? "seal" : unprivilegedText(c)!.startsWith("rm -rf extract && ") ? "stage" : unprivilegedText(c)!.startsWith("set -o pipefail; P=") || unprivilegedText(c)!.includes("find extract/out/") ? "list" : "other")).filter((k) => k !== "other"),
+    ["probe", "sweep", "seal", "stage", "sweep", "list"],
   );
   // the harness run's limit is past its own 600 s and 30 s grace; every other command has the default
   assert.deepEqual(box.seconds, box.commands.map((c) => (c.includes("paper-extract run") ? RUN_SECONDS : COMMAND_SECONDS)));
@@ -272,8 +275,86 @@ test("a sandbox with network stops before any input goes in", async () => {
   box.networkOpen = true;
   const { result, github } = await runExtract({ sandbox: box });
   assert.match(result.summary, /the extraction stopped \(network_open\)/);
+  assert.deepEqual(box.full, ["probe"]);
   assert.deepEqual(box.commands, []);
+  assert.deepEqual(box.written, []);
   assert.deepEqual(refsOf(github), ["main"]);
+});
+
+test("a network probe that doesn't run to its end stops the step: failed to start, timed out, killed, or no node", async () => {
+  // 120 and 121: the user-namespace write or the descriptor close failed; 122: setpriv; 124 and 137: the time limit;
+  // 127: no program at the path
+  for (const code of [120, 121, 122, 124, 127, 137]) {
+    const box = sandbox();
+    box.probeExit = code;
+    const { result, github } = await runExtract({ sandbox: box });
+    assert.match(result.summary, /the extraction stopped \(network_open\)/, `exit ${code}`);
+    assert.deepEqual([box.full, box.commands, box.written], [["probe"], [], []], `exit ${code}`);
+    assert.deepEqual(refsOf(github), ["main"]);
+    box.dispose();
+  }
+});
+
+test("the stand-in refuses a command sent outside unprivileged() that names a program without its path, starts outside /, or has a network namespace of its own", async () => {
+  const bare = NETWORK_PROBE.replace(NODE, "node");
+  assert.notEqual(bare, NETWORK_PROBE);
+  const box = new FakeExtractSandbox();
+  box.fullTexts = { ...box.fullTexts, probe: bare };
+  assert.equal((await box.run({ command: bare, workingDirectory: "/" })).exitCode, 0);
+  assert.equal((await box.run({ command: SWEEP_COMMAND })).exitCode, 0);
+  // the probe in a network namespace of its own: with any order of the flags, and as the wrapper itself sends it
+  const ownNet = NETWORK_PROBE.replace("/usr/bin/unshare --pid --fork --mount --kill-child --ipc -- ", "/usr/bin/unshare --pid --fork --mount --kill-child --ipc --net -- ");
+  assert.notEqual(ownNet, NETWORK_PROBE);
+  box.fullTexts = { ...box.fullTexts, probe: ownNet };
+  assert.equal((await box.run({ command: ownNet, workingDirectory: "/" })).exitCode, 0);
+  box.fullTexts = { ...box.fullTexts, probe: unprivileged(NETWORK_PROBE_TEXT, 30) };
+  box.networkOpen = true;
+  assert.equal((await box.run({ command: unprivileged(NETWORK_PROBE_TEXT, 30), workingDirectory: "/" })).exitCode, 0);
+  assert.deepEqual(box.violations.splice(0), [
+    "a command outside unprivileged() names a program without its path: node",
+    "a command outside unprivileged() started outside /: the default working folder",
+    "a command outside unprivileged() in a network namespace of its own",
+    "the network probe inside unprivileged(), in a network namespace of its own",
+  ]);
+  box.dispose();
+});
+
+test("the network probe runs in the sandbox's own network namespace: under unprivileged() it would see only a namespace of its own", async () => {
+  // extract-steps.ts with the probe moved back under the wrapper, every import pointed at the real modules
+  const file = fileURLToPath(new URL("../agent/lib/extract-steps.ts", import.meta.url));
+  const real = readFileSync(file, "utf8");
+  assert.equal(real.split("runFull(sandbox, core.NETWORK_PROBE)").length - 1, 1);
+  const mutant = real
+    .replace("runFull(sandbox, core.NETWORK_PROBE)", "runUnprivileged(sandbox, core.NETWORK_PROBE_TEXT)")
+    .replace(/ from "\.\/([\w-]+)";/g, (_m, name: string) => ` from "${pathToFileURL(join(dirname(file), `${name}.ts`)).href}";`)
+    .replace(' from "eve/workflow";', ` from "${import.meta.resolve("eve/workflow")}";`);
+  const dir = mkdtempSync(join(tmpdir(), "paper-desk-probe-mutant-"));
+  try {
+    writeFileSync(join(dir, "extract-steps.ts"), mutant);
+    const moved = (await import(pathToFileURL(join(dir, "extract-steps.ts")).href)) as typeof steps;
+    const stage = async (stagePaper: typeof steps.stagePaper) => {
+      const box = new FakeExtractSandbox();
+      box.networkOpen = true;
+      const ctx = { session: { auth: { current: JUSTIN_AUTH } }, getSandbox: async () => box };
+      const result = await withFakeFetch(newRepo(), {}, () => stagePaper(ctx as any, ID));
+      const violations = box.violations.splice(0);
+      box.dispose();
+      return { result, box, violations };
+    };
+    // the step as written: the open network stops it before anything goes in
+    const kept = await stage(steps.stagePaper);
+    assert.deepEqual(kept.result, { ok: false, code: "network_open" });
+    assert.deepEqual([kept.box.full, kept.box.written, kept.violations], [["probe"], [], []]);
+    // the mutant: the wrapped probe's fetch fails in its own namespace, so the step goes on and writes the PDF in
+    const wrapped = await stage(moved.stagePaper);
+    assert.equal(wrapped.result.ok, true, JSON.stringify(wrapped.result));
+    assert.deepEqual(wrapped.box.written, [INBOX_PDF]);
+    assert.deepEqual(wrapped.violations, ["the network probe inside unprivileged(), in a network namespace of its own"]);
+    // the copy's first command outside the wrapper is the sweep: the probe went inside it
+    assert.equal(wrapped.box.full[0], "sweep");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test("a PDF over the page cap, or one pdfinfo can't read, never reaches the harness", async () => {
@@ -717,6 +798,7 @@ test("the stand-in sandbox fails the test on a command not sent through unprivil
     wrapped.replace(/--seccomp-filter \S+ /, ""),
     wrapped.replace(" || exit 122", ""),
     // a full-capability command the server runs is still not one the stand-in accepts in its place
+    `${NETWORK_PROBE}; rm -rf extract`,
     `${SWEEP_COMMAND}; rm -rf extract`,
     `${INBOX_SEAL}; rm -rf extract`,
   ];
