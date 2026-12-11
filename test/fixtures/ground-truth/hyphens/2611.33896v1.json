@@ -1,0 +1,146 @@
+{
+ "id": "2611.33896v1",
+ "found": 10,
+ "entries": [
+  {
+   "page": 1,
+   "printed": "au-/toregressive",
+   "word": "autoregressive",
+   "kind": "split",
+   "tier": "html",
+   "context": "to 7.5× faster than au-/toregressive generation and faster than",
+   "repeats": 1,
+   "evidence": "HTML: faster than autoregressive generation and",
+   "elsewhere": {
+    "joined": 3,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 1,
+   "printed": "pro-/duce",
+   "word": "produce",
+   "kind": "split",
+   "tier": "html",
+   "context": "(AR) transformer language models pro-/duce text one token after",
+   "repeats": 1,
+   "evidence": "HTML: language models produce text one",
+   "elsewhere": {
+    "joined": 1,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 8,
+   "printed": "evalua-/tions",
+   "word": "evaluations",
+   "kind": "split",
+   "tier": "html",
+   "context": "the number of layer evalua-/tions in one drafting pass",
+   "repeats": 2,
+   "evidence": "HTML: of layer evaluations in one",
+   "elsewhere": {
+    "joined": 1,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 8,
+   "printed": "Flood-/gates",
+   "word": "Floodgates",
+   "kind": "split",
+   "tier": "html",
+   "context": "a single loop of Flood-/gates runs 25% of the",
+   "repeats": 1,
+   "evidence": "HTML: loop of floodgates runs 25",
+   "elsewhere": {
+    "joined": 111,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 8,
+   "printed": "MATH-/500",
+   "word": "MATH-500",
+   "kind": "compound",
+   "tier": "html",
+   "context": "on both GSM8K and MATH-/500. This outperforms the 5-layer",
+   "repeats": 1,
+   "evidence": "HTML: gsm8k and math-500 this outperforms",
+   "elsewhere": {
+    "joined": 0,
+    "hyphenated": 39
+   }
+  },
+  {
+   "page": 8,
+   "printed": "supervi-/sion",
+   "word": "supervision",
+   "kind": "split",
+   "tier": "html",
+   "context": "the effect of early-depth supervi-/sion from that of looped",
+   "repeats": 1,
+   "evidence": "HTML: of early-depth supervision from that",
+   "elsewhere": {
+    "joined": 8,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 8,
+   "printed": "train-/ing",
+   "word": "training",
+   "kind": "split",
+   "tier": "html",
+   "context": ", 16} layers by train-/ing LoRA adapters on those",
+   "repeats": 1,
+   "evidence": "HTML: layers by training lora adapters",
+   "elsewhere": {
+    "joined": 35,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 8,
+   "printed": "Lay-/erSkip",
+   "word": "LayerSkip",
+   "kind": "split",
+   "tier": "html",
+   "context": "whereas early-exit supervision in Lay-/erSkip raises the speedup of",
+   "repeats": 1,
+   "evidence": "HTML: supervision in layerskip raises the",
+   "elsewhere": {
+    "joined": 13,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 8,
+   "printed": "train-/ing",
+   "word": "training",
+   "kind": "split",
+   "tier": "html",
+   "context": "Consistent with this gain, train-/ing linear probes (Pal et",
+   "repeats": 1,
+   "evidence": "HTML: this gain training linear probes",
+   "elsewhere": {
+    "joined": 35,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 8,
+   "printed": "Ap-/pendix",
+   "word": "Appendix",
+   "kind": "split",
+   "tier": "pdf",
+   "context": "across all five benchmarks (Ap-/pendix B.5, Figure 8). Even",
+   "repeats": 1,
+   "elsewhere": {
+    "joined": 18,
+    "hyphenated": 0
+   }
+  }
+ ],
+ "excluded": []
+}

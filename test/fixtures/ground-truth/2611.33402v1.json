@@ -282,6 +282,11 @@
       "text_directly_under": true
     },
     {
+      "text": "Prose guidance, δ = 0.75 (excerpt).",
+      "page": 11,
+      "text_directly_under": true
+    },
+    {
       "text": "F Prose Guidance and Verification Behavior",
       "page": 12,
       "text_directly_under": true
@@ -298,6 +303,16 @@
     },
     {
       "text": "I Jev Router",
+      "page": 13,
+      "text_directly_under": true
+    },
+    {
+      "text": "ViBench request.",
+      "page": 13,
+      "text_directly_under": true
+    },
+    {
+      "text": "Terminal-Bench request.",
       "page": 13,
       "text_directly_under": true
     },
@@ -515,6 +530,11 @@
       "page": 1,
       "item": "line_end_hyphens bench-/marks",
       "why": "Changed 2026-12-10: context read \"2026), and\"; the PDF prints \"(Kwa et al., 2025), and\" and \"trend:\". Every quoted string in this file was then checked against the PDF text layer, and each mismatch against the page image."
+    },
+    {
+      "page": 11,
+      "item": "headings",
+      "why": "Added on 2026-12-11: \"Prose guidance, δ = 0.75 (excerpt).\" (p11), \"ViBench request.\" and \"Terminal-Bench request.\" (p13) are printed in bold, each alone on its line above an indented quote, the shape of 2611.27139v1's \"Area chair.\" headings. Read on the page images; each is in the page's text layer as written."
     }
   ]
 }

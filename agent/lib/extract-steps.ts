@@ -138,6 +138,7 @@ export async function stagePaper(
 }
 
 export interface ExtractionRun {
+  /** From the report this run wrote: runExtraction removes any older one before the harness starts. */
   verdict: "PASS" | "FAIL" | "MISSING";
   /** The harness command's exit status. `run` exits 0 only for PASS with a clean validate stage, 1 for FAIL and for a crash. */
   exit_code: number;
@@ -154,6 +155,8 @@ export async function runExtraction(ctx: WorkflowStepToolContext, id: string): P
   "use step";
   requireId(id);
   const sandbox = await ctx.getSandbox();
+  const clear = await sandbox.run({ command: core.clearReportCommand(id) });
+  if (clear.exitCode !== 0) throw new Error(`extract_pdf: could not remove an old validation report (exit ${clear.exitCode})`);
   const r = await sandbox.run({ command: core.runCommand(id), env: { ...core.EXTRACT_ENV } });
   const timedOut = core.TIMED_OUT_EXIT_CODES.includes(r.exitCode);
   const report = timedOut ? null : await readBounded(sandbox, `${core.bundleDir(id)}/validation_report.md`, core.MAX_REPORT_BYTES);
@@ -175,9 +178,12 @@ export async function runExtraction(ctx: WorkflowStepToolContext, id: string): P
  * the whole bundle. extraction.json is written here, from this step's own values, with the hidden-text counts of every
  * file that has any.
  */
-export async function uploadBundle(ctx: WorkflowStepToolContext, id: string, pdf: { sha256: string; bytes: number }): Promise<ExtractResult> {
+export async function uploadBundle(ctx: WorkflowStepToolContext, id: string, pdf: { sha256: string; bytes: number }, run: ExtractionRun): Promise<ExtractResult> {
   "use step";
   requireId(id);
+  // only the bundle of a run that exited 0 with a PASS report of its own, whoever calls this
+  if (run.timed_out || run.exit_code !== 0 || run.verdict !== "PASS")
+    return { extracted: false, verdict: run.timed_out ? null : run.verdict, files: null, error: run.verdict === "FAIL" ? "verdict_fail" : "extraction_failed" };
   const refuse = (error: ExtractError): ExtractResult => ({ extracted: false, verdict: "PASS", files: null, error });
   const sandbox = await ctx.getSandbox();
   const dir = core.bundleDir(id);
@@ -229,6 +235,7 @@ export async function uploadBundle(ctx: WorkflowStepToolContext, id: string, pdf
     command: core.extractCommand(id),
     harness: core.HARNESS,
     paper_desk_commit: process.env.VERCEL_GIT_COMMIT_SHA ?? null,
+    exit_code: run.exit_code,
     verdict: report.verdict,
     accounted: report.accounted,
     exact: report.exact,
@@ -338,6 +345,8 @@ export async function openPaperPr(id: string, gate: Extract<PaperGate, { ok: tru
   const index = parseObject(await text("index.json"));
   const extraction = parseObject(await text(core.EXTRACTION_JSON));
   if (!index || !extraction) return { ok: false, code: "bundle_json_invalid" };
+  // uploadBundle records the harness's exit status; a bundle from a run that did not exit 0 is not published
+  if (extraction.exit_code !== 0) return { ok: false, code: "run_not_clean" };
   if (index.arxiv_id !== id || extraction.arxiv_id !== id) return { ok: false, code: "id_mismatch" };
   const pdf = extraction.pdf;
   if (pdf === null || typeof pdf !== "object" || (pdf as { sha256?: unknown }).sha256 !== gate.pdf_sha256) return { ok: false, code: "pdf_hash_mismatch" };

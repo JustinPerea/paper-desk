@@ -20,6 +20,11 @@ export interface BoundedFetchOptions {
   redirect?: RequestRedirect;
   /** When set, skips reading the response body unless res.status === onlyReadStatus. */
   onlyReadStatus?: number;
+  /**
+   * When set, a response with a Content-Encoding header is returned without its body, so fetch never decodes it.
+   * The caller sees the header in `contentEncoding` and refuses the response.
+   */
+  refuseContentEncoding?: boolean;
 }
 
 /**
@@ -86,8 +91,8 @@ export async function fetchBoundedText(
 export async function fetchBoundedBytes(
   url: string,
   options: BoundedFetchOptions,
-): Promise<{ status: number; ok: boolean; location: string | null; bytes: Uint8Array }> {
-  const { maxBytes, timeoutMs = FETCH_TIMEOUT_MS, method, headers, body, redirect, onlyReadStatus } = options;
+): Promise<{ status: number; ok: boolean; location: string | null; contentEncoding: string | null; bytes: Uint8Array }> {
+  const { maxBytes, timeoutMs = FETCH_TIMEOUT_MS, method, headers, body, redirect, onlyReadStatus, refuseContentEncoding } = options;
   const init: RequestInit = {
     ...(method === undefined ? {} : { method }),
     ...(headers === undefined ? {} : { headers }),
@@ -97,9 +102,10 @@ export async function fetchBoundedBytes(
   };
   const res = await fetch(url, init);
   const location = res.headers.get("location");
-  if (onlyReadStatus !== undefined && res.status !== onlyReadStatus) {
+  const contentEncoding = res.headers.get("content-encoding");
+  if ((onlyReadStatus !== undefined && res.status !== onlyReadStatus) || (refuseContentEncoding && contentEncoding !== null)) {
     await res.body?.cancel().catch(() => {});
-    return { status: res.status, ok: res.ok, location, bytes: new Uint8Array(0) };
+    return { status: res.status, ok: res.ok, location, contentEncoding, bytes: new Uint8Array(0) };
   }
   const contentLength = res.headers.get("content-length");
   if (contentLength !== null) {
@@ -112,7 +118,7 @@ export async function fetchBoundedBytes(
   if (!res.body) {
     const buf = new Uint8Array(await res.arrayBuffer());
     if (buf.byteLength > maxBytes) throw new ResponseTooLargeError(maxBytes);
-    return { status: res.status, ok: res.ok, location, bytes: buf };
+    return { status: res.status, ok: res.ok, location, contentEncoding, bytes: buf };
   }
   const reader = res.body.getReader();
   const chunks: Uint8Array[] = [];
@@ -138,5 +144,5 @@ export async function fetchBoundedBytes(
     bytes.set(c, offset);
     offset += c.byteLength;
   }
-  return { status: res.status, ok: res.ok, location, bytes };
+  return { status: res.status, ok: res.ok, location, contentEncoding, bytes };
 }

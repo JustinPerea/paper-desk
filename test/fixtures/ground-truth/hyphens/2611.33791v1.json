@@ -1,0 +1,2834 @@
+{
+ "id": "2611.33791v1",
+ "found": 201,
+ "entries": [
+  {
+   "page": 1,
+   "printed": "fi-/nance",
+   "word": "finance",
+   "kind": "split",
+   "tier": "html",
+   "context": "in domains such as fi-/nance, legal, and manufacturing, on",
+   "repeats": 1,
+   "evidence": "HTML: such as finance legal and",
+   "elsewhere": {
+    "joined": 1,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 1,
+   "printed": "re-/view",
+   "word": "review",
+   "kind": "split",
+   "tier": "html",
+   "context": "incur costly additional human re-/view and correction, especially if",
+   "repeats": 1,
+   "evidence": "HTML: additional human review and correction",
+   "elsewhere": {
+    "joined": 7,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 1,
+   "printed": "LongArray-/Extract",
+   "word": "LongArray-Extract",
+   "kind": "compound",
+   "tier": "html",
+   "context": "such as ExtractBench [25], LongArray-/Extract [6], and VAREX [2].",
+   "repeats": 1,
+   "evidence": "HTML: extractbench 25 longarray-extract 6 and",
+   "elsewhere": {
+    "joined": 0,
+    "hyphenated": 5
+   }
+  },
+  {
+   "page": 1,
+   "printed": "ex-/tractors",
+   "word": "extractors",
+   "kind": "split",
+   "tier": "html",
+   "context": "extraction workloads. However, many ex-/tractors now rank above 95%",
+   "repeats": 1,
+   "evidence": "HTML: however many extractors now rank",
+   "elsewhere": {
+    "joined": 11,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 1,
+   "printed": "De-/spite",
+   "word": "Despite",
+   "kind": "split",
+   "tier": "html",
+   "context": "(VLMs) and their harnesses. De-/spite this, many real-world documents",
+   "repeats": 1,
+   "evidence": "HTML: their harnesses despite this many",
+   "elsewhere": {
+    "joined": 2,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 1,
+   "printed": "ex-/traction",
+   "word": "extraction",
+   "kind": "split",
+   "tier": "html",
+   "context": "documents still suffer poor ex-/traction performance, even with the",
+   "repeats": 1,
+   "evidence": "HTML: suffer poor extraction performance even",
+   "elsewhere": {
+    "joined": 86,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 1,
+   "printed": "mod-/els",
+   "word": "models",
+   "kind": "split",
+   "tier": "html",
+   "context": "with the most powerful mod-/els. Domains such as engineering",
+   "repeats": 1,
+   "evidence": "HTML: most powerful models domains such",
+   "elsewhere": {
+    "joined": 7,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 1,
+   "printed": "con-/stitutes",
+   "word": "constitutes",
+   "kind": "split",
+   "tier": "html",
+   "context": "even textual elements. This con-/stitutes a long tail of",
+   "repeats": 1,
+   "evidence": "HTML: elements this constitutes a long",
+   "elsewhere": {
+    "joined": 0,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 1,
+   "printed": "practition-/ers",
+   "word": "practitioners",
+   "kind": "split",
+   "tier": "html",
+   "context": "makes it difficult for practition-/ers to assess which extractor",
+   "repeats": 1,
+   "evidence": "HTML: difficult for practitioners to assess",
+   "elsewhere": {
+    "joined": 0,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 1,
+   "printed": "bench-/mark",
+   "word": "benchmark",
+   "kind": "split",
+   "tier": "html",
+   "context": "present ExtractBench Pro, a bench-/mark for the long tail",
+   "repeats": 6,
+   "evidence": "HTML: pro a benchmark for the",
+   "elsewhere": {
+    "joined": 18,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 1,
+   "printed": "cod-/ing",
+   "word": "coding",
+   "kind": "split",
+   "tier": "html",
+   "context": "synthetic document generation, using cod-/ing agents to write deterministic",
+   "repeats": 2,
+   "evidence": "HTML: generation using coding agents to",
+   "elsewhere": {
+    "joined": 42,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 1,
+   "printed": "instanti-/ated",
+   "word": "instantiated",
+   "kind": "split",
+   "tier": "html",
+   "context": "components that can be instanti-/ated into elements which are",
+   "repeats": 1,
+   "evidence": "HTML: can be instantiated into elements",
+   "elsewhere": {
+    "joined": 1,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 1,
+   "printed": "con-/sists",
+   "word": "consists",
+   "kind": "split",
+   "tier": "html",
+   "context": "difficulty. The resulting dataset con-/sists of 100 documents split",
+   "repeats": 1,
+   "evidence": "HTML: resulting dataset consists of 100",
+   "elsewhere": {
+    "joined": 0,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 1,
+   "printed": "ag-/gregation",
+   "word": "aggregation",
+   "kind": "split",
+   "tier": "html",
+   "context": "rules, custom terminology, conditional ag-/gregation, relational diagrams, charts and",
+   "repeats": 2,
+   "uncounted": [
+    {
+     "page": 8,
+     "why": "across the cells of Table 4"
+    }
+   ],
+   "evidence": "HTML: terminology conditional aggregation relational diagrams",
+   "elsewhere": {
+    "joined": 20,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 2,
+   "printed": "Nev-/ertheless",
+   "word": "Nevertheless",
+   "kind": "split",
+   "tier": "html",
+   "context": "reasoning and code execution. Nev-/ertheless, the benchmark is difficult",
+   "repeats": 1,
+   "evidence": "HTML: code execution nevertheless the benchmark",
+   "elsewhere": {
+    "joined": 0,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 2,
+   "printed": "cost-/quality",
+   "word": "cost-quality",
+   "kind": "compound",
+   "tier": "html",
+   "context": "lower end of the cost-/quality frontier. LlamaExtract’s highest-accuracy offering,",
+   "repeats": 1,
+   "evidence": "HTML: of the cost-quality frontier llamaextract",
+   "elsewhere": {
+    "joined": 0,
+    "hyphenated": 3
+   }
+  },
+  {
+   "page": 2,
+   "printed": "offer-/ing",
+   "word": "offering",
+   "kind": "split",
+   "tier": "html",
+   "context": "cost-quality frontier. LlamaExtract’s highest-accuracy offer-/ing, Agentic Plus Max Effort,",
+   "repeats": 1,
+   "evidence": "HTML: s highest-accuracy offering agentic plus",
+   "elsewhere": {
+    "joined": 0,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 2,
+   "printed": "per-/fectly",
+   "word": "perfectly",
+   "kind": "split",
+   "tier": "html",
+   "context": "Effort, extracts 56 documents per-/fectly at 36.6¢ per page,",
+   "repeats": 2,
+   "evidence": "HTML: 56 documents perfectly at 36",
+   "elsewhere": {
+    "joined": 8,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 2,
+   "printed": "docu-/ments",
+   "word": "documents",
+   "kind": "split",
+   "tier": "html",
+   "context": "compared with 59 perfect docu-/ments by Codex GPT-6 Astra",
+   "repeats": 1,
+   "evidence": "HTML: 59 perfect documents by codex",
+   "elsewhere": {
+    "joined": 95,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 2,
+   "printed": "docu-/ments",
+   "word": "documents",
+   "kind": "split",
+   "tier": "html",
+   "context": "configurable framework for generating docu-/ments and ground truth together.",
+   "repeats": 1,
+   "evidence": "HTML: for generating documents and ground",
+   "elsewhere": {
+    "joined": 95,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 2,
+   "printed": "de-/terministically",
+   "word": "deterministically",
+   "kind": "split",
+   "tier": "html",
+   "context": "ground truth together. Generators de-/terministically assemble high-fidelity documents modelled",
+   "repeats": 1,
+   "evidence": "HTML: together generators deterministically assemble high-fidelity",
+   "elsewhere": {
+    "joined": 1,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 2,
+   "printed": "mod-/elled",
+   "word": "modelled",
+   "kind": "split",
+   "tier": "html",
+   "context": "deterministically assemble high-fidelity documents mod-/elled after real-life examples. They",
+   "repeats": 1,
+   "evidence": "HTML: high-fidelity documents modelled after real-life",
+   "elsewhere": {
+    "joined": 0,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 2,
+   "printed": "docu-/ment",
+   "word": "document",
+   "kind": "split",
+   "tier": "html",
+   "context": "challenging benchmark for schema-guided docu-/ment extraction. ExtractBench Pro covers",
+   "repeats": 3,
+   "evidence": "HTML: for schema-guided document extraction extractbench",
+   "elsewhere": {
+    "joined": 101,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 2,
+   "printed": "busi-/ness",
+   "word": "business",
+   "kind": "split",
+   "tier": "html",
+   "context": "ExtractBench Pro covers seven busi-/ness domains and six challenge",
+   "repeats": 1,
+   "evidence": "HTML: covers seven business domains and",
+   "elsewhere": {
+    "joined": 1,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 2,
+   "printed": "doc-/ument",
+   "word": "document",
+   "kind": "split",
+   "tier": "html",
+   "context": "six challenge groups requiring doc-/ument rules, calculations, and visual",
+   "repeats": 1,
+   "evidence": "HTML: groups requiring document rules calculations",
+   "elsewhere": {
+    "joined": 101,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 2,
+   "printed": "sys-/tems",
+   "word": "systems",
+   "kind": "split",
+   "tier": "html",
+   "context": "evaluation of frontier extraction sys-/tems. We compare ten coding",
+   "repeats": 1,
+   "evidence": "HTML: frontier extraction systems we compare",
+   "elsewhere": {
+    "joined": 37,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 2,
+   "printed": "extrac-/tion",
+   "word": "extraction",
+   "kind": "split",
+   "tier": "html",
+   "context": "coding agents and eight extrac-/tion API configurations on Value",
+   "repeats": 3,
+   "evidence": "HTML: and eight extraction api configurations",
+   "elsewhere": {
+    "joined": 86,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 2,
+   "printed": "ex-/amine",
+   "word": "examine",
+   "kind": "split",
+   "tier": "html",
+   "context": "and completion time. We ex-/amine their traces and mistakes",
+   "repeats": 1,
+   "evidence": "HTML: time we examine their traces",
+   "elsewhere": {
+    "joined": 0,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 2,
+   "printed": "ex-/traction",
+   "word": "extraction",
+   "kind": "split",
+   "tier": "html",
+   "context": "for Document Extraction. Single-pass ex-/traction involves a general-purpose or",
+   "repeats": 1,
+   "evidence": "HTML: extraction single-pass extraction involves a",
+   "elsewhere": {
+    "joined": 86,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 2,
+   "printed": "chal-/lenges",
+   "word": "challenges",
+   "kind": "split",
+   "tier": "html",
+   "context": "and output limits are chal-/lenges for long tasks [8,",
+   "repeats": 1,
+   "evidence": "HTML: limits are challenges for long",
+   "elsewhere": {
+    "joined": 14,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 2,
+   "printed": "pro-/cess",
+   "word": "process",
+   "kind": "split",
+   "tier": "html",
+   "context": "code to navigate pages, pro-/cess records, and check a",
+   "repeats": 1,
+   "evidence": "HTML: navigate pages process records and",
+   "elsewhere": {
+    "joined": 2,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 2,
+   "printed": "out-/put",
+   "word": "output",
+   "kind": "split",
+   "tier": "html",
+   "context": "document processing and structured out-/put. Services such as Datalab,",
+   "repeats": 1,
+   "evidence": "HTML: and structured output services such",
+   "elsewhere": {
+    "joined": 6,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 2,
+   "printed": "loca-/tions",
+   "word": "locations",
+   "kind": "split",
+   "tier": "html",
+   "context": "some also return source loca-/tions [3, 5, 16, 20].",
+   "repeats": 1,
+   "evidence": "HTML: return source locations 3 5",
+   "elsewhere": {
+    "joined": 1,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 2,
+   "printed": "inter-/pretation",
+   "word": "interpretation",
+   "kind": "split",
+   "tier": "html",
+   "context": "combinations of reasoning, visual inter-/pretation, and long-document navigation.",
+   "repeats": 1,
+   "evidence": "HTML: reasoning visual interpretation and long-document",
+   "elsewhere": {
+    "joined": 21,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 3,
+   "printed": "pre-/defined",
+   "word": "predefined",
+   "kind": "split",
+   "tier": "html",
+   "context": "benchmarks evaluate a single pre-/defined set of fields. FUNSD",
+   "repeats": 1,
+   "evidence": "HTML: a single predefined set of",
+   "elsewhere": {
+    "joined": 0,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 3,
+   "printed": "Contex-/tual",
+   "word": "Contextual",
+   "kind": "split",
+   "tier": "html",
+   "context": "provided at extraction time. Contex-/tual AI’s ExtractBench emphasizes schema",
+   "repeats": 1,
+   "evidence": "HTML: extraction time contextual ai s",
+   "elsewhere": {
+    "joined": 1,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 3,
+   "printed": "con-/ditions",
+   "word": "conditions",
+   "kind": "split",
+   "tier": "html",
+   "context": "schemas, layouts, and document con-/ditions [2, 12]. LongArray-Extract tests",
+   "repeats": 1,
+   "evidence": "HTML: and document conditions 2 12",
+   "elsewhere": {
+    "joined": 3,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 3,
+   "printed": "com-/plete",
+   "word": "complete",
+   "kind": "split",
+   "tier": "html",
+   "context": "LongArray-Extract tests recovery of com-/plete record arrays as their",
+   "repeats": 1,
+   "evidence": "HTML: recovery of complete record arrays",
+   "elsewhere": {
+    "joined": 3,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 3,
+   "printed": "simulta-/neous",
+   "word": "simultaneous",
+   "kind": "split",
+   "tier": "html",
+   "context": "[25]. It introduces the simulta-/neous evaluation of systems along",
+   "repeats": 1,
+   "evidence": "HTML: introduces the simultaneous evaluation of",
+   "elsewhere": {
+    "joined": 0,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 3,
+   "printed": "ex-/traction",
+   "word": "extraction",
+   "kind": "split",
+   "tier": "html",
+   "context": "the long tail of ex-/traction tasks that remain difficult",
+   "repeats": 2,
+   "evidence": "HTML: tail of extraction tasks that",
+   "elsewhere": {
+    "joined": 86,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 3,
+   "printed": "docu-/ments",
+   "word": "documents",
+   "kind": "split",
+   "tier": "html",
+   "context": "Synthetic Document Generation. Synthetic docu-/ments support evaluation by pairing",
+   "repeats": 1,
+   "evidence": "HTML: generation synthetic documents support evaluation",
+   "elsewhere": {
+    "joined": 95,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 3,
+   "printed": "con-/trol",
+   "word": "control",
+   "kind": "split",
+   "tier": "html",
+   "context": "is to achieve this con-/trol while capturing the diversity",
+   "repeats": 1,
+   "evidence": "HTML: achieve this control while capturing",
+   "elsewhere": {
+    "joined": 5,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 3,
+   "printed": "re-/alism",
+   "word": "realism",
+   "kind": "split",
+   "tier": "html",
+   "context": "[4, 13, 19]. Achieving re-/alism through these approaches depends",
+   "repeats": 1,
+   "evidence": "HTML: 19 achieving realism through these",
+   "elsewhere": {
+    "joined": 5,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 3,
+   "printed": "DocD-/jinn",
+   "word": "DocDjinn",
+   "kind": "split",
+   "tier": "html",
+   "context": "construction rules. DocGenie and DocD-/jinn use reference images to",
+   "repeats": 1,
+   "evidence": "HTML: docgenie and docdjinn use reference",
+   "elsewhere": {
+    "joined": 2,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 3,
+   "printed": "con-/tent",
+   "word": "content",
+   "kind": "split",
+   "tier": "html",
+   "context": "images to guide VLM-generated con-/tent and layout, with DocDjinn",
+   "repeats": 1,
+   "evidence": "HTML: guide vlm-generated content and layout",
+   "elsewhere": {
+    "joined": 9,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 3,
+   "printed": "an-/notations",
+   "word": "annotations",
+   "kind": "split",
+   "tier": "html",
+   "context": "DocDjinn also producing task an-/notations [9, 14]. This offers",
+   "repeats": 1,
+   "evidence": "HTML: producing task annotations 9 14",
+   "elsewhere": {
+    "joined": 11,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 3,
+   "printed": "hallu-/cinations",
+   "word": "hallucinations",
+   "kind": "split",
+   "tier": "html",
+   "context": "document generation can introduce hallu-/cinations and reduce reproducibility [9].",
+   "repeats": 1,
+   "evidence": "HTML: can introduce hallucinations and reduce",
+   "elsewhere": {
+    "joined": 0,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 3,
+   "printed": "pro-/grams",
+   "word": "programs",
+   "kind": "split",
+   "tier": "html",
+   "context": "to make sophisticated generation pro-/grams practical to implement and",
+   "repeats": 1,
+   "evidence": "HTML: sophisticated generation programs practical to",
+   "elsewhere": {
+    "joined": 8,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 3,
+   "printed": "doc-/uments",
+   "word": "documents",
+   "kind": "split",
+   "tier": "html",
+   "context": "resulting programs jointly produce doc-/uments, schemas, and annotations through",
+   "repeats": 3,
+   "evidence": "HTML: jointly produce documents schemas and",
+   "elsewhere": {
+    "joined": 95,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 3,
+   "printed": "sys-/tems",
+   "word": "systems",
+   "kind": "split",
+   "tier": "html",
+   "context": "tasks for frontier extraction sys-/tems.",
+   "anchor": [
+    1,
+    0
+   ],
+   "repeats": 7,
+   "evidence": "HTML: for frontier extraction systems",
+   "elsewhere": {
+    "joined": 37,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 3,
+   "printed": "Extrac-/tion",
+   "word": "Extraction",
+   "kind": "split",
+   "tier": "html",
+   "context": "3 Controllable Synthesis of Extrac-/tion Tasks",
+   "repeats": 2,
+   "evidence": "HTML: synthesis of extraction tasks to",
+   "elsewhere": {
+    "joined": 86,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 3,
+   "printed": "pre-/sentation",
+   "word": "presentation",
+   "kind": "split",
+   "tier": "html",
+   "context": "and whose content and pre-/sentation can be varied to",
+   "repeats": 1,
+   "evidence": "HTML: content and presentation can be",
+   "elsewhere": {
+    "joined": 7,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 3,
+   "printed": "intro-/duce",
+   "word": "introduce",
+   "kind": "split",
+   "tier": "html",
+   "context": "to control difficulty. We intro-/duce a synthesis framework that",
+   "repeats": 1,
+   "evidence": "HTML: difficulty we introduce a synthesis",
+   "elsewhere": {
+    "joined": 4,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 3,
+   "printed": "con-/ventions",
+   "word": "conventions",
+   "kind": "split",
+   "tier": "html",
+   "context": "that turns structures and con-/ventions from real documents into",
+   "repeats": 1,
+   "evidence": "HTML: structures and conventions from real",
+   "elsewhere": {
+    "joined": 3,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 3,
+   "printed": "genera-/tion",
+   "word": "generation",
+   "kind": "split",
+   "tier": "html",
+   "context": "real documents into configurable genera-/tion programs (Figure 2). We",
+   "repeats": 1,
+   "evidence": "HTML: into configurable generation programs figure",
+   "elsewhere": {
+    "joined": 9,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 3,
+   "printed": "extrac-/tion",
+   "word": "extraction",
+   "kind": "split",
+   "tier": "html",
+   "context": "We first formalize the extrac-/tion task (Section 3.1). The",
+   "repeats": 1,
+   "evidence": "HTML: formalize the extraction task section",
+   "elsewhere": {
+    "joined": 86,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 3,
+   "printed": "docu-/ments",
+   "word": "documents",
+   "kind": "split",
+   "tier": "html",
+   "context": "presentation, while jointly generating docu-/ments, extraction schemas, and annotations",
+   "repeats": 1,
+   "evidence": "HTML: jointly generating documents extraction schemas",
+   "elsewhere": {
+    "joined": 95,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 3,
+   "printed": "feed-/back",
+   "word": "feedback",
+   "kind": "split",
+   "tier": "html",
+   "context": "real references and validation feed-/back (Section 3.3).",
+   "repeats": 1,
+   "evidence": "HTML: and validation feedback section 3",
+   "elsewhere": {
+    "joined": 5,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 4,
+   "printed": "val-/ues",
+   "word": "values",
+   "kind": "split",
+   "tier": "html",
+   "context": "must return all requested val-/ues and records that are",
+   "repeats": 1,
+   "evidence": "HTML: all requested values and records",
+   "elsewhere": {
+    "joined": 28,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 4,
+   "printed": "evi-/dence",
+   "word": "evidence",
+   "kind": "split",
+   "tier": "html",
+   "context": "the document supplies the evi-/dence needed to determine their",
+   "repeats": 1,
+   "evidence": "HTML: supplies the evidence needed to",
+   "elsewhere": {
+    "joined": 15,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 4,
+   "printed": "for-/matting",
+   "word": "formatting",
+   "kind": "split",
+   "tier": "html",
+   "context": "such as instructions for for-/matting, when to extract null,",
+   "repeats": 1,
+   "evidence": "HTML: instructions for formatting when to",
+   "elsewhere": {
+    "joined": 1,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 4,
+   "printed": "num-/ber",
+   "word": "number",
+   "kind": "split",
+   "tier": "html",
+   "context": "scalar value (null, text, num-/ber, boolean) in the extracted",
+   "repeats": 1,
+   "evidence": "HTML: null text number boolean in",
+   "elsewhere": {
+    "joined": 5,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 4,
+   "printed": "anno-/tated",
+   "word": "annotated",
+   "kind": "split",
+   "tier": "html",
+   "context": "object may also be anno-/tated with one or more",
+   "repeats": 1,
+   "evidence": "HTML: also be annotated with one",
+   "elsewhere": {
+    "joined": 1,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 4,
+   "printed": "docu-/ments",
+   "word": "documents",
+   "kind": "split",
+   "tier": "html",
+   "context": "real documents. Real reference docu-/ments guide both the structures",
+   "repeats": 1,
+   "evidence": "HTML: real reference documents guide both",
+   "elsewhere": {
+    "joined": 95,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 4,
+   "printed": "in-/formation",
+   "word": "information",
+   "kind": "split",
+   "tier": "html",
+   "context": "we reproduce and the in-/formation we ask an extractor",
+   "repeats": 1,
+   "evidence": "HTML: and the information we ask",
+   "elsewhere": {
+    "joined": 7,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 4,
+   "printed": "deter-/ministic",
+   "word": "deterministic",
+   "kind": "split",
+   "tier": "html",
+   "context": "interpretation conventions in reusable, deter-/ministic programs called generators. Each",
+   "repeats": 1,
+   "evidence": "HTML: in reusable deterministic programs called",
+   "elsewhere": {
+    "joined": 6,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 4,
+   "printed": "pro-/duces",
+   "word": "produces",
+   "kind": "split",
+   "tier": "html",
+   "context": "called generators. Each generator pro-/duces a family of tasks",
+   "repeats": 2,
+   "evidence": "HTML: each generator produces a family",
+   "elsewhere": {
+    "joined": 1,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 4,
+   "printed": "pre-/sented",
+   "word": "presented",
+   "kind": "split",
+   "tier": "html",
+   "context": "supplies both the values pre-/sented in the document and",
+   "repeats": 1,
+   "evidence": "HTML: the values presented in the",
+   "elsewhere": {
+    "joined": 1,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 4,
+   "printed": "follow-/ing",
+   "word": "following",
+   "kind": "split",
+   "tier": "html",
+   "context": "data model and assembled follow-/ing a multi-level hierarchy. This",
+   "repeats": 1,
+   "evidence": "HTML: and assembled following a multi-level",
+   "elsewhere": {
+    "joined": 5,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 4,
+   "printed": "con-/tent",
+   "word": "content",
+   "kind": "split",
+   "tier": "html",
+   "context": "hierarchy. This separation allows con-/tent, visual style, and evidence",
+   "repeats": 1,
+   "evidence": "HTML: separation allows content visual style",
+   "elsewhere": {
+    "joined": 9,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 4,
+   "printed": "ta-/bles",
+   "word": "tables",
+   "kind": "split",
+   "tier": "html",
+   "context": "document components such as ta-/bles, charts, diagrams, and prose",
+   "repeats": 1,
+   "evidence": "HTML: such as tables charts diagrams",
+   "elsewhere": {
+    "joined": 10,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 4,
+   "printed": "con-/figuration",
+   "word": "configuration",
+   "kind": "split",
+   "tier": "html",
+   "context": "and styling from the con-/figuration. We render components using",
+   "repeats": 1,
+   "evidence": "HTML: from the configuration we render",
+   "elsewhere": {
+    "joined": 4,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 4,
+   "printed": "mul-/tiple",
+   "word": "multiple",
+   "kind": "split",
+   "tier": "html",
+   "context": "components are shared across mul-/tiple generators.",
+   "repeats": 1,
+   "evidence": "HTML: shared across multiple generators pages",
+   "elsewhere": {
+    "joined": 3,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 4,
+   "printed": "fiction-/alized",
+   "word": "fictionalized",
+   "kind": "split",
+   "tier": "html",
+   "context": "by reference documents are fiction-/alized and regenerated by the",
+   "repeats": 1,
+   "evidence": "HTML: documents are fictionalized and regenerated",
+   "elsewhere": {
+    "joined": 0,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 4,
+   "printed": "assem-/bled",
+   "word": "assembled",
+   "kind": "split",
+   "tier": "html",
+   "context": "level, the pages are assem-/bled, potentially with perception-related transformations,",
+   "repeats": 1,
+   "evidence": "HTML: pages are assembled potentially with",
+   "elsewhere": {
+    "joined": 2,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 4,
+   "printed": "transforma-/tions",
+   "word": "transformations",
+   "kind": "split",
+   "tier": "html",
+   "context": "assembled, potentially with perception-related transforma-/tions, and rendered as PDFs.",
+   "repeats": 1,
+   "evidence": "HTML: with perception-related transformations and rendered",
+   "elsewhere": {
+    "joined": 2,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 5,
+   "printed": "ran-/domness",
+   "word": "randomness",
+   "kind": "split",
+   "tier": "html",
+   "context": "shared data. Using seeded ran-/domness, the generator selects names",
+   "repeats": 1,
+   "evidence": "HTML: using seeded randomness the generator",
+   "elsewhere": {
+    "joined": 0,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 5,
+   "printed": "rea-/soning",
+   "word": "reasoning",
+   "kind": "split",
+   "tier": "html",
+   "context": "when extraction requires multiple rea-/soning steps. Different seeds and",
+   "repeats": 1,
+   "evidence": "HTML: requires multiple reasoning steps different",
+   "elsewhere": {
+    "joined": 21,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 5,
+   "printed": "docu-/ment",
+   "word": "document",
+   "kind": "split",
+   "tier": "html",
+   "context": "this practical across diverse docu-/ment families by adapting the",
+   "repeats": 1,
+   "evidence": "HTML: across diverse document families by",
+   "elsewhere": {
+    "joined": 101,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 5,
+   "printed": "out-/puts",
+   "word": "outputs",
+   "kind": "split",
+   "tier": "html",
+   "context": "code by comparing rendered out-/puts with the references. This",
+   "repeats": 1,
+   "evidence": "HTML: comparing rendered outputs with the",
+   "elsewhere": {
+    "joined": 17,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 5,
+   "printed": "atten-/tion",
+   "word": "attention",
+   "kind": "split",
+   "tier": "html",
+   "context": "references. This process combines atten-/tion to document-specific detail with",
+   "repeats": 1,
+   "evidence": "HTML: process combines attention to document-specific",
+   "elsewhere": {
+    "joined": 0,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 5,
+   "printed": "re-/produce",
+   "word": "reproduce",
+   "kind": "split",
+   "tier": "html",
+   "context": "to determine what to re-/produce and which outputs are",
+   "repeats": 1,
+   "evidence": "HTML: what to reproduce and which",
+   "elsewhere": {
+    "joined": 2,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 5,
+   "printed": "pro-/vide",
+   "word": "provide",
+   "kind": "split",
+   "tier": "html",
+   "context": "are acceptable. First, we pro-/vide the agent with reference",
+   "repeats": 1,
+   "evidence": "HTML: first we provide the agent",
+   "elsewhere": {
+    "joined": 2,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 5,
+   "printed": "reason-/ing",
+   "word": "reasoning",
+   "kind": "split",
+   "tier": "html",
+   "context": "document, extraction schema, or reason-/ing required for extraction. Within",
+   "repeats": 1,
+   "evidence": "HTML: schema or reasoning required for",
+   "elsewhere": {
+    "joined": 21,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 5,
+   "printed": "an-/swer",
+   "word": "answer",
+   "kind": "split",
+   "tier": "html",
+   "context": "model, rendering components, and an-/swer logic needed for that",
+   "repeats": 1,
+   "evidence": "HTML: components and answer logic needed",
+   "elsewhere": {
+    "joined": 11,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 5,
+   "printed": "gen-/erated",
+   "word": "generated",
+   "kind": "split",
+   "tier": "html",
+   "context": "of verifiers to assess gen-/erated outputs. We combine programmatic",
+   "repeats": 1,
+   "evidence": "HTML: to assess generated outputs we",
+   "elsewhere": {
+    "joined": 7,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 5,
+   "printed": "be-/havior",
+   "word": "behavior",
+   "kind": "split",
+   "tier": "html",
+   "context": "visual fidelity and task be-/havior. The resulting program encodes",
+   "repeats": 1,
+   "evidence": "HTML: and task behavior the resulting",
+   "elsewhere": {
+    "joined": 0,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 5,
+   "printed": "vary-/ing",
+   "word": "varying",
+   "kind": "split",
+   "tier": "html",
+   "context": "further instances deterministically while vary-/ing their records and presentation.",
+   "repeats": 1,
+   "evidence": "HTML: deterministically while varying their records",
+   "elsewhere": {
+    "joined": 0,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 5,
+   "printed": "Ex-/tractBench",
+   "word": "ExtractBench",
+   "kind": "split",
+   "tier": "html",
+   "context": "criteria used to construct Ex-/tractBench Pro.",
+   "repeats": 2,
+   "evidence": "HTML: to construct extractbench pro 4",
+   "elsewhere": {
+    "joined": 39,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 5,
+   "printed": "require-/ments",
+   "word": "requirements",
+   "kind": "split",
+   "tier": "html",
+   "context": "domains, layouts, and reasoning require-/ments, while remaining difficult for",
+   "repeats": 1,
+   "evidence": "HTML: and reasoning requirements while remaining",
+   "elsewhere": {
+    "joined": 3,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 5,
+   "printed": "dif-/ficult",
+   "word": "difficult",
+   "kind": "split",
+   "tier": "html",
+   "context": "document and schema. Suitable dif-/ficult documents are scarce, access",
+   "repeats": 1,
+   "evidence": "HTML: schema suitable difficult documents are",
+   "elsewhere": {
+    "joined": 11,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 5,
+   "printed": "in-/clude",
+   "word": "include",
+   "kind": "split",
+   "tier": "html",
+   "context": "pose extraction challenges. These in-/clude document-specific rules, dependencies across",
+   "repeats": 1,
+   "evidence": "HTML: challenges these include document-specific rules",
+   "elsewhere": {
+    "joined": 6,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 5,
+   "printed": "sec-/tions",
+   "word": "sections",
+   "kind": "split",
+   "tier": "html",
+   "context": "document-specific rules, dependencies across sec-/tions, and visual structures that",
+   "repeats": 1,
+   "evidence": "HTML: dependencies across sections and visual",
+   "elsewhere": {
+    "joined": 3,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 5,
+   "printed": "gen-/erators",
+   "word": "generators",
+   "kind": "split",
+   "tier": "html",
+   "context": "in parallel to implement gen-/erators across domains and document",
+   "repeats": 1,
+   "evidence": "HTML: to implement generators across domains",
+   "elsewhere": {
+    "joined": 12,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 5,
+   "printed": "gen-/erators",
+   "word": "generators",
+   "kind": "split",
+   "tier": "html",
+   "context": "and document types. The gen-/erators share a bank of",
+   "repeats": 1,
+   "evidence": "HTML: types the generators share a",
+   "elsewhere": {
+    "joined": 12,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 6,
+   "printed": "per-/ceptual",
+   "word": "perceptual",
+   "kind": "split",
+   "tier": "html",
+   "context": "require several reasoning or per-/ceptual steps. For example, computing",
+   "repeats": 1,
+   "evidence": "HTML: reasoning or perceptual steps for",
+   "elsewhere": {
+    "joined": 0,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 6,
+   "printed": "al-/location",
+   "word": "allocation",
+   "kind": "split",
+   "tier": "html",
+   "context": "diagram and applying their al-/location percentages to amounts in",
+   "repeats": 1,
+   "evidence": "HTML: applying their allocation percentages to",
+   "elsewhere": {
+    "joined": 0,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 6,
+   "printed": "concen-/trations",
+   "word": "concentrations",
+   "kind": "split",
+   "tier": "html",
+   "context": "density and placement, including concen-/trations beyond those in typical",
+   "repeats": 1,
+   "evidence": "HTML: placement including concentrations beyond those",
+   "elsewhere": {
+    "joined": 0,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 6,
+   "printed": "re-/ject",
+   "word": "reject",
+   "kind": "split",
+   "tier": "html",
+   "context": "and capture conditions and re-/ject documents that are too",
+   "repeats": 1,
+   "evidence": "HTML: conditions and reject documents that",
+   "elsewhere": {
+    "joined": 0,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 6,
+   "printed": "ex-/tractors",
+   "word": "extractors",
+   "kind": "split",
+   "tier": "html",
+   "context": "an ensemble of pilot ex-/tractors, including coding agents and",
+   "repeats": 2,
+   "evidence": "HTML: of pilot extractors including coding",
+   "elsewhere": {
+    "joined": 11,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 6,
+   "printed": "out-/puts",
+   "word": "outputs",
+   "kind": "split",
+   "tier": "html",
+   "context": "schema, and score their out-/puts using the metrics in",
+   "repeats": 1,
+   "evidence": "HTML: score their outputs using the",
+   "elsewhere": {
+    "joined": 17,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 6,
+   "printed": "chal-/lenge",
+   "word": "challenge",
+   "kind": "split",
+   "tier": "html",
+   "context": "to resolve the intended chal-/lenge. When tasks are too",
+   "repeats": 1,
+   "evidence": "HTML: the intended challenge when tasks",
+   "elsewhere": {
+    "joined": 37,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 6,
+   "printed": "field-/level",
+   "word": "field-level",
+   "kind": "compound",
+   "tier": "html",
+   "context": "evaluation. We also inspect field-/level errors shared by many",
+   "repeats": 1,
+   "evidence": "HTML: also inspect field-level errors shared",
+   "elsewhere": {
+    "joined": 0,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 6,
+   "printed": "in-/dicate",
+   "word": "indicate",
+   "kind": "split",
+   "tier": "html",
+   "context": "systems, since these can in-/dicate ambiguous instructions, incorrect annotations,",
+   "repeats": 1,
+   "evidence": "HTML: these can indicate ambiguous instructions",
+   "elsewhere": {
+    "joined": 2,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 6,
+   "printed": "con-/tains",
+   "word": "contains",
+   "kind": "split",
+   "tier": "html",
+   "context": "composition. The resulting benchmark con-/tains 100 PDF documents produced",
+   "repeats": 1,
+   "evidence": "HTML: resulting benchmark contains 100 pdf",
+   "elsewhere": {
+    "joined": 5,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 6,
+   "printed": "an-/notations",
+   "word": "annotations",
+   "kind": "split",
+   "tier": "html",
+   "context": "and field counts. Grounding an-/notations are available for 81",
+   "repeats": 1,
+   "evidence": "HTML: counts grounding annotations are available",
+   "elsewhere": {
+    "joined": 11,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 6,
+   "printed": "bench-/mark",
+   "word": "benchmark",
+   "kind": "split",
+   "tier": "html",
+   "context": "expected values across the bench-/mark.",
+   "anchor": [
+    1,
+    0
+   ],
+   "repeats": 2,
+   "evidence": "HTML: across the benchmark 4 2",
+   "elsewhere": {
+    "joined": 18,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 6,
+   "printed": "propor-/tion",
+   "word": "proportion",
+   "kind": "split",
+   "tier": "html",
+   "context": "Value F1 reports the propor-/tion of 100 ExtractBench Pro",
+   "repeats": 2,
+   "evidence": "HTML: reports the proportion of 100",
+   "elsewhere": {
+    "joined": 1,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 6,
+   "printed": "extrac-/tor",
+   "word": "extractor",
+   "kind": "split",
+   "tier": "html",
+   "context": "the user of an extrac-/tor system may expect to",
+   "repeats": 2,
+   "evidence": "HTML: of an extractor system may",
+   "elsewhere": {
+    "joined": 21,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 6,
+   "printed": "docu-/ment",
+   "word": "document",
+   "kind": "split",
+   "tier": "html",
+   "context": "is measured using a docu-/ment’s recorded total cost in",
+   "repeats": 2,
+   "evidence": "HTML: using a document s recorded",
+   "elsewhere": {
+    "joined": 101,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 6,
+   "printed": "Ope-/nAI",
+   "word": "OpenAI",
+   "kind": "split",
+   "tier": "html",
+   "context": "ten coding-agent configurations from Ope-/nAI, Anthropic, Google, and Meta,",
+   "repeats": 1,
+   "evidence": "HTML: configurations from openai anthropic google",
+   "elsewhere": {
+    "joined": 2,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 7,
+   "printed": "docu-/ment",
+   "word": "document",
+   "kind": "split",
+   "tier": "html",
+   "context": "a three-hour limit per docu-/ment, including retries. Failed runs,",
+   "repeats": 2,
+   "evidence": "HTML: limit per document including retries",
+   "elsewhere": {
+    "joined": 101,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 7,
+   "printed": "denomi-/nator",
+   "word": "denominator",
+   "kind": "split",
+   "tier": "html",
+   "context": "remain in the accuracy denomi-/nator and score zero.",
+   "repeats": 1,
+   "evidence": "HTML: the accuracy denominator and score",
+   "elsewhere": {
+    "joined": 0,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 7,
+   "printed": "Lla-/maExtract",
+   "word": "LlamaExtract",
+   "kind": "split",
+   "tier": "html",
+   "context": "Astra, and 56 by Lla-/maExtract Agentic Plus Max. Interestingly,",
+   "repeats": 1,
+   "evidence": "HTML: 56 by llamaextract agentic plus",
+   "elsewhere": {
+    "joined": 45,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 7,
+   "printed": "sys-/tems",
+   "word": "systems",
+   "kind": "split",
+   "tier": "html",
+   "context": "extracted perfectly by all sys-/tems, demonstrating clear advantages and",
+   "repeats": 1,
+   "evidence": "HTML: by all systems demonstrating clear",
+   "elsewhere": {
+    "joined": 37,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 7,
+   "printed": "be-/tween",
+   "word": "between",
+   "kind": "split",
+   "tier": "html",
+   "context": "clear advantages and tradeoffs be-/tween systems; combined, 84 documents",
+   "repeats": 1,
+   "evidence": "HTML: and tradeoffs between systems combined",
+   "elsewhere": {
+    "joined": 3,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 7,
+   "printed": "cod-/ing",
+   "word": "coding",
+   "kind": "split",
+   "tier": "html",
+   "context": "lower latency, while non-Codex cod-/ing agents incur the largest",
+   "repeats": 1,
+   "evidence": "HTML: while non-codex coding agents incur",
+   "elsewhere": {
+    "joined": 42,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 7,
+   "printed": "demonstrat-/ing",
+   "word": "demonstrating",
+   "kind": "split",
+   "tier": "html",
+   "context": "than average Value F1, demonstrat-/ing that it is far",
+   "repeats": 1,
+   "evidence": "HTML: value f1 demonstrating that it",
+   "elsewhere": {
+    "joined": 2,
+    "hyphenated": 0
+   },
+   "flags": [
+    "continuation found after other text in content order: 'System Perfect Value F1 Value F1 Grounding F1 ¢/page Coding agents Codex GPT-6 A'"
+   ]
+  },
+  {
+   "page": 7,
+   "printed": "per-/fectly",
+   "word": "perfectly",
+   "kind": "split",
+   "tier": "html",
+   "context": "to extract a document per-/fectly (thereby solving all challenges",
+   "repeats": 1,
+   "evidence": "HTML: a document perfectly thereby solving",
+   "elsewhere": {
+    "joined": 8,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 7,
+   "printed": "doc-/ument",
+   "word": "document",
+   "kind": "split",
+   "tier": "html",
+   "context": "challenges present in that doc-/ument) than it is to",
+   "repeats": 1,
+   "evidence": "HTML: in that document than it",
+   "elsewhere": {
+    "joined": 101,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 8,
+   "printed": "be-/tween",
+   "word": "between",
+   "kind": "split",
+   "tier": "html",
+   "context": "cost clarifies the tradeoff be-/tween coding agents and extraction",
+   "repeats": 1,
+   "evidence": "HTML: the tradeoff between coding agents",
+   "elsewhere": {
+    "joined": 3,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 8,
+   "printed": "Cod-/ing",
+   "word": "Coding",
+   "kind": "split",
+   "tier": "html",
+   "context": "extraction APIs (Figure 4). Cod-/ing agents reach the highest",
+   "repeats": 1,
+   "evidence": "HTML: figure 4 coding agents reach",
+   "elsewhere": {
+    "joined": 42,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 8,
+   "printed": "cus-/tom",
+   "word": "custom",
+   "kind": "split",
+   "tier": "html",
+   "context": "highest accuracy by writing cus-/tom scripts without a per-page",
+   "repeats": 1,
+   "evidence": "HTML: by writing custom scripts without",
+   "elsewhere": {
+    "joined": 10,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 8,
+   "printed": "special-/ized",
+   "word": "specialized",
+   "kind": "split",
+   "tier": "html",
+   "context": "a per-page budget, whereas special-/ized extraction APIs trade some",
+   "repeats": 1,
+   "evidence": "HTML: budget whereas specialized extraction apis",
+   "elsewhere": {
+    "joined": 11,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 8,
+   "printed": "pre-/dictable",
+   "word": "predictable",
+   "kind": "split",
+   "tier": "html",
+   "context": "some ceiling for lower, pre-/dictable per-page pricing. LlamaExtract Cost",
+   "repeats": 1,
+   "evidence": "HTML: for lower predictable per-page pricing",
+   "elsewhere": {
+    "joined": 0,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 8,
+   "printed": "Agen-/tic",
+   "word": "Agentic",
+   "kind": "split",
+   "tier": "html",
+   "context": "observed cost-quality frontier. LlamaExtract Agen-/tic outperforms most competing APIs",
+   "repeats": 1,
+   "evidence": "HTML: frontier llamaextract agentic outperforms most",
+   "elsewhere": {
+    "joined": 46,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 8,
+   "printed": "cod-/ing",
+   "word": "coding",
+   "kind": "split",
+   "tier": "html",
+   "context": "competing APIs and mid-tier cod-/ing agents, while Agentic Plus",
+   "repeats": 1,
+   "evidence": "HTML: and mid-tier coding agents while",
+   "elsewhere": {
+    "joined": 42,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 8,
+   "printed": "Data-/lab",
+   "word": "Datalab",
+   "kind": "split",
+   "tier": "html",
+   "context": "single pages and ties Data-/lab Accurate on conditional aggregation,",
+   "repeats": 1,
+   "evidence": "HTML: and ties datalab accurate on",
+   "elsewhere": {
+    "joined": 20,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 8,
+   "printed": "LlamaEx-/tract",
+   "word": "LlamaExtract",
+   "kind": "split",
+   "tier": "html",
+   "context": "on conditional aggregation, and LlamaEx-/tract Agentic Plus Max leads",
+   "repeats": 1,
+   "evidence": "HTML: aggregation and llamaextract agentic plus",
+   "elsewhere": {
+    "joined": 45,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 8,
+   "printed": "Agen-/tic",
+   "word": "Agentic",
+   "kind": "split",
+   "tier": "html",
+   "context": "Max leads custom terminology. Agen-/tic Plus Max, Claude Opus,",
+   "repeats": 1,
+   "evidence": "HTML: custom terminology agentic plus max",
+   "elsewhere": {
+    "joined": 46,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 8,
+   "printed": "inter-/mediate",
+   "word": "intermediate",
+   "kind": "split",
+   "tier": "html",
+   "context": "calls, generated scripts, and inter-/mediate outputs by coding agents.",
+   "repeats": 1,
+   "evidence": "HTML: scripts and intermediate outputs by",
+   "elsewhere": {
+    "joined": 1,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 8,
+   "printed": "ex-/tracted",
+   "word": "extracted",
+   "kind": "split",
+   "tier": "html",
+   "context": "task-specific programs that combined ex-/tracted observations with document-defined rules.",
+   "repeats": 1,
+   "evidence": "HTML: that combined extracted observations with",
+   "elsewhere": {
+    "joined": 5,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 8,
+   "printed": "ex-/ample",
+   "word": "example",
+   "kind": "split",
+   "tier": "html",
+   "context": "with document-defined rules. For ex-/ample, on a fund-structure document,",
+   "repeats": 1,
+   "evidence": "HTML: rules for example on a",
+   "elsewhere": {
+    "joined": 17,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 8,
+   "printed": "tran-/scribed",
+   "word": "transcribed",
+   "kind": "split",
+   "tier": "html",
+   "context": "fund-structure document, Codex Astra tran-/scribed ownership relationships from handwritten",
+   "repeats": 1,
+   "evidence": "HTML: codex astra transcribed ownership relationships",
+   "elsewhere": {
+    "joined": 0,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 8,
+   "printed": "dia-/grams",
+   "word": "diagrams",
+   "kind": "split",
+   "tier": "html",
+   "context": "ownership relationships from handwritten dia-/grams, extracted funding amounts from",
+   "repeats": 1,
+   "evidence": "HTML: from handwritten diagrams extracted funding",
+   "elsewhere": {
+    "joined": 25,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 8,
+   "printed": "prop-/agated",
+   "word": "propagated",
+   "kind": "split",
+   "tier": "html",
+   "context": "amounts from tables, and prop-/agated contributions through the resulting",
+   "repeats": 1,
+   "evidence": "HTML: tables and propagated contributions through",
+   "elsewhere": {
+    "joined": 0,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 8,
+   "printed": "dis-/tance",
+   "word": "distance",
+   "kind": "split",
+   "tier": "html",
+   "context": "the document’s week and dis-/tance rulers. It then used",
+   "repeats": 1,
+   "evidence": "HTML: week and distance rulers it",
+   "elsewhere": {
+    "joined": 0,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 8,
+   "printed": "calcu-/late",
+   "word": "calculate",
+   "kind": "split",
+   "tier": "html",
+   "context": "used geometric intersections to calcu-/late progress and crossing counts.",
+   "repeats": 1,
+   "evidence": "HTML: intersections to calculate progress and",
+   "elsewhere": {
+    "joined": 0,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 8,
+   "printed": "mis-/take",
+   "word": "mistake",
+   "kind": "split",
+   "tier": "html",
+   "context": "reasoning, as a single mis-/take made at any stage",
+   "repeats": 1,
+   "evidence": "HTML: a single mistake made at",
+   "elsewhere": {
+    "joined": 3,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 9,
+   "printed": "volun-/teers",
+   "word": "volunteers",
+   "kind": "split",
+   "tier": "html",
+   "context": "conducted asking six non-expert volun-/teers to compare ExtractBench and",
+   "repeats": 1,
+   "evidence": "HTML: six non-expert volunteers to compare",
+   "elsewhere": {
+    "joined": 0,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 9,
+   "printed": "ex-/traction",
+   "word": "extraction",
+   "kind": "split",
+   "tier": "html",
+   "context": "page sampled from real ex-/traction traffic, versus one page",
+   "repeats": 1,
+   "evidence": "HTML: from real extraction traffic versus",
+   "elsewhere": {
+    "joined": 86,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 9,
+   "printed": "ab-/stain",
+   "word": "abstain",
+   "kind": "split",
+   "tier": "html",
+   "context": "the real page, or ab-/stain. Detection rates were 23.8%",
+   "repeats": 1,
+   "evidence": "HTML: page or abstain detection rates",
+   "elsewhere": {
+    "joined": 0,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 9,
+   "printed": "Extract-/Bench",
+   "word": "ExtractBench",
+   "kind": "split",
+   "tier": "html",
+   "context": "ExtractBench Pro. Therefore, while Extract-/Bench Pro documents are easier",
+   "repeats": 1,
+   "evidence": "HTML: therefore while extractbench pro documents",
+   "elsewhere": {
+    "joined": 39,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 9,
+   "printed": "dis-/criminate",
+   "word": "discriminate",
+   "kind": "split",
+   "tier": "html",
+   "context": "easier than ExtractBench to dis-/criminate from real documents, it",
+   "repeats": 1,
+   "evidence": "HTML: extractbench to discriminate from real",
+   "elsewhere": {
+    "joined": 0,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 9,
+   "printed": "hand-/writing",
+   "word": "handwriting",
+   "kind": "split",
+   "tier": "html",
+   "context": "such as logos. Synthetic hand-/writing was easy to distinguish",
+   "repeats": 1,
+   "evidence": "HTML: logos synthetic handwriting was easy",
+   "elsewhere": {
+    "joined": 4,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 9,
+   "printed": "confidential-/ity",
+   "word": "confidentiality",
+   "kind": "split",
+   "tier": "html",
+   "context": "due to privacy and confidential-/ity concerns, and was deliberately",
+   "repeats": 1,
+   "evidence": "HTML: privacy and confidentiality concerns and",
+   "elsewhere": {
+    "joined": 0,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 9,
+   "printed": "bench-/mark",
+   "word": "benchmark",
+   "kind": "split",
+   "tier": "html",
+   "context": "deliberately avoided in this bench-/mark.",
+   "anchor": [
+    1,
+    0
+   ],
+   "repeats": 1,
+   "evidence": "HTML: in this benchmark 6 conclusion",
+   "elsewhere": {
+    "joined": 18,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 9,
+   "printed": "docu-/ment",
+   "word": "document",
+   "kind": "split",
+   "tier": "html",
+   "context": "built using configurable, deterministic docu-/ment generators. This approach lets",
+   "repeats": 2,
+   "evidence": "HTML: configurable deterministic document generators this",
+   "elsewhere": {
+    "joined": 101,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 9,
+   "printed": "extrac-/tion",
+   "word": "extraction",
+   "kind": "split",
+   "tier": "html",
+   "context": "approach lets us compose extrac-/tion challenges that remain difficult",
+   "repeats": 1,
+   "evidence": "HTML: us compose extraction challenges that",
+   "elsewhere": {
+    "joined": 86,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 9,
+   "printed": "docu-/ments",
+   "word": "documents",
+   "kind": "split",
+   "tier": "html",
+   "context": "extracts only 61% of docu-/ments perfectly, while specialized tiers",
+   "repeats": 3,
+   "evidence": "HTML: 61 of documents perfectly while",
+   "elsewhere": {
+    "joined": 95,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 9,
+   "printed": "LlamaEx-/tract",
+   "word": "LlamaExtract",
+   "kind": "split",
+   "tier": "html",
+   "context": "specialized tiers such as LlamaEx-/tract narrow the accuracy gap",
+   "repeats": 1,
+   "evidence": "HTML: such as llamaextract narrow the",
+   "elsewhere": {
+    "joined": 45,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 9,
+   "printed": "cod-/ing",
+   "word": "coding",
+   "kind": "split",
+   "tier": "html",
+   "context": "accuracy gap with general-purpose cod-/ing agents at lower per-page",
+   "repeats": 2,
+   "evidence": "HTML: with general-purpose coding agents at",
+   "elsewhere": {
+    "joined": 42,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 9,
+   "printed": "sophis-/ticated",
+   "word": "sophisticated",
+   "kind": "split",
+   "tier": "html",
+   "context": "coding agents can perform sophis-/ticated visual measurements and computations,",
+   "repeats": 1,
+   "evidence": "HTML: can perform sophisticated visual measurements",
+   "elsewhere": {
+    "joined": 3,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 9,
+   "printed": "rep-/resent",
+   "word": "represent",
+   "kind": "split",
+   "tier": "html",
+   "context": "challenge-dense documents do not rep-/resent ordinary workloads. Diversity was",
+   "repeats": 1,
+   "evidence": "HTML: do not represent ordinary workloads",
+   "elsewhere": {
+    "joined": 1,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 9,
+   "printed": "re-/port",
+   "word": "report",
+   "kind": "split",
+   "tier": "html",
+   "context": "extraction performance studied. We re-/port one result per system",
+   "repeats": 1,
+   "evidence": "HTML: studied we report one result",
+   "elsewhere": {
+    "joined": 11,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 10,
+   "printed": "extrac-/tion",
+   "word": "extraction",
+   "kind": "split",
+   "tier": "html",
+   "context": "benchmark for multi-modal structured extrac-/tion from documents. In Proceedings",
+   "repeats": 2,
+   "evidence": "HTML: multi-modal structured extraction from documents",
+   "elsewhere": {
+    "joined": 86,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 10,
+   "printed": "Ran-/jeet",
+   "word": "Ranjeet",
+   "kind": "split",
+   "tier": "html",
+   "context": "Laxmichand Patel, Puneet Mittal, Ran-/jeet Gupta, Amit Agarwal, Praneet",
+   "repeats": 1,
+   "evidence": "HTML: puneet mittal ranjeet gupta amit",
+   "elsewhere": {
+    "joined": 0,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 10,
+   "printed": "Empir-/ical",
+   "word": "Empirical",
+   "kind": "split",
+   "tier": "html",
+   "context": "the 2025 Conference on Empir-/ical Methods in Natural Language",
+   "repeats": 1,
+   "evidence": "HTML: conference on empirical methods in",
+   "elsewhere": {
+    "joined": 0,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 10,
+   "printed": "ar-/ray",
+   "word": "array",
+   "kind": "split",
+   "tier": "html",
+   "context": "Extend AI. LongArray-Extract: Open-source ar-/ray extraction benchmark. Hugging Face",
+   "repeats": 1,
+   "evidence": "HTML: longarray-extract open-source array extraction benchmark",
+   "elsewhere": {
+    "joined": 0,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 10,
+   "printed": "Ac-/cessed",
+   "word": "Accessed",
+   "kind": "split",
+   "tier": "html",
+   "context": "dataset, https://huggingface.co/datasets/ Extend-AI/LongArray-Extract, 2026. Ac-/cessed 2026-07-01.",
+   "repeats": 6,
+   "evidence": "HTML: 2026 accessed 2026-07-01",
+   "elsewhere": {
+    "joined": 8,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 10,
+   "printed": "bench-/mark",
+   "word": "benchmark",
+   "kind": "split",
+   "tier": "html",
+   "context": "Extend AI. LongArray-Extract: A bench-/mark for complete structured extraction",
+   "repeats": 6,
+   "evidence": "HTML: longarray-extract a benchmark for complete",
+   "elsewhere": {
+    "joined": 18,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 10,
+   "printed": "Ar-/avind",
+   "word": "Aravind",
+   "kind": "split",
+   "tier": "html",
+   "context": "Josh Pennington, Narek Beghian, Ar-/avind Mohan, Douwe Kiela, Sheshansh",
+   "repeats": 1,
+   "evidence": "HTML: narek beghian aravind mohan douwe",
+   "elsewhere": {
+    "joined": 0,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 10,
+   "printed": "frame-/work",
+   "word": "framework",
+   "kind": "split",
+   "tier": "html",
+   "context": "Vishal Vaddina. DocGenie: A frame-/work for high-fidelity synthetic document",
+   "repeats": 3,
+   "evidence": "HTML: docgenie a framework for high-fidelity",
+   "elsewhere": {
+    "joined": 6,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 10,
+   "printed": "eval-/uation",
+   "word": "evaluation",
+   "kind": "split",
+   "tier": "html",
+   "context": "multimodal LLM and document-aware eval-/uation. In CVPR Workshop on",
+   "repeats": 1,
+   "evidence": "HTML: and document-aware evaluation in cvpr",
+   "elsewhere": {
+    "joined": 16,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 10,
+   "printed": "Com-/puter",
+   "word": "Computer",
+   "kind": "split",
+   "tier": "html",
+   "context": "on Synthetic Data for Com-/puter Vision, 2025. URL https://openreview.",
+   "repeats": 1,
+   "evidence": "HTML: data for computer vision 2025",
+   "elsewhere": {
+    "joined": 3,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 10,
+   "printed": "Di-/mosthenis",
+   "word": "Dimosthenis",
+   "kind": "split",
+   "tier": "html",
+   "context": "Jianhua He, Xiang Bai, Di-/mosthenis Karatzas, Shijian Lu, and",
+   "repeats": 1,
+   "evidence": "HTML: xiang bai dimosthenis karatzas shijian",
+   "elsewhere": {
+    "joined": 0,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 10,
+   "printed": "IC-/DAR2019",
+   "word": "ICDAR2019",
+   "kind": "split",
+   "tier": "html",
+   "context": "and C. V. Jawahar. IC-/DAR2019 competition on scanned receipt",
+   "repeats": 1,
+   "evidence": "HTML: v jawahar icdar2019 competition on",
+   "elsewhere": {
+    "joined": 0,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 10,
+   "printed": "in-/formation",
+   "word": "information",
+   "kind": "split",
+   "tier": "html",
+   "context": "scanned receipt OCR and in-/formation extraction. In Proceedings of",
+   "repeats": 1,
+   "evidence": "HTML: ocr and information extraction in",
+   "elsewhere": {
+    "joined": 7,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 10,
+   "printed": "IC-/DAR",
+   "word": "ICDAR",
+   "kind": "split",
+   "tier": "html",
+   "context": "Document Analysis and Recognition (IC-/DAR), pages 1516–1520, 2019. doi:",
+   "repeats": 1,
+   "evidence": "HTML: and recognition icdar pages 1516",
+   "elsewhere": {
+    "joined": 3,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 10,
+   "printed": "Jean-/Philippe",
+   "word": "Jean-Philippe",
+   "kind": "compound",
+   "tier": "html",
+   "context": "Hazim Kemal Ekenel, and Jean-/Philippe Thiran. FUNSD: A dataset",
+   "repeats": 1,
+   "evidence": "HTML: ekenel and jean-philippe thiran funsd",
+   "elsewhere": {
+    "joined": 0,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 10,
+   "printed": "under-/standing",
+   "word": "understanding",
+   "kind": "split",
+   "tier": "html",
+   "context": "A dataset for form under-/standing in noisy scanned documents.",
+   "repeats": 1,
+   "evidence": "HTML: for form understanding in noisy",
+   "elsewhere": {
+    "joined": 1,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 10,
+   "printed": "vi-/sual",
+   "word": "visual",
+   "kind": "split",
+   "tier": "html",
+   "context": "key information extraction in vi-/sual documents. In Proceedings of",
+   "repeats": 1,
+   "evidence": "HTML: extraction in visual documents in",
+   "elsewhere": {
+    "joined": 11,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 10,
+   "printed": "Meet-/ing",
+   "word": "Meeting",
+   "kind": "split",
+   "tier": "html",
+   "context": "of the 64th Annual Meet-/ing of the Association for",
+   "repeats": 1,
+   "evidence": "HTML: 64th annual meeting of the",
+   "elsewhere": {
+    "joined": 2,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 10,
+   "printed": "Vol-/ume",
+   "word": "Volume",
+   "kind": "split",
+   "tier": "html",
+   "context": "Association for Computational Linguistics (Vol-/ume 1: Long Papers), pages",
+   "repeats": 2,
+   "evidence": "HTML: computational linguistics volume 1 long",
+   "elsewhere": {
+    "joined": 3,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 10,
+   "printed": "Cal-/ifornia",
+   "word": "California",
+   "kind": "split",
+   "tier": "html",
+   "context": "pages 6331–6352, San Diego, Cal-/ifornia, United States, July 2026.",
+   "repeats": 1,
+   "evidence": "HTML: san diego california united states",
+   "elsewhere": {
+    "joined": 0,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 10,
+   "printed": "Com-/putational",
+   "word": "Computational",
+   "kind": "split",
+   "tier": "html",
+   "context": "July 2026. Association for Com-/putational Linguistics. doi: 10.18653/v1/2026.acl-long. 287.",
+   "repeats": 5,
+   "evidence": "HTML: association for computational linguistics doi",
+   "elsewhere": {
+    "joined": 3,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 10,
+   "printed": "Van-/Cuong",
+   "word": "Van-Cuong",
+   "kind": "compound",
+   "tier": "html",
+   "context": "Muriel Visani, Boris Mansencal, Van-/Cuong Kieu, and Antoine Billy.",
+   "repeats": 1,
+   "evidence": "HTML: boris mansencal van-cuong kieu and",
+   "elsewhere": {
+    "joined": 0,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 10,
+   "printed": "Yves-/Noel",
+   "word": "Yves-Noel",
+   "kind": "compound",
+   "tier": "html",
+   "context": "Saifullah Saifullah, Nauman Riaz, Yves-/Noel Weweler, Tobias Alt-Veit, Ahmad",
+   "repeats": 1,
+   "evidence": "HTML: nauman riaz yves-noel weweler tobias",
+   "elsewhere": {
+    "joined": 0,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 10,
+   "printed": "Mom-/ina",
+   "word": "Momina",
+   "kind": "split",
+   "tier": "html",
+   "context": "Armaghan Shakir, Adrian Kalwa, Mom-/ina Moetesum, Andreas Dengel, Sheraz",
+   "repeats": 1,
+   "evidence": "HTML: adrian kalwa momina moetesum andreas",
+   "elsewhere": {
+    "joined": 0,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 10,
+   "printed": "Doc-/ument",
+   "word": "Document",
+   "kind": "split",
+   "tier": "html",
+   "context": "diffusion. International Journal on Doc-/ument Analysis and Recognition, 2026.",
+   "repeats": 3,
+   "evidence": "HTML: journal on document analysis and",
+   "elsewhere": {
+    "joined": 101,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 11,
+   "printed": "Ac-/cessed",
+   "word": "Accessed",
+   "kind": "split",
+   "tier": "html",
+   "context": "extract. https://docs.reducto. ai/configs/extract/deep-extract, 2026. Ac-/cessed 2026-07-01.",
+   "repeats": 6,
+   "evidence": "HTML: deep-extract 2026 accessed 2026-07-01 21",
+   "elsewhere": {
+    "joined": 8,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 11,
+   "printed": "Euro-/pean",
+   "word": "European",
+   "kind": "split",
+   "tier": "html",
+   "context": "19th Conference of the Euro-/pean Chapter of the Association",
+   "repeats": 1,
+   "evidence": "HTML: of the european chapter of",
+   "elsewhere": {
+    "joined": 0,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 11,
+   "printed": "Lin-/guistics",
+   "word": "Linguistics",
+   "kind": "split",
+   "tier": "html",
+   "context": "the Association for Computational Lin-/guistics (Volume 1: Long Papers),",
+   "repeats": 2,
+   "evidence": "HTML: for computational linguistics volume 1",
+   "elsewhere": {
+    "joined": 4,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 11,
+   "printed": "Compu-/tational",
+   "word": "Computational",
+   "kind": "split",
+   "tier": "html",
+   "context": "March 2026. Association for Compu-/tational Linguistics. doi: 10.18653/v1/2026.eacl-long. 265.",
+   "repeats": 5,
+   "evidence": "HTML: association for computational linguistics doi",
+   "elsewhere": {
+    "joined": 3,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 11,
+   "printed": "Pa-/tel",
+   "word": "Patel",
+   "kind": "split",
+   "tier": "html",
+   "context": "Šulc, Michal Uˇriˇcáˇr, Yash Pa-/tel, Ahmed Hamdi, Matˇej Kocián,",
+   "repeats": 1,
+   "evidence": "HTML: yash patel ahmed hamdi",
+   "elsewhere": {
+    "joined": 1,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 11,
+   "printed": "Dimosthe-/nis",
+   "word": "Dimosthenis",
+   "kind": "split",
+   "tier": "html",
+   "context": "Doucet, Mickaël Coustaty, and Dimosthe-/nis Karatzas. DocILE benchmark for",
+   "repeats": 1,
+   "evidence": "HTML: coustaty and dimosthenis karatzas docile",
+   "elsewhere": {
+    "joined": 0,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 11,
+   "printed": "informa-/tion",
+   "word": "information",
+   "kind": "split",
+   "tier": "html",
+   "context": "DocILE benchmark for document informa-/tion localization and extraction. In",
+   "repeats": 1,
+   "evidence": "HTML: for document information localization and",
+   "elsewhere": {
+    "joined": 7,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 11,
+   "printed": "Lec-/ture",
+   "word": "Lecture",
+   "kind": "split",
+   "tier": "html",
+   "context": "2023, volume 14188 of Lec-/ture Notes in Computer Science,",
+   "repeats": 2,
+   "evidence": "HTML: 14188 of lecture notes in",
+   "elsewhere": {
+    "joined": 1,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 11,
+   "printed": "Recog-/nition",
+   "word": "Recognition",
+   "kind": "split",
+   "tier": "html",
+   "context": "In Document Analysis and Recog-/nition – ICDAR 2021, volume",
+   "repeats": 3,
+   "evidence": "HTML: analysis and recognition icdar 2021",
+   "elsewhere": {
+    "joined": 7,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 11,
+   "printed": "Mack-/owiak",
+   "word": "Mackowiak",
+   "kind": "split",
+   "tier": "html",
+   "context": "Townsend, Madison May, Katherine Mack-/owiak, and Christopher M. Wells.",
+   "repeats": 1,
+   "evidence": "HTML: may katherine mackowiak and christopher",
+   "elsewhere": {
+    "joined": 0,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 11,
+   "printed": "schema-/guided",
+   "word": "schema-guided",
+   "kind": "compound",
+   "tier": "html",
+   "context": "ExtractBench: A benchmark for schema-/guided enterprise document extraction. arXiv",
+   "repeats": 1,
+   "evidence": "HTML: benchmark for schema-guided enterprise document",
+   "elsewhere": {
+    "joined": 0,
+    "hyphenated": 6
+   }
+  },
+  {
+   "page": 15,
+   "printed": "state-/ment",
+   "word": "statement",
+   "kind": "split",
+   "tier": "html",
+   "context": "of rooms. In this state-/ment, “hosted” has a special",
+   "repeats": 1,
+   "evidence": "HTML: in this statement hosted has",
+   "elsewhere": {
+    "joined": 1,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 19,
+   "printed": "DMA-/300",
+   "word": "DMA-300",
+   "kind": "compound",
+   "tier": "html",
+   "context": "BV-8138, drawn open, to DMA-/300. The other passes through",
+   "repeats": 1,
+   "evidence": "HTML: open to dma-300 the other",
+   "elsewhere": {
+    "joined": 0,
+    "hyphenated": 2
+   }
+  },
+  {
+   "page": 23,
+   "printed": "cod-/ing",
+   "word": "coding",
+   "kind": "split",
+   "tier": "html",
+   "context": "candidate extraction tasks, using cod-/ing agents to produce document",
+   "repeats": 2,
+   "evidence": "HTML: tasks using coding agents to",
+   "elsewhere": {
+    "joined": 42,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 24,
+   "printed": "multi-/hop",
+   "word": "multi-hop",
+   "kind": "compound",
+   "tier": "html",
+   "context": "integrate these into larger multi-/hop reasoning chains by introducing",
+   "repeats": 1,
+   "evidence": "HTML: into larger multi-hop reasoning chains",
+   "elsewhere": {
+    "joined": 0,
+    "hyphenated": 2
+   }
+  },
+  {
+   "page": 24,
+   "printed": "scan-/ner",
+   "word": "scanner",
+   "kind": "split",
+   "tier": "html",
+   "context": "Our capture recipes simulate scan-/ner, photocopy, fax, aging, and",
+   "repeats": 1,
+   "evidence": "HTML: recipes simulate scanner photocopy fax",
+   "elsewhere": {
+    "joined": 1,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 26,
+   "printed": "bounding-/box",
+   "word": "bounding-box",
+   "kind": "compound",
+   "tier": "html",
+   "context": "the 81 documents with bounding-/box annotations. A value is",
+   "repeats": 1,
+   "evidence": "HTML: documents with bounding-box annotations a",
+   "elsewhere": {
+    "joined": 0,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 31,
+   "printed": "twelve-/system",
+   "word": "twelve-system",
+   "kind": "compound",
+   "tier": "html",
+   "context": "runs in the initial twelve-/system snapshot. For the examples",
+   "repeats": 1,
+   "evidence": "HTML: the initial twelve-system snapshot for",
+   "elsewhere": {
+    "joined": 0,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 31,
+   "printed": "rec-/onciliation",
+   "word": "reconciliation",
+   "kind": "split",
+   "tier": "html",
+   "context": "locally. On the import-duty rec-/onciliation, one reviewed Codex output",
+   "repeats": 1,
+   "evidence": "HTML: the import-duty reconciliation one reviewed",
+   "elsewhere": {
+    "joined": 0,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 32,
+   "printed": "perfect-/document",
+   "word": "perfect-document",
+   "kind": "compound",
+   "tier": "html",
+   "context": "Adding systems greedily increases perfect-/document coverage from 61% with",
+   "repeats": 1,
+   "evidence": "HTML: greedily increases perfect-document coverage from",
+   "elsewhere": {
+    "joined": 0,
+    "hyphenated": 4
+   }
+  }
+ ],
+ "excluded": [
+  {
+   "page": 3,
+   "printed": "Cross-/references",
+   "why": "table grid: Table 1 cell 'Cross-references' (table-cells owns it)"
+  }
+ ]
+}

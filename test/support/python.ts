@@ -15,7 +15,13 @@ export const OFFLINE_RUNNER = join(resolve(dirname(fileURLToPath(import.meta.url
 
 export const hasPython = spawnSync(PYTHON, ["--version"]).status === 0;
 
-/** Runs `python3 -I -B run.py <args>`: args are `-c <code> ...`, `-m <module> ...` or `<script.py> ...`. */
-export function runPython(args: readonly string[], options: Omit<SpawnSyncOptionsWithStringEncoding, "encoding"> = {}): SpawnSyncReturns<string> {
-  return spawnSync(PYTHON, ["-I", "-B", OFFLINE_RUNNER, ...args], { ...options, encoding: "utf8" });
+/**
+ * Runs `python3 -I -B run.py <args>`: args are `-c <code> ...`, `-m <module> ...` or `<script.py> ...`. `python` names
+ * another interpreter (the harness's own environment, which has its dependencies); it runs the same offline runner.
+ */
+export function runPython(
+  args: readonly string[],
+  { python = PYTHON, ...options }: Omit<SpawnSyncOptionsWithStringEncoding, "encoding"> & { python?: string } = {},
+): SpawnSyncReturns<string> {
+  return spawnSync(python, ["-I", "-B", OFFLINE_RUNNER, ...args], { ...options, encoding: "utf8" });
 }

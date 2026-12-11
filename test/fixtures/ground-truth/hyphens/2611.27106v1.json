@@ -1,0 +1,691 @@
+{
+ "id": "2611.27106v1",
+ "found": 79,
+ "entries": [
+  {
+   "page": 1,
+   "printed": "bound-/aries",
+   "word": "boundaries",
+   "kind": "split",
+   "tier": "html",
+   "context": "work. At these software bound-/aries, parseable output is necessary",
+   "repeats": 1,
+   "evidence": "HTML: these software boundaries parseable output",
+   "elsewhere": {
+    "joined": 1,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 1,
+   "printed": "business-/workflow",
+   "word": "business-workflow",
+   "kind": "compound",
+   "tier": "html",
+   "context": "task-specific correctness across five business-/workflow tasks and six Python",
+   "repeats": 2,
+   "evidence": "HTML: across five business-workflow tasks and",
+   "elsewhere": {
+    "joined": 0,
+    "hyphenated": 4
+   }
+  },
+  {
+   "page": 1,
+   "printed": "structured-/output",
+   "word": "structured-output",
+   "kind": "compound",
+   "tier": "html",
+   "context": "quality are separable, (H2) structured-/output binding paths are heterogeneous",
+   "repeats": 1,
+   "evidence": "HTML: separable h2 structured-output binding paths",
+   "elsewhere": {
+    "joined": 0,
+    "hyphenated": 17
+   }
+  },
+  {
+   "page": 1,
+   "printed": "lowest-common-/denominator",
+   "word": "lowest-common-denominator",
+   "kind": "compound",
+   "tier": "html",
+   "context": "a shared model and lowest-common-/denominator contract, and (H3) condition×task",
+   "repeats": 1,
+   "evidence": "HTML: model and lowest-common-denominator contract and",
+   "elsewhere": {
+    "joined": 0,
+    "hyphenated": 6
+   }
+  },
+  {
+   "page": 2,
+   "printed": "harness-/boundary",
+   "word": "harness-boundary",
+   "kind": "compound",
+   "tier": "html",
+   "context": "and engineering burden, with harness-/boundary revalidation and attempt-level provenance.",
+   "repeats": 1,
+   "evidence": "HTML: burden with harness-boundary revalidation and",
+   "elsewhere": {
+    "joined": 0,
+    "hyphenated": 4
+   }
+  },
+  {
+   "page": 3,
+   "printed": "label-/derivable",
+   "word": "label-derivable",
+   "kind": "compound",
+   "tier": "html",
+   "context": "implementation conditions on distinct, label-/derivable instances, testing separability, binding-path",
+   "repeats": 2,
+   "evidence": "HTML: on distinct label-derivable instances testing",
+   "elsewhere": {
+    "joined": 0,
+    "hyphenated": 1
+   }
+  },
+  {
+   "page": 3,
+   "printed": "application-/framework",
+   "word": "application-framework",
+   "kind": "compound",
+   "tier": "html",
+   "context": "a narrow schema, any application-/framework comparison must keep provider",
+   "repeats": 1,
+   "evidence": "HTML: schema any application-framework comparison must",
+   "elsewhere": {
+    "joined": 0,
+    "hyphenated": 1
+   }
+  },
+  {
+   "page": 4,
+   "printed": "Agent-/Bench",
+   "word": "AgentBench",
+   "kind": "split",
+   "tier": "html",
+   "context": "beyond the final answer. Agent-/Bench, AgentBoard, BFCL, and TauBench",
+   "repeats": 1,
+   "evidence": "HTML: final answer agentbench agentboard bfcl",
+   "elsewhere": {
+    "joined": 1,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 5,
+   "printed": "hypothe-/ses",
+   "word": "hypotheses",
+   "kind": "split",
+   "tier": "html",
+   "context": "questions and three pre-specified hypothe-/ses about schema-validated business workflows.",
+   "repeats": 1,
+   "evidence": "HTML: three pre-specified hypotheses about schema-validated",
+   "elsewhere": {
+    "joined": 7,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 5,
+   "printed": "system-/configuration",
+   "word": "system-configuration",
+   "kind": "compound",
+   "tier": "html",
+   "context": "are stated at the system-/configuration level: they concern matched",
+   "repeats": 3,
+   "evidence": "HTML: at the system-configuration level they",
+   "elsewhere": {
+    "joined": 0,
+    "hyphenated": 4
+   }
+  },
+  {
+   "page": 5,
+   "printed": "orches-/tration",
+   "word": "orchestration",
+   "kind": "split",
+   "tier": "html",
+   "context": "typed dependencies, optimization, or orches-/tration, and what latency, token,",
+   "repeats": 1,
+   "evidence": "HTML: optimization or orchestration and what",
+   "elsewhere": {
+    "joined": 9,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 6,
+   "printed": "espe-/cially",
+   "word": "especially",
+   "kind": "split",
+   "tier": "html",
+   "context": "the automated quality threshold, espe-/cially on extraction and compliance",
+   "repeats": 1,
+   "evidence": "HTML: quality threshold especially on extraction",
+   "elsewhere": {
+    "joined": 4,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 6,
+   "printed": "Con-/dition",
+   "word": "Condition",
+   "kind": "split",
+   "tier": "html",
+   "context": "not uniform additive shifts. Con-/dition and task will interact:",
+   "repeats": 1,
+   "evidence": "HTML: additive shifts condition and task",
+   "elsewhere": {
+    "joined": 43,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 9,
+   "printed": "attempt-/level",
+   "word": "attempt-level",
+   "kind": "compound",
+   "tier": "html",
+   "context": "observed provider calls; (2) attempt-/level retry and validation events;",
+   "repeats": 1,
+   "evidence": "HTML: calls 2 attempt-level retry and",
+   "elsewhere": {
+    "joined": 0,
+    "hyphenated": 4
+   }
+  },
+  {
+   "page": 9,
+   "printed": "first-/call",
+   "word": "first-call",
+   "kind": "compound",
+   "tier": "html",
+   "context": "difference in independently verified first-/call validity and final validity",
+   "repeats": 1,
+   "evidence": "HTML: independently verified first-call validity and",
+   "elsewhere": {
+    "joined": 0,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 9,
+   "printed": "intention-to-/run",
+   "word": "intention-to-run",
+   "kind": "compound",
+   "tier": "html",
+   "context": "calls remain in the intention-to-/run denominator.",
+   "repeats": 1,
+   "evidence": "HTML: in the intention-to-run denominator h1",
+   "elsewhere": {
+    "joined": 0,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 12,
+   "printed": "un-/der",
+   "word": "under",
+   "kind": "split",
+   "tier": "html",
+   "context": "300 clusters) are archived un-/der inferential/. Pre-specified quality contrasts",
+   "repeats": 1,
+   "evidence": "HTML: are archived under inferential pre-specified",
+   "elsewhere": {
+    "joined": 36,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 12,
+   "printed": "PydanticAI/Lang-/Graph",
+   "word": "PydanticAI/LangGraph",
+   "kind": "split",
+   "tier": "html",
+   "context": "the confirmatory-scale quality of PydanticAI/Lang-/Graph/DSPy. Retries are therefore a",
+   "repeats": 1,
+   "evidence": "HTML: quality of pydanticai langgraph dspy retries",
+   "elsewhere": {
+    "joined": 8,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 15,
+   "printed": "extrac-/tion",
+   "word": "extraction",
+   "kind": "split",
+   "tier": "html",
+   "context": "metric-flagged discrepancies, especially in extrac-/tion and compliance QA. Runtime",
+   "repeats": 2,
+   "evidence": "HTML: especially in extraction and compliance",
+   "elsewhere": {
+    "joined": 20,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 15,
+   "printed": "structured-/output",
+   "word": "structured-output",
+   "kind": "compound",
+   "tier": "html",
+   "context": "a recurring theme in structured-/output measurement: Constraint Tax shows",
+   "repeats": 1,
+   "evidence": "HTML: theme in structured-output measurement constraint",
+   "elsewhere": {
+    "joined": 0,
+    "hyphenated": 17
+   }
+  },
+  {
+   "page": 15,
+   "printed": "schema-/shaped",
+   "word": "schema-shaped",
+   "kind": "compound",
+   "tier": "html",
+   "context": "compliance are where fluent, schema-/shaped objects can still omit",
+   "repeats": 1,
+   "evidence": "HTML: where fluent schema-shaped objects can",
+   "elsewhere": {
+    "joined": 0,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 15,
+   "printed": "structured-/output",
+   "word": "structured-output",
+   "kind": "compound",
+   "tier": "html",
+   "context": "an SDK (or minimal) structured-/output path so provider behavior",
+   "repeats": 1,
+   "evidence": "HTML: or minimal structured-output path so",
+   "elsewhere": {
+    "joined": 0,
+    "hyphenated": 17
+   }
+  },
+  {
+   "page": 15,
+   "printed": "con-/firmatory",
+   "word": "confirmatory",
+   "kind": "split",
+   "tier": "html",
+   "context": "mechanism choice, but the con-/firmatory evidence already supports layered",
+   "repeats": 3,
+   "evidence": "HTML: but the confirmatory evidence already",
+   "elsewhere": {
+    "joined": 53,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 15,
+   "printed": "Docu-/ments",
+   "word": "Documents",
+   "kind": "split",
+   "tier": "html",
+   "context": "tasks are business interfaces. Docu-/ments become records, questions become",
+   "repeats": 1,
+   "evidence": "HTML: business interfaces documents become records",
+   "elsewhere": {
+    "joined": 3,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 17,
+   "printed": "unsuper-/vised",
+   "word": "unsupervised",
+   "kind": "split",
+   "tier": "html",
+   "context": "benchmark does not certify unsuper-/vised financial, compliance, or customer",
+   "repeats": 1,
+   "evidence": "HTML: not certify unsupervised financial compliance",
+   "elsewhere": {
+    "joined": 1,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 17,
+   "printed": "package-/sensitive",
+   "word": "package-sensitive",
+   "kind": "compound",
+   "tier": "html",
+   "context": "a primary model family, package-/sensitive adapters, incomplete mechanism ablations,",
+   "repeats": 1,
+   "evidence": "HTML: model family package-sensitive adapters incomplete",
+   "elsewhere": {
+    "joined": 0,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 18,
+   "printed": "distinct-/instance",
+   "word": "distinct-instance",
+   "kind": "compound",
+   "tier": "html",
+   "context": "rests on instance-clustered estimands, distinct-/instance effective sample sizes, frozen",
+   "repeats": 1,
+   "evidence": "HTML: instance-clustered estimands distinct-instance effective sample",
+   "elsewhere": {
+    "joined": 0,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 19,
+   "printed": "op-/erational",
+   "word": "operational",
+   "kind": "split",
+   "tier": "html",
+   "context": "unsupervised financial, compliance, or op-/erational use. Schema-valid fields can",
+   "repeats": 1,
+   "evidence": "HTML: compliance or operational use schema-valid",
+   "elsewhere": {
+    "joined": 2,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 19,
+   "printed": "maintain-/ability",
+   "word": "maintainability",
+   "kind": "split",
+   "tier": "html",
+   "context": "of metric-flagged candidates, broader maintain-/ability or stress claims, and",
+   "repeats": 1,
+   "evidence": "HTML: candidates broader maintainability or stress",
+   "elsewhere": {
+    "joined": 6,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 22,
+   "printed": "eval-/uation",
+   "word": "evaluation",
+   "kind": "split",
+   "tier": "html",
+   "context": "Dimitrios Stamoulis. CORE: Full-path eval-/uation of LLM agents beyond",
+   "repeats": 1,
+   "evidence": "HTML: core full-path evaluation of llm",
+   "elsewhere": {
+    "joined": 23,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 22,
+   "printed": "frame-/work",
+   "word": "framework",
+   "kind": "split",
+   "tier": "html",
+   "context": "Artificial intelligence risk management frame-/work: Generative artificial intelligence profile.",
+   "repeats": 1,
+   "evidence": "HTML: risk management framework generative artificial",
+   "elsewhere": {
+    "joined": 20,
+    "hyphenated": 0
+   }
+  },
+  {
+   "page": 26,
+   "printed": "attri-/bution",
+   "word": "attribution",
+   "kind": "split",
+   "tier": "html",
+   "context": "boundaries required for mechanism attri-/bution; the examples are design",
+   "repeats": 1,
+   "evidence": "HTML: for mechanism attribution the examples",
+   "elsewhere": {
+    "joined": 5,
+    "hyphenated": 0
+   }
+  }
+ ],
+ "excluded": [
+  {
+   "page": 5,
+   "printed": "de-/coding",
+   "why": "table grid: Table 1 cell 'Constrained decoding / JSON Schema benches (e.g., JSONSchema' (table-cells owns it)"
+  },
+  {
+   "page": 5,
+   "printed": "constrained-/decoding",
+   "why": "table grid: Table 1 cell 'Schema coverage, parseability, constrained-decoding engines' (table-cells owns it)"
+  },
+  {
+   "page": 5,
+   "printed": "imple-/mentations",
+   "why": "table grid: Table 1 cell 'Rarely compares application-boundary implementations on matc' (table-cells owns it)"
+  },
+  {
+   "page": 5,
+   "printed": "Con-/straint",
+   "why": "table grid: Table 1 cell 'Validity–correctness studies (e.g., Constraint Tax)' (table-cells owns it)"
+  },
+  {
+   "page": 5,
+   "printed": "an-/swer",
+   "why": "table grid: Table 1 cell 'Paired validity vs. answer/executable accuracy' (table-cells owns it)"
+  },
+  {
+   "page": 5,
+   "printed": "accu-/racy",
+   "why": "table grid: Table 1 cell 'Paired validity vs. answer/executable accuracy' (table-cells owns it)"
+  },
+  {
+   "page": 5,
+   "printed": "multi-/framework",
+   "why": "table grid: Table 1 cell 'Strong on metric separation; not a multi-framework business-' (table-cells owns it)"
+  },
+  {
+   "page": 5,
+   "printed": "Agent-/Bench",
+   "why": "table grid: Table 1 cell 'Agent tool/state benches (e.g., AgentBench, CORE, tool-trace' (table-cells owns it)"
+  },
+  {
+   "page": 5,
+   "printed": "tool-/trace",
+   "why": "table grid: Table 1 cell 'Agent tool/state benches (e.g., AgentBench, CORE, tool-trace' (table-cells owns it)"
+  },
+  {
+   "page": 5,
+   "printed": "fac-/tuality",
+   "why": "table grid: Table 1 cell 'Business-task evals (SQL, extraction, factuality)' (table-cells owns it)"
+  },
+  {
+   "page": 5,
+   "printed": "con-/dition",
+   "why": "table grid: Table 1 cell 'Implementation condition × business task under shared schema' (table-cells owns it)"
+  },
+  {
+   "page": 5,
+   "printed": "confir-/matory",
+   "why": "table grid: Table 1 cell 'Connects structural validity, task scoring, cost, and mechan' (table-cells owns it)"
+  },
+  {
+   "page": 6,
+   "printed": "prove-/nance",
+   "why": "table grid: Table 2 cell 'Hardened runners, provenance, and live execution paths acros' (table-cells owns it)"
+  },
+  {
+   "page": 6,
+   "printed": "execu-/tion",
+   "why": "table grid: Table 2 cell 'Hardened runners, provenance, and live execution paths acros' (table-cells owns it)"
+  },
+  {
+   "page": 6,
+   "printed": "deter-/ministic",
+   "why": "table grid: Table 2 cell 'Structural flags, deterministic task scores, effective desig' (table-cells owns it)"
+  },
+  {
+   "page": 6,
+   "printed": "effec-/tive",
+   "why": "table grid: Table 2 cell 'Structural flags, deterministic task scores, effective desig' (table-cells owns it)"
+  },
+  {
+   "page": 6,
+   "printed": "pow-/er",
+   "why": "table grid: Table 2 cell 'Eligible confirmatory matrix under frozen power/equivalence ' (table-cells owns it)"
+  },
+  {
+   "page": 7,
+   "printed": "extrac-/tion",
+   "why": "table grid: Table 3 cell 'Structured extraction' (table-cells owns it)"
+  },
+  {
+   "page": 7,
+   "printed": "confi-/dence",
+   "why": "table grid: Table 3 cell 'Typed fields, optional values, confidence, and error state' (table-cells owns it)"
+  },
+  {
+   "page": 7,
+   "printed": "summariza-/tion",
+   "why": "table grid: Table 3 cell 'Report summarization' (table-cells owns it)"
+  },
+  {
+   "page": 7,
+   "printed": "re-/port",
+   "why": "table grid: Table 3 cell 'Synthetic tabular and narrative report' (table-cells owns it)"
+  },
+  {
+   "page": 7,
+   "printed": "ex-/tracted",
+   "why": "table grid: Table 3 cell 'Classification, proposed tool, extracted entities, recommend' (table-cells owns it)"
+  },
+  {
+   "page": 7,
+   "printed": "en-/forcement",
+   "why": "table grid: Table 4 cell 'Framework-free reference for provider enforcement plus local' (table-cells owns it)"
+  },
+  {
+   "page": 7,
+   "printed": "coer-/cion",
+   "why": "table grid: Table 4 cell 'Untuned typed signature and Predict with application coercio' (table-cells owns it)"
+  },
+  {
+   "page": 7,
+   "printed": "coor-/dination",
+   "why": "table grid: Table 4 cell 'Does not test delegation or multi-agent coordination.' (table-cells owns it)"
+  },
+  {
+   "page": 7,
+   "printed": "out-/put",
+   "why": "table grid: Table 4 cell 'One agent with a Pydantic output schema' (table-cells owns it)"
+  },
+  {
+   "page": 8,
+   "printed": "read-/only",
+   "why": "table grid: Table 5 cell 'Result-set equality under read-only checks' (table-cells owns it)"
+  },
+  {
+   "page": 10,
+   "printed": "in-/stance",
+   "why": "table grid: Table 6 cell 'Distinct DB per instance' (table-cells owns it)"
+  },
+  {
+   "page": 16,
+   "printed": "docu-/ment",
+   "why": "table grid: Table 14 cell 'Fields are present and match the source document before post' (table-cells owns it)"
+  },
+  {
+   "page": 16,
+   "printed": "re-/turns",
+   "why": "table grid: Table 14 cell 'Query executes under least privilege and returns the intende' (table-cells owns it)"
+  },
+  {
+   "page": 16,
+   "printed": "rout-/ing",
+   "why": "table grid: Table 14 cell 'Tier-1 support / case routing' (table-cells owns it)"
+  },
+  {
+   "page": 18,
+   "printed": "de-/sign",
+   "why": "table grid: Table 15 cell 'Mitigation in the confirmatory design' (table-cells owns it)"
+  },
+  {
+   "page": 18,
+   "printed": "human-/confirmed",
+   "why": "table grid: Table 15 cell 'Automated flags are not human-confirmed semantic error rates' (table-cells owns it)"
+  },
+  {
+   "page": 18,
+   "printed": "can-/didates",
+   "why": "table grid: Table 15 cell 'Deterministic scorers plus blinded audit packets; flags repo' (table-cells owns it)"
+  },
+  {
+   "page": 18,
+   "printed": "mecha-/nisms",
+   "why": "table grid: Table 15 cell 'The LCD matrix uses only a subset of each library’s advertis' (table-cells owns it)"
+  },
+  {
+   "page": 18,
+   "printed": "re-/tain",
+   "why": "table grid: Table 15 cell 'Pin versions in run provenance; retain SDK baseline.' (table-cells owns it)"
+  },
+  {
+   "page": 18,
+   "printed": "re-/port",
+   "why": "table grid: Table 15 cell 'Stratify harder synthetic cases; report licensed public-data' (table-cells owns it)"
+  },
+  {
+   "page": 18,
+   "printed": "inte-/grations",
+   "why": "table grid: Table 15 cell 'Provider behavior and library integrations can change.' (table-cells owns it)"
+  },
+  {
+   "page": 18,
+   "printed": "secondary-/model",
+   "why": "table grid: Table 15 cell 'Pin versions; optional secondary-model ablation subset.' (table-cells owns it)"
+  },
+  {
+   "page": 18,
+   "printed": "mecha-/nism",
+   "why": "table grid: Table 15 cell 'Incomplete mechanism coverage' (table-cells owns it)"
+  },
+  {
+   "page": 18,
+   "printed": "abla-/tions",
+   "why": "table grid: Table 15 cell 'Retry/validator/typed-deps ablations do not exhaust RQ4.' (table-cells owns it)"
+  },
+  {
+   "page": 18,
+   "printed": "mechanism-/level",
+   "why": "table grid: Table 15 cell 'Expand ablations before mechanism-level product claims.' (table-cells owns it)"
+  },
+  {
+   "page": 27,
+   "printed": "enforce-/ment",
+   "why": "table grid: Table 16 cell 'Provider enforcement' (table-cells owns it)"
+  },
+  {
+   "page": 27,
+   "printed": "dependen-/cies",
+   "why": "table grid: Table 16 cell 'Typed dependencies/tools' (table-cells owns it)"
+  },
+  {
+   "page": 27,
+   "printed": "disposi-/tion",
+   "why": "table grid: Table 16 cell 'Dependency version, validated arguments, authorization, tool' (table-cells owns it)"
+  },
+  {
+   "page": 27,
+   "printed": "inter-/rupt",
+   "why": "table grid: Table 16 cell 'Multiple nodes, persisted state, and a review or recovery in' (table-cells owns it)"
+  },
+  {
+   "page": 27,
+   "printed": "ev-/idence",
+   "why": "table grid: Table 16 cell 'State transitions, checkpoint/restart evidence, approval dec' (table-cells owns it)"
+  }
+ ]
+}

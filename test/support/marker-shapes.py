@@ -156,7 +156,7 @@ def chart_witnesses_take_data_only():
                         "markers": [{"shape": "star", "x": 56.0, "y": 78.0, **geometry}],
                         "marker_legend": [{"shape": "plus", "label": "Run 4", **geometry}]}],
         }))
-        vals, *_ = prose_rules.chart_witnesses(P, {"id": "fig1"})
+        vals = prose_rules.chart_witnesses(P, {"id": "fig1"})
         return sorted(vals)
 
 
