@@ -1666,7 +1666,7 @@ Rules beyond the limits: regular files and directories only (every other typefla
   were accepted on the first round, and every name on the four named charts matches v3's. The two diagrams differ in
   the model's own judgment, not in anything v4 governs: on 2611.26897's Figure 2 the same 17 boxes with 3 fewer
   arrows, and on 2611.27139's Figure 1 "Area chair" and "Program chair" as two boxes where v3 had one.
-- Prompt v5 (with the sweep sentence, "v5b") rewrites item 3: one drawn outline is one box, and an outline holding
+- Prompt v5 rewrites item 3: one drawn outline is one box, and an outline holding
   labelled parts joined by an arrow gets a box of its own with each part a box inside it; every arrow the figure
   draws, including one inside a box, and none it doesn't, even where the layout reads as a sequence; one arrow per
   head of a branching line; an arrow runs from the box its tail leaves to the box its head touches, which is the
@@ -1679,13 +1679,13 @@ Rules beyond the limits: regular files and directories only (every other typefla
   |---|---|---|
   | v3 | 4 runs: 7/8, 7/8, 7/8, 7/8 found; 2, 0, 5, 5 not drawn | 1 run: 15/16, one box, no inner arrow |
   | v4 | 1 run: 6/8; 0 | 1 run: 13/16 and 3 not drawn, no outline |
-  | v5 | 3 runs: 6/8, 7/8, 7/8; 0 | 3 runs: 16/16, outline and inner boxes |
-  | v5b | 3 runs: 8/8, 6/8, 7/8; 0 | 3 runs: 16/16, outline and inner boxes |
+  | v5 without its last sentence | 3 runs: 6/8, 7/8, 7/8; 0 | 3 runs: 16/16, outline and inner boxes |
+  | v5 | 3 runs: 8/8, 6/8, 7/8; 0 | 3 runs: 16/16, outline and inner boxes |
 
   v3 links boxes by their layout order, which finds every arrow along a row and invents arrows where there are none
   (panel c in sequence, the three task cards to "3/3"). Without that, the arrow v5 misses is Build a probe → Admit:
-  a 3.5 pt head on a 9.5 pt shaft, about 7 px in the crop. Three runs can't separate v5 from v5b. The seven charts
-  under v5b were accepted on the first round with every name the same as v4's. Measured arrows (above) take the
+  a 3.5 pt head on a 9.5 pt shaft, about 7 px in the crop. The last sentence found it once in three runs; three runs
+  can't separate v5 with and without it. The seven charts under v5 were accepted on the first round with every name the same as v4's. Measured arrows (above) take the
   sighting out of the model's hands.
 
 ### Piece 3 requirements from piece 2
