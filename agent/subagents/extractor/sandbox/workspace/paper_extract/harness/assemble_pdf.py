@@ -604,10 +604,8 @@ def esc(c):
     return " ".join((c or "").split()).replace("|", "\\|")
 
 
-def figure_block(cap, objs):
-    m = cap["caption"]
-    n = cap_number(m, "fn")
-    fid = f"fig{n}"
+def figure_region(cap, objs):
+    """Where a captioned figure is printed: its objects' boxes, or with none the drawings above its caption."""
     page = doc[cap["page"] - 1]
     region = pymupdf.Rect()
     for o in objs:
@@ -628,6 +626,17 @@ def figure_block(cap, objs):
                                      page.rect.height)
         if drawn:
             region = pymupdf.Rect(drawn)
+    return region
+
+
+def figure_block(cap, objs):
+    m = cap["caption"]
+    n = cap_number(m, "fn")
+    fid = f"fig{n}"
+    page = doc[cap["page"] - 1]
+    region = pymupdf.Rect(cap["region"]) if "region" in cap else figure_region(cap, objs)
+    for c in cap.get("claimed", []):
+        region |= c["rect"]       # text the figure prints around its objects (claim_figure_text): the crop only grows
     rest = join_lines(cap["lines"])[m.end():].strip()
     label = m.group("label").strip()
     images, source = [], None
@@ -1257,6 +1266,110 @@ def indented_headings(items):
     return out
 
 
+_prose = {}
+
+
+def prose_rects(pno):
+    """The page's body paragraphs as validate.py finds them (its prose_text): text-layer blocks of 2+ lines, at least
+    30% of the page wide, with at least 80% of their characters within 0.3 pt of the paper's commonest size. A
+    figure cannot account for words printed in one of these, so no rule here moves them out of the body."""
+    if not _prose:
+        sizes = Counter(round(sp["size"], 1) for pg in doc for b in text_dict(pg)["blocks"] if b["type"] == 0
+                        for l in b["lines"] for sp in l["spans"] for _ in sp["text"].strip())
+        _prose["size"] = sizes.most_common(1)[0][0] if sizes else 0
+    if pno not in _prose:
+        pg, rs = doc[pno], []
+        for b in text_dict(pg)["blocks"]:
+            if b["type"] != 0 or len(b["lines"]) < 2 or b["bbox"][2] - b["bbox"][0] < 0.3 * pg.rect.width:
+                continue
+            sp = [x for l in b["lines"] for x in l["spans"]]
+            n = sum(len(x["text"].strip()) for x in sp)
+            if n and sum(len(x["text"].strip()) for x in sp if abs(x["size"] - _prose["size"]) <= 0.3) >= 0.8 * n:
+                rs.append(pymupdf.Rect(b["bbox"]))
+        _prose[pno] = rs
+    return _prose[pno]
+
+
+def in_prose_block(it):
+    """Whether any of a block's printed spans has its centre in one of the page's body paragraphs (prose_rects)."""
+    rs = prose_rects(it["page"] - 1)
+    return any(r.contains(pymupdf.Point(*_centre(s["bbox"]))) for s in _spans(it) for r in rs)
+
+
+def claim_figure_text(items):
+    """Text a captioned figure prints around or inside its objects that the layout model gave as separate blocks:
+    chart titles and panel labels (2611.26897v1 Figures 4, 5 and 9), a label between the picture and its caption
+    ("ExtractBench Pro" on 2611.33791v1 page 5) and an example card's title and question above its picture (33791
+    pages 13 to 22). The figure claims a block when
+    - the block lies inside the figure's region (figure_region), or
+    - it is a label of at most two lines in the figure's column, between its objects and the caption or above its
+      objects, each within 12 pt of the figure or of a label already claimed, printed in a style that shares no
+      (font, size) with the body text or with the paper's numbered headings (so a run-in heading or
+      "Acknowledgements" set like the other headings stays in the body).
+    Never claimed: a caption, a numbered heading, a block printed in a style of the paper's numbered headings, or one
+    with words in a body paragraph as validate.py finds them (prose_rects). A claimed block is owned, so it leaves the
+    body, and figure_block grows the crop to cover it, so its words are in the figure's source text and its block.
+    A paragraph that runs through a figure's region or its caption's box (2611.33896v1 page 1: the text beside
+    Figure 1 read as one box with the chart's legend and the caption's lines) loses the spans printed there that
+    are not in a body paragraph, and all the spans inside the caption's box, which the caption prints.
+    Returns [(caption, block, rule)] for the work file."""
+    body = frozenset([body_style(items)])
+    heads = frozenset().union(*[span_style(it) for it in items if it["cls"] == "section-header" and it["lines"]
+                                and sec_number(join_lines(it["lines"]))])
+    log = []
+    for cap in [c for c in items if c.get("caption") and c.get("kind") == "figure"]:
+        region = figure_region(cap, cap.get("objs", []))
+        cap["region"] = tuple(region)
+        if region.is_empty:
+            continue
+        free = [b for b in items if b["page"] == cap["page"] and b is not cap and not b.get("owned")
+                and not b.get("caption") and b["cls"] in ("text", "section-header", "list-item") and b["lines"]
+                and not sec_number(join_lines(b["lines"])) and not span_style(b) & heads]
+        took = []
+        for b in free:
+            if inside(b["rect"], region, 0.9) and not in_prose_block(b):
+                took.append((b, "inside"))
+        label = [b for b in free if len(b["lines"]) <= 2 and not span_style(b) & (body | heads)
+                 and b["rect"].x0 >= region.x0 - 2 and b["rect"].x1 <= region.x1 + 2 and not in_prose_block(b)
+                 and all(b is not t for t, _ in took)]
+        below = cap["rect"].y0 >= region.y1 - 1
+        top, bottom = region.y0, region.y1
+        while True:      # labels above the figure, nearest first
+            near = [b for b in label if 0 <= top - b["rect"].y1 <= 12 and (below or b["rect"].y0 >= cap["rect"].y1)]
+            if not near:
+                break
+            took += [(b, "above") for b in near]
+            label = [b for b in label if all(b is not n for n in near)]
+            top = min(b["rect"].y0 for b in near)
+        if below:        # labels between the figure and its caption under it
+            took += [(b, "below") for b in label if b["rect"].y0 >= bottom - 1 and b["rect"].y1 <= cap["rect"].y0 + 1]
+        for b, why in took:
+            b["owned"] = True
+            cap.setdefault("claimed", []).append(b)
+            log.append((cap, b, why))
+        # a paragraph running through the figure or its caption keeps only what it prints elsewhere
+        cbox = cap["rect"]
+        for k, b in enumerate(items):
+            if b["page"] != cap["page"] or b.get("owned") or b.get("caption") or b["cls"] not in ("text", "list-item") \
+                    or not b["box"].textlines or ((b["rect"] & region).is_empty and (b["rect"] & cbox).is_empty):
+                continue
+            rs = prose_rects(b["page"] - 1)
+            out = lambda c: cbox.contains(pymupdf.Point(*c)) or (
+                region.contains(pymupdf.Point(*c)) and not any(r.contains(pymupdf.Point(*c)) for r in rs))
+            spans = _spans(b)
+            if any(out(_centre(x["bbox"])) for x in spans) and not all(out(_centre(x["bbox"])) for x in spans):
+                part = _text_part(b, lambda c: not out(c), b["cls"])
+                if part is not None:
+                    items[k] = part
+                    log.append((cap, part, "cut"))
+    return log
+
+
+_claims = claim_figure_text(items)
+(W / "figure_claims.json").write_text(json.dumps([
+    {"figure": c["caption"].group("label").strip(), "page": b["page"], "rule": why,
+     "bbox": [round(v, 1) for v in b["rect"]], "text": join_lines(b["lines"])[:120]} for c, b, why in _claims],
+    indent=1, ensure_ascii=False))
 _promoted = numbered_headings(items)
 for it in items:
     if id(it) in _promoted:
