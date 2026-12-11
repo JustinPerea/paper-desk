@@ -338,19 +338,118 @@ def carry_on(para, text):
     return None
 
 
-def join_split_refs(refs, numbered):
-    """The layout model can split one reference in two ("5. Howard, … medRxiv" | "https://doi.org/… (2026)."): in a
-    numbered list (numbered=True) an entry without a number continues the one before; otherwise only one starting in
-    lower case or a URL. Any short token closed by . ) or ] counts as a number here: OCR prints "(20)", "19)", "12]"
-    or "uy)". The two are joined by the same rules as a line break inside a box."""
-    out = []
-    for r in refs:
-        cont = not re.match(r"^(?:\[\w+\]|[\[(]?\w{1,3}[.)\]])\s", r) if numbered \
-            else bool(re.match(r"^(?:[a-z]|https?://|doi[:.])", r))
-        if out and cont:
-            out[-1] = join_lines([out[-1], r])
+REF_LABEL = re.compile(r"^(?:\[\w+\]|[\[(]?\w{1,3}[.)\]])\s")
+REF_NUMBER = re.compile(r"^(?:\[(\d+)\]|\(?(\d+)[.)])\s")
+
+
+def ref_geometry(it):
+    """What join_split_refs reads of a reference block: its page, the page's width and the left edge (x0) of each of
+    its printed lines, first line first. None for a block with no layout lines (an OCR text layer)."""
+    tl = [l for l in it["box"].textlines or [] if "".join(s["text"] for s in l["spans"]).strip()]
+    return {"page": it["page"], "width": doc[it["page"] - 1].rect.width, "xs": [l["bbox"][0] for l in tl]} if tl else None
+
+
+def _ref_columns(geos):
+    """{id(geo): column index} for the reference blocks of one page: blocks are put in columns by their first line's
+    left edge, a new column starting where two edges are more than a quarter of the page width apart (a hanging
+    indent is a few points, a column gutter far more)."""
+    out, col, last = {}, -1, None
+    for g in sorted(geos, key=lambda g: g["xs"][0]):
+        if last is None or g["xs"][0] - last > 0.25 * g["width"]:
+            col += 1
+        out[id(g)], last = col, g["xs"][0]
+    return out
+
+
+def hanging_indents(geos):
+    """Where a reference list set with a hanging indent starts its entries and its continuation lines, per page and
+    column: {(page, column): (edge, indent)}. Measured from the list's own blocks of two or more lines whose later
+    lines start right of their first line (27139: entries at x 108, continuation lines at 118). A page and column
+    is measured only when at least two such blocks agree within 1.5 pt on both edges, so a list without a hanging
+    indent, or with labels set flush right ("[9]" right of "[10]"), gets no entry and keeps the text rules."""
+    by_page = {}
+    for g in geos:
+        if g:
+            by_page.setdefault(g["page"], []).append(g)
+    out = {}
+    for page, gs in by_page.items():
+        cols = _ref_columns(gs)
+        for c in set(cols.values()):
+            pairs = [(g["xs"][0], min(g["xs"][1:])) for g in gs if cols[id(g)] == c and len(g["xs"]) > 1
+                     and min(g["xs"][1:]) - g["xs"][0] >= 2]
+            if len(pairs) < 2:
+                continue
+            edge = sorted(p[0] for p in pairs)[len(pairs) // 2]
+            indent = sorted(p[1] for p in pairs)[len(pairs) // 2]
+            agree = [p for p in pairs if abs(p[0] - edge) <= 1.5 and abs(p[1] - indent) <= 1.5]
+            if len(agree) >= 2 and len(agree) >= 0.6 * len(pairs):
+                out[(page, c)] = (edge, indent)
+    return out
+
+
+def ref_side(geo, hang, cols):
+    """"entry" when a reference block's first line starts at its page and column's entry edge, "cont" when it starts
+    at the continuation indent, None when the list has no measured hanging indent there or the line is at neither."""
+    if not geo or (geo["page"], cols.get(id(geo))) not in hang:
+        return None
+    edge, indent = hang[(geo["page"], cols[id(geo)])]
+    x = geo["xs"][0]
+    if abs(x - indent) <= 1.5:
+        return "cont"
+    if abs(x - edge) <= 1.5:
+        return "entry"
+    return None
+
+
+def join_split_refs(refs, numbered, log=None):
+    """The layout model can split one reference in two ("5. Howard, … medRxiv" | "https://doi.org/… (2026)."). Each
+    item of refs is the block's text, or {"text", "geo"} with geo from ref_geometry. The two halves are joined by
+    the same rules as a line break inside a box.
+
+    - A list set with a hanging indent (hanging_indents) says it by geometry: a block whose first line starts at the
+      continuation indent goes on from the entry before, one at the entry edge starts an entry. This is how a block
+      split off at a page or column break ("2024. doi: …" on 2611.27139v1 page 12, "Proceedings of Machine Learning
+      Research, …" at the top of 2611.33402v1's second column) is found, whatever its first word.
+    - In a numbered list (numbered=True) an entry without a number continues the one before. A block that starts
+      with something like a label but is set at the continuation indent continues it too when the label is in another
+      style than the list's or out of sequence: "105. URL https://aclanthology.org/2025." after "[4] …" on
+      2611.33791v1 page 10 is the end of [4]'s URL. Any short token closed by . ) or ] counts as a label here: OCR
+      prints "(20)", "19)", "12]" or "uy)".
+    - With no geometry, in an unnumbered list only a block starting in lower case or with a URL goes on.
+
+    log, when given, gets one {"page", "xs", "side", "joined", "start"} per block: what was decided and why."""
+    items = [{"text": r, "geo": None} if isinstance(r, str) else r for r in refs]
+    geos = [r["geo"] for r in items if r["geo"]]
+    hang = hanging_indents(geos)
+    cols = {}
+    for page in {g["page"] for g in geos}:
+        cols.update(_ref_columns([g for g in geos if g["page"] == page]))
+    bracket = sum(bool(re.match(r"^\[\d+\]\s", r["text"])) for r in items)
+    plain = sum(bool(re.match(r"^\(?\d+[.)]\s", r["text"])) for r in items)
+    style = re.compile(r"^\[\d+\]\s") if bracket >= plain else re.compile(r"^\(?\d+[.)]\s")
+    out, last_n = [], None
+    for r in items:
+        text, side = r["text"], ref_side(r["geo"], hang, cols)
+        if numbered:
+            cont = not REF_LABEL.match(text)
+            m = REF_NUMBER.match(text)
+            n = int(m.group(1) or m.group(2)) if m else None
+            if not cont and side == "cont" and (not style.match(text) or last_n is not None and n != last_n + 1):
+                cont = True
+            if not cont and n is not None:
+                last_n = n
+        elif side:
+            cont = side == "cont"
         else:
-            out.append(r)
+            cont = bool(re.match(r"^(?:[a-z]|https?://|doi[:.])", text))
+        if log is not None:
+            g = r["geo"] or {}
+            log.append({"page": g.get("page"), "xs": [round(x, 1) for x in g.get("xs", [])], "side": side,
+                        "joined": bool(out and cont), "start": text[:60]})
+        if out and cont:
+            out[-1] = join_lines([out[-1], text])
+        else:
+            out.append(text)
     return out
 
 
@@ -1079,6 +1178,8 @@ def display_text(pno, box, glyphs, checked, tags, unmapped):
 out, refs, in_refs, para, notes = [], [], False, None, []
 ref_src = {}     # page -> the reference list's lines as printed there (the validator's source for the list)
 REFHEAD = re.compile(r"^(?:\d+\.?\s*)?(References|REFERENCES|Bibliography|BIBLIOGRAPHY|Literature Cited|Works Cited)\s*$")
+# how a footnote's text starts: its number as box_lines writes it ("[^3]: "), or a symbol mark
+FOOTNOTE_START = re.compile(r"^(?:\[\^\w+\]:|[*∗†‡§¶])")
 
 
 def flush():
@@ -1160,7 +1261,9 @@ for it in items:
                        f"no caption found).*" + ("\n\n" + "\n".join(f"- {l}" for l in inner) if inner else ""))
         continue
     text = join_lines(lines)
-    if cls == "footnote" or re.match(r"^\[\^\d+\]:", text):
+    # in the reference list, a block the layout model calls a footnote but that starts with no footnote mark is an
+    # entry (2611.33896v1's first reference, alone at the foot of page 12 under its heading)
+    if (cls == "footnote" and not (in_refs and not FOOTNOTE_START.match(text))) or re.match(r"^\[\^\d+\]:", text):
         notes.append(text)    # printed at the page foot: the paragraph it interrupts continues on the next page
         continue
     if cls in ("section-header", "title") and re.fullmatch(r"(?:\([a-z]\)\s*)+", text):
@@ -1186,7 +1289,7 @@ for it in items:
         continue
     if in_refs:
         flush()
-        refs.append(text)
+        refs.append({"text": text, "geo": ref_geometry(it)})
         ref_src.setdefault(str(it["page"]), []).extend(lines)
         continue
     if cls == "list-item":
@@ -1201,8 +1304,11 @@ for it in items:
 flush()
 
 _numbered = lambda r: re.match(r"^(?:\[\d+\]|\(?\d+[.)])\s", r)
-_is_numbered = bool(refs) and sum(bool(_numbered(r)) for r in refs) >= 0.6 * len(refs)
-refs = join_split_refs(refs, _is_numbered)
+_is_numbered = bool(refs) and sum(bool(_numbered(r["text"])) for r in refs) >= 0.6 * len(refs)
+_ref_log = []
+refs = join_split_refs(refs, _is_numbered, _ref_log)
+# each reference block's first-line and later-line edges and what join_split_refs made of it: evidence for agents
+(W / "reference_blocks.json").write_text(json.dumps(_ref_log, indent=0, ensure_ascii=False))
 
 
 def numbered_list_order(entries):

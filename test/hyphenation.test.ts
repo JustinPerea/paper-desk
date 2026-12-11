@@ -19,6 +19,8 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const HARNESS = join(ROOT, "agent/subagents/extractor/sandbox/workspace/paper_extract/harness");
 
 type Counts = { joined?: number; hyphenated?: number; first?: number; second?: number };
+/** A reference block as assemble_pdf.ref_geometry gives it: its text, page, the page's width and each line's x0. */
+type RefBlock = { text: string; geo: { page: number; width: number; xs: number[] } | null };
 type Decide = { token: string; next: string; counts?: Counts };
 type Request = {
   decide?: Decide[];
@@ -27,7 +29,8 @@ type Request = {
   accents?: [string, number, number][][];
   long?: number[];
   carry?: { para: string | null; text: string; counts?: Record<string, number> }[];
-  refs?: { refs: string[]; numbered: boolean; counts?: Record<string, number> }[];
+  refs?: { refs: (string | RefBlock)[]; numbered: boolean; counts?: Record<string, number> }[];
+  footnote?: string[];
   fold?: string[];
   clip?: [string, number, number][][];
   box?: string[][];
@@ -40,6 +43,7 @@ type Result = {
   long: [number, boolean][];
   carry: (string | null)[];
   refs: string[][];
+  footnote: boolean[];
   fold: string[];
   clip: string[][];
   box: string[][];
@@ -305,6 +309,178 @@ test("a reference the layout model split in two is joined by the line rules", { 
     ["[1] A. Author. A study of constitutional law. 2020.", "[2] B. Author."],
     ["Howard, J. Data. medRxiv https://doi.org/10.1101/x (2026).", "Smith, K. Other."],
   ]);
+});
+
+/** A reference block on page `page` of a 612 pt wide page whose lines start at `xs`. */
+const blk = (text: string, page: number, ...xs: number[]): RefBlock => ({ text, geo: { page, width: 612, xs } });
+
+test("a reference list with a hanging indent joins a block that starts at the continuation indent", { skip }, () => {
+  // assemble_pdf.hanging_indents and ref_side: entries start at x 108 and go on at 118 (2611.27139v1). A block split
+  // off at a page break ("2024. doi: …", the running head between the halves) or at a column top ("Proceedings of
+  // …", 2611.33402v1) starts at 118 and goes on from the entry before it, whatever its first word. Mutants caught:
+  // without the geometry rule both stay entries (digit and capital starts); with the edge test dropped, the
+  // lower-case entry "van Dijk" at the edge is joined to the one before.
+  const out = run({
+    refs: [
+      {
+        numbered: false,
+        refs: [
+          blk("Anthropic. How we built our system. https://www.anthropic.com/engineering/system, 2025.", 11, 108, 118, 118),
+          blk("Aryaman Arora, Dan Jurafsky, and Christopher Potts. CausalGym: Benchmarking causal interpretability", 11, 108, 118),
+          blk("2024. doi: 10.18653/v1/2024.acl-long.785.", 12, 118, 118),
+          blk("Kenneth J. Arrow. The Limits of Organization. W. W. Norton, 1974.", 12, 108),
+          blk("Solomon E. Asch. Effects of group pressure upon the modification and distortion", 12, 108, 118),
+          blk("Joydeep Biswas, Sheila Schoepp, Gautham Vasan, and Anthony Opipari. Something", 12, 108, 118, 118),
+          blk("van Dijk, J. and B. Author. A study of things. 2020.", 12, 108, 118),
+        ],
+      },
+      {
+        numbered: false,
+        refs: [
+          blk("Yufan Dang, Chen Qian, Xueheng Luo, Jingru Fan. Multi-agent collaboration. 2025.", 8, 70.9, 81.5),
+          blk("Xiang Deng, Jeff Da, Edwin Pan. SWE-Bench Pro. In Proceedings of ICML, volume 306 of", 8, 70.9, 81.5, 81.5),
+          blk("Proceedings of Machine Learning Research, pages 23917-23934.", 8, 316.7, 316.7),
+          blk("Bowen Ding, Qixin Wang, Lexing Ruan, Weiyi Lu. Some title here. 2026.", 8, 306.1, 316.7, 316.7),
+          blk("Daniel Furman, Peter Zhong, Zhen Li, and Others. Another title. 2026.", 8, 306.1, 316.7),
+        ],
+      },
+    ],
+  });
+  assert.deepEqual(out.refs, [
+    [
+      "Anthropic. How we built our system. https://www.anthropic.com/engineering/system, 2025.",
+      "Aryaman Arora, Dan Jurafsky, and Christopher Potts. CausalGym: Benchmarking causal interpretability 2024. doi: 10.18653/v1/2024.acl-long.785.",
+      "Kenneth J. Arrow. The Limits of Organization. W. W. Norton, 1974.",
+      "Solomon E. Asch. Effects of group pressure upon the modification and distortion",
+      "Joydeep Biswas, Sheila Schoepp, Gautham Vasan, and Anthony Opipari. Something",
+      "van Dijk, J. and B. Author. A study of things. 2020.",
+    ],
+    [
+      "Yufan Dang, Chen Qian, Xueheng Luo, Jingru Fan. Multi-agent collaboration. 2025.",
+      "Xiang Deng, Jeff Da, Edwin Pan. SWE-Bench Pro. In Proceedings of ICML, volume 306 of Proceedings of Machine Learning Research, pages 23917-23934.",
+      "Bowen Ding, Qixin Wang, Lexing Ruan, Weiyi Lu. Some title here. 2026.",
+      "Daniel Furman, Peter Zhong, Zhen Li, and Others. Another title. 2026.",
+    ],
+  ]);
+});
+
+test("a reference list with no measured hanging indent keeps the text rules", { skip }, () => {
+  // Must not fire: every line flush left (no hanging indent); only one block of two lines on its page and column
+  // (nothing to agree with); blocks whose later lines start at different places (no one indent); and labels set
+  // flush right ("[9]" right of "[10]"), where "[9]" is at neither edge and keeps its label. Mutants caught:
+  // measuring from a single block joins "Proceedings …" in the second list; dropping the agreement test joins it
+  // in the third.
+  const out = run({
+    refs: [
+      {
+        numbered: false,
+        refs: [
+          blk("Xiang Deng, Jeff Da. SWE-Bench Pro. In Proceedings of ICML, volume 306 of", 8, 70.9, 70.9),
+          blk("Yufan Dang, Chen Qian. Multi-agent collaboration. 2025.", 8, 70.9, 70.9),
+          blk("Proceedings of Machine Learning Research, pages 23917-23934.", 8, 70.9),
+        ],
+      },
+      {
+        numbered: false,
+        refs: [
+          blk("Xiang Deng, Jeff Da. SWE-Bench Pro. In Proceedings of ICML, volume 306 of", 8, 70.9, 81.5),
+          blk("Proceedings of Machine Learning Research, pages 23917-23934.", 8, 81.5),
+        ],
+      },
+      {
+        numbered: false,
+        refs: [
+          blk("A. Author. One. In", 5, 70.9, 81.5),
+          blk("B. Author. Two. In", 5, 70.9, 90.0),
+          blk("C. Author. Three. In", 5, 75.0, 85.0),
+          blk("Proceedings of a meeting, 2020.", 5, 85.0),
+        ],
+      },
+      {
+        numbered: true,
+        refs: [
+          blk("[8] A. Author. One. 2020.", 3, 81.5, 96.0),
+          blk("[9] B. Author. Two. 2021.", 3, 81.5, 96.0),
+          blk("[10] C. Author. Three. 2022.", 3, 76.5, 96.0),
+          blk("[11] D. Author. Four. 2023.", 3, 76.5, 96.0),
+          blk("[12] E. Author. Five. 2024.", 3, 76.5, 96.0),
+        ],
+      },
+    ],
+  });
+  assert.deepEqual(out.refs, [
+    [
+      "Xiang Deng, Jeff Da. SWE-Bench Pro. In Proceedings of ICML, volume 306 of",
+      "Yufan Dang, Chen Qian. Multi-agent collaboration. 2025.",
+      "Proceedings of Machine Learning Research, pages 23917-23934.",
+    ],
+    [
+      "Xiang Deng, Jeff Da. SWE-Bench Pro. In Proceedings of ICML, volume 306 of",
+      "Proceedings of Machine Learning Research, pages 23917-23934.",
+    ],
+    ["A. Author. One. In", "B. Author. Two. In", "C. Author. Three. In", "Proceedings of a meeting, 2020."],
+    ["[8] A. Author. One. 2020.", "[9] B. Author. Two. 2021.", "[10] C. Author. Three. 2022.",
+      "[11] D. Author. Four. 2023.", "[12] E. Author. Five. 2024."],
+  ]);
+});
+
+test("in a numbered list, a label in another style or out of sequence at the continuation indent goes on", { skip }, () => {
+  // 2611.33791v1 page 10: the layout model splits [4] in two and the tail "105. URL …" starts at the text indent
+  // (91.9), like any line of [4] after its first. "105." looks like a label
+  // but is not in the list's "[N]" style. In a "N." list, "105. …" at the indent is not the label after 3. A real
+  // label at the indent ("[6]" set where the text runs) stays an entry, and so does "3." in sequence after [2] in
+  // the list's own style. Mutants caught: dropping the style test leaves "3. pp. 1–10" an entry; dropping the
+  // sequence test leaves "105. Proceedings" one; joining every labelled block at the indent swallows "[6]".
+  const out = run({
+    refs: [
+      {
+        numbered: true,
+        refs: [
+          blk("[3] Datalab. Structured data extraction api overview. https://www.datalab.to/, 2025.", 10, 76.5, 91.9, 91.9),
+          blk("[4] Karan Dua, Hitesh Patel. Benchmark. In Proceedings of EMNLP, pages 98–", 10, 76.5, 91.9, 91.9),
+          blk("105. URL https://aclanthology.org/2025.emnlp-industry.105/.", 10, 91.9, 91.9),
+          blk("[5] Extend. Extend extraction configuration. https://extend.ai/, 2025.", 10, 76.5, 91.9),
+          blk("[6] Extend AI. LongArray-Extract. 2025.", 10, 91.9),
+        ],
+      },
+      {
+        numbered: true,
+        refs: [
+          blk("[1] A. Author. One. 2019.", 6, 76.5, 91.9),
+          blk("[2] B. Author. Two. Journal of Things, vol.", 6, 76.5, 91.9),
+          blk("3. pp. 1–10, 2020.", 6, 91.9),
+          blk("[3] C. Author. Three. 2021.", 6, 76.5, 91.9),
+        ],
+      },
+      {
+        numbered: true,
+        refs: [
+          blk("2. A. Author. One. In", 4, 72, 84, 84),
+          blk("3. B. Author. Two. In", 4, 72, 84, 84),
+          blk("105. Proceedings of a meeting.", 4, 84),
+          blk("4. C. Author. Three.", 4, 72, 84),
+        ],
+      },
+    ],
+  });
+  assert.deepEqual(out.refs, [
+    [
+      "[3] Datalab. Structured data extraction api overview. https://www.datalab.to/, 2025.",
+      "[4] Karan Dua, Hitesh Patel. Benchmark. In Proceedings of EMNLP, pages 98–105. URL https://aclanthology.org/2025.emnlp-industry.105/.",
+      "[5] Extend. Extend extraction configuration. https://extend.ai/, 2025.",
+      "[6] Extend AI. LongArray-Extract. 2025.",
+    ],
+    ["[1] A. Author. One. 2019.", "[2] B. Author. Two. Journal of Things, vol. 3. pp. 1–10, 2020.", "[3] C. Author. Three. 2021."],
+    ["2. A. Author. One. In", "3. B. Author. Two. In 105. Proceedings of a meeting.", "4. C. Author. Three."],
+  ]);
+});
+
+test("a footnote block in the reference list is an entry unless it starts with a footnote mark", { skip }, () => {
+  // assemble_pdf.FOOTNOTE_START, read in the reference list: 2611.33896v1's first entry is labelled footnote by the
+  // layout model. Mutant caught: with no mark test every footnote-class block in the list would be an entry (the
+  // last three), or none would be (the first).
+  const out = run({ footnote: ["Zachary Ankner, Rishab Parthasarathy. Hydra. 2024.", "[^3]: Code at https://x.org.", "*Equal contribution.", "†Work done at a lab."] });
+  assert.deepEqual(out.footnote, [false, true, true, true]);
 });
 
 test("the layout model's text and a raw span compare without their accents", { skip }, () => {
