@@ -1472,12 +1472,12 @@ The `table` family samples: a caption start and one distinct cell per table. `ta
 - **Numbers come from one tokenizer** (`numberTokens`), used on the truth and the bundle alike. A raised or lowered run (`^{1}`, `_{2}`, `<sup>`, a Unicode superscript) is a token of its own, so 0.81 with a raised 1 never passes as 0.811. A sign belongs to a number only after a space or an opening bracket: "GPT-5.6" gives 5.6, "(−0.5)" gives -0.5, and U+2212 and an en dash are minus. Thin and no-break spaces are spaces; NFKC folds mathematical digits, after the scripts are split off. A comma joins digits only before exactly three digits, so "[0.14, 0.28]" is two numbers and "1,931" one.
 - **The whole grid's numbers**, header included. Headers print numbers: 2611.33791v1 Table 5's third header row is "Boxed values (%) 78 77 100 …", and model names carry versions.
 - **Header rows are a range.** A label that wraps inside its cell can come out as one row or as a row per printed line, and both keep the text. `table-shape` accepts a header of between `header_rows` and `header_lines` rows. The body rows and the column count must be exact. The header/body boundary is tied to content: the top rows must hold exactly the printed header's letters and digits (NFKC, lower-cased, as a multiset), so one extra header line can't hide a dropped body row. A row with no text is not a row.
-- **Every cell, at its place** (`table-cells`, the coordinator's ruling of 2026-12-10). A grid with the printed rows and columns is compared cell by cell. Body and group rows are compared at their row and column. The header is compared column by column, each column's text read top to bottom: a label that wraps inside a two-line header ("Saving" over "(%)" in 2611.33402v1 Table 2) can come out on one row or split over both, and the truth records the label, not which line each word sits on. Fragments join with a space, except after a trailing hyphen, so "Hand-" over "offs" reads "Hand-offs" while "inte-" over "grations" still fails. A first version compared the header row by row when the grid had its logical row count, and failed 2611.33402v1 Tables 2, 7 and 10 on that line placement alone. A grid of another shape gets a FAIL "not compared", never a pass; a row one cell short is never padded to fit. A value moved inside a grid of the right shape now fails, and text-only tables (five in 2611.27106v1) are checked in full. `table-numbers` stays, because its message says which numbers are missing.
+- **Every cell, at its place** (`table-cells`). A grid with the printed rows and columns is compared cell by cell. Body and group rows are compared at their row and column. The header is compared column by column, each column's text read top to bottom: a label that wraps inside a two-line header ("Saving" over "(%)" in 2611.33402v1 Table 2) can come out on one row or split over both, and the truth records the label, not which line each word sits on. Fragments join with a space, except after a trailing hyphen, so "Hand-" over "offs" reads "Hand-offs" while "inte-" over "grations" still fails. A first version compared the header row by row when the grid had its logical row count, and failed 2611.33402v1 Tables 2, 7 and 10 on that line placement alone. A grid of another shape gets a FAIL "not compared", never a pass; a row one cell short is never padded to fit. A value moved inside a grid of the right shape now fails, and text-only tables (five in 2611.27106v1) are checked in full. `table-numbers` stays, because its message says which numbers are missing.
 - **A spanning label must sit above what it heads** (from the review of #48). Column-wise reading can't see row order: a header with "Group" over "B" and "C" reads the same per column with its two rows swapped. The truth records each label that spans columns (`spans`: its row, column and width), and `table-cells` fails a grid where anything printed under the span sits on the label's row or above it. The spans come from the LaTeXML colspans; four labels have empty cells to their right that their span doesn't cover (2611.27139v1 Tables 1 and 4, 2611.33791v1 Table 9, 2611.33402v1 Table 10), and the rule drawn under each on the page settles them. Wrapped labels stay free to fall on either line, so 2611.33402v1 Tables 2, 7 and 10 still pass where they did.
 - **`table-shape` compares the header's letters with accents removed**, so a detached macron ("¯g" for "ḡ", 2611.33402v1 Table 6) fails `table-cells` and not the shape.
 - **What `cellKey` folds, and why each is safe.** Script markup: `^{…}`, `<sup>…</sup>` and Unicode superscripts are one form, likewise subscripts; adjacent runs of one kind merge; a run sits against the text before it. A raised run never merges with the text before it, so 0.811 still differs from 0.81 with a raised 1. NFC, plus a short list of compatibility folds: fullwidth ASCII, Latin ligatures, mathematical italic letters (the PDF route writes "𝑞" where the page sets an italic q) and mathematical digits. The first version used NFKC, which the #48 review caught folding too much: ℒ compared equal to L, so the PDF route's "q_{L}" passed for a printed "q_{ℒ}" (2611.33402v1 Tables 2, 5 and 10), and ℓ, ① and µ would have passed for l, 1 and μ. Case is kept. Spaces of every width count as one space. U+2010 and U+2011 count as "-". A sign before a number counts as U+2212, by the `numberTokens` rule ("GPT-5.6" is untouched). Kept as printed: dashes that stand for no value or join a range ("–" differs from "-", "0–100" from "0-100"), plus signs, and a space left inside a wrapped word ("inte- grations"). Each bundle cell is read as it renders first: paired emphasis (`**…**`, `*…*`, `__…__` and `_…_` outside a word) and code spans unwrapped, then backslash escapes undone (a backslash before ASCII punctuation, as CommonMark reads it), so "provider\_calls" reads "provider_calls". A lone asterisk ("419*") and an underscore inside a word stay, and any other backslash is text. The TeX route writes printed bold and monospace as markdown and the PDF route writes plain cells; the truth records words, not weight, so both pass (the TeX lane asked, 2026-12-10). A bare one-letter script ("q_ℒ") is not read as "q_{ℒ}": both routes write braces (the TeX lane asked, 2026-12-10).
 - **Tables the truth doesn't list are not graded here.** The three grid families give one verdict per table in the truth and ignore any other table object in the bundle. An extra table is caught by the `table` family's count verdict.
-- **One header convention for both routes** (the coordinator's ruling). A grouped header is two rows, with the spanning label in the leftmost column of its span. The PDF route centres a spanning label over its span ("Vanilla" in column 3 of 2611.27139v1 Table 1, printed over columns 2 to 4), so `table-cells` fails those tables. The TeX route's "Group / Column" flattening is a converter defect, assigned to the TeX lane; `table-shape` is not loosened for it. Row-wise, the same rule: a label spanning several rows goes in the first row of its span, with the cells below it empty (also the coordinator's ruling; `latex_tables` does this on the TeX route).
+- **One header convention for both routes**. A grouped header is two rows, with the spanning label in the leftmost column of its span. The PDF route centres a spanning label over its span ("Vanilla" in column 3 of 2611.27139v1 Table 1, printed over columns 2 to 4), so `table-cells` fails those tables. The TeX route's "Group / Column" flattening is a converter defect, to be fixed in the converter; `table-shape` is not loosened for it. Row-wise, the same rule: a label spanning several rows goes in the first row of its span, with the cells below it empty (`latex_tables` does this on the TeX route).
 - **Text drawn over is still printed.** 2611.33896v1 Table 12's note "prompts exceed max context length" has its second line covered by the next row's shading, which the PDF draws after the text. The truth first recorded only the visible "prompts exceed". It now records the whole cell, since the text layer's content order makes it one cell and a converter reading the text layer can't be asked to detect fills.
 - **Bundles for a before/after run come from a clean environment.** The harness looks for `docling` on PATH (`safe_exec.which`), and a shell on a developer machine may have one (a conda install, say), while the sandbox doesn't. With it, Eq. (1) gets a Docling LaTeX proposal and paper.md, equations.json and index.json change. The runs behind the PR tables use `env -i` with PATH set to the venv, Homebrew and system bins, and `sandbox-exec` denying the network, as the PDF Fixes lane does. Offline, `views.py` needs tiktoken's o200k_base already cached, so `TIKTOKEN_CACHE_DIR` points at a prewarmed copy, as the sandbox does (`EXTRACT_ENV` in `agent/subagents/extractor/sandbox/sandbox.ts`).
 
@@ -1490,9 +1490,9 @@ The `hyphen` family graded eight hand-read line-end hyphens per paper. It now gr
 - **Anchors are one token, and the truth proves them.** Two tokens either side gave more false FAILs than they prevented on the TeX route (math, reference punctuation, a heading number next to a break). A one-sided fallback gave a false PASS on 2611.33896v1, where "Flood-" and "gates" are split by a caption. So the anchor is strict on both sides, a side whose nearest word is math or part of a URL is dropped (and flagged), and the builder checks every anchor against the PDF's own text with every break joined: no broken form occurs at it. None had to be widened.
 - **Context comes from the text block.** Taking the four words either side in content order pulled heading numbers, the next reference or a running head into the anchor. The builder takes them from the hyphen's own block and its continuation's, after joining every other break, so an anchor word is never itself half a broken word.
 - **Entries that share an anchor need one occurrence each** (from the advisor's review). Three references on 2611.33402v1 page 8 end "Ac-/cessed 2026-10-06" with a URL before, so their anchors are identical, and a bundle missing one of them passed all three. Of k breaks at a form the PDF prints n times, the i-th now needs it n - k + i times.
-- **The check asks for the anchored form as often as the PDF prints it** (the coordinator's #51 review). Asking for it once let a bundle drop the word at its break and pass on the same words printed elsewhere. Asking for `repeats` flipped one correct TeX-route PASS: 2611.33791v1 prints "conditional aggregation, relational" again as Table 4's column heads, which the TeX bundle writes "Conditional aggregation / Perfect". So the builder lists in `uncounted` the occurrences a bundle may rightly not print as adjacent words (across a table's cells, by the grid truth; in a figure's picture, by a reader's look at the page image), and the check asks for the rest. Finding figure text by geometry alone failed both ways: the 2611.33791v1 abstract sits in a drawn box, and the "subtask set" label in 2611.33402v1 Figure 1 sits outside the drawing clusters. So any occurrence the HTML doesn't hold with two words either side, or that sits in a drawing or image, goes to a reader (`READ`, 16 blocks). Moved no verdict on the twelve bundles; a TeX copy with "extraction" dropped at 2611.33791v1 p2 "extrac-/tion" passed before and fails now. Both routes print figure text, so for the three entries with `uncounted` occurrences a loss at the break can still hide (README).
+- **The check asks for the anchored form as often as the PDF prints it** (a review of #51). Asking for it once let a bundle drop the word at its break and pass on the same words printed elsewhere. Asking for `repeats` flipped one correct TeX-route PASS: 2611.33791v1 prints "conditional aggregation, relational" again as Table 4's column heads, which the TeX bundle writes "Conditional aggregation / Perfect". So the builder lists in `uncounted` the occurrences a bundle may rightly not print as adjacent words (across a table's cells, by the grid truth; in a figure's picture, by a reader's look at the page image), and the check asks for the rest. Finding figure text by geometry alone failed both ways: the 2611.33791v1 abstract sits in a drawn box, and the "subtask set" label in 2611.33402v1 Figure 1 sits outside the drawing clusters. So any occurrence the HTML doesn't hold with two words either side, or that sits in a drawing or image, goes to a reader (`READ`, 16 blocks). Moved no verdict on the twelve bundles; a TeX copy with "extraction" dropped at 2611.33791v1 p2 "extrac-/tion" passed before and fails now. Both routes print figure text, so for the three entries with `uncounted` occurrences a loss at the break can still hide (README).
 - **No anchor means a document-wide count.** 2611.33402v1 p3 "sub-/task" has math on both sides. Widening the anchor past the math would need a matcher that skips tokens, which the routes write differently; the entry stays unanchored and the count makes it need "subtask" 57 times.
-- **Emphasis is unwrapped before tokenizing**, with the CommonMark pairing `renderedCell` uses, per paragraph, heading, list item and table cell, and not inside fenced code ("x**2 + y**2" stays). "**eval**uation" and "MATH-*500*" were false FAILs (a space where the word has none). Moved no verdict on the twelve bundles.
+- **Emphasis is unwrapped before tokenizing**, with the hand-written CommonMark pairing (`unwrapEmphasis`), per paragraph, heading, list item and table cell, and not inside fenced code ("x**2 + y**2" stays). "**eval**uation" and "MATH-*500*" were false FAILs (a space where the word has none). Moved no verdict on the twelve bundles.
 - **The count is a floor.** A bundle that prints the anchored form more often than the PDF can lose that many copies at the breaks and still pass. On the twelve bundles, six entries pass with copies to spare: the three with `uncounted` occurrences, on both routes, and three on the TeX route only, where the bundle prints text the PDF prints once or not at all (2611.26897v1 "cor-/pus": an appendix paragraph absent from the PDF; 2611.33402v1 "applica-/tions": Figure 2's caption again as a list item; 2611.33896v1 "au-/toregressive": Figure 1's caption twice). No family checks for text the PDF doesn't print.
 - **A hyphen file is validated whenever it exists.** A main truth without `line_end_hyphens` already failed the truth check (every field is required); a file that reads `null` was treated as absent and passed with no hyphen verdicts. It now fails as "not an object".
 - **The tokenizer.** NFKC, U+2010 and U+2011 as "-", soft hyphens dropped, lower case, letter and digit runs joined by single hyphens, and a hyphen before a space or the end kept on its token ("re- view" is ["re-", "view"], "re-view" is ["re-view"]). paper.md is read as it renders: link destinations dropped, backslash escapes undone. The builder's Python tokenizer is the same; the TypeScript check and a Python prototype gave identical verdicts on all twelve bundles.
@@ -1581,9 +1581,9 @@ Rules beyond the limits: regular files and directories only (every other typefla
 
 - **One block scanner for paper.md** (`lib/acceptance-blocks.ts`). The hyphen family unwrapped emphasis per paragraph and skipped fenced code, but saw neither an indented code block nor a fence indented inside a list item, so an emphasised copy in either could count (the coordinator's check of #51, items a and b). The scanner follows CommonMark's containers (quotes and list items, with each item's content column), lazy continuation, fenced and indented code at any depth, headings, pipe tables and thematic breaks. It leaves out HTML blocks, setext headings and link reference definitions, which no check reads. On the twelve bundles the hyphen tokens are identical to the old reading; the new tests fail on the old one.
 - **`READ` is keyed by occurrence** (item c). A key is page, PyMuPDF block and the occurrence with two words either side, as the builder names it when it stops. A key that matches two occurrences stops the builder. Keyed by block alone, one reading covered five occurrences in 2611.33402v1's p3 annotation paragraph and three in Figure 1's caption. The 16 block readings became 23 occurrence readings, all from the same page-image views, and the six truth files rebuild byte for byte.
-- **`pages` is a required truth field**, and the hyphen file's entry, exclusion and `uncounted` pages are checked against it. The coordinator's plan put the count in the hyphen file; the main truth already held it for all six papers, so the hyphen file uses that one rather than a second copy.
-- **An entry with no anchor fails as "unchecked"** unless its count falls short, which fails as before (the coordinator's ruling: unchecked is never a pass). Only 2611.33402v1 p3 "sub-/task" has none; on the twelve bundles it is the one verdict that moved, PASS to FAIL on both routes.
-- **Three headings added to 2611.33402v1's truth** (the TeX lane's question; the coordinator's rule: a title printed alone on its own line is a heading). "Prose guidance, δ = 0.75 (excerpt).", "ViBench request." and "Terminal-Bench request." are set like 2611.27139v1's "Area chair.": bold, body size, alone above an indented quote. Both routes print all three as headings. The TeX route writes "δ=0.75" where the PDF sets TeX's math spacing, "δ = 0.75", so heading text is now compared with no space around a relation symbol (= < > ≤ ≥ ≈ ≠ ∈). The six hyphen truths still rebuild byte for byte; they don't read the main truth.
+- **`pages` is a required truth field**, and the hyphen file's entry, exclusion and `uncounted` pages are checked against it. The first plan put the count in the hyphen file; the main truth already held it for all six papers, so the hyphen file uses that one rather than a second copy.
+- **An entry with no anchor fails as "unchecked"** unless its count falls short, which fails as before: unchecked is never a pass. Only 2611.33402v1 p3 "sub-/task" has none; on the twelve bundles it is the one verdict that moved, PASS to FAIL on both routes.
+- **Three headings added to 2611.33402v1's truth** (a title printed alone on its own line is a heading). "Prose guidance, δ = 0.75 (excerpt).", "ViBench request." and "Terminal-Bench request." are set like 2611.27139v1's "Area chair.": bold, body size, alone above an indented quote. Both routes print all three as headings. The TeX route writes "δ=0.75" where the PDF sets TeX's math spacing, "δ = 0.75", so heading text is now compared with no space around a relation symbol (= < > ≤ ≥ ≈ ≠ ∈). The six hyphen truths still rebuild byte for byte; they don't read the main truth.
 - **#57's review: four scanner and heading fixes.** A tab now counts to the next multiple of four columns wherever it falls, so "-\tx" and "1.\tx" are list items and a tab after ">" fills the columns it does in CommonMark; `lines` keeps the line as written. A list item interrupts an open paragraph only when it has text and, if ordered, starts at 1 ("foo\n2019. bar" stays one paragraph). An item that opens with a blank line ends at the next blank line. normHeading reads the section number before it drops the spaces around a relation, so "1. < foo" equals "1 < foo". No verdict moves on the twelve bundles.
 
 ## OCR words split in two (extraction build, 2026-12-11, branch `extract/ocr-split`)
@@ -1775,6 +1775,571 @@ Rules beyond the limits: regular files and directories only (every other typefla
   on a line fail this rule beside the rule they test. The reader tests in `test/agent-text-route.test.ts` fail when an
   assembler prints agent/data strings or a new module names these files (both checked with a mutant).
 
+## Text truth: every printed word with its class (2026-12-11, branch `extract/acceptance-text`)
+
+- `test/fixtures/ground-truth/text/build.py` writes `text/<id>.json` from the PDF, the LaTeXML HTML, the grid truth, the
+  hyphen builder (loaded by path, since both are named `build.py`) and `overrides.json`. Under PyMuPDF 2.2 it
+  reproduces the committed files byte for byte. Its running, figure and table streams equal the scratch prototype's
+  for all six papers, word for word, before the two changes below.
+- Table regions are gated on the words they class: the region's words, line-end breaks joined, against the grid's
+  cells, at 0.9 precision and recall. The prototype gated the raw line band, where a break's two halves don't match a
+  joined cell; three 27106 tables scored 0.84 to 0.88 that way and 1.0 on classed words. A table printed over two
+  pages stops the build, because the grid truth doesn't say which rows sit on which page; none of the six has one.
+- Displays: a printed line is a display line when it holds an equation
+  number, or when it is not body text or an algorithm line, at least 35% of its letters are math (a math font or an
+  operator) and it is centred or indented; display lines of one column under 6pt apart make one display. Printed
+  lines are rebuilt from PyMuPDF's pieces first, because PyMuPDF breaks a line wherever inline math changes font or
+  baseline; on a two-column page pieces join only within a column, and on a one-column page they join across the
+  middle (an earlier version split "FinalValid(f, t) =" from the rest of 27106's equation (1)). The builder stops
+  unless the displays and their tags match the HTML's top-level `ltx_equation`/`ltx_equationgroup` tables one for
+  one, in order: 14, 3, 0, 3, 1 and 8 displays, every tag in place. All 29 were read on crops.
+- Letters set in a math-extension font (CMEX, LMMathExtension) are dropped from every word. Those fonts hold no
+  letters; the text layer names their glyphs by slot letter ("X" a display sum, "P" a text sum, "Q" a product, "h"
+  and "i" big brackets), read on 27106 p7 and 33896 p3 and p5. It takes 12 tokens out of 33896 and 2 out of 27106,
+  three of them in 33896's running text (inline sums and a product).
+- The word splitter breaks at control characters, as MuPDF's word list does. 33896 has `\x01` between a bold
+  superscript and a big bracket; before the fix those lines fell back to whole words, which would have kept the
+  bracket's slot letter.
+- A break's continuation joins its first half, and the words printed between them (running heads, footnotes, a float
+  at the top of the next page) follow at the end of the stream with their own page. The text check aligns runs
+  longest first, so their position in the stream doesn't change what aligns; verdicts per page read the run's page.
+- Flags added to the main truth: the 26897 Figure 1 override, the 33791 subcaptions and plot titles as figure text
+  (the PDF prints them inside the figure), the math-extension letters in 27106 and 33896, and the arXiv comment's source.
+- `arxiv` in the main truth: from the abstract page, except `comment`, which comes from the API (the abstract page
+  turns the URL in 27106's comment into a link reading "this http URL"). A script asserted that the two sources agree
+  on title, authors, categories and submission day, and that every licence is CC BY 4.0, before writing.
+- Display contents and the operator gate. Each display records `letters`,
+  `operators`, `fractions` and `alternates`, and the build stops unless its operators equal LaTeXML's for the same
+  equation. The PDF side reads the characters in the box: a math-extension slot letter is the large operator cmex10
+  puts there, and a hyphen in a text font is text. LaTeXML's side reads `<mo>`, plus `<mi>` for ∀ ∃ ¬ ∂ ∇, and its
+  `<mtext>` hyphens. The two sources disagreed on five displays at first. A rule I proposed (a hyphen between two
+  letters is text) was turned down: in a fence "ad-bc" is a minus. Instead the text hyphen is recorded per display
+  when both sources agree that it is text, and the other four are sourced alternates in `alternates.json`: ⊮ in
+  27106 (1) and (2), from `\mathbb{1}` under amsfonts, and ":=" in 33896 (2) and (3), from mathtools' `\coloneqq`.
+  The e-prints were fetched to confirm the source lines. Fractions: LaTeXML's `<mfrac>` count equals the rules drawn
+  in the box on all seven displays that have one; a `\binom` counts on neither side.
+
+### The block registry and its loader (2026-12-11, branch `extract/acceptance-text`)
+
+- `blocks.json` in the harness folder lists every block the extractor writes that the paper doesn't print, with a
+  template, typed slots and the blocks that follow it (`then`). It is seeded from eight decisions of
+  2026-12-11 on how each block is written. Two forms ask the writers for a change they haven't made yet: figure-text lists take "+" bullets, and a
+  vector figure's panel line is "Panel {k}:" with no file name. The registry is not relaxed for today's bundles; the
+  test pins the failures by count instead.
+- `lib/acceptance-registry.ts` loads it strictly: an unknown key or slot type, a capturing group in a slot type, a
+  declared slot no template uses, a then part with two kinds, and the rest in `conformance.json`'s `rejects`.
+- A pattern must stay in the regular-expression subset JavaScript (u flag) and Python read alike, because the writers
+  are Python and should be able to check their output with the same templates. JavaScript's `\b` is ASCII-only even
+  with the u flag, `\s` differs on U+001C to U+001F and U+FEFF, `.` differs on line terminators, and Python's `$`
+  also matches before a final newline (the Python reader uses `fullmatch`). `accent-hat` used `\b`, and
+  `footnote-mark` and the licence used `\s`; all three now spell their classes out.
+- A list slot is split at the leftmost separator where the part before it reads as one item and the rest still reads
+  as a list. A plain split cut a merged cell such as `"a; b"` in two. The index form "column N" comes before the
+  header-cell form in `merged-cells`, because the writer prints "column N" only when the header cell is empty.
+- A slot name used twice in one template (the arXiv id in the link text and the URL) must hold one value, and is
+  reported once.
+- Scope: a figure or table head opens its scope, and the next head with a scope or the next Markdown heading ends it.
+- Mutants run on the tests: a narrowed `reference-key` template fails the conformance case. It doesn't fail the
+  counts test on the PDF route, which writes no `- **[key]**` lines. With the TeX-route fixtures in, it fails the
+  counts test too. A second figure head fails the overlap and counts tests, and a naive list split in the Python
+  reader fails conformance.
+- Fixtures: `test/fixtures/bundles/paper-md/{pdf,tex}-route/` hold paper.md from main 8f048b9 on both routes. The TeX
+  route's six were made in a sandbox from 8f048b9's production template. Both routes fail
+  only on the two writer changes still to come: the PDF route on figure-text lists (9, 1, 2, 5, 15, 10 for the six),
+  and the TeX route on vector figure-text lists (9, 0, 2, 5, 11, 12). The same 11 forms match nothing in the twelve:
+  title-in-metadata, title-block-field, scanned-pdf, repaired-text-layer, unknown-glyphs, unreadable-font,
+  figure-legend-table, pgfplots-check, rendering-checked, rendering-unverifiable and crop-line. Only the conformance
+  cases cover them.
+- `prints`: a form may name the words of its block that the paper prints, over its own slots. Figure and table heads
+  print "Figure {number}" and "Table {number}", and the text family reads those words as running text. Without it, a
+  caption's label read as unread in the PDF on every float.
+
+### The text family, first reading (2026-12-11, branch `extract/acceptance-text`)
+
+- `lib/acceptance-text.ts` gives every block of paper.md one reader. Paper text and `text` slots go to the running
+  reader, `figure-text` under a numbered figure to that figure, an equation fence to its display, a pipe table to the
+  table families, and any other slot to its type's check. A declared block's own words are markup, apart from what
+  its form `prints`.
+- Alignment is strict. The prototype's three loosenings were measured and
+  dropped: gaps of up to three words filled, extra or unread runs shorter than four words not reported, and short
+  blocks passed. Gap fill alone passed 36 of 2611.33402v1's 37 kept line-end breaks.
+  - Seeds are runs of four or more equal words inside one paper.md block. A seed that ran past a block's end read
+    one word of the next block against the PDF: 2611.33791v1's paragraph before Table 3 ended in "less", and the
+    seed carried on into Table 4's label.
+  - Seeds go in two passes, as patience diff does: first the runs holding a four-word key printed once in each text,
+    longest first; then each repeated run at the copy that keeps order with the seeds around it. Greedy seeding
+    crossed repeated text (2611.27139v1 quotes one prompt on pages 17 and 18; 2611.33896v1's contents lines repeat
+    its headings).
+  - Between two seeds, across blocks: a listed hyphen site in one of the hyphen family's forms, then the longest
+    common subsequence against the free PDF words, then glue. Where the two seeds lie more than 2n+8 PDF words apart
+    for n words between them (a float or a moved line), each pass reads only the n+4 PDF words next to each seed.
+- Glue: one paper.md word reads as several PDF words only across the joins the truth marks (`j` in
+  `runs[]`): a split at a font switch alone, same size and baseline, letters touching. A split at a raised or lowered
+  script never glues, so "fθ" for f_θ and "1Nanjing" for a raised affiliation mark fail under the registry.
+- Hyphen sites: the truth marks each line-end break the hyphen truth lists in `entries[]` (`h` in
+  `runs[]`). There, paper.md's word written joined, with the hyphen kept, or as the two pieces with the hyphen, the
+  space or both is the hyphen family's to judge, and this family reads it as read. Anything else at the site (other
+  letters, a word more or less) stays this family's. Breaks inside table cells (`excluded[]`) are left to
+  `table-cells` and not marked.
+- The block reader opened a pipe table on any line starting with "|". GFM needs a header row and a delimiter row with
+  the same number of cells, and 2611.27106v1's PDF route writes a directory listing as list items like `- |-- docs/`.
+  Those words were unread, as if in a table. The reader now opens a table the way GFM does.
+- The first reading found three defects in the text truth, all fixed in `build.py`:
+  - A hyphen where a word is split at a font change went to the start of the part after it, where the tokenizer
+    drops it. paper.md's "τ-bench" could not match "τ bench". It now stays with the part before ("τ- bench"), and the
+    text family moves a hyphen after a raised or lowered group the same way ("𝜏^{2}-Bench" reads "τ 2- bench").
+  - 2611.26897v1 prints its page numbers 0.925 of the page down, above the margin band, so they were running text. A
+    page's top or bottom line that is only a number, at the same height on three pages or more, is now furniture.
+    That moved those 28 words and none in the other papers.
+  - A subscript was split only when its baseline dropped more than 0.15 of the size. TeX drops a subscript by
+    0.15 em or less, so f_θ in 2611.33896v1 (1.2 to 1.5 pt at 10 pt) was split in some places and not in others. A
+    step of 0.03 into or out of a smaller size now splits too. It changed 39 words in five papers, all scripts. The
+    grid match of 2611.33402v1 Tables 2 and 10 went to 1.0, because the grid truth writes q_L as lowered text.
+- Reading against the truth found three more, also fixed in `build.py`:
+  - Switch-only joins need the letters touching. Measured over every math/text switch in the six: top-p, top-k, 2B and
+    δSav sit 0.04 em apart or less, τ-bench 0.06 to 0.11 em (an italic letter's box leaves out its italic
+    correction), and a math letter before a text word whose space the text layer drops ("𝐴denote", 2611.26897v1)
+    0.18 em or more. The bound is 0.15 em, and a joinable switch between 0.12 and 0.17 em stops the build.
+  - TeX's `\accent` sets a spacing accent glyph over the next letter, and the text layer keeps them apart:
+    2611.27139v1 printed "Stańczak" and "Kamilė Lukošiūtė", and the truth read "sta nczak" and "kamil e lukoši ut e".
+    The PDF route's copy of the text layer passed and the TeX route's correct spelling failed. An accent whose middle
+    lies over the next letter is now composed with it (NFC). The circumflex stays as the text layer has it, because
+    the registry's hat form reads "ˆ{1}". It changed 13 words: names in 2611.27139v1 and 2611.33791v1,
+    and ḡ in 2611.33402v1, whose Tables 2 and 10 now match their grids at 1.0 (0.995 before).
+  - The build checks its marks against other sources and stops on a difference: the hyphen sites against the hyphen
+    truth's `entries[]` and `excluded[]`, and the TeX logos it joins against LaTeXML's `ltx_*TeX*_logo` count (one,
+    in 2611.27106v1).
+- The tokenizer dropped a combining mark and split the word there wherever NFKC has no precomposed letter: "c̄" and
+  "q̄" read "c" and "q", while "ḡ" (U+1E21) read whole. Now a combining mark stays
+  with its letter, in `ctoks` (hyphens/build.py) and `hyphenTokens` alike. A mark after a space has no letter and is
+  dropped, so the PDF route's text-layer "¯q" reads "q" and fails against the printed q̄. The classifier's own `TOK`
+  is unchanged, and the hyphen truth rebuilds byte-identical.
+  - With marks kept, the text layer's zero-width combining marks showed up on the wrong letter. Such a mark comes at
+    the end of the word before the glyph it overprints: "mean̄ 𝜙" (2611.26897v1) prints φ̄, and "dj̸ =" (2611.33896v1)
+    prints ≠. The build moves a zero-width mark that ends a word onto the next word's first glyph. A circumflex goes
+    before that word instead, as the registry's hat form reads it ("ˆ{1}").
+  - Keeping marks changed 20 truth tokens, all at marks: q̄ ×6 (2611.27106v1), c̄ ×5 (2611.33402v1), φ̄ ×5 and "ˆpr" ×2
+    (2611.26897v1), İsmail and İlkan (2611.33896v1, lower-cased "i̇"). The text family's leftovers on the twelve
+    bundles changed only at those sites.
+  - A display's `letters` read the same way: a letter keeps the combining marks after it, so 2611.33402v1's display 1
+    holds c̄c̄ (it held cc, while ḡ already read whole) and 2611.26897v1's display 7 holds φ̄φ̄.
+
+### Every family graded on whole bundles (2026-12-11, branch `extract/acceptance-text`)
+
+- Verdicts, one per truth item so a missing item fails instead of disappearing:
+  - `text`: one per PDF page. A page passes when every running word printed on it is read in paper.md and no word
+    paper.md adds is reported there. An added run has no page of its own, so it is reported on the page of the
+    nearest md word that is read. When no md word is read at all, every page fails.
+  - `figure-text`: one per printed figure (its words aligned in order against that figure's `f` words), plus
+    `strays` for figure text under no printed figure. Ordered and multiset alignment gave identical verdicts on all
+    92 figures of the twelve bundles, so the order check costs nothing.
+  - `display`: one per printed display, plus `strays`. A numbered fence claims the displays its head's numbers name
+    (first to last in `equation_numbers[]`); an unnumbered fence claims the one unnumbered display printed between
+    the running words read before and after it. Displays a fence joins are compared together. A fence's letters
+    (NFKC, lower case, combining marks kept with their letter except a circumflex) and operators (the closed fold
+    table) must equal the displays', after the inline forms are read; each printed fraction allows one "/", and each
+    of `alternates[]` its source symbol.
+  - `slot`: one per slot type with a check (`SLOT_CHECKS`); bundle paths only with a bundle folder. Types read as
+    paper text (`text`, `figure-text`) or whose pattern is the check (`int`, `number`, ...) give none. Numbered
+    citation keys read 1 to N in order; an author-year key must be printed in the PDF's running text, in a row or
+    inside a compressed group.
+  - `table-md`: one per printed table, plus `strays`.
+  - `blocks`: one, "declared forms", failing on any block that starts a form and doesn't read whole.
+- The hyphen family now reads paper text only (`paperTextOnly`): a declared block is replaced by the words it prints
+  and its text slots, so a hyphen in a writer's note isn't graded as the paper's. Its verdicts on the twelve
+  bundles and on the PR #38 fixture didn't change.
+- A paper with no `ground-truth/text/<id>.json` fails the truth check.
+- Under the real registry, figure text fails everywhere today: the writers write its items with "-" (PDF route) or
+  the vector repeat form (TeX route), where the registry's list takes "+". Those words then read as running text,
+  which is most of the text-page FAILs. With the lists rewritten as "+", PDF-route 2611.33896v1 passes all ten
+  figures; `test/acceptance-families.test.ts` uses that copy as the baseline for its mutants.
+- Found while grading: `citedInText` scanned a compressed group only for a key whose year carried a letter, so
+  "OpenAI, 2026" in "(OpenAI, 2024, 2026)" failed. Three TeX-route keys went from FAIL to PASS.
+- Decided on the first grade:
+  - Σ (U+03A3) is a letter and does not fold to ∑ (U+2211); both writers have it as a defect.
+  - A column slot names a column by its header path (the header cells top to bottom, a spanning head counted over
+    every column it spans, joined by " / ") or "column N"; a path two columns share names neither. The old check, "a
+    header cell", passed "Greedy" for any of five columns of 2611.33896v1 Table 1. No table in the six shares a
+    path. The TeX writer already wrote paths, and its 18 values in 2611.33896v1 now pass.
+  - `binom(n, k)` is an inline form read as its two parts, so "binom" in a fence fails only outside it.
+- TeX-route 2611.26897v1 display 12 failed on the letters of "widehat": the registry's forms read "widehat( X)" and
+  "hat( x)", with a space after the bracket, and that fence writes "widehat(Pr)". The space was only how the first
+  examples were written: texmath.py writes `name(arg)`, and the space in 33896's "hat( z)" is the leading space its
+  argument text keeps. Space or tab inside a form's brackets is not content. The accent forms
+  and `binom` now read with or without it (conformance cases for each spelling, in both readers), and display 12
+  passes.
+- Two kinds of line belong to no block, and the conservation test allows only them: an empty quote line (">") and a
+  list item holding only a marker ("- +", where the PDF route writes a figure's printed "+" as an item and
+  CommonMark reads it as an empty nested item). Neither holds a word.
+- Sorting every leftover word of the twelve bundles into a cause, for the PR's proof table, found three false FAILs
+  in the checker and the truth, each fixed:
+  - A. TeX-route 2611.26897v1 and 2611.33791v1 write numbered references as `- **[1]** …`. The key is a cite-label
+    slot, and the form prints no words, so every "[n]" the PDF prints before an entry was left unread (58 and 25
+    words). A key of digits only now also reads as running text, in `pieces` and in `paperTextOnly`. An author-year
+    key isn't printed and stays unread. An alpha-style key ("[Smi20]") is printed but isn't covered yet: it stays
+    unread, so such a list fails the text family on its keys (the reference-key form's note in blocks.json says so).
+    The slot family already requires numeric keys to read 1 to N, so a numeric key can only stand in a numbered list;
+    one written over an author-year list fails the text family as words the PDF doesn't print. Five text pages moved
+    to PASS (TeX 2611.26897v1 pages 16 to 19, TeX 2611.33791v1 page 11).
+  - B. 2611.33896v1 sets the simplex Δ in LMRoman10-Regular, whose /Encoding names code 1 /Delta and whose ToUnicode
+    maps it to U+2206 INCREMENT. The Adobe Glyph List gives that name U+2206 (glyphlist.txt line 151) and the letter
+    another name, "Deltagreek" (line 152); aglfn.txt records 1.5 moving Delta to U+0394 and 1.7 reverting it. The
+    tokenizer dropped ∆ as a symbol, so the TeX route's Δ read as five extra words. ∆ now folds to Δ on both sides
+    (LETTER_FOLD in hyphens/build.py, `foldLetters` in TS, the display letters too). Unlike Σ and ∑, which are two
+    glyphs, this is one glyph at two code points. NFKC already folds the list's other such names, Ohm and micro.
+    The text truth for 2611.33896v1 gained five "δ" tokens and 2611.26897v1's Figure 8 "∆vs." reads "δvs"; no
+    verdict moved except the five words' page, which still fails on other words.
+  - C. The hyphen entry 2611.33402v1 p3 "sub-/task" ("For model m ∈{L, W}, sub-/task sk and task i") had math on
+    both sides and so no anchor; it could never pass. The anchor now reaches past the math to the nearest plain word
+    each side (`reach`: before, after, and the [least, most] tokens between). The slack is measured: at the six
+    places in the six papers where math stands between a break and the nearest plain word, the PDF route writes the
+    PDF's count and the TeX route at most one more, so each gap reads with 1 more or fewer. A URL stops a reach. The
+    PDF prints the reaching form twice, so `repeats` is 2. Eight `READ` entries existed only for the old unanchored
+    count of "subtask" and are gone (23 occurrences in 16 blocks are now 15 in 10). The verdict moved to PASS on
+    both routes.
+- The full npm test through cpu-turn passed but for one wall-clock test (`parser-coverage.test.ts`, a 100 ms limit,
+  170 ms at load 21 on 18 cores; 14 ms alone). This branch doesn't touch it; a separate change that times it on the
+  CPU clock covers it.
+- The proof table left two questions on how blocks.json reads a form, settled as follows:
+  - A pgfplots data block (TeX-route 2611.33402v1 Figures 2 to 5) restates labels the figure prints: the axis line
+    and the table's header row. Both read as figure text, so each label counted twice beside the figure's vector-text
+    list, and the header's "series 1", "series 4" and so on named plots the figure doesn't name. The axis labels are now
+    `figure-phrase` slots and the header cells `plot-header` slots: checked restatements, whose words must stand in a
+    row among the figure's words (a truth join read either way), and which add nothing to the figure's text. "series
+    {k}" is valid only as the header of the k-th plot column (column 0 holds x); anywhere else it is figure text and
+    fails as unprinted. A header the figure doesn't print fails, the writer's "x" over an unlabelled x axis included
+    (no case in the six). Not covered yet: a "series {k}" over a plot the figure gives a legend entry, since the truth
+    doesn't tie legend entries to plots; a test pins that it passes. With the figure lists in the registry's "+" form,
+    the four figures pass (64, 53, 41 and 37 words), and the 8 labels and 27 header cells pass their slot checks.
+    Pipe-table slot values now carry their column. The Python reader takes slot types from the registry, so it needed
+    no code change; its conformance case for the axis line expects the new type.
+  - A one-character raised run written bare ("^1Dhillon", "τ^2-Bench") stays a TeX writer defect: ^{…} is the
+    registry's only raised form.
+
+### Review of #63: the registry's readers
+
+- Merged-cells lists took exponential time when they failed at the end: "column 1" read both as `column {fromj}` and
+  as a header path, and a path could hold the template's own " through ", so each item read two or four ways. The
+  `column` type's pattern now refuses a path that is exactly "column" and a number or that holds " through " (the
+  writer names such a column "column N"), so each item reads one way. List splitting cuts greedily first (the leftmost
+  separator whose head is one item); only a list whose items hold the separator falls back to testing each tail,
+  which is quadratic. Both readers agree on every case.
+- `widehat(`, `hat(` and `binom(` took quadratic time on long runs of space or tab inside their brackets. The forms
+  now allow up to 8 there; a longer run is the group's own text, or the form doesn't match.
+- The forms' lookbehind `(?<![A-Za-z0-9_])` was ASCII-only, so "éhat(x)" read as a hat (a conformance case pinned it).
+  The pattern subset has no Unicode letter class, so "starts a word" is now the forms' declared `starts_word`
+  property. Each reader applies it in code: TypeScript with `\p{L}\p{M}\p{N}` and "_", Python with
+  `unicodedata.category`. A combining mark counts as a word character, so a decomposed "é" behaves like a precomposed
+  one. A test sweeps every code point through both predicates. Node 24 (ICU 78.3) and Python 3.15 both read
+  Unicode 17.0, and they disagree on 0 code points. If a runtime update makes them disagree, the test lists the
+  code points.
+- The Python reader took any slot type. It now knows exactly acceptance's `SLOT_TYPES` (a test holds the two lists
+  equal), and every rejects case fails in both readers for the same reason, apart from the regex engines' own
+  compile messages.
+- `test/acceptance-scaling.test.ts` times both readers on CPU time, Python inside its own process. A size ladder
+  (each size about twice the last) checks each step before running the next, so a regression fails at a small size
+  instead of hanging. With the old column pattern, the TypeScript reader fails at the 6-to-12 item step and Python at
+  3-to-6; with unbounded spaces, both fail at 1,000 to 8,000 characters. No verdict on the twelve bundles moved.
+- pgfplots data cells were never checked: the `number` type was pattern-only, and the reader never tested a pipe
+  table's cells against its types. Now a non-empty cell must match its column's type, or the table part doesn't match
+  and the blocks family names the cell ("then[1] (table) doesn't match: L252 column 2: "about forty-seven" is not a
+  plot-value"). An empty cell is allowed, since the writer leaves one where a plot has no point at that x. The data
+  cells have their own type, `plot-value` (it replaces `number`, which nothing else used). Its slot check requires a
+  number in the x column of every row and a point in some plot column of every row. The numbers aren't compared
+  with the figure: the truth holds the figure's printed words, not its plotted coordinates. The two readers check
+  the same pattern cases (`types` in the conformance fixture). New verdicts: `plot-value` on all twelve bundles, all
+  passing; TeX 2611.33402v1's 262 cells pass.
+- "column N" in a merged-cells item had no check (`int`, pattern-only). It is now `column-number`: a column of the
+  scope table, 1 to its column count. Within one list item, the columns its column slots name run in order, each at
+  or after the one before, whether named by number or by header path; a later item may start anywhere. List values
+  carry their item (`SlotValue.item`), and a check sees the values that share its row or item. New verdicts:
+  `column-number` on all twelve bundles, all passing with no value (no bundle names a column by number; TeX
+  2611.33896v1's merged cells name theirs by path).
+- The test that numbered keys over an author-year list fail passed only because its toy page never printed "1". It
+  now has a twin where the page prints "Table 1" and "Figure 2". The slot family passes those keys: over an author-year
+  list it checks only that a key is printed somewhere in the running text. The text family still fails them, since
+  it reads each word where it stands and the list prints no number there.
+- An item with no slot used to pass ("no slot of this type"), so a paper.md with no declared blocks passed every slot
+  item. Each slot type now has the truth fact behind it (`expected` in lib/acceptance-slots.ts), with one of three
+  outcomes when paper.md has no slot:
+  - The truth has the fact: FAIL "expected block missing", naming it. The header facts come from the arXiv record:
+    its id, submission date, categories and licence, its comment when arXiv lists one, the authors, and the page
+    count, which the header always gives. Per instance: each numbered figure's head, page and image block (the TeX
+    route's image block, which names files instead of the printed label, counts for the label); each table's head
+    and printed-label block; each table printed across pages; each equation number, which an "Eq. (2) to (4)" head
+    covers when both ends are integers; the reference keys when the PDF prints a list, an author-year list needing
+    one key per reference.
+  - The truth has none (no update, no comment, no table across pages, no arXiv record for source-file): PASS, saying so.
+  - The truth doesn't record the fact: PASS, "not covered", with the reason. This applies to the arXiv title (whether
+    the printed title differs isn't recorded), unknown-glyph pages and uncaptioned images, pgfplots figures, bundle
+    files, and merged cells. The truth's `spans` are header labels, which the header paths carry. A body value
+    covering several columns isn't recorded.
+  Values that are present but missing an instance list both problems in one reason.
+- The hyphen reach allowed one math token more or fewer than the PDF. The measurement showed only the TeX route
+  writing one more, and no route writing fewer, so `between` is now the PDF's count to one more
+  (`REACH_EXTRA`). A dropped token fails. Rebuilt with the same inputs, the only change is the one reaching entry,
+  2611.33402v1 p3 "sub-/task": 3 to 4 tokens before and 1 to 2 after.
+- The display fold table was audited against the strict reading: a fold is allowed only for one printed glyph with
+  two code points, with its source cited. Four folds stay, each traced from the LaTeX symbol declaration
+  (fontmath.ltx) to the cmsy10 glyph name (cmsy10.afm) to its code point (the Adobe Glyph List), with unicode-math's
+  code point where it writes the other one: - and −, ⋅ and ·, * and ∗, | and ∣. The citations are beside `FOLD` in
+  both readers. ⩽ and ⩾ are gone: \leqslant is msam slot "36, glyph lessorequalslant, while \leq is cmsy slot "14,
+  glyph lessequal, so they are different glyphs. Both now count as relations of their own on both sides. None of the
+  six papers prints either, and the six text truths rebuild byte for byte. ∆ (U+2206) read as Δ, the one letter fold,
+  now has its own test.
+- Calligraphic and blackboard capitals: a display written "L_R(r_ϕ, D)" passed where the PDF prints "ℒ_R(r_ϕ, 𝒟)".
+  There were two reasons. Both the display check and Eq. (1)'s symbols folded letters with NFKC, which turns 𝒟 into
+  D. And the truth read cmsy, lmsy and msbm capitals as plain letters, because those fonts' text layers give A to Z.
+  Now NFKC keeps the script, double-struck and fraktur letters, in TS (lib/acceptance-alphabets.ts) and in Python
+  (math_alphabets.py's `fold`), from one stored table that a test regenerates from Unicode's data
+  (`math-alphabets.json`, 306 characters, Unicode 17.0). Bold script and bold fraktur read as script and fraktur:
+  bold vs plain letters isn't decided yet, so bold still folds. The truth builder maps a capital set in cmsy or lmsy
+  (\mathcal), msbm (\mathbb) or eufm (\mathfrak) to that alphabet's letter (`ALPHABET_FONTS`, cited). It keeps a
+  styled copy of each word for the display letters only, since running text folds as before. Rebuilt, the six text
+  truths change only in display `letters`, at the glyphs the fonts print: 26897v1 displays 2, 4, 8, 10, 13, 14;
+  33402v1 display 1; 33896v1 displays 2, 5, 7.
+- Old-style font switches in an equation's LaTeX: the TeX route keeps 2611.33896v1's source, `{\bf z}^t_r = …`,
+  and the reader refused `\bf` as an unknown command, so Eq. (1) failed on a correct bundle. `\bf`, `\it`, `\rm`,
+  `\sf` and `\tt` now act from the switch to the end of the group, as in TeX. `\cal` sets the letters typed after it
+  in its group through the same table as `\mathcal` (an unlisted letter is refused); a command's own letters, such
+  as `\max` or `\mathrm{d}`, keep their font. `\mathit`, `\mathsf` and `\mathtt` read as their argument, as `\mathbf`
+  already did.
+- Reasons were cut at a UTF-16 index, which splits a letter outside the BMP: TeX-route 2611.33402v1 Tables 2 and 10
+  reported "q_\ud835…" for q_𝒲, a lone surrogate in the JSON report. Every cut now counts code points
+  (lib/acceptance-clip.ts). One verdict item is named by a cut too (a break's sentence); no name changed on the twelve
+  bundles.
+- A display's hat: the truth leaves a circumflex out of `letters` (the registry reads a hat as "ˆ" before its token),
+  and so did the check while the mark stood alone. Main's PDF route at e046e02 composes the hat onto its letter, and
+  NFKC turns z + U+0302 into ẑ U+1E91, a letter of its own: 2611.33896v1 displays 4, 6 and 8 failed with "adds ẑ,
+  leaves out z" on a correct transcription. Both readers now drop the circumflex after decomposing (NFD, then NFC). The
+  six text truths rebuild byte for byte. A display written without its hat still passes, as before: hats aren't
+  compared.
+- Two tests compared Python's Unicode data with Node's and would fail under Python 3.12 (Unicode 15.0) for reasons
+  that aren't defects: the starts_word sweep compared code points that Unicode 16 and 17 added, and the alphabet test
+  compared the version string. The sweep now compares the code points both versions assign (286,719 under 15.0, none
+  read differently), and the alphabet test compares the kept letters, which are the same 306 under 15.0 and 17.0.
+- Only a numbered list has reference keys. The PDF prints "[n]" before each entry of a numbered list and nothing
+  before an author-year entry, and a key the PDF doesn't print is never written. `cite-label` is digits only, so a line
+  with an author-year key ("**[Agno, 2026]**", which the TeX route writes) matches no form and reads as paper text:
+  its words fail the text family where the PDF doesn't print them. An alpha-style key ("[Smi20]") reads as paper text
+  too, as the key the PDF prints. Over an author-year list the `cite-label` item passes when paper.md writes no key
+  and fails on any number written as one; it stays an item, so a numbered key over an author-year list still has a
+  verdict that fails. `citedInText`, which looked for an author-year key in the running text, is gone.
+- The pdf-route note's engine wording follows the writer. #59 made `assemble_pdf.py` write "as printed in the PDF,
+  placed from its layout; no LaTeX" whenever no LaTeX engine ran (Docling not enabled, not installed, or failed), and
+  the registry still listed the three "no LaTeX engine (…)" wordings the writer can no longer produce, so on the
+  e046e02 bundles the note read as paper text and failed text page 1 of four papers. The engine enum now holds the
+  Docling wording and the new one. The writer builds the note inline with no named constant, so a registry test
+  parses `assemble_pdf.py` with Python's `ast` and reads the no-engine wording and the two reasons from their
+  conditional expressions: a change there fails that test before it fails a grade. The fixture bundles (8f048b9)
+  still carry the old wording; the line-pattern test names those six lines, and the 2611.33791v1-pr38 bundle's text
+  page 1 now fails on them. They are rebuilt from main after this checker merges.
+- The registry's figure-text forms follow the writers. Both routes write each line of a figure's text as a "- " item,
+  the bundle's list marker everywhere else, and the TeX route writes ``Panel {k} (`{path}`):`` before each panel of
+  a figure with several vector files; the registry had asked for "+" items and a bare "Panel {k}:". The lists now
+  take "- ", and a panel line is ``Panel {k} (`{path}`):`` with the path a file of the bundle, or ``Panel {k}:`` when
+  the bundle has no file for the panel. The registry chose "+" because CommonMark joins a "-" body list after the
+  figure's list into one list. The reader now ends a then list at a blank line between two items instead: the
+  writers write a figure's list tight, and the blank line before a body list ends it (the contributions list after
+  Figure 1 in 2611.33896v1's TeX bundle is the case). The PDF route writes no panel lines.
+  - Two writer defects surfaced, both in the bundle writers. assemble.py writes the next panel's line straight after
+    the last item of the panel before, so CommonMark reads it as part of that item; a registry test runs the
+    writer's own `vector_text_block` on a two-panel figure (taken out of the script with `ast`, since the script
+    runs on import), checks every line against the forms, and pins the whole-block reading as a todo until the
+    writer adds the blank line. The PDF route writes an item that is only "+" (or "-", "*", "1.") as "- +", which
+    CommonMark reads as an empty nested list, so the figure's list ends there and the rest reads as running text:
+    1, 10 and 6 such items in the e046e02 bundles of 2611.26897v1, 2611.27106v1 and 2611.33791v1.
+  - The TeX route's panel paths are LaTeX source paths (2611.26897v1: `figures/probeagent_overview.pdf`), not files
+    of the bundle, so the slot family fails them as bundle paths.
+- A hat is meaning, so it is read and kept. fc8699b had read ẑ, z with U+0302 and "ˆz" as z, which let a writer drop
+  a hat: 2611.33896v1 prints ẑ, an estimate, beside z, the value. Now the three forms are equal to each other and to ẑ,
+  and none of them equals a bare z, in the display letters, Eq. (1)'s symbols and the text family's words alike. `hats`
+  (lib/acceptance-hyphens.ts; `math_alphabets.py` for the builders, a module PyMuPDF isn't needed to load, so a test
+  can run it) turns "ˆ" before a letter into the letter with U+0302 and composes (NFC). A hat over a group sits on its
+  first letter, as the registry's widehat form reads "ˆ{1}": 2611.26897v1 display 12 prints \widehat{\Pr}, which the
+  text layer gives as a zero-width U+0302 after the ratio colon; the builder already moved that mark onto the next
+  word as "ˆPr", and it now reads p̂r. The rebuilt truths change only there: 2611.33896v1's 27 "ˆz" are ẑ in `runs[]`
+  and displays 4, 5, 6 and 8 hold ẑ, and 2611.26897v1's display 12 holds p̂. The hyphen truths and the other four
+  papers rebuild byte for byte.
+- Bold and sans-serif letters are kept as printed in a display's letters and Eq. (1)'s symbols (2026-12-11), as
+  script, double-struck and fraktur letters were. `math-alphabets.json`'s `styles` set (882)
+  adds the bold and sans-serif letters and digits to them, keeps weight (a bold script letter is itself) and reads
+  italic as upright (𝒛 as 𝐳, as math italic reads as the letter). Monospace is folded. Table cells read another set,
+  `cells` (see the second review below). The builder reads the face from the font only inside display boxes
+  (`DISPLAY_FACES`): headings and cells are set in the same LMRoman-Bold and LMSans fonts, and a bold heading isn't a
+  vector. It stops on a display letter in a font the list doesn't name or in a monospace font, and on a display
+  word whose bold letters it can't read character by character. The LaTeX reader sets `\bf`, `\mathbf`, `\sf` and
+  `\mathsf` letters and digits in their face, and a font command now passes its face into the groups and arguments
+  inside it (`{\cal \bar L}` reads ℒ̄); `\boldsymbol` and `\bm` stay unknown, a FAIL.
+  The rebuilt truths change in 2611.33896v1's displays 1 to 8 (its vectors and the bold E and B; argmax, CE and loop
+  in sans-serif) and its Eq. (1) (𝐳 and 𝐜), and in 2611.26897v1's display 3, whose indicator \mathbf{1} is 𝟏. The
+  other four papers have no bold or sans-serif letter in a display box.
+  The TeX route's Eq. (1) for 2611.33896v1 comes from its LaTeX, `{\bf z}`, which the reader now reads bold, so it
+  keeps its PASS, where reading `\bf` as plain would have failed it; its display fences drop the `\bf` and fail.
+- `normCell` (the main checker's whole-cell match for the tables truth's cells) now keeps script, double-struck and
+  fraktur letters, as the tables family already did: 2611.33402v1's tables print q_ℒ and q_𝒲, and a cell written q_L
+  is another cell.
+
+### Second review of #63: seven fixes (2026-12-11)
+
+A review of 6ae887a..ed606e3 confirmed two defects and found five gaps; each fix is its own commit.
+
+- The list reader cut one merged-cells item whose quoted cell held many "; " in quadratic time (143 ms at 24 KB and
+  543 ms at 48 KB in the check): its greedy pass read the text before every separator as a possible item. Each
+  separator is now first tested by whether an item begins after it (the item, then the separator or the end, matched
+  in place), which inside an item's own text fails within a few characters, so the text before a separator is read
+  only where the next item could begin. On one item holding 8,000 separators (24 KB) in its cell, its row cell, or a
+  header path at either end of its span, TypeScript takes 0.4 ms and Python 1 to 4.5 ms, and 16,000 take twice that.
+  Before, TypeScript grew 35 to 62 times from 1,000 to 8,000 separators, and Python took up to 670 ms at 4,000. Both
+  readers keep the exact pass, which tests each cut's whole tail, for a list the greedy pass can't cut, and both now
+  walk the value by index instead of slicing off its rest. The scaling test times the four shapes in both readers,
+  each doubling and the whole 1,000-to-8,000 span, since a quadratic reader grows four times a doubling and the
+  per-step bound allows that. The regex subset now refuses lookbehind: the start test reads an item where it begins
+  inside the whole value, where a lookbehind would see the separator before it, and JavaScript reads a lookbehind of
+  any width where Python reads only a fixed one. No registry pattern used one.
+- Both readers of a table cell now read the math alphabets from one set, `cells` in `math-alphabets.json` (#63's
+  second review). `normCell` had read a bold letter as plain while `cellKey` (`table-cells`) kept it, so 𝐳
+  matched z in one family and not the other. In both, every letter of the math alphabets is itself (ℒ is not L, 𝐳 is
+  not z, 𝒛 is not 𝐳), except plain math italic, which is the letter (𝑞 is q, ℎ is h). A digit of any face is the
+  digit (𝟎.𝟖𝟓 is 0.85), and Markdown emphasis around a plain letter is unwrapped before either reads it (**z** is
+  z). The math alphabets are the `<font>` characters named MATHEMATICAL or in Letterlike Symbols: the same 1,174
+  under Python 3.12 and 3.15, where all `<font>` characters would differ by Unicode 16's outlined letters.
+  `cell_folds` lists the 162 a cell folds, which `cellKey` now reads from the file in place of its own ranges; the
+  ranges left out only the italic dotless ı and ȷ. Outside the math alphabets the two readers still differed:
+  `normCell` applied NFKC (① is 1, µ is μ), and `cellKey` folds only fullwidth ASCII and Latin ligatures (the third
+  review made them one reader). No verdict
+  or reason moves on the twelve bundles: no table in the truths or the bundles holds a math bold or sans-serif letter
+  (2611.33402v1's tables print ℒ and 𝒲, kept as before, and the PDF route's 2611.26897v1 rows write math italic,
+  which folds as before).
+- A truth file must hold `references.numbered` (true or false) and the `arxiv` record with every one of its keys, null
+  where arXiv gives no value; the record itself is null for a paper with no arXiv record. Left out, `numbered` read as
+  an author-year list, which passes every reference-key slot as printing none, and a missing record passed every arXiv
+  slot as not covered. Each is now a truth error, and the check stops before any family runs. The six truths hold
+  both.
+- `hyphenTruthProblem` enforces the reach rule itself: each `between` range must be [n, n + REACH_EXTRA], where n is
+  the number of the context's tokens between the word and the nearest occurrence of the reach's plain word on that
+  side. REACH_EXTRA is 1 in the checker and in the hyphen builder, and a test reads the builder's line to hold the two
+  equal. A truth can't widen the range, lower it or shift it. The one reach in the six truths (2611.33402v1 p3
+  sub-/task, [[3, 4], [1, 2]]) passes. Were the plain word's token also inside the math, the nearest occurrence would
+  give a smaller n and the entry would be refused, not passed.
+- A pgfplots data table with a header and no body rows fails `plot-value`, whatever the truth records. The truth
+  doesn't record which figures are drawn from pgfplots data, so the rule can't wait for points to compare. A table
+  segment keeps its cells' slot type, and `checkSlots` fails that type for each table with no rows, also where paper.md
+  holds no other value of the type. Of the bundles graded on both routes, and the TeX Live 2025 rebuild, only
+  2611.33402v1's TeX bundles write data tables: four, with 14, 9, 3 and 3 rows. No verdict moves.
+- `compileRegistry` refused an inline form that matches the empty string only when the whole form did, so `(?=a)` or
+  `(?!x)y*` loaded and matched empty inside a text. There `foldInline` would never move past the empty match of a
+  starts_word form, and `replace` would write the form's reading between every two characters. The form is now tested
+  with each lookahead read as always true (`(?=a)` as `(?:(?=a)|)`, which keeps the group numbers). The subset has no
+  other assertion and no backreference, so a form that can match empty anywhere matches the empty string then. The
+  rule covers every inline form, starts_word or not. The subset now refuses a backreference, since one to a group that
+  took no part matches empty in JavaScript and fails in Python. Both readers do the same, and the conformance fixture
+  has three new refusals for lookaheads and one for a backreference. No registry pattern used either.
+- The public-wording check also refuses, in the acceptance code, tests and builders, the word for a working session,
+  and it now reads `test/support/blocks_conformance.py`. The fixtures README and the notes from main are left to a
+  separate docs change, which extends the check to them (this branch's notes are read since the third review). Five lines this branch wrote here named a working session or who
+  decided a rule; they now state the fact. The scaling test's header named a helper on a branch that isn't merged; it
+  now describes how it times.
+
+### Third review of #63 (2026-12-11)
+
+A review of ed606e3..7db4bd5 found the seven fixes met, one in part, and asked for three more; each is its own commit.
+
+- The public-wording check now reads this branch's part of these notes, from its heading to the next top-level
+  heading, and also refuses the names of the models that write or review code. Two lines this branch wrote named a
+  reviewer or a working session, one of them in an earlier section; they now state the fact. The check asserts that
+  the heading exists and that the part it reads runs over 400 lines, so a renamed heading fails instead of reading
+  nothing. The 44 lines from main that name a decider or a working session are left to the docs change. A control
+  test gives the check a file with a model named on one line and a notes text whose part names one on one line,
+  with the same name before and after the part, and expects exactly those two lines; a check that reads no lines
+  of the notes or of the files fails it, and so does one that passes when the heading is missing.
+- `splitList`'s comment now states when a list is read in linear time: no two items joined by the separator read as
+  one item, and inside an item's text the test for an item beginning after a separator fails within a few characters.
+  The pgfplots axes list broke the first. Its label (`figure-phrase`, `[^\n]+?`) could hold " · x-axis: …", so
+  "title: a · x-axis: b" read as one item and as two, and a list whose end didn't match was tried every way: 14, 54
+  and 206 ms at 20, 22 and 24 items in TypeScript, 128 and 547 ms at 20 and 22 in Python. `figure-phrase` (used only
+  for that label) now refuses " · " followed by "title: ", "x-axis: " or "y-axis: ", where the next item begins, so a
+  list reads one way, and 2,000 items read in 1.6 ms. The writer writes at most three items; the bundles' eight axes
+  lines (2611.33402v1 on the TeX route) hold two each with no " · " in a label, so both patterns read them alike and no
+  verdict moves. The scaling test now finds every list in the registry (the file's list slots, counted against the
+  compiled matchers' list groups) and builds items from its own templates, with one sample per slot type; a type with
+  no sample fails the test. It checks that no two items joined by the separator read as one, then times in both
+  readers a list of 3 to 200 items whose end doesn't match and, for each slot whose type holds the separator, one item
+  holding it 1,000 to 8,000 times. These shapes replace the four merged-cells ones. Two tests show what the check
+  catches: the old axes label fails the sample check, and an item `(?:a;)*ax` with the separator ";" fails the timing.
+  With the old label restored in blocks.json, the sample check and both readers' timings fail. It is a check on
+  samples, not a proof.
+- The two readers of a table cell are one function, `readCell` in lib/acceptance-tables.ts: `cellKey` (`table-cells`)
+  keeps raised and lowered runs, and `normCell` (the `table` family) reads each run as its text before the sign rule
+  (`^{‡}` is ‡, so "x^{-1}" is "x-1"). Before, `normCell` applied NFKC and stripped every `*`, `**` and backtick, so
+  the two disagreed on 2,269 code points (①, µ, ½, ª, the soft hyphen, the stars) and on markup: `__z__` and an
+  escaped `\*\*z\*\*` read one way in one family and another in the other. Now the `table` family folds what
+  `table-cells` folds and nothing more (① is not 1, µ is not μ, segmented and outlined digits stay themselves),
+  applies the same sign rule and hyphen fold, and reads a bundle grid's cells as they render (next bullet), while the
+  truth's cell is read as written. A test runs every code point of the BMP, both math alphabet blocks and the segmented
+  and outlined digits, alone and between letters, through both readers and finds no difference beyond raised and
+  lowered runs; the markup cases agree on the bundle's path through each family.
+- A bundle's table cells are read by micromark 4.0.3 with GFM 3.0.0 (`renderedRow`), the parser the repo's Markdown
+  tests read with, in place of the hand-written CommonMark subset (`unwrapEmphasis`, `unescapeMarkdown` and a code-span
+  pattern) that `table-cells` used since the table checks came in. The hand-written reader read none of the 18,966
+  cells of the twelve graded bundles, the TL25 bundles and the fixture bundles differently from micromark. Over every
+  string of up to six characters it differed on 740 of 19,524 with stars and underscores (it paired only runs of
+  equal length), 1,939 of 19,524 with backticks (no run matching, escapes undone inside a code span) and 759 of 5,454
+  with tildes (no strikethrough), and it read neither links nor character references. Each of these could pass a cell
+  that a viewer shows differently. The row is read as a table's header row at the one width at which GFM reads a
+  table from it, so GFM splits the cells (escaped pipes, pipes in code spans). A line GFM reads no row from keeps its
+  raw cells; none of the 2,525 distinct rows is one. Which lines are rows at all is left to the change that follows,
+  which reads grids through the parser. Raw HTML shows no text, as `prose_rules.hidden_markup` models a viewer, except
+  `<sup>` and `<sub>`, kept for `readCell` to read as raised and lowered runs, and `<br>`, read as a space. A cell named
+  in a sentence (the `cell` and `column` slots) is read on its own by the same parser, after a no-break space that keeps
+  it one paragraph line. micromark 4.0.3 classifies the character beside a star by UTF-16 unit, so an astral symbol
+  counts as a letter: "a*🜂*b" renders an emphasised 🜂 where CommonMark 0.31 keeps the stars. No bundle cell has one
+  beside a marker, and the test that wrote the CommonMark reading now writes micromark's. The prose readers (`text`,
+  hyphens, figure phrases) still use the hand-written subset; moving them is a separate change. Tests compare the
+  reader with a plain rendering (the row as a body row, each td's text) on every row of the fixture bundles, on the
+  escape and markup cases, and on every string of up to 3 to 6 pieces of emphasis, code spans and escapes,
+  strikethrough, links and images, character references and pipes; each set is checked to reach a two-backtick span,
+  a link, an image or a character reference. With micromark as the reader they are regression tests.
+- The parser stays out of production code. `test/figure-markdown.test.ts` scanned agent/, lib/, scripts/, harness/ and
+  evals/ for the word "micromark". It now walks the imports of every file under agent/, harness/, evals/ and scripts/
+  (scripts/acceptance.ts excepted): static, re-export, side-effect and dynamic imports and require calls, through
+  relative paths into lib/ or any other folder. It fails when one reaches a micromark package, lib/acceptance*.ts or
+  scripts/acceptance.ts, and it checks that micromark is still a devDependency. Probes in the test (a static import, a
+  re-export without an extension through lib/, a dynamic import, a require, a direct import of micromark) each fail it.
+- The twelve bundles graded with the third review's fixes together (the wording check, the list readings and these
+  cell readers) against 7db4bd5: no verdict moved and no reason changed.
+
+### Fourth review of #63 (2026-12-11)
+
+- Characters that print nothing in a table cell. `readCell` drops U+200B to U+200D, U+2060, the BOM and the soft
+  hyphen, so the `table`, `table-shape`, `table-numbers` and `table-cells` families read "0.8", U+00AD, "1" as 0.81,
+  as a reader sees it. That lets no hidden character through, because the verifier fails an agent file that holds any
+  Unicode format character ("agent text: invisible character", `prose_rules.invisible`). A test pins both sides on
+  five cells, one for each character: the grid families pass them, `normCell` and `cellKey` read each as its plain
+  form, and `prose_rules.invisible`, run through `test/support/acceptance_invisible.py`, reports each cell's character
+  and nothing for a plain cell. A file can also write the character as an HTML reference (`&#x200B;`), which the cell
+  reader decodes; the verifier fails that form once references are decoded before the checks (branch
+  `verify/decode-entities`), and a test of that form belongs with that change.
+- The public-wording check also refuses the names of four models and products that papers print. The tests and truth
+  builders quote those as printed text (a table row naming a model with its version, a reference to a coding
+  product), so the check reads them only where a file speaks for itself: the comments, docstrings, identifiers and
+  test titles of the TypeScript and Python files, with every other string and regular expression read as blank, and
+  this branch's notes whole. The TypeScript is read through the compiler's parser; the Python through a short scanner
+  of its string forms (prefixes, the four quotes, escapes) that keeps a docstring, a triple-quoted string that starts
+  its line. One comment in `lib/acceptance-tables.ts` used a model with its version as its example of a sign rule; it
+  now uses a network's name. A control test gives the check a TypeScript file that quotes the names in strings, a
+  template and a regular expression and names them in a line comment, a test title, an identifier and a block
+  comment; a Python file that quotes them in plain, raw, byte and formatted strings and names them in a docstring and
+  a comment; and a notes part that names one. It expects exactly the seven lines that speak.
+- The 400-line floor on this branch's part of the notes has its own control: a part of 301 or 399 lines gives the
+  hit that names its length.
+- The import walk now also lists, for every production module it reaches, each string, template piece, identifier
+  and regular expression outside comments that holds "micromark" or "acceptance", read from the module's syntax tree,
+  and the test expects none. That covers loaders the walk doesn't follow: a dynamic import of a template literal,
+  `createRequire`, `import.meta.resolve`, and a path handed to a command. A probe for each of those, one for an import
+  with attributes and one for an identifier fails the test, and a comment naming either passes it. A name assembled
+  from pieces at run time is beyond a check of the text, so this guards against a mistake, not against intent.
+
 ## Prompt, output schema and agent files (figure step, piece 2, 2026-12-10, branch `figure/prompt`)
 
 - The model answers in `figureOutputSchema` (`agent/lib/figure-output.ts`): a kind, a one-sentence type, names, a
@@ -1821,7 +2386,8 @@ Rules beyond the limits: regular files and directories only (every other typefla
   `https:` and `www.` of a GFM autolink; at the start of the string it also escapes a heading's `#`, a list's
   `-`, `+` or `1.`/`1)`, and a rule's `---`; it reads a line break as a space (code's paper text is cleaned to one
   line before it gets here, so that is a second guard), and it trims both ends. A CommonMark and GFM parser (micromark 4.0.3
-  with micromark-extension-gfm 3.0.0, devDependencies used only by `test/figure-markdown.test.ts`) checks that
+  with micromark-extension-gfm 3.0.0, devDependencies that the tests and the acceptance checker's cell reader use and
+  production code never reaches) checks that
   1,500 seeded strings over all of ASCII punctuation, and a list of probes for each construct, render as
   themselves in every place code puts paper text, and that a whole rendered file whose printed lines, names and
   chart labels are those probes holds only code's tags (`p`, `ul`, `li`, `strong`, the table tags) and the declared

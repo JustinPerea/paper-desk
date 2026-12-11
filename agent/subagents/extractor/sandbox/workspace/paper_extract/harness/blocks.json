@@ -1,7 +1,927 @@
 {
+  "format": 1,
+  "about": "Every block of paper.md that the extractor writes and the paper does not print. A block matching one of these templates is dropped by every acceptance family; its slots are checked by type. Any other text in paper.md is paper text. The extractor's writers render these forms; acceptance, and later validate, read this file.",
+  "syntax": {
+    "slot": "{name}: its type is in `slots`; a name used twice in one template (outside a list) must hold the same value",
+    "optional": "{[ ... ]}: the part may be absent",
+    "literal braces": "{{ and }}",
+    "match": "a template matches one whole Markdown block: its lines as paper.md writes them (container markers included), joined with \\n",
+    "then": "blocks that belong to the form after the matched block, in order; they are dropped with it",
+    "slot types": "`slot_types` gives each type's pattern and how it is checked; a slot of any other type fails to load. A pattern, and an inline form, stays in the subset JavaScript (with the u flag) and Python read alike: no \\b \\B \\w \\W \\d \\D \\s \\S except in the class [\\s\\S], no . outside a class, no ^ or $ outside a class, no \\p, no named group, and in a slot type no capturing group",
+    "slots": "a slot is a type name, {\"enum\": [...]} (one of the alternatives, which may hold slots), or {\"list\": <slot>, \"separator\": \"...\"} (one or more)",
+    "then kinds": "{\"list\": item template, \"slots\"}: one or more list items, each a block of its own, one per line: a blank line between two items ends the list, so a list after a blank line (a body list after a figure's text) is a block of its own, though CommonMark would join the two; {\"template\", \"slots\"}: one block; {\"repeat\": [...]}: the parts in order, repeated while one matches; {\"fence\": info}: a fenced code block with that info string; {\"pipe_table\": true, \"header\", \"cells\"}: a pipe table with those slot types. \"optional\": true lets a part be absent",
+    "scope": "\"figure\" and \"table\" heads open the scope of the figure or table their number names, and \"unnumbered\" a scope with no figure, until the next head with a scope or the next Markdown heading",
+    "prints": "a template over the form's own slots giving the words of the block the paper prints (a caption's label); they are read as paper text, the rest of the template is not"
+  },
+  "inline": {
+    "about": "Notation the extractor writes inside paper text, read everywhere paper text is read. `form` is a pattern in the same subset as `slot_types`; `reads` is the printed text it stands for, {1} its first group. Forms apply in this order. Space or tab just inside a form's brackets, or around its commas, is not content: a form reads the same with or without up to 8 of them (a longer run is the group's text, or the form doesn't match). A form with `starts_word` applies only where the character before it is not a letter, mark or number (Unicode general categories L, M and N) and not \"_\": \"what(x)\" and \"éhat(x)\" hold no hat, \"−hat(x)\" and \"(hat(x)\" do. Each reader applies `starts_word` in code, since the pattern subset has no Unicode letter class. Single-character scripts (x^t, f_θ) need no entry: a word breaks at ^ and _ like at any other punctuation.",
+    "forms": [
+      {
+        "id": "accent-widehat",
+        "form": "widehat\\([ \\t]{0,8}([^()]*[^ \\t()])[ \\t]{0,8}\\)",
+        "starts_word": true,
+        "reads": "ˆ{1}",
+        "means": "a wide circumflex printed over the group (TeX \\widehat)"
+      },
+      {
+        "id": "accent-hat",
+        "form": "hat\\([ \\t]{0,8}([^ \\t\\n\\r\\f\\v()]+)[ \\t]{0,8}\\)",
+        "starts_word": true,
+        "reads": "ˆ{1}",
+        "means": "a circumflex printed over the token (TeX \\hat)"
+      },
+      {
+        "id": "binomial",
+        "form": "binom\\([ \\t]{0,8}([^(),]*[^ \\t(),])[ \\t]{0,8},[ \\t]{0,8}([^(),]*[^ \\t(),])[ \\t]{0,8}\\)",
+        "starts_word": true,
+        "reads": " {1} {2} ",
+        "means": "a binomial coefficient, printed as {1} over {2} between parentheses with no bar (TeX \\binom); not a fraction, so a display's fence carries no \"/\" for it"
+      },
+      {
+        "id": "raised",
+        "form": "\\^\\{([^{}]*)\\}",
+        "reads": " {1} ",
+        "means": "raised text; the PDF's words break where a raised run starts"
+      },
+      {
+        "id": "lowered",
+        "form": "_\\{([^{}]*)\\}",
+        "reads": " {1} ",
+        "means": "lowered text"
+      },
+      {
+        "id": "fraction",
+        "form": "/",
+        "reads": "/",
+        "means": "a fraction is written num/den, with parentheses around a numerator or denominator of more than one term; a printed fraction has a drawn bar and no slash, so a display's fence may carry one \"/\" more for each fraction the display prints, and no other"
+      },
+      {
+        "id": "footnote-mark",
+        "form": "\\[\\^([^\\] \\t\\n\\r\\f\\v]+)\\]",
+        "reads": " {1} ",
+        "means": "a footnote mark; its label is the mark the paper prints"
+      },
+      {
+        "id": "unmapped-glyph",
+        "form": "⍰",
+        "reads": "",
+        "means": "a glyph the PDF maps to no character"
+      }
+    ]
+  },
+  "slot_types": {
+    "text": {
+      "pattern": "[\\s\\S]+?",
+      "check": "paper text: the text family reads it as running text"
+    },
+    "figure-text": {
+      "pattern": "[\\s\\S]+?",
+      "check": "text printed inside a figure: read against the words of the figure the block belongs to, or as running text under an unnumbered head"
+    },
+    "int": {
+      "pattern": "[0-9]+",
+      "check": "pattern only"
+    },
+    "plot-value": {
+      "pattern": "[-+−]?(?:[0-9]+(?:\\.[0-9]*)?|\\.[0-9]+)(?:[eE][-+]?[0-9]+)?",
+      "check": "a data cell of a pgfplots data table: the number typed in the figure's source. A cell is empty where that plot has no point at the row's x; every other cell is a number, or the table doesn't match its form. The x column (column 0) holds a number in every row, and each row has a point in some plot column. Not compared with the figure: the truth holds the words the figure prints, not the coordinates it plots"
+    },
+    "version": {
+      "pattern": "[0-9]+(?:\\.[0-9]+)*",
+      "check": "pattern only"
+    },
+    "equation-id": {
+      "pattern": "eq[0-9]+",
+      "check": "pattern only"
+    },
+    "figure-source-id": {
+      "pattern": "fig[0-9]+",
+      "check": "pattern only"
+    },
+    "page": {
+      "pattern": "[0-9]+",
+      "check": "a page of the PDF"
+    },
+    "page-list": {
+      "pattern": "[0-9]+(?:, [0-9]+)*",
+      "check": "pages of the PDF, ascending"
+    },
+    "pages": {
+      "pattern": "[0-9]+",
+      "check": "the PDF's page count"
+    },
+    "arxiv-id": {
+      "pattern": "[0-9]{4}\\.[0-9]{4,5}v[0-9]+",
+      "check": "the truth's id"
+    },
+    "submitted": {
+      "pattern": "[0-9]{4}-[0-9]{2}-[0-9]{2}",
+      "check": "the truth's arxiv.submitted"
+    },
+    "updated": {
+      "pattern": "[0-9]{4}-[0-9]{2}-[0-9]{2}",
+      "check": "the truth's arxiv.updated"
+    },
+    "categories": {
+      "pattern": "[a-z-]+(?:\\.[A-Za-z-]+)?(?:; [a-z-]+(?:\\.[A-Za-z-]+)?)*",
+      "check": "the truth's arxiv.categories, in order, joined by \"; \""
+    },
+    "licence": {
+      "pattern": "https?://[^ \\t\\n\\r\\f\\v<>]+",
+      "check": "the truth's arxiv.licence"
+    },
+    "arxiv-comment": {
+      "pattern": "[^\\n]*?",
+      "check": "the truth's arxiv.comment"
+    },
+    "authors": {
+      "pattern": "[^\\n]+?",
+      "check": "the truth's arxiv.authors, in order, joined by \", \"; compared after NFKC with runs of space as one"
+    },
+    "arxiv-title": {
+      "pattern": "[^\\n]+",
+      "check": "the truth's arxiv.title, compared after NFKC with runs of space as one"
+    },
+    "source-file": {
+      "pattern": "[0-9]{4}\\.[0-9]{4,5}v[0-9]+\\.pdf",
+      "check": "the truth's id followed by .pdf"
+    },
+    "bundle-path": {
+      "pattern": "[A-Za-z0-9_][A-Za-z0-9_./-]*",
+      "check": "a regular file of the bundle: a relative path, no \"..\", no symbolic link on the way"
+    },
+    "bundle-paths": {
+      "pattern": "`[A-Za-z0-9_][A-Za-z0-9_./-]*`(?:, `[A-Za-z0-9_][A-Za-z0-9_./-]*`)*",
+      "check": "each one a bundle-path"
+    },
+    "figure-number": {
+      "pattern": "S?[0-9]+[a-z]?",
+      "check": "a figure the truth lists; it opens the figure scope"
+    },
+    "figure-label": {
+      "pattern": "[^\"\\n]+",
+      "check": "the label the truth's figure prints, runs of space as one"
+    },
+    "figure-page": {
+      "pattern": "[0-9]+",
+      "check": "the page the truth prints the scope figure on"
+    },
+    "figure-phrase": {
+      "pattern": "(?:(?! · (?:title|x-axis|y-axis): )[^\\n])+?",
+      "check": "a restatement of what the scope figure prints: its words stand in a row among the figure's words (among the running words under an unnumbered head); it adds nothing to the figure's text, which a figure-text list carries. It holds no \" · \" followed by \"title: \", \"x-axis: \" or \"y-axis: \", where the axes list's next item begins, so the list reads one way"
+    },
+    "plot-header": {
+      "pattern": "[^\\n]+?",
+      "check": "a header cell of a pgfplots data table: a figure-phrase, or \"series {k}\" in the k-th plot column (column 0 holds x), the writer's name for a plot the figure doesn't name"
+    },
+    "table-number": {
+      "pattern": "S?[0-9]+",
+      "check": "a table the truth lists; it opens the table scope"
+    },
+    "table-label": {
+      "pattern": "[^\"\\n]+",
+      "check": "the label the truth's table prints"
+    },
+    "table-page": {
+      "pattern": "[0-9]+",
+      "check": "a page the truth prints the scope table on"
+    },
+    "cell": {
+      "pattern": "[^\"\\n]*",
+      "check": "a cell of the scope table's grid"
+    },
+    "column": {
+      "pattern": "(?!column [0-9])(?:[^\"\\n ]| (?!through ))+?|column [0-9]+(?: (?!through )|[^0-9\"\\n ])(?:[^\"\\n ]| (?!through ))*?",
+      "check": "the header path of one column of the scope table's grid: the column's header cells top to bottom, a spanning head counted over every column it spans, joined by \" / \"; a path two columns share names neither. A path is never exactly \"column\" and a number, and never holds \" through \": the index form and the merged-cells template's own words read one way only, so a list of items can't be split two ways. Within one list item, the column it names comes at or after the one the column slot before it names (see column-number)"
+    },
+    "column-number": {
+      "pattern": "[0-9]+",
+      "check": "a column of the scope table's grid by number, 1 to its column count. Within one list item, the columns its column and column-number slots name run in order, each at or after the one before: a merged cell spans from its first column to its last"
+    },
+    "equation-number": {
+      "pattern": "[A-Z]?[0-9]+[a-z]?",
+      "check": "a number the truth's equation_numbers lists; the fence after the head is read against that display"
+    },
+    "cite-label": {
+      "pattern": "[0-9]+",
+      "check": "the keys read 1 to N in order, N the truth's reference count, each the \"[n]\" a numbered list prints before its entry (reference-key's note). Only a numbered list has keys: a list that prints none (author-year) is written with none, so any key over it fails"
+    }
+  },
   "model_text": {
     "open": "<!-- model text -->",
     "close": "<!-- end model text -->",
     "about": "Text a model wrote, which the figure step writes into agent/figures/<id>.md: each run of it sits between open and close, on one line after a fixed prefix. Both strings hold characters outside the model's alphabet, so the text can't contain them."
-  }
+  },
+  "blocks": [
+    {
+      "id": "provenance-note",
+      "template": "> **Extraction note:** Sections labelled \"(written during extraction, not paper text)\", \"*Explanation added during extraction*\", figure transcriptions, and `> **Extraction note:**` callouts are extractor-generated aids or measurements, not statements by the paper's authors. Do not cite extractor-computed values as results reported by the paper.",
+      "slots": {},
+      "writers": [
+        "views.py:31-36",
+        "views.py:45-50"
+      ]
+    },
+    {
+      "id": "header-arxiv",
+      "template": "{[**Authors:** {authors}\n]}**arXiv:** [{id}](https://arxiv.org/abs/{id}){[ · submitted {submitted}{[, updated {updated}]}]}{[ · {categories}]}{[ · {pages} PDF pages]}{[ · arXiv comment: \"{comment}\"]}{[ · licence: <{licence}>]}",
+      "slots": {
+        "authors": "authors",
+        "id": "arxiv-id",
+        "submitted": "submitted",
+        "updated": "updated",
+        "categories": "categories",
+        "pages": "pages",
+        "comment": "arxiv-comment",
+        "licence": "licence"
+      },
+      "writers": [
+        "views.py:160-175",
+        "views.py:183-185"
+      ]
+    },
+    {
+      "id": "header-source",
+      "template": "{[**Authors:** {authors}\n]}**Source:** `{file}`{[ · submitted {submitted}{[, updated {updated}]}]}{[ · {categories}]}{[ · {pages} PDF pages]}{[ · arXiv comment: \"{comment}\"]}{[ · licence: <{licence}>]}",
+      "slots": {
+        "authors": "authors",
+        "file": "source-file",
+        "submitted": "submitted",
+        "updated": "updated",
+        "categories": "categories",
+        "pages": "pages",
+        "comment": "arxiv-comment",
+        "licence": "licence"
+      },
+      "writers": [
+        "views.py:160-175",
+        "views.py:183-185"
+      ]
+    },
+    {
+      "id": "title-in-metadata",
+      "template": "**Title in the arXiv metadata (differs from the printed title):** {title}",
+      "slots": {
+        "title": "arxiv-title"
+      },
+      "writers": [
+        "views.py:186-187"
+      ]
+    },
+    {
+      "id": "author-block-label",
+      "template": "**Author block as printed (from {from}):**",
+      "slots": {
+        "from": {
+          "enum": [
+            "the LaTeX source",
+            "page 1 of the PDF"
+          ]
+        }
+      },
+      "writers": [
+        "views.py:188-190"
+      ],
+      "note": "the quote that follows is paper text and is read as such"
+    },
+    {
+      "id": "title-block-field",
+      "template": "**{field} (as printed):** {value}",
+      "slots": {
+        "field": {
+          "enum": [
+            "Affiliations",
+            "Corresponding author(s)",
+            "Date line",
+            "Keywords"
+          ]
+        },
+        "value": "text"
+      },
+      "writers": [
+        "views.py:191-193"
+      ]
+    },
+    {
+      "id": "page-1-margin",
+      "template": "**Printed in the page-1 margin by the class style (taken from the PDF):** {value}",
+      "slots": {
+        "value": "text"
+      },
+      "writers": [
+        "views.py:194-196"
+      ]
+    },
+    {
+      "id": "title-block-footnotes",
+      "template": "**Title-block footnotes:**",
+      "slots": {},
+      "then": [
+        {
+          "list": "- {footnote}",
+          "slots": {
+            "footnote": "text"
+          }
+        }
+      ],
+      "writers": [
+        "views.py:197-198"
+      ]
+    },
+    {
+      "id": "pdf-route",
+      "template": "*Extracted by the PDF route: {why}, so every word below comes from the PDF text layer as printed. Equations: {engine}{[; {passed} of {checked} proposals passed the glyph check]}{[, {partial} more passed with unknown glyphs left out of the check]}{[, {unverifiable} could not be checked]}{[; {layout} {displays} printed from where the PDF draws its glyphs (structure inferred from positions)]}{[; {order} in text-layer glyph order]}.*",
+      "slots": {
+        "why": {
+          "enum": [
+            "arXiv has no TeX source for this paper",
+            "the PDF route was requested (PAPER_ROUTE=pdf)"
+          ]
+        },
+        "engine": {
+          "enum": [
+            "Docling {version} (formula enrichment model)",
+            "as printed in the PDF, placed from its layout; no LaTeX"
+          ]
+        },
+        "version": "version",
+        "passed": "int",
+        "checked": "int",
+        "partial": "int",
+        "unverifiable": "int",
+        "layout": "int",
+        "order": "int",
+        "displays": {
+          "enum": [
+            "displays are",
+            "display is"
+          ]
+        }
+      },
+      "writers": [
+        "assemble_pdf.py:1273-1288",
+        "assemble_pdf.py:121-151"
+      ],
+      "note": "with no LaTeX engine (Docling not enabled, not installed, or failed) the writer writes the second engine wording; a test reads both wordings and the two reasons from assemble_pdf.py, so a change there fails a test before it fails a grade"
+    },
+    {
+      "id": "scanned-pdf",
+      "template": "> **Scanned PDF:** {ocr}.",
+      "slots": {
+        "ocr": {
+          "enum": [
+            "PyMuPDF + Tesseract pre-pass (work/ocr.pdf) generated the text layer; every word below is OCR output, not text the PDF stored",
+            "ocrmypdf {version} (Tesseract) added the text layer; every word below is OCR output, not text the PDF stored"
+          ]
+        },
+        "version": "version"
+      },
+      "writers": [
+        "assemble_pdf.py:63",
+        "assemble_pdf.py:76",
+        "assemble_pdf.py:1267-1268"
+      ],
+      "writer_change": "write the version number only (today the stdout of `ocrmypdf --version`)"
+    },
+    {
+      "id": "repaired-text-layer",
+      "template": "> **Repaired text layer:** the PDF draws {unmapped} distinct glyphs that its text layer maps to no character; extracted as printed they read as stray symbols or wrong letters. Identified: {how}. Every word below comes from `work/text.pdf`, the PDF with those characters added to its text layer.",
+      "slots": {
+        "unmapped": "int",
+        "how": {
+          "list": {
+            "enum": [
+              "{n} by an exact outline match with a full copy of the font installed on the extraction machine",
+              "{n} from `agent/glyphs.json` (labels an agent read off the glyph sheet; not checked against the font; {k} of them agree with a machine reading made without the agent: a checked equation proposal, or OCR and the shape match together)",
+              "{n} not identified, shown as ⍰"
+            ]
+          },
+          "separator": "; "
+        },
+        "n": "int",
+        "k": "int"
+      },
+      "writers": [
+        "assemble_pdf.py:1269-1281"
+      ],
+      "writer_change": "drop `(fonts: …)`: font names are not paper text and the truth has no record of them (the code may write them to a work/ JSON file)"
+    },
+    {
+      "id": "unknown-glyphs",
+      "template": "> **Unknown glyphs:** {n} printed {lines} contain glyphs the PDF maps to no character, shown as ⍰ (on {pages}). Read such spots on the page image; display equations are flagged one by one. To fix them, label the glyphs on `{sheet}` in `agent/glyphs.json` and rerun.{[ For {e} of the unknown glyphs, a LaTeX proposal that passed the glyph check reads a character at the same spot (`work/glyphs/engine_labels.json`): a suggestion to confirm on the sheet, not applied.]}{[ For {o} of the unknown glyphs, OCR and the shape match agree on a character (`ocr_shape` in `work/glyphs/unmapped.json`; letter case not distinguished): also a suggestion, not applied.]}",
+      "slots": {
+        "n": "int",
+        "e": "int",
+        "o": "int",
+        "lines": {
+          "enum": [
+            "lines",
+            "line"
+          ]
+        },
+        "pages": {
+          "enum": [
+            "page {page}",
+            "pages {pagelist}"
+          ]
+        },
+        "page": "page",
+        "pagelist": "page-list",
+        "sheet": {
+          "enum": [
+            "work/glyphs/sheet{s}.png"
+          ]
+        },
+        "s": "int"
+      },
+      "writers": [
+        "assemble_pdf.py:1282-1293"
+      ],
+      "writer_change": "name the pages instead of quoting up to three excerpts of PDF text (`e.g. page 3: \"…text…\"`): a quoted excerpt is a second copy of paper text"
+    },
+    {
+      "id": "figure-head",
+      "template": "**Figure {number}.**{[ {caption}]}",
+      "slots": {
+        "number": "figure-number",
+        "caption": "text"
+      },
+      "prints": "Figure {number}",
+      "scope": "figure",
+      "writers": [
+        "assemble_pdf.py:565",
+        "assemble.py:186-187"
+      ]
+    },
+    {
+      "id": "unnumbered-head",
+      "template": "**{what} (unnumbered).**{[ {caption}]}",
+      "slots": {
+        "what": {
+          "enum": [
+            "Figure",
+            "Table"
+          ]
+        },
+        "caption": "text"
+      },
+      "scope": "unnumbered",
+      "writers": [
+        "assemble_pdf.py:1123",
+        "assemble_pdf.py:1126",
+        "assemble.py:186",
+        "latex_tables.py:165-166"
+      ]
+    },
+    {
+      "id": "figure-label-pdf",
+      "template": "*Printed label: \"{label}\". Image: {images} (page {page} of the PDF, cropped). The transcription below was written during extraction; it is not text from the paper.*",
+      "slots": {
+        "label": "figure-label",
+        "images": {
+          "enum": [
+            "{paths}",
+            "none (no picture found for this caption)"
+          ]
+        },
+        "paths": "bundle-paths",
+        "page": "figure-page"
+      },
+      "writers": [
+        "assemble_pdf.py:564-566"
+      ]
+    },
+    {
+      "id": "figure-label-tex",
+      "template": "*{kind}: {images} ({where}). The transcription below was written during extraction; it is not text from the paper.*",
+      "slots": {
+        "kind": {
+          "enum": [
+            "Image",
+            "Images",
+            "Image (whole PDF page; the figure is drawn in LaTeX)",
+            "Image (the figure is drawn in LaTeX; cropped from the PDF, vector copy `work/figsrc/{fid}.pdf`)"
+          ]
+        },
+        "fid": "figure-source-id",
+        "images": {
+          "enum": [
+            "{paths}",
+            "none (no image file in the source)"
+          ]
+        },
+        "paths": "bundle-paths",
+        "where": {
+          "enum": [
+            "page {page} of the PDF",
+            "page not labelled in the source"
+          ]
+        },
+        "page": "figure-page"
+      },
+      "writers": [
+        "assemble.py:179-188"
+      ]
+    },
+    {
+      "id": "unnumbered-image",
+      "template": "*Image: `{path}` (page {page} of the PDF, cropped; no caption found).{[ The transcription below was written during extraction; it is not text from the paper.]}*",
+      "slots": {
+        "path": "bundle-path",
+        "page": "page"
+      },
+      "then": [
+        {
+          "optional": true,
+          "list": "- {line}",
+          "slots": {
+            "line": "figure-text"
+          }
+        }
+      ],
+      "writers": [
+        "assemble_pdf.py:1157",
+        "assemble_pdf.py:1160"
+      ]
+    },
+    {
+      "id": "no-transcription",
+      "template": "> **Extraction note:** no transcription written for this figure yet.",
+      "slots": {},
+      "writers": [
+        "assemble_pdf.py:556",
+        "assemble.py:177"
+      ]
+    },
+    {
+      "id": "figure-text-pdf",
+      "template": "Text printed inside the figure, machine-extracted from the PDF text layer in block order (positions and meaning not interpreted):",
+      "slots": {},
+      "then": [
+        {
+          "list": "- {line}",
+          "slots": {
+            "line": "figure-text"
+          }
+        }
+      ],
+      "writers": [
+        "assemble_pdf.py:692-693"
+      ]
+    },
+    {
+      "id": "figure-text-vector",
+      "template": "Text printed inside the figure, machine-extracted from the vector PDF in block order (positions and meaning not interpreted; raised and lowered characters are marked ^{{…}} and _{{…}}):",
+      "slots": {},
+      "then": [
+        {
+          "repeat": [
+            {
+              "optional": true,
+              "template": "Panel {k}{[ (`{path}`)]}:",
+              "slots": {
+                "k": "int",
+                "path": "bundle-path"
+              }
+            },
+            {
+              "list": "- {line}",
+              "slots": {
+                "line": "figure-text"
+              }
+            }
+          ]
+        }
+      ],
+      "writers": [
+        "assemble.py:130-146"
+      ],
+      "note": "a panel line names the panel's file when the bundle has it, and is `Panel {k}:` when it doesn't: the path is checked as a file of the bundle"
+    },
+    {
+      "id": "unreadable-font",
+      "template": "> {k} text {lines} printed inside this figure in a font with no character map in the PDF, so {they} cannot be extracted; read the image.",
+      "slots": {
+        "k": "int",
+        "lines": {
+          "enum": [
+            "lines are",
+            "line is"
+          ]
+        },
+        "they": {
+          "enum": [
+            "they",
+            "it"
+          ]
+        }
+      },
+      "writers": [
+        "assemble_pdf.py:560-563"
+      ]
+    },
+    {
+      "id": "figure-legend-table",
+      "template": "*Table printed with the figure, between the image and the caption (cells from the PDF text layer):*",
+      "slots": {},
+      "then": [
+        {
+          "pipe_table": true,
+          "cells": "figure-text"
+        }
+      ],
+      "writers": [
+        "assemble_pdf.py:541-543"
+      ]
+    },
+    {
+      "id": "pgfplots-check",
+      "template": "> **Extraction note:** every coordinate typed in the figure's pgfplots source appears, as typed, in a row of the table above (checked when this file was assembled){end}",
+      "slots": {
+        "end": {
+          "enum": [
+            ".",
+            "; machine-readable copy: `{path}`."
+          ]
+        },
+        "path": "bundle-path"
+      },
+      "writers": [
+        "assemble.py:160-166"
+      ]
+    },
+    {
+      "id": "pgfplots-data",
+      "template": "Data points copied exactly from the figure's pgfplots source (the values typed in the LaTeX, not read off the image):",
+      "slots": {},
+      "then": [
+        {
+          "optional": true,
+          "template": "{axes}",
+          "slots": {
+            "axes": {
+              "list": {
+                "enum": [
+                  "title: {label}",
+                  "x-axis: {label}",
+                  "y-axis: {label}"
+                ]
+              },
+              "separator": " · "
+            },
+            "label": "figure-phrase"
+          }
+        },
+        {
+          "pipe_table": true,
+          "header": "plot-header",
+          "cells": "plot-value"
+        }
+      ],
+      "note": "the axis labels and header cells restate what the figure prints, and each must be a phrase it prints; they add nothing to the figure's text, which its figure-text list carries. \"series {k}\" is the writer's name for a plot the figure doesn't name, valid only as the header of the k-th plot column; anywhere else it is figure text, and fails as unprinted. A header the figure doesn't print fails, the writer's \"x\" over an unlabelled x axis included. Not covered yet: a \"series {k}\" over a plot the figure gives a legend entry, since the truth doesn't tie legend entries to plots. Each data cell is the number the source types, or empty where that plot has no point at the row's x; the x column has a number in every row, and every row has a point. The truth doesn't hold the plotted coordinates, so the numbers aren't compared with the figure",
+      "writers": [
+        "assemble.py:100-117",
+        "prepare_tex.py:949-956"
+      ]
+    },
+    {
+      "id": "table-head",
+      "template": "**Table {number}{[, part {part}]}.**{[ {caption}]}",
+      "slots": {
+        "number": "table-number",
+        "part": "int",
+        "caption": "text"
+      },
+      "prints": "Table {number}",
+      "scope": "table",
+      "writers": [
+        "assemble_pdf.py:788",
+        "latex_tables.py:165-166"
+      ]
+    },
+    {
+      "id": "table-label-pdf",
+      "template": "*Printed label: \"{label}\".{[ Printed across pages {first}–{last}; the header row repeated on later pages is given once.]}*",
+      "slots": {
+        "label": "table-label",
+        "first": "table-page",
+        "last": "table-page"
+      },
+      "writers": [
+        "assemble_pdf.py:785-788"
+      ]
+    },
+    {
+      "id": "table-data",
+      "template": "*Data: `{path}`*",
+      "slots": {
+        "path": "bundle-path"
+      },
+      "writers": [
+        "assemble_pdf.py:781",
+        "assemble.py:198-199"
+      ]
+    },
+    {
+      "id": "merged-cells",
+      "template": "*Merged cells (one printed value covering several columns, kept in the first of them):* {items}.",
+      "slots": {
+        "items": {
+          "list": {
+            "enum": [
+              "row \"{rowcell}\": \"{cell}\" spans {from} through {to}",
+              "row {row}: \"{cell}\" spans {from} through {to}"
+            ]
+          },
+          "separator": "; "
+        },
+        "rowcell": "cell",
+        "cell": "cell",
+        "row": "int",
+        "from": {
+          "enum": [
+            "column {fromj}",
+            "{fromcolumn}"
+          ]
+        },
+        "to": {
+          "enum": [
+            "column {toj}",
+            "{tocolumn}"
+          ]
+        },
+        "fromcolumn": "column",
+        "fromj": "column-number",
+        "tocolumn": "column",
+        "toj": "column-number"
+      },
+      "writers": [
+        "latex_tables.py:153-160",
+        "latex_tables.py:171-172"
+      ],
+      "writer_change": "write \"column N\" for a column whose header path another column of the table has too (today the path, which names neither), and for one whose path holds \" through \" or is exactly \"column\" and a number",
+      "note": "the writer names a column by its header path (its header cells top to bottom, a spanning head repeated over each column it spans, joined by \" / \"), or \"column N\" (1-based) when that path is empty, another column has it too, it holds \" through \", or it is exactly \"column\" and a number; the column type's pattern refuses those last two paths, so each item reads one way and a long list that fails at its end fails in time linear in its length"
+    },
+    {
+      "id": "equation-head",
+      "template": "**Eq. ({first}){[ to ({last})]}.**",
+      "slots": {
+        "first": "equation-number",
+        "last": "equation-number"
+      },
+      "then": [
+        {
+          "fence": "text"
+        }
+      ],
+      "writers": [
+        "assemble_pdf.py:999-1000",
+        "assemble.py:217-218"
+      ]
+    },
+    {
+      "id": "equation-unnumbered-head",
+      "template": "**Unnumbered equation ({eid}).**",
+      "slots": {
+        "eid": "equation-id"
+      },
+      "then": [
+        {
+          "fence": "text"
+        }
+      ],
+      "writers": [
+        "assemble_pdf.py:1000",
+        "assemble.py:218"
+      ]
+    },
+    {
+      "id": "rendering-checked",
+      "template": "*Automatic rendering{[ (partly checked)]}: LaTeX proposed by {engine}{[ after {n} {corrections} taken from the printed glyphs (listed in `equations.json`)]}; its letters, digits and operators match the glyphs the PDF prints for this display{[ except {u} {glyphs} the PDF text layer maps to no character (shown as ⍰), which {were} left out of the check{[ ({x} unchecked {characters} of the rendering stand for them)]}]}{[, and its words are printed in the same letter order]}. Crop: `{crop}`.*",
+      "slots": {
+        "engine": {
+          "enum": [
+            "Docling {version} (formula enrichment model)"
+          ]
+        },
+        "version": "version",
+        "n": "int",
+        "u": "int",
+        "x": "int",
+        "corrections": {
+          "enum": [
+            "corrections",
+            "correction"
+          ]
+        },
+        "glyphs": {
+          "enum": [
+            "glyphs",
+            "glyph"
+          ]
+        },
+        "were": {
+          "enum": [
+            "were",
+            "was"
+          ]
+        },
+        "characters": {
+          "enum": [
+            "characters",
+            "character"
+          ]
+        },
+        "crop": "bundle-path"
+      },
+      "writers": [
+        "assemble_pdf.py:1003-1013"
+      ],
+      "writer_change": "the repair list `({r1; r2; …}; the engine's original LaTeX is in equations.json)` moves to equations.json: its items quote proposed and printed glyphs and words"
+    },
+    {
+      "id": "rendering-unverifiable",
+      "template": "*Automatic rendering: {placed}. {u} of this display's glyphs map to no character in the PDF text layer (shown as ⍰), so the LaTeX proposed by {engine} could not be fully checked against it. Read the crop: `{crop}`.*",
+      "slots": {
+        "placed": {
+          "enum": [
+            "the glyphs the PDF prints, placed by where it draws them: scripts (_ ^), limits, fractions ((a)/(b)), radicals (√) and stacked cases ({{ row ; row }}) are inferred from glyph positions and sizes, not read from a source; its letters, digits and operators match the printed glyphs (check the structure against the crop)",
+            "the glyphs the PDF prints, in text-layer order; fractions, scripts and stacking are lost"
+          ]
+        },
+        "u": "int",
+        "engine": {
+          "enum": [
+            "Docling {version} (formula enrichment model)"
+          ]
+        },
+        "version": "version",
+        "crop": "bundle-path"
+      },
+      "then": [
+        {
+          "template": "Unverified LaTeX proposal (not checked; compare with the crop before use):",
+          "slots": {}
+        },
+        {
+          "fence": "latex"
+        }
+      ],
+      "writers": [
+        "assemble_pdf.py:1016-1019"
+      ]
+    },
+    {
+      "id": "rendering-unchecked",
+      "template": "*Automatic rendering: {placed}. Not engine LaTeX: {why}. Crop: `{crop}`.*",
+      "slots": {
+        "placed": {
+          "enum": [
+            "the glyphs the PDF prints, placed by where it draws them: scripts (_ ^), limits, fractions ((a)/(b)), radicals (√) and stacked cases ({{ row ; row }}) are inferred from glyph positions and sizes, not read from a source; its letters, digits and operators match the printed glyphs (check the structure against the crop)",
+            "the glyphs the PDF prints, in text-layer order; fractions, scripts and stacking are lost"
+          ]
+        },
+        "why": {
+          "enum": [
+            "there is no LaTeX proposal for this display",
+            "the LaTeX proposed by {engine} did not match the PDF glyphs"
+          ]
+        },
+        "engine": {
+          "enum": [
+            "Docling {version} (formula enrichment model)"
+          ]
+        },
+        "version": "version",
+        "crop": "bundle-path"
+      },
+      "writers": [
+        "assemble_pdf.py:1020-1025",
+        "assemble_pdf.py:1039-1043"
+      ],
+      "writer_change": "drop `(missing {json}, extra {json})` from the mismatch reason, or move it to equations.json: the JSON lists glyphs"
+    },
+    {
+      "id": "crop-line",
+      "template": "*Crop of the printed display: `{crop}`.*",
+      "slots": {
+        "crop": "bundle-path"
+      },
+      "writers": [
+        "assemble_pdf.py:996-998"
+      ]
+    },
+    {
+      "id": "reference-key",
+      "template": "- **[{key}]** {entry}",
+      "slots": {
+        "key": "cite-label",
+        "entry": "text"
+      },
+      "writers": [
+        "assemble.py:245-255"
+      ],
+      "note": "the key is the \"[n]\" a numbered list prints before its entry, and reads as running text as well as a slot. A list that prints no key before its entries (author-year) is written without one: a key the PDF doesn't print is never written. A line with any other key (author-year, or alpha-style such as \"[Smi20]\") matches no form and reads as paper text"
+    }
+  ]
 }

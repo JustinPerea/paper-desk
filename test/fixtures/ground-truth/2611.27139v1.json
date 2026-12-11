@@ -496,6 +496,26 @@
     }
   ],
   "equation1": null,
+  "arxiv": {
+    "id": "2611.27139v1",
+    "title": "Do Senior Agents Do Their Job? Measuring Role Integrity in How LLM Agents Use Subordinate Material",
+    "authors": [
+      "Jinxiang Xie",
+      "Xinyi Zhang",
+      "Changjiang Jiang",
+      "Kexu Liu",
+      "Qi Yang",
+      "Yuxin Su"
+    ],
+    "submitted": "2026-11-20",
+    "updated": null,
+    "categories": [
+      "cs.CL",
+      "cs.AI"
+    ],
+    "comment": null,
+    "licence": "http://creativecommons.org/licenses/by/4.0/"
+  },
   "flags": [
     {
       "page": 1,

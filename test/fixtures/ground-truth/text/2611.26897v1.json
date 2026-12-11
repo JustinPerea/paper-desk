@@ -1,0 +1,2090 @@
+{
+"id": "2611.26897v1",
+"pages": 28,
+"tables": [
+{
+"label": "Table 1",
+"page": 7,
+"box": [
+62.4,
+622.6,
+524.8,
+755.6
+],
+"grid_match": [
+1.0,
+1.0
+]
+},
+{
+"label": "Table 2",
+"page": 8,
+"box": [
+62.4,
+126.3,
+532.9,
+460.2
+],
+"grid_match": [
+1.0,
+1.0
+]
+},
+{
+"label": "Table 3",
+"page": 10,
+"box": [
+62.4,
+417.1,
+532.9,
+573.2
+],
+"grid_match": [
+1.0,
+1.0
+]
+},
+{
+"label": "Table 4",
+"page": 23,
+"box": [
+62.4,
+117.1,
+532.9,
+365.1
+],
+"grid_match": [
+1.0,
+1.0
+]
+},
+{
+"label": "Table 5",
+"page": 24,
+"box": [
+62.4,
+129.1,
+532.9,
+373.9
+],
+"grid_match": [
+1.0,
+1.0
+]
+},
+{
+"label": "Table 6",
+"page": 25,
+"box": [
+62.4,
+129.1,
+532.9,
+362.1
+],
+"grid_match": [
+1.0,
+1.0
+]
+},
+{
+"label": "Table 7",
+"page": 28,
+"box": [
+62.4,
+231.3,
+532.9,
+298.8
+],
+"grid_match": [
+1.0,
+1.0
+]
+},
+{
+"label": "Table 8",
+"page": 28,
+"box": [
+62.4,
+560.3,
+532.9,
+716.4
+],
+"grid_match": [
+1.0,
+1.0
+]
+}
+],
+"figures": [
+{
+"label": "Figure 1",
+"number": "1",
+"page": 1,
+"box": [
+61.9,
+241.5,
+533.4,
+354.6
+],
+"caption_box": [
+62.4,
+360.1,
+423.0,
+370.2
+],
+"proposed": [
+61.9,
+168.4,
+533.4,
+354.6
+],
+"override": "The builder's growth reaches the title page's affiliation lines and its Code and Docs links, 10pt above the figure's panel frames; on the page image the figure starts at the panel frames."
+},
+{
+"label": "Figure 2",
+"number": "2",
+"page": 4,
+"box": [
+61.9,
+84.5,
+533.4,
+360.0
+],
+"caption_box": [
+61.9,
+366.5,
+534.2,
+424.5
+]
+},
+{
+"label": "Figure 3",
+"number": "3",
+"page": 9,
+"box": [
+61.9,
+84.2,
+533.4,
+248.1
+],
+"caption_box": [
+62.4,
+258.9,
+515.8,
+292.9
+]
+},
+{
+"label": "Figure 4",
+"number": "4",
+"page": 9,
+"box": [
+62.6,
+302.7,
+517.9,
+381.6
+],
+"caption_box": [
+62.4,
+389.7,
+519.5,
+423.7
+]
+},
+{
+"label": "Figure 5",
+"number": "5",
+"page": 9,
+"box": [
+61.9,
+433.7,
+533.4,
+566.9
+],
+"caption_box": [
+62.4,
+573.2,
+517.9,
+607.2
+]
+},
+{
+"label": "Figure 6",
+"number": "6",
+"page": 11,
+"box": [
+61.9,
+120.9,
+533.4,
+339.2
+],
+"caption_box": [
+62.4,
+344.7,
+528.0,
+390.7
+]
+},
+{
+"label": "Figure 7",
+"number": "7",
+"page": 12,
+"box": [
+61.9,
+85.5,
+535.3,
+337.0
+],
+"caption_box": [
+62.4,
+346.7,
+518.0,
+380.7
+]
+},
+{
+"label": "Figure 8",
+"number": "8",
+"page": 12,
+"box": [
+61.9,
+500.1,
+533.4,
+641.3
+],
+"caption_box": [
+62.4,
+652.8,
+532.9,
+686.8
+]
+},
+{
+"label": "Figure 9",
+"number": "9",
+"page": 13,
+"box": [
+61.9,
+189.9,
+533.4,
+446.8
+],
+"caption_box": [
+62.4,
+453.8,
+518.3,
+499.8
+]
+}
+],
+"displays": [
+{
+"page": 3,
+"box": [
+198.8,
+524.6,
+396.5,
+535.5
+],
+"numbers": [],
+"id": "display 1",
+"operators": {
+"=": 2,
+"∈": 2
+},
+"fractions": 0,
+"alternates": [],
+"letters": "01bccrrrrr"
+},
+{
+"page": 4,
+"box": [
+207.5,
+480.2,
+533.9,
+495.7
+],
+"numbers": [
+"1"
+],
+"id": "display 2",
+"operators": {
+"∣": 2,
+"≤": 1
+},
+"fractions": 0,
+"alternates": [],
+"letters": "1abcemsstttxηηηθℐ𝒟𝔼"
+},
+{
+"page": 5,
+"box": [
+203.9,
+261.9,
+533.9,
+293.0
+],
+"numbers": [
+"2"
+],
+"id": "display 3",
+"operators": {
+"=": 4,
+"∧": 1,
+"⋆": 1
+},
+"fractions": 0,
+"alternates": [],
+"letters": "012accdeeeeeeegginoprrsssssvwxxλλλλλπ𝟏"
+},
+{
+"page": 5,
+"box": [
+158.0,
+369.0,
+533.9,
+379.9
+],
+"numbers": [
+"3"
+],
+"id": "display 4",
+"operators": {
+"=": 2,
+"∈": 1
+},
+"fractions": 0,
+"alternates": [],
+"letters": "03aaeeeglnsssuuyzzzzzℛ"
+},
+{
+"page": 5,
+"box": [
+214.3,
+621.6,
+533.9,
+653.7
+],
+"numbers": [
+"4"
+],
+"id": "display 5",
+"operators": {
+"=": 3,
+"∑": 1,
+"≤": 2
+},
+"fractions": 0,
+"alternates": [],
+"letters": "114ahjjjjjmmnrttxyyzρ"
+},
+{
+"page": 5,
+"box": [
+181.7,
+698.6,
+533.9,
+762.8
+],
+"numbers": [
+"5"
+],
+"id": "display 6",
+"operators": {
+"/": 2,
+"<": 3,
+"=": 2,
+"≥": 4
+},
+"fractions": 0,
+"alternates": [
+{
+"printed": "",
+"source": "-",
+"n": 1,
+"why": "text inside the display: hyphens set in a text font in the PDF and inside <mtext> in the LaTeXML HTML"
+}
+],
+"letters": "0000005aaaabccdeeeeeeffghiiiiikkmmmmmmmmmmnnoprrrssttuvvvwθθρρρ"
+},
+{
+"page": 6,
+"box": [
+179.0,
+357.5,
+533.9,
+385.9
+],
+"numbers": [
+"6"
+],
+"id": "display 7",
+"operators": {
+"=": 2,
+"−": 2
+},
+"fractions": 1,
+"alternates": [],
+"letters": "26imrrrrrrrsφφφ̄φ̄ψψψ"
+},
+{
+"page": 6,
+"box": [
+155.2,
+622.1,
+533.9,
+640.7
+],
+"numbers": [
+"7"
+],
+"id": "display 8",
+"operators": {
+">": 1,
+"∀": 1,
+"∈": 2,
+"−": 1,
+"∣": 4,
+"≥": 1
+},
+"fractions": 0,
+"alternates": [],
+"letters": "17ddgiikkkkmnnosttuμ𝒦𝒦𝒦𝒫"
+},
+{
+"page": 20,
+"box": [
+211.1,
+311.5,
+533.9,
+324.2
+],
+"numbers": [
+"8"
+],
+"id": "display 9",
+"operators": {
+"=": 1,
+"∧": 2
+},
+"fractions": 0,
+"alternates": [],
+"letters": "8abddeeinorstttttuγγγγ"
+},
+{
+"page": 20,
+"box": [
+254.9,
+601.5,
+533.9,
+624.0
+],
+"numbers": [
+"9"
+],
+"id": "display 10",
+"operators": {
+"∈": 2,
+"⋆": 1
+},
+"fractions": 0,
+"alternates": [],
+"letters": "9acccgimnnr𝒞"
+},
+{
+"page": 21,
+"box": [
+190.3,
+188.4,
+533.9,
+236.5
+],
+"numbers": [
+"10"
+],
+"id": "display 11",
+"operators": {
+"+": 2,
+"<": 2,
+"=": 1,
+"−": 2,
+"≤": 1,
+"≥": 1
+},
+"fractions": 0,
+"alternates": [],
+"letters": "0011aeiiijmmmmrrrrrrrrrrssssττττ"
+},
+{
+"page": 21,
+"box": [
+183.2,
+290.7,
+533.9,
+321.3
+],
+"numbers": [
+"11"
+],
+"id": "display 12",
+"operators": {
+"+": 2,
+"=": 4,
+"−": 2,
+"∣": 2,
+"≤": 1,
+"≥": 3
+},
+"fractions": 0,
+"alternates": [],
+"letters": "11aadeeeffiiiijjmmmmmnnp̂p̂qqrrrssstxττττττ"
+},
+{
+"page": 21,
+"box": [
+136.1,
+379.5,
+533.9,
+411.3
+],
+"numbers": [
+"12"
+],
+"id": "display 13",
+"operators": {
+"=": 2,
+"∈": 2,
+"∑": 1,
+"∖": 1,
+"∣": 2,
+"⊆": 1
+},
+"fractions": 1,
+"alternates": [],
+"letters": "1122addiiikkkkkkmmmnorrrrrrrrsstux𝒟"
+},
+{
+"page": 21,
+"box": [
+217.2,
+632.9,
+378.0,
+657.2
+],
+"numbers": [],
+"id": "display 14",
+"operators": {
+"=": 2,
+"∈": 1,
+"∑": 1,
+"∣": 2
+},
+"fractions": 0,
+"alternates": [],
+"letters": "jkkkkknrrruℋℋ"
+}
+],
+"equation_numbers": [
+{
+"number": "1",
+"page": 4,
+"box": [
+518.5,
+480.2,
+533.9,
+491.2
+],
+"display": "display 2"
+},
+{
+"number": "2",
+"page": 5,
+"box": [
+518.5,
+272.0,
+533.9,
+283.0
+],
+"display": "display 3"
+},
+{
+"number": "3",
+"page": 5,
+"box": [
+518.5,
+369.0,
+533.9,
+379.9
+],
+"display": "display 4"
+},
+{
+"number": "4",
+"page": 5,
+"box": [
+518.5,
+631.5,
+533.9,
+642.5
+],
+"display": "display 5"
+},
+{
+"number": "5",
+"page": 5,
+"box": [
+518.5,
+724.6,
+533.9,
+735.6
+],
+"display": "display 6"
+},
+{
+"number": "6",
+"page": 6,
+"box": [
+518.5,
+365.4,
+533.9,
+376.3
+],
+"display": "display 7"
+},
+{
+"number": "7",
+"page": 6,
+"box": [
+518.5,
+622.1,
+533.9,
+633.0
+],
+"display": "display 8"
+},
+{
+"number": "8",
+"page": 20,
+"box": [
+518.5,
+311.5,
+533.9,
+322.5
+],
+"display": "display 9"
+},
+{
+"number": "9",
+"page": 20,
+"box": [
+518.5,
+603.3,
+533.9,
+614.3
+],
+"display": "display 10"
+},
+{
+"number": "10",
+"page": 21,
+"box": [
+513.0,
+206.4,
+533.9,
+217.4
+],
+"display": "display 11"
+},
+{
+"number": "11",
+"page": 21,
+"box": [
+513.0,
+308.7,
+533.9,
+319.6
+],
+"display": "display 12"
+},
+{
+"number": "12",
+"page": 21,
+"box": [
+513.0,
+387.4,
+533.9,
+398.3
+],
+"display": "display 13"
+}
+],
+"runs": [
+{
+"p": 1,
+"c": "r",
+"t": "probeagent principled diagnosis of agent failures in verifiable environments yue huang 1 yuchen ma 2 shuhang lin 3 yuyang wu 4 zixuan weng 5 zixiang xu 6 xiangqi wang 1 yuexing hao 7 yujun zhou 1 yue zhao 6 olexandr isayev 4 stefan feuerriegel 2 xiangliang zhang 1 1 university of notre dame 2 ludwig-maximilians-universität münchen 3 rutgers university 4 carnegie mellon university 5 georgia institute of technology 6 university of southern california 7 massachusetts institute of technology code docs"
+},
+{
+"p": 1,
+"c": "f",
+"t": "establish failures validated task compute and save a report python task py total 128 missing report csv computes the result skips saving test failure recurrence environments data csv web json code txt same trigger new contexts discover failure modes shared cause output not delivered computes but skips saving",
+"in": "Figure 1"
+},
+{
+"p": 1,
+"c": "r",
+"t": "figure 1 probeagent overview a missing-file failure illustrates the three stages abstract improving agents requires discovering where they fail and understanding why an agent acts over multiple steps in a changing environment so diagnosing its failures requires more than inspecting the final response of a large language model llm the same unsuccessful outcome can arise from task difficulty or from an error the agent repeats across tasks we introduce probeagent an automated framework that discovers agent failures tests their proposed causes and identifies shared failure modes starting from benchmark tasks probeagent builds executable tests and validates them using reference solutions automated checks and review of the task requirements for each failed trajectory it explains the error and constructs new tasks that preserve the suspected cause while changing the surrounding context running the agent on these tasks tests whether the same error recurs probeagent then groups failures with similar causes and generates descriptions that distinguish their errors this process connects explanations of individual failures to executable tests and descriptions of shared failure modes we evaluate probeagent across 22 agent configurations using tasks from 10 benchmarks collecting 1 244 failures and producing 536 failure-mode descriptions these descriptions distinguish specific errors within broad outcomes such as incomplete work including planning without acting and stopping before delivering a file in human evaluation annotators accept 90 0 of assigned descriptions and correctly reject 83 3 of similar alternatives supporting the accuracy and specificity of the discovered failure modes 1 introduction agents are increasingly used to modify code navigate websites and complete work in terminal environments 28 37 55 an agent combines a large language model llm with a harness which manages its context execution flow and termination as agents become part of real-world workflows they still fail on many tasks studying these failures can guide improvement we need to identify where agents fail and understand why benchmark scores summarize task success but the final outcome alone does not explain the cause of a failure the same outcome can arise for different reasons for example a missing report may result from a difficult computation or simply because the agent stops before saving its result these failures require different fixes improving",
+"h": [
+[
+162,
+"fail",
+"ures"
+],
+[
+219,
+"ac",
+"cept"
+],
+[
+259,
+"en",
+"vironments"
+],
+[
+288,
+"work",
+"flows"
+]
+]
+},
+{
+"p": 1,
+"c": "x",
+"t": "1 arxiv 2611 26897v1 cs cl 19 nov 2026"
+},
+{
+"p": 2,
+"c": "x",
+"t": "probeagent principled diagnosis of agent failures"
+},
+{
+"p": 2,
+"c": "r",
+"t": "agents therefore requires not only measuring failures but also systematically discovering them and diagnosing their causes existing automated evaluation methods often discover llm failures by generating new questions or selecting informative tests 1 11 29 probellm 23 goes beyond finding individual errors by explaining incorrect responses and organizing related errors into failure modes each mode describes a shared error pattern supported by concrete failure examples this connects the discovery of individual failures with an account of the patterns shared across them for agents existing methods diagnose failed trajectories after execution for example who when benchmarks failure attribution 54 while agentrx and agentdebug analyze trajectories the sequences of actions and observations to locate errors or guide corrective feedback 8 57 these studies help explain observed failures but leave open how to systematically construct new tasks to discover further failures and organize them into shared modes we therefore ask can we build an effective framework that automatically discovers and diagnoses agent failures this requires addressing three challenges 1 building reliable executable tests an llm test can pair a question with a reference answer and a verifier an agent test also needs a working environment in which actions change the task state a solvable task and a checker that evaluates the required outcome environment defects or shortcuts accepted by the checker can otherwise give misleading results 3 45 2 distinguishing task-specific difficulties from recurring agent behavior a failed trajectory may reflect a difficulty in one task or a behavior that appears in many tasks explaining that trajectory alone does not distinguish the two new tests must change the task context while preserving the condition thought to cause the failure so that we can check whether the same agent makes the same mistake again 3 identifying shared failures across different tasks omitting a csv export after data analysis and a json export after a database query can reflect the same error completing the computation without delivering its output a failed write can also leave a file missing but requires a different correction diagnosis must distinguish the behaviors behind these similar outcomes to address these challenges we propose probeagent an automated framework for discovering and diagnosing agent failures figure 1 it connects three stages establish failures constructs executable probes from benchmark tasks validates their checkers and reference solutions and explains failed trajectories test failure recurrence constructs sibling tasks new tasks that preserve the proposed triggering condition while changing the domain data or output format running the same agent on these tasks tests whether the explained error recurs discover failure modes groups failures by their causes and generates descriptions that distinguish their errors by using explanations to guide new executable tests probeagent connects diagnosis of observed failures with discovery of further failures and the patterns they share we evaluate probeagent across 22 agent configurations and 10 benchmarks collecting 1 244 explained failures and producing 536 failure-mode descriptions these distinguish specific mistakes within incomplete work such as planning without acting and stopping before delivering a file human annotators accept 90 0 of assigned descriptions and correctly reject 83 3 of similar alternatives review of generated tasks detects invalid tests that pass execution checks and enforcing similarity within each group improves description agreement from 78 0 to 91 8 against the model-based reference these results demonstrate that probeagent produces usable diagnostic tests and accurate specific failure descriptions",
+"h": [
+[
+55,
+"de",
+"scribes"
+],
+[
+105,
+"se",
+"quences"
+],
+[
+474,
+"ex",
+"plained"
+],
+[
+514,
+"al",
+"ternatives"
+],
+[
+527,
+"enforc",
+"ing"
+]
+]
+},
+{
+"p": 2,
+"c": "x",
+"t": "2"
+},
+{
+"p": 3,
+"c": "x",
+"t": "probeagent principled diagnosis of agent failures"
+},
+{
+"p": 3,
+"c": "r",
+"t": "contributions our contributions are 1 we propose probeagent an automated framework for discovering and diagnosing agent failures it connects executable testing with failure-mode discovery section 3 2 probeagent builds and validates probes to test failure explanations it turns explanations into new executable tests and groups failures by their causes to generate descriptions supported by examples sections 3 1 3 3 3 we evaluate probeagent across agents and benchmarks our experiments demonstrate diverse failure discovery accurate descriptions and effective probe validation section 4 2 preliminaries let a denote an agent a rollout is one execution producing a trajectory z o 0 a 1 o 1 a t o t of actions a t and observations o t definition 1 probe a probe is an executable test s e x g π comprising an environment e instruction x binary task checker g and reference solution π the checker returns g z 1 for success and g z 0 for failure definition 2 failure a failure is a diagnosed error r s z u e from an execution with g z 0 on a validated probe s it includes the trajectory z a summary u and a failure explanation e definition 3 one unsuccessful execution may contain several errors each represented by its own r definition 3 failure explanation a failure explanation e b l τ δ identifies a proposed cause of one failure the erroneous action or omitted action b the point in the task where it occurs l the task condition τ under which it arises the trigger and a corrective action δ each field is supported by the trajectory z definition 4 failure-mode description a failure-mode description c is a natural-language statement of a shared error write c r 0 1 for the judgment of whether failure r exhibits that error a failure mode is a tuple c r b with nonempty supporting failures r and disjoint contrasting failures b for which the description satisfies",
+"h": [
+[
+16,
+"fail",
+"ures"
+],
+[
+71,
+"di",
+"verse"
+],
+[
+281,
+"state",
+"ment"
+],
+[
+318,
+"fail",
+"ures"
+]
+]
+},
+{
+"p": 3,
+"c": "e",
+"t": "c r 1 r r c r 0 r b",
+"in": "display 1"
+},
+{
+"p": 3,
+"c": "r",
+"t": "a failure explanation e concerns one trajectory a description c states the pattern used to group failures section 3 3 specifies how these judgments are made example an agent computes a total but stops without saving the required report the failure r records this error and its trajectory its explanation e identifies the omitted save after computation the requirement to deliver a file and the correction of writing that file a description c stops after computing without delivering the required file can cover this failure and similar errors in database or spreadsheet tasks a failed write does not match this description definition 5 sibling environment for a failure r from probe s interpret its trigger τ r as a predicate on probes τ r s 1 means that s contains the proposed triggering condition a sibling is a new probe s s with τ r s τ r s 1 constructed by varying domain data tools naming or output format its environment is a sibling environment we validate the new probe before testing the same agent a on it to determine whether the error recurs"
+},
+{
+"p": 3,
+"c": "x",
+"t": "3"
+},
+{
+"p": 4,
+"c": "x",
+"t": "probeagent principled diagnosis of agent failures"
+},
+{
+"p": 4,
+"c": "f",
+"t": "a establish failures build and admit a probe run the agent explain its failure seed tasks 14 seeds 10 benchmarks build a probe container offline instruction input files checker g admit executed ref passes no-op fails read checker source reviewed independent agent run the target agent 22 agent configurations python task py total 128 checker report csv missing explain failure r cause stops after printing trigger explicit save step fix write report csv b test failure recurrence keep the trigger change the context keep the trigger τ r the task asks to save a file change the context domain data tools naming format csv analysis python stats py mean 42 save summary csv rerun not saved y 1 sql query psql f sum sql total 245 export result json rerun not saved y 1 python script python run py 128 write output txt rerun not saved y 1 3 3 siblings repeat it agent behavior 1 3 weak 0 3 task-specific under 3 tested unverified c discover failure modes group by cause compare causes reject llm judge accept τ τ cause similarity group with a density margin r b cut weak links until d in d out μ b nearest excluded failure mode c r b covers r excludes b computes the result but skips the required write",
+"in": "Figure 2"
+},
+{
+"p": 4,
+"c": "r",
+"t": "figure 2 probeagent in detail a establish failures construct and validate a probe from a benchmark task and explain the target s failed trajectory b test failure recurrence preserve the structural trigger while varying the context here each task computes a result but omits delivery c discover failure modes use cause-based similarity and density-constrained grouping to generate descriptions that cover each group and exclude similar errors outside it objective for agent a search policy η constructs and tests probes collecting failures d η at cost c η given budget b test and fixed induction procedure i θ we seek the most distinct supported failure modes"
+},
+{
+"p": 4,
+"c": "e",
+"t": "max η e i θ d η s t c η b test 1",
+"in": "display 2"
+},
+{
+"p": 4,
+"c": "r",
+"t": "the expectation accounts for randomness in task construction and agent execution the budget covers construction validation and testing we count modes supported by validated probes and descriptions satisfying definition 4 using the same induction settings when comparing search policies 3 the probeagent framework probeagent connects three stages figure 2 establish failures builds and validates probes then explains failed trajectories test failure recurrence checks whether the explained error appears in new tasks and discover failure modes groups failures and describes their shared errors search alternates between the first two stages and discovery of failure modes uses the collected failures appendix a specifies the llm configuration for construction review explanation and judging 3 1 establish failures to diagnose an agent we first need tests whose instructions environment and checker agree we construct these tests from benchmark tasks and validate them before interpreting the agent s errors construct a probe from a seed task a seed task t is a benchmark task used to start the search we select tasks with inspectable checkers on which the target agent fails an initial trial the reference",
+"h": [
+[
+38,
+"poli",
+"cies"
+],
+[
+180,
+"ref",
+"erence"
+]
+]
+},
+{
+"p": 5,
+"c": "r",
+"t": "solution succeeds and inaction fails as specified by equation 2 the builder receives the task instructions input files and checker and constructs s build t it changes the setting or operational demands while preserving the question and required outcome appendix a gives the construction budget and task-preservation checks validate the probe we admit a generated probe after three checks a executed test reference and null controls the reference must succeed and inaction nop must fail g evaluates their executions model-judged tasks record their verdict type b read inspect checker sources we check for inaccessible or external assertions c reviewed check instruction implementation consistency a separate read-only agent checks for shortcuts missing requirements and solution leakage it reports evidence but cannot repair candidates rejected probes return to the builder within budget this review detects shortcuts that execution controls can miss section 4 4 with binary check results λ exec λ read and λ review admission is"
+},
+{
+"p": 5,
+"c": "e",
+"t": "λ exec s 1 g π 1 g nop 0 λ s λ exec s λ read s λ review s 2",
+"in": "display 3"
+},
+{
+"p": 5,
+"c": "r",
+"t": "only probes with λ s 1 proceed to target testing explain the target trajectory for an admitted probe let z run a s be the target trajectory if g z 0 an llm analyzes the task checker feedback and trajectory to return summary explanation pairs u e analyze s z yielding"
+},
+{
+"p": 5,
+"c": "e",
+"t": "r s z s z u e u e analyze s z g z 0 3",
+"in": "display 4"
+},
+{
+"p": 5,
+"c": "r",
+"t": "each element is a failure r definition 2 in figure 2 a the explanation identifies an omitted save proposes writing the report and supplies the trigger for sibling tests 3 2 test failure recurrence a failure explanation proposes why one trajectory went wrong we test that explanation by constructing tasks in which the same error could occur while changing details that are specific to the original task construct sibling tasks given failure r from s the builder samples s j build sib r τ r we construct and validate each sibling so that s j s τ r s j 1 and λ s j 1 definition 5 for example csv analysis can become a json database query while retaining the requirement to save the result figure 2 b test the explanation probeagent runs the same agent to obtain z j t run a s j for attempts t 1 n j an llm recurrence judge h r z j t 0 1 compares the trajectory with r s failure explanation and corrective action it returns 1 if the same error recurs under the specified condition and 0 otherwise for m tested sibling environments we count the environments in which the error recurs",
+"h": [
+[
+48,
+"con",
+"structing"
+]
+]
+},
+{
+"p": 5,
+"c": "e",
+"t": "y j max 1 t n j h r z j t ρ m j 1 y j 4",
+"in": "display 5"
+},
+{
+"p": 5,
+"c": "r",
+"t": "thus repeated occurrences in one environment count once an omitted save matches the example failure incorrect computation or an unsuccessful write does not with m 0 3 and θ 2 3 the test outcome is"
+},
+{
+"p": 5,
+"c": "e",
+"t": "v r agent behavior m m 0 ρ m θ task-specific m m 0 ρ 0 weak m m 0 0 ρ m θ unverified m m 0 5",
+"in": "display 6"
+},
+{
+"p": 5,
+"c": "x",
+"t": "5"
+},
+{
+"p": 6,
+"c": "x",
+"t": "probeagent principled diagnosis of agent failures"
+},
+{
+"p": 6,
+"c": "r",
+"t": "a mode pools its members distinct tests and reproduction counts counting each test once and recording conflicting outcomes among its failures balance new tasks and sibling tests probeagent alternates between exploring new tasks and testing sibling tasks during exploration probeagent selects the task category with the fewest admitted probes categories are determined by the search goal and seed tasks and ties are broken at random a newly observed failure label schedules construction of three sibling tasks after three consecutive sibling construction attempts we construct a probe from a seed task to continue exploring for new failures appendix a gives the selection rule and budgets 3 3 discover failure modes different tasks can expose the same error while similar unsuccessful outcomes can have different causes probeagent groups the collected failures by cause then generates a description for each group we call this process induction it uses failures from both seed-task probes and sibling tasks including new errors found during sibling tests and outputs modes c r b definition 4 figure 2 c cause-based similarity for each failure r s z u e we form text κ r by combining its summary u with the cause corrective action trigger and task stage from e omitting absent fields we embed this text as φ r emb κ r subtract the corpus mean φ̄ and normalize",
+"h": [
+[
+122,
+"differ",
+"ent"
+]
+]
+},
+{
+"p": 6,
+"c": "e",
+"t": "ψ r φ r φ̄ φ r φ̄ 2 sim r r ψ r ψ r 6",
+"in": "display 7"
+},
+{
+"p": 6,
+"c": "r",
+"t": "this reduces the shared embedding direction associated with describing agent failures we use an llm as a pairwise judge j that compares two failures explanations triggers and corrections j r r 1 denotes the same mechanism and 0 different mechanisms it labels a calibration sample spanning the full similarity range we choose thresholds τ τ so that on this sample at least q 0 90 of pairs with sim τ receive j 1 and at least q 0 98 of pairs with sim τ receive j 0 thus q specify target agreement rates for accepting or rejecting a pair as sharing the same error we accept pairs above τ and reject pairs below τ we call the interval between these thresholds the ambiguous band within this interval we send pairs among each failure s k nn 15 nearest neighbors to j and retain those receiving j 1 other pairs in the interval remain unconnected appendix a gives the threshold selection rule density-constrained grouping failures form a graph g d e whose edges connect pairs accepted by the pair-selection procedure above each retained edge has weight w r r sim r r chains of such links can connect otherwise different failures so probeagent also checks each group s overall similarity for a connected group k let d in k be the mean similarity over all member pairs and d out k the maximum similarity between any member and any outside failure for connected partitions p g of this graph our grouping target is",
+"h": [
+[
+174,
+"ac",
+"cepted"
+],
+[
+224,
+"mem",
+"ber"
+]
+]
+},
+{
+"p": 6,
+"c": "e",
+"t": "min k p g k s t d in k d out k μ k k k 1 7",
+"in": "display 8"
+},
+{
+"p": 6,
+"c": "r",
+"t": "we approximate this objective with a greedy procedure for a group that violates the constraint we remove edges in ascending weight order until it disconnects then check each resulting component again splitting continues until each group satisfies the constraint or contains one failure the similarity margin μ controls the required gap between within-group and outside similarity unlike τ which decide individual pair links μ checks a whole group increasing it can split a broad group into smaller groups with more specific errors generate and check failure-mode descriptions for each group r the boundary b contains the nearest k nn excluded failures ranked by their maximum similarity to a failure in r these are failures",
+"h": [
+[
+96,
+"near",
+"est"
+]
+]
+},
+{
+"p": 6,
+"c": "x",
+"t": "6"
+},
+{
+"p": 7,
+"c": "x",
+"t": "probeagent principled diagnosis of agent failures"
+},
+{
+"p": 7,
+"c": "r",
+"t": "that look similar but belong to other groups an llm generates a description c also called a claim we use the induction llm as a judge to check whether the error and condition stated in c agree with each failure s explanation and corrective action we accept c when it covers every failure in r and excludes every failure in b definition 4 otherwise the group remains unresolved for a new failure r the corresponding matching modes are m r k c k r 1 thus a failure belongs to a mode when it exhibits the error stated in its description a failure may match multiple descriptions or remain unassigned discovery groups partition the corpus an execution with several diagnosed errors can contribute to several modes we evaluate these descriptions on failures withheld before induction section 4 3 algorithm 1 gives the full procedure appendix a specifies the model roles and scoring rules 4 experiments 4 1 experimental setup models and harnesses we evaluate 22 configurations combining 15 models and seven harnesses the models include gpt-5 6 and gpt-5 4-nano 42 43 claude 6 deepseek-v4-pro 12 kimi k3 39 glm-5 and glm-5 2 52 53 qwen3 8-max 4 grok 4 5 44 and minimax-m2 7 38 the harnesses are terminus 2 17 codex 41 claude code 7 goose 15 opencode 5 openhands 46 and aider 2 table 2 lists the exact model harness pairings appendix a specifies the internal model configuration for construction review analysis and induction tasks and protocol we start from 14 seed tasks from 10 benchmarks spanning retrieval code editing performance engineering data pipelines terminal operation tabular and spreadsheet work clinical tasks customer service and law appendix b each diagnostic search constructs and validates new probe environments from these tasks then collects failures from the agent s trajectories we group these failures and generate descriptions of their shared errors for corpus analysis we use the group-level similarity margin μ 0 02 defined in equation 7 ablations examine other values probes run as harbor tasks 16 in docker containers 13 search uses three rollouts per environment appendix a 3 gives the hyperparameters and execution details 4 2 failure discovery across agents and tasks probeagent discovers diverse failure modes across agents and tasks we run probeagent across 347 generated environments and collect 1 244 explained failures from which we generate 536 failure-mode descriptions table 1 provides examples of the resulting descriptions including treating a human transfer as completion planning an action without executing it and continuing research without delivering a file each description specifies an error in its task context table 1 examples of induced claims abridged for presentation r is the number of supporting failures",
+"h": [
+[
+221,
+"open",
+"hands"
+],
+[
+262,
+"edit",
+"ing"
+],
+[
+286,
+"vali",
+"dates"
+],
+[
+392,
+"failure",
+"mode"
+]
+]
+},
+{
+"p": 7,
+"c": "t",
+"t": "failure description r models the checker rejects the submission when execution leaves a generated artifact or modified file outside the permitted delivery surface 11 sonnet 4 5 gpt-5 4-nano after a successful human transfer the agent treats the transfer as sufficient termination and omits the required closing actions 8 gpt-5 6-sol deepseek-v4 kimi k3 reaching a usable startup point the agent remains at planning the required call instead of issuing it and the run ends with nothing created 5 gpt-5 4-nano glm-5 glm-5 2 when the deliverable is a json file the agent stays in research until the run ends and never creates it 4 grok 4 5 qwen3 8-max",
+"in": "Table 1"
+},
+{
+"p": 7,
+"c": "x",
+"t": "7"
+},
+{
+"p": 8,
+"c": "x",
+"t": "probeagent principled diagnosis of agent failures"
+},
+{
+"p": 8,
+"c": "r",
+"t": "table 2 failure discoveries by agent configuration shared groups contain failures from multiple configurations largest gives the size of the largest group containing a failure from that row group counts can overlap across rows"
+},
+{
+"p": 8,
+"c": "t",
+"t": "model harness failures groups shared largest deepseek-v4-pro terminus 2 132 68 7 8 gpt-5 6-sol terminus 2 132 58 4 8 claude sonnet 5 terminus 2 105 56 5 4 claude sonnet 4 5 terminus 2 143 52 7 15 kimi k3 terminus 2 87 52 6 8 grok 4 5 terminus 2 84 47 3 5 glm-5 terminus 2 72 35 0 4 gpt-5 6-luna terminus 2 64 33 4 8 gpt-5 4-nano terminus 2 73 30 3 12 claude opus 5 terminus 2 55 24 1 4 gpt-5 6-terra terminus 2 50 21 2 6 qwen3 8-max terminus 2 39 20 5 5 minimax-m2 7 terminus 2 35 15 2 15 claude opus 4 8 terminus 2 11 8 2 15 glm-5 2 terminus 2 11 6 1 4 claude sonnet 5 openhands 40 20 2 5 claude sonnet 5 goose 35 16 3 6 claude sonnet 4 5 claude code 37 16 0 3 claude sonnet 5 opencode 30 14 2 6 gpt-5 6-sol codex 9 7 1 4 gpt-5 4-nano codex 0 0 0 0 claude sonnet 5 aider 0 0 0 0 corpus 1 244 565 27 15",
+"in": "Table 2"
+},
+{
+"p": 8,
+"c": "r",
+"t": "table 2 summarizes these discoveries across all 22 configurations probeagent distinguishes failures within broad error categories we compare our groups with a baseline that assigns failures to eight fixed categories including incomplete work instruction violations and verification failures figure 3 both use the same 961 failures the incomplete category contains 264 failures 27 5 of the set spanning 163 induced groups the pattern extends to instruction violation and verification failure which contain 107 and 102 induced groups respectively thus the distinctions found by probeagent occur across several common error categories rather than only within one type of unsuccessful outcome the largest induced group contains 11 failures compared with 264 in the largest fixed category figure 3 right a category such as incomplete identifies an outcome our descriptions distinguish the actions or omissions behind it related agent configurations share more discovered failure modes we keep four seed tasks and the search settings fixed and form nine related pairs three model-version pairs under terminus 2 and six harness pairs using sonnet 5 four of these nine pairs 44 4 share at least one induced group compared with 26 of the other 181 pairs 14 4 figure 4 these shared groups identify specific errors that persist across a change in model or harness appendix d gives the configurations and individual overlaps group counts differ within these pairs moving from glm-5 to glm-5 2 under terminus 2 lowers the number of distinct groups from 35 to 6 while moving sonnet 4 5 from claude code to terminus",
+"h": [
+[
+34,
+"vio",
+"lations"
+],
+[
+65,
+"in",
+"struction"
+],
+[
+199,
+"spe",
+"cific"
+],
+[
+252,
+"termi",
+"nus"
+]
+]
+},
+{
+"p": 9,
+"c": "r",
+"t": "2 raises it from 16 to 52 figure 5 these counts describe adaptive discovery campaigns not matched comparisons section 4 5 reports matched replay 4 3 accuracy of failure-mode induction probeagent accurately characterizes failure modes we evaluate description accuracy by testing whether each description correctly identifies matching failures the induction judge assigns held-out failures using the descriptions and the pairwise judge confirms each assignment against the selected group s first member in corpus order the classifier may return no match agreement is measured among assigned failures with 25 of failures held out before induction probeagent",
+"h": [
+[
+52,
+"held",
+"out"
+]
+]
+},
+{
+"p": 9,
+"c": "x",
+"t": "9"
+},
+{
+"p": 10,
+"c": "x",
+"t": "probeagent principled diagnosis of agent failures"
+},
+{
+"p": 10,
+"c": "r",
+"t": "achieves 88 5 agreement on the 1 244-failure corpus at μ 0 02 these failures are excluded from centering calibration and description construction the result supports the accuracy of the induced failure descriptions appendix c human evaluation supports description accuracy and specificity we ask two annotators to evaluate 30 failures each paired with its assigned group s description and a similar alternative from another group each annotator evaluates all 60 pairs they accept 28 and 26 assigned descriptions respectively and each correctly rejects 25 alternatives giving mean acceptance and rejection rates of 90 0 and 83 3 these judgments support accurate descriptions that distinguish similar errors appendix c 5 4 4 effectiveness of probe validation review of task requirements detects defects that execution checks miss across 1 451 build rounds the execution gate rejects 349 candidates and the reviewer rejects a further 638 after executable controls pass the most common finding is a rewarded shortcut that bypasses the intended task observed in 565 rounds neither the reference nor null run attempts these shortcuts in 323 rounds the checker does not evaluate the requested outcome in 255 it imposes an unstated requirement findings can overlap within a round these findings show why both checks contribute to probe validation execution tests whether the reference succeeds and inaction fails while semantic review examines whether the checker rewards the work specified in the instruction table 3 gives the complete finding counts review also detects missing instructions and exposed solutions which change the task the agent is asked to solve appendix e 1 reports the sequential gate counts table 3 semantic-review findings over 1 451 build rounds a round may receive multiple findings",
+"h": [
+[
+47,
+"eval",
+"uate"
+],
+[
+144,
+"exe",
+"cutable"
+],
+[
+190,
+"re",
+"quirement"
+],
+[
+217,
+"seman",
+"tic"
+]
+]
+},
+{
+"p": 10,
+"c": "t",
+"t": "finding rounds a shortcut receives reward without completing the intended work 565 the checker does not evaluate the requested outcome 323 the checker imposes an unstated requirement 255 the instruction omits a rule needed to solve the task 220 the instruction cannot be followed as written 92 a task claim lacks an implementing mechanism 81 checker assertions are inaccessible to the reviewer 59 the environment leaks its solution 51",
+"in": "Table 3"
+},
+{
+"p": 10,
+"c": "r",
+"t": "classification of 940 failures by whether they concern task completion the harness or formatting identifies 95 0 as substantive failures 3 1 as harness-related problems and 1 9 as format-related problems reference solutions pass in all nine audited environments where every tested agent failed appendix e reports these checks together with the manual environment audit including expected-answer errors and format ambiguities 4 5 sibling testing separates recurring and task-specific failures sibling tests distinguish recurring behavior from context-specific failures figure 6 a summarizes 239 proposed failure explanations of which 119 reached sibling testing within the search budget among those tested 48 40 3 reproduced in no sibling 20 16 8 met the agent-behavior criterion and 26 21 8 reproduced weakly the remaining 25 21 0 had fewer than three",
+"h": [
+[
+29,
+"format",
+"related"
+],
+[
+55,
+"in",
+"cluding"
+],
+[
+81,
+"summa",
+"rizes"
+],
+[
+95,
+"bud",
+"get"
+]
+]
+},
+{
+"p": 10,
+"c": "x",
+"t": "10"
+},
+{
+"p": 11,
+"c": "x",
+"t": "probeagent principled diagnosis of agent failures"
+},
+{
+"p": 11,
+"c": "r",
+"t": "tested siblings the tests give each explanation an explicit recurrence outcome under changed task contexts"
+},
+{
+"p": 11,
+"c": "f",
+"t": "a failure recurrence proposed failure explanations count proposed 239 not tested in budget 120 tested on siblings 119 outcome of the 119 tested explanations agent behavior 20 16 8 weak recurrence 26 21 8 task-specific 48 40 3 unverified 25 21 0 unverified fewer than three tested siblings b replay cost and failure rate matched failure rate by input tokens per rollout 100k 200k 500k 1m 2m 4m 0 50 100 input tokens per rollout log scale 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 configurations in b terminus 2 codex or claude code terminus 2 spearman ρ 0 50 p 0 08 n 13 1 claude sonnet 5 2 kimi k3 3 gpt-5 6-sol 4 qwen3 8-max 5 glm-5 2 6 grok 4 5 7 glm-5 8 claude opus 5 9 minimax-m2 7 10 deepseek-v4 11 claude sonnet 4 5 12 gpt-5 4-nano 13 gpt-5 6-sol codex 14 claude opus 4 8 15 sonnet 4 5 claude code",
+"in": "Figure 6"
+},
+{
+"p": 11,
+"c": "r",
+"t": "figure 6 failure recurrence and replay cost a sibling outcomes for 119 of 239 explanations recurrence is counted per environment equation 5 b mean replay input tokens per rollout versus failure rates on 18 matched trials per configuration log token axis ids refer to the key circles denote terminus 2 and diamonds denote codex or claude code the tests distinguish explanations that recur across new tasks from those that do not recur in the tested contexts this gives each explanation evidence beyond its original trajectory and identifies recurring errors for further investigation appendix b 3 links these outcomes to the discovered failure modes replay cost varies across configurations mean input tokens per rollout span 112k 3 49m across 15 configurations figure 6 b appendix d details the replay protocol matched replay compares failure rates on fixed tasks with 18 matched trials per configuration on five environments failure rates range from 22 2 for kimi k3 to 94 4 for gpt-5 4-nano both under terminus 2 figure 7 the intervals are wide at this sample size appendix d gives the paired tests"
+},
+{
+"p": 11,
+"c": "x",
+"t": "11"
+},
+{
+"p": 12,
+"c": "x",
+"t": "probeagent principled diagnosis of agent failures"
+},
+{
+"p": 12,
+"c": "f",
+"t": "model harness matched failure rate kimi k3 terminus 2 22 2 gpt-5 6-sol codex 27 8 glm-5 terminus 2 33 3 gpt-5 6-sol terminus 2 38 9 claude opus 5 terminus 2 44 4 glm-5 2 terminus 2 50 0 claude sonnet 4 5 terminus 2 50 0 qwen3 8-max terminus 2 55 6 deepseek-v4 terminus 2 66 7 minimax-m2 7 terminus 2 66 7 claude sonnet 5 terminus 2 66 7 grok 4 5 terminus 2 72 2 claude opus 4 8 terminus 2 72 2 claude sonnet 4 5 claude code 77 8 gpt-5 4-nano terminus 2 94 4 0 25 50 75 100 terminus 2 codex or claude code label rate over 18 matched trials tinted band 95 wilson interval",
+"in": "Figure 7"
+},
+{
+"p": 12,
+"c": "r",
+"t": "figure 7 matched replay results rates use 18 matched trials per valid configuration across five environments intervals are 95 wilson intervals shown as tinted bands with each rate printed at its estimate the pool was selected for discriminating failures infrastructure-only executions are excluded 4 6 grouping components and efficiency we test which grouping choices improve description accuracy and reduce llm calls the group-level constraint prevents excessive merging figure 8 compares induction variants on the same failure set removing the constraint reduces 505 groups to 23 including a component containing 650 of 961 failures and lowers held-out agreement from 91 8 to 78 0 pairwise links alone therefore merge failures that the group-level constraint separates"
+},
+{
+"p": 12,
+"c": "f",
+"t": "induction ablations 961 failures similarity margin μ 0 05 variant held-out agreement δvs full judge calls groups shared full method 91 8 7 449 505 11 no density constraint 78 0 13 8 7 449 23 4 fixed thresholds 90 8 1 0 6 789 500 11 neighbors k nn 5 93 3 1 5 2 614 506 10 neighbors k nn 30 92 4 0 6 14 297 505 11 single threshold 92 1 0 3 0 500 11",
+"in": "Figure 8"
+},
+{
+"p": 12,
+"c": "r",
+"t": "figure 8 induction ablations on 961 failures with similarity margin μ 0 05 held-out agreement is confirmed by j δ gives its change from the full method in percentage points judge calls count pairs sent to j shared counts groups spanning agent configurations repeated evaluations retain the accuracy gain from the density constraint on the 961-failure corpus two evaluations yield held-out agreement of 91 8 and 91 4 with the constraint compared with 78 0 and 70 7 without it the 940-failure audit set yields 91 1 agreement the constraint improves agreement in both evaluations supporting its role in separating distinct errors",
+"h": [
+[
+56,
+"cor",
+"pus"
+]
+]
+},
+{
+"p": 12,
+"c": "x",
+"t": "12"
+},
+{
+"p": 13,
+"c": "x",
+"t": "probeagent principled diagnosis of agent failures"
+},
+{
+"p": 13,
+"c": "r",
+"t": "the similarity margin controls how broadly failures are grouped reducing μ from 0 05 to 0 02 increases shared groups from 13 to 27 on the 1 244-failure corpus while held-out agreement changes from 89 3 to 88 5 we use μ 0 02 for the main corpus analysis because it identifies more groups shared across agent configurations with similar agreement the component ablations in figure 8 use μ 0 05 the sweep in figure 9 a b shows how increasing the margin separates failures into more groups while reducing support from multiple failures at μ 0 20 only 38 of the 665 groups contain multiple failures",
+"h": [
+[
+17,
+"in",
+"creases"
+]
+]
+},
+{
+"p": 13,
+"c": "f",
+"t": "a group counts two or more failures single failure 23 none 17 374 0 168 421 02 155 505 05 124 565 08 101 603 12 76 665 20 38 margin μ two or more no constraint the largest group contains 650 failures b description agreement held-out agreement on 961 failures 70 7 none 87 4 0 90 2 02 91 4 05 92 1 08 92 6 12 93 1 20 margin μ c threshold calibration similarity band sent to the pairwise judge centered cosine similarity pairs labeled matching fixed thresholds 0 10 0 15 9 calibrated thresholds 0 03 0 64 41 1 0 5 0 0 5 1",
+"in": "Figure 9"
+},
+{
+"p": 13,
+"c": "r",
+"t": "figure 9 grouping sensitivity and threshold calibration a groups with two or more failures and single-failure groups with totals above the bars b held-out description agreement on 961 failures c similarity ranges sent to the pairwise judge and the fraction labeled as matching larger margins split groups calibration concentrates judging on likely matches threshold selection and pair reuse reduce judging costs selecting thresholds from judge-labeled pairs increases the fraction of matching pairs in the ambiguous band from 9 to 41 figure 9 c nearest-neighbor selection reduces judged pairs by 75 5 while preserving all 53 groups in a 182-failure experiment reusing cached pair judgments answers 7 150 of 8 655 ambiguous-band pairs in the 1 244-failure run appendix c reports the similarity analysis thresholds and additional cost measurements 5 related work agent evaluation agent benchmarks cover repository repair web interaction desktop operation and domain-specific tasks e g 27 28 32 48 51 55 recent work also examines how agents progress through a task for example agentboard measures intermediate progress τ 2- bench studies coordination when users and agents share control and gaia2 evaluates dynamic asynchronous environments 9 14 34 agent-as-a-judge assesses intermediate work against task requirements while agentrewardbench compares automatic trajectory evaluations with expert assessments 33 58 newer benchmarks test agents on longer and more specialized work autolab evaluates long-horizon research and engineering tasks in which agents improve a working baseline through repeated experiments 49 rsi arena studies agents that post-train a base language model",
+"h": [
+[
+98,
+"182",
+"failure"
+],
+[
+184,
+"asyn",
+"chronous"
+],
+[
+195,
+"re",
+"quirements"
+],
+[
+204,
+"as",
+"sessments"
+]
+]
+},
+{
+"p": 13,
+"c": "x",
+"t": "13"
+},
+{
+"p": 14,
+"c": "x",
+"t": "probeagent principled diagnosis of agent failures"
+},
+{
+"p": 14,
+"c": "r",
+"t": "and then improve it with human preference votes 25 jobbench grades workflows that experts in 35 occupations want to delegate 30 in specialized domains narra-gym logs full interactive story episodes to evaluate narrative agents 24 and chemcost scores chemical cost reasoning against exact ground truth with stage-level diagnosis of grounding retrieval procurement and arithmetic failures 47 probeagent uses failed tasks to construct further tests checking whether the same error recurs under changed task conditions task generation and benchmark validity generated environments expand the experience available for agent training for example agentgen synthesizes environments and planning tasks while swe-smith and r2e-gym construct executable software-engineering tasks through repository modifications test generation and commit-based synthesis 18 26 50 llm-driven data synthesis also produces training and evaluation data in other settings datagen combines attribute-guided generation with code-based label checks and retrieval-based fact checks 20 chemorch synthesizes chemistry instructions with tool-grounded responses and uses them both to train models and to build tasks that reveal model weaknesses 19 personagym simulates multi-turn user interactions with evolving preferences for personalization 35 and auragen injects labeled risks into synthesized agent trajectories to train the safiron guardrail 21 reliable verification is central to using such tasks a different stream focuses on human validation and benchmark audits to identify ambiguous specifications weak tests and exploitable evaluation logic 3 40 45 probeagent uses task generation for diagnosis it constructs validated tests around a proposed cause of failure and checks whether the error recurs automated probing and failure analysis dynamic evaluation moves beyond fixed test sets by adapting what is tested for instance meta probing agents transform evaluation problems along cognitive dimensions 56 autodetect coordinates examiners questioners and assessors to expose model weaknesses 11 autobencher optimizes dataset descriptions for criteria such as difficulty and novelty 29 ace selects informative capabilities through active learning 1 and fact-audit adapts fact-checking assessments to model responses and evaluates both verdicts and justifications 31 for agents mast organizes multi-agent failures into a taxonomy and who when provides annotations of the responsible agent and decisive step 10 54 failures can also emerge from the interaction among agents in generative multi-agent systems collusion-like coordination and conformity arise often across repeated trials of resource competition sequential handoff and collective decisions 22 in enterprise workflows agents that each act within their own permissions can jointly violate organization-wide constraints eair tests these risks in executable micro-worlds and uses execution traces to locate and repair them 36 agentdebug combines critical-error detection with feedback for later rollouts while agentrx uses stepwise constraints to ground failure localization 8 57 these methods organize or locate errors in observed trajectories probellm 23 discovers failure modes of llm responses through active probing and verifiable test cases probeagent extends this approach to agents it constructs and validates environments uses trajectory explanations to design new tasks tests whether the same error recurs and describes shared failure modes 6 conclusion probeagent provides an automated framework for discovering and diagnosing agent failure modes across 22 agent configurations and 10 benchmarks it collects 1 244 failures and produces 536 failure-mode descriptions its experiments demonstrate diverse failure discovery accurate descriptions and effective probe validation and grouping by combining executable tests with tests of recurrence probeagent helps identify specific agent errors and the task conditions in which they arise",
+"h": [
+[
+27,
+"interac",
+"tive"
+],
+[
+84,
+"avail",
+"able"
+],
+[
+105,
+"repos",
+"itory"
+],
+[
+129,
+"attribute",
+"guided"
+],
+[
+153,
+"mod",
+"els"
+],
+[
+208,
+"iden",
+"tify"
+],
+[
+278,
+"ex",
+"pose"
+],
+[
+290,
+"diffi",
+"culty"
+],
+[
+303,
+"fact",
+"audit"
+],
+[
+315,
+"justi",
+"fications"
+],
+[
+407,
+"de",
+"tection"
+],
+[
+460,
+"trajec",
+"tory"
+]
+]
+},
+{
+"p": 14,
+"c": "x",
+"t": "14"
+},
+{
+"p": 15,
+"c": "x",
+"t": "probeagent principled diagnosis of agent failures"
+},
+{
+"p": 15,
+"c": "r",
+"t": "ai use statement generative models are components of the proposed methodology they construct probe and sibling environments review candidate tasks explain failed trajectories and judge failure pairs and failure claims as described in section 3 generative ai tools also assisted with manuscript restructuring and language revision consistency checks latex formatting and the design and revision of the overview figure and its description references 1 arash afkanpour omkar dige fatemeh tavakoli negin baghbanzadeh farnaz kohankhaki and elham dolatabadi automated capability evaluation of foundation models arxiv preprint arxiv 2505 17228 2025 url https arxiv org abs 2505 17228 2 aider contributors aider ai pair programming in your terminal 2026 url https github com aider-ai aider accessed september 20 2026 3 reem aleithan haoran xue mohammad mahdi mohajer elijah nnorom gias uddin and song wang swe-bench enhanced coding benchmark for llms arxiv preprint arxiv 2410 06992 2024 url https arxiv org abs 2410 06992 32 67 of passing patches attributed to solution leakage 31 08 to weak tests 4 alibaba cloud alibaba unveils qwen3 8-max its largest and most capable flagship model to date 2026 url https www alibabacloud com en press-room alibaba-unveils-qwen3-8-max 5 anomaly opencode 2026 url https opencode ai accessed september 20 2026 6 anthropic anthropic s transparency hub 2026 url https www anthropic com transparency claude model documentation and system cards accessed september 20 2026 7 anthropic claude code overview 2026 url https code claude com docs en overview accessed september 20 2026 8 shraddha barke arnav goyal alind khare avaljot singh suman nath and chetan bansal agentrx diagnosing ai agent failures from execution trajectories arxiv preprint arxiv 2602 02475 2026 url https arxiv org abs 2602 02475 accepted to findings of emnlp 2026 9 victor barres honghua dong soham ray xujie si and karthik narasimhan τ 2- bench evaluating conversational agents in a dual-control environment arxiv preprint arxiv 2506 07982 2025 url https arxiv org abs 2506 07982 10 mert cemri melissa z pan shuyi yang lakshya a agrawal bhavya chopra rishabh tiwari kurt keutzer aditya parameswaran dan klein kannan ramchandran matei zaharia joseph e gonzalez and ion stoica why do multi-agent llm systems fail arxiv preprint arxiv 2503 13657 2025 url https arxiv org abs 2503 13657 11 jiale cheng yida lu xiaotao gu pei ke xiao liu yuxiao dong hongning wang jie tang and minlie huang autodetect towards a unified framework for automated weakness detection in large language models in findings of the association for computational linguistics emnlp 2024 pages 6786 6803 2024 doi 10 18653 v1 2024 findings-emnlp 397 url https aclanthology org 2024 findings-emnlp 397 12 deepseek-ai deepseek-v4 model card 2026 url https fe-static deepseek com chat transparency deepseek-v4-model-card-en pdf 13 docker what is docker 2026 url https docs docker com get-started docker-overview docker documentation accessed september 20 2026 14 romain froger pierre andrews matteo bettini amar budhiraja ricardo silveira cabral virginie do emilien garreau jean-baptiste gaya hugo laurençon maxime lecanu kunal malkan dheeraj mekala pierre ménard gerard moreno-torres bertran ulyana piterbarg mikhail plekhanov mathieu rita andrey rusakov vladislav vorotilov mengjue wang ian yu amine benhalloum grégoire mialon and thomas scialom gaia2 benchmarking llm agents on dynamic and asynchronous environments",
+"h": [
+[
+239,
+"ac",
+"cessed"
+],
+[
+400,
+"lan",
+"guage"
+],
+[
+499,
+"math",
+"ieu"
+],
+[
+524,
+"envi",
+"ronments"
+]
+]
+},
+{
+"p": 16,
+"c": "r",
+"t": "in international conference on learning representations iclr 2026 url https arxiv org abs 2602 11964 15 goose contributors goose 2026 url https github com aaif-goose goose accessed september 20 2026 16 harbor team harbor evaluate agents in sandboxed environments 2026 url https www harborframework com accessed september 20 2026 17 harbor team terminus-2 2026 url https github com harbor-framework harbor blob main docs content docs agents terminus-2 mdx agent documentation accessed september 20 2026 18 mengkang hu pu zhao can xu qingfeng sun jianguang lou qingwei lin ping luo and saravan rajmohan agentgen enhancing planning abilities for large language model based agent via environment and task generation in proceedings of the acm sigkdd conference on knowledge discovery and data mining 2025 url https arxiv org abs 2408 00764 19 yue huang zhengzhe jiang xiaonan luo kehan guo haomin zhuang yujun zhou zhengqing yuan xiaoqi sun jules schleinitz yanbo wang shuhao zhang mihir surve nitesh v chawla olaf wiest and xiangliang zhang chemorch empowering llms with chemical intelligence via groundbreaking synthetic instructions in advances in neural information processing systems neurips 2025 url https openreview net forum id w0etcfyx44 arxiv 2509 16543 20 yue huang siyuan wu chujie gao dongping chen qihui zhang yao wan tianyi zhou chaowei xiao jianfeng gao lichao sun and xiangliang zhang datagen unified synthetic dataset generation via large language models in international conference on learning representations iclr 2025 url https openreview net forum id f5r0lg74tu arxiv 2406 18966 21 yue huang hang hua yujun zhou pengcheng jing manish nagireddy inkit padhi greta dolcetti zhangchen xu subhajit chaudhury ambrish rawat liubov nedoshivina pin-yu chen prasanna sattigeri and xiangliang zhang building a foundational guardrail for general agentic systems via synthetic data in international conference on learning representations iclr 2026 url https openreview net forum id m47swyubr5 arxiv 2510 09781 22 yue huang yu jiang wenjie wang haomin zhuang xiaonan luo yuchen ma zhangchen xu zichen chen nuno moniz zinan lin pin-yu chen nitesh v chawla nouha dziri huan sun and xiangliang zhang emergent risks in generative multi-agent systems arxiv preprint arxiv 2603 27771 2026 url https arxiv org abs 2603 27771 accepted in nature machine intelligence 23 yue huang zhengzhe jiang yuchen ma yu jiang xiangqi wang yujun zhou yuexing hao kehan guo pin-yu chen stefan feuerriegel and xiangliang zhang probellm automating principled diagnosis of llm failures in international conference on machine learning icml 2026 url https icml cc virtual 2026 poster 66530 24 yue huang yuchen ma jiayi ye wenjie wang zipeng ling xingjian hu yuexing hao zichen chen zhangchen xu yunhong he zhengqing yuan yujun zhou kehan guo chaoran chen toby jia-jun li stefan feuerriegel and xiangliang zhang narra-gym for evaluating interactive narrative agents in advances in neural information processing systems neurips evaluations and datasets track 2026 url https arxiv org abs 2605 08503 arxiv 2605 08503 25 yue huang yanbo wang lichi li yuanyuan chen andreas haupt xiaonan luo zheyuan liu jihye choi felix juefei-xu xiangliang zhang radha poovendran misha sra ying liu ben burtenshaw thomas wolf alex pentland zichen chen and zhangchen xu rsi arena towards recursive self-improvement with human feedback arxiv preprint arxiv 2610 33624 2026 url https arxiv org abs 2610 33624 26 naman jain jaskirat singh manish shetty liang zheng koushik sen and ion stoica r2e-gym procedural environments and hybrid verifiers for scaling open-weights swe agents arxiv preprint arxiv 2504 07164 2025 url https arxiv org abs 2504 07164 27 yixing jiang kameron c black gloria geng danny park james zou andrew y ng and jonathan h chen medagentbench a realistic virtual ehr environment to benchmark medical llm agents arxiv preprint arxiv 2501 14654 2025 url https arxiv org abs 2501 14654",
+"h": [
+[
+27,
+"septem",
+"ber"
+],
+[
+103,
+"environ",
+"ment"
+],
+[
+372,
+"ke",
+"han"
+],
+[
+383,
+"princi",
+"pled"
+],
+[
+512,
+"self",
+"improvement"
+]
+]
+},
+{
+"p": 16,
+"c": "x",
+"t": "16"
+},
+{
+"p": 17,
+"c": "x",
+"t": "probeagent principled diagnosis of agent failures"
+},
+{
+"p": 17,
+"c": "r",
+"t": "28 carlos e jimenez john yang alexander wettig shunyu yao kexin pei ofir press and karthik narasimhan swe-bench can language models resolve real-world github issues in international conference on learning representations iclr 2024 url https arxiv org abs 2310 06770 arxiv 2310 06770 29 xiang lisa li farzaan kaiyom evan zheran liu yifan mai percy liang and tatsunori hashimoto autobencher towards declarative benchmark construction in international conference on learning representations iclr 2025 url https proceedings iclr cc paper files paper 2025 hash eb216114f3eaad22506fd1bc7bbff0ca-abstract-conference html 30 yuetai li yichen feng zhangchen xu zixian ma kaiyuan zheng fengqing jiang xinghua sun rulin shao zichen chen yue huang xinyang han brian lee kayla xu shenglai zeng hang hua xiangliang zhang basel alomair ranjay krishna luke zettlemoyer pang wei koh bhaskar ramasubramanian luyao niu xiang yue and radha poovendran jobbench aligning agent work with human will in advances in neural information processing systems neurips evaluations and datasets track 2026 url https arxiv org abs 2605 26329 arxiv 2605 26329 31 hongzhan lin yang deng yuxuan gu wenxuan zhang jing ma see-kiong ng and tat-seng chua fact-audit an adaptive multi-agent framework for dynamic fact-checking evaluation of large language models arxiv preprint arxiv 2502 17924 2025 url https arxiv org abs 2502 17924 32 xiao liu hao yu hanchen zhang yifan xu xuanyu lei hanyu lai yu gu hangliang ding kaiwen men kejuan yang shudan zhang xiang deng aohan zeng zhengxiao du chenhui zhang sheng shen tianjun zhang yu su huan sun minlie huang yuxiao dong and jie tang agentbench evaluating llms as agents in international conference on learning representations iclr 2024 url https arxiv org abs 2308 03688 arxiv 2308 03688 eight environments 33 xing han lù amirhossein kazemnejad nicholas meade arkil patel dongchan shin alejandra zambrano karolina stańczak peter shaw christopher j pal and siva reddy agentrewardbench evaluating automatic evaluations of web agent trajectories arxiv preprint arxiv 2504 08942 2025 url https arxiv org abs 2504 08942 34 chang ma junlei zhang zhihao zhu cheng yang yujiu yang yaohui jin zhenzhong lan lingpeng kong and junxian he agentboard an analytical evaluation board of multi-turn llm agents in advances in neural information processing systems neurips 2024 url https proceedings neurips cc paper files paper 2024 hash 877b40688e330a0e2a3fc24084208dfa-abstract-datasets and benchmarks track html 35 yuchen ma yue huang wenjie wang xiaonan luo xiangliang zhang and stefan feuerriegel synthetic interaction data for scalable personalization in large language models in acm sigkdd conference on knowledge discovery and data mining kdd 2026 url https arxiv org abs 2602 12394 arxiv 2602 12394 36 yuchen ma swadheen shukla paulo salem yue huang robert sim stefan feuerriegel michel galley and jianfeng gao eair interaction risks in enterprise llm multi-agent systems arxiv preprint arxiv 2610 14800 2026 url https arxiv org abs 2610 14800 37 mike a merrill alexander g shaw nicholas carlini boxuan li harsh raj et al terminal-bench benchmarking agents on hard realistic tasks in command line interfaces arxiv preprint arxiv 2601 11868 2026 url https arxiv org abs 2601 11868 38 minimax minimax m2 7 2026 url https www minimax io models text m27 39 moonshot ai kimi k3 open frontier intelligence 2026 url https github com moonshotai kimi-k3 40 openai introducing swe-bench verified https openai com index introducing-swe-bench-verified 2024 a 500-instance subset validated by human annotators 41 openai codex cli 2026 url https github com openai codex accessed september 20 2026 42 openai introducing gpt-5 4 mini and nano 2026 url https openai com index introducing-gpt-5-4-mini-and-nano",
+"h": [
+[
+69,
+"rep",
+"resentations"
+],
+[
+115,
+"xian",
+"gliang"
+],
+[
+127,
+"ramasubra",
+"manian"
+],
+[
+192,
+"lan",
+"guage"
+],
+[
+224,
+"kai",
+"wen"
+],
+[
+291,
+"zam",
+"brano"
+],
+[
+303,
+"eval",
+"uating"
+],
+[
+390,
+"syn",
+"thetic"
+],
+[
+403,
+"con",
+"ference"
+],
+[
+436,
+"gal",
+"ley"
+],
+[
+476,
+"terminal",
+"bench"
+],
+[
+546,
+"anno",
+"tators"
+]
+]
+},
+{
+"p": 17,
+"c": "x",
+"t": "17"
+},
+{
+"p": 18,
+"c": "x",
+"t": "probeagent principled diagnosis of agent failures"
+},
+{
+"p": 18,
+"c": "r",
+"t": "43 openai gpt-5 6 frontier intelligence that scales with your ambition 2026 url https openai com index gpt-5-6 44 spacexai introducing grok 4 5 2026 url https x ai news grok-4-5 45 hao wang hanchen li qiuyang mang alvin cheung koushik sen and dawn song do androids dream of breaking the game systematically auditing ai agent benchmarks with benchjack arxiv preprint arxiv 2605 12673 2026 url https arxiv org abs 2605 12673 46 xingyao wang boxuan li yufan song frank f xu xiangru tang mingchen zhuge jiayi pan yueqi song bowen li jaskirat singh hoang h tran fuqiang li ren ma mingzhang zheng bill qian yanjun shao niklas muennighoff yizhe zhang binyuan hui junyang lin robert brennan hao peng heng ji and graham neubig openhands an open platform for ai software developers as generalist agents in international conference on learning representations iclr 2025 url https arxiv org abs 2407 16741 47 yuyang wu yue huang shuaike shen xujian wang shuhao zhang qiyao xue weichen liu runtian gao jian ma xiangliang zhang and olexandr isayev can agents price a reaction evaluating llms on chemical cost reasoning in advances in neural information processing systems neurips evaluations and datasets track 2026 url https arxiv org abs 2605 07251 arxiv 2605 07251 48 tianbao xie danyang zhang jixuan chen xiaochuan li siheng zhao ruisheng cao toh jing hua zhoujun cheng dongchan shin fangyu lei yitao liu yiheng xu shuyan zhou silvio savarese caiming xiong victor zhong and tao yu osworld benchmarking multimodal agents for open-ended tasks in real computer environments in advances in neural information processing systems neurips 2024 url https proceedings neurips cc paper files paper 2024 hash 5d413e48f84dc61244b6be550f1cd8f5-abstract-datasets and benchmarks track html arxiv 2404 07972 369 tasks in a real operating system 49 zhangchen xu junda chen yue huang dongfu jiang jiefeng chen hang hua zijian wu zheyuan liu zexue he lichi li shizhe diao jiaxin pei jinsung yoon hao zhang mengdi wang radha poovendran misha sra alex pentland and zichen chen autolab can frontier models solve long-horizon auto research and engineering tasks arxiv preprint arxiv 2606 05080 2026 url https arxiv org abs 2606 05080 50 john yang kilian lieret carlos e jimenez alexander wettig kabir khandpur yanzhe zhang binyuan hui ofir press ludwig schmidt and diyi yang swe-smith scaling data for software engineering agents in advances in neural information processing systems neurips 2025 url https proceedings neurips cc paper files paper 2025 hash 8b86cf5ace600c48fd188efbb8dedec8-abstract-datasets and benchmarks track html 51 shunyu yao noah shinn pedram razavi and karthik narasimhan τ- bench a benchmark for tool-agent-user interaction in real-world domains arxiv preprint arxiv 2406 12045 2024 url https arxiv org abs 2406 12045 scores by comparing the final database state against an annotated goal state 52 z ai glm-5 2026 url https docs z ai guides llm glm-5 model documentation accessed september 20 2026 53 z ai glm-5 2 2026 url https docs z ai guides llm glm-5 2 model documentation accessed september 20 2026 54 shaokun zhang ming yin jieyu zhang jiale liu zhiguang han jingyang zhang beibin li chi wang huazheng wang yiran chen and qingyun wu which agent causes task failures and when on automated failure attribution of llm multi-agent systems in international conference on machine learning icml pages 76583 76599 2025 url https proceedings mlr press v267 zhang25cq html 55 shuyan zhou frank f xu hao zhu xuhui zhou robert lo abishek sridhar xianyi cheng tianyue ou yonatan bisk daniel fried uri alon and graham neubig webarena a realistic web environment for building autonomous agents in international conference on learning representations iclr 2024 url https arxiv org abs 2307 13854 arxiv 2307 13854 812 tasks graded by functional correctness",
+"h": [
+[
+335,
+"long",
+"horizon"
+],
+[
+423,
+"tool",
+"agent-user"
+],
+[
+489,
+"ac",
+"cessed"
+],
+[
+525,
+"au",
+"tomated"
+],
+[
+582,
+"environ",
+"ment"
+]
+],
+"j": [
+419
+]
+},
+{
+"p": 18,
+"c": "x",
+"t": "18"
+},
+{
+"p": 19,
+"c": "x",
+"t": "probeagent principled diagnosis of agent failures"
+},
+{
+"p": 19,
+"c": "r",
+"t": "56 kaijie zhu jindong wang qinlin zhao ruochen xu and xing xie dynamic evaluation of large language models by meta probing agents in international conference on machine learning icml 2024 url https proceedings mlr press v235 zhu24m html 57 kunlun zhu zijia liu bingxuan li muxin tian yingxuan yang jiaxun zhang pengrui han qipeng xie fuyang cui weijia zhang xiaoteng ma xiaodong yu gowtham ramesh jialian wu zicheng liu pan lu james zou and jiaxuan you where llm agents fail and how they can learn from failures arxiv preprint arxiv 2509 25370 2025 url https arxiv org abs 2509 25370 58 mingchen zhuge changsheng zhao dylan r ashley wenyi wang dmitrii khizbullin yunyang xiong zechun liu ernie chang raghuraman krishnamoorthi yuandong tian yangyang shi vikas chandra and jürgen schmidhuber agent-as-a-judge evaluate agents with agents in international conference on machine learning icml 2025 url https proceedings mlr press v267 zhuge25a html",
+"h": [
+[
+16,
+"lan",
+"guage"
+],
+[
+136,
+"con",
+"ference"
+]
+]
+},
+{
+"p": 19,
+"c": "x",
+"t": "19"
+},
+{
+"p": 20,
+"c": "x",
+"t": "probeagent principled diagnosis of agent failures"
+},
+{
+"p": 20,
+"c": "r",
+"t": "a implementation and detailed protocols internal model configuration the provided configuration assigns gpt-5 6-sol to probe construction semantic review trajectory analysis pairwise judging and claim generation the reviewer uses the builder s model settings in a separate read-only session the induction judge also classifies held-out failures and checks their assigned groups the embedding configuration uses google gemini-embedding-2 builder and reviewer calls use the identifier openai gpt-5 6-sol analysis and induction use gpt-5 6-sol generative roles default to temperature zero these internal roles are configured separately from the target agents listed in table 2 a 1 probe construction and search the implementation supports discovery corpus consolidation and controlled comparison the builder runs on the host target probes use harbor task directories and run in docker settings are specified through configuration files and per-run overrides for a benchmark task t seed selection requires",
+"h": [
+[
+16,
+"construc",
+"tion"
+],
+[
+43,
+"clas",
+"sifies"
+],
+[
+66,
+"6",
+"sol"
+]
+]
+},
+{
+"p": 20,
+"c": "e",
+"t": "γ t γ read t γ bite t γ sound t 8",
+"in": "display 9"
+},
+{
+"p": 20,
+"c": "r",
+"t": "the gates cost zero one and two rollouts in order rejection stops further evaluation the reviewability gate checks the available verification sources including whether assertions are external or hidden behind an apparent exact-match check the failure gate runs the target once and requires g t a t 1 the soundness gate requires a passing reference and a failing null run tasks whose evaluation requires a model judge are identified explicitly in the probe metadata in the benchmark survey 88 1 of 45 811 tasks had executable verdicts judged tasks were concentrated in suites with simulated users the builder receives the complete seed and must preserve its question and required outcome the identity check addresses semantic drift that executable controls alone can miss for example a gaia question about which scientist first predicted thinking machines was transformed into an unrelated code-editing task a matching checker and reference could make that candidate executable without preserving the source task admission is the conjunction λ s λ exec λ read λ review the reviewer has read-only access and no shell its verdict requires a rationale grounded in the instruction and checker candidate construction stops at either five rounds or 30 minutes the time limit controls the cost of individual rounds which the round limit alone does not bound let c c 1 c d be the coverage space derived from the campaign intent and seeds and let n c count admitted probes in cell c exploration selects",
+"h": [
+[
+15,
+"reviewa",
+"bility"
+],
+[
+138,
+"un",
+"related"
+]
+]
+},
+{
+"p": 20,
+"c": "e",
+"t": "c arg min c c n c 9",
+"in": "display 10"
+},
+{
+"p": 20,
+"c": "r",
+"t": "with uniform tie-breaking each new failure label queues three sibling builds with exploration forced after three consecutive verification builds the coverage policy is suited to campaigns with tens of expensive environment builds for comparison an exploration term of the form ln n n is approximately 1 3 at n 30 n 2 comparable to a reward bounded by one this motivates the simpler allocation rule at the scale studied here sibling reproduction is based on the explained mechanism labels such as inconsistent-timing-artifact and invalid-timing-artifact can describe the same failure so exact label equality is not used as a reproduction test a sibling that produces the mechanism in several rollouts still contributes one reproducing environment",
+"h": [
+[
+81,
+"inconsistent-timing",
+"artifact"
+]
+]
+},
+{
+"p": 20,
+"c": "x",
+"t": "20"
+},
+{
+"p": 21,
+"c": "x",
+"t": "probeagent principled diagnosis of agent failures"
+},
+{
+"p": 21,
+"c": "r",
+"t": "a 2 similarity calibration and induction write d for the failures available to an induction run for held-out evaluation select every fourth failure in corpus order to form the 25 hold-out set h before the pipeline and set d r h for corpus description use the available corpus the mean in equation 6 is φ̄ d 1 r d φ r centering calibration grouping and claim construction operate on d given calibrated thresholds τ τ pair decisions are"
+},
+{
+"p": 21,
+"c": "e",
+"t": "same r r 1 sim r r τ j r r τ sim r r τ 0 sim r r τ 10",
+"in": "display 11"
+},
+{
+"p": 21,
+"c": "r",
+"t": "in the ambiguous band only pairs retained by the nearest-neighbor trim are judged unjudged band pairs introduce no graph edge calibration uses empirical judge agreement on a stratified sample from the full similarity range"
+},
+{
+"p": 21,
+"c": "e",
+"t": "τ min τ p̂r j same sim τ q τ max τ p̂r j different sim τ q 11",
+"in": "display 12"
+},
+{
+"p": 21,
+"c": "r",
+"t": "using the full range ensures that threshold estimation includes pairs outside the current working band the targets are q 0 90 and q 0 98 for a component k with at least two failures the density statistics are"
+},
+{
+"p": 21,
+"c": "e",
+"t": "d in k 1 k 2 r r k sim r r d out k max r k r d k sim r r 12",
+"in": "display 13"
+},
+{
+"p": 21,
+"c": "r",
+"t": "edge weights are the centered cosine similarities w r r sim r r on the retained edges to split a violating component sort its edges by increasing weight and remove them one at a time until it disconnects recursively apply the same test to each resulting component using the remaining edges this greedy procedure approximates the grouping objective in equation 7 when k d no outside failure exists the implementation instead requires d in k τ singletons are retained without a density test the boundary comprises the k nn non-members maximizing max r k sim r r a generated claim is tested on every member and boundary failure the output includes the supporting failures exclusions and any failure to generate a distinguishing claim held-out scoring let a r be the group selected by the classification model after reading the induced descriptions and the held-out failure or if no description matches the classifier sees descriptions rather than the groups member failures for each selected group k let r k be its first member in corpus order the reference check is j r r k using the same pairwise prompt as grouping without supplying the generated description for h k r h a r k the implementation logs",
+"h": [
+[
+114,
+"ex",
+"clusions"
+],
+[
+139,
+"in",
+"duced"
+],
+[
+189,
+"group",
+"ing"
+],
+[
+204,
+"implementa",
+"tion"
+]
+]
+},
+{
+"p": 21,
+"c": "e",
+"t": "n k h k u k r h k j r r k",
+"in": "display 14"
+},
+{
+"p": 21,
+"c": "r",
+"t": "these are the number of assignments and the number confirmed for each group held-out agreement counts confirmations among assignments no-match outputs and failed classification calls do not enter these counts both classification and pairwise confirmation use the induction judge model the reference labels are therefore supplied by model-based pair comparisons embedding text the serialization κ r joins nonempty fields with spaces in this order summary explanation corrected action trigger and stage trigger and stage are prefixed by triggered by and stage respectively if all fields are empty the implementation falls back to the failure label",
+"h": [
+[
+14,
+"agree",
+"ment"
+]
+]
+},
+{
+"p": 21,
+"c": "x",
+"t": "21"
+},
+{
+"p": 22,
+"c": "x",
+"t": "probeagent principled diagnosis of agent failures"
+},
+{
+"p": 22,
+"c": "r",
+"t": "algorithm 1 induction with held-out evaluation for full-corpus description omit the hold-out split and membership evaluation input failures r judge j margin μ precision targets q neighbor count k nn hold-out fraction h output groups distinguishing claims boundaries held-out agreement 1 select every fourth failure for h h 0 25 set d r h 2 embed causes in d subtract their mean and normalize 3 calibrate τ τ on a stratified sample of pairs from d 4 e r r d 2 sim r r τ 5 foreach retained nearest-neighbor pair in the ambiguous band do 6 if j r r same then add r r to e 7 end 8 w r r sim r r for each edge in e 9 k connected components of d e 10 while some non-singleton k k fails its density test do 11 remove edges of k in ascending weight order until k disconnects 12 replace k with the resulting connected components 13 end 14 foreach k k do 15 b k nearest k nn non-members in d 16 c k claim covering k and excluding b k or unresolved 17 end 18 assign held-out failures using the claims confirm assignments with j against each selected group s first member 19 return c k k b k and held-out agreement a 3 hyperparameters table 4 lists the exposed settings the corpus analysis uses μ 0 02 the component study uses μ 0 05 and both settings are compared on the full corpus the thresholds τ are calibration outputs the neighbor count controls the number of ambiguous pairs judged and the number of boundary failures considered"
+},
+{
+"p": 22,
+"c": "x",
+"t": "22"
+},
+{
+"p": 23,
+"c": "x",
+"t": "probeagent principled diagnosis of agent failures"
+},
+{
+"p": 23,
+"c": "r",
+"t": "table 4 hyperparameters used in the experiments the density-margin sweep is reported in figure 9 fixed thresholds are used only in the corresponding ablation"
+},
+{
+"p": 23,
+"c": "t",
+"t": "symbol stage what it controls value r max admission rounds of build verify review before a candidate is discarded 5 t build admission wall-clock budget for one candidate independent of rounds 30 min e search verification builds before an exploration build is forced 3 m search siblings queued for a newly seen failure 3 k measurement rollouts per environment 3 6 m 0 reproduction siblings required before a recurrence verdict is assigned 3 θ reproduction fraction of siblings that must reproduce for agent behaviour 2 3 q induction precision distance must reach before it may join a pair automatically 0 90 q induction precision distance must reach before it may separate a pair automatically 0 98 μ induction density margin a component must clear to survive uncut 0 02 k nn induction neighbours kept per failure for the judged band and for b m 15 h induction failures withheld from the whole pipeline 0 25 τ τ induction derived from q fixed fallbacks 0 15 and 0 10 derived",
+"in": "Table 4"
+},
+{
+"p": 23,
+"c": "r",
+"t": "b corpus and failure evidence b 1 agent configurations the panel contains 22 model harness configurations with one discovery campaign per configuration a 16-configuration campaign set includes 13 models under terminus 2 claude code with sonnet 4 5 and codex with gpt-5 6-sol and gpt-5 4-nano six additional configurations support the matched design gpt-5 6-luna and gpt-5 6-terra under terminus 2 and sonnet 5 under goose opencode openhands and aider table 2 reports the 1 244 retained failures campaign counts describe the observations collected for each configuration for example terminus 2 with sonnet 4 5 contributes 143 failures in 52 groups while claude code with the same model contributes 37 failures in 16 groups such counts reflect the tasks and depth reached during discovery matched failure rates are reported separately in appendix d b 2 seed coverage the seed tasks span retrieval performance engineering data pipelines code editing terminal operation tabular analysis spreadsheets clinical tasks customer service and law table 5 provides the recorded seed-level breakdown for the 16-configuration campaign set five entries account for approximately 94 of the reported group counts banking-support dialogue and data-pipeline repair contribute many observations consistent with their extended workflows and multiple opportunities for operational failure seed eligibility also depends on executability and whether the target still fails the task among twelve candidate tasks drawn from swe-bench verified and swe-bench pro six were solved by the target and six could not be built additional candidate suites failed to produce usable seeds because their tasks were saturated their runs produced no rewards or their reference solutions failed these outcomes motivate task-level seed gates rather than assuming every benchmark supplies suitable probes",
+"h": [
+[
+21,
+"configura",
+"tion"
+],
+[
+89,
+"termi",
+"nus"
+],
+[
+149,
+"oper",
+"ation"
+],
+[
+175,
+"ap",
+"proximately"
+],
+[
+197,
+"opportuni",
+"ties"
+],
+[
+272,
+"sup",
+"plies"
+]
+]
+},
+{
+"p": 23,
+"c": "x",
+"t": "23"
+},
+{
+"p": 24,
+"c": "x",
+"t": "probeagent principled diagnosis of agent failures"
+},
+{
+"p": 24,
+"c": "r",
+"t": "table 5 seed-level breakdown of the 16-configuration campaign set groups are counted within each seed and need not sum to a corpus-wide grouping configurations counts those contributing at least one failure under the seed"
+},
+{
+"p": 24,
+"c": "t",
+"t": "suite seed task groups records configs tau3-bench banking knowledge task-081 162 234 7 ade-bench airbnb009 116 151 10 gaia 00d579ea 73 102 9 gaia 2a649bb1 72 96 9 ade-bench asana005-hard 57 80 12 gso pandas-9097263 7 14 4 tau3-bench retail-32 6 10 5 gso numpy-893db31 4 14 2 lawbench 2-4-23-zero-shot 4 8 3 terminal-bench polyglot-c-py 2 5 2 dabstep 1459 2 3 2 medagentbench task10 1 2 2 2 dabstep 17 1 1 1",
+"in": "Table 5"
+},
+{
+"p": 24,
+"c": "r",
+"t": "b 3 attribution and breadth table 6 reports breadth and sibling evidence separately a singleton describes one observed failure its attribution depends on the sibling tests linked to the source failure cross-configuration membership describes breadth across agents sibling tests measure recurrence across task contexts each test is keyed to the environment whose failure motivated its siblings across 146 tests 311 failures and 161 groups inherit test evidence seven groups pool more than one distinct test and four contain tests with different verdict classes tests can support several groups when trajectories from one tested environment yield failures that induction separates within a group each test contributes its reproduction count only once of the 27 tests outside the 119-candidate experiment in figure 6 14 have insufficient tested siblings the remaining 404 groups have no linked sibling test b 4 example claims table 1 presents four distinguishing claims the 565 induced groups comprise 361 single-failure groups 177 multi-failure groups from one configuration and 27 groups spanning configurations the largest group contains 15 failures overall 29 of 565 groups are unresolved including two of the 27 shared groups the other 536 groups have distinguishing claims",
+"h": [
+[
+18,
+"fail",
+"ure"
+]
+]
+},
+{
+"p": 24,
+"c": "x",
+"t": "24"
+},
+{
+"p": 25,
+"c": "x",
+"t": "probeagent principled diagnosis of agent failures"
+},
+{
+"p": 25,
+"c": "r",
+"t": "table 6 evidence supporting the 565 induced groups breadth counts observed failures and configurations attribution pools distinct sibling tests associated with member failures the two parts describe different dimensions of support"
+},
+{
+"p": 25,
+"c": "t",
+"t": "breadth of supporting failures groups share one failure 361 63 9 two or more failures one configuration 177 31 3 two or more failures spanning two configurations 22 3 9 two or more failures spanning three or more 5 0 9 total 565 100 attribution from sibling tests groups share groups linked to sibling tests 161 28 5 agent behavior 33 5 8 weak 32 5 7 task-specific 53 9 4 unverified 43 7 6 groups without sibling tests 404 71 5",
+"in": "Table 6"
+},
+{
+"p": 25,
+"c": "r",
+"t": "c additional induction results c 1 granularity section 4 6 reports the repeated evaluations of the density constraint with the same pair cache grouping of the 961-failure corpus yields 505 groups 381 singletons and 124 multi-failure groups on the 940-failure audit set induction yields 491 groups figure 9 reports the density-margin sweep on 961 failures without the constraint one component contains 650 failures at the other extreme μ 0 20 produces 665 groups of which only 38 contain multiple failures and none spans multiple configurations intermediate settings retain more multi-failure groups while achieving higher held-out agreement than unconstrained grouping on 1 244 failures μ 0 05 yields 659 groups 75 singletons 13 shared groups a largest group of 10 failures and 89 3 held-out agreement at μ 0 02 the corresponding values are 565 64 27 15 and 88 5 we select μ 0 02 for its greater multi-failure and cross-configuration support both settings are reported to show the resolution tradeoff c 2 comparison with a fixed taxonomy figure 3 compares induction with eight failure categories on 961 failures the taxonomy assigns 956 failures and leaves five unassigned its median category contains 94 failures compared with a median group size of one under induction the category incomplete contains 264 failures and includes 163 induced groups the category-level group counts are non-additive the median pairwise jensen shannon divergence between configurations is 0 21 in the taxonomy representation c 3 centering and calibration on 12 failures from three hand-labeled modes centering increases the gap between mean within-mode and between-mode cosine similarity from 0 048 to 0 162 the respective means are 0 704 and",
+"h": [
+[
+89,
+"multi",
+"failure"
+],
+[
+223,
+"pair",
+"wise"
+],
+[
+254,
+"within",
+"mode"
+]
+]
+},
+{
+"p": 25,
+"c": "x",
+"t": "25"
+},
+{
+"p": 26,
+"c": "x",
+"t": "probeagent principled diagnosis of agent failures"
+},
+{
+"p": 26,
+"c": "r",
+"t": "0 656 before centering and 0 027 and 0 135 after centering this gap measures how well similarity distinguishes the labeled modes figure 9 c visualizes the fixed-band and calibrated-band comparison reported in section 4 6 across corpora of 664 940 and 1 244 failures the calibrated join thresholds are 0 630 0 592 and 0 568 respectively c 4 pair selection and computational cost section 4 6 reports the neighbor-trimming and cache savings of the 7 267 judged pairs on the 940-failure audit set 2 711 are marked as matching the join threshold changes by 0 024 between these two runs cache reuse depends on which pairs fall in the calibrated band as well as which failure pairs are already stored c 5 human evaluation of failure descriptions we randomly sample 30 held-out failures assigned to groups with generated descriptions keeping the descriptions fixed before annotation each failure is paired with its assigned description and a similar alternative from another group selected by the maximum centered cosine similarity between the failure and any member of that group two annotators independently evaluate all 60 pairs yielding 120 judgments each item provides the task requirements the specified failure relevant trajectory excerpts checker feedback and one candidate description the full trajectory is also available items are shuffled and presented separately with model and group identities automatic judgments and description type hidden annotators decide whether the description accurately characterizes the failure answering yes no or insufficient information and giving a brief evidence-based reason a match requires the described error and key task conditions to agree with the trajectory different errors incompatible conditions or contradictory evidence receive a no judgment unresolved evidence receives insufficient information equivalent wording is accepted while a shared broad outcome alone does not establish a match both description types use the same criteria for each annotator we divide yes judgments on assigned descriptions and no judgments on alternatives by 30 then average the respective rates across annotators they accept 28 30 and 26 30 assigned descriptions and each reject 25 30 alternatives giving mean acceptance and rejection rates of 90 0 and 83 3 respectively d agent comparison and resource use d 1 controlled replay replay fixes the environment pool and execution settings across configurations the pool contains exploration probes sampled evenly across source campaigns sibling probes are excluded because they are constructed specifically to reproduce a target s failure each probe retains its validated execution settings the replay pilot includes 20 environments ten of which all tested agents fail eight of the remaining environments form the discriminating pool each configuration is scheduled for six rollouts in each of the eight environments comparison uses five commonly measured environments and truncates each to the shallowest available depth 6 6 4 1 1 totaling 18 matched trials environments that cannot start under a harness including network-isolated environments requiring a network installation are excluded from that common set the codex gpt-5 4-nano configuration has no valid replay executions and is excluded from failure-rate estimates",
+"h": [
+[
+82,
+"940",
+"failure"
+],
+[
+141,
+"keep",
+"ing"
+],
+[
+315,
+"judg",
+"ments"
+]
+]
+},
+{
+"p": 26,
+"c": "x",
+"t": "26"
+},
+{
+"p": 27,
+"c": "x",
+"t": "probeagent principled diagnosis of agent failures"
+},
+{
+"p": 27,
+"c": "r",
+"t": "figure 7 reports point estimates and 95 wilson intervals kimi k3 under terminus 2 has a failure rate of 22 2 and gpt-5 4-nano under terminus 2 has a failure rate of 94 4 the opus 4 8 opus 5 paired comparison has discordant counts of six and one with exact p 0 13 the sonnet and glm version pairs yield p 0 38 and p 0 45 for gpt-5 6-sol under codex versus terminus 2 p 0 73 d 2 configuration contrasts figure 5 displays selected model and harness contrasts using the group counts in table 2 the model comparisons hold terminus 2 fixed the harness comparisons hold sonnet 4 5 or gpt-5 6-sol fixed these counts summarize the failures collected during discovery the model and harness comparisons hold four seed tasks builder engine intent and rollout budget fixed gpt-5 6-luna gpt-5 6-sol and gpt-5 6-terra under terminus 2 define three model pairs sonnet 5 under terminus 2 goose opencode and openhands defines six harness pairs because environment generation remains adaptive these campaigns study shared discoveries replay supplies the fixed-task performance comparison figure 4 in section 4 2 summarizes the shared failure modes within the nine related pairs the three model pairs share 1 2 and 0 groups the six harness pairs share 2 1 and four zeros mean overlap is 0 67 versus 0 19 groups per pair at μ 0 02 and 0 44 versus 0 07 at μ 0 05 pairs reuse configurations so these are descriptive comparisons rather than independent replicates the harness comparison also differs in observed failure count and timeout rate terminus 2 with sonnet 5 contributes 105 failures versus 30 40 for each of the other three harnesses and times out on 46 of rollouts versus 12 13 it consumes 19 8m input tokens per rollout versus 3 2 8 6m restricting shared support to completed rollouts changes the two nonzero harness-pair overlaps from 2 and 1 to 1 and 0 the other overlaps remain zero d 3 token use replay accounting is available for 15 configurations each scheduled for 48 rollouts mean input tokens per rollout range from 112k for sonnet 5 under terminus 2 to 3 49m for sonnet 4 5 under claude code a 31-fold spread among the 13 configurations using terminus 2 the spread is approximately tenfold figure 6 b relates token use over the replay pool to the matched failure rates for the terminus 2 configurations spearman correlation is ρ 0 50 p 0 08 this association does not identify whether higher token use contributes to failure or results from extended attempts on difficult tasks across the 16-configuration discovery set target execution consumes 365m input and 7 3m output tokens over 936 rollouts with recorded usage these counts include campaign and seed-gate calls reaching the model the execution audit separately examines all trial outcomes",
+"h": [
+[
+114,
+"6",
+"sol"
+],
+[
+138,
+"bud",
+"get"
+],
+[
+178,
+"sup",
+"plies"
+],
+[
+387,
+"ap",
+"proximately"
+]
+]
+},
+{
+"p": 27,
+"c": "x",
+"t": "27"
+},
+{
+"p": 28,
+"c": "x",
+"t": "probeagent principled diagnosis of agent failures"
+},
+{
+"p": 28,
+"c": "r",
+"t": "e admission analysis and corpus audit e 1 admission-gate findings the gates run sequentially and stop at rejection table 7 summarizes 1 451 build rounds execution rejects 349 candidates semantic review rejects 638 candidates that passed the executable controls the static source gate has no separately recorded rejection inaccessible assertions are instead identified by the reviewer on 59 rounds these are conditional rejection counts from the sequential pipeline table 7 admission rejections over 1 451 build rounds",
+"h": [
+[
+52,
+"iden",
+"tified"
+]
+]
+},
+{
+"p": 28,
+"c": "t",
+"t": "gate rounds rejected evaluation cost executed reference and null controls 349 two rollouts read static checker inspection 0 no rollout reviewed separate read-only agent 638 one review pass",
+"in": "Table 7"
+},
+{
+"p": 28,
+"c": "r",
+"t": "section 4 4 and table 3 report the semantic-review findings the gate counts in table 7 show where these checks enter probe admission e 2 task and failure quality table 8 summarizes the quality measurements the manual audit uniformly samples 20 environments and finds one hard error in an expected value six of the 20 have either a wrong expected value or an ambiguity in the required output format format defects include byte-exact checks on separator spacing or key order that the instruction does not specify the per-failure classification uses the 940-failure audit set the answer-consistency audit finds that 2 2 of 222 eligible variants change their seed s expected answer for judged environments 225 reference replays across 72 environments have zero observed reward spread all nine audited environments failed by every tested agent accept their reference solutions these controls assess answer consistency judge repeatability and reference feasibility respectively table 8 corpus quality audit the manual sample contains 20 environments failure classification covers 940 failures judge consistency measures repeatability of the reference verdict",
+"h": [
+[
+41,
+"environ",
+"ments"
+]
+]
+},
+{
+"p": 28,
+"c": "t",
+"t": "check method result hard ground-truth errors unbiased sample of 20 environments manual 5 wrong or format-ambiguous same sample 30 variant overrules its seed s answer automatic all 222 eligible 2 2 records that are substantive per-failure classification all 940 95 0 records that are harness artifacts same 3 1 records that are format artifacts same 1 9 judge self-consistency 225 oracle replays over 72 judged environments spread 0 000 all-fail environments still solvable reference solution re-run 9 9",
+"in": "Table 8"
+},
+{
+"p": 28,
+"c": "x",
+"t": "28"
+},
+{
+"p": 4,
+"c": "x",
+"t": "4"
+},
+{
+"p": 5,
+"c": "x",
+"t": "probeagent principled diagnosis of agent failures"
+},
+{
+"p": 8,
+"c": "x",
+"t": "8"
+},
+{
+"p": 9,
+"c": "x",
+"t": "probeagent principled diagnosis of agent failures"
+},
+{
+"p": 9,
+"c": "f",
+"t": "a category breakdown failures and induced groups in each fixed category count failures induced groups incomplete work 264 163 instruction violation 179 107 verification failure 165 102 tool misuse 100 51 reasoning error 88 47 planning 68 45 hallucination 67 44 environment error 25 17 b group granularity summary statistics of the two representations fixed induced groups 8 505 largest group 264 11 largest share 27 5 1 1 median size 94 1 singleton groups 0 381 unassigned 5 0",
+"in": "Figure 3"
+},
+{
+"p": 9,
+"c": "r",
+"t": "figure 3 fixed categories and induced descriptions on 961 failures left failures and induced groups represented in each category right summary statistics for the two representations the taxonomy provides broad coverage while induction separates more specific mechanisms"
+},
+{
+"p": 9,
+"c": "f",
+"t": "pairs that share at least one induced group share of configuration pairs related pairs model version or harness changed 44 4 4 of 9 pairs other pairs all remaining configuration pairs 14 4 26 of 181 pairs 3 1 higher for related pairs",
+"in": "Figure 4"
+},
+{
+"p": 9,
+"c": "r",
+"t": "figure 4 failure sharing across configuration pairs bars show the fraction of pairs sharing at least one induced group 4 9 related pairs and 26 181 other pairs related pairs differ only in model version or harness"
+},
+{
+"p": 9,
+"c": "f",
+"t": "a model-version pairs distinct failure groups terminus 2 held fixed groups change 0 35 70 b harness pairs distinct failure groups same model groups change 0 35 70 sonnet 4 5 5 52 56 4 glm-5 5 2 35 6 29 opus 4 8 5 8 24 16 sonnet 4 5 claude code terminus 2 16 52 36 gpt-5 6-sol codex terminus 2 7 58 51 first configuration second configuration tinted band change between them",
+"in": "Figure 5"
+},
+{
+"p": 9,
+"c": "r",
+"t": "figure 5 group counts for selected configurations a model-version pairs under terminus 2 b harness pairs with the same model counts match table 2 appendix d gives the setup grey and navy labels give the first and second configurations the tinted band spans the change"
+},
+{
+"p": 15,
+"c": "x",
+"t": "15"
+},
+{
+"p": 16,
+"c": "x",
+"t": "probeagent principled diagnosis of agent failures"
+}
+]
+}

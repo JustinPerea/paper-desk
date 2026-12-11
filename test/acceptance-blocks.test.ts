@@ -6,7 +6,15 @@ const kinds = (md: string): string[] => mdBlocks(md).map((b) => `${b.kind}@${b.s
 
 describe("Markdown blocks", () => {
   it("split paragraphs at blank lines, headings, list items and tables", () => {
-    deepEqual(kinds("a\nb\n\n# H\nc\n- d\n- e\n| x |\n| y |"), ["paragraph@0", "heading@3", "paragraph@4", "paragraph@5", "paragraph@6", "table@7"]);
+    deepEqual(kinds("a\nb\n\n# H\nc\n- d\n- e\n| x |\n| - |\n| y |"), ["paragraph@0", "heading@3", "paragraph@4", "paragraph@5", "paragraph@6", "table@7"]);
+  });
+  it("open a pipe table only on a header row and a delimiter row with as many cells, as GFM does", () => {
+    // a directory listing written as list items whose text starts with a pipe (2611.27106v1, PDF route)
+    deepEqual(kinds("- .\n- |-- docs/\n- # Protocol\n| x |\n| y |"), ["paragraph@0", "paragraph@1", "heading@2", "paragraph@3"]);
+    deepEqual(kinds("- e\n| x | y |\n|---|:-:|\n| 1 | 2 |"), ["paragraph@0", "table@1"]);
+    deepEqual(kinds("> a\n> | x |\n> | - |"), ["paragraph@0", "table@1"]);
+    deepEqual(kinds("| x | y |\n| - |"), ["paragraph@0"]);
+    deepEqual(kinds("| x |\n|-- y"), ["paragraph@0"]);
   });
   it("read a fence and its info string, closed only by the same character at least as long", () => {
     const [b] = mdBlocks("```text\nx = 1\n``\n```");

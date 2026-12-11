@@ -438,6 +438,33 @@
     "symbols": "maxη𝔼[|ℐθ(𝒟η)|]s.t.C(η)≤Btest.",
     "description": "\\max_{\\eta}\\ \\mathbb{E}\\left[\\left|\\mathcal{I}_{\\theta}(\\mathcal{D}_{\\eta})\\right|\\right] \\quad \\text{s.t.} \\quad C(\\eta) \\le B_{\\text{test}}."
   },
+  "arxiv": {
+    "id": "2611.26897v1",
+    "title": "ProbeAgent: Principled Diagnosis of Agent Failures in Verifiable Environments",
+    "authors": [
+      "Yue Huang",
+      "Yuchen Ma",
+      "Shuhang Lin",
+      "Yuyang Wu",
+      "Zixuan Weng",
+      "Zixiang Xu",
+      "Xiangqi Wang",
+      "Yuexing Hao",
+      "Yujun Zhou",
+      "Yue Zhao",
+      "Olexandr Isayev",
+      "Stefan Feuerriegel",
+      "Xiangliang Zhang"
+    ],
+    "submitted": "2026-11-19",
+    "updated": null,
+    "categories": [
+      "cs.CL",
+      "cs.AI"
+    ],
+    "comment": null,
+    "licence": "http://creativecommons.org/licenses/by/4.0/"
+  },
   "flags": [
     {
       "page": 1,
@@ -523,6 +550,11 @@
       "page": 20,
       "item": "line_end_hyphens construc-/tion",
       "why": "Changed 2026-12-10: context began with \"sol\", the end of \"GPT-5.6-sol\"; it now begins at \"assigns GPT-5.6-sol\". Every quoted string in this file was then checked against the PDF text layer, and each mismatch against the page image."
+    },
+    {
+      "page": 1,
+      "item": "Figure 1 region",
+      "why": "The text truth's region builder grew Figure 1 into the title page's affiliation lines and its Code and Docs links, 10pt above the panel frames; on the page image the figure starts at the panel frames. ground-truth/text/overrides.json sets the box to the frames and names the box the builder proposed."
     }
   ]
 }

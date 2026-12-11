@@ -5,8 +5,12 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
+import ts from "typescript";
+import { CELL_FOLDS, KEPT } from "../lib/acceptance-alphabets.ts";
 import { hyphenItems } from "../lib/acceptance-hyphens.ts";
-import { checkBundle, expectedCounts, familyCounts, gridHasCell, latexToSymbols, foldSymbols, normCell, normHeading, symbolsMatch, tokens, TRUTH_FIELDS, truthProblems, type GroundTruth, type Verdict, loadTruth } from "../lib/acceptance.ts";
+import { cellKey, renderedCell } from "../lib/acceptance-tables.ts";
+import { slotFamilyItems } from "../lib/acceptance-slots.ts";
+import { checkBundle, expectedCounts, familyCounts, gridHasCell, latexToSymbols, foldSymbols, normCell, normHeading, parseGrid, symbolsMatch, tokens, TRUTH_FIELDS, truthProblems, type GroundTruth, type Verdict, loadTruth } from "../lib/acceptance.ts";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const FIXTURE = join(root, "test", "fixtures", "bundles", "2611.33791v1-pr38");
@@ -239,6 +243,97 @@ describe("acceptance checks on the PR #38 bundle (a record of known defects)", (
     ["references", "count", false], // references.json has 26 entries; truth p10-11 prints 25 (entry 26 is paper.md line 478, '105. URL https://aclanthology.org/2025.emnlp-industry.105/.', the tail of entry [4] at line 456 that continues past a page break)
     ["references", "first entry", true],
     ["references", "last entry", false], // the last entry is that stray URL tail, not '[25] Boyang Zhang, Adrian Lyjak, ...'
+    ["table-md", "Table 1", true],
+    ["table-md", "Table 2", true],
+    ["table-md", "Table 3", true],
+    ["table-md", "Table 4", false], // no pipe table under its head (parts/table04.md is an empty code fence); truth p8 prints the table
+    ["table-md", "Table 5", true],
+    ["table-md", "Table 6", true],
+    ["table-md", "Table 7", false], // no pipe table under its head (paper.md lines 1029-1035 hold an empty code fence); truth p27 prints the table
+    ["table-md", "Table 8", true],
+    ["table-md", "Table 9", true],
+    ["table-md", "Table 10", true],
+    ["table-md", "strays", true],
+    ["text", "page 1", false], // line 13: the pdf-route note in this bundle's wording ("Equations: no LaTeX engine (not installed (…))"), which the writer no longer writes and the registry no longer lists, so its words read as paper text
+    ["text", "page 2", true],
+    ["text", "page 3", true],
+    ["text", "page 4", true],
+    ["text", "page 5", false], // line 206 '## ExtractBench Pro', words Figure 3 prints, as a heading; line 228 '- +': Figure 3 prints a '+', and an item holding only '+' is an empty nested list to a CommonMark parser, so the figure's list ends there and lines 229-235 read as running text
+    ["text", "page 6", false], // line 279 'Md', 'Gd', line 291 'F1,d', line 303 'Cd' with no lowered-text notation; truth p6 prints M, G, F, C with a lowered d (F with 1,d)
+    ["text", "page 7", true],
+    ["text", "page 8", true],
+    ["text", "page 9", true],
+    ["text", "page 10", true],
+    ["text", "page 11", false], // lines 474-475 'Štˇepán', 'Uˇriˇcáˇr', 'Matˇej', 'Jiˇrí', 'Grali´nski', 'Lipi´nski' (spacing accents); truth p11 prints the accented letters
+    ["text", "page 12", false], // line 518 '## holdings[14].value' and line 520, Figure 6's question, before its head
+    ["text", "page 13", false], // the rest of line 520; the heading 'A.2.1 Interpretation rules' on truth p13 is left out (line 518 has the JSON key)
+    ["text", "page 14", true],
+    ["text", "page 15", false], // lines 550-554 '## bookings[17].category' and Figure 7's question, before its head
+    ["text", "page 16", false], // lines 580-582 '## weeks[0].other_points' and Figure 8's question, before its head
+    ["text", "page 17", true],
+    ["text", "page 18", false], // lines 619-621 '## dmas[10].customers' and Figure 9's question, before its head
+    ["text", "page 19", true],
+    ["text", "page 20", false], // lines 663-665 '## assemblies.bha_1.vibration_feet' and Figure 10's question, before its head
+    ["text", "page 21", true],
+    ["text", "page 22", false], // lines 706-708 '## gr.at_11262_ft' and Figure 11's question, before its head
+    ["text", "page 23", true],
+    ["text", "page 24", true],
+    ["text", "page 25", true],
+    ["text", "page 26", false], // lines 856-997: Table 6's cells as '- ' items under '**Table (unnumbered).**' (line 852); truth p27 prints them in Table 6, and its head at line 1003 holds Table 7's grid
+    ["text", "page 27", true],
+    ["text", "page 28", true],
+    ["text", "page 29", true],
+    ["text", "page 30", true],
+    ["text", "page 31", true],
+    ["text", "page 32", true],
+    ["text", "page 33", true],
+    ["figure-text", "Figure 1", true],
+    ["figure-text", "Figure 2", true],
+    ["figure-text", "Figure 3", false], // the same: '- ' items
+    ["figure-text", "Figure 4", true],
+    ["figure-text", "Figure 5", true],
+    ["figure-text", "Figure 6", false], // the same: '- ' items
+    ["figure-text", "Figure 7", false], // the same: '- ' items
+    ["figure-text", "Figure 8", false], // the same: '- ' items
+    ["figure-text", "Figure 9", false], // the same: '- ' items
+    ["figure-text", "Figure 10", false], // the same: '- ' items
+    ["figure-text", "Figure 11", false], // the same: '- ' items
+    ["figure-text", "Figure 12", true],
+    ["figure-text", "Figure 13", true],
+    ["figure-text", "Figure 14", true],
+    ["figure-text", "Figure 15", true],
+    ["figure-text", "strays", true],
+    ["display", "display 1", true],
+    ["display", "strays", true],
+    ["slot", "plot-value", true], // no pgfplots data block in the fixture
+    ["slot", "page", true],
+    ["slot", "page-list", true],
+    ["slot", "pages", true],
+    ["slot", "arxiv-id", false], // the header names the source file: the truth has an arXiv record, so its id is expected
+    ["slot", "submitted", false], // the same: no submission date
+    ["slot", "updated", true],
+    ["slot", "categories", false], // the same: no categories
+    ["slot", "licence", false], // the same: no licence
+    ["slot", "arxiv-comment", true],
+    ["slot", "authors", true],
+    ["slot", "arxiv-title", true],
+    ["slot", "source-file", true],
+    ["slot", "bundle-path", false], // the fixture keeps paper.md, index.json, parts/, references.json and equations.json: none of the 11 files named (figures/, tables/, equations/) is in it
+    ["slot", "bundle-paths", false], // the same: none of the 15 figures/ files is in the fixture
+    ["slot", "figure-number", true],
+    ["slot", "figure-label", true],
+    ["slot", "figure-page", true],
+    ["slot", "figure-phrase", true], // no pgfplots data block in the fixture
+    ["slot", "plot-header", true],
+    ["slot", "table-number", true],
+    ["slot", "table-label", true],
+    ["slot", "table-page", false], // line 363 says Table 3 is printed across pages 7-8; truth p7 prints it on one page (its part holds Table 4's p8 grid too)
+    ["slot", "cell", true],
+    ["slot", "column", true],
+    ["slot", "column-number", true],
+    ["slot", "equation-number", true],
+    ["slot", "cite-label", false], // the 25 references are written without the reference-key form
+    ["blocks", "declared forms", true],
     ...HYPHENS,
     ["accent", "Štěpán Šimsa", false], // paper.md line 474 reads 'Štˇepán' (caron as a separate U+02C7); truth p11
     ["accent", "Milan Šulc", true],
@@ -666,17 +761,44 @@ describe("no silent passes", () => {
   });
 
   it("a family whose truth is null or [] gives no verdicts, and the table count still compares", () => {
-    const empty: GroundTruth = { id: "x", pages: 1, tables: { count: 0, items: [] }, headings: [], references: null, line_end_hyphens: [], accented_names: null, breaks: [], equation1: null };
+    const text = { id: "x", pages: 1, tables: [], figures: [], displays: [], equation_numbers: [], runs: [] };
+    const empty: GroundTruth = { id: "x", pages: 1, tables: { count: 0, items: [] }, headings: [], references: null, line_end_hyphens: [], accented_names: null, breaks: [], equation1: null, arxiv: null, text };
     const vs = checkBundle(FIXTURE, empty);
-    deepEqual(vs.map((v) => [v.family, v.item, v.pass]), [["table", "count", false], ["url-split", "urls", false]]);
+    const fixed = new Set(["table-md", "text", "figure-text", "display", "slot", "blocks"]);
+    deepEqual(vs.filter((v) => !fixed.has(v.family)).map((v) => [v.family, v.item, v.pass]), [["table", "count", false], ["url-split", "urls", false]]);
+    // what needs no truth entry still gives its verdicts: the strays, one per page, one per slot type, the declared forms
+    deepEqual(vs.filter((v) => fixed.has(v.family)).map((v) => [v.family, v.item]), [
+      ["table-md", "strays"], ["text", "page 1"], ["figure-text", "strays"], ["display", "strays"],
+      ...slotFamilyItems(true).map((t) => ["slot", t]), ["blocks", "declared forms"],
+    ]);
     equal(checkBundle(FIXTURE, { ...empty, tables: null })[0]?.reason, "10 table objects in index.json, printed 0");
   });
 
   it("a truth field left out fails, and nothing else runs", () => {
     const { breaks: _left, ...partial } = TRUTH;
     deepEqual(checkBundle(FIXTURE, partial).map((v) => [v.family, v.item, v.pass]), [["truth", "breaks", false]]);
-    deepEqual(checkBundle(FIXTURE, {}).map((v) => v.item), [...TRUTH_FIELDS]);
+    deepEqual(checkBundle(FIXTURE, {}).map((v) => v.item), [...TRUTH_FIELDS, "text"]);
     deepEqual(checkBundle(FIXTURE, { ...TRUTH, references: { count: 25 } as never }).map((v) => [v.family, v.item]), [["truth", "references"]]);
+  });
+
+  it("a truth that leaves out references.numbered, the arXiv record or one of its keys fails, and nothing else runs", () => {
+    // left out, numbered would read as false, an author-year list, and pass every key slot as "it prints no key"
+    const { numbered: _n, ...refs } = TRUTH.references!;
+    const noNumbered = checkBundle(FIXTURE, { ...TRUTH, references: refs as never });
+    deepEqual(noNumbered.map((v) => [v.family, v.item, v.pass]), [["truth", "references", false]]);
+    ok(/numbered \(true or false\)/.test(noNumbered[0]?.reason ?? ""), noNumbered[0]?.reason);
+    // left out, the record would pass every arXiv slot as "not covered"
+    const { arxiv: _a, ...noArxiv } = TRUTH;
+    deepEqual(checkBundle(FIXTURE, noArxiv).map((v) => [v.family, v.item, v.pass]), [["truth", "arxiv", false]]);
+    // a key left out would read as "arXiv gives none"; null is how the record says so
+    const { updated: _u, ...noUpdated } = TRUTH.arxiv!;
+    const vs = checkBundle(FIXTURE, { ...TRUTH, arxiv: noUpdated as never });
+    deepEqual(vs.map((v) => [v.family, v.item, v.pass]), [["truth", "arxiv", false]]);
+    equal(vs[0]?.reason, "needs updated (a string or null); a key left out is not the value null");
+    deepEqual(truthProblems({ ...TRUTH, arxiv: { ...TRUTH.arxiv!, updated: null } }), []);
+    deepEqual(truthProblems({ ...TRUTH, arxiv: { ...TRUTH.arxiv!, authors: "Ada" as never } }).map((v) => v.item), ["arxiv"]);
+    // a paper with no arXiv record says so with null
+    deepEqual(truthProblems({ ...TRUTH, arxiv: null }), []);
   });
 
   it("equation1: scripts the truth marks unordered match in either order; any other swap still fails", () => {
@@ -721,11 +843,49 @@ describe("LaTeX reduction", () => {
   it("refuses a command it does not know", () => {
     let msg = "";
     try {
-      latexToSymbols("\\mathsf{x}");
+      latexToSymbols("\\mathfrak{x}");
     } catch (e) {
       msg = (e as Error).message;
     }
-    equal(msg, "unknown LaTeX command \\mathsf");
+    equal(msg, "unknown LaTeX command \\mathfrak");
+  });
+
+  it("reads 2611.33896v1 Eq. (1), written with old-style font switches, as the truth's symbols, bold letters bold", () => {
+    const latex = "{\\bf z}^t_r = f_\\theta\\bigl({\\bf z}^t_{r-1};\\,{\\bf c}^{<t}_r\\bigr), \\qquad r=1,\\dots,R,";
+    const got = foldSymbols(latexToSymbols(latex));
+    const truth = foldSymbols("𝐳rt=fθ(𝐳r−1t;𝐜r<t),r=1,…,R,");
+    // the source writes ^t_r where the truth reads the subscript first; the truth marks those pairs unordered
+    equal(got, "𝐳tr=fθ(𝐳tr−1;𝐜<tr),r=1,...,R,");
+    equal(symbolsMatch(got, truth, [["r", "t"], ["r−1", "t"], ["r", "<t"]]), true);
+    // the PDF prints the z and c in LMRoman10-Bold: plain letters are other symbols
+    equal(symbolsMatch(foldSymbols(latexToSymbols(latex.replace(/\\bf /g, ""))), truth, [["r", "t"], ["r−1", "t"], ["r", "<t"]]), false);
+  });
+
+  it("an old-style switch acts to the end of its group; \\cal maps letters through the \\mathcal table", () => {
+    for (const f of ["it", "rm", "tt"]) {
+      equal(latexToSymbols(`{\\${f} a} b`), latexToSymbols("a b"), f);
+      equal(latexToSymbols(`\\${f} a b`), latexToSymbols("a b"), f);
+    }
+    for (const f of ["mathit", "mathtt", "mathrm", "operatorname"]) equal(latexToSymbols(`\\${f}{a} b`), latexToSymbols("a b"), f);
+    // bold and sans-serif letters and digits are Unicode's mathematical ones, kept by the folds
+    equal(latexToSymbols("{\\bf a1} b"), "𝐚𝟏 b");
+    equal(latexToSymbols("\\bf a \\sf b"), "𝐚 𝖻");
+    equal(latexToSymbols("\\mathbf{Zz9}\\mathsf{Ce}\\mathbf x"), "𝐙𝐳𝟗𝖢𝖾𝐱");
+    equal(latexToSymbols("{\\bf z \\mathrm{d} \\theta \\max} z"), "𝐳 d θ max z");
+    equal(latexToSymbols("{\\bf \\mathbb{E} \\bar z}"), "𝔼 𝐳̄");
+    equal(foldSymbols("𝐳𝖢"), "𝐳𝖢");
+    equal(latexToSymbols("{\\cal L} x"), "ℒ x");
+    equal(latexToSymbols("{\\cal L} x"), latexToSymbols("\\mathcal{L} x"));
+    equal(latexToSymbols("{\\cal LD}x"), "ℒ𝒟x");
+    // only the letters typed in the group: a command's own letters keep their font, and the group ends the switch
+    equal(latexToSymbols("{\\cal L_\\theta \\mathrm{d} \\max {W}} L"), "ℒθ d max 𝒲 L");
+    let msg = "";
+    try {
+      latexToSymbols("{\\cal Q}");
+    } catch (e) {
+      msg = (e as Error).message;
+    }
+    equal(msg, "unknown LaTeX command \\cal{Q}");
   });
 });
 
@@ -734,9 +894,9 @@ describe("checks on the other truth files stay well-formed", () => {
     for (const f of readdirSync(join(root, "test", "fixtures", "ground-truth")).filter((n) => n.endsWith(".json"))) {
       const t = loadTruth(join(root, "test", "fixtures", "ground-truth", f));
       deepEqual(truthProblems(t), [], f);
-      // without its grid and hyphen files, a paper with tables and hand-read hyphens fails the truth check
+      // without its grid, hyphen and text files, a paper with tables and hand-read hyphens fails the truth check
       const bare = JSON.parse(readFileSync(join(root, "test", "fixtures", "ground-truth", f), "utf8")) as GroundTruth;
-      deepEqual(truthProblems(bare).map((v) => v.item), ["table_grids", "hyphens"], f);
+      deepEqual(truthProblems(bare).map((v) => v.item), ["table_grids", "hyphens", "text"], f);
       for (const k of TRUTH_FIELDS) ok(k in t, `${f}: ${k}`);
       equal(`${t.id}.json`, f);
       ok(t.tables?.items && t.tables.items.length > 0, f);
@@ -747,13 +907,66 @@ describe("checks on the other truth files stay well-formed", () => {
 });
 
 describe("text normalization and whole cells", () => {
-it("compares cells and words under NFKC, with the PDF route's script markup unwrapped", () => {
+it("compares words under NFKC, and cells as table-cells does with the PDF route's script markup unwrapped", () => {
   // 2611.26897v1's PDF sets |R| in mathematical italic (U+1D445) and the bundle copies it
   equal(normCell("|\u{1D445}|"), "|R|");
   deepEqual(tokens("|\u{1D445}| is the number"), ["r", "is", "the", "number"]);
   // 2611.33402v1's Table 2 prints a raised double dagger after "Planning"
   equal(normCell("Planning^{\u2021}"), "Planning\u2021");
-  equal(normCell("q_{L} **bold**"), "qL bold");
+  // a bundle's cell reads as it renders, emphasis unwrapped; the truth's cell is read as written
+  equal(parseGrid("| q_{L} **bold** |")[0]?.[0], "qL bold");
+  equal(normCell("q_{L} **bold**"), "qL **bold**");
+  // 2611.33402v1's Tables 2, 5, 6 and 10 print q_ℒ and q_𝒲 (\mathcal): a cell written q_L is another cell
+  equal(normCell("q_{ℒ}"), "qℒ");
+  ok(normCell("q_{ℒ}") !== normCell("q_{L}"));
+  equal(gridHasCell([["q_{𝒲}"]], "q_{𝒲}"), true);
+  equal(gridHasCell([["q_{W}"]], "q_{𝒲}"), false);
+  // a digit of any face is the digit
+  equal(normCell("𝟎.𝟖𝟓"), "0.85");
+});
+
+it("reads the math alphabets in a cell as table-cells does: 𝐳 is not z, and **z** is z", () => {
+  // \mathbf{z} prints another glyph from z, as \mathcal{L} does from L; bold emphasis around a plain letter is the letter
+  equal(gridHasCell([["Ours", "𝐳"]], "𝐳"), true);
+  equal(gridHasCell([["Ours", "z"]], "𝐳"), false);
+  equal(gridHasCell([["Ours", "𝐳"]], "z"), false);
+  equal(gridHasCell(parseGrid("| Ours | **z** |"), "z"), true);
+  equal(gridHasCell(parseGrid("| Ours | *z* |"), "z"), true);
+  // every math-alphabet character, kept or folded, reads the same in both readers of a cell
+  for (const c of [...KEPT.cells.keys(), ...CELL_FOLDS]) {
+    equal(normCell(c), cellKey(c), `U+${(c.codePointAt(0) as number).toString(16).toUpperCase()}`);
+    equal(normCell(`x${c}y`), cellKey(`x${c}y`), `U+${(c.codePointAt(0) as number).toString(16).toUpperCase()} between letters`);
+  }
+});
+
+it("reads a cell one way in both table families, apart from raised and lowered runs, which the table family reads as text", () => {
+  const unwrap = (k: string): string => k.replace(/[\^_]\{([^{}]*)\}/g, "$1");
+  const hex = (c: number): string => `U+${c.toString(16).toUpperCase().padStart(4, "0")}`;
+  const differ: string[] = [];
+  // every code point of the BMP, the math alphabets (Mathematical Alphanumeric Symbols, Arabic Mathematical Alphabetic
+  // Symbols), and the segmented and outlined digits, alone and between letters
+  const ranges: Array<[number, number]> = [[0x0, 0xffff], [0x1d400, 0x1d7ff], [0x1ee00, 0x1eeff], [0x1fbf0, 0x1fbf9], [0x1ccf0, 0x1ccf9]];
+  for (const [lo, hi] of ranges)
+    for (let c = lo; c <= hi; c++) {
+      if (c >= 0xd800 && c <= 0xdfff) continue;
+      const ch = String.fromCodePoint(c);
+      for (const s of [ch, `x${ch}y`]) if (normCell(s) !== unwrap(cellKey(s))) differ.push(`${hex(c)} in ${JSON.stringify(s)}`);
+    }
+  deepEqual(differ, []);
+  // NFKC's other folds are not cell folds, in either family: ① is not 1, µ is not μ
+  const nfkcOnly: Array<[string, string]> = [["①", "1"], ["µ", "μ"], ["℃", "°C"], ["№", "No"], ["™", "TM"], ["ℵ", "א"], ["\u{1FBF1}", "1"], ["\u{1CCF1}", "1"]];
+  for (const [printed, other] of nfkcOnly) {
+    notEqual(normCell(printed), normCell(other), `${printed} and ${other}`);
+    notEqual(cellKey(printed), cellKey(other), `${printed} and ${other}`);
+  }
+  // a bundle's cell reads as it renders in both: paired emphasis and code spans unwrapped, then escapes undone; a lone
+  // star, an underscore inside a word and an unpaired run stay
+  const markup = ["__z__", "_𝐳_", "**z", "\\*\\*z\\*\\*", "**z**", "*z*", "`z`", "419*", "5.1*–6.2*", "provider\\_calls", "Pattern \\ Final", "a\\\\b", "x^{2}", "q_{ℒ}"];
+  for (const raw of markup) equal(parseGrid(`| ${raw} |`)[0]?.[0], unwrap(cellKey(renderedCell(raw))), raw);
+  deepEqual(
+    ["__z__", "_𝐳_", "**z", "\\*\\*z\\*\\*", "419*", "provider\\_calls"].map((raw) => parseGrid(`| ${raw} |`)[0]?.[0]),
+    ["z", "𝐳", "**z", "**z**", "419*", "provider_calls"],
+  );
 });
 
 it("holds a cell only whole; one side of a slashed cell counts only in the table's own header row", () => {
@@ -766,4 +979,155 @@ it("holds a cell only whole; one side of a slashed cell counts only in the table
   equal(gridHasCell(grid, "Drafter", true), true);
   equal(gridHasCell(grid, "Drafter"), false);
 });
+});
+
+describe("public wording in the acceptance files", () => {
+  // The repo is public: a check, its tests and the truth's notes state each rule, and never cite it by who decided it
+  // or by a label from a private thread. The pattern is spelled in pieces so that this file doesn't match itself.
+  const label = new RegExp(["coordin" + "ator", "\\brul" + "ing\\b", "\\brul" + "ed\\b", "\\bQ[1-9] rul" + "ing"].join("|"), "i");
+  // nor by the working session or the model that wrote or reviewed it, in the code, the tests and this branch's notes
+  // (the fixtures README is read in its own change)
+  const session = new RegExp(["\\bla" + "nes?\\b", "\\b(?:Son" + "net|Op" + "us|Fab" + "le|Hai" + "ku)\\b"].join("|"), "i");
+  // The names of models and products that papers print, and that tests and truth builders quote as printed text (a
+  // model with its version as a table row, a reference to a product), are read where a file speaks for itself: its
+  // comments, docstrings, identifiers and test titles, with the text of every other string and regular expression
+  // blanked (spokenTs, spokenPy); and this branch's notes whole.
+  const printed = new RegExp("\\b(?:Cla" + "ude|Cod" + "ex|G" + "PT|Gem" + "ini)\\b", "i");
+  const TITLED = new Set(["describe", "it", "test"]);
+  const blank = (out: string[], from: number, to: number): void => {
+    for (let i = from; i < to; i++) if (out[i] !== "\n") out[i] = " ";
+  };
+  /** A TypeScript file with the text of each string, template piece and regular expression blanked, but a test's title. */
+  const spokenTs = (f: string, text: string): string => {
+    const sf = ts.createSourceFile(f, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
+    const out = text.split("");
+    const titled = (n: ts.Node): boolean => {
+      const call = n.parent;
+      if (!call || !ts.isCallExpression(call) || call.arguments[0] !== n) return false;
+      const callee = ts.isPropertyAccessExpression(call.expression) ? call.expression.expression : call.expression;
+      return ts.isIdentifier(callee) && TITLED.has(callee.text);
+    };
+    const visit = (n: ts.Node): void => {
+      const literal = ts.isStringLiteral(n) || ts.isNoSubstitutionTemplateLiteral(n) || ts.isTemplateLiteralToken(n) || ts.isRegularExpressionLiteral(n);
+      if (literal && !titled(n)) blank(out, n.getStart(sf) + 1, n.end - 1);
+      ts.forEachChild(n, visit);
+    };
+    visit(sf);
+    return out.join("");
+  };
+  /**
+   * A Python file with the text of each string literal blanked, but a docstring (a triple-quoted string that starts its
+   * line); comments are kept. String prefixes, the four quote forms and backslash escapes are read as Python reads them.
+   */
+  const spokenPy = (text: string): string => {
+    const out = text.split("");
+    let i = 0;
+    while (i < text.length) {
+      if (text[i] === "#") {
+        while (i < text.length && text[i] !== "\n") i++;
+        continue;
+      }
+      const m = /^([rRbBuUfF]{0,2})('{3}|"{3}|'|")/.exec(text.slice(i, i + 5));
+      if (m && !/\w/.test(text[i - 1] ?? "")) {
+        const q = m[2] as string;
+        const start = i + m[0].length;
+        let j = start;
+        while (j < text.length && !text.startsWith(q, j) && !(q.length === 1 && text[j] === "\n")) j += text[j] === "\\" ? 2 : 1;
+        const docstring = q.length === 3 && text.slice(text.lastIndexOf("\n", i - 1) + 1, i).trim() === "";
+        if (!docstring) blank(out, start, Math.min(j, text.length));
+        i = j + q.length;
+        continue;
+      }
+      i++;
+    }
+    return out.join("");
+  };
+  // implementation-notes.md from this branch's heading to the next level-2 heading; the sections before it are read
+  // when the whole file is
+  const NOTES_HEAD = "## Text truth: every printed word with its class (2026-12-11, branch `extract/acceptance-text`)";
+  const root = join(dirname(fileURLToPath(import.meta.url)), "..");
+  const files = [
+    ...readdirSync(join(root, "lib")).filter((f) => /^acceptance.*\.ts$/.test(f)).map((f) => join("lib", f)),
+    ...readdirSync(join(root, "test")).filter((f) => /^acceptance.*\.test\.ts$/.test(f)).map((f) => join("test", f)),
+    join("scripts", "acceptance.ts"),
+    join("test", "support", "blocks_conformance.py"),
+    join("test", "fixtures", "README.md"),
+    ...["hyphens", "text"].flatMap((d) =>
+      readdirSync(join(root, "test", "fixtures", "ground-truth", d)).filter((f) => f.endsWith(".py")).map((f) => join("test", "fixtures", "ground-truth", d, f))),
+  ];
+  /** Lines of `files` (read through `read`) and of this branch's part of `notesText` that cite a rule by a label or a decider. */
+  const wordingHits = (read: (f: string) => string, notesText: string): string[] => {
+    const hit = (f: string, l: string): boolean => label.test(l) || (f.endsWith("README.md") ? false : session.test(l));
+    const hits = files.flatMap((f) => {
+      const text = read(f);
+      const spoken = (f.endsWith(".ts") ? spokenTs(f, text) : f.endsWith(".py") ? spokenPy(text) : text).split("\n");
+      return text.split("\n").flatMap((l, i) =>
+        hit(f, l) || (!f.endsWith("README.md") && printed.test(spoken[i] as string)) ? [`${f}:${i + 1}: ${l.trim().slice(0, 100)}`] : []);
+    });
+    const notes = notesText.split("\n");
+    const from = notes.indexOf(NOTES_HEAD);
+    if (from < 0) return [...hits, `implementation-notes.md has no line ${NOTES_HEAD}`];
+    const after = notes.findIndex((l, i) => i > from && l.startsWith("## "));
+    const to = after < 0 ? notes.length : after;
+    if (to - from <= 400) return [...hits, `this branch's notes run ${to - from} lines, from L${from + 1}`];
+    for (let i = from; i < to; i++) {
+      const l = notes[i] as string;
+      if (hit("implementation-notes.md", l) || printed.test(l)) hits.push(`implementation-notes.md:${i + 1}: ${l.trim().slice(0, 100)}`);
+    }
+    return hits;
+  };
+  it("state each rule, with no label or decider", () => {
+    ok(files.length >= 15, files.join(", "));
+    deepEqual(wordingHits((f) => readFileSync(join(root, f), "utf8"), readFileSync(join(root, "implementation-notes.md"), "utf8")), []);
+  });
+  it("state each rule: the check flags a model named in a file and in this branch's part of the notes, and only there", () => {
+    const model = "Son" + "net";
+    const part = Array.from({ length: 450 }, (_v, i) => `A plain line ${i}.`);
+    part[300] = `A ${model} check of the change found two defects.`;
+    const notes = ["# Notes", `A ${model} line before the part.`, NOTES_HEAD, ...part, "## The next part", `A ${model} line after it.`].join("\n");
+    const first = files[0] as string;
+    deepEqual(wordingHits((f) => (f === first ? `x\nA ${model} review said so.` : ""), notes), [
+      `${first}:2: A ${model} review said so.`,
+      `implementation-notes.md:304: A ${model} check of the change found two defects.`,
+    ]);
+    deepEqual(wordingHits(() => "", notes.replace(NOTES_HEAD, "## Some other part")), [`implementation-notes.md has no line ${NOTES_HEAD}`]);
+    // a part that runs 400 lines or fewer is the heading found in the wrong place, or the part cut short
+    const short = ["# Notes", "x", NOTES_HEAD, ...part.slice(0, 300), "## The next part"].join("\n");
+    deepEqual(wordingHits(() => "", short), ["this branch's notes run 301 lines, from L3"]);
+    deepEqual(wordingHits(() => "", ["# Notes", "x", NOTES_HEAD, ...part.slice(0, 398), "## The next part"].join("\n")), ["this branch's notes run 399 lines, from L3"]);
+  });
+  it("state each rule: a model papers print is flagged where a file speaks for itself, not in the printed text it quotes", () => {
+    const [g, c, cl, ge] = ["G" + "PT", "Cod" + "ex", "Cla" + "ude", "Gem" + "ini"];
+    const tsFile = files.find((f) => f.endsWith(".test.ts")) as string;
+    const pyFile = files.find((f) => f.endsWith(".py")) as string;
+    const tsText = [
+      `const rows = [["${g}-5.6", "0.81"], ["${c} ${g}-6 Luna", "0.7"]];`,
+      `const ref = \`Anthropic. ${cl} code. \${rows}\`;`,
+      `// A ${ge} review found two defects.`,
+      `it("reads the row as a ${c} check would", () => ok(true));`,
+      `const ${g} = rows;`,
+      `/* rows ${cl} wrote */`,
+      `ok(/printed "${g}-5\\.6"/.test(ref));`,
+    ].join("\n");
+    const q3 = '"'.repeat(3);
+    const pyText = [
+      `ROWS = {(5, 3, "${g.toLowerCase()}-5 6 luna"): 'a label', (1, 4, r"\\"${cl} code\\""): ${q3}a ${c} row${q3}}`,
+      `def rows():`,
+      `    ${q3}Read as the ${ge} pass said.${q3}`,
+      `    return ROWS  # rows ${cl} wrote`,
+      `SKIP = b'${g}' + f"${c}{ROWS}"`,
+    ].join("\n");
+    const part = Array.from({ length: 450 }, (_v, i) => `A plain line ${i}.`);
+    part[10] = `The ${ge} model's table is read as printed.`;
+    const notes = ["# Notes", NOTES_HEAD, ...part, "## The next part"].join("\n");
+    deepEqual(wordingHits((f) => (f === tsFile ? tsText : f === pyFile ? pyText : ""), notes), [
+      `${tsFile}:3: // A ${ge} review found two defects.`,
+      `${tsFile}:4: it("reads the row as a ${c} check would", () => ok(true));`,
+      `${tsFile}:5: const ${g} = rows;`,
+      `${tsFile}:6: /* rows ${cl} wrote */`,
+      `${pyFile}:3: ${q3}Read as the ${ge} pass said.${q3}`,
+      `${pyFile}:4: return ROWS  # rows ${cl} wrote`,
+      `implementation-notes.md:13: The ${ge} model's table is read as printed.`,
+    ]);
+  });
 });

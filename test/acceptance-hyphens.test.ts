@@ -1,10 +1,10 @@
 import { deepEqual, equal, ok } from "node:assert/strict";
-import { readdirSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import {
-  checkHyphenTruth, hyphenItems, hyphenTokens, hyphenTruthProblem, hyphenWord, renderedText,
+  checkHyphenTruth, hyphenItems, hyphenTokens, hyphenTruthProblem, hyphenWord, REACH_EXTRA, renderedText,
   type HyphenEntry, type HyphenKind, type HyphenTruth,
 } from "../lib/acceptance-hyphens.ts";
 import { coverageVerdicts, expectedCounts, loadTruth, truthProblems, type GroundTruth } from "../lib/acceptance.ts";
@@ -42,6 +42,10 @@ describe("hyphen tokens", () => {
     deepEqual(hyphenTokens("multi\u2010hop multi\u2011hop"), ["multi-hop", "multi-hop"]);
     deepEqual(hyphenTokens("re\u00ADview"), ["review"]);
     deepEqual(hyphenTokens("ﬁnal Review"), ["final", "review"]);
+    // a combining mark stays with its letter: "q̄" is one printed letter; a mark after a space has no letter
+    deepEqual(hyphenTokens("q\u0304 c\u0304m g\u0304"), ["q\u0304", "c\u0304m", "\u1e21"]);
+    deepEqual(hyphenTokens("\u00afq \u00afc"), ["q", "c"]);
+    deepEqual(hyphenTokens("x \u0304y re-q\u0304 pre- and"), ["x", "y", "re-q\u0304", "pre-", "and"]);
   });
   it("read paper.md as it renders: link destinations dropped, escapes undone", () => {
     equal(renderedText("[2611.33791v1](https://arxiv.org/abs/2611.33791v1) re\\-view"), "[2611.33791v1] re-view");
@@ -51,8 +55,8 @@ describe("hyphen tokens", () => {
     equal(renderedText("the **eval**uation of MATH-*500*"), "the evaluation of MATH-500");
     equal(renderedText("a *b\n\nc* d"), "a *b\n\nc* d");
     equal(renderedText("# A *b\nc* d"), "# A *b\nc* d");
-    equal(renderedText("| a*b | c*d |"), "| a*b | c*d |");
-    equal(renderedText("| *a* | b |"), "| a | b |");
+    equal(renderedText("| a*b | c*d |\n| - | - |"), "| a*b | c*d |\n| - | - |");
+    equal(renderedText("| *a* | b |\n|---|---|"), "| a | b |\n|---|---|");
     equal(renderedText("5.1*–6.2* and 419\\*"), "5.1*–6.2* and 419*");
     equal(renderedText("```py\nx**2 + y**2\n```\nthe **eval**uation"), "```py\nx**2 + y**2\n```\nthe evaluation");
     equal(renderedText("~~~~\na *b* c\n~~~\nd *e* f\n~~~~\ng *h* i"), "~~~~\na *b* c\n~~~\nd *e* f\n~~~~\ng h i");
@@ -167,6 +171,45 @@ describe("anchors", () => {
     fails(e, "each sub-task", /^the hyphen kept: paper\.md reads "sub-task"/);
     // the word dropped at the break, printed elsewhere: once where the PDF prints it twice
     fails(e, "each $s_k$ and the next subtask", /^"subtask" is in paper\.md once, where the PDF prints it 2 times$/);
+  });
+  describe("reach past math on both sides: the PDF's count, or one more, and never fewer", () => {
+    // 2611.33402v1 p3 "For model m ∈{L, W}, sub-/task sk and task i": 3 math tokens before the word and 1 after it in
+    // the PDF; the TeX route writes "s_k", one more after it
+    const e = entry("split", "sub-/task", "model m ∈{L, W}, sub-/task sk and task i,", {
+      anchor: [0, 0], flags: ["anchor: math either side, reached past"], reach: { before: "model", after: "and", between: [[3, 4], [1, 2]] },
+    });
+    it("passes each route's text", () => {
+      passes(e, "For model m ∈{L, W}, subtask sk and task i, cost");
+      passes(e, "For model m∈{L,W}, subtask s_k and task i, cost");
+    });
+    it("passes one more token and fails two more", () => {
+      passes(e, "For model m n ∈{L, W}, subtask s_k and task i");
+      fails(e, "For model m n o ∈{L, W}, subtask s_k and task i", /^"model … subtask … and" is not in paper\.md; "subtask" is, once, not between these words$/);
+      fails(e, "For model m ∈{L, W}, subtask s_k j and task i", /is not in paper\.md/);
+    });
+    it("fails a dropped math token on either side", () => {
+      fails(e, "For model ∈{L, W}, subtask sk and task i", /^"model … subtask … and" is not in paper\.md/);
+      fails(e, "For model m ∈{L, W}, subtask and task i", /^"model … subtask … and" is not in paper\.md/);
+      fails(e, "For model W, subtask and task i", /is not in paper\.md/);
+    });
+    it("fails a broken form at the place it reaches", () => {
+      fails(e, "For model m ∈{L, W}, sub-task sk and task i", /^the hyphen kept: paper\.md reads "model … sub-task … and"/);
+      fails(e, "For model m ∈{L, W}, sub- sk and task i, then task", /^left broken: paper\.md reads "model … sub-"/);
+    });
+    it("is refused unless each range is the context's tokens between, up to REACH_EXTRA more", () => {
+      const truth = (between: unknown): string | null => hyphenTruthProblem("x", [], truthOf([{ ...e, reach: { ...e.reach!, between } } as HyphenEntry]));
+      equal(truth([[3, 4], [1, 2]]), null);
+      equal(truth([[3, 5], [1, 2]]), 'entry 1 (sub-/task): reach\'s before range is [3, 5], where the context has 3 tokens between "model" and the word, so [3, 4]');
+      ok(/reach's after range is \[1, 3\]/.test(truth([[3, 4], [1, 3]]) ?? ""), "wider");
+      ok(/reach's before range is \[2, 4\]/.test(truth([[2, 4], [1, 2]]) ?? ""), "lower");
+      ok(/reach's after range is \[0, 2\]/.test(truth([[3, 4], [0, 2]]) ?? ""), "lower");
+      ok(/reach's before range is \[4, 5\]/.test(truth([[4, 5], [1, 2]]) ?? ""), "shifted");
+      ok(/reach's after range is \[1, 1\]/.test(truth([[3, 4], [1, 1]]) ?? ""), "none more");
+    });
+    it("holds REACH_EXTRA equal to the builder's", () => {
+      const build = readFileSync(join(root, "test", "fixtures", "ground-truth", "hyphens", "build.py"), "utf8");
+      deepEqual([...build.matchAll(/^REACH_EXTRA = (\d+)$/gm)].map((m) => Number(m[1])), [REACH_EXTRA]);
+    });
   });
 });
 
@@ -292,9 +335,10 @@ describe("the truth check", () => {
   it("needs the PDF's page count, and checks the hyphen file's pages against it", () => {
     const t = loadTruth(join(truthDir, "2611.33402v1.json"));
     equal(t.pages, 16);
-    deepEqual(truthProblems({ ...t, pages: 0 }).map((v) => v.item), ["pages"]);
+    // the text truth names its page count too, and must agree
+    deepEqual(truthProblems({ ...t, pages: 0 }).map((v) => v.item), ["pages", "text"]);
     const { pages: _gone, ...none } = t;
-    deepEqual(truthProblems(none as GroundTruth).map((v) => v.item), ["pages"]);
+    deepEqual(truthProblems(none as GroundTruth).map((v) => v.item), ["pages", "text"]);
     const [first, ...rest] = t.hyphens!.entries;
     const late = { ...t.hyphens!, entries: [{ ...first!, page: 17 }, ...rest] };
     deepEqual(truthProblems({ ...t, hyphens: late }).map((v) => v.item), ["hyphens"]);
@@ -336,7 +380,7 @@ describe("the six papers' hyphen truth", () => {
   it("counts what paper.md must print, leaving out figure pictures and table rows a bundle may lay out otherwise", () => {
     const un = files.flatMap((f) => (loadTruth(join(truthDir, f)).hyphens?.entries ?? [])
       .filter((e) => e.uncounted).map((e) => `${f.slice(0, 12)} p${e.page} ${e.printed}: ${e.repeats - e.uncounted!.length} of ${e.repeats}`));
-    deepEqual(un, ["2611.27139v1 p4 GLM-/5.3: 1 of 2", "2611.33402v1 p3 sub-/task: 57 of 60", "2611.33791v1 p1 ag-/gregation: 1 of 2"]);
+    deepEqual(un, ["2611.27139v1 p4 GLM-/5.3: 1 of 2", "2611.33791v1 p1 ag-/gregation: 1 of 2"]);
   });
   it("gives the hyphen family one verdict per entry, and coverage fails one that goes missing", () => {
     const t = loadTruth(join(truthDir, "2611.33896v1.json")) as GroundTruth;

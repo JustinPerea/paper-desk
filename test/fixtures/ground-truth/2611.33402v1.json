@@ -430,6 +430,22 @@
     "symbols": "Savk=1−c̄𝒲,kc̄ℒ,k.",
     "description": "\\mathrm{Sav}_k = 1 - \\frac{\\bar{c}_{\\mathcal{W},k}}{\\bar{c}_{\\mathcal{L},k}}."
   },
+  "arxiv": {
+    "id": "2611.33402v1",
+    "title": "Partial Routing: Trace-Tuned Delegation for Resource-Efficient Agentic Workflows",
+    "authors": [
+      "Siddharth Arya",
+      "Kshitij Jain"
+    ],
+    "submitted": "2026-11-24",
+    "updated": null,
+    "categories": [
+      "cs.AI",
+      "cs.CL"
+    ],
+    "comment": "16 pages, 5 figures, 11 tables",
+    "licence": "http://creativecommons.org/licenses/by/4.0/"
+  },
   "flags": [
     {
       "page": 0,
@@ -535,6 +551,11 @@
       "page": 11,
       "item": "headings",
       "why": "Added on 2026-12-11: \"Prose guidance, δ = 0.75 (excerpt).\" (p11), \"ViBench request.\" and \"Terminal-Bench request.\" (p13) are printed in bold, each alone on its line above an indented quote, the shape of 2611.27139v1's \"Area chair.\" headings. Read on the page images; each is in the page's text layer as written."
+    },
+    {
+      "page": null,
+      "item": "arxiv.comment",
+      "why": "Taken from the arXiv API's arxiv:comment; the abstract page shows the same text."
     }
   ]
 }

@@ -8,16 +8,26 @@
  * malformed field FAILs (family `truth`), and so does a family that gives another number of verdicts than its truth
  * entries call for (`coverage`). `url-split` needs no truth and gives one verdict.
  *
- * Families: truth, table, table-shape, table-numbers, table-cells, heading, heading-body, references, hyphen, accent,
- * equation1, break, url-split, coverage. The three table-* families are in lib/acceptance-tables.ts; their truth, every printed
- * row of every table, is in ground-truth/tables/<id>.json, which `loadTruth` reads into `table_grids`. The hyphen family is
- * in lib/acceptance-hyphens.ts; its truth, every line-end hyphen of the PDF, is in ground-truth/hyphens/<id>.json, which
- * `loadTruth` reads into `hyphens`.
+ * Families: truth, table, table-shape, table-numbers, table-cells, table-md, heading, heading-body, references, text,
+ * figure-text, display, slot, blocks, hyphen, accent, equation1, break, url-split, coverage. The table-shape,
+ * table-numbers, table-cells and table-md families are in lib/acceptance-tables.ts; their truth, every printed row of
+ * every table, is in ground-truth/tables/<id>.json, which `loadTruth` reads into `table_grids`. The hyphen family is in
+ * lib/acceptance-hyphens.ts; its truth, every line-end hyphen of the PDF, is in ground-truth/hyphens/<id>.json, which
+ * `loadTruth` reads into `hyphens`. The text, figure-text, display, slot and blocks families read paper.md through the
+ * extractor's block registry (lib/acceptance-registry.ts); their truth, every word the PDF prints with its class, is in
+ * ground-truth/text/<id>.json, which `loadTruth` reads into `text`. The text and figure-text families are in
+ * lib/acceptance-text.ts, display in lib/acceptance-display.ts, slot in lib/acceptance-slots.ts.
  */
 import { existsSync, readFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
-import { checkHyphenTruth, hyphenTruthProblem, type HyphenTruth } from "./acceptance-hyphens.ts";
-import { checkTableGrids, gridTruthProblem, type TableGridTruth } from "./acceptance-tables.ts";
+import { checkHyphenTruth, hats, hyphenTruthProblem, type HyphenTruth } from "./acceptance-hyphens.ts";
+import { checkPipeTables, checkTableGrids, gridTruthProblem, readCell, renderedRow, splitRowRaw, type MdPipeTable, type TableGridTruth } from "./acceptance-tables.ts";
+import { loadRegistry, type Registry } from "./acceptance-registry.ts";
+import { checkFigureText, checkRunningText, paperTextOnly, readPaperText, type TextTruth } from "./acceptance-text.ts";
+import { nfkcKeeping } from "./acceptance-alphabets.ts";
+import { checkDisplays } from "./acceptance-display.ts";
+import { checkSlots, slotFamilyItems } from "./acceptance-slots.ts";
+import { head } from "./acceptance-clip.ts";
 
 export interface Verdict {
   family: string;
@@ -35,7 +45,11 @@ export interface GroundTruth {
     items?: Array<{ label: string; caption_start: string; distinct_cell: string }> | null;
   } | null;
   headings?: Array<{ text: string; text_directly_under?: boolean }> | null;
-  references?: { count: number; first_entry_start: string; last_entry_start: string } | null;
+  /**
+   * `numbered`: the list prints its keys as numbers, which the reference keys must read 1 to count in order; false for
+   * an author-year list, which prints none. Required, so a truth that leaves it out fails instead of reading author-year.
+   */
+  references?: { count: number; numbered: boolean; first_entry_start: string; last_entry_start: string } | null;
   /** The hand-read sample of line-end hyphens; `hyphens` must hold each of them as it is. */
   line_end_hyphens?: Array<{ page: number; printed: string; word: string; context: string }> | null;
   accented_names?: Array<{ name: string }> | null;
@@ -52,17 +66,34 @@ export interface GroundTruth {
    * Absent when there is no such file; null only when the file reads null, which the truth check fails.
    */
   hyphens?: HyphenTruth | null;
+  /**
+   * The arXiv record's metadata, which the header's slots are read against; null when the paper has no arXiv record.
+   * Required, every key of it too (null where arXiv gives no value), so a truth that leaves one out fails instead of
+   * passing the header's slots as "not covered" or "arXiv gives none".
+   */
+  arxiv?: {
+    id: string;
+    title: string;
+    authors: string[];
+    submitted: string | null;
+    updated: string | null;
+    categories: string[];
+    comment: string | null;
+    licence: string | null;
+  } | null;
+  /** Every word the PDF prints, with its class and region, from ground-truth/text/<id>.json; always required. */
+  text?: TextTruth | null;
 }
 
 /** The truth fields every truth file must have, each explicitly null or [] when the PDF has none. */
 export const TRUTH_FIELDS = [
-  "id", "pages", "tables", "headings", "references", "line_end_hyphens", "accented_names", "breaks", "equation1",
+  "id", "pages", "tables", "headings", "references", "line_end_hyphens", "accented_names", "breaks", "equation1", "arxiv",
 ] as const;
 
 /** Every family, in the order checkBundle reports them. */
 export const FAMILIES = [
-  "truth", "table", "table-shape", "table-numbers", "table-cells", "heading", "heading-body", "references", "hyphen", "accent", "equation1", "break", "url-split",
-  "coverage",
+  "truth", "table", "table-shape", "table-numbers", "table-cells", "table-md", "heading", "heading-body", "references", "text",
+  "figure-text", "display", "slot", "blocks", "hyphen", "accent", "equation1", "break", "url-split", "coverage",
 ] as const;
 
 // ---------------------------------------------------------------- normalization
@@ -82,17 +113,11 @@ export function tokens(s: string): string[] {
 
 
 /**
- * NFKC, whitespace collapsed, `**`, `*` and backticks removed, the PDF route's script markup unwrapped (`^{‡}` is a
- * raised ‡, `_{L}` a lowered L), trimmed.
+ * A cell as the `table` family compares it: `readCell` in lib/acceptance-tables.ts, the reader `table-cells` uses, with
+ * raised and lowered runs read as their text (the PDF route's `^{‡}` is a raised ‡, `_{L}` a lowered L). A bundle
+ * grid's cells are read as they render first (`splitRow`); the truth's cell is read as written.
  */
-export function normCell(s: string): string {
-  return nfkc(s)
-    .replace(/[\^_]\{([^{}]*)\}/g, "$1")
-    .replace(/\s+/g, " ")
-    .replace(/\*\*/g, "")
-    .replace(/[*`]/g, "")
-    .trim();
-}
+export const normCell = (s: string): string => readCell(s, "unwrap");
 
 const collapseWs = (s: string): string => s.replace(/\s+/g, " ");
 
@@ -199,23 +224,7 @@ export function atxHeadings(lines: string[]): Heading[] {
 const SEPARATOR_ROW = /^\|?\s*:?-{1,}:?\s*(\|\s*:?-{1,}:?\s*)*\|?$/;
 
 function splitRow(line: string): string[] {
-  const t = line.trim();
-  const cells: string[] = [];
-  let cur = "";
-  for (let i = 0; i < t.length; i++) {
-    const c = t[i] as string;
-    if (c === "\\" && t[i + 1] === "|") {
-      cur += "|";
-      i++;
-    } else if (c === "|") {
-      cells.push(cur);
-      cur = "";
-    } else cur += c;
-  }
-  cells.push(cur);
-  if (t.startsWith("|")) cells.shift();
-  if (t.endsWith("|") && !t.endsWith("\\|")) cells.pop();
-  return cells.map(normCell);
+  return (renderedRow(line) ?? splitRowRaw(line)).map(normCell);
 }
 
 /** Rows of a Markdown pipe grid, separator rows left out. Empty when the text holds no grid. */
@@ -268,7 +277,18 @@ const LATEX_SYMBOL: Record<string, string> = {
   mid: "|",
   max: "max",
 };
-const LATEX_TEXT = new Set(["text", "mathrm", "operatorname", "mathbf"]);
+/**
+ * The face a typed letter or digit is set in: \mathcal's, bold or sans-serif, or "" for the letter itself (math italic,
+ * roman, and monospace, which the folds read as the letter). A bold or sans-serif letter is Unicode's mathematical
+ * one, which nfkcKeeping keeps (𝐳 is not z; lib/acceptance-alphabets.ts).
+ */
+type Face = "" | "cal" | "bf" | "sf";
+/** Commands that set their argument in a face. \text keeps the face around it. */
+const LATEX_FACE_COMMAND: Record<string, Face> = { mathrm: "", operatorname: "", mathit: "", mathtt: "", mathbf: "bf", mathsf: "sf" };
+/** Old-style font switches: they set the face from the switch to the end of the enclosing group. */
+const LATEX_FONT_SWITCH: Record<string, Face> = { bf: "bf", it: "", rm: "", sf: "sf", tt: "", cal: "cal" };
+/** Code points of the capital A, small a and digit zero of Unicode's mathematical bold and sans-serif letters. */
+const FACE_START: Record<"bf" | "sf", [number, number, number]> = { bf: [0x1d400, 0x1d41a, 0x1d7ce], sf: [0x1d5a0, 0x1d5ba, 0x1d7e2] };
 const MATHBB: Record<string, string> = { E: "𝔼", "1": "⊮" }; // the truth prints \mathbb{1} as U+22AE
 const MATHCAL: Record<string, string> = { I: "ℐ", D: "𝒟", W: "𝒲", L: "ℒ" };
 
@@ -277,7 +297,35 @@ class LatexError extends Error {}
 /** Reduces LaTeX to the symbols a reader sees, in reading order. Throws LatexError on a command it does not know. */
 export function latexToSymbols(src: string): string {
   let pos = 0;
+  /** The face typed letters are set in here; a command's own letters (\max, \theta) keep their font. */
+  let face: Face = "";
   const peek = (): string => src[pos] ?? "";
+
+  function inFace<T>(f: Face, read: () => T): T {
+    const outer = face;
+    face = f;
+    try {
+      return read();
+    } finally {
+      face = outer;
+    }
+  }
+
+  /** A typed character as the face sets it. */
+  function typed(c: string): string {
+    if (face === "cal" && /[A-Za-z]/.test(c)) {
+      const hit = MATHCAL[c];
+      if (hit === undefined) throw new LatexError(`unknown LaTeX command \\cal{${c}}`);
+      return hit;
+    }
+    if (face === "bf" || face === "sf") {
+      const [capital, small, zero] = FACE_START[face];
+      if (/[A-Z]/.test(c)) return String.fromCodePoint(capital + c.charCodeAt(0) - 65);
+      if (/[a-z]/.test(c)) return String.fromCodePoint(small + c.charCodeAt(0) - 97);
+      if (/[0-9]/.test(c)) return String.fromCodePoint(zero + c.charCodeAt(0) - 48);
+    }
+    return c === "-" ? "−" : c;
+  }
 
   function skipSpace(): void {
     while (/\s/.test(peek())) pos++;
@@ -295,7 +343,7 @@ export function latexToSymbols(src: string): string {
     if (peek() === "\\") return command();
     const c = peek();
     pos++;
-    return c === "-" ? "−" : c;
+    return typed(c);
   }
 
   function braced(): string {
@@ -327,11 +375,20 @@ export function latexToSymbols(src: string): string {
       const b = arg();
       return a + b;
     }
-    if (LATEX_TEXT.has(name)) return arg();
+    if (name === "text") return arg();
+    const set = LATEX_FACE_COMMAND[name];
+    if (set !== undefined) return inFace(set, arg);
+    const sw = LATEX_FONT_SWITCH[name];
+    if (sw !== undefined) {
+      // the switch sets the letters typed after it in its group; TeX skips the spaces after a control word
+      skipSpace();
+      face = sw;
+      return seq("}", true);
+    }
     if (name === "bar") return arg() + "̄";
     if (name === "mathbb" || name === "mathcal") {
       const table = name === "mathbb" ? MATHBB : MATHCAL;
-      const raw = arg();
+      const raw = inFace("", arg);
       const hit = table[raw];
       if (hit === undefined) throw new LatexError(`unknown LaTeX command \\${name}{${raw}}`);
       return hit;
@@ -341,12 +398,15 @@ export function latexToSymbols(src: string): string {
     throw new LatexError(`unknown LaTeX command \\${name}`);
   }
 
-  function seq(close: string | null): string {
+  /** With `scope`, reads up to the enclosing group's closing brace (left unread) or the end of the input. */
+  function seq(close: string | null, scope = false): string {
     let out = "";
+    const outer = face;
     while (pos < src.length) {
       const c = peek();
       if (close !== null && c === close) {
-        pos++;
+        if (!scope) pos++;
+        face = outer;
         return out;
       }
       if (c === "\\") out += command();
@@ -356,11 +416,12 @@ export function latexToSymbols(src: string): string {
       } else if (c === "}") throw new LatexError("unbalanced }");
       else if (c === "_" || c === "^" || c === "&") pos++;
       else {
-        out += c === "-" ? "−" : c;
+        out += typed(c);
         pos++;
       }
     }
-    if (close !== null) throw new LatexError("unbalanced {");
+    if (close !== null && !scope) throw new LatexError("unbalanced {");
+    face = outer;
     return out;
   }
 
@@ -368,12 +429,14 @@ export function latexToSymbols(src: string): string {
 }
 
 /**
- * Whitespace removed and compatibility forms folded (NFKC), so a PDF's mathematical italic or double-struck letters
- * (U+1D702 for the printed eta) and "..." for an ellipsis match the plain letters the truth records, and U+2223 (the
- * bar a math font prints for "|") matches "|". Letters from another script (a Greek capital sigma for a summation
- * sign) and the order of the glyphs are not folded.
+ * The glyphs of Eq. (1) compared symbol for symbol: whitespace removed and compatibility forms folded (NFKC), so a
+ * PDF's mathematical italic letters (U+1D702 for the printed eta) and "..." for an ellipsis match the plain letters
+ * the truth records, and U+2223 (the bar a math font prints for "|") matches "|". Script, double-struck and fraktur
+ * letters are kept (𝒲 is not W, 𝔼 is not E; lib/acceptance-alphabets.ts), as are letters from another script (a
+ * Greek capital sigma for a summation sign) and the order of the glyphs. A hat is read as its letter's (hats): "ˆz",
+ * z with U+0302 and ẑ are each ẑ, never z.
  */
-export const foldSymbols = (s: string): string => s.normalize("NFKC").replace(/\s+/g, "").replace(/\u2223/g, "|");
+export const foldSymbols = (s: string): string => hats(nfkcKeeping(s).replace(/\s+/g, "")).replace(/\u2223/g, "|");
 
 // ---------------------------------------------------------------- the checks
 
@@ -461,7 +524,7 @@ function checkTables(dir: string, truth: GroundTruth, paperLines: string[] | nul
         }
         const text = parts.join(" ").replace(labelRe, "");
         if (!startsWithSeq(tokens(text), tokens(t.caption_start))) {
-          problems.push(`caption at line ${at} starts "${collapseWs(text).trim().slice(0, 60)}", not the printed "${t.caption_start.slice(0, 60)}"`);
+          problems.push(`caption at line ${at} starts "${head(collapseWs(text).trim(), 60)}", not the printed "${head(t.caption_start, 60)}"`);
         }
       }
     }
@@ -588,7 +651,7 @@ function checkReferences(dir: string, truth: GroundTruth): Verdict[] {
     if (text === null) return fail("references", item, "the entry has no printed text");
     return startsWithSeq(tokens(text), tokens(want))
       ? ok("references", item, "starts as printed")
-      : fail("references", item, `starts "${text.slice(0, 60)}", printed "${want.slice(0, 60)}"`);
+      : fail("references", item, `starts "${head(text, 60)}", printed "${head(want, 60)}"`);
   };
   out.push(start("first entry", texts[0], tr.first_entry_start));
   out.push(start("last entry", texts[texts.length - 1], tr.last_entry_start));
@@ -750,7 +813,7 @@ export function symbolsMatch(a: string, b: string, unordered: string[][] = []): 
 function checkBreaks(truth: GroundTruth, paper: string | null, paperErr: string | null): Verdict[] {
   const br = truth.breaks;
   if (!br || br.length === 0) return [];
-  const item = (b: { page?: number; sentence: string }): string => `${b.page !== undefined ? `p${b.page} ` : ""}${b.sentence.slice(0, 40)}`;
+  const item = (b: { page?: number; sentence: string }): string => `${b.page !== undefined ? `p${b.page} ` : ""}${head(b.sentence, 40)}`;
   if (paper === null) return br.map((b) => fail("break", item(b), paperErr ?? "paper.md unavailable"));
   const t = tokens(paper.replace(/\[\^[^\]]*\]/g, ""));
   return br.map((b): Verdict =>
@@ -818,11 +881,15 @@ export function truthProblems(truth: GroundTruth): Verdict[] {
     if (k in t && !isArrayOrNull(t[k])) bad(k, "not a list or null");
   }
   if ("references" in t) {
-    const r = t.references as { count?: unknown; first_entry_start?: unknown; last_entry_start?: unknown } | null;
+    const r = t.references as { count?: unknown; numbered?: unknown; first_entry_start?: unknown; last_entry_start?: unknown } | null;
     if (!isObjectOrNull(r)) bad("references", "not an object or null");
-    else if (r !== null && (typeof r.count !== "number" || typeof r.first_entry_start !== "string" || typeof r.last_entry_start !== "string")) {
-      bad("references", "needs count, first_entry_start and last_entry_start");
+    else if (r !== null && (typeof r.count !== "number" || typeof r.numbered !== "boolean" || typeof r.first_entry_start !== "string" || typeof r.last_entry_start !== "string")) {
+      bad("references", "needs count, numbered (true or false), first_entry_start and last_entry_start");
     }
+  }
+  if ("arxiv" in t) {
+    const why = arxivProblem(t.arxiv);
+    if (why !== null) bad("arxiv", why);
   }
   if ("tables" in t) {
     const items = (t.tables as { items?: unknown } | null)?.items;
@@ -835,6 +902,10 @@ export function truthProblems(truth: GroundTruth): Verdict[] {
     const why = hyphenTruthProblem(t.id, t.line_end_hyphens, t.hyphens, t.pages);
     if (why !== null) bad("hyphens", why);
   }
+  {
+    const why = textTruthProblem(t.text, t.id, t.pages);
+    if (why !== null) bad("text", why);
+  }
   if ("equation1" in t) {
     const e = t.equation1 as { symbols?: unknown; unordered?: unknown } | null;
     if (!isObjectOrNull(e)) bad("equation1", "not an object or null");
@@ -843,6 +914,47 @@ export function truthProblems(truth: GroundTruth): Verdict[] {
     }
   }
   return out;
+}
+
+/** What is wrong with the arXiv record's shape, or null. Every key is required; null stands where arXiv gives no value. */
+export function arxivProblem(a: unknown): string | null {
+  if (a === null) return null;
+  if (typeof a !== "object" || Array.isArray(a)) return "not an object or null";
+  const x = a as Record<string, unknown>;
+  const text = (v: unknown): boolean => typeof v === "string" && v !== "";
+  const texts = (v: unknown): boolean => Array.isArray(v) && v.every(text);
+  const keys: Array<[string, (v: unknown) => boolean, string]> = [
+    ["id", text, "a string"],
+    ["title", text, "a string"],
+    ["authors", texts, "a list of strings"],
+    ["submitted", (v) => v === null || text(v), "a string or null"],
+    ["updated", (v) => v === null || text(v), "a string or null"],
+    ["categories", texts, "a list of strings"],
+    ["comment", (v) => v === null || text(v), "a string or null"],
+    ["licence", (v) => v === null || text(v), "a string or null"],
+  ];
+  const wrong = keys.filter(([k, good]) => !(k in x) || !good(x[k]));
+  if (wrong.length === 0) return null;
+  return `needs ${wrong.map(([k, , what]) => `${k} (${what})`).join(", ")}${wrong.some(([k]) => !(k in x)) ? "; a key left out is not the value null" : ""}`;
+}
+
+/** What is wrong with the text truth's shape, or null. Each run's region must be a figure or display the truth lists. */
+export function textTruthProblem(text: unknown, id: unknown, pages: unknown): string | null {
+  if (text === undefined || text === null) return "missing: every printed word comes from ground-truth/text/<id>.json";
+  const x = text as Partial<TextTruth>;
+  if (typeof x !== "object" || Array.isArray(x)) return "not an object";
+  if (x.id !== id) return `its id ${JSON.stringify(x.id)} is not the truth's ${JSON.stringify(id)}`;
+  if (x.pages !== pages) return `${x.pages} pages, the truth's ${pages}`;
+  for (const k of ["tables", "figures", "displays", "equation_numbers", "runs"] as const) if (!Array.isArray(x[k])) return `${k} is not a list`;
+  const figures = new Set((x.figures ?? []).map((f) => f.label));
+  const displays = new Set((x.displays ?? []).map((d) => d.id));
+  for (const r of x.runs ?? []) {
+    if (!(Number.isInteger(r.p) && r.p >= 1 && r.p <= (pages as number)) || !["r", "f", "t", "e", "x"].includes(r.c) || typeof r.t !== "string" || r.t === "") return `a run is malformed: ${JSON.stringify(r).slice(0, 80)}`;
+    if (r.c === "f" && !figures.has(r.in as string)) return `a figure run is in ${JSON.stringify(r.in)}, which figures[] doesn't list`;
+    if (r.c === "e" && !displays.has(r.in as string)) return `a display run is in ${JSON.stringify(r.in)}, which displays[] doesn't list`;
+  }
+  for (const e of x.equation_numbers ?? []) if (!displays.has(e.display)) return `equation (${e.number}) names ${e.display}, which displays[] doesn't list`;
+  return null;
 }
 
 /** The number of verdicts each family must give for this truth. */
@@ -862,6 +974,12 @@ export function expectedCounts(truth: GroundTruth): Record<string, number> {
     equation1: truth.equation1 ? 1 : 0,
     break: n(truth.breaks),
     "url-split": 1,
+    "table-md": n(truth.tables?.items) + 1,
+    text: truth.text?.pages ?? 0,
+    "figure-text": n(truth.text?.figures) + 1,
+    display: n(truth.text?.displays) + 1,
+    slot: slotFamilyItems(true).length,
+    blocks: 1,
   };
 }
 
@@ -888,6 +1006,8 @@ export function loadTruth(file: string): GroundTruth {
   if (existsSync(grids)) truth.table_grids = (JSON.parse(readFileSync(grids, "utf8")) as { tables: TableGridTruth[] }).tables;
   const hyphens = join(dirname(file), "hyphens", basename(file));
   if (existsSync(hyphens)) truth.hyphens = JSON.parse(readFileSync(hyphens, "utf8")) as HyphenTruth;
+  const text = join(dirname(file), "text", basename(file));
+  if (existsSync(text)) truth.text = JSON.parse(readFileSync(text, "utf8")) as TextTruth;
   return truth;
 }
 
@@ -898,18 +1018,75 @@ export function checkBundle(dir: string, truth: GroundTruth): Verdict[] {
   const paperRead = readText(dir, "paper.md");
   const paper = paperRead.value === null ? null : paperRead.value.replace(/\r\n/g, "\n");
   const lines = paper === null ? null : paper.split("\n");
+  const paperFamilies = checkPaperText(dir, truth, paper, paperRead.error);
   const vs = [
     ...checkTables(dir, truth, lines, paperRead.error),
     ...checkTableGrids(dir, (truth.tables?.items ?? []).map((t) => t.label), truth.table_grids),
     ...checkHeadings(truth, lines, paperRead.error),
     ...checkReferences(dir, truth),
-    ...checkHyphenTruth(truth.hyphens, paper, paperRead.error),
+    ...paperFamilies.verdicts,
+    ...(paperFamilies.paperText === null
+      ? hyphenItemsFail(truth, paperFamilies.problem ?? paperRead.error ?? "paper.md unavailable")
+      : checkHyphenTruth(truth.hyphens, paperFamilies.paperText, null)),
     ...checkAccents(dir, truth, paper, paperRead.error),
     ...checkEquation(dir, truth),
     ...checkBreaks(truth, paper, paperRead.error),
     ...checkUrlSplit(dir, paper, paperRead.error),
   ];
   return [...vs, ...coverageVerdicts(truth, vs)];
+}
+
+function hyphenItemsFail(truth: GroundTruth, reason: string): Verdict[] {
+  return checkHyphenTruth(truth.hyphens, null, reason);
+}
+
+/** The families that read paper.md through the block registry, and the paper text the hyphen family reads. */
+function checkPaperText(dir: string, truth: GroundTruth, paper: string | null, paperErr: string | null): { verdicts: Verdict[]; paperText: string | null; problem: string | null } {
+  const text = truth.text as TextTruth;
+  const items = (): Array<[string, string[]]> => [
+    ["table-md", [...(truth.tables?.items ?? []).map((t) => t.label), "strays"]],
+    ["text", Array.from({ length: text.pages }, (_, i) => `page ${i + 1}`)],
+    ["figure-text", [...text.figures.map((f) => f.label), "strays"]],
+    ["display", [...text.displays.map((d) => d.id), "strays"]],
+    ["slot", slotFamilyItems(true)],
+    ["blocks", ["declared forms"]],
+  ];
+  const failAll = (why: string): { verdicts: Verdict[]; paperText: null; problem: string } => ({ verdicts: items().flatMap(([f, is]) => allFail(f, is, why)), paperText: null, problem: why });
+  if (paper === null) return failAll(paperErr ?? "paper.md unavailable");
+  let reg: Registry;
+  try {
+    reg = loadRegistry();
+  } catch (e) {
+    return failAll(`the block registry doesn't load: ${(e as Error).message}`);
+  }
+  const r = readPaperText(reg, paper, text);
+  const pipes: MdPipeTable[] = r.pieces
+    .filter((p) => p.reader === "table")
+    .map((p) => {
+      const scope = r.reading.segments[p.segment]?.scope ?? null;
+      return { line: p.line, text: p.text ?? "", table: scope?.kind === "table" ? scope.number : null };
+    });
+  const problems = r.reading.problems;
+  const verdicts = [
+    ...checkPipeTables(dir, (truth.tables?.items ?? []).map((t) => t.label), pipes),
+    ...checkRunningText(text, r),
+    ...checkFigureText(text, r),
+    ...checkDisplays(reg, text, r),
+    ...checkSlots(r.reading, {
+      id: truth.id as string,
+      pages: truth.pages as number,
+      arxiv: truth.arxiv ?? null,
+      references: truth.references ?? null,
+      grids: truth.table_grids ?? [],
+      text,
+      running: r.pdf.words,
+      dir,
+    }),
+    problems.length === 0
+      ? ok("blocks", "declared forms", "every block of a declared form is whole")
+      : fail("blocks", "declared forms", `${problems.length} ${problems.length === 1 ? "block reads" : "blocks read"} as no whole form: ${problems.slice(0, 4).map((x) => `L${x.line} ${x.form}: ${x.problem}`).join("; ")}${problems.length > 4 ? `; and ${problems.length - 4} more` : ""}`),
+  ];
+  return { verdicts, paperText: paperTextOnly(reg, paper), problem: null };
 }
 
 /**

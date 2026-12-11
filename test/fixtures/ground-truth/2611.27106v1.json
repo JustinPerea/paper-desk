@@ -669,6 +669,25 @@
     "symbols": "FinalValid(f,t)=1|Df,t|∑i∈Df,t⊮[vi=1],",
     "description": "\\mathrm{FinalValid}(f,t) = \\frac{1}{|D_{f,t}|} \\sum_{i \\in D_{f,t}} \\mathbb{1}[v_i = 1],"
   },
+  "arxiv": {
+    "id": "2611.27106v1",
+    "title": "Schema-Validated LLM Workflows: A Benchmark Protocol and Comparative Evaluation Across Six Python Implementations",
+    "authors": [
+      "Sidney Shapiro",
+      "Sanad Al-Khatib",
+      "Aurora Pinzón Arzola",
+      "Emiliano Sebastian Gonzalez Venegas",
+      "Daniel Pearson"
+    ],
+    "submitted": "2026-11-20",
+    "updated": null,
+    "categories": [
+      "cs.SE",
+      "cs.AI"
+    ],
+    "comment": "28 pages, 1 figure; code at github.com/ULDataProfessor/schema-validated-llm-workflows",
+    "licence": "http://creativecommons.org/licenses/by/4.0/"
+  },
   "flags": [
     {
       "page": 7,
@@ -744,6 +763,16 @@
       "page": 15,
       "item": "line_end_hyphens extrac-/tion",
       "why": "Changed 2026-12-10: context ended at \"QA\"; the PDF prints \"QA.\". Every quoted string in this file was then checked against the PDF text layer, and each mismatch against the page image."
+    },
+    {
+      "page": null,
+      "item": "arxiv.comment",
+      "why": "Taken from the arXiv API's arxiv:comment. The abstract page shows the same comment with the code URL rendered as a link reading \"this http URL\"."
+    },
+    {
+      "page": 7,
+      "item": "Equations (1) and (2) sums",
+      "why": "The display sums are set in LMMathExtension10, whose text layer names them \"X\" (the font's slot letter); the page image shows ∑. The text truth leaves letters set in a math-extension font out of its words. Same on page 8."
     }
   ]
 }

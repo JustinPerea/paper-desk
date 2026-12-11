@@ -6,6 +6,9 @@
  * - `table-shape`: the bundle grid has the printed body rows and leaf columns, and a header of between `header_rows`
  *   (wrapped labels joined) and `header_lines` (one row per printed line) rows whose letters and digits are exactly
  *   the printed header's.
+ * - `table-md`: each pipe table of paper text in paper.md equals its table's part file cell for cell, both read the way
+ *   the families above read a part file. The cells the families above grade are then the
+ *   cells paper.md shows.
  * - `table-numbers`: the multiset of numbers in the bundle grid equals the multiset printed in the table's grid.
  * - `table-cells`: every cell reads as printed (`cellKey` on both sides, each bundle cell read as it renders first).
  *   Body and group cells are compared at their printed row and column. The header is compared column by column, each
@@ -19,6 +22,10 @@
  */
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { micromark, type Options } from "micromark";
+import { gfm, gfmHtml } from "micromark-extension-gfm";
+import { CELL_FOLDS } from "./acceptance-alphabets.ts";
+import { clip as clipText } from "./acceptance-clip.ts";
 
 export interface GridRow {
   part: "header" | "body" | "group";
@@ -67,7 +74,7 @@ const SIGNS = new Set(["-", "−", "–", "+"]);
 
 /**
  * Numbers in a cell or a line, in order. A sign belongs to a number only when nothing alphanumeric or closing comes
- * before it ("GPT-5.6" gives 5.6, "(−0.5)" gives -0.5); U+2212 and an en dash count as minus. Thin and no-break spaces
+ * before it ("ResNet-50" gives 50, "(−0.5)" gives -0.5); U+2212 and an en dash count as minus. Thin and no-break spaces
  * are spaces; NFKC folds mathematical and fullwidth digits after the scripts have been split off.
  */
 export function numberTokens(s: string): string[] {
@@ -93,25 +100,36 @@ export function numberTokens(s: string): string[] {
 const SCRIPT_TAG = /<(sup|sub)>(.*?)<\/\1>/gi;
 const HYPHENS = /[\u2010\u2011]/g;
 /**
- * The compatibility characters `cellKey` folds, and no others: fullwidth ASCII, Latin ligatures, mathematical italic
- * letters (the face a variable is set in, so 𝑞 is q; ℎ is the italic h) and mathematical digits of every face. Script,
- * fraktur, double-struck and bold letters stay themselves (ℒ is not L), and so do ℓ, ①, µ and the rest.
+ * The compatibility characters a table cell folds, and no others: fullwidth ASCII, Latin ligatures, and the
+ * math-alphabet characters in `CELL_FOLDS` (plain math italic, the face a variable is set in, so 𝑞 is q and ℎ the
+ * italic h; digits of every face). Every other letter of the math alphabets stays itself: ℒ is not L, 𝐳 is not z.
+ * ℓ, ①, µ, ℃, №, ™, ℵ, segmented and outlined digits and the rest stay themselves too.
  */
-const COMPAT_FOLDS = /[\uFF01-\uFF5E\uFB00-\uFB06\u210E\u{1D434}-\u{1D467}\u{1D6E2}-\u{1D71B}\u{1D7CE}-\u{1D7FF}]/gu;
+const COMPAT_FOLDS = /[\uFF01-\uFF5E\uFB00-\uFB06]/gu;
+const MATH_ALPHABETS = /[\u2100-\u214F\u{1D400}-\u{1D7FF}\u{1EE00}-\u{1EEFF}]/gu;
 
 /**
- * A cell as compared by `table-cells`. Raised and lowered runs become `^{…}` and `_{…}` whatever the markup (`<sup>`,
- * a Unicode superscript or subscript, the truth's own braces), adjacent runs of one kind merge, and a run sits against
- * the text before it. Then NFC with the folds in `COMPAT_FOLDS` (not NFKC, which makes ℒ an L), spaces of every
- * width as one space, a hyphen (U+2010, U+2011) as "-", and a sign before a number (the same rule as `numberTokens`)
- * as U+2212. Case is kept. Dashes that stand for no value, or join a range, stay as printed.
+ * A table cell as both of its readers compare it: `cellKey` (the `table-cells` family, scripts kept) and `normCell`
+ * in lib/acceptance.ts (the `table` family, scripts unwrapped). Raised and lowered runs become `^{…}` and `_{…}` whatever
+ * the markup (`<sup>`, a Unicode superscript or subscript, the truth's own braces), adjacent runs of one kind merge, and
+ * a run sits against the text before it. Then NFC with the folds in `COMPAT_FOLDS` (not NFKC, which makes ℒ an L, 𝐳 a
+ * z and ① a 1), the characters that print nothing in a cell dropped (`ZERO_WIDTH`: U+200B to U+200D, U+2060, the
+ * BOM and the soft hyphen, so "1", U+00AD, "2" reads 12, as a reader sees it), spaces of every width as one space, a
+ * hyphen (U+2010, U+2011) as "-", and a sign before a number (the same rule as `numberTokens`) as U+2212. Dropping them
+ * here can't pass a hidden character, because the verifier fails an agent file that holds one written as itself
+ * (`prose_rules.invisible`, pinned in `test/acceptance-tables.test.ts`) or, once HTML references are decoded before
+ * the checks, written as a reference such as `&#x200B;`. Case is kept. Dashes that stand for no value,
+ * or join a range, stay as printed. With `scripts` "unwrap", a run reads as its text (`^{‡}` is ‡, `_{L}` is L) before
+ * the sign rule, so "x^{-1}" reads as "x-1" there. A bundle cell is read as it renders first (`renderedRow`); the
+ * truth's cell is read as written.
  */
-export function cellKey(s: string): string {
+export function readCell(s: string, scripts: "keep" | "unwrap"): string {
   let t = s.normalize("NFC").replace(ZERO_WIDTH, "");
   t = t.replace(SCRIPT_TAG, (_m, tag: string, x: string) => `${tag.toLowerCase() === "sup" ? "^" : "_"}{${x}}`);
   t = t.replace(/[⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻]+/g, (r) => `^{${Array.from(r, (c) => SUP[c]).join("")}}`);
   t = t.replace(/[₀₁₂₃₄₅₆₇₈₉₊₋]+/g, (r) => `_{${Array.from(r, (c) => SUB[c]).join("")}}`);
-  t = t.normalize("NFC").replace(COMPAT_FOLDS, (c) => c.normalize("NFKC")).replace(SPACES, " ").replace(HYPHENS, "-");
+  t = t.normalize("NFC").replace(COMPAT_FOLDS, (c) => c.normalize("NFKC")).replace(MATH_ALPHABETS, (c) => (CELL_FOLDS.has(c) ? c.normalize("NFKC") : c));
+  t = t.replace(ZERO_WIDTH, "").replace(SPACES, " ").replace(HYPHENS, "-");
   t = t.replace(/([\^_])\{\s*([^{}]*?)\s*\}/g, "$1{$2}");
   let prev = "";
   while (prev !== t) {
@@ -119,9 +137,13 @@ export function cellKey(s: string): string {
     t = t.replace(/\^\{([^{}]*)\}\^\{([^{}]*)\}/g, "^{$1$2}").replace(/_\{([^{}]*)\}_\{([^{}]*)\}/g, "_{$1$2}");
   }
   t = t.replace(/\s+(?=[\^_]\{)/g, "");
+  if (scripts === "unwrap") t = t.replace(/[\^_]\{([^{}]*)\}/g, "$1");
   t = t.replace(/(^|[^\p{L}\p{N})\].}])[-\u2212\u2013](?=[0-9])/gu, "$1\u2212");
-  return t.replace(/ +/g, " ").trim();
+  return t.replace(/\s+/g, " ").trim();
 }
+
+/** A cell as compared by `table-cells`: `readCell` with raised and lowered runs kept. */
+export const cellKey = (s: string): string => readCell(s, "keep");
 
 const multiset = (xs: string[]): Map<string, number> => {
   const m = new Map<string, number>();
@@ -159,7 +181,7 @@ export function alnumKey(s: string): string {
 
 const clip = (cells: string[]): string => {
   const s = cells.filter((c) => c.trim() !== "").join(" | ");
-  return s.length > 90 ? `${s.slice(0, 90)}…` : s;
+  return clipText(s, 90);
 };
 
 const list = (xs: string[], max = 12): string => (xs.length > max ? `${xs.slice(0, max).join(", ")} … (${xs.length} in all)` : xs.join(", "));
@@ -190,8 +212,9 @@ export function splitRowRaw(line: string): string[] {
 }
 
 /**
- * A bundle cell's markdown backslash escapes undone: a backslash before ASCII punctuation (CommonMark) gives the
- * punctuation, so provider\_calls reads provider_calls. Any other backslash is text, and a doubled one is one.
+ * Markdown backslash escapes undone: a backslash before ASCII punctuation (CommonMark) gives the punctuation, so
+ * provider\_calls reads provider_calls. Any other backslash is text, and a doubled one is one. The prose readers
+ * (`text`, hyphens, figure phrases) use it; table cells are read by micromark (`renderedRow`).
  */
 export function unescapeMarkdown(s: string): string {
   return s.replace(/\\([\x21-\x2f\x3a-\x40\x5b-\x60\x7b-\x7e])/g, "$1");
@@ -247,23 +270,73 @@ export function unwrapEmphasis(s: string): string {
 }
 
 /**
- * A bundle cell as it renders: code spans and paired emphasis (CommonMark's flanking rules) unwrapped, then the
- * escapes undone. A printed asterisk ("419*", footnote stars on both numbers of a ratio) and an underscore inside a
- * word ("output_type", "q_{ℒ}") stay. The truth records the words, not their weight.
+ * Markdown read the way a viewer shows it: micromark 4 with GFM, the parser the repo's own Markdown tests read with.
+ * Raw HTML is passed to the browser, as `prose_rules.hidden_markup` reads it, so a tag's source is no text a reader
+ * sees, with two exceptions: `<sup>` and `<sub>` stay as written, for `readCell` to read as a raised or lowered run,
+ * and `<br>` separates the words either side.
  */
-export function renderedCell(s: string): string {
-  return unescapeMarkdown(unwrapEmphasis(s.replace(/(?<!\\)`([^`]+)`/g, "$1")));
+const MARKDOWN: Options = {
+  extensions: [gfm()],
+  htmlExtensions: [
+    gfmHtml(),
+    {
+      exit: {
+        htmlTextData(token) {
+          const tag = this.sliceSerialize(token);
+          if (/^<\/?su[bp]\s*>$/i.test(tag)) this.raw(this.encode(tag));
+          else if (/^<br\s*\/?>$/i.test(tag)) this.raw(" ");
+        },
+        htmlFlowData() {},
+      },
+    },
+  ],
+};
+
+const ENTITY: Record<string, string> = { quot: '"', lt: "<", gt: ">", amp: "&" };
+/** The text of micromark's HTML: its own tags dropped (an image's alt text is not shown as text), its escapes undone. */
+const shownText = (html: string): string => html.replace(/<[^>]*>/g, "").replace(/&(quot|lt|gt|amp);/g, (_m, n: string) => ENTITY[n] as string);
+
+/**
+ * The cells of one pipe row as a viewer shows them. micromark splits the row and renders each cell, so emphasis,
+ * code spans, strikethrough and links are unwrapped, escapes and character references undone, and a printed
+ * asterisk ("419*") or an underscore inside a word ("output_type", "q_{ℒ}") stays. The row is read as a table's
+ * header row, at the one width at which GFM reads a table from it. Null when it reads none at any width.
+ */
+export function renderedRow(line: string): string[] | null {
+  const t = line.trim();
+  const guess = splitRowRaw(t).length;
+  const widths = [guess, ...Array.from({ length: t.split("|").length }, (_v, i) => i + 1).filter((n) => n !== guess)];
+  for (const n of widths) {
+    const head = /^<table>\n<thead>\n<tr>\n([\s\S]*?)<\/tr>\n<\/thead>/.exec(micromark(`${t}\n|${" - |".repeat(n)}\n`, MARKDOWN));
+    if (head) return [...(head[1] as string).matchAll(/<th>([\s\S]*?)<\/th>/g)].map((m) => shownText(m[1] as string).trim());
+  }
+  return null;
 }
 
-/** Rows of every pipe grid in a part file, raw cell text, separator rows and rows with no text left out. */
-export function rawGrid(text: string): string[][] {
+/**
+ * A piece of one Markdown line (a cell named in a sentence, a header path) read on its own as a viewer shows it,
+ * by the same parser as `renderedRow`. A no-break space before it keeps it one paragraph line (no heading, list or
+ * quote starts after one) and reads as the line's start, since CommonMark counts it as whitespace.
+ */
+export function renderedCell(s: string): string {
+  const p = /^<p>\u00a0([\s\S]*)<\/p>\n?$/.exec(micromark(`\u00a0${s}`, MARKDOWN));
+  if (!p) throw new Error(`renderedCell: no paragraph for ${JSON.stringify(s)}`);
+  return shownText(p[1] as string).trim();
+}
+
+/**
+ * Rows of every pipe grid in a part file, each cell as a viewer shows it (`renderedRow`); separator rows and rows
+ * whose source holds nothing but spaces, stars and backticks left out. A line GFM reads no row from keeps its raw
+ * cells.
+ */
+export function gridRows(text: string): string[][] {
   const rows: string[][] = [];
   for (const line of text.split("\n")) {
     const t = line.trim();
     if (!t.startsWith("|") || SEPARATOR_ROW.test(t)) continue;
     const cells = splitRowRaw(t);
     if (cells.every((c) => c.replace(/[*`\s]/g, "") === "")) continue;
-    rows.push(cells);
+    rows.push(renderedRow(t) ?? cells);
   }
   return rows;
 }
@@ -302,7 +375,7 @@ function bundleGrids(dir: string): Map<string, string[][] | string> | string {
       grids.set(num, `${o.part} is missing`);
       continue;
     }
-    const rows = rawGrid(readFileSync(f, "utf8")).map((r) => r.map(renderedCell));
+    const rows = gridRows(readFileSync(f, "utf8"));
     grids.set(num, rows.length > 0 ? rows : `${o.part} holds no grid rows`);
   }
   return grids;
@@ -354,7 +427,7 @@ export function gridTruthProblem(labels: string[], grids: unknown): string | nul
   return null;
 }
 
-const quote = (s: string): string => JSON.stringify(s.length > 60 ? `${s.slice(0, 60)}…` : s);
+const quote = (s: string): string => JSON.stringify(clipText(s, 60));
 
 /**
  * The `table-cells` verdict for a grid whose shape lets it be aligned with the truth: `head` header rows (between
@@ -364,7 +437,7 @@ const quote = (s: string): string => JSON.stringify(s.length > 60 ? `${s.slice(0
  * A column's header text, top to bottom. Fragments join with a space, except after one that ends in a hyphen: a
  * compound broken at a line end ("Hand-" over "offs") reads "Hand-offs", while "inte-" over "grations" stays wrong.
  */
-const columnText = (cells: string[]): string =>
+export const columnText = (cells: string[]): string =>
   cells
     .map((c) => c.trim())
     .filter((c) => c !== "")
@@ -522,4 +595,65 @@ export function checkTableGrids(dir: string, labels: string[], grids: TableGridT
     );
   }
   return out;
+}
+
+/** A pipe table of paper text in paper.md: its line, its raw lines, and the number of the table head it is under. */
+export interface MdPipeTable {
+  line: number;
+  text: string;
+  table: string | null;
+}
+
+/**
+ * The table-md family: one verdict per printed table, passing when paper.md's pipe tables under its head, rows in
+ * order, equal the grid of its part file (index.json's table object) cell for cell; and one verdict for pipe tables
+ * under no printed table's head, which no part file holds.
+ */
+export function checkPipeTables(dir: string, labels: string[], tables: MdPipeTable[]): Verdict[] {
+  const fam = "table-md";
+  const bundle = bundleGrids(dir);
+  const nums = labels.map(tableNumber);
+  const out: Verdict[] = [];
+  for (const [i, label] of labels.entries()) {
+    const num = nums[i] as string;
+    const mine = tables.filter((t) => t.table === num);
+    const part = typeof bundle === "string" ? bundle : (bundle.get(num) ?? `index.json has no table object numbered ${num}`);
+    if (mine.length === 0) {
+      out.push({ family: fam, item: label, pass: false, reason: `paper.md writes no pipe table under the head of ${label}${typeof part === "string" ? "" : ", while its part file holds one"}` });
+      continue;
+    }
+    const where = `L${mine.map((t) => t.line).join(", L")}`;
+    if (typeof part === "string") {
+      out.push({ family: fam, item: label, pass: false, reason: `the pipe table at ${where} has no part file to equal: ${part}` });
+      continue;
+    }
+    const rows = mine.flatMap((t) => gridRows(t.text));
+    const diff = gridDifference(rows, part);
+    out.push(
+      diff === null
+        ? { family: fam, item: label, pass: true, reason: `the pipe table at ${where} equals its part file, ${rows.length} rows` }
+        : { family: fam, item: label, pass: false, reason: `the pipe table at ${where} differs from its part file: ${diff}` },
+    );
+  }
+  const strays = tables.filter((t) => t.table === null || !nums.includes(t.table));
+  out.push(
+    strays.length === 0
+      ? { family: fam, item: "strays", pass: true, reason: "every pipe table of paper text is under a printed table's head" }
+      : { family: fam, item: "strays", pass: false, reason: `pipe tables under no printed table's head, which no part file holds: ${strays.map((t) => `L${t.line}${t.table === null ? "" : ` (Table ${t.table})`}`).join(", ")}` },
+  );
+  return out;
+}
+
+/** The first difference between two grids, or null when they are equal cell for cell. */
+function gridDifference(a: string[][], b: string[][]): string | null {
+  for (let r = 0; r < Math.max(a.length, b.length); r++) {
+    const x = a[r];
+    const y = b[r];
+    if (x === undefined) return `the part file has ${b.length} rows, paper.md ${a.length}`;
+    if (y === undefined) return `paper.md has ${a.length} rows, the part file ${b.length}`;
+    if (x.length !== y.length) return `row ${r + 1} has ${x.length} cells in paper.md, ${y.length} in the part file`;
+    const c = x.findIndex((v, k) => v !== y[k]);
+    if (c >= 0) return `row ${r + 1}, column ${c + 1}: paper.md ${quote(x[c] as string)}, the part file ${quote(y[c] as string)}`;
+  }
+  return null;
 }

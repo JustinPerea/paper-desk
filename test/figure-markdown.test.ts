@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { dirname, join, relative, resolve } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import ts from "typescript";
 import { micromark } from "micromark";
 import { gfm, gfmHtml } from "micromark-extension-gfm";
 import type { ChartJson } from "../agent/lib/chart-math";
@@ -198,13 +199,140 @@ test("a line break in a label code places can't end a table row or start a block
   assert.ok(out.includes(`<td>Claude Code Opus 5.5</td>\n<td>Grp # Owned &lt;img src=x onerror=alert(1)&gt; | a | b | - item</td>`), out.slice(0, 2000));
 });
 
-test("nothing outside test/ imports the Markdown parser: it is a devDependency for these tests", () => {
-  const files = (d: string): string[] => readdirSync(d).flatMap((n) => {
-    const p = join(d, n);
-    return statSync(p).isDirectory() ? (n === "node_modules" ? [] : files(p)) : /\.(?:[cm]?[jt]s|tsx?)$/.test(n) ? [p] : [];
-  });
-  const users = ["agent", "lib", "scripts", "harness", "evals"].flatMap((d) => files(join(ROOT, d))).filter((p) => /micromark/.test(readFileSync(p, "utf8")));
-  assert.deepEqual(users, []);
+/**
+ * What production code reaches through its imports. Production is every source file under agent/, harness/, evals/
+ * and scripts/ except scripts/acceptance.ts, the acceptance checker's command line, which runs only from the tests and
+ * by hand. The walk follows static, re-export, side-effect and dynamic imports and require calls through relative
+ * paths into any folder (lib/ included); a bare specifier ends it at its package. A type-only import counts, the safe
+ * side. `extra` adds files by absolute path, for the tests that a new import is caught. A module can also load one by
+ * a name the walk doesn't follow (a template literal, createRequire, import.meta.resolve, a path handed to a command),
+ * so `named` lists every string, template piece, identifier and regular expression of a reached module, outside its
+ * comments, that holds "micromark" or "acceptance", read from the module's syntax tree.
+ */
+const SOURCE = /\.(?:[cm]?[jt]s|tsx)$/;
+const SPECIFIERS = [
+  /\b(?:import|export)\b[^"'`;]*?\bfrom\s*["']([^"']+)["']/g,
+  /\bimport\s*["']([^"']+)["']/g,
+  /\b(?:import|require)\s*\(\s*["']([^"']+)["']\s*\)/g,
+];
+const CHECKER = /^(?:lib\/acceptance[^/]*\.ts|scripts\/acceptance\.ts)$/;
+const NAMED = /micromark|acceptance/i;
+/** The leaf tokens of a module's syntax tree (strings, template pieces, identifiers, numbers, regular expressions) that match NAMED; comments are trivia, outside every token. */
+function namedTokens(file: string, src: string): string[] {
+  const kind = /\.tsx$/.test(file) ? ts.ScriptKind.TSX : /\.[cm]?js$/.test(file) ? ts.ScriptKind.JS : ts.ScriptKind.TS;
+  const sf = ts.createSourceFile(file, src, ts.ScriptTarget.Latest, true, kind);
+  const out: string[] = [];
+  const visit = (n: ts.Node): void => {
+    let leaf = true;
+    ts.forEachChild(n, (c) => {
+      leaf = false;
+      visit(c);
+    });
+    if (leaf && n.kind !== ts.SyntaxKind.EndOfFileToken) {
+      const text = src.slice(n.getStart(sf), n.end);
+      if (NAMED.test(text)) out.push(text.slice(0, 80));
+    }
+  };
+  visit(sf);
+  return out;
+}
+function productionReach(extra = new Map<string, string>()): { modules: number; parser: string[]; checker: string[]; unresolved: string[]; named: string[] } {
+  const files = (d: string): string[] =>
+    existsSync(d) ? readdirSync(d).flatMap((n) => {
+      const p = join(d, n);
+      return statSync(p).isDirectory() ? (n === "node_modules" ? [] : files(p)) : SOURCE.test(n) ? [p] : [];
+    }) : [];
+  const production = (p: string) => /^(?:agent|harness|evals|scripts)\//.test(relative(ROOT, p)) && !CHECKER.test(relative(ROOT, p));
+  const roots = [...["agent", "harness", "evals", "scripts"].flatMap((d) => files(join(ROOT, d))), ...extra.keys()].filter(production);
+  const isFile = (p: string) => extra.has(p) || (existsSync(p) && statSync(p).isFile());
+  const local = (from: string, spec: string): string | null => {
+    const base = resolve(dirname(from), spec);
+    const tries = [base, ...[".ts", ".tsx", ".mts", ".cts", ".js", ".mjs", ".cjs"].map((e) => base + e), base.replace(/\.[cm]?js$/, ".ts"), join(base, "index.ts"), join(base, "index.js")];
+    return tries.find(isFile) ?? null;
+  };
+  const by = new Map<string, string | null>(roots.map((r) => [r, null]));
+  const chain = (p: string): string => {
+    const out: string[] = [];
+    for (let q: string | null | undefined = p; q; q = by.get(q)) out.unshift(relative(ROOT, q));
+    return out.join(" → ");
+  };
+  const queue = [...roots];
+  const parser: string[] = [], checker: string[] = [], unresolved: string[] = [], named: string[] = [];
+  while (queue.length) {
+    const f = queue.shift() as string;
+    const src = extra.get(f) ?? readFileSync(f, "utf8");
+    if (!CHECKER.test(relative(ROOT, f))) for (const t of namedTokens(f, src)) named.push(`${chain(f)}: ${t}`);
+    for (const re of SPECIFIERS)
+      for (const m of src.matchAll(re)) {
+        const spec = m[1] as string;
+        if (spec.startsWith(".")) {
+          const t = local(f, spec);
+          if (!t) unresolved.push(`${chain(f)}: ${spec}`);
+          else {
+            if (CHECKER.test(relative(ROOT, t))) checker.push(`${chain(f)} → ${relative(ROOT, t)}`);
+            if (!by.has(t)) {
+              by.set(t, f);
+              queue.push(t);
+            }
+          }
+        } else if (/^micromark(?:-|\/|$)/.test(spec)) parser.push(`${chain(f)} → ${spec}`);
+      }
+  }
+  return { modules: by.size, parser, checker, unresolved, named };
+}
+
+test("the Markdown parser never reaches production code, and no production file imports the acceptance checker", () => {
+  const r = productionReach();
+  assert.ok(r.modules > 50, `${r.modules} modules`);
+  assert.deepEqual(r.parser, []);
+  assert.deepEqual(r.checker, []);
+  assert.deepEqual(r.unresolved, []);
+  assert.deepEqual(r.named, []);
   const pkg = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8"));
-  assert.ok(pkg.devDependencies.micromark && pkg.devDependencies["micromark-extension-gfm"] && !pkg.dependencies.micromark);
+  assert.ok(pkg.devDependencies.micromark && pkg.devDependencies["micromark-extension-gfm"]);
+  assert.ok(!pkg.dependencies.micromark && !pkg.dependencies["micromark-extension-gfm"]);
+});
+
+test("a production file that imports the acceptance checker or the parser, by any route, fails that test", () => {
+  const at = (p: string) => join(ROOT, p);
+  const probes: Array<[string, Record<string, string>, string[]]> = [
+    ["a static import", { "agent/zz-probe.ts": 'import { gridRows } from "../lib/acceptance-tables.ts";\n' }, ["agent/zz-probe.ts → lib/acceptance-tables.ts"]],
+    [
+      "a re-export without an extension, one module away",
+      { "agent/zz-probe.ts": 'import { x } from "../lib/zz-mid";\n', "lib/zz-mid.ts": 'export * from "./acceptance";\n' },
+      ["agent/zz-probe.ts → lib/zz-mid.ts → lib/acceptance.ts"],
+    ],
+    ["a dynamic import", { "evals/zz-probe.ts": 'const m = await import("../scripts/acceptance.ts");\n' }, ["evals/zz-probe.ts → scripts/acceptance.ts"]],
+    ["a require", { "harness/zz-probe.cjs": 'const t = require("../lib/acceptance-tables.ts");\n' }, ["harness/zz-probe.cjs → lib/acceptance-tables.ts"]],
+  ];
+  for (const [name, add, want] of probes) {
+    const r = productionReach(new Map(Object.entries(add).map(([p, src]) => [at(p), src])));
+    for (const w of want) assert.ok(r.checker.includes(w), `${name}: ${r.checker.join("; ")}`);
+    assert.ok(r.parser.some((p) => p.startsWith(want[0] as string)), `${name}: ${r.parser.join("; ")}`);
+  }
+  const direct = productionReach(new Map([[at("harness/zz-probe.ts"), 'import { micromark } from "micromark";\n']]));
+  assert.deepEqual(direct.parser, ["harness/zz-probe.ts → micromark"]);
+});
+
+test("a production file that names the acceptance checker or the parser outside its comments fails that test, by any loader", () => {
+  const at = (p: string) => join(ROOT, p);
+  const named = (file: string, src: string) => productionReach(new Map([[at(file), src]])).named;
+  const probes: Array<[string, string, string, string[]]> = [
+    ["a template-literal dynamic import", "agent/zz-probe.ts", "const m = await import(`../lib/acceptance-tables.ts`);\n", ["agent/zz-probe.ts: `../lib/acceptance-tables.ts`"]],
+    ["an import with attributes", "agent/zz-probe.ts", 'import t from "../lib/acceptance-tables.ts" with { type: "json" };\n', ['agent/zz-probe.ts: "../lib/acceptance-tables.ts"']],
+    [
+      "createRequire",
+      "harness/zz-probe.ts",
+      'import { createRequire } from "node:module";\nconst req = createRequire(import.meta.url);\nconst t = req("../lib/acceptance");\n',
+      ['harness/zz-probe.ts: "../lib/acceptance"'],
+    ],
+    ["import.meta.resolve", "evals/zz-probe.ts", 'const p = import.meta.resolve("../scripts/acceptance.ts");\n', ['evals/zz-probe.ts: "../scripts/acceptance.ts"']],
+    ["a path handed to a command", "scripts/zz-probe.mjs", 'spawnSync("node", ["--import", "tsx", "scripts/acceptance.ts"]);\n', ['scripts/zz-probe.mjs: "scripts/acceptance.ts"']],
+    // a name assembled from pieces is beyond a check of the text: this guards against a mistake, not against intent
+    ["the parser by a computed name", "agent/zz-probe.ts", "const m = await import(`${'micro'}mark`);\nconst n = await import(`micromark-extension-gfm`);\n", ["agent/zz-probe.ts: `micromark-extension-gfm`"]],
+    ["an identifier", "agent/zz-probe.ts", "export const acceptanceGrid = 1;\n", ["agent/zz-probe.ts: acceptanceGrid"]],
+  ];
+  for (const [name, file, src, want] of probes) assert.deepEqual(named(file, src), want, name);
+  // comments may name either: they load nothing
+  assert.deepEqual(named("agent/zz-probe.ts", "// lib/acceptance-tables.ts reads cells with micromark\n/** see scripts/acceptance.ts */\nexport const x = 1;\n"), []);
 });

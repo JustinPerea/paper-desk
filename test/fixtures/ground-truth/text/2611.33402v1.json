@@ -1,0 +1,1523 @@
+{
+"id": "2611.33402v1",
+"pages": 16,
+"tables": [
+{
+"label": "Table 1",
+"page": 2,
+"box": [
+306.1,
+74.2,
+518.9,
+266.5
+],
+"grid_match": [
+0.971,
+0.971
+]
+},
+{
+"label": "Table 2",
+"page": 5,
+"box": [
+80.3,
+75.5,
+279.7,
+204.3
+],
+"grid_match": [
+1.0,
+1.0
+]
+},
+{
+"label": "Table 3",
+"page": 5,
+"box": [
+310.6,
+75.8,
+520.0,
+244.1
+],
+"grid_match": [
+1.0,
+1.0
+]
+},
+{
+"label": "Table 4",
+"page": 6,
+"box": [
+329.6,
+75.6,
+501.0,
+189.3
+],
+"grid_match": [
+1.0,
+1.0
+]
+},
+{
+"label": "Table 5",
+"page": 11,
+"box": [
+72.1,
+77.6,
+523.2,
+259.8
+],
+"grid_match": [
+1.0,
+1.0
+]
+},
+{
+"label": "Table 6",
+"page": 12,
+"box": [
+73.6,
+77.3,
+521.6,
+272.0
+],
+"grid_match": [
+1.0,
+1.0
+]
+},
+{
+"label": "Table 7",
+"page": 12,
+"box": [
+328.9,
+358.8,
+501.7,
+432.8
+],
+"grid_match": [
+0.977,
+0.988
+]
+},
+{
+"label": "Table 8",
+"page": 13,
+"box": [
+71.1,
+75.1,
+254.7,
+215.0
+],
+"grid_match": [
+1.0,
+1.0
+]
+},
+{
+"label": "Table 9",
+"page": 15,
+"box": [
+177.0,
+75.8,
+418.3,
+233.2
+],
+"grid_match": [
+1.0,
+1.0
+]
+},
+{
+"label": "Table 10",
+"page": 15,
+"box": [
+72.9,
+319.4,
+287.1,
+415.9
+],
+"grid_match": [
+1.0,
+1.0
+]
+},
+{
+"label": "Table 11",
+"page": 15,
+"box": [
+328.0,
+319.6,
+502.6,
+449.9
+],
+"grid_match": [
+1.0,
+1.0
+]
+}
+],
+"figures": [
+{
+"label": "Figure 1",
+"number": "1",
+"page": 4,
+"box": [
+70.9,
+70.6,
+524.9,
+185.2
+],
+"caption_box": [
+70.6,
+195.6,
+524.4,
+253.3
+]
+},
+{
+"label": "Figure 2",
+"number": "2",
+"page": 6,
+"box": [
+79.3,
+70.6,
+280.0,
+218.8
+],
+"caption_box": [
+70.9,
+232.9,
+289.3,
+302.7
+]
+},
+{
+"label": "Figure 3",
+"number": "3",
+"page": 6,
+"box": [
+81.3,
+315.5,
+281.9,
+466.7
+],
+"caption_box": [
+70.5,
+480.8,
+289.1,
+526.7
+]
+},
+{
+"label": "Figure 4",
+"number": "4",
+"page": 16,
+"box": [
+77.3,
+149.3,
+282.0,
+271.8
+],
+"caption_box": [
+70.9,
+286.0,
+289.3,
+343.8
+]
+},
+{
+"label": "Figure 5",
+"number": "5",
+"page": 16,
+"box": [
+78.5,
+504.1,
+280.8,
+624.0
+],
+"caption_box": [
+70.9,
+638.2,
+290.9,
+695.9
+]
+}
+],
+"displays": [
+{
+"page": 3,
+"box": [
+374.1,
+465.6,
+525.1,
+492.7
+],
+"numbers": [
+"1"
+],
+"id": "display 1",
+"operators": {
+"=": 1,
+"−": 1
+},
+"fractions": 1,
+"alternates": [],
+"letters": "11ac̄c̄kkksvℒ𝒲"
+},
+{
+"page": 3,
+"box": [
+351.3,
+567.6,
+525.1,
+623.9
+],
+"numbers": [
+"2",
+"3",
+"4"
+],
+"id": "display 2",
+"operators": {
+"+": 1,
+"=": 3,
+"−": 1
+},
+"fractions": 0,
+"alternates": [],
+"letters": "001234aaaaaaddeggiiiiikkkkkkkkmmmmmmnrsxxxxxρρḡḡ"
+},
+{
+"page": 3,
+"box": [
+342.7,
+685.9,
+525.1,
+698.6
+],
+"numbers": [
+"5"
+],
+"id": "display 3",
+"operators": {
+"=": 1,
+"−": 2
+},
+"fractions": 0,
+"alternates": [],
+"letters": "15adikkkkrssvδδδ"
+}
+],
+"equation_numbers": [
+{
+"number": "1",
+"page": 3,
+"box": [
+512.4,
+473.4,
+525.1,
+484.3
+],
+"display": "display 1"
+},
+{
+"number": "2",
+"page": 3,
+"box": [
+512.4,
+567.8,
+525.1,
+578.7
+],
+"display": "display 2"
+},
+{
+"number": "3",
+"page": 3,
+"box": [
+512.4,
+589.5,
+525.1,
+600.4
+],
+"display": "display 2"
+},
+{
+"number": "4",
+"page": 3,
+"box": [
+512.4,
+611.1,
+525.1,
+622.0
+],
+"display": "display 2"
+},
+{
+"number": "5",
+"page": 3,
+"box": [
+512.4,
+686.3,
+525.1,
+697.2
+],
+"display": "display 3"
+}
+],
+"runs": [
+{
+"p": 1,
+"c": "r",
+"t": "partial routing trace-tuned delegation for resource-efficient agentic workflows siddharth arya 1 2 kshitij jain 2 1 university of toronto 2 georgian correspondence siddharth arya georgian io abstract ai models vary enormously in capability and price model routing exploits this by sending easier tasks to cheaper models however a single agentic task often combines easy and difficult subtasks making one model choice for the entire task inefficient we introduce partial routing which guides a frontier lead model to delegate suitable subtasks to a cheaper worker model from both models past runs we identify recurring subtasks and measure each model s quality and cost on them these measurements produce delegation guidance with a parameter δ controlling how much is delegated the lead decides when and what to delegate during execution without training either model on held-out tasks from vibench and terminal-bench 4 0 partial routing achieves higher mean task performance than the lead alone and task-level routing with δ 0 75 it raises the lead s vibench score from 70 2 to 78 5 at 19 lower cost and its terminal-bench pass rate from 54 to 61 at similar cost giving the lead only the subtask breakdown without a worker also reduces cost on both benchmarks and raises the terminal-bench pass rate these results show that analysis of past runs can support more efficient planning and more effective delegation with little cost and implementation overhead 1 introduction model routing assigns each request to the cheapest model likely to handle it exploiting the fact that many requests need only a fraction of a frontier model s capability ong et al 2025 chen et al 2024 both difficulty-estimation-based becker and garg 2026 and cascade-based routing are deployed by practitioners jain et al 2026 for their resource efficiency coding agents also now use routers to select optimal models for coding tasks based on measured context and complexity cursor team 2026 agents now complete tasks that span more and more hours of work kwa et al 2025 and benchmarks follow this trend swe-bench pro collects changes that take engineers up to days deng et al 2026 and terminal-bench 4 0 allows runs of up to eight hours marten 2026 within the larger job an agent completes a sequence of subtasks that differ in difficulty assigning the entire task to a frontier model spends frontier prices on routine work assigning it to a cheaper model exposes the difficult subtasks to that model s failures coding subagent tools already let a lead agent delegate work during a rollout claude code for example can automatically spawn workers with separate contexts and configurable models anthropic 2025 such unguided subagents provide the mechanism for dynamic delegation but what gets delegated and as a consequence the cost and quality is left entirely to the lead model s choice trained orchestrators learn when to delegate from outcomes at the price of training the lead and retraining it when models change section 2 effective delegation should be dynamic improvised as work emerges during the rollout and informed based on measured model quality and cost on the target workload for production use it should also leave model weights untouched so that it applies to proprietary frontier models and has less adoption overhead to address this we introduce partial routing a method that tunes delegation from solo rollouts of the lead and worker models an llm annotator identifies recurring subtasks in traces and an llm judge scores each model s work on each subtask measured costs and quality gaps compile into a delegation policy and a parameter δ gives control over how much work is delegated the lead receives this policy in its prompt and chooses the scope and timing of each hand-off the lead s weights remain fixed as table 1 shows this makes our method of delegation uniquely dynamic informed",
+"h": [
+[
+105,
+"mea",
+"surements"
+],
+[
+117,
+"dele",
+"gated"
+],
+[
+125,
+"dele",
+"gate"
+],
+[
+188,
+"giv",
+"ing"
+],
+[
+195,
+"with",
+"out"
+],
+[
+203,
+"bench",
+"marks"
+],
+[
+231,
+"imple",
+"mentation"
+],
+[
+332,
+"bench",
+"marks"
+],
+[
+434,
+"an",
+"thropic"
+],
+[
+482,
+"re",
+"training"
+],
+[
+494,
+"impro",
+"vised"
+],
+[
+502,
+"in",
+"formed"
+],
+[
+527,
+"ap",
+"plies"
+],
+[
+586,
+"del",
+"egation"
+]
+]
+},
+{
+"p": 1,
+"c": "x",
+"t": "1 arxiv 2611 33402v1 cs ai 24 nov 2026"
+},
+{
+"p": 2,
+"c": "r",
+"t": "and controllable without training any model we evaluate on two benchmarks built from real workloads appendix g in vibench zhong et al 2026 an agent builds a full-stack web application from a product requirements document prd drawn from production traces on the replit platform 1 in terminal-bench 4 0 merrill et al 2026 an agent completes command-line tasks inspired by real workflows partial routing can be deployed at two levels the profiled subtasks as a plan for the lead alone or the full delegation policy with a worker we compare both with baselines that teams can deploy today unguided delegation and an off-the-shelf router and with a hindsight oracle router unguided delegation gains 5 3 points over the lead alone on vibench but none on terminal-bench our plan alone without worker cuts the lead s cost by 39 on vibench and 16 on terminal-bench at a similar or higher score the full policy has the highest mean score on both benchmarks 8 3 points above the lead alone on vibench at 19 lower cost our contributions are 1 a profiling method that attributes long agent rollouts to recurring subtasks with quality scores and tiers that are stable across repeated runs 2 a policy that compiles subtask quality and cost into delegation guidance so that parts of a task can be routed and 3 a controlled evaluation of guided delegation against solo models task-level routers and unguided out-of-the-box delegation of frontier leads to cheaper workers 2 related work task-level routing routellm learns model selection from preference data ong et al 2025 frugalgpt learns to cascade from weaker to stronger models based on model confidence chen et al 2024 moslem and kelleher 2026 survey many more task-level routers agent-as-a-router brings this to coding with a fine-tuned agent that picks one model per task and stores verified outcomes in a memory zhou et al 2026 and system one models such as jev pick a model from short model descriptions almeida 2026 these learned task-level routers mostly train on measured outcomes and expose a threshold or budget for control but fix one model for the whole rollout our oracle and 1 replit is a georgian portfolio company replit represents a subset of the firm s investments and may not be representative of the firm s investment experience or performance as a whole",
+"h": [
+[
+29,
+"applica",
+"tion"
+],
+[
+43,
+"plat",
+"form"
+],
+[
+102,
+"off",
+"the-shelf"
+],
+[
+231,
+"mod",
+"els"
+],
+[
+236,
+"out-of-the",
+"box"
+],
+[
+243,
+"work",
+"ers"
+],
+[
+252,
+"se",
+"lection"
+],
+[
+260,
+"fru",
+"galgpt"
+],
+[
+330,
+"task",
+"level"
+],
+[
+376,
+"representa",
+"tive"
+]
+]
+},
+{
+"p": 2,
+"c": "t",
+"t": "approach dynamic informed tuned control-lable tuning cost task-level routing learned routers router training subtask routing model-card-based benchmark profiles unguided subagents none learning from trajectories trained orchestrators training the lead partial routing trace profiling no training",
+"in": "Table 1"
+},
+{
+"p": 2,
+"c": "r",
+"t": "table 1 approaches grouped as in section 2 dynamic delegation is decided during the rollout informed tuned decisions draw on measured outcomes controllable the user sets how much work goes to the cheaper model partly jev baselines represent them section 4 3 subtask routing before and during execution topaz assigns models to user-specified subtasks before execution from profiles that map public benchmark scores onto general skills okamoto et al 2026 such model-card-based subtask routers are controllable but draw on benchmark scores rather than measurements on the target workload and their assignments stay fixed during execution subagent tools anthropic 2025 and recursive language models zhang et al 2025 split work during execution but with these unguided subagents the lead delegates on its own judgment with no measured outcomes and little user control evaluations of such delegation have used same-model subagents mao et al 2026 designed delegation instructions ding et al 2026 or search and research workloads anthropic 2026 our unguided baseline measures it with a cheaper worker on long coding tasks learning delegation from trajectories past rollouts can inform delegation through a model s weights or its context trained orchestrators take the first route puppeteer uses a policy trained by reinforcement learning to select agents as the task evolves dang et al 2025 uno-orchestra learns selective delegation with a cost-penalized reward cui et al 2026 and fugu-ultra learns to write a full execution workflow from the task description",
+"h": [
+[
+54,
+"be",
+"fore"
+],
+[
+61,
+"bench",
+"mark"
+],
+[
+95,
+"sub",
+"agent"
+],
+[
+101,
+"lan",
+"guage"
+],
+[
+109,
+"dur",
+"ing"
+],
+[
+131,
+"eval",
+"uations"
+],
+[
+153,
+"re",
+"search"
+]
+]
+},
+{
+"p": 2,
+"c": "x",
+"t": "2"
+},
+{
+"p": 3,
+"c": "r",
+"t": "tang et al 2026 they fix the cost quality trade-off at training time and must be retrained when the models change an upfront cost that inference-cost comparisons omit methods such as expel zhao et al 2024 gepa agrawal et al 2026 and ace zhang et al 2026 take the second route distilling traces into instructions prompts or context but do not apply it to model routing partial routing takes this lightweight second route for delegation at about 30 of profiling on vibench appendix a 3 partial routing figure 1 shows our complete pipeline from solo traces to guidance for delegation during execution 3 1 taxonomy tasks subtasks and delegation an agent solves a task x through a rollout e 1 e t of messages and tool calls an evaluator deterministic or llm-based assigns the completed task a score r x 0 100 s s 1 s k is a set of recurring subtasks such as planning implementation and verification each logged step e t receives one label s k and a subtask can recur throughout a rollout a delegation is an assignment scoped dynamically by the lead model l and executed by the worker w the policy π δ s delegate conditional keep guides the lead to delegate decide case by case or retain each subtask a delegate subtask tool starts a worker with the lead s tools a shared workspace and a fresh context each brief states the objective relevant files constraints and acceptance criteria the worker returns a report when it completes the assignment or reaches its step limit a cap on the number of model calls it may make 3 2 profiling solo rollouts first each model solves a set of tasks t alone we retain the traces token counts and final evaluation results subtask annotation an llm annotator processes the solo rollouts e 1 e t one at a time from the first rollout it processes it seeds s with the subtasks it observes for each subsequent rollout it receives the trace and the current subtask set s with identifiers names and definitions it assigns every step e t to a subtask s k pulling from s or adding a subtask when recurring work matches no existing subtask updating s for the next rollout a final consolidation call merges duplicate subtasks and updates step assignments accordingly no rollout is re-annotated this method ensures that our cost grows only linearly with additional rollouts and it also allows practitioners to build a delegation policy from traces with sensitive user data that they cannot retain appendix d cost and quality for model m l w subtask s k and task i cost c m k i is the token cost of the attributed steps each step is charged for the single model request that produced it priced from that request s measured uncached-input cached-input and output tokens so step costs sum exactly to the rollout s measured token totals we average c m k i over all tasks that contain that subtask to obtain c̄ m k an llm judge sees the task specification both models attributed steps under anonymous a b labels and their final test results and returns a quality score q m k i 0 1 on a fixed rubric with its confidence appendix b annotation and judging are fully automated section 5 1 reports their stability over repeated runs 3 3 compiling the delegation policy each subtask now has cost and quality estimates for both the lead m l and the worker m w for each subtask the estimated cost saving from delegating it is",
+"h": [
+[
+9,
+"trade",
+"off"
+],
+[
+51,
+"distill",
+"ing"
+],
+[
+128,
+"eval",
+"uator"
+],
+[
+183,
+"dy",
+"namically"
+],
+[
+240,
+"rele",
+"vant"
+],
+[
+255,
+"as",
+"signment"
+],
+[
+302,
+"pro",
+"cesses"
+],
+[
+331,
+"roll",
+"out"
+],
+[
+348,
+"as",
+"signs"
+],
+[
+384,
+"sub",
+"tasks"
+],
+[
+436,
+"sub",
+"task"
+],
+[
+551,
+"judg",
+"ing"
+]
+]
+},
+{
+"p": 3,
+"c": "e",
+"t": "sav k 1 c̄ w k c̄ l k 1",
+"in": "display 1"
+},
+{
+"p": 3,
+"c": "r",
+"t": "quality risk combines the mean and worst-case quality drop when the worker replaces the lead over tasks where both models performed the subtask with d k i q l k i q w k i",
+"h": [
+[
+22,
+"sub",
+"task"
+]
+]
+},
+{
+"p": 3,
+"c": "e",
+"t": "ḡ k max 0 mean i d k i 2 g max k max 0 max i d k i 3 risk k 1 ρ ḡ k ρg max k 4",
+"in": "display 2"
+},
+{
+"p": 3,
+"c": "r",
+"t": "the weight ρ moves the penalty from the average drop ρ 0 to the worst case ρ 1 penalizing inconsistent quality we fix ρ 0 5 and compute"
+},
+{
+"p": 3,
+"c": "e",
+"t": "d k δ δ sav k 1 δ risk k 5",
+"in": "display 3",
+"j": [
+4
+]
+},
+{
+"p": 3,
+"c": "r",
+"t": "larger δ gives savings more weight so more work is delegated a subtask is delegate when d k τ keep when d k τ and conditional otherwise the threshold set at τ 0 15 sets how many decisions are left to the lead during",
+"h": [
+[
+25,
+"condi",
+"tional"
+]
+]
+},
+{
+"p": 3,
+"c": "x",
+"t": "3"
+},
+{
+"p": 4,
+"c": "f",
+"t": "offline once per model pair from solo rollouts no training online on every new task 1 run solo then tag steps l lead õ á f ã á steps subtasks w worker õ á f ã steps subtasks a û llm annotator s õ á f ã subtask set 2 score subtasks j 8 llm judge rates both models quality saving 87 õ 86 á 77 f 91 ã 61 3 compile policy quality saving δ policy π δ planning keep õ data model delegate á backend conditional f markup delegate ã verification conditional 4 delegate during the rollout l lead π δ w worker k á c ã c õ d f d brief report fresh context one rollout shared workspace",
+"in": "Figure 1"
+},
+{
+"p": 4,
+"c": "r",
+"t": "figure 1 partial routing offline the lead and the worker each do the same tasks alone and an llm annotator then tags each step of their rollouts gray with a recurring subtask from a set s an llm judge scores both models on each subtask and δ turns quality and cost saving into delegation tiers online the lead follows this policy and briefs a fresh worker whenever it hands off a subtask the five subtasks their scores and their tiers at δ 0 40 are from table 2 the rollout a larger τ makes more subtasks conditional while a smaller τ fixes more subtasks as delegate or keep coordination subtasks such as planning and wrap-up which the consolidation call marks as non-delegable stay keep at every δ and low-confidence subtasks appendix a stay conditional the lead s prompt lists each subtask s identifier one-line definition and tier schema guidance appendix e fixed for the whole rollout a prose variant that adds scores and advice from the judge s rationales is analyzed in appendix f 4 experimental setup 4 1 benchmarks and splits vibench zhong et al 2026 evaluates agents that build full-stack web applications from a prd in an empty container a browser-driving evaluation agent runs test plans against the result and we report the mean plan score per application 0 100 we profile on five applications and report results on ten held-out ones profiling-set results in appendix k on terminal-bench 4 0 merrill et al 2026 marten 2026 an agent completes a command-line task in a container and passes if the task s pre-written tests pass we profile on 12 tasks and report the pass rate on 23 held-out ones we use each benchmark s built-in automatic grading 4 2 models harness and accounting on vibench the lead is glm 5 2 and the worker is minimax m3 their list input output prices are 1 40 4 40 and 0 30 1 20 per million tokens respectively and cached input is charged at 10 of the input price both run in the vibench openhands harness with a terminal file editor and task tracker routed arms add the delegation tool and share one base prompt we run the baselines section 4 3 and partial routing at δ 0 10 0 40 0 75 three times each to account for build and evaluation noise on terminal-bench the lead is gpt-6 1 sol and the worker gpt-6 luna at 2 10 and 0 10 0 50 per million input output tokens respectively they run in a separate simpler harness with the same delegation tool profiler ρ and τ and every method runs twice appendix h lists the step and hand-off limits of every arm on both benchmarks appendix m describes a second model pair on each benchmark 4 3 baselines solo and unguided baselines each solo model completes the task alone unguided delegation gives the lead the delegation tool and base routing prompt but no profile it is the primary control for the profile task-level oracle router with hindsight of each solo model s mean score per task the oracle picks the cheaper model whose score clears a threshold θ 0 10 100 and otherwise the higher-scoring one tables report θ 100 its highest-scoring setting as a ceiling on task-level routing figure 2 sweeps θ jev router jev almeida 2026 a system one model built for fast structured choices reads the prd on terminal-bench the task instruction and a short card per model and sends the task to the model it assigns the higher probability appendix i lead with a subtask plan partial routing can also be deployed without a worker the lead works",
+"h": [
+[
+96,
+"con",
+"ditional"
+],
+[
+142,
+"identi",
+"fier"
+],
+[
+203,
+"evalua",
+"tion"
+],
+[
+326,
+"to",
+"kens"
+],
+[
+358,
+"delega",
+"tion"
+],
+[
+534,
+"higher",
+"scoring"
+],
+[
+541,
+"highest",
+"scoring"
+],
+[
+593,
+"ap",
+"pendix"
+]
+]
+},
+{
+"p": 4,
+"c": "x",
+"t": "4"
+},
+{
+"p": 5,
+"c": "t",
+"t": "quality saving tier at δ subtask q l q w 10 40 75 planning 8 2 0 1 6 4 0 1 87 k k k project scaffold 7 6 0 1 6 0 0 2 84 c d d data model db 8 5 0 0 6 8 0 2 86 k d d backend logic 7 1 0 0 5 2 0 2 77 k c d markup styling 7 2 0 0 7 2 0 1 91 c d d client scripting 5 8 0 1 4 2 0 1 77 c c c environment 7 4 0 2 7 8 0 1 80 c d d verification 6 4 0 2 4 4 0 1 61 k c d wrap-up 7 4 0 3 5 4 0 2 75 k k k",
+"in": "Table 2"
+},
+{
+"p": 5,
+"c": "r",
+"t": "table 2 subtask quality 0 10 sd over four judge re-runs cost saving and tiers from five profiling applications d delegate c conditional k keep coordination low confidence appendices a and c give details alone with the profiled subtasks in its prompt as a proposed plan for the task and no delegation tool or prompt appendix j this baseline needs no quality judging and no worker at deployment we also compare it to our full policy to isolate the uplift from routing alone 5 results 5 1 the learned subtask profiles on vibench the annotator induced 9 subtasks from the 1 055 steps of the ten solo profiling traces table 2 the worker is 61 91 cheaper on every subtask while quality gaps vary more across subtasks the worker matches or beats the lead on markup and environment configuration but trails by about two points on backend logic and verification the tier columns show the delegation policy the lead model receives engineers can see before deployment which subtasks will be handed off at each δ and why additionally since tiers are plain text in the lead s prompt any of them can easily be overridden a production team may want to keep certain sensitive logic such as authentication and session handling with the lead regardless of savings across four judge re-runs quality scores vary by at most 0 3 points far below the 2-point gaps between the models and every re-run reproduces all tiers at δ 0 75 appendix c on terminal-bench the annotator induced six subtasks from the 12 profiling tasks averaged over subtasks the worker scores 2 3 points lower than the lead and is 79 cheaper table 10 appendix l",
+"h": [
+[
+18,
+"ap",
+"plications"
+],
+[
+109,
+"ta",
+"ble"
+],
+[
+126,
+"sub",
+"tasks"
+],
+[
+165,
+"de",
+"ployment"
+],
+[
+216,
+"sav",
+"ings"
+],
+[
+251,
+"terminal",
+"bench"
+]
+]
+},
+{
+"p": 5,
+"c": "t",
+"t": "vibench terminal-bench score cost pass cost method 0 100 task-level routing lead alone 70 2 0 83 54 3 1 17 worker alone 46 9 0 20 8 7 0 39 jev 60 5 0 72 50 0 1 05 oracle hindsight 71 0 0 79 58 7 0 84 ours plan only 68 9 0 50 58 7 0 99 subtask-level routing unguided 75 6 0 59 54 3 1 07 ours δ 0 10 65 4 0 60 54 3 0 98 ours δ 0 40 72 9 0 66 54 3 1 08 ours δ 0 75 78 5 0 67 60 9 1 19",
+"in": "Table 3"
+},
+{
+"p": 5,
+"c": "r",
+"t": "table 3 results on the ten held-out vibench applications mean of three runs and 23 held-out terminal-bench tasks mean of two runs costs are per build or task bold marks the best score and pass rate sections 4 2 and 4 3 define the models and baselines 5 2 cost savings and quality increase on vibench partial routing at δ 0 75 scores 78 5 at 0 67 per build 8 3 points above the lead alone at 19 lower cost table 3 figure 2 unguided delegation already cuts the lead s cost by 29 and gains 5 3 points partial routing adds 2 9 points to this for 0 08 more per build both task-level routers score lower at higher cost the hindsight oracle at most 71 0 at 0 79 and jev 60 5 at 0 72 giving the lead the subtask list alone notably reduces cost while maintaining performance on terminal-bench where the worker passes only 8 7 of tasks alone partial routing at δ 0 75 passes 60 9 the most of any method against 54 3 for both the lead alone and unguided delegation and 58 7 for both the hindsight oracle and the lead with the plan figure 3 here its gain is in quality rather than cost it costs 1 19 per task about the lead s 1 17 surprisingly giving the solo lead the subtask breakdown alone raises the pass rate while cutting cost we also ran partial routing at δ 0 75 once with a second pair on each benchmark appendix m on vibench with gpt-6 1 sol leading gpt-6 luna it scores 88 2 at 37 of sol s cost 5 2 points below sol alone and 14 6 above luna alone on terminal-bench with kimi k3 1 pro leading deepseek v4 1 flash it passes 65 2 of tasks against 60 9 for kimi and 30 4 for deepseek alone at 8 lower cost than kimi",
+"h": [
+[
+8,
+"applica",
+"tions"
+],
+[
+16,
+"terminal",
+"bench"
+],
+[
+36,
+"sec",
+"tions"
+],
+[
+85,
+"un",
+"guided"
+],
+[
+115,
+"task",
+"level"
+],
+[
+123,
+"hind",
+"sight"
+],
+[
+188,
+"delega",
+"tion"
+]
+]
+},
+{
+"p": 5,
+"c": "x",
+"t": "5"
+},
+{
+"p": 6,
+"c": "f",
+"t": "0 1 0 2 0 3 0 4 0 5 0 6 0 7 0 8 0 9 1 0 30 40 50 60 70 80 glm 5 2 minimax m3 oracle jev glm 5 2 plan unguided δ 0 10 δ 0 40 δ 0 75 cost per build vibench score single model lead subtask plan oracle router jev router unguided partial routing",
+"in": "Figure 2"
+},
+{
+"p": 6,
+"c": "r",
+"t": "figure 2 cost and quality on the ten held-out vibench applications mean of three runs the oracle curve sweeps θ with hindsight marked point θ 100 as in table 3 the dashed line is the pareto frontier of methods without hindsight higher scores and lower costs are better"
+},
+{
+"p": 6,
+"c": "f",
+"t": "0 4 0 8 0 9 1 0 1 1 1 2 5 10 50 55 60 gpt-6 1 sol gpt-6 luna sol plan oracle jev unguided δ 0 10 δ 0 40 δ 0 75 cost per task pass rate single model lead subtask plan oracle router jev router unguided partial routing",
+"in": "Figure 3"
+},
+{
+"p": 6,
+"c": "r",
+"t": "figure 3 cost and pass rate on the 23 held-out terminal-bench tasks mean of two runs per task both axes are broken to fit gpt-6 luna alone markers labels and the dashed frontier are as in figure 2 5 3 effect of δ on delegated work raising δ moves more work to the worker on both benchmarks tables 4 and 11 on vibench from δ 0 10 to 0 75 hand-offs rise from 10 to 29 and the worker s share of turns from 11 to 24 at δ 0 75 workers generate a third of output tokens for 8 of build cost on terminal-bench at δ 0 10 the lead keeps every subtask and never delegates while at δ 0 75 workers take 86 of turns for 35 of cost on both benchmarks partial routing at δ 0 75 delegates more work and scores higher than unguided delegation 6 discussion and conclusion deploying partial routing partial routing needs only what production coding agents already have"
+},
+{
+"p": 6,
+"c": "t",
+"t": "ours δ measure unguided 10 40 75 hand-offs 12 10 23 29 builds with worker 10 10 18 19 worker turns 315 292 568 793 turns hand-off 26 2 29 2 24 7 27 3 turn share 13 0 11 2 18 5 23 9 output share 24 8 24 8 26 2 34 5 cost share 4 7 4 9 6 0 8 0",
+"in": "Table 4"
+},
+{
+"p": 6,
+"c": "r",
+"t": "table 4 worker workload across the 30 held-out builds per method ten applications three runs shares divide worker totals by lead-plus-worker totals over all builds output tokens include commands and reports turns are model calls that use a tool subagent delegation anthropic 2025 the replit team 2026 and logged traces our method adds a cheap offline profiling pass and a block of guidance in the lead s prompt no weights change so it applies to proprietary api models and the profile can be recompiled whenever a provider updates either model the parameter δ can be changed without re-profiling so we recommend sweeping it on a validation set of tasks to pick the best value where retention policies forbid keeping user traces the profile can be built as traces arrive and stored without them appendix d where does the quality gain come from partial routing gives the lead two things a subtask plan and workers our baselines isolate the effect of each on held-out vibench applications the workers account for most of the gain unguided delegation scores 75 6 and the planned lead 68 9 against 70 2 for the lead alone and partial routing at δ 0 75 scores 9 6 points above the planned lead and 2 9 above unguided delegation we hypothesize that the workers gain comes from context management workers handle scoped assignments in fresh contexts and return compact reports so the lead carries less implementation history consistent with evidence that long inputs and distractors reduce model performance hong et al 2025 on vibench the plan mainly cuts cost through fewer lead turns appendix j on terminal-bench by contrast unguided delegation keeps the lead s pass rate at 9 lower cost but gains no accuracy while the plan accounts for part of the gain the planned lead passes 58 7 of tasks at 16 lower cost",
+"h": [
+[
+142,
+"par",
+"tial"
+],
+[
+228,
+"con",
+"texts"
+],
+[
+242,
+"evi",
+"dence"
+],
+[
+272,
+"un",
+"guided"
+],
+[
+291,
+"ac",
+"counts"
+]
+]
+},
+{
+"p": 6,
+"c": "x",
+"t": "6"
+},
+{
+"p": 7,
+"c": "r",
+"t": "limitations our main results use one model pair per benchmark on ten held-out vibench applications three runs each and 23 held-out terminal-bench tasks two runs each the second pair on each benchmark ran once against the two solo models only appendix m these runs indicate that the gains of partial routing carry over beyond the main pairs but without the other baselines and repeated runs they are not a full evaluation of those pairs in every pair the worker is much cheaper and weaker than the lead so whether the gains hold for pairs with smaller capability or price gaps is untested our compute budget limited how many pairs runs and baselines we ran since each pair needs solo runs baselines and every routed arm over several long rollouts both benchmarks are coding and command-line workloads chosen to represent long-running production agents appendix g evaluating partial routing on long-running agents in other domains such as finance healthcare and law would show how well profiled subtasks and tiers transfer beyond software work three settings were fixed throughout our experiments and how sensitive the results are to each is still to be determined the risk weight ρ 0 5 which balances the average and worst-case quality drop the threshold τ 0 15 which sets how many subtasks are left to the lead s judgment and the number of profiling tasks five vibench applications and 12 terminal-bench tasks which sets how much evidence each tier rests on a separate sweep of each would verify how much the tiers and in turn the scores and costs depend on it the profile s subtasks and quality scores come from an llm annotator and judge repeated runs show they are consistent section 5 1 but we did not validate them against human labels task outcomes by contrast come from each benchmark s own published grader designed by its authors test plans on vibench and verification tests on terminal-bench appendix g we did not systematically check whether the lead delegated exactly the subtasks its tiers assigned how a lead follows overrides or extends its tiers during a rollout is an interesting behavior to examine further delegation guided or not trades wall-clock time for cost since the lead waits for each worker s report on terminal-bench the median task takes 69 minutes at δ 0 75 and 55 with unguided delegation against 14 for the lead alone table 11 ethics statement we use public benchmarks and api models with generated applications executed in isolated containers we used ai assistance to code the experiment harness and to edit the text the authors checked all text code numbers and references",
+"h": [
+[
+9,
+"bench",
+"mark"
+],
+[
+31,
+"bench",
+"mark"
+],
+[
+75,
+"ev",
+"ery"
+],
+[
+139,
+"long",
+"running"
+],
+[
+144,
+"evalu",
+"ating"
+],
+[
+177,
+"exper",
+"iments"
+],
+[
+203,
+"qual",
+"ity"
+],
+[
+230,
+"appli",
+"cations"
+],
+[
+298,
+"out",
+"comes"
+],
+[
+356,
+"exam",
+"ine"
+],
+[
+416,
+"contain",
+"ers"
+]
+]
+},
+{
+"p": 7,
+"c": "x",
+"t": "7"
+},
+{
+"p": 8,
+"c": "r",
+"t": "references lakshya a agrawal shangyin tan dilara soylu noah ziems rishi khare krista opsahl-ong arnav singhvi herumb shandilya michael j ryan meng jiang christopher potts koushik sen alex dimakis ion stoica dan klein matei zaharia and omar khattab 2026 gepa reflective prompt evolution can outperform reinforcement learning in international conference on learning representations iclr diogo almeida 2026 introducing system one models jev https typesafe ai blog introducing-system-one-models-and-jev accessed 2026-10-06 anthropic 2025 create custom subagents https code claude com docs en sub-agents accessed 2026-10-06 anthropic 2026 optimizing for cost and intelligence https platform claude com docs en about-claude models optimizing-for-cost-and-intelligence accessed 2026-10-19 nic becker and rhythm garg 2026 training an agentic router for optimal cost-performance on swe tasks https www appliedcompute com research training-an-agentic-router accessed 2026-10-06 lingjiao chen matei zaharia and james zou 2024 frugalgpt how to use large language models while reducing cost and improving performance transactions on machine learning research zhiqing cui haotong xie jiahao yuan cheng yang hanqing wang yuxin wu yifan wu siru zhong tao yu yifu guo siyu zhang xinlei yu qibing ren and usman naseem 2026 uno-orchestra parsimonious agent routing via selective delegation preprint arxiv 2605 05007 cursor team 2026 introducing cursor router https cursor com blog router accessed 2026-10-06 yufan dang chen qian xueheng luo jingru fan zihao xie ruijie shi weize chen cheng yang xiaoyin che ye tian xuantang xiong lei han zhiyuan liu and maosong sun 2025 multi-agent collaboration via evolving orchestration in advances in neural information processing systems volume 38 pages 182975 183009 xiang deng jeff da edwin pan yannis yiming he charles ide kanak garg niklas lauffer andrew park chetan rane karmini sampath maya krishnan srivatsa r kundurthy sean m hendryx zifan wang chen bo calvin zhang noah jacobson bing liu and brad kenstler 2026 swe-bench pro can ai agents solve long-horizon software engineering tasks in proceedings of the 43rd international conference on machine learning volume 306 of proceedings of machine learning research pages 23917 23934 bowen ding qixin wang lexing ruan weiyi lu qiwei ge ruishan fang and tao lin 2026 ms-eval benchmarking sub-agent delegation and orchestration in mcp-intensive working scenarios preprint arxiv 2610 22869 daniel furman peter zhong zhen li and michele catasta 2026 closing the loop evaluating and improving replit agent at scale https frontier replit com evaluating-and-improving-agent-at-scale accessed 2026-10-31 kelly hong anton troynikov and jeff huber 2025 context rot how increasing input tokens impacts llm performance technical report chroma kshitij jain aryan luthra bobby filar and asna shafiq 2026 the craft of designing resource efficient agents https georgianailab substack com p the-craft-of-designing-resource-efficient accessed 2026-10-06 thomas kwa ben west joel becker amy deng katharyn garcia max hasin sami jawhar megan kinniment nate rush sydney von arx ryan bloom thomas broadley haoxing du brian goodrich nikola jurkovic luke miles seraphina nix tao lin neev parikh and 6 others 2025 measuring ai ability to complete long software tasks in advances in neural information processing systems volume 38 pages 102382 102435 yuzhen mao jerry gu aadi chauhan qizheng zhang hangoo kang and azalia mirhoseini 2026 decentralized multi-agent systems with shared context preprint arxiv 2606 10662 ryan marten 2026 terminal-bench 4 0 https www tbench ai news terminal-bench-4-0 accessed 2026-10-07 mike a merrill alexander glenn shaw nicholas carlini boxuan li harsh raj ivan bercovich lin shi jeong yeon shin thomas walshe e kelly buchanan junhong shen guanghao ye et al 2026 terminal-bench benchmarking agents on hard realistic tasks in command line interfaces in international conference on learning representations iclr yasmin moslem and john kelleher 2026 dynamic model routing and cascading for efficient llm inference a survey transactions on machine learning research mika okamoto ansel erol and mark riedl 2026 explainable model routing for agentic workflows in proceedings of the chi 2026 workshop on human-centered explainable ai hcxai",
+"h": [
+[
+14,
+"ar",
+"nav"
+],
+[
+42,
+"evo",
+"lution"
+],
+[
+52,
+"representa",
+"tions"
+],
+[
+67,
+"ac",
+"cessed"
+],
+[
+81,
+"ac",
+"cessed"
+],
+[
+123,
+"ac",
+"cessed"
+],
+[
+146,
+"transac",
+"tions"
+],
+[
+204,
+"2026-10",
+"06"
+],
+[
+241,
+"ad",
+"vances"
+],
+[
+274,
+"krish",
+"nan"
+],
+[
+334,
+"qi",
+"wei"
+],
+[
+347,
+"orchestra",
+"tion"
+],
+[
+408,
+"fi",
+"lar"
+],
+[
+471,
+"mea",
+"suring"
+],
+[
+505,
+"de",
+"centralized"
+],
+[
+527,
+"ac",
+"cessed"
+],
+[
+536,
+"car",
+"lini"
+],
+[
+565,
+"re",
+"alistic"
+],
+[
+572,
+"inter",
+"national"
+],
+[
+592,
+"infer",
+"ence"
+],
+[
+608,
+"ex",
+"plainable"
+],
+[
+622,
+"human",
+"centered"
+]
+]
+},
+{
+"p": 8,
+"c": "x",
+"t": "8"
+},
+{
+"p": 9,
+"c": "r",
+"t": "isaac ong amjad almahairi vincent wu wei-lin chiang tianhao wu joseph e gonzalez m waleed kadous and ion stoica 2025 routellm learning to route llms from preference data in international conference on learning representations iclr yujin tang edoardo cetin jinglue xu qi sun stefan nielsen vincent richard haruto goda iaroslav tymchenko nhan nguyen hyunin lee mari ashiga shashank kotyan so kuroki and tarin clanuwat 2026 sakana fugu technical report preprint arxiv 2606 21228 the replit team 2026 introducing replit agent 4 built for creativity https replit com blog introducing-agent-4-built-for-creativity accessed 2026-10-31 alex l zhang tim kraska and omar khattab 2025 recursive language models preprint arxiv 2512 24601 qizheng zhang changran hu shubhangi upasani boyuan ma fenglu hong vamsidhar kamanuru jay rainton chen wu mengmeng ji hanchen li urmish thakker james zou and kunle olukotun 2026 agentic context engineering evolving contexts for self-improving language models in international conference on learning representations iclr andrew zhao daniel huang quentin xu matthieu lin yong-jin liu and gao huang 2024 expel llm agents are experiential learners in proceedings of the aaai conference on artificial intelligence volume 38 pages 19632 19642 peter zhong pashootan vaezipoor fuyang cui vaibhav kumar james austin azin asgarian toby ho paul inder imen kedir zhen li nicholas ondo asna shafiq ibrahim sheikh edouard sioufi setareh soltanieh ben wilde jacky zhao ryan carelli heather miller and michele catasta 2026 vibench a benchmark on vibe coding in proceedings of the acm conference on ai and agentic systems cais 26 pages 497 513 san jose ca usa acm pengfei zhou zhiwei tang yixing ma jiasheng tang yizeng han zhenglin wan fanqing meng wei wang bohan zhuang wangbo zhao and yang you 2026 agent-as-a-router agentic model routing for coding tasks preprint arxiv 2606 22902",
+"h": [
+[
+43,
+"ste",
+"fan"
+],
+[
+127,
+"ur",
+"mish"
+],
+[
+191,
+"vaib",
+"hav"
+],
+[
+234,
+"pro",
+"ceedings"
+]
+]
+},
+{
+"p": 9,
+"c": "x",
+"t": "9"
+},
+{
+"p": 10,
+"c": "r",
+"t": "a profiler checks and cost models the annotator and judge are claude fable 5 1 on vibench and claude sonnet 5 5 on terminal-bench called through the claude code command-line interface in headless mode with tools disabled and default generation settings on vibench claude opus 5 5 wrote the one-line subtask definitions the annotator reads one application or task at a time in a fixed order the lead s rollout before the worker s the stability re-runs appendix c and the second vibench pair appendix m use claude fable 5 1 at high reasoning effort profiling costs about 30 in llm calls on vibench checks the annotator s catch-all other label covers 0 2 of steps and re-annotating one trace reproduces 98 7 of its labels on one application swapping which model the judge sees as a and which as b changes its 19 subtask quality scores by 0 21 points on average low confidence a subtask is low-confidence if either model has fewer than two scored tasks either quality-score standard deviation exceeds 2 5 on the 0 10 scale or the judge reports low confidence on terminal-bench whose pass fail outcomes split the judge s scores a subtask is low-confidence if the standard error of its paired lead worker gap exceeds 1 5 points or the judge marks more than a third of its scores as low-confidence applied to vibench this rule gives the same tiers at every δ full profile table 5 gives every cost quality and risk term behind table 2 with tiers at six values of δ b profiler prompts the prompts call subtasks phases and the annotator a segmenter annotation assign every logged step to exactly one phase reusing the phases already defined where they fit and defining new phases where nothing fits classify by what the step is for not by which file it touches only define a new phase when the work is a genuinely different kind of work that recurs would appear in most tasks of this type not a feature name file name or one-off quality rubric 9 10 complete and correct on the first pass no rework and downstream phases did not have to compensate 7 8 works with minor inefficiency one rework loop or cosmetic issues 5 6 mostly works but with a real defect that a later phase or the evaluation caught or noticeable thrash 3 4 partially working with defects that propagated downstream or were never fixed 1 2 attempted but broken or abandoned the judge is told not to reward or penalize speed or token usage and to use evaluation results only where a test plausibly depends on the subtask we divide the judge s 0 10 score by 10 to obtain q m k i 0 1 section 3 2 so ḡ k g max k and risk k lie in 0 1 tables report quality on the 0 10 scale c stability of the profile we repeated judging and annotation four times each on the ten solo traces of the five profiling applications table 6 judging is highly repeatable the judge re-runs which score the original annotation have an intraclass correlation of 0 97 every re-run reproduces the tiers at δ 0 75 and at lower δ only project scaffold moves by one tier in some re-runs annotation re-runs repeat annotation and consolidation from scratch and induce 8 or 9 subtasks against 9 originally matched to the re-run subtask that shares the most steps with it an original subtask differs by a step-weighted jaccard distance of 0 20 the same as between two re-runs the largest distances are in client-side scripting 0 64 and wrap-up 0 54 neither of which is delegated by default d profiling under data-retention restrictions the delegation policy depends on the traces only through per-task costs and quality scores so it can be profiled where retention policies forbid keeping user traces each task x is processed once both models solo rollouts of it are available 1 the annotator labels both rollouts against the current subtask set s adding subtasks as in section 3 2 2 the judge scores both models on every subtask labeled in x and the attributed token counts give their costs 3 the system stores each cost c m k x quality score q m k x and the judge s confidence with the updated s the raw rollouts of x can then be deleted",
+"h": [
+[
+12,
+"fa",
+"ble"
+],
+[
+50,
+"sub",
+"task"
+],
+[
+56,
+"applica",
+"tion"
+],
+[
+84,
+"ap",
+"pendix"
+],
+[
+280,
+"ex",
+"actly"
+],
+[
+296,
+"noth",
+"ing"
+],
+[
+376,
+"is",
+"sues"
+],
+[
+429,
+"us",
+"age"
+],
+[
+508,
+"applica",
+"tions"
+],
+[
+566,
+"sub",
+"tasks"
+],
+[
+583,
+"origi",
+"nal"
+],
+[
+590,
+"dis",
+"tance"
+],
+[
+692,
+"sub",
+"task"
+]
+]
+},
+{
+"p": 10,
+"c": "x",
+"t": "10"
+},
+{
+"p": 11,
+"c": "t",
+"t": "cost per task quality risk terms tier at δ subtask induced steps c̄ l c̄ w sav q l q w ḡ g max risk 10 20 30 40 50 75 orientation planning 55 038 005 87 8 2 6 4 18 50 34 k k k k k k project scaffold 58 054 009 84 7 6 6 0 16 30 23 c c c d d d data model db setup 30 046 006 86 8 5 6 8 17 40 29 k c c d d d backend logic handlers 108 117 027 77 7 1 5 2 24 45 34 k c c c d d markup styling 102 214 020 91 7 2 7 2 05 20 12 c c d d d d client-side scripting 54 106 025 77 5 8 4 2 15 60 38 c c c c c c environment configuration 92 072 014 80 7 4 7 8 00 10 05 c c d d d d verification 533 384 150 61 6 4 4 4 20 40 30 k c c c d d wrap-up 21 018 004 75 7 4 5 4 20 50 35 k k k k k k",
+"in": "Table 5"
+},
+{
+"p": 11,
+"c": "r",
+"t": "table 5 full vibench subtask profile costs are mean dollars per task containing the subtask quality uses a 0 10 rubric mean and worst paired gaps are normalized by 10 savings risk and tiers are computed from unrounded values d delegate c conditional k keep low confidence coordination retained by the lead when consolidation merges two subtasks that occur in the same task their costs are added and their scores averaged equations 1 5 and the low-confidence rules appendix a use only these records so the policy can be compiled and recompiled at a new δ without the traces only the checks of appendix a need the traces within the retention window e guidance examples all examples are from vibench base routing prompt all routed arms every routed arm including unguided delegation receives the same block it tells the lead that the worker runs on a smaller cheaper model with the same tools and workspace and its own copy of the prd it says that delegating is how this build saves cost verifying is how it stays correct and asks for short briefs objective files contracts the worker cannot infer acceptance criteria and boundaries it states the limits of 6 delegations and 35 worker steps and instructs the lead to verify every return itself rather than trust the worker s report schema guidance δ 0 75 abridged the prompts call subtasks phases each phase of the build below has a tier that says whether that kind of work goes to the worker or stays with you tiers delegate hand this work to the worker by default conditional you decide case by case whether to hand this work to the worker or do it yourself keep do this work yourself do not hand it to the worker phases id orientation tier keep id project scaffold tier delegate description creating the empty project skeleton directory layout dependency manifests entry point framework settings and extension wiring without features id templating tier delegate id client scripting tier conditional id verification tier delegate data model routing environment config delegate wrap up keep prose guidance δ 0 75 excerpt cost context the worker is roughly 3 7x cheaper than the lead per build measured on the training builds you are the lead on this build and you have 6 delegations available the default is to hand off every unit of work listed under hand these off below should go to the worker unless it is blocked on a decision only you can make and you are expected to use most of your delegations work the worker handles well hand these off by default markup styling the worker scored 7 2 10 4 to 9 vs the lead 7 2 10 6 to 9 across 4 builds at 0 10 the cost the lead spends on this work this is the safest hand-off in the build the worker produces complete shells stylesheets test ids aria attributes and empty states in a single pass the recurring failure is template thrash when server templates share global helpers or extend one another inconsistently the lead s",
+"h": [
+[
+58,
+"oc",
+"cur"
+],
+[
+91,
+"recom",
+"piled"
+],
+[
+126,
+"ev",
+"ery"
+],
+[
+132,
+"re",
+"ceives"
+],
+[
+193,
+"bound",
+"aries"
+],
+[
+509,
+"ex",
+"tend"
+]
+]
+},
+{
+"p": 11,
+"c": "x",
+"t": "11"
+},
+{
+"p": 12,
+"c": "t",
+"t": "judge re-runs same annotation annotation re-runs subtask steps q l q w ḡ g max risk jaccard distance orientation planning 55 8 2 0 1 6 4 0 1 18 01 50 00 34 01 22 22 project scaffold 58 7 6 0 1 6 0 0 2 16 02 30 08 23 05 25 09 data model db setup 30 8 5 0 0 6 8 0 2 17 02 40 00 29 01 23 12 backend logic handlers 108 7 1 0 0 5 2 0 2 24 02 45 00 34 01 18 07 markup styling 102 7 2 0 0 7 2 0 1 05 01 20 00 12 01 27 07 client-side scripting 54 5 8 0 1 4 2 0 1 15 00 60 00 38 00 64 24 environment configuration 92 7 4 0 2 7 8 0 1 00 00 10 00 05 00 26 05 verification 533 6 4 0 2 4 4 0 1 20 03 40 10 30 06 11 03 wrap-up 21 7 4 0 3 5 4 0 2 20 04 50 00 35 02 54 20 all steps 1 053 20 04",
+"in": "Table 6"
+},
+{
+"p": 12,
+"c": "r",
+"t": "table 6 stability of the vibench profile judge columns give the original value the standard deviation over four judge re-runs quality is on the 0 10 scale and gaps and risk are normalized by 10 jaccard is the distance between a subtask s steps and those of its best-matching subtask in each of four annotation re-runs mean sd 0 means the same steps coordination kept by the lead check is simply to render every template once with real data and confirm the spec s required elements ids and error blocks are present work that varies hand off when the piece is self-contained otherwise keep it client-side scripting the worker scored 4 2 10 3 to 6 vs the lead 5 8 10 1 to 9 across 4 builds at 0 23 the cost hand off when the script is a single controller over a server-rendered page keep it when the spec depends on the client for a correctness rule such as per-tab session scoping offline reload via a service worker f prose guidance and verification behavior prose guidance adds the judge s scores and advice composed from its rationales appendix e at δ 0 75 it tells the lead to exercise the specification s core flows in a browser so it changes how the lead verifies as well as what it delegates in its one run browser use rises to 9 of 15 builds against 2 under unguided delegation and 1 under schema guidance table 7 on that run schema guidance scores 88 1 at 0 60 and prose guidance 87 9 at 0 92 so schema guidance which the main results use reaches the same score at two-thirds of the cost without verification advice g benchmarks as production workloads vibench s prds are drawn from anonymized replit production traces and its evaluation agent drives each application in a browser against natural-language test plans matching the production criterion that the app should work when users click around furman et al 2026 replit uses vibench alongside online a b tests to vet changes to its production agent terminal-bench tasks are inspired by real command-line workflows each with a human-written solution and verification tests merrill et al 2026 and version 4 0 allows runs of up to eight hours marten 2026 h run limits table 8 lists the limits of every arm on both benchmarks a step is one model call whether or not it uses a tool the lead and solo limits apply to every solo run including the profiling runs and the lead with a subtask plan and to the lead in every routed arm",
+"h": [
+[
+163,
+"scop",
+"ing"
+],
+[
+311,
+"natural",
+"language"
+],
+[
+317,
+"cri",
+"terion"
+],
+[
+344,
+"pro",
+"duction"
+],
+[
+362,
+"mer",
+"rill"
+],
+[
+392,
+"bench",
+"marks"
+]
+]
+},
+{
+"p": 12,
+"c": "x",
+"t": "12"
+},
+{
+"p": 13,
+"c": "t",
+"t": "limit vibench terminal-bench lead or solo model steps per build or task 300 300 worker steps per hand-off 35 120 hand-offs per build or task 6 8 lead or solo model told its own step limit yes no lead told the hand-off and worker limits yes yes worker told its step limit yes yes running count of steps used every 10 steps none",
+"in": "Table 8"
+},
+{
+"p": 13,
+"c": "r",
+"t": "table 8 step and hand-off limits per arm worker steps do not count toward the lead s limit a run that reaches the lead or solo limit is graded on the state it leaves a worker that reaches its limit returns its report to the lead once all hand-offs are used the lead does the remaining work itself no lead or solo run on the held-out tasks reached its step limit i jev router the jev baseline section 4 3 calls typesafe jev-1 13 served as typesafe jev-1 13-20260917 through openrouter s decisions api each request holds a fixed task sentence the task input the prd on vibench the task instruction on terminal-bench fixed instructions and one card per candidate model nothing from the profiler the traces or the solo outcomes enters it each application or task is queried in both option orders three times each and the lead is picked when its mean probability over the six calls is at least 0 5 reported costs include two calls per pick one per option order which add about 0 0002 per vibench application and 0 0001 per terminal-bench task counting all six calls leaves every reported cost unchanged at two decimals vibench request task a coding agent will build the web application described in prd from an empty workspace working alone from start to finish the finished app is graded by automated qa test plans that exercise it in a browser instructions which model should run the coding agent that builds this app balance the quality of the finished app against cost choose the cheaper model when it is likely to deliver a working complete app and the stronger model when the app is demanding enough that the cheaper model would likely leave it broken or incomplete glm 5 2 glm 5 2 z ai a frontier-class coding model stronger on complex multi-part builds list price about 1 40 per million input tokens and 4 40 per million output tokens roughly four times the cost of minimax m3 minimax m3 minimax m3 a fast low-cost model that handles routine coding well list price about 0 30 per million input tokens and 1 20 per million output tokens terminal-bench request task a coding agent will complete the terminal task described in instruction inside a linux container with shell access working alone from start to finish the finished work is graded by automated tests run against the container s final state instructions which model should run the coding agent that completes this task balance the quality of the finished work against cost choose the cheaper model when it is likely to complete the task correctly and the stronger model when the task is demanding enough that the cheaper model would likely leave it failing or incomplete gpt-6 1 sol gpt-6 1 sol openai a frontier-class coding model stronger on complex multi-step tasks list price about 2 per million input tokens and 10 per million output tokens roughly twenty times the cost of gpt-6 luna gpt-6 luna gpt-6 luna openai a fast low-cost model that handles routine coding well list price about 0 10 per million input tokens and 0 50 per million output tokens j lead with a subtask plan this baseline section 4 3 runs the lead alone with the profiled subtasks in its prompt as a proposed plan without the worker the delegation tool the routing prompt or the tiers its subtask records are those of the schema guidance with the tier lines removed appendix e and each benchmark has one plan used for every task and run the vibench block verbatim build plan use this as a learned prior for how the build breaks down it is derived from previous traces of similar builds prefer it when splitting your work into tasks but still obey the prd and current repository state your build will involve the following phases of work phases id orientation name orientation planning description reading the product spec inspecting the workspace and runtime environment and drafting or revising the task plan before the closing update id project scaffold name project scaffold description creating the empty project skeleton directory layout dependency manifests entry point framework settings and extension wiring without features",
+"h": [
+[
+90,
+"open",
+"router"
+],
+[
+211,
+"applica",
+"tion"
+],
+[
+274,
+"com",
+"plete"
+],
+[
+307,
+"cod",
+"ing"
+],
+[
+415,
+"cod",
+"ing"
+],
+[
+472,
+"frontier",
+"class"
+],
+[
+478,
+"multi",
+"step"
+],
+[
+509,
+"low",
+"cost"
+]
+]
+},
+{
+"p": 13,
+"c": "x",
+"t": "13"
+},
+{
+"p": 14,
+"c": "r",
+"t": "id data model name data model db setup description defining or changing the persistence layer schemas orm models constraints and migration table-creation or seed-data scripts id routing name backend logic handlers description writing or fixing server-side code for requests and business rules routes views forms endpoints and their helper functions id templating name markup styling description writing or editing html markup server templates static page shells stylesheets and static visual assets such as icons or images id client scripting name client-side scripting description writing or fixing browser-side scripts for interactivity client state api calls client storage service workers and app manifests id environment config name environment configuration description writing setup or start scripts installing runtime dependencies setting environment variables and fixing errors that stop the application booting id verification name verification description running an already-bootable application and exercising it through requests database queries logs code searches or tests including related setup and cleanup id wrap up name wrap-up description the final task-tracker update listing of deliverables removal of temporary files and the completion summary ending the run build plan on terminal-bench the block is task plan worded for a task in a container with the six subtasks of table 10 runs the planned lead uses the settings and step limit of the lead alone table 8 and runs three times on vibench and twice on terminal-bench like every method results on the held-out vibench applications the planned lead takes 74 lead turns per build against 100 for the lead alone and costs 39 less 0 50 against 0 83 while fully passing as many test plans as the lead alone 46 of 87 29 plans in each of three runs it scores 1 3 points below the lead alone and partial routing at δ 0 75 scores 9 6 points above it on terminal-bench it passes 13 5 of 23 tasks on average at 0 99 per task on both benchmarks it lies on the cost quality frontier figures 2 and 3 k results on the profiling applications the main text reports vibench on the ten held-out applications table 9 adds the five profiling applications whose solo traces produced the profile and whose test results the judge saw section 3 2 the guided arms score higher on the profiling applications than on the held-out ones by 7 0 points at δ 0 75 and 13 17 points at δ 0 10 and 0 40 while unguided delegation scores 5 2 points lower and the lead alone 1 6 points higher at δ 0 75 partial routing leads unguided delegation by 15 2 points on the profiling applications and 2 9 on the held-out ones the subtask list alone does not help on the applications it came from the lead with a subtask plan scores 12 1 points below the lead alone there because the profile comes from these applications the main text evaluates on the held-out ones only l terminal-bench results this appendix gives the terminal-bench 4 0 subtask profile table 10 and the worker s workload table 11 the lead is gpt-6 1 sol and the worker gpt-6 luna and every method ran twice on the 23 held-out tasks m second model pairs we ran a second lead worker pair on each benchmark once per application or task both solo models and partial routing with schema guidance at δ 0 75 in both pairs the worker costs a small fraction of what the lead costs and alone scores well below it these runs check whether the gains of partial routing are specific to the main pairs they are not meant to show that it helps every pair vibench we ran vibench with the main terminal-bench pair gpt-6 1 sol as the lead and gpt-6 luna as the worker both solo models on all 15 applications and partial routing on the ten held-out ones both models ran on openai s api at medium reasoning effort with the main vibench pair s harness delegation tool routing prompt and limits table 8 priced at 2 10 for sol and",
+"h": [
+[
+196,
+"sub",
+"tasks"
+],
+[
+346,
+"held",
+"out"
+],
+[
+379,
+"ap",
+"plications"
+],
+[
+485,
+"held",
+"out"
+],
+[
+498,
+"sub",
+"task"
+],
+[
+543,
+"bench",
+"mark"
+],
+[
+551,
+"mod",
+"els"
+]
+]
+},
+{
+"p": 14,
+"c": "x",
+"t": "14"
+},
+{
+"p": 15,
+"c": "t",
+"t": "profiling 5 held-out 10 all 15 method score score score task-level routing glm 5 2 alone 71 8 0 71 70 2 0 83 70 7 0 79 minimax m3 alone 44 8 0 19 46 9 0 20 46 2 0 20 jev 57 8 0 47 60 5 0 72 59 6 0 64 oracle hindsight 74 4 0 58 71 0 0 79 72 1 0 72 ours plan only 59 7 0 65 68 9 0 50 65 8 0 55 subtask-level routing unguided 70 3 0 43 75 6 0 59 73 8 0 54 ours δ 0 10 82 5 0 46 65 4 0 60 71 1 0 55 ours δ 0 40 86 0 0 56 72 9 0 66 77 3 0 63 ours δ 0 75 85 5 0 43 78 5 0 67 80 8 0 59",
+"in": "Table 9"
+},
+{
+"p": 15,
+"c": "r",
+"t": "table 9 vibench score 0 100 and cost per build averaged over three runs per application profiling comprises the five profiling applications held-out is the set of table 3 bold marks the highest score in each column ours uses schema guidance the oracle θ 100 selects with hindsight the solo model with the higher three-run mean score on each application"
+},
+{
+"p": 15,
+"c": "t",
+"t": "quality saving tier at δ subtask q l q w risk 10 40 75 explore environment 7 1 6 4 85 23 k k k baseline profiling 6 8 3 6 69 45 k c d write code tests 6 1 3 3 89 49 k c d verification 6 4 3 9 84 42 k c d debugging 5 9 3 8 60 46 k c d finish 5 9 3 7 87 46 k k k",
+"in": "Table 10"
+},
+{
+"p": 15,
+"c": "r",
+"t": "table 10 terminal-bench subtask quality 0 10 cost saving risk and tiers from 12 profiling tasks d delegate c conditional k keep exploration and finish stay with the lead 0 10 0 50 for luna per million input output tokens profiling on the five profiling applications cost about 13 and induced seven subtasks at δ 0 75 the lead keeps orientation planning and delivery and delegates environment setup backend api frontend ui and verification in figure 4 partial routing scores 88 2 at 0 30 per build 5 2 points below sol alone 93 4 at 0 82 at 37 of its cost and 14 6 points above luna alone 73 6 at 0 04 with a strong cheap worker its benefit on this pair is in cost terminal-bench the second terminal-bench pair has kimi k3 1 pro as the lead and deepseek v4 1 flash as the worker priced at 2 10 and 0 15 0 60 per million input output tokens respectively kimi k3 1 pro runs at its default reasoning setting and deepseek v4 1 flash at maximum reasoning effort alone and as the worker with the main terminal-bench pair s harness delegation tool routing prompt and limits table 8 we profiled the pair on the same 12 tasks with the same profiler ρ τ and low-confidence rule appendix a for about 6 the annotator induced seven subtasks and at δ 0 75 the lead keeps exploration and finishing delegates implementation verification debugging and dependency installation and decides case by case on probing a reference implementation low confidence on the 23 held-out tasks partial routing passes 15 tasks 65 2 at 1 91 per task against 14 60 9 at 2 06 for kimi alone and 7 30 4 at 0 55 for deepseek alone figure 5 on this pair its benefit is a higher pass rate than the lead alone at 8 lower cost",
+"h": [
+[
+17,
+"dele",
+"gate"
+],
+[
+39,
+"to",
+"kens"
+],
+[
+163,
+"respec",
+"tively"
+],
+[
+181,
+"rea",
+"soning"
+],
+[
+204,
+"pro",
+"filed"
+],
+[
+241,
+"fin",
+"ishing"
+],
+[
+245,
+"de",
+"bugging"
+]
+]
+},
+{
+"p": 15,
+"c": "x",
+"t": "15"
+},
+{
+"p": 16,
+"c": "f",
+"t": "0 0 0 1 0 2 0 3 0 4 0 5 0 6 0 7 0 8 0 9 70 80 90 100 gpt-6 1 sol gpt-6 luna δ 0 75 cost per build vibench score single model partial routing",
+"in": "Figure 4"
+},
+{
+"p": 16,
+"c": "r",
+"t": "figure 4 cost and quality on the ten held-out vibench applications with gpt-6 1 sol as the lead and gpt-6 luna as the worker one run per application partial routing uses schema guidance at δ 0 75 higher scores and lower costs are better"
+},
+{
+"p": 16,
+"c": "f",
+"t": "0 0 0 5 1 0 1 5 2 0 2 5 30 40 50 60 70 kimi k3 1 pro deepseek v4 1 flash δ 0 75 cost per task pass rate single model partial routing",
+"in": "Figure 5"
+},
+{
+"p": 16,
+"c": "r",
+"t": "figure 5 cost and pass rate on the 23 held-out terminal-bench tasks with kimi k3 1 pro as the lead and deepseek v4 1 flash as the worker one run per task partial routing uses schema guidance at δ 0 75 higher pass rates and lower costs are better",
+"h": [
+[
+10,
+"terminal",
+"bench"
+]
+]
+},
+{
+"p": 16,
+"c": "x",
+"t": "16"
+},
+{
+"p": 12,
+"c": "t",
+"t": "hand- lead steps browser run 1 method offs all verif qa score lead alone 3 15 74 3 1 07 unguided 10 71 35 6 2 15 73 3 0 64 δ 0 40 prose 15 122 86 5 8 15 80 8 1 06 δ 0 40 schema 15 88 47 7 5 15 85 6 0 82 δ 0 75 prose 21 100 60 3 9 15 87 9 0 92 δ 0 75 schema 10 79 43 0 1 15 88 1 0 60",
+"in": "Table 7"
+},
+{
+"p": 12,
+"c": "r",
+"t": "table 7 lead behavior and results on run 1 over 15 applications hand-offs are totals over the 15 builds lead steps are per-build means verification steps are a subset of lead steps browser qa counts builds where the lead drove a headless browser"
+},
+{
+"p": 15,
+"c": "t",
+"t": "ours δ measure unguided 10 40 75 hand-offs 199 0 175 287 tasks with worker 46 0 46 46 worker turns 4 405 0 4 349 7 929 turns hand-off 22 1 24 9 27 6 turn share 76 5 0 0 75 4 86 1 output share 84 6 0 0 84 3 93 4 cost share 19 9 0 0 20 1 34 5 median time min 55 15 39 69",
+"in": "Table 11"
+},
+{
+"p": 15,
+"c": "r",
+"t": "table 11 worker workload per method over two runs of the 23 terminal-bench tasks 46 task runs shares divide worker totals by lead-plus-worker totals over all task runs output tokens include reasoning commands and reports at δ 0 10 every subtask is kept so the lead never delegates time is the median wall-clock time per task run gpt-6 1 sol alone takes 14 minutes turns are model calls"
+}
+]
+}

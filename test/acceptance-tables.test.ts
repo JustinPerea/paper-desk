@@ -4,11 +4,16 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
-import { cellKey, checkTableGrids, gridTruthProblem, numberTokens, rawGrid, renderedCell, unescapeMarkdown, type TableGridTruth, type TableGridsFile } from "../lib/acceptance-tables.ts";
-import { checkBundle, coverageVerdicts, expectedCounts, loadTruth } from "../lib/acceptance.ts";
+import { micromark, parse, postprocess, preprocess } from "micromark";
+import { gfm, gfmHtml } from "micromark-extension-gfm";
+import { cellKey, checkTableGrids, gridRows, gridTruthProblem, numberTokens, renderedCell, renderedRow, splitRowRaw, unescapeMarkdown, type TableGridTruth, type TableGridsFile } from "../lib/acceptance-tables.ts";
+import { checkBundle, coverageVerdicts, expectedCounts, loadTruth, normCell } from "../lib/acceptance.ts";
+import { clip, head } from "../lib/acceptance-clip.ts";
+import { hasPython, runPython } from "./support/python.ts";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const TRUTH_DIR = join(root, "test", "fixtures", "ground-truth");
+const HARNESS = join(root, "agent", "subagents", "extractor", "sandbox", "workspace", "paper_extract", "harness");
 const gridsFor = (id: string): TableGridsFile => JSON.parse(readFileSync(join(TRUTH_DIR, "tables", `${id}.json`), "utf8")) as TableGridsFile;
 
 describe("number tokens", () => {
@@ -47,10 +52,10 @@ describe("number tokens", () => {
   }
 });
 
-describe("raw grid rows", () => {
-  it("keeps script markup and escaped pipes, drops separators and empty rows", () => {
-    const rows = rawGrid(["| a | b \\| c |", "|---|:--:|", "| 0.81^{1} | **2** |", "|  |  |", "text", "| x |"].join("\n"));
-    deepEqual(rows, [["a", "b | c"], ["0.81^{1}", "**2**"], ["x"]]);
+describe("grid rows", () => {
+  it("reads cells as they render, keeps script markup and escaped pipes, drops separators and empty rows", () => {
+    const rows = gridRows(["| a | b \\| c |", "|---|:--:|", "| 0.81^{1} | **2** |", "|  |  |", "text", "| x |"].join("\n"));
+    deepEqual(rows, [["a", "b | c"], ["0.81^{1}", "2"], ["x"]]);
   });
 });
 
@@ -139,6 +144,18 @@ describe("table-shape, table-numbers and table-cells on single grids", () => {
   it("passes a Unicode superscript or <sup> for the raised mark, and a hyphen-minus", () => {
     ok(run([good[0]!, ["GPT-5.6", "0.81¹", "-0.12"], good[2]!]).every((v) => v.pass));
     ok(run([good[0]!, ["GPT-5.6", "0.81<sup>1</sup>", "-0.12"], good[2]!]).every((v) => v.pass));
+  });
+  it("reads a character that prints nothing inside a number as the reader does, and the verifier fails the file that holds it", { skip: !hasPython && "no python3" }, () => {
+    // U+00AD (soft hyphen), U+200B (zero-width space), U+200D, U+2060 and the BOM inside printed numbers
+    const hidden = ["0.8­1^{1}", "−0.​12", "0.9‍0", "+0.⁠05", "﻿Ours"];
+    const plain = ["0.81^{1}", "−0.12", "0.90", "+0.05", "Ours"];
+    ok(run([good[0]!, ["GPT-5.6", hidden[0]!, hidden[1]!], [hidden[4]!, hidden[2]!, hidden[3]!]]).every((v) => v.pass));
+    // the table family's reader (normCell) and the table-cells key read each as its plain form
+    deepEqual(hidden.map(normCell), plain.map(normCell));
+    deepEqual(hidden.map(cellKey), plain.map(cellKey));
+    const r = runPython([join(root, "test", "support", "acceptance_invisible.py"), HARNESS], { input: JSON.stringify([...hidden, "0.81^{1}"]) });
+    equal(r.status, 0, r.stderr);
+    deepEqual(JSON.parse(r.stdout), [["U+00AD"], ["U+200B"], ["U+200D"], ["U+2060"], ["U+FEFF"], []]);
   });
   it("fails a footnote mark glued to its number", () => {
     const v = run([good[0]!, ["GPT-5.6", "0.811", "−0.12"], good[2]!]).find((x) => x.family === "table-numbers")!;
@@ -342,6 +359,17 @@ describe("the header/body boundary is tied to the header's text", () => {
     equal(v.pass, false);
     ok(/the top 1 rows read "Notes \| Approx\. MDE"/.test(v.reason), v.reason);
   });
+  it("cuts a long header reading by characters, never inside a letter outside the BMP", () => {
+    // 2611.33402v1 Tables 2 and 10 print q_𝒲 in the header; a cut at a UTF-16 index left half of 𝒲 in the report
+    const long = `${"a".repeat(88)} 𝒲`;
+    const v = run([[long, "Approx. MDE"], ["", "(quality)"], ["Distinct DB per instance", "Extraction"]]);
+    equal(v.pass, false);
+    ok(!/\p{Cs}/u.test(v.reason), v.reason);
+    ok(v.reason.includes(`${long}…`), v.reason);
+    equal(clip("q_𝒲", 3), "q_𝒲");
+    equal(clip("q_𝒲x", 3), "q_𝒲…");
+    equal(head("𝒲𝒲𝒲", 2), "𝒲𝒲");
+  });
   it("fails a body row taken into the header", () => {
     equal(run([["Notes Distinct DB per instance", "Approx. MDE (quality) Extraction"], ["Claim grounding", "Workflow"]]).pass, false);
   });
@@ -428,7 +456,9 @@ describe("bundle cells are read as they render", () => {
     equal(renderedCell("𝒲 *a*"), "𝒲 a");
     equal(renderedCell("**q_{𝒲}**"), "q_{𝒲}");
     equal(renderedCell("𝟙*x*"), "𝟙x");
-    equal(renderedCell("a*🜂*b"), "a*🜂*b"); // 🜂 is a symbol: the first star can't open, the second can't close
+    // micromark 4.0.3 classifies the character beside a star by UTF-16 unit, so an astral symbol counts as a letter and
+    // the stars pair; CommonMark 0.31 counts 🜂 as punctuation and keeps them. No bundle cell has one beside a marker.
+    equal(renderedCell("a*🜂*b"), "a🜂b");
     equal(renderedCell("🜂*x*🜂"), "🜂x🜂");
   });
   it("table-cells passes a bold or monospace cell and still fails a lost asterisk", () => {
@@ -454,6 +484,34 @@ describe("bundle cells are read as they render", () => {
     };
     ok(cells([["`Agent` with a Pydantic `output_type`", "**Score**"], ["**Ours**", "419*"]]).pass);
     ok(!cells([["Agent with a Pydantic output_type", "Score"], ["Ours", "419"]]).pass);
+  });
+  it("table-cells reads a math bold letter as itself and bold emphasis around a plain letter as the letter", () => {
+    const truth = (cell: string): TableGridTruth => ({
+      label: "Table 1",
+      pages: [1],
+      header_rows: 1,
+      header_lines: 1,
+      body_rows: 1,
+      columns: 2,
+      rows: [
+        { part: "header", cells: ["Model", "State"] },
+        { part: "body", cells: ["Ours", cell] },
+      ],
+    });
+    const cells = (printed: string, grid: string) => {
+      const b = oneTable([["Model", "State"], ["Ours", grid]]);
+      try {
+        return checkTableGrids(b.dir, ["Table 1"], [truth(printed)]).find((v) => v.family === "table-cells")!.pass;
+      } finally {
+        b.done();
+      }
+    };
+    // \mathbf{z} prints another glyph from z, as \mathcal{L} does from L (normCell reads cells the same way)
+    ok(cells("𝐳", "𝐳"));
+    ok(!cells("𝐳", "z"));
+    ok(!cells("z", "𝐳"));
+    ok(cells("z", "**z**"));
+    ok(cells("𝑞_{𝐳}", "q_{𝐳}"));
   });
 });
 
@@ -641,5 +699,91 @@ describe("mutant pairs on the PR #38 bundle", () => {
     equal(pick(vs, "table-shape", "Table 5").pass, false);
     equal(pick(vs, "table-numbers", "Table 5").pass, false);
     ok(/^not compared/.test(pick(vs, "table-cells", "Table 5").reason));
+  });
+});
+
+describe("bundle cells are read as micromark renders them", () => {
+  // The reader is micromark; these keep its use in step with a plain rendering: the line as a body row under a header
+  // as wide as the reader found the row, each td's text, and each cell read on its own as it reads in the row.
+  const md = (doc: string) => micromark(doc, { extensions: [gfm()], htmlExtensions: [gfmHtml()] });
+  const text = (h: string) => h.replace(/<[^>]*>/g, "").replace(/&quot;/g, '"').replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&").trim();
+  const bodyRow = (line: string, n: number): string[] => {
+    const body = /<tbody>\n<tr>\n([\s\S]*?)<\/tr>/.exec(md(`|${" h |".repeat(n)}\n|${" --- |".repeat(n)}\n${line}\n`))?.[1] ?? "";
+    return [...body.matchAll(/<td>([\s\S]*?)<\/td>/g)].map((m) => text(m[1] as string));
+  };
+  const rawHtml = (s: string) =>
+    postprocess(parse({ extensions: [gfm()] }).document().write(preprocess()(s, undefined, true))).some(
+      ([kind, token]) => kind === "enter" && (token.type === "htmlText" || token.type === "htmlFlow"),
+    );
+  /** How the reader's rows differ from the plain rendering; raw HTML is left to its own test. */
+  const differences = (lines: string[]): string[] => {
+    const out: string[] = [];
+    for (const line of lines) {
+      if (rawHtml(line)) continue;
+      const row = renderedRow(line);
+      if (!row) {
+        out.push(`${JSON.stringify(line)}: no row`);
+        continue;
+      }
+      const want = bodyRow(line, row.length);
+      if (JSON.stringify(row) !== JSON.stringify(want)) out.push(`${JSON.stringify(line)}: read ${JSON.stringify(row)}, rendered ${JSON.stringify(want)}`);
+      const cells = splitRowRaw(line);
+      if (cells.length === 1 && !line.slice(1, -1).includes("|") && renderedCell(cells[0] as string) !== want[0])
+        out.push(`${JSON.stringify(line)}: on its own ${JSON.stringify(renderedCell(cells[0] as string))}, in the row ${JSON.stringify(want[0])}`);
+    }
+    return out;
+  };
+  const strings = (tokens: string[], depth: number): string[] => {
+    const out: string[] = [];
+    const grow = (s: string, k: number) => {
+      if (s.trim() !== "") out.push(s);
+      if (k > 0) for (const t of tokens) grow(s + t, k - 1);
+    };
+    grow("", depth);
+    return out;
+  };
+
+  it("reads every row of the fixture bundles as they render", () => {
+    const files = (d: string): string[] => readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? files(join(d, e.name)) : e.name.endsWith(".md") ? [join(d, e.name)] : []));
+    const lines = files(join(root, "test", "fixtures", "bundles")).flatMap((f) => readFileSync(f, "utf8").split("\n").map((l) => l.trim()).filter((l) => l.startsWith("|") && !/^\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?$/.test(l)));
+    ok(lines.length > 100, `${lines.length} rows`);
+    deepEqual(differences(lines), []);
+  });
+
+  it("reads the escape and markup cases as they render", () => {
+    const cases = [
+      // escapes and emphasis, as the tests above write them
+      "provider\\_calls", "a\\*b\\#", "Pattern \\ Final", "Pattern \\\\ Final", "C:\\path", "a\\\\b", "provider\\calls", "**100**",
+      "***Ours***", "*Ours* and __all__", "`Agent` with a Pydantic `output_type`", "419*", "0.12* and 0.31*", "q_{ℒ} and q_{𝒲}",
+      "snake_case_name", "\\*not emphasis\\*", "12*/31*", "5.1*–6.2*", "0.5**/0.6**", "**0.5**/**0.6**", "*a* b *c*", "𝒲 *a*",
+      "**q_{𝒲}**", "𝟙*x*", "a*🜂*b", "🜂*x*🜂",
+      // the third review's markup cases
+      "__z__", "_𝐳_", "**z", "\\*\\*z\\*\\*", "**z**", "*z*", "`z`", "x^{2}", "q_{ℒ}",
+    ];
+    deepEqual(differences(cases.map((c) => `| ${c} |`)), []);
+  });
+
+  const SETS: Array<[string, string[], number, string[]]> = [
+    ["emphasis", ["a", "*", "_", " ", "."], 5, ["**a**", "a*a**", "_a_."]],
+    ["code spans and escapes", ["a", "`", "\\", "*", " "], 5, ["``a``", "`\\*`", "a\\\\*"]],
+    ["strikethrough", ["a", "~", " ", "*"], 6, ["~a~", "~~a~~", "a~a~ *"]],
+    ["links and images", ["a", "[a]", "(a)", "[", "]", "(", ")", "!"], 3, ["[a](a)", "![a](a)", "[a](a)(a)"]],
+    ["character references", ["&amp;", "&lt;", "&#35;", "&#x23;", "&nbsp;", "&copy;", "&ampx", "&#;", "&", "\\", "a", ";"], 3, ["&amp;", "\\&amp;", "&#x23;a"]],
+    ["pipes", ["a", "\\|", "|", "`", "\\"], 4, ["`\\|`", "a|a", "\\\\|"]],
+  ];
+  for (const [name, tokens, depth, reach] of SETS) {
+    it(`reads every string of up to ${depth} pieces of ${name} as it renders`, () => {
+      const all = strings(tokens, depth);
+      for (const r of reach) ok(all.includes(r), `${name} reaches ${JSON.stringify(r)}`);
+      deepEqual(differences(all.map((s) => `| ${s} |`)), []);
+    });
+  }
+
+  it("hides raw HTML, keeps sup and sub for readCell, and reads br as a space", () => {
+    deepEqual(renderedRow("| <EOS> | a<br>b | x<sup>2</sup> | H<sub>2</sub>O | \\<EOS> | &lt;EOS&gt; | <https://a.org> | `<b>` | <b>bold</b> |"), [
+      "", "a b", "x<sup>2</sup>", "H<sub>2</sub>O", "<EOS>", "<EOS>", "https://a.org", "<b>", "bold",
+    ]);
+    equal(cellKey(renderedCell("x<sup>2</sup>")), "x^{2}");
+    equal(renderedCell("<EOS> token"), "token");
   });
 });

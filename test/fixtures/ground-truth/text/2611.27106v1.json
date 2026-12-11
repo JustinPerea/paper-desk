@@ -1,0 +1,1022 @@
+{
+"id": "2611.27106v1",
+"pages": 28,
+"tables": [
+{
+"label": "Table 1",
+"page": 5,
+"box": [
+76.8,
+76.5,
+519.0,
+319.1
+],
+"grid_match": [
+1.0,
+1.0
+]
+},
+{
+"label": "Table 2",
+"page": 6,
+"box": [
+78.0,
+76.5,
+514.5,
+259.3
+],
+"grid_match": [
+1.0,
+1.0
+]
+},
+{
+"label": "Table 3",
+"page": 7,
+"box": [
+78.0,
+76.5,
+517.6,
+235.4
+],
+"grid_match": [
+1.0,
+1.0
+]
+},
+{
+"label": "Table 4",
+"page": 7,
+"box": [
+78.0,
+274.5,
+518.6,
+457.3
+],
+"grid_match": [
+1.0,
+1.0
+]
+},
+{
+"label": "Table 5",
+"page": 8,
+"box": [
+78.0,
+76.5,
+517.7,
+211.5
+],
+"grid_match": [
+1.0,
+1.0
+]
+},
+{
+"label": "Table 6",
+"page": 10,
+"box": [
+78.0,
+76.5,
+509.4,
+187.6
+],
+"grid_match": [
+1.0,
+1.0
+]
+},
+{
+"label": "Table 7",
+"page": 11,
+"box": [
+79.6,
+77.7,
+515.8,
+210.8
+],
+"grid_match": [
+1.0,
+1.0
+]
+},
+{
+"label": "Table 8",
+"page": 11,
+"box": [
+79.6,
+268.6,
+515.8,
+401.7
+],
+"grid_match": [
+1.0,
+1.0
+]
+},
+{
+"label": "Table 9",
+"page": 12,
+"box": [
+78.0,
+76.5,
+429.9,
+151.7
+],
+"grid_match": [
+1.0,
+1.0
+]
+},
+{
+"label": "Table 10",
+"page": 12,
+"box": [
+80.5,
+209.0,
+514.9,
+332.3
+],
+"grid_match": [
+1.0,
+1.0
+]
+},
+{
+"label": "Table 11",
+"page": 13,
+"box": [
+77.8,
+76.4,
+517.6,
+165.9
+],
+"grid_match": [
+1.0,
+1.0
+]
+},
+{
+"label": "Table 12",
+"page": 13,
+"box": [
+82.2,
+237.9,
+513.2,
+395.8
+],
+"grid_match": [
+1.0,
+1.0
+]
+},
+{
+"label": "Table 13",
+"page": 14,
+"box": [
+79.0,
+77.3,
+516.4,
+158.0
+],
+"grid_match": [
+1.0,
+1.0
+]
+},
+{
+"label": "Table 14",
+"page": 16,
+"box": [
+78.0,
+76.5,
+515.5,
+211.5
+],
+"grid_match": [
+1.0,
+1.0
+]
+},
+{
+"label": "Table 15",
+"page": 18,
+"box": [
+78.0,
+76.4,
+518.6,
+283.2
+],
+"grid_match": [
+1.0,
+1.0
+]
+},
+{
+"label": "Table 16",
+"page": 27,
+"box": [
+78.0,
+348.2,
+517.9,
+531.0
+],
+"grid_match": [
+1.0,
+1.0
+]
+},
+{
+"label": "Table 17",
+"page": 28,
+"box": [
+78.0,
+76.5,
+401.0,
+181.1
+],
+"grid_match": [
+1.0,
+1.0
+]
+}
+],
+"figures": [
+{
+"label": "Figure 1",
+"number": "1",
+"page": 3,
+"box": [
+78.2,
+71.7,
+517.0,
+163.2
+],
+"caption_box": [
+72.0,
+173.6,
+525.0,
+225.1
+]
+}
+],
+"displays": [
+{
+"page": 7,
+"box": [
+202.9,
+743.6,
+524.6,
+774.5
+],
+"numbers": [
+"1"
+],
+"id": "display 1",
+"operators": {
+"=": 2,
+"∈": 1,
+"∑": 1,
+"∣": 2,
+"⊮": 1
+},
+"fractions": 1,
+"alternates": [
+{
+"printed": "⊮",
+"source": "1",
+"n": 1,
+"why": "The page prints ⊮ where the source writes \\mathbb{1}: under amsfonts, \\mathbb{1} takes msbm's glyph at \"31, the code of the digit 1, and amssymb.sty line 220 declares \\nVdash there (\\DeclareMathSymbol{\\nVdash}{\\mathrel}{AMSb}{\"31}). The e-print writes \\mathbb{1} at sections/benchmark_design.tex line 60, and preamble.tex line 5 loads amssymb. The author meant the indicator 𝟙."
+}
+],
+"letters": "111aadddffffiiiillntttvv"
+},
+{
+"page": 8,
+"box": [
+197.2,
+307.3,
+524.6,
+338.2
+],
+"numbers": [
+"2"
+],
+"id": "display 2",
+"operators": {
+"=": 3,
+"∈": 1,
+"∑": 1,
+"∣": 2,
+"∧": 1,
+"⊮": 1
+},
+"fractions": 1,
+"alternates": [
+{
+"printed": "⊮",
+"source": "1",
+"n": 1,
+"why": "As in equation (1): \\mathbb{1} at sections/benchmark_design.tex line 65 prints msbm's \\nVdash glyph (amssymb.sty line 220)."
+}
+],
+"letters": "1112cddfffiiirstttvz"
+},
+{
+"page": 9,
+"box": [
+122.0,
+98.8,
+524.7,
+109.9
+],
+"numbers": [
+"3"
+],
+"id": "display 3",
+"operators": {
+"+": 4,
+"=": 1,
+"×": 2
+},
+"fractions": 0,
+"alternates": [],
+"letters": "000000001334555556aaccdeeiiiklnnoooprrsssstttw"
+}
+],
+"equation_numbers": [
+{
+"number": "1",
+"page": 7,
+"box": [
+510.6,
+750.9,
+524.6,
+761.9
+],
+"display": "display 1"
+},
+{
+"number": "2",
+"page": 8,
+"box": [
+510.6,
+314.6,
+524.6,
+325.6
+],
+"display": "display 2"
+},
+{
+"number": "3",
+"page": 9,
+"box": [
+510.7,
+99.0,
+524.7,
+109.9
+],
+"display": "display 3"
+}
+],
+"runs": [
+{
+"p": 1,
+"c": "r",
+"t": "schema-validated llm workflows a benchmark protocol and comparative evaluation across six python implementations sidney shapiro 1 sanad al-khatib 2 aurora pinzón arzola 3 emiliano sebastian gonzalez venegas 4 and daniel pearson 1 1 dhillon school of business university of lethbridge canada 2 al hussein technical university jordan 3 universidad de guanajuato mexico 4 universidad de guadalajara mexico abstract large language models are increasingly used to extract records generate sql summarize reports answer policy questions and route operational work at these software boundaries parseable output is necessary but does not establish task correctness we present a reproducible benchmark protocol a public executable artifact and a confirmatory live-api evaluation that separate structural validity from task-specific correctness across five business-workflow tasks and six python implementation conditions pydanticai langgraph dspy crewai agno and a framework-free sdk reference we hypothesize that h1 schema validity and task quality are separable h2 structured-output binding paths are heterogeneous under a shared model and lowest-common-denominator contract and h3 condition task interactions concentrate failures rather than shifting all tasks equally confirmatory analysis uses distinct task instances 100 extraction and 50 per other task with three nested replicates under a frozen analysis plan yielding a 5 400-row primary matrix with equivalence margins and holm-adjusted contrasts against the sdk reference in the eligible confirmatory run overall schema validity was 0 684 and mean automated quality was 0 638 pydanticai langgraph and dspy retained near-ceiling schema validity with mean quality 0 91 0 94 while the plain sdk agno and crewai conditions were substantially lower in this package and model configuration schema-valid rows still produced many task-score flags especially in extraction and compliance qa and quality residuals show strong condition task interactions including a workflow collapse for crewai labeled ablations address retry budgets and feature-using mechanisms primary contrasts remain system-configuration findings not causal attributions to marketed library features 1 introduction business workflows are a natural deployment target for large language models llms analysts and operations teams use them to extract fields from documents translate questions into sql summarize evidence answer policy questions and route requests through tools these outputs are rarely consumed only as prose they are parsed stored joined with enterprise data or used to trigger actions a fluent response that omits a field can break a pipeline while a well-formed object can still contain the wrong amount query citation or decision reliable deployment therefore requires several distinct controls provider-native structured output constrains the generated representation application validation checks that the returned value satisfies a runtime schema and business rules framework mechanisms can add retries typed dependencies tools state and trace capture task-specific evaluation then checks whether the accepted value is correct for its source and intended use conflating these layers gives schema",
+"h": [
+[
+81,
+"bound",
+"aries"
+],
+[
+116,
+"business",
+"workflow"
+],
+[
+145,
+"structured",
+"output"
+],
+[
+155,
+"lowest-common",
+"denominator"
+]
+]
+},
+{
+"p": 1,
+"c": "x",
+"t": "1 arxiv 2611 27106v1 cs se 20 nov 2026"
+},
+{
+"p": 2,
+"c": "r",
+"t": "conformance credit for factual accuracy or gives a framework credit for behavior supplied by the provider api this paper s primary contribution is a protocol that keeps those layers separable under matched business-workflow inputs together with a confirmatory evaluation of six python implementation conditions we use schema-validated to mean that an output has passed a declared runtime contract we use structural validity for parseability and schema conformance and task-specific correctness for agreement with source facts sql results citations or workflow ground truth these definitions are intentionally narrower than end-to-end type safety runtime validation can reject malformed values but it cannot prove factual or procedural correctness we also use implementation condition rather than framework when referring collectively to pydanticai langgraph dspy crewai agno and the framework-free sdk reference working hypotheses we test three claims that follow from that separation first structural validity and task correctness are separable schema-valid objects can still fail deterministic task scorers h1 second under a shared model and lowest-common-denominator structured-output contract implementation binding paths are heterogeneous relative to an sdk baseline h2 third gaps are interactive rather than purely additive some tasks compress condition differences while others expose adapter failures h3 mechanism attribution whether validators retries typed dependencies or orchestration cause those gaps is reserved for labeled ablations rq4 figure 1 section 2 summarizes the evaluation path task input provider constraint and implementation condition shared record and dual scoring structural and task-specific existing structured-output benchmarks distinguish schema adherence from value correctness including recent evidence that constraints can raise validity while increasing wrong-valid-schema answers geng et al 2025 yang et al 2026 singh et al 2026 ray 2026 agent benchmarks emphasize tools state cost and traces with growing attention to full paths and deterministic validators rather than final-answer heuristics alone liu et al 2024 ma et al 2024 michelakis et al 2025 gurram 2026 what remains difficult is a matched comparison that connects both perspectives to common business-workflow tasks and preserves enough evidence to attribute failures the confirmatory design commits a primary matrix of six conditions three nested replicates and distinct instances 100 50 50 50 50 for 5 400 execution rows effective sample size is the number of distinct instances not the row total equivalence margins holm multiplicity against the sdk reference and simulation-based power are frozen in config analysis plan json before eligible live runs pydantic is a common python runtime-validation layer for typed data models and json schema generation pydantic 2026a pydanticai extends that model to llm applications through structured outputs typed dependencies tools validators retries and observability pydantic 2026b d other libraries emphasize different mechanisms langgraph exposes stateful orchestration langchain 2026 dspy optimizes language-model programs against metrics khattab et al 2024 crewai organizes role- and task-based execution crewai 2026 and agno provides a compact typed-agent interface agno 2026 provider apis can now enforce json schemas directly so a plain sdk reference is necessary to measure how much additional behavior the application layer contributes openai 2024 the paper makes three contributions 1 a controlled benchmark protocol for five business-workflow tasks that separates structural validity task-specific correctness operational cost and engineering burden with harness-boundary revalidation and attempt-level provenance 2 an executable comparison artifact with shared schemas and prompts normalized trial records framework adapters hardened scorers audit artifacts frozen power equivalence",
+"h": [
+[
+517,
+"harness",
+"boundary"
+]
+]
+},
+{
+"p": 2,
+"c": "x",
+"t": "2"
+},
+{
+"p": 3,
+"c": "f",
+"t": "task input and ground truth provider constraint and implementation condition shared record and evaluation structural scorer task-specific scorer cost and audit fields",
+"in": "Figure 1"
+},
+{
+"p": 3,
+"c": "r",
+"t": "figure 1 layered evaluation path conceptual figure provider constraints framework behavior application validation and task scoring are distinct mechanisms feature-using ablations exercise validators typed dependencies stateful orchestration and optimization beyond the lowest-common-denominator structured-output path settings and pre-specified ablation and stress conditions released at https github com uldataprofessor schema-validated-llm-workflows 3 a confirmatory 5 400-row evaluation of six implementation conditions on distinct label-derivable instances testing separability binding-path heterogeneity and condition task interaction under a frozen analysis plan the remainder of the paper defines the reliability layers and related evidence states the research questions and hypotheses describes the benchmark and frozen analysis plan reports confirmatory results and ablations and discusses technical and business implications the final sections consolidate validity threats artifact and ethical considerations and the claim boundary 2 reliability layers pydantic turns python annotations into runtime data contracts a model defines fields validation rules serialization behavior and a json schema that can be shared with an external system pydantic 2026a for an llm workflow this contract governs whether application code accepts a returned value it does not establish that the value is supported by a source document or appropriate for the business decision provider-native structured-output modes move part of this control into generation json schema modes and tool interfaces can constrain responses to a declared representation reducing malformed json and missing-field failures openai 2024 2026 anthropic 2026 because the provider may already deliver ceiling-level conformance for a narrow schema any application-framework comparison must keep provider enforcement visible as part of the treatment pydanticai integrates pydantic-backed outputs with dependencies tools output validators retry behavior and observability hooks pydantic 2026b d c e the relevant empirical question is not whether these features exist but whether exercising them changes an observed failure for example whether an output validator rejects unsafe sql a typed dependency makes a policy version auditable or retry feedback repairs an otherwise rejected object a condition that uses only provider-native output tests a much narrower mechanism figure 1 locates the layers in the benchmark structural and task-specific scoring remain separate after every implementation returns this shared evaluation boundary is necessary because a framework-native success may mean only that an api call completed the comparison conditions occupy different parts of this path langgraph emphasizes explicit state and recoverable orchestration langchain 2026 dspy emphasizes metric-driven optimization khattab et al 2024 stanford nlp 2026 crewai emphasizes role and task decomposition crewai 2026 agno provides a structured-output interface agno 2026 and the plain sdk reference exposes provider behavior with minimal framework abstraction a fair protocol must therefore distinguish a matched lowest-common-denominator condition from",
+"h": [
+[
+60,
+"label",
+"derivable"
+],
+[
+238,
+"application",
+"framework"
+]
+]
+},
+{
+"p": 3,
+"c": "x",
+"t": "3"
+},
+{
+"p": 4,
+"c": "r",
+"t": "feature-using ablations the former supports controlled execution comparisons the latter are needed to attribute effects to validators optimization graph state or typed tools 3 related work structured-output research increasingly distinguishes representation from value correctness jsonschemabench structeval sob llmstructbench and extractbench measure schema coverage parseability and leaf- or field-level accuracy as separable outcomes geng et al 2025 yang et al 2026 singh et al 2026 tenckhoff et al 2026 ferguson et al 2026 recent measurements sharpen the same point operationally hard schema constraints can raise validity while increasing wrong-but-schema-valid answers so production reports should track validity answer accuracy executable accuracy and wrong-valid-schema rate separately ray 2026 instructor guardrails typechat lmql guided decoding schemarl and slot place enforcement at different points provider decoding grammar constraints post-hoc structuring reinforcement against validators or application repair liu and contributors 2024 guardrails ai 2026 microsoft 2026 beurer-kellner et al 2023 willard and louf 2023 lu et al 2025 li et al 2025 empirically verify-and-retry against an external validator can cover more real-world json schemas than brittle constrained-decoding stacks alone lee et al 2025 and software-engineering studies of structured-output control likewise treat the binding layer as an engineering choice rather than a solved default song et al 2026 this work motivates our separation of final schema validity from task-specific scoring and our attention to where enforcement runs agent-evaluation research broadens the unit of analysis beyond the final answer agentbench agentboard bfcl and taubench show that tool calls state transitions cost and implementation details affect observed reliability liu et al 2024 ma et al 2024 patil et al 2025 yao et al 2025 path- and validator-centric evaluations go further core scores full tool-use trajectories rather than terminal state alone michelakis et al 2025 and deterministic structured validation of tool traces can overturn rankings based on string heuristics or llm judges while exposing schema-valid but wrong arguments and fabricated tool use gurram 2026 surveys similarly caution that framework abstractions orchestration and evaluation infrastructure can be part of the measured system rather than neutral plumbing mohammadi et al 2025 yehudai et al 2026 kapoor et al 2025 we therefore record implementation condition task sample retries latency token counts when exposed parsed output task scores and errors in a common row and we score executed workflow evidence rather than proposal-only success the task families draw on established data and business benchmarks sql generation follows execution-based evaluation traditions from spider bird and spider 2 0 yu et al 2018 li et al 2023 lei et al 2025 kim et al 2025 document extraction follows form and invoice benchmarks such as funsd sroie and docile jaume et al 2019 huang et al 2019 šimsa et al 2023 compliance question answering and report summarization inherit grounding and hallucination concerns from retrieval-augmented generation and factuality research lewis et al 2020 ji et al 2023 finally benchmark cards and evaluation cards motivate explicit provenance and scope metadata sokol et al 2025 ghosh et al 2026 security and ai-management guidance likewise emphasizes traceable controls monitoring and safe handling of model output rather than one-time approval national institute of standards and technology 2024 owasp foundation 2025 international organization for standardization 2023 the gap lies between these literatures structured-output benchmarks usually isolate schema adherence or constrained-decoding engines while agent benchmarks emphasize tools and trajectories business-task evaluations often report correctness without comparing the engineering boundary that accepted the output this study connects schema enforcement task-specific",
+"h": [
+[
+231,
+"agent",
+"bench"
+]
+]
+},
+{
+"p": 4,
+"c": "x",
+"t": "4"
+},
+{
+"p": 5,
+"c": "t",
+"t": "benchmark family typical unit of analysis gap relative to this protocol constrained decoding json schema benches e g jsonschemabench structeval sob schema coverage parseability constrained-decoding engines rarely compares application-boundary implementations on matched business tasks with shared task scorers validity correctness studies e g constraint tax paired validity vs answer executable accuracy strong on metric separation not a multi-framework business-workflow harness agent tool state benches e g agentbench core tool-trace validators tools trajectories path or state success often omit a shared schema-validity surface and an sdk reference that isolates provider enforcement business-task evals sql extraction factuality task correctness on domain data often report correctness without comparing the engineering boundary that accepted the output this protocol implementation condition business task under shared schemas scorers and provenance connects structural validity task scoring cost and mechanism ablations under a frozen confirmatory plan",
+"in": "Table 1"
+},
+{
+"p": 5,
+"c": "r",
+"t": "table 1 related-work contrast structured-output benches emphasize decoding engines validity correctness studies separate metrics agent benches emphasize tools and paths this protocol compares application implementations on matched workflow contracts scoring and implementation cost under matched workflow inputs across six python conditions with a confirmatory matrix under a frozen analysis plan and labeled ablations for mechanism claims 4 research questions and hypotheses the confirmatory study is organized around four questions and three pre-specified hypotheses about schema-validated business workflows the hypotheses are stated at the system-configuration level they concern matched integration paths under a shared model harness and scorers not causal claims about marketed library features unless a labeled ablation activates that feature rq1 execution coverage can every configured implementation task path complete live api execution and emit a row that can be scored and aggregated by the shared reporting pipeline rq2 measurement divergence under schema-validated execution can an output recorded as schema valid still receive a lower task-specific score and which candidate discrepancies does the deterministic audit procedure surface rq3 comparative effects after hardening the task instances controls and attempt-level instrumentation how do implementation conditions differ on structural validity and task-specific correctness for matched workflow inputs rq4 mechanisms and cost which observed differences can be attributed to provider enforcement application validation retry feedback typed dependencies optimization or orchestration and what latency token implementation and maintenance costs accompany them",
+"h": [
+[
+72,
+"hypothe",
+"ses"
+],
+[
+83,
+"system",
+"configuration"
+],
+[
+216,
+"orches",
+"tration"
+]
+]
+},
+{
+"p": 5,
+"c": "x",
+"t": "5"
+},
+{
+"p": 6,
+"c": "t",
+"t": "question current evidence admissible claim rq1 hardened runners provenance and live execution paths across 30 implementation task cells configured paths complete and enter the reporting pipeline under pinned model package settings rq2 h1 structural flags deterministic task scores effective design counts schema validity can coexist with lower automated task scores flags are candidates until human review rq3 h2 h3 eligible confirmatory matrix under frozen power equivalence settings instance-clustered paired contrasts vs plain sdk condition task residuals describe interactions rq4 labeled ablation stress rows and mechanism tables causal attribution only for conditions that activate the claimed mechanism",
+"in": "Table 2"
+},
+{
+"p": 6,
+"c": "r",
+"t": "table 2 research-question and hypothesis evidence boundary for the confirmatory study h1 separability structural validity and task-specific correctness are separable outcomes non-trivial rates of schema-valid rows will still fall below the automated quality threshold especially on extraction and compliance tasks where fluent objects can omit entities or unsupported claims h2 binding-path heterogeneity under a shared model and lowest-common-denominator structured-output contract implementation conditions will not be interchangeable typed or structured-binding paths pydanticai langgraph dspy in this package state will outperform a plain sdk baseline and weaker adapter bindings on schema validity and automated quality h3 condition task interaction performance gaps are not uniform additive shifts condition and task will interact some tasks e g summarization compress differences while others e g workflow routing amplify adapter failures even when the same condition succeeds elsewhere rq1 and rq2 are answered by execution evidence and diagnostic contingency tables that report effective design counts alongside row counts rq3 is answered by the eligible confirmatory matrix under the frozen analysis plan in table 6 with h1 h3 evaluated against that matrix rq4 requires labeled feature-using ablations and must not be inferred from lcd structured-output conditions alone in particular workflow claims require executed tool state evidence and dspy optimization claims require the held-out optimized ablation rather than the untuned primary condition table 2 makes the evidence boundary explicit 5 benchmark design 5 1 design overview the benchmark uses matched inputs each implementation condition receives the same task record output schema model family and nominal retry limit framework-specific code binds these objects using the library s native interface the unit for comparative analysis is a distinct task instance with repeated provider calls nested within that instance the row field seed is treated as a replicate identifier unless a provider seed is actually set and verified all six confirmatory conditions use explicit structured outputs the primary matrix therefore compares integration paths under provider- or library-mediated schema enforcement it does",
+"h": [
+[
+34,
+"espe",
+"cially"
+],
+[
+104,
+"con",
+"dition"
+]
+]
+},
+{
+"p": 6,
+"c": "x",
+"t": "6"
+},
+{
+"p": 7,
+"c": "t",
+"t": "task input required output structured extraction synthetic invoices and complaints typed fields optional values confidence and error state sql generation question and sqlite schema query explanation referenced tables and columns or refusal report summarization synthetic tabular and narrative report headline revenue summary risks recommendations and outlook compliance qa synthetic policy and question answer quoted citations confidence unsupported-claim list and review flag workflow decision synthetic support request classification proposed tool extracted entities recommendation and review flag",
+"in": "Table 3"
+},
+{
+"p": 7,
+"c": "r",
+"t": "table 3 task families in the current artifact"
+},
+{
+"p": 7,
+"c": "t",
+"t": "condition confirmatory lcd mechanism interpretation limit pydanticai agent with a pydantic output type validators typed deps reserved for labeled ablations plain sdk provider json schema response format followed by pydantic parsing framework-free reference for provider enforcement plus local parsing langgraph structured model call wrapped in a small retry graph does not test a stateful business process or human interrupt dspy untuned typed signature and predict with application coercion does not test metric-driven optimization crewai one agent and one task with output pydantic does not test delegation or multi-agent coordination agno one agent with a pydantic output schema does not test tools teams or workflow state",
+"in": "Table 4"
+},
+{
+"p": 7,
+"c": "r",
+"t": "table 4 mechanisms exercised by the confirmatory lowest-common-denominator matrix not compare typed output with unconstrained text mechanism claims require separate labeled conditions that change provider enforcement application validation validators tools graph state or optimization while preserving the common scoring boundary 5 2 tasks table 3 summarizes the five task families the name workflow decision is used because the lcd condition predicts a classification tool name and review flag the confirmatory scorer additionally executes shared tool stubs and checks state-path evidence when present 5 3 implementation conditions table 4 describes what the confirmatory lcd matrix exercises this prevents framework capability from being inferred from features that were not active in the primary run 5 4 structural and task-specific outcomes for implementation condition f task t and rows d f t final schema validity is"
+},
+{
+"p": 7,
+"c": "e",
+"t": "finalvalid f t 1 d f t i d f t v i 1 1",
+"in": "display 1"
+},
+{
+"p": 7,
+"c": "x",
+"t": "7"
+},
+{
+"p": 8,
+"c": "t",
+"t": "task confirmatory primary score hardening in the artifact extraction macro-average of normalized field matches distinct layouts templates with template id label-derivability tests sql result-set equality under read-only checks separate fresh dbs for predicted vs gold reject non-select writes summarization source-fact coverage with unsupported-content penalty forbidden-term penalty in quality score blinded review packet compliance qa answer citation support with unsupported-claim penalty claim-grounding scores beyond empty-list exact match workflow decision fields plus tool execution and state-path match shared tool stubs and expected state paths scored on every row",
+"in": "Table 5"
+},
+{
+"p": 8,
+"c": "r",
+"t": "table 5 task-specific confirmatory scorers and hardening implemented in the executable artifact where v i is the harness-boundary schema-valid flag after independent revalidation zero-retry success additionally requires the observed provider-call count to equal one or recorded retries r i 0 when calls are unavailable"
+},
+{
+"p": 8,
+"c": "e",
+"t": "zrs f t 1 d f t i d f t v i 1 c i 1 2",
+"in": "display 2"
+},
+{
+"p": 8,
+"c": "r",
+"t": "where c i is observed provider calls task-specific scores are computed after the runner returns table 5 lists the confirmatory primary scores efficiency fields include elapsed time and provider token counts when exposed engineering fields include runner file count nonblank lines optional dependencies and framework-specific markers they describe the artifact surface not developer productivity or maintainability 5 5 normalized record and scoring boundary each call is serialized to a common row containing implementation condition task sample identifier replicate label harness-boundary schema validity observed provider calls latency token counts parsed output a raw-output field when exposed task sub-scores a primary diagnostic score an error string and an optional trace-event list the harness distinguishes runner-reported acceptance from independent revalidation against the committed task schema and attaches provenance hashes for configuration and scorers 5 6 fairness rules the protocol fixes shared task content model settings a maximum provider-call budget schemas and scoring code within each comparison it randomizes or counterbalances condition order within matched input blocks and archives every deviation required by a library dspy optimization uses a development split and reports tuning calls separately stateful and tool-using conditions report the additional actions they perform rather than being forced into a lowest-common-denominator label feature-using ablations are labeled separately from the primary matrix 6 experimental setup and analysis plan 6 1 confirmatory configuration the confirmatory run uses openai gpt-4o-mini six implementation conditions five task families and three nested replicates on distinct label-derivable instances 100 extraction and 50"
+},
+{
+"p": 8,
+"c": "x",
+"t": "8"
+},
+{
+"p": 9,
+"c": "r",
+"t": "per other task"
+},
+{
+"p": 9,
+"c": "e",
+"t": "6 conditions 3 replicates 100 50 50 50 50 task rows 5 400 3",
+"in": "display 3"
+},
+{
+"p": 9,
+"c": "r",
+"t": "effective sample size for comparative estimands is the number of distinct instances not the nominal row total the term seed in the row schema is retained for backward compatibility and interpreted as a replicate identifier unless a provider seed is actually set and verified eligibility required 1 a common maximum number of observed provider calls 2 attempt-level retry and validation events 3 uniform propagation of supported model settings 4 independently revalidated outputs 5 randomized or counterbalanced condition order within input blocks 6 read-only sql execution on separate fresh databases and 7 stronger grounding and hallucination measures separately labeled feature-using ablations validators typed dependencies retry budgets orchestration dspy optimization answer rq4 and are not required to report the lcd confirmatory matrix the eligible run confirmatory-5400-v1 satisfies the primary-matrix gate under the frozen analysis plan automated task scores are computed from stored parsed objects under deterministic scorers rows below the 0 99 quality threshold are reported as metric-flagged candidates not confirmed semantic errors until blinded human adjudication is complete 6 2 estimands and hypotheses the primary unit is a distinct task instance repeated calls are averaged within instance for continuous outcomes and retained as nested bernoulli observations for structural outcomes each condition is compared with the framework-free sdk reference on the same instances pydanticai agno is the pre-specified secondary contrast for schema-oriented interfaces other pairwise comparisons are exploratory the primary structural estimands are the paired difference in independently verified first-call validity and final validity after a common call budget the task estimand is a paired difference in the pre-specified task score after the metric hardening described in table 5 cost estimands include provider calls tokens with a coverage indicator and elapsed time after blocking or adjustment for randomized execution order failed calls remain in the intention-to-run denominator h1 is evaluated with schema-valid quality-flag contingencies by task h2 is evaluated with condition means and paired contrasts versus the sdk h3 is evaluated with condition task quality residuals after removing additive main effects confidence intervals resample distinct instances within each task comparisons against the sdk reference use a holm adjustment unadjusted intervals and secondary diagnostics remain in the artifact equivalence margins and simulation-based power were frozen in benchmark config analysis plan json before launch table 6 summarizes approximate mdes and equivalence power 6 3 engineering outcomes static runner counts are reported in appendix b rather than in the primary results because adapter loc and api-marker tallies describe artifact surface area only maintainability claims require a blinded schema-change exercise with recorded completion time defects and reviewer ratings traceability claims require populated attempt and process events empty trace events fields are not evidence of trace completeness 7 failure classification the protocol classifies evidence by the first observable layer at which a run departs from the intended contract",
+"h": [
+[
+56,
+"attempt",
+"level"
+],
+[
+237,
+"first",
+"call"
+],
+[
+293,
+"intention-to",
+"run"
+]
+]
+},
+{
+"p": 9,
+"c": "x",
+"t": "9"
+},
+{
+"p": 10,
+"c": "t",
+"t": "task instances approx mde quality equiv power 0 notes extraction 100 0 024 0 999 3 nested replicates sql generation 50 0 034 0 986 distinct db per instance summarization 50 0 034 0 986 unsupported-content penalty compliance qa 50 0 034 0 986 claim grounding workflow 50 0 034 0 986 executed tool state scoring",
+"in": "Table 6"
+},
+{
+"p": 10,
+"c": "r",
+"t": "table 6 frozen instance-clustered power diagnostics from config analysis plan json mdes are approximate paired mean differences for quality score at 80 power sd 0 15 α 0 05 equivalence margins are 0 05 these values replace nominal 5 400-row arithmetic as the confirmatory sample-size story transport or compatibility authentication rate limits timeouts unsupported provider schemas missing dependencies or incompatible package apis prevent an evaluable response these are deployment failures but they are not task-correctness errors parse or schema a response cannot be decoded fails the declared runtime model or exhausts the common repair budget confirmatory records must distinguish provider rejection framework-native validation and independent benchmark revalidation task discrepancy a schema-valid object differs from deterministic ground truth or receives a lower task-specific score a threshold rule can select candidate discrepancies for audit the label confirmed error is reserved for deterministic checks with valid ground truth or completed human adjudication process or state a system chooses an unauthorized or incorrect tool skips a review gate loses state or reports success without a supporting tool outcome this category requires executed actions and process traces the current single-call workflow-decision task can only flag proposed-decision mismatches silent degradation a run is accepted by the application boundary but lacks enough evidence to support its disposition examples include a quote that appears in the source but does not entail the answer an unsupported summary claim or a valid object whose raw request attempt evidence is missing this taxonomy is diagnostic rather than mutually exclusive one row may contain both a task discrepancy and a process flag counts are therefore reported per category with overlap made explicit and deterministic selection rules are preserved alongside the selected examples 8 results 8 1 confirmatory primary matrix rq1 rq3 the eligible confirmatory run confirmatory-5400-v1 completed 5 400 unique execution rows under the frozen analysis plan six implementation conditions five tasks distinct instance counts of 100 50 50 50 50 and three nested replicates with pilot false every row carries a template id harness-boundary schema revalidation flags observed provider calls and scorer provenance hashes rq1 is therefore answered affirmatively for the configured matrix all 30 implementation task cells entered the shared reporting pipeline overall schema validity was 0 684 and mean automated quality was 0 638 tables 7 and 8 show that these averages conceal a sharp two-regime pattern pydanticai and langgraph"
+},
+{
+"p": 10,
+"c": "x",
+"t": "10"
+},
+{
+"p": 11,
+"c": "t",
+"t": "condition extract sql summary compliance workflow overall pydanticai 100 0 100 0 100 0 100 0 100 0 100 0 langgraph 100 0 100 0 100 0 100 0 100 0 100 0 dspy 99 3 100 0 100 0 100 0 100 0 99 8 plain sdk 33 3 33 3 64 0 35 3 33 3 38 8 agno 33 3 33 3 63 3 35 3 34 0 38 8 crewai 32 0 33 3 64 0 35 3 0 0 32 8 task mean 66 3 66 7 81 9 67 7 61 2 68 4",
+"in": "Table 7"
+},
+{
+"p": 11,
+"c": "r",
+"t": "table 7 confirmatory schema-validity rates by implementation condition and task overall is row-weighted across the 5 400-row matrix"
+},
+{
+"p": 11,
+"c": "t",
+"t": "condition extract sql summary compliance workflow overall pydanticai 0 921 0 873 0 992 0 973 0 928 0 935 langgraph 0 922 0 880 1 000 0 976 0 941 0 940 dspy 0 890 0 760 1 000 0 981 0 944 0 911 plain sdk 0 307 0 293 0 640 0 345 0 308 0 367 agno 0 307 0 287 0 631 0 345 0 313 0 365 crewai 0 292 0 280 0 640 0 345 0 000 0 308 task mean 0 607 0 562 0 817 0 661 0 572 0 638",
+"in": "Table 8"
+},
+{
+"p": 11,
+"c": "r",
+"t": "table 8 confirmatory mean automated quality by implementation condition and task quality metrics are task-specific field accuracy execution grounding etc under the shared scorers achieved ceiling schema validity 100 with mean quality 0 935 0 940 dspy was nearly identical 99 8 schema validity quality 0 911 plain sdk and agno clustered near 39 schema validity and quality 0 36 while crewai was lowest overall 32 8 schema validity quality 0 308 including a complete structural collapse on the workflow task 0 schema-valid these contrasts support h2 at the system-configuration level under a shared model and lcd structured-output contract binding paths are not interchangeable they are not causal attributions to named library features feature-using ablations are required for mechanism claims rq4 8 2 hypothesis checks separability and interactions table 9 evaluates h1 across tasks large numbers of schema-valid rows still fall below the 0 99 automated quality threshold especially extraction 642 flags among 1 194 schema-valid rows and compliance qa 370 among 609 summarization is the exception high schema validity coincides with few flags and the highest mean quality 0 817 schema acceptance therefore cannot be read as task success table 10 evaluates h3 using additive residuals q ft q̄ f q̄ t q̄ positive cells outperform what condition and task means alone would predict negative cells underperform two patterns stand out first summarization shows large positive residuals for the weaker binders plain sdk agno crewai and negative residuals for the strong binders when the task is easier the binding gap compresses second crewai s workflow residual 0 243 and dspy s sql residual 0 076 show that failures concentrate in particular condition task cells rather than as uniform level shifts interaction not only main effects is part of the confirmatory story"
+},
+{
+"p": 11,
+"c": "x",
+"t": "11"
+},
+{
+"p": 12,
+"c": "t",
+"t": "task rows designs schema-valid flagged q 0 99 mean q compliance qa 900 50 609 370 0 661 extraction 1800 100 1194 642 0 606 multi step 900 50 551 175 0 572 sql generation 900 50 600 94 0 562 summarization 900 50 737 9 0 817",
+"in": "Table 9"
+},
+{
+"p": 12,
+"c": "r",
+"t": "table 9 rq2 contingency schema-valid rows versus metric-flagged task discrepancies with effective design counts distinct sample id"
+},
+{
+"p": 12,
+"c": "t",
+"t": "condition extract sql summary compliance workflow pydanticai 0 017 0 014 0 122 0 015 0 058 langgraph 0 013 0 015 0 120 0 013 0 066 dspy 0 011 0 076 0 091 0 047 0 098 plain sdk 0 028 0 002 0 094 0 045 0 006 agno 0 027 0 003 0 087 0 043 0 014 crewai 0 015 0 047 0 152 0 014 0 243",
+"in": "Table 10"
+},
+{
+"p": 12,
+"c": "r",
+"t": "table 10 condition task interaction residuals for mean quality after removing additive condition and task effects q ft q̄ f q̄ t q̄ positive cells outperform the additive baseline negative cells underperform 8 3 paired contrasts versus the sdk reference paired instance-clustered contrasts versus the plain sdk 900 pairs 300 clusters are archived under inferential pre-specified quality contrasts reinforce the two-regime pattern pydanticai minus plain sdk had mean difference 0 568 with 95 bootstrap ci 0 550 0 585 550 17 333 a-better b-better ties langgraph 0 573 0 556 0 590 dspy 0 544 0 522 0 566 agno was statistically compatible with the sdk 0 002 0 006 0 002 while crewai was worse 0 059 0 073 0 045 analogous json summaries are retained with the result bundle 8 4 ablations for mechanism evidence rq4 labeled ablations test whether the confirmatory gap is explained by retries domain validators or typed dependencies rather than by the lcd binding path alone table 11 reports zero-retry versus final-after-budget conditions across all six implementations strong binders already succeed on the first call weaker binders consume additional provider calls under the retry budget without matching the confirmatory-scale quality of pydanticai langgraph dspy retries are therefore a cost center for fragile adapters not a substitute for a reliable structured-output binding tables 12 and 13 isolate feature flags on pydanticai enabling domain output validators leaves schema validity at ceiling and yields small quality lifts on compliance and workflow table 12 typed dependencies are visible in traces and produce a modest overall quality increase relative to prompt-only context table 13 these mechanism increments are an order of magnitude smaller than the confirmatory gap between strong and weak binders which supports treating h2 as primarily a binding-path finding while reserving larger rq4 claims for broader feature-using and secondary-model campaigns",
+"h": [
+[
+53,
+"un",
+"der"
+],
+[
+198,
+"lang",
+"graph"
+]
+]
+},
+{
+"p": 12,
+"c": "x",
+"t": "12"
+},
+{
+"p": 13,
+"c": "t",
+"t": "condition metric pydanticai langgraph dspy plain sdk agno crewai zero-retry schema 100 0 100 0 80 0 100 0 80 0 60 0 quality 0 925 0 934 0 741 0 926 0 730 0 555 provider calls 1 00 1 00 1 00 1 00 1 00 1 00 after retry budget schema 100 0 100 0 80 0 100 0 80 0 60 0 quality 0 923 0 934 0 741 0 926 0 739 0 555 provider calls 1 00 1 00 1 60 1 00 1 60 2 20",
+"in": "Table 11"
+},
+{
+"p": 13,
+"c": "r",
+"t": "table 11 updated zero-retry versus final-after-budget ablation pilot matrix 5 samples 5 tasks one replicate retry budget increases mean provider calls for weaker binders without closing the confirmatory-scale gap to strong binders"
+},
+{
+"p": 13,
+"c": "t",
+"t": "condition task schema quality calls validators off sql 100 0 0 867 1 00 compliance 100 0 0 966 1 00 workflow 100 0 0 920 1 00 validators on sql 100 0 0 867 1 00 compliance 100 0 0 973 1 00 workflow 100 0 0 933 1 00",
+"in": "Table 12"
+},
+{
+"p": 13,
+"c": "r",
+"t": "table 12 pydanticai domain-validator ablation 15 instances 3 replicates per cell enabling output validators yields small quality gains on compliance and workflow under an already ceiling schema-validity regime 9 discussion 9 1 from hypotheses to discriminating contrasts the confirmatory matrix was designed to test separability binding-path heterogeneity and interaction not to crown a framework winner after hardening distinct instances observed call budgets boundary revalidation and executed workflow scoring the matrix produced discriminating structural and quality contrasts under a shared model and scoring boundary consistent with h1 h3 the same run also validates the protocol machinery itself instance-level analysis nested replicates frozen power and equivalence settings harness-boundary validation and attempt-level provenance nominal 5 400-row arithmetic is tied to that frozen plan rather than treated as effective n by itself the pattern that pydanticai langgraph and dspy retained higher recorded schema validity than the plain sdk agno and crewai conditions in this package state is a system-level finding supporting h2 it should not be read as a claim that any library s marketed features caused the difference the primary matrix remains an lcd structured-output comparison and crewai agno adapters remain sensitive to dependency and api surface changes feature-using ablations validators typed dependencies stateful graphs optimized dspy are the correct attribution step for rq4"
+},
+{
+"p": 13,
+"c": "x",
+"t": "13"
+},
+{
+"p": 14,
+"c": "t",
+"t": "condition task schema quality calls typed-deps trace prompt-only context compliance 100 0 0 973 1 00 0 workflow 100 0 0 911 1 00 0 typed dependencies compliance 100 0 0 974 1 00 100 workflow 100 0 0 933 1 00 100",
+"in": "Table 13"
+},
+{
+"p": 14,
+"c": "r",
+"t": "table 13 pydanticai typed-dependency ablation 15 instances 3 replicates typed deps are observable in traces quality differences remain small relative to the confirmatory lcd gap versus weaker binders 9 2 what the technology stack is doing the six conditions are best read as different ways of binding the same business contract to a model call not as interchangeable agent frameworks modern apis can constrain generation to a json schema that layer is necessary and powerful but it is still a generation constraint it increases the chance of a parseable object it does not prove that invoice totals sql predicates policy citations or routing decisions are correct the plain sdk reference exists to measure this baseline without application-framework mediation pydantic models and agent wrappers built around them here pydanticai turn the contract into code the rest of the system can import validate and reject in practice this changes the failure mode instead of silently accepting a loosely shaped dict the application can fail closed retry with validation feedback or route to review consistent with evidence that external validate-and-retry loops can be more robust than relying on constrained decoding alone for complex schemas lee et al 2025 near-ceiling schema validity in the confirmatory matrix for pydanticai is therefore evidence that the typed boundary held under our harness not evidence that field values were true langgraph-style graphs make control flow explicit retry loops conditional branches tool nodes and later human interrupts become inspectable state transitions in the lcd confirmatory matrix the langgraph adapter is still primarily a structured-call-plus-retry wrapper so the high structural scores speak to reliable structured binding under that wrapper rather than to long-running stateful processes graphs buy auditability and recoverable control when the workflow itself is multi-step they are overkill if the only need is a single validated object dspy by contrast treats prompts and intermediate structure as tunable programs evaluated against metrics untuned dspy in the primary matrix behaves as another structured-output integration path optimized holdouts are required before claiming that compilation or few-shot bootstrapping improved reliability crewai and agno emphasize role task composition or a compact agent surface their lower confirmatory schema-validity and quality under this package state illustrate a different risk framework convenience layers can change how schemas are passed how tools are exposed or how retries are counted the lesson is not that those libraries cannot be made reliable but that supports structured output in documentation is not the same as survives a shared harness boundary adapter and dependency pin choices are part of the reliability story a central design choice in this artifact is independent revalidation at the benchmark boundary framework-reported success provider acceptance and application-schema acceptance can diverge path-aware agent evaluation makes the same point for tool sequences terminal success can hide unsafe or inefficient intermediate actions michelakis et al 2025 teams shipping business workflows need the same discipline log what the provider returned what the local schema accepted and what the task scorer or reviewer decided as three separate events"
+},
+{
+"p": 14,
+"c": "x",
+"t": "14"
+},
+{
+"p": 15,
+"c": "r",
+"t": "9 3 what lower task scores still show even among schema-valid rows table 9 shows metric-flagged discrepancies especially in extraction and compliance qa runtime acceptance and automated task scoring continue to disagree blinded human adjudication of the confirmatory audit packet is required before interpreting flags as confirmed semantic error rates the same divergence is now a recurring theme in structured-output measurement constraint tax shows hard schemas can inflate wrong-valid-schema rates even as validity approaches 100 ray 2026 and tool-agent audits show schema-valid wrong arguments can propagate into downstream failures that final-answer heuristics miss gurram 2026 technically this split is expected extraction and compliance are where fluent schema-shaped objects can still omit entities invent unsupported claims or miss grounding spans summarization s much lower flag rate in the same matrix suggests that some task contracts are easier for current scorers or easier for models under schema constraints than others deployment teams should therefore budget evaluation effort by task risk not by a single global structured output works dashboard and should report validity and task correctness as separate operating metrics 9 4 implications for engineering practice for engineering practice the confirmatory picture supports a layered stack rather than a framework beauty contest start from an explicit schema and an sdk or minimal structured-output path so provider behavior is visible add application validation when rejected or repaired objects are cheaper than silent corruption add orchestration when the business process itself needs state tools approvals or recoverable retries and keep task-level scorers audit logs and review queues beside schema checks extra retries graph nodes and optimization loops consume tokens and latency and should be justified by measured lifts under a common call budget empty traces or framework-native success flags without boundary revalidation are weak evidence for production readiness practitioner guidance remains partially hypothesis-level for mechanism choice but the confirmatory evidence already supports layered caution schema acceptance is not task correctness sdk references are necessary baselines and framework adoption should be justified by measured gains on the team s contracts section 10 develops the corresponding business-process mapping stack selection narrative and operating-model reading for analytics and risk owners 10 business implications the confirmatory matrix is a technical evaluation but the tasks are business interfaces documents become records questions become queries policies become answers and requests become routing decisions once an llm output crosses that boundary the organization is no longer debating model eloquence it is deciding whether a value may enter a ledger warehouse case system or approval queue this section translates the evidence into deployment guidance for analytics operations and risk owners without upgrading system-configuration contrasts into vendor rankings 10 1 where schema-validated workflows show up table 14 maps each benchmark family to a familiar enterprise process the mapping is deliberate these are not toy prompts but the kinds of interfaces where a wrong field can post an invoice a wrong predicate can leak a join or a wrong escalation flag can leave a customer request unreviewed",
+"h": [
+[
+19,
+"extrac",
+"tion"
+],
+[
+59,
+"structured",
+"output"
+],
+[
+106,
+"schema",
+"shaped"
+],
+[
+210,
+"structured",
+"output"
+],
+[
+304,
+"con",
+"firmatory"
+],
+[
+369,
+"docu",
+"ments"
+]
+]
+},
+{
+"p": 15,
+"c": "x",
+"t": "15"
+},
+{
+"p": 16,
+"c": "t",
+"t": "task family business process what good must mean operationally extraction accounts payable intake automation fields are present and match the source document before posting sql generation self-serve analytics query executes under least privilege and returns the intended grain summarization management reporting claims are supported by the report fluency is not enough compliance qa policy controls advisory answers cite the governing text and abstain when unsupported workflow decision tier-1 support case routing tool choice and human-review flags match operating procedure",
+"in": "Table 14"
+},
+{
+"p": 16,
+"c": "r",
+"t": "table 14 benchmark task families as business interfaces schema validity is an admission control for these processes not a substitute for process controls in all five cases the expensive failure is rarely an unparsable string it is a well-formed object that looks operationally complete and therefore travels farther into the enterprise than a crash ever would that is why schema dashboards can improve while process risk does not the system has gotten better at admitting candidates not necessarily better at admitting truth 10 2 what the confirmatory evidence means for buyers and builders under the claim boundary in section 4 three business readings follow from the confirmatory run parseable is not postable overall schema validity of 0 684 with mean automated quality of 0 638 and frequent metric flags among schema-valid extraction and compliance rows means finance and risk teams should not treat json mode succeeded as an approval to write to erp data warehouse or case systems recent validity correctness measurements make the same warning in different language when they urge separate reporting of schema validity and answer or executable accuracy ray 2026 application schemas reduce malformed writes task checks and review queues still decide whether a record is trustworthy integration paths also differ under the same model near-ceiling structural performance for pydanticai langgraph and dspy versus materially lower performance for the plain sdk agno and crewai conditions in this package state shows that the binding layer between model and contract is itself a business risk factor procurement language that stops at supports structured output is therefore incomplete architecture reviews should ask how schemas are passed how retries are counted whether acceptance is revalidated at the application boundary and whether an sdk baseline exists against which framework ceremony can be judged baselines prevent false confidence keeping an sdk reference is a governance practice as much as a research design if a framework appears to win only because the baseline never enforced the same schema the organization has bought ceremony rather than reliability conversely if a typed or orchestrated path measurably reduces rejects repair loops or review burden on the team s own contracts the framework cost has a business justification that can be stated in operating terms rather than in vendor preference 10 3 choosing a stack without buying a slogan stack selection should begin with the contract and the system of record not with a framework shortlist an invoice line sql result set policy answer with a citation span or routing decision with a review flag is a business object first writing that schema and naming where a rejected or uncertain object goes clarifies whether the immediate need is shape control process state or metric-driven prompt search"
+},
+{
+"p": 16,
+"c": "x",
+"t": "16"
+},
+{
+"p": 17,
+"c": "r",
+"t": "when the process is essentially one validated object and failures can fail closed provider structured output plus an sdk path is often the right first experiment it establishes what the model and provider already deliver before any orchestration tax is paid application validation and typed agents become valuable when silent shape drift is costly posting entitlements and downstream joins are exactly the settings where fail-closed validation and explicit repair beat logging-only checks orchestration graphs earn their keep when the process needs state repair loops tool execution approvals or resumable work not merely when structured extraction feels hard schemas address that class of problem first graphs address durable control flow optimization loops such as dspy are a second cycle around a contract that already has a stable metric and labeled examples without those optimization amplifies the wrong objective with great efficiency multi-agent wrappers are optional composition after the contract boundary is proven role and task frameworks can help divide labor but they must still survive the same schema and task gates that a single typed call would face across all of these choices human review should be budgeted by task risk in this study extraction and compliance qa warranted more metric flags than summarization high-impact writes should keep sampling review even when schema dashboards look green 10 4 operating model controls cost and accountability business value appears when technical layers map cleanly onto operating controls provider constraints and application schemas are preventive controls they decide what may enter the pipeline task scorers audit packets and human review are detective controls they decide what may be trusted after entry retries and routing are corrective controls they decide how the organization recovers when prevention fails confusing these roles produces a familiar failure mode in which dashboards report structural success while incorrect amounts or unsupported policy claims still move work downstream cost follows the same map extra provider calls graph nodes and optimization runs are operating expenses not free reliability they should be authorized against measured lifts on reject rates repair time or review burden under a declared call budget the same discipline used in the frozen analysis plan empty traces and framework-native success flags without boundary revalidation are weak evidence for audit or change-control purposes because they do not reconstruct what was accepted why it was accepted or what business check still remained open accountability should stay with the process owner the benchmark does not certify unsupervised financial compliance or customer decisions schema-validated workflows are safest when they accelerate drafting and structuring work that still sits inside existing approval logging and least-privilege regimes in that framing the technology is an assistant to a controlled process rather than a substitute for one 10 5 limits of the business reading these implications inherit the study s limits synthetic tasks a primary model family package-sensitive adapters incomplete mechanism ablations and unreviewed human-audit packets for semantic-error prevalence they are decision aids for designing controls and evaluation programs they are not a league table of vendors and they are not a license to remove human oversight from high-impact workflows 11 threats to validity and limitations table 15 consolidates the main limitations of the confirmatory study and its ablations internal validity is limited by system-level attribution a condition includes provider settings framework apis adapter code prompts retry logic and scorer behavior researcher familiarity",
+"h": [
+[
+403,
+"unsuper",
+"vised"
+],
+[
+468,
+"package",
+"sensitive"
+]
+]
+},
+{
+"p": 17,
+"c": "x",
+"t": "17"
+},
+{
+"p": 18,
+"c": "t",
+"t": "threat consequence for this paper mitigation in the confirmatory design construct-limited scores automated flags are not human-confirmed semantic error rates deterministic scorers plus blinded audit packets flags reported as candidates implementation mismatch the lcd matrix uses only a subset of each library s advertised mechanisms labeled feature-using ablations for rq4 attribute results to concrete configurations adapter fragility crewai agno surfaces can change with package versions pin versions in run provenance retain sdk baseline synthetic data clean templates may not represent document noise or production tools stratify harder synthetic cases report licensed public-data extensions separately single model and time period provider behavior and library integrations can change pin versions optional secondary-model ablation subset incomplete mechanism coverage retry validator typed-deps ablations do not exhaust rq4 expand ablations before mechanism-level product claims",
+"in": "Table 15"
+},
+{
+"p": 18,
+"c": "r",
+"t": "table 15 primary validity threats their effect on confirmatory claims and mitigations may also make one adapter more idiomatic than another confirmatory claims therefore refer to versioned implementation conditions and use feature ablations rather than treating a package name as the causal intervention construct validity is limited by the automated metrics exact or normalized field matching is suitable for deterministic synthetic fields but policy entailment summary factuality and workflow completion require richer evidence llm judges can introduce position verbosity and self-preference biases zheng et al 2023 they should triage cases rather than replace deterministic checks and blinded human adjudication the current human-audit packet is unreviewed conclusion validity for the confirmatory matrix rests on instance-clustered estimands distinct-instance effective sample sizes frozen equivalence margins and holm multiplicity as committed in config analysis plan json ablation pilots with smaller per-cell n support directional mechanism evidence not the same precision as the primary matrix external validity is limited to synthetic business tasks the primary model family and the package state recorded in eligible run provenance results do not generalize to long-lived agents human-shared control production databases regulated decisions or adversarial inputs schema validation also does not address prompt injection unsafe authorization data leakage or supply-chain risk owasp foundation 2025 the benchmark evaluates one application boundary it is not a security or deployment certification 12 artifact data and ethical considerations 12 1 availability and provenance the public code artifact is available at https github com uldataprofessor schema-validated-llm-workflows it contains the benchmark code synthetic-data generator task schemas prompts six adapters deterministic scorers no-api tests frozen analysis settings and protocol documentation the arxiv source archive rebuilds this manuscript and is not a substitute for that repository live result directories remain local by default they are gitignored and may be redistributed separately when redacted cloning the repository alone is therefore sufficient to rerun the pipeline but not to replay a specific archived result bundle without that bundle",
+"h": [
+[
+115,
+"distinct",
+"instance"
+]
+]
+},
+{
+"p": 18,
+"c": "x",
+"t": "18"
+},
+{
+"p": 19,
+"c": "r",
+"t": "eligible confirmatory and ablation runs record provenance fields in meta json command arguments timestamps package versions git state and configuration hashes claims that depend on a cited run should reference that run identifier and its archived aggregate records 12 2 data and privacy the current tasks use synthetic invoices complaints reports policies sql databases and support requests they do not intentionally contain real customers employees accounts or confidential organizational facts no human-subject interaction was performed and the empty human-audit worksheet is not human-participant data model traces can contain prompts source documents tool arguments and generated text a public release should retain metric-critical fields and cryptographic links to redacted payloads when full text cannot be redistributed redaction must be explicit a reserialized parsed object is not a substitute for a raw provider response unless it is labeled as such future public-data extensions require dataset-specific licensing privacy review acquisition dates and reproducible conversion scripts 12 3 responsible interpretation the benchmark does not certify any condition for unsupervised financial compliance or operational use schema-valid fields can appear authoritative after entering a database even when they are unsupported high-impact deployments should combine runtime schemas with domain validation least-privilege tools abstention review queues audit logs and monitoring full-matrix api calls also carry financial and environmental costs token and call counts should be reported so that additional runs are proportionate to their evidentiary value 13 conclusion schema-validated llm workflows need two measurements that practice often collapses into one whether an output satisfies a runtime contract and whether that accepted value is correct for the business task this paper contributes a protocol that keeps those layers separable a public executable artifact across six python implementation conditions and a confirmatory 5 400-row live-api matrix under a frozen analysis plan powered on distinct instances the confirmatory evidence supports the working hypotheses at the system-configuration level structural validity and task quality diverge h1 especially on extraction and compliance binding paths are heterogeneous under a shared lcd contract h2 pydanticai langgraph and dspy remain near ceiling while the plain sdk agno and crewai conditions do not gaps are interactive h3 summarization compresses differences while particular cells notably crewai on workflow routing fail far beyond additive expectations practically teams should treat provider-native json modes application schemas and task evaluators as complementary controls keep an sdk baseline and justify framework adoption with measured gains on their own contracts labeled ablations begin the rq4 program retry budgets validators and typed dependencies on pydanticai completed human adjudication of metric-flagged candidates broader maintainability or stress claims and full mechanism attribution remain open for business deployment section 10 frames the same evidence as process controls schemas as admission gates task checks and review as detective controls and framework choice as a measured investment rather than a default",
+"h": [
+[
+168,
+"op",
+"erational"
+],
+[
+416,
+"maintain",
+"ability"
+]
+]
+},
+{
+"p": 19,
+"c": "x",
+"t": "19"
+},
+{
+"p": 20,
+"c": "r",
+"t": "references agno structured output for agents https docs agno com input-output structured-output agent 2026 accessed 2026-06-12 anthropic structured outputs https platform claude com docs en build-with-claude structured-outputs 2026 accessed 2026-06-12 luca beurer-kellner marc fischer and martin vechev prompting is programming a query language for large language models arxiv preprint arxiv 2212 06094 2023 crewai crewai documentation tasks https docs crewai com en concepts tasks 2026 accessed 2026-06-12 nick ferguson josh pennington narek beghian aravind mohan douwe kiela sheshansh agrawal and thien hang nguyen extractbench a benchmark and evaluation methodology for complex structured extraction arxiv preprint arxiv 2602 12247 2026 doi 10 48550 arxiv 2602 12247 saibo geng hudson cooper michal moskal samuel jenkins julian berman nathan ranchin robert west eric horvitz and harsha nori generating structured outputs from language models benchmark and studies arxiv preprint arxiv 2501 10868 2025 doi 10 48550 arxiv 2501 10868 avijit ghosh anka reuel jenny chim wm matthew kennedy srishti yadav jennifer mickel yanan long andrew tran et al evaluation cards an interpretive layer for ai evaluation reporting arxiv preprint arxiv 2606 09809 2026 doi 10 48550 arxiv 2606 09809 guardrails ai the guard https guardrailsai com guardrails docs concepts guard 2026 accessed 2026-06-12 bhaskar gurram measuring what tool-using llm agents actually do structured validation causal error propagation and fabricated tool use arxiv preprint arxiv 2604 16706 2026 doi 10 48550 arxiv 2604 16706 zheng huang kai chen jianhua he xiang bai dimosthenis karatzas shijian lu and c v jawahar icdar2019 competition on scanned receipt ocr and information extraction in 2019 international conference on document analysis and recognition 2019 doi 10 1109 icdar 2019 00244 international organization for standardization iso iec 42001 2023 artificial intelligence management system https www iso org standard 42001 2023 accessed 2026-06-12 guillaume jaume hazim kemal ekenel and jean-philippe thiran funsd a dataset for form understanding in noisy scanned documents arxiv preprint arxiv 1905 13538 2019 doi 10 48550 arxiv 1905 13538 ziwei ji nayeon lee rita frieske tiezheng yu dan su yan xu etsuko ishii ye jin bang andrea madotto and pascale fung survey of hallucination in natural language generation acm computing surveys 55 12 2023 doi 10 1145 3571730 sayash kapoor benedikt stroebl zachary s siegel nitya nadgir and arvind narayanan ai agents that matter transactions on machine learning research 2025 url https openreview net forum id zy4ufzmviz"
+},
+{
+"p": 20,
+"c": "x",
+"t": "20"
+},
+{
+"p": 21,
+"c": "r",
+"t": "omar khattab arnav singhvi paridhi maheshwari zhiyuan zhang keshav santhanam sri vardhamanan a saiful haq ashutosh sharma thomas t joshi hanna moazam heather miller matei zaharia and christopher potts dspy compiling declarative language model calls into state-of-the-art pipelines in the twelfth international conference on learning representations 2024 url https openreview net forum id sy5n0zy5od heegyu kim taeyang jeon seunghwan choi seungtaek choi and hyunsouk cho flex expert-level false-less execution metric for text-to-sql benchmark in proceedings of the 2025 conference of the nations of the americas chapter of the association for computational linguistics human language technologies volume 1 long papers pages 4448 4475 association for computational linguistics 2025 doi 10 18653 v1 2025 naacl-long 228 url https aclanthology org 2025 naacl-long 228 langchain langgraph overview https docs langchain com oss python langgraph overview 2026 accessed 2026-06-12 ivan lee loris d antoni and taylor berg-kirkpatrick good-enough structured generation a case study on json schema in deep learning for code in the agentic era dl4c workshop at neurips 2025 url https ivanyeelee com assets pdf good-enough-struct pdf fangyu lei jixuan chen yuxiao ye ruisheng cao dongchan shin hongjin su zhaoqing suo hongcheng gao wenjing hu pengcheng yin victor zhong caiming xiong ruoxi sun qian liu sida wang and tao yu spider 2 0 evaluating language models on real-world enterprise text-to-sql workflows arxiv preprint arxiv 2411 07763 2025 patrick lewis ethan perez aleksandra piktus fabio petroni vladimir karpukhin naman goyal heinrich küttler mike lewis wen-tau yih tim rocktäschel sebastian riedel and douwe kiela retrieval-augmented generation for knowledge-intensive nlp tasks in advances in neural information processing systems 2020 jinyang li binyuan hui ge qu jiaxi yang binhua li bowen li bailin wang bowen qin rongyu cao ruiying geng nan huo xuanhe zhou chenhao ma guoliang li kevin c c chang fei huang reynold cheng and yongbin li can llm already serve as a database interface a big bench for large-scale database grounded text-to-sqls arxiv preprint arxiv 2305 03111 2023 xiaoxi li zhong zhang and fangming chen slot structuring the output of large language models arxiv preprint arxiv 2505 04016 2025 jason liu and contributors instructor a library for structured outputs from large language models 3 2024 url https github com 567-labs instructor documentation accessed 2026-06-12 xiao liu hao yu hanchen zhang yifan xu xuanyu lei hanyu lai yu gu hangliang ding kaiwen men kejuan yang shudan zhang xiang deng aohan zeng zhengxiao du chenhui zhang sheng shen tianjun zhang yu su huan sun minlie huang yuxiao dong and jie tang agentbench evaluating llms as agents in international conference on learning representations 2024 yaxi lu haolun li xin cong zhong zhang yesai wu yankai lin zhiyuan liu fangming liu and maosong sun learning to generate structured output with schema reinforcement learning in proceedings of the 63rd annual meeting of the association for computational linguistics volume 1 long papers pages 4905 4918 2025"
+},
+{
+"p": 21,
+"c": "x",
+"t": "21"
+},
+{
+"p": 22,
+"c": "r",
+"t": "chang ma junlei zhang zhihao zhu cheng yang yujiu yang yaohui jin zhenzhong lan lingpeng kong and junxian he agentboard an analytical evaluation board of multi-turn llm agents in advances in neural information processing systems datasets and benchmarks track 2024 panagiotis michelakis yiannis hadjiyiannis and dimitrios stamoulis core full-path evaluation of llm agents beyond final state arxiv preprint arxiv 2509 20998 2025 doi 10 48550 arxiv 2509 20998 microsoft typechat documentation https microsoft github io typechat docs faq 2026 accessed 2026-06-12 mahmoud mohammadi yipeng li jane lo and wendy yip evaluation and benchmarking of llm agents a survey in proceedings of the 31st acm sigkdd conference on knowledge discovery and data mining v 2 2025 doi 10 1145 3711896 3736570 national institute of standards and technology artificial intelligence risk management framework generative artificial intelligence profile technical report nist ai 600-1 national institute of standards and technology 2024 url https nvlpubs nist gov nistpubs ai nist ai 600-1 pdf accessed 2026-06-12 openai introducing structured outputs in the api https openai com index introducing-structured-outputs-in-the-api 2024 accessed 2026-06-12 openai structured model outputs https developers openai com api docs guides structured-outputs 2026 accessed 2026-06-12 owasp foundation owasp top 10 for llms and gen ai apps 2025 https genai owasp org llm-top-10 2025 accessed 2026-06-12 shishir g patil huanzhi mao fanjia yan charlie cheng-jie ji vishnu suresh ion stoica and joseph e gonzalez the berkeley function calling leaderboard bfcl from tool use to agentic evaluation of large language models in proceedings of the 42nd international conference on machine learning volume 267 of proceedings of machine learning research pages 48371 48392 pmlr 2025 url https proceedings mlr press v267 patil25a html pydantic pydantic validation documentation https pydantic dev docs validation latest get-started 2026a accessed 2026-06-12 pydantic pydantic ai documentation https pydantic dev docs ai overview 2026b accessed 2026-06-12 pydantic pydantic ai dependencies https pydantic dev docs ai core-concepts dependencies 2026c accessed 2026-06-12 pydantic pydantic ai output https pydantic dev docs ai core-concepts output 2026d accessed 2026-06-12 pydantic pydantic ai function tools https pydantic dev docs ai tools-toolsets tools 2026e accessed 2026-06-12 jaideep ray the constraint tax measuring validity correctness tradeoffs in structured outputs for small language models arxiv preprint arxiv 2605 26128 2026 doi 10 48550 arxiv 2605 26128",
+"h": [
+[
+49,
+"eval",
+"uation"
+],
+[
+130,
+"frame",
+"work"
+]
+]
+},
+{
+"p": 22,
+"c": "x",
+"t": "22"
+},
+{
+"p": 23,
+"c": "r",
+"t": "štěpán šimsa milan šulc michal uřičář yash patel ahmed hamdi matěj kocián matyáš skalický jiří matas antoine doucet mickaël coustaty and dimosthenis karatzas docile benchmark for document information localization and extraction arxiv preprint arxiv 2302 05658 2023 doi 10 48550 arxiv 2302 05658 abhinav kumar singh harsha vardhan khurdula yoeven d khemlani and vineet agarwal the structured output benchmark a multi-source benchmark for evaluating structured output quality in large language models arxiv preprint arxiv 2604 25359 2026 anna sokol elizabeth daly michael hind david piorkowski xiangliang zhang nuno moniz and nitesh v chawla benchmarkcards standardized documentation for large language model benchmarks in advances in neural information processing systems datasets and benchmarks track 2025 doi 10 48550 arxiv 2410 12974 url https arxiv org abs 2410 12974 yewei song prateek rajput tiezhu sun saad ezzini tegawendé f bissyandé and jacques klein empirical study for structured output control in llms for software engineering arxiv preprint arxiv 2606 09395 2026 doi 10 48550 arxiv 2606 09395 stanford nlp dspy documentation https dspy ai 2026 accessed 2026-06-12 sönke tenckhoff mario koddenbrock and erik rodner llmstructbench benchmarking large language model structured data extraction arxiv preprint arxiv 2602 14743 2026 doi 10 48550 arxiv 2602 14743 brandon t willard and rémi louf efficient guided generation for large language models arxiv preprint arxiv 2307 09702 2023 jialin yang dongfu jiang lipeng he sherman siu yuxuan zhang disen liao zhuofeng li huaye zeng yiming jia haozhe wang benjamin schneider chi ruan wentao ma zhiheng lyu yifei wang yi lu quy duc do ziyan jiang ping nie and wenhu chen structeval benchmarking llms capabilities to generate structural outputs transactions on machine learning research 2026 url https openreview net forum id budwv7lua7 shunyu yao noah shinn pedram razavi and karthik r narasimhan τ- bench a benchmark for tool-agent-user interaction in real-world domains in international conference on learning representations 2025 url https openreview net forum id ronsxzpudn asaf yehudai lilach eden alan li guy uziel yilun zhao roy bar-haim arman cohan and michal shmueli-scheuer a survey on evaluation of llm-based agents in findings of the association for computational linguistics acl 2026 pages 26690 26714 association for computational linguistics 2026 doi 10 18653 v1 2026 findings-acl 1330 url https aclanthology org 2026 findings-acl 1330 tao yu rui zhang kai yang michihiro yasunaga dongxu wang zifan li james ma irene li qingning yao shanelle roman zilin zhang and dragomir radev spider a large-scale human-labeled dataset for complex and cross-domain semantic parsing and text-to-sql task in proceedings of the 2018 conference on empirical methods in natural language processing 2018 lianmin zheng wei-lin chiang ying sheng siyuan zhuang zhanghao wu yonghao zhuang zi lin zhuohan li dacheng li eric p xing hao zhang joseph e gonzalez and ion stoica judging llm-as-a-judge with mt-bench and chatbot arena in advances in neural information processing systems 2023",
+"j": [
+293
+]
+},
+{
+"p": 23,
+"c": "x",
+"t": "23"
+},
+{
+"p": 24,
+"c": "r",
+"t": "a reproducibility appendix a 1 repository layout the public code artifact is https github com uldataprofessor schema-validated-llm-workflows manuscript sources are maintained separately from that repository listing 1 relevant public-artifact layout docs protocol and audit documentation scripts cloud optional cloud provisioning helpers benchmark config model trial ablation stress settings data schemas shared task schemas data synthetic generated jsonl ignored by git by default tasks shared prompt construction frameworks six implementation adapters eval scoring audit and reporting code scripts generation and run commands results run bundles ignored by git by default the synthetic jsonl files and result directories are deliberately ignored by git because live outputs may be large or sensitive a reproducible result release must therefore archive them explicitly cloning the code repository alone is sufficient to regenerate data and rerun the pipeline but not to replay a cited result directory without that directory a 2 environment and no-api checks listing 2 local setup and no-api validation cd benchmark python m venv venv source venv bin activate pip install e all python scripts generate synthetic data py python m pytest tests python scripts plan matrix py python scripts check readiness py dry-run python scripts run benchmark py all pilot dry-run the project specifies dependency lower bounds rather than a lock file eligible runs write an environment snapshot to meta json bit-for-bit recreation additionally benefits from an exported lock or fully resolved package list a 3 live run workflow listing 3 pilot and confirmatory run entry points after provider keys and optional imports pass readiness checks python scripts check readiness py pilot python scripts run benchmark py all pilot run-id pilot id launch only after the hardening gate in section 6 passes python scripts check readiness py python scripts run benchmark py all all-seeds run-id full id"
+},
+{
+"p": 24,
+"c": "x",
+"t": "24"
+},
+{
+"p": 25,
+"c": "r",
+"t": "resume uses the same id and validates compatible metadata python scripts run benchmark py all all-seeds run-id full id resume the runner writes each completed row before the next call current metadata capture records command arguments timestamps python and platform versions selected package versions git state and hashes for committed configuration files an eligible release must additionally record prompt schema scorer and adapter versions plus the attempt-level fields specified in section 5 a 4 result bundle listing 4 minimum result-bundle structure benchmark results run id meta json trials jsonl summary json tables tex result card md artifact audit md json claim records md json failure examples md json human audit md csv json human audit summary md json cost analysis md json paired comparison json required for comparative claims trials jsonl is the authoritative metric source summaries and tables are derived a public bundle may replace sensitive raw payloads with encrypted files redacted excerpts or hashes but it must state what was removed and retain enough structured evidence to recompute the reported diagnostics historical rows that contain a reserialized parsed object in raw output must be labeled as such a 5 paper and release checks listing 5 release checks from the repository root python scripts check release readiness py json-output release readiness json markdown-output release readiness md cd paper make check make package the release checker runs no-api benchmark tests manifest validation the latex build bibliography and cross-reference checks and pilot claim-scope checks the paper packager follows l a t e x input dependencies so generated tables are included in the arxiv source archive these checks establish internal consistency not empirical correctness for a public release the extracted manuscript source archive should compile in a clean directory and any redistributed result bundle should be checked for absolute local paths usernames in archive headers secrets provider-restricted content and missing generated data the public code url for this project is https github com uldataprofessor schema-validated-llm-workflows",
+"j": [
+248,
+249,
+250,
+251
+]
+},
+{
+"p": 25,
+"c": "x",
+"t": "25"
+},
+{
+"p": 26,
+"c": "r",
+"t": "b implementation and ablation patterns the confirmatory lcd matrix uses the structured-output mechanisms summarized in table 4 this appendix records the stronger implementation boundaries required for mechanism attribution the examples are design specifications for feature-using ablations unless a labeled run activates them b 1 independent acceptance boundary every adapter should return a candidate plus native evidence the benchmark rather than the adapter then performs the final shared-schema check listing 6 independent benchmark-boundary validation def accept candidate task native result schema candidate native result candidate try value schema model validate candidate benchmark valid true validation error none except validationerror as exc value none benchmark valid false validation error str exc return trialrecord task task name native accepted native result accepted benchmark valid benchmark valid provider attempts native result provider attempts retry events native result retry events request hash native result request hash parsed output value validation error validation error this boundary preserves three facts that must not be conflated whether the provider accepted the request whether the library returned a typed object and whether the shared benchmark schema accepted the candidate attempt counts must be derived from observed provider calls rather than a runner-local counter b 2 feature-using pydanticai condition pydanticai s application-level value cannot be tested by output type alone a feature-using ablation should add a domain validator whose effect is observable and scored for sql the validator can reject non-read-only queries and run a safe check on an isolated database listing 7 illustrative pydanticai domain-validator condition from pydantic ai import agent modelretry runcontext agent agent model output type sqlgenerationresult deps type readonlydatabasefactory output retries common repair budget",
+"h": [
+[
+27,
+"attri",
+"bution"
+]
+]
+},
+{
+"p": 26,
+"c": "x",
+"t": "26"
+},
+{
+"p": 27,
+"c": "r",
+"t": "agent output validator async def validate sql ctx runcontext readonlydatabasefactory result sqlgenerationresult sqlgenerationresult if not is single read only select result sql raise modelretry return one read-only select statement with ctx deps fresh database as connection if not explain succeeds connection result sql raise modelretry the query does not compile on the supplied schema return result the comparison should include the same provider mode with this validator disabled a reported gain must identify whether it comes from rejection successful repair or safer review routing and must include the additional calls and latency pydantic 2026d c b 3 mechanism-specific conditions table 16 defines the minimum active condition and trace evidence for each mechanism-level comparison these are requirements for rq4 ablations not automatic properties of the lcd confirmatory matrix"
+},
+{
+"p": 27,
+"c": "t",
+"t": "mechanism minimum active condition required evidence provider enforcement strict schema mode versus relaxed generation with the same final validator exact request mode provider acceptance parse result and independent validity retry feedback common call budget with and without validation feedback attempt count feedback text or hash retry cause final status tokens and latency typed dependencies tools versioned resource passed through a typed boundary and an executed tool dependency version validated arguments authorization tool result and final disposition graph state multiple nodes persisted state and a review or recovery interrupt state transitions checkpoint restart evidence approval decision and executed outcome dspy optimization frozen train development test split and declared optimizer optimizer configuration development calls and cost compiled program and held-out results",
+"in": "Table 16"
+},
+{
+"p": 27,
+"c": "r",
+"t": "table 16 evidence required to attribute an outcome to a concrete mechanism rather than a framework label b 4 adapter surface diagnostics table 17 reports static counts from the current runner directories the counter excludes tests and counts nonblank python lines plus visible framework-specific api markers these numbers describe adapter surface area they do not measure developer effort or maintainability and are not used for ranking b 5 schema-change exercise maintainability would be evaluated with a versioned change request not line count alone a representative exercise would add a required evidence span and explicit review disposition to the compliance output each implementation would receive the same change specification and failing tests the resulting artifact would record files touched elapsed implementation and"
+},
+{
+"p": 27,
+"c": "x",
+"t": "27"
+},
+{
+"p": 28,
+"c": "t",
+"t": "condition files loc markers optional dependencies pydanticai 1 162 2 pydantic-ai plain sdk 1 146 7 none beyond shared dependencies langgraph 1 193 6 langgraph langchain-openai agno 1 142 3 agno dspy 1 217 6 dspy crewai 1 237 6 crewai total 6 1 097 30",
+"in": "Table 17"
+},
+{
+"p": 28,
+"c": "r",
+"t": "table 17 static surface of the current implementation adapters loc and marker counts are descriptive artifact diagnostics not maintainability ratings debugging time test failures backward-compatibility decisions and a blinded reviewer rating no maintainability result is claimed in this manuscript"
+},
+{
+"p": 28,
+"c": "x",
+"t": "28"
+}
+]
+}

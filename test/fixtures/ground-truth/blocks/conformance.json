@@ -1,0 +1,3495 @@
+{
+ "about": "Cases lib/acceptance-registry.ts and test/support/blocks_conformance.py must read alike, against the extractor's blocks.json. A case with no \"matcher\" expects the list of every form whose head matches its text; a \"matcher\" case reads one template, named by its address (a form's id for its head, \"<id>/then/<k>\" for a then part, \"/repeat/<k>\" inside a repeat), into [name, type, value] slots, or null when it doesn't match. \"inline\" folds the extractor's inline notation. Each registry in \"rejects\" must fail to load in both; \"base\" must load. The block texts are copied from extractor output for the six fixture papers (CC BY 4.0), or written for the case.",
+ "base": {
+  "format": 1,
+  "about": "",
+  "syntax": {},
+  "inline": {
+   "about": "",
+   "forms": [
+    {
+     "id": "f",
+     "form": "x\\(([^()]+)\\)",
+     "reads": "{1}",
+     "means": "m"
+    }
+   ]
+  },
+  "slot_types": {
+   "int": {
+    "pattern": "[0-9]+",
+    "check": "c"
+   },
+   "figure-number": {
+    "pattern": "[0-9]+",
+    "check": "c"
+   }
+  },
+  "blocks": [
+   {
+    "id": "a",
+    "template": "A {n}",
+    "slots": {
+     "n": "int"
+    },
+    "then": [
+     {
+      "list": "+ {k}",
+      "slots": {
+       "k": "int"
+      }
+     }
+    ],
+    "prints": "A {n}"
+   }
+  ]
+ },
+ "cases": [
+  {
+   "text": "> **Extraction note:** Sections labelled \"(written during extraction, not paper text)\", \"*Explanation added during extraction*\", figure transcriptions, and `> **Extraction note:**` callouts are extractor-generated aids or measurements, not statements by the paper's authors. Do not cite extractor-computed values as results reported by the paper.",
+   "expect": [
+    "provenance-note"
+   ]
+  },
+  {
+   "text": "**Authors:** Yue Huang, Yuchen Ma, Shuhang Lin, Yuyang Wu, Zixuan Weng, Zixiang Xu, Xiangqi Wang, Yuexing Hao, Yujun Zhou, Yue Zhao, Olexandr Isayev, Stefan Feuerriegel, Xiangliang Zhang\n**arXiv:** [2611.26897v1](https://arxiv.org/abs/2611.26897v1) · submitted 2026-11-19 · cs.CL; cs.AI · 28 PDF pages · licence: <http://creativecommons.org/licenses/by/4.0/>",
+   "expect": [
+    "header-arxiv"
+   ]
+  },
+  {
+   "text": "**Authors:** Yue Huang, Yuchen Ma, Shuhang Lin, Yuyang Wu, Zixuan Weng, Zixiang Xu, Xiangqi Wang, Yuexing Hao, Yujun Zhou, Yue Zhao, Olexandr Isayev, Stefan Feuerriegel, Xiangliang Zhang\n**Source:** `2611.26897v1.pdf` · 28 PDF pages",
+   "expect": [
+    "header-source"
+   ]
+  },
+  {
+   "text": "**Author block as printed (from page 1 of the PDF):**",
+   "expect": [
+    "author-block-label"
+   ]
+  },
+  {
+   "text": "**Printed in the page-1 margin by the class style (taken from the PDF):** Reliable deployment therefore requires several distinct controls. Provider-native structured output constrains the generated representation. Application validation checks that the returned value satisfies a runtime schema and business rules. Framework mechanisms can add retries, typed dependencies, tools, state, and trace capture. Task-specific evaluation then checks whether the accepted value is correct for its source and intended use. Conflating these layers gives schema",
+   "expect": [
+    "page-1-margin"
+   ]
+  },
+  {
+   "text": "**Title-block footnotes:**",
+   "expect": [
+    "title-block-footnotes"
+   ]
+  },
+  {
+   "text": "*Extracted by the PDF route: arXiv has no TeX source for this paper, so every word below comes from the PDF text layer as printed. Equations: as printed in the PDF, placed from its layout; no LaTeX; 2 in text-layer glyph order.*",
+   "expect": [
+    "pdf-route"
+   ]
+  },
+  {
+   "text": "**Figure 1.** PROBEAGENT overview. A missing-file failure illustrates the three stages.",
+   "expect": [
+    "figure-head"
+   ]
+  },
+  {
+   "text": "**Figure (unnumbered).**",
+   "expect": [
+    "unnumbered-head"
+   ]
+  },
+  {
+   "text": "*Printed label: \"Figure 1\". Image: `figures/fig1.png` (page 1 of the PDF, cropped). The transcription below was written during extraction; it is not text from the paper.*",
+   "expect": [
+    "figure-label-pdf"
+   ]
+  },
+  {
+   "text": "*Image: `figures/fig2.png` (page 4 of the PDF). The transcription below was written during extraction; it is not text from the paper.*",
+   "expect": [
+    "figure-label-tex"
+   ]
+  },
+  {
+   "text": "*Image: `figures/unnumbered1.png` (page 1 of the PDF, cropped; no caption found).*",
+   "expect": [
+    "unnumbered-image"
+   ]
+  },
+  {
+   "text": "> **Extraction note:** no transcription written for this figure yet.",
+   "expect": [
+    "no-transcription"
+   ]
+  },
+  {
+   "text": "Text printed inside the figure, machine-extracted from the PDF text layer in block order (positions and meaning not interpreted):",
+   "expect": [
+    "figure-text-pdf"
+   ]
+  },
+  {
+   "text": "Text printed inside the figure, machine-extracted from the vector PDF in block order (positions and meaning not interpreted; raised and lowered characters are marked ^{…} and _{…}):",
+   "expect": [
+    "figure-text-vector"
+   ]
+  },
+  {
+   "text": "Data points copied exactly from the figure's pgfplots source (the values typed in the LaTeX, not read off the image):",
+   "expect": [
+    "pgfplots-data"
+   ]
+  },
+  {
+   "text": "**Table 1.** Examples of induced claims, abridged for presentation. |𝑅| is the number of supporting failures.",
+   "expect": [
+    "table-head"
+   ]
+  },
+  {
+   "text": "*Printed label: \"Table 1\".*",
+   "expect": [
+    "table-label-pdf"
+   ]
+  },
+  {
+   "text": "*Data: `tables/table01.csv`*",
+   "expect": [
+    "table-data"
+   ]
+  },
+  {
+   "text": "*Merged cells (one printed value covering several columns, kept in the first of them):* row \"Recurrent TinyLlama\": \"prompts exceed max context length\" spans BBH / Greedy through BBH / Sampling; row \"Recurrent TinyLlama\": \"prompts exceed max context length\" spans BBH / Greedy through BBH / Sampling; row \"Recurrent TinyLlama\": \"prompts exceed max context length\" spans BBH / Greedy through BBH / Sampling; row \"Recurrent TinyLlama\": \"prompts exceed max context length\" spans BBH / Greedy through BBH / Sampling; row \"Recurrent TinyLlama\": \"prompts exceed max context length\" spans BBH / Greedy through BBH / Sampling; row \"Recurrent TinyLlama\": \"prompts exceed max context length\" spans BBH / Greedy through BBH / Sampling; row \"Recurrent TinyLlama\": \"cellcolorLoopedFlowLight\" spans BBH / Greedy through BBH / Sampling.",
+   "expect": [
+    "merged-cells"
+   ]
+  },
+  {
+   "text": "**Eq. (1).**",
+   "expect": [
+    "equation-head"
+   ]
+  },
+  {
+   "text": "**Unnumbered equation (eq1).**",
+   "expect": [
+    "equation-unnumbered-head"
+   ]
+  },
+  {
+   "text": "*Automatic rendering: the glyphs the PDF prints, placed by where it draws them: scripts (_ ^), limits, fractions ((a)/(b)), radicals (√) and stacked cases ({ row ; row }) are inferred from glyph positions and sizes, not read from a source; its letters, digits and operators match the printed glyphs (check the structure against the crop). Not engine LaTeX: there is no LaTeX proposal for this display. Crop: `equations/eq1.png`.*",
+   "expect": [
+    "rendering-unchecked"
+   ]
+  },
+  {
+   "text": "- **[1]** Arash Afkanpour, Omkar Dige, Fatemeh Tavakoli, Negin Baghbanzadeh, Farnaz Kohankhaki, and Elham Dolatabadi. *Automated capability evaluation of foundation models.* arXiv preprint arXiv:2505.17228, 2025. URL <https://arxiv.org/abs/2505.17228>.",
+   "expect": [
+    "reference-key"
+   ]
+  },
+  {
+   "matcher": "figure-text-pdf/then/0",
+   "text": "- Total: 128",
+   "expect": [
+    [
+     "line",
+     "figure-text",
+     "Total: 128"
+    ]
+   ]
+  },
+  {
+   "matcher": "figure-text-pdf/then/0",
+   "text": "+ Total: 128",
+   "expect": null
+  },
+  {
+   "matcher": "figure-text-vector/then/0/repeat/0",
+   "text": "Panel 2:",
+   "expect": [
+    [
+     "k",
+     "int",
+     "2"
+    ]
+   ]
+  },
+  {
+   "matcher": "figure-text-vector/then/0/repeat/0",
+   "text": "Panel 1 (`figures/probeagent_overview.pdf`):",
+   "expect": [
+    [
+     "k",
+     "int",
+     "1"
+    ],
+    [
+     "path",
+     "bundle-path",
+     "figures/probeagent_overview.pdf"
+    ]
+   ]
+  },
+  {
+   "matcher": "figure-text-vector/then/0/repeat/0",
+   "text": "Panel 1 (`../../work/pages/a.pdf`):",
+   "expect": null
+  },
+  {
+   "matcher": "figure-text-vector/then/0/repeat/1",
+   "text": "- x^{2} + y_{i}",
+   "expect": [
+    [
+     "line",
+     "figure-text",
+     "x^{2} + y_{i}"
+    ]
+   ]
+  },
+  {
+   "matcher": "unnumbered-image/then/0",
+   "text": "- Seed tasks",
+   "expect": [
+    [
+     "line",
+     "figure-text",
+     "Seed tasks"
+    ]
+   ]
+  },
+  {
+   "matcher": "merged-cells",
+   "text": "*Merged cells (one printed value covering several columns, kept in the first of them):* row 2: \"a; b\" spans column 3 through Recall; row \"Ours\": \"0.9\" spans F1 through column 6.",
+   "expect": [
+    [
+     "row",
+     "int",
+     "2"
+    ],
+    [
+     "cell",
+     "cell",
+     "a; b"
+    ],
+    [
+     "fromj",
+     "column-number",
+     "3"
+    ],
+    [
+     "tocolumn",
+     "column",
+     "Recall"
+    ],
+    [
+     "rowcell",
+     "cell",
+     "Ours"
+    ],
+    [
+     "cell",
+     "cell",
+     "0.9"
+    ],
+    [
+     "fromcolumn",
+     "column",
+     "F1"
+    ],
+    [
+     "toj",
+     "column-number",
+     "6"
+    ]
+   ]
+  },
+  {
+   "matcher": "pgfplots-data/then/0",
+   "text": "title: Loss · x-axis: Training step · y-axis: Loss (nats)",
+   "expect": [
+    [
+     "label",
+     "figure-phrase",
+     "Loss"
+    ],
+    [
+     "label",
+     "figure-phrase",
+     "Training step"
+    ],
+    [
+     "label",
+     "figure-phrase",
+     "Loss (nats)"
+    ]
+   ]
+  },
+  {
+   "matcher": "table-label-pdf",
+   "text": "*Printed label: \"Table 2\". Printed across pages 5–6; the header row repeated on later pages is given once.*",
+   "expect": [
+    [
+     "label",
+     "table-label",
+     "Table 2"
+    ],
+    [
+     "first",
+     "table-page",
+     "5"
+    ],
+    [
+     "last",
+     "table-page",
+     "6"
+    ]
+   ]
+  },
+  {
+   "matcher": "table-head",
+   "text": "**Table 3, part 2.** Results on the held-out set.",
+   "expect": [
+    [
+     "number",
+     "table-number",
+     "3"
+    ],
+    [
+     "part",
+     "int",
+     "2"
+    ],
+    [
+     "caption",
+     "text",
+     "Results on the held-out set."
+    ]
+   ]
+  },
+  {
+   "matcher": "equation-head",
+   "text": "**Eq. (4) to (6).**",
+   "expect": [
+    [
+     "first",
+     "equation-number",
+     "4"
+    ],
+    [
+     "last",
+     "equation-number",
+     "6"
+    ]
+   ]
+  },
+  {
+   "matcher": "reference-key",
+   "text": "- **[12]** A. Author. A paper. 2024.",
+   "expect": [
+    [
+     "key",
+     "cite-label",
+     "12"
+    ],
+    [
+     "entry",
+     "text",
+     "A. Author. A paper. 2024."
+    ]
+   ]
+  },
+  {
+   "matcher": "reference-key",
+   "text": "- **[Agno, 2026]** Agno. Structured Output for Agents.",
+   "expect": null
+  },
+  {
+   "matcher": "reference-key",
+   "text": "- **[Smi20]** J. Smith. A paper. 2020.",
+   "expect": null
+  },
+  {
+   "matcher": "header-arxiv",
+   "text": "**Authors:** Yue Huang, Yuchen Ma, Shuhang Lin, Yuyang Wu, Zixuan Weng, Zixiang Xu, Xiangqi Wang, Yuexing Hao, Yujun Zhou, Yue Zhao, Olexandr Isayev, Stefan Feuerriegel, Xiangliang Zhang\n**arXiv:** [2611.26897v1](https://arxiv.org/abs/2611.26897v2) · submitted 2026-11-19 · cs.CL; cs.AI · 28 PDF pages · licence: <http://creativecommons.org/licenses/by/4.0/>",
+   "expect": null
+  },
+  {
+   "matcher": "provenance-note",
+   "text": "> **Extraction note:** Sections labelled \"(written during extraction, not paper text)\", \"*Explanation added during extraction*\", figure transcriptions, and `> **Extraction note:**` callouts are extractor-generated aids or measurements, not statements by the paper's authors. Do not cite extractor-computed values as results reported by the paper.",
+   "expect": []
+  },
+  {
+   "matcher": "header-arxiv",
+   "text": "**Authors:** Yue Huang, Yuchen Ma, Shuhang Lin, Yuyang Wu, Zixuan Weng, Zixiang Xu, Xiangqi Wang, Yuexing Hao, Yujun Zhou, Yue Zhao, Olexandr Isayev, Stefan Feuerriegel, Xiangliang Zhang\n**arXiv:** [2611.26897v1](https://arxiv.org/abs/2611.26897v1) · submitted 2026-11-19 · cs.CL; cs.AI · 28 PDF pages · licence: <http://creativecommons.org/licenses/by/4.0/>",
+   "expect": [
+    [
+     "authors",
+     "authors",
+     "Yue Huang, Yuchen Ma, Shuhang Lin, Yuyang Wu, Zixuan Weng, Zixiang Xu, Xiangqi Wang, Yuexing Hao, Yujun Zhou, Yue Zhao, Olexandr Isayev, Stefan Feuerriegel, Xiangliang Zhang"
+    ],
+    [
+     "id",
+     "arxiv-id",
+     "2611.26897v1"
+    ],
+    [
+     "submitted",
+     "submitted",
+     "2026-11-19"
+    ],
+    [
+     "categories",
+     "categories",
+     "cs.CL; cs.AI"
+    ],
+    [
+     "pages",
+     "pages",
+     "28"
+    ],
+    [
+     "licence",
+     "licence",
+     "http://creativecommons.org/licenses/by/4.0/"
+    ]
+   ]
+  },
+  {
+   "matcher": "header-source",
+   "text": "**Authors:** Yue Huang, Yuchen Ma, Shuhang Lin, Yuyang Wu, Zixuan Weng, Zixiang Xu, Xiangqi Wang, Yuexing Hao, Yujun Zhou, Yue Zhao, Olexandr Isayev, Stefan Feuerriegel, Xiangliang Zhang\n**Source:** `2611.26897v1.pdf` · 28 PDF pages",
+   "expect": [
+    [
+     "authors",
+     "authors",
+     "Yue Huang, Yuchen Ma, Shuhang Lin, Yuyang Wu, Zixuan Weng, Zixiang Xu, Xiangqi Wang, Yuexing Hao, Yujun Zhou, Yue Zhao, Olexandr Isayev, Stefan Feuerriegel, Xiangliang Zhang"
+    ],
+    [
+     "file",
+     "source-file",
+     "2611.26897v1.pdf"
+    ],
+    [
+     "pages",
+     "pages",
+     "28"
+    ]
+   ]
+  },
+  {
+   "matcher": "author-block-label",
+   "text": "**Author block as printed (from page 1 of the PDF):**",
+   "expect": []
+  },
+  {
+   "matcher": "page-1-margin",
+   "text": "**Printed in the page-1 margin by the class style (taken from the PDF):** Reliable deployment therefore requires several distinct controls. Provider-native structured output constrains the generated representation. Application validation checks that the returned value satisfies a runtime schema and business rules. Framework mechanisms can add retries, typed dependencies, tools, state, and trace capture. Task-specific evaluation then checks whether the accepted value is correct for its source and intended use. Conflating these layers gives schema",
+   "expect": [
+    [
+     "value",
+     "text",
+     "Reliable deployment therefore requires several distinct controls. Provider-native structured output constrains the generated representation. Application validation checks that the returned value satisfies a runtime schema and business rules. Framework mechanisms can add retries, typed dependencies, tools, state, and trace capture. Task-specific evaluation then checks whether the accepted value is correct for its source and intended use. Conflating these layers gives schema"
+    ]
+   ]
+  },
+  {
+   "matcher": "title-block-footnotes",
+   "text": "**Title-block footnotes:**",
+   "expect": []
+  },
+  {
+   "matcher": "pdf-route",
+   "text": "*Extracted by the PDF route: arXiv has no TeX source for this paper, so every word below comes from the PDF text layer as printed. Equations: as printed in the PDF, placed from its layout; no LaTeX; 2 in text-layer glyph order.*",
+   "expect": [
+    [
+     "order",
+     "int",
+     "2"
+    ]
+   ]
+  },
+  {
+   "matcher": "pdf-route",
+   "text": "*Extracted by the PDF route: arXiv has no TeX source for this paper, so every word below comes from the PDF text layer as printed. Equations: no LaTeX engine (not installed (put the docling executable on PATH to enable)); 14 displays are printed from where the PDF draws its glyphs (structure inferred from positions).*",
+   "expect": null
+  },
+  {
+   "matcher": "figure-head",
+   "text": "**Figure 1.** PROBEAGENT overview. A missing-file failure illustrates the three stages.",
+   "expect": [
+    [
+     "number",
+     "figure-number",
+     "1"
+    ],
+    [
+     "caption",
+     "text",
+     "PROBEAGENT overview. A missing-file failure illustrates the three stages."
+    ]
+   ]
+  },
+  {
+   "matcher": "unnumbered-head",
+   "text": "**Figure (unnumbered).**",
+   "expect": []
+  },
+  {
+   "matcher": "figure-label-pdf",
+   "text": "*Printed label: \"Figure 1\". Image: `figures/fig1.png` (page 1 of the PDF, cropped). The transcription below was written during extraction; it is not text from the paper.*",
+   "expect": [
+    [
+     "label",
+     "figure-label",
+     "Figure 1"
+    ],
+    [
+     "paths",
+     "bundle-paths",
+     "`figures/fig1.png`"
+    ],
+    [
+     "page",
+     "figure-page",
+     "1"
+    ]
+   ]
+  },
+  {
+   "matcher": "figure-label-tex",
+   "text": "*Image: `figures/fig2.png` (page 4 of the PDF). The transcription below was written during extraction; it is not text from the paper.*",
+   "expect": [
+    [
+     "paths",
+     "bundle-paths",
+     "`figures/fig2.png`"
+    ],
+    [
+     "page",
+     "figure-page",
+     "4"
+    ]
+   ]
+  },
+  {
+   "matcher": "unnumbered-image",
+   "text": "*Image: `figures/unnumbered1.png` (page 1 of the PDF, cropped; no caption found).*",
+   "expect": [
+    [
+     "path",
+     "bundle-path",
+     "figures/unnumbered1.png"
+    ],
+    [
+     "page",
+     "page",
+     "1"
+    ]
+   ]
+  },
+  {
+   "matcher": "no-transcription",
+   "text": "> **Extraction note:** no transcription written for this figure yet.",
+   "expect": []
+  },
+  {
+   "matcher": "figure-text-pdf",
+   "text": "Text printed inside the figure, machine-extracted from the PDF text layer in block order (positions and meaning not interpreted):",
+   "expect": []
+  },
+  {
+   "matcher": "figure-text-vector",
+   "text": "Text printed inside the figure, machine-extracted from the vector PDF in block order (positions and meaning not interpreted; raised and lowered characters are marked ^{…} and _{…}):",
+   "expect": []
+  },
+  {
+   "matcher": "pgfplots-data",
+   "text": "Data points copied exactly from the figure's pgfplots source (the values typed in the LaTeX, not read off the image):",
+   "expect": []
+  },
+  {
+   "matcher": "table-head",
+   "text": "**Table 1.** Examples of induced claims, abridged for presentation. |𝑅| is the number of supporting failures.",
+   "expect": [
+    [
+     "number",
+     "table-number",
+     "1"
+    ],
+    [
+     "caption",
+     "text",
+     "Examples of induced claims, abridged for presentation. |𝑅| is the number of supporting failures."
+    ]
+   ]
+  },
+  {
+   "matcher": "table-label-pdf",
+   "text": "*Printed label: \"Table 1\".*",
+   "expect": [
+    [
+     "label",
+     "table-label",
+     "Table 1"
+    ]
+   ]
+  },
+  {
+   "matcher": "table-data",
+   "text": "*Data: `tables/table01.csv`*",
+   "expect": [
+    [
+     "path",
+     "bundle-path",
+     "tables/table01.csv"
+    ]
+   ]
+  },
+  {
+   "matcher": "merged-cells",
+   "text": "*Merged cells (one printed value covering several columns, kept in the first of them):* row \"Recurrent TinyLlama\": \"prompts exceed max context length\" spans BBH / Greedy through BBH / Sampling; row \"Recurrent TinyLlama\": \"prompts exceed max context length\" spans BBH / Greedy through BBH / Sampling; row \"Recurrent TinyLlama\": \"prompts exceed max context length\" spans BBH / Greedy through BBH / Sampling; row \"Recurrent TinyLlama\": \"prompts exceed max context length\" spans BBH / Greedy through BBH / Sampling; row \"Recurrent TinyLlama\": \"prompts exceed max context length\" spans BBH / Greedy through BBH / Sampling; row \"Recurrent TinyLlama\": \"prompts exceed max context length\" spans BBH / Greedy through BBH / Sampling; row \"Recurrent TinyLlama\": \"cellcolorLoopedFlowLight\" spans BBH / Greedy through BBH / Sampling.",
+   "expect": [
+    [
+     "rowcell",
+     "cell",
+     "Recurrent TinyLlama"
+    ],
+    [
+     "cell",
+     "cell",
+     "prompts exceed max context length"
+    ],
+    [
+     "fromcolumn",
+     "column",
+     "BBH / Greedy"
+    ],
+    [
+     "tocolumn",
+     "column",
+     "BBH / Sampling"
+    ],
+    [
+     "rowcell",
+     "cell",
+     "Recurrent TinyLlama"
+    ],
+    [
+     "cell",
+     "cell",
+     "prompts exceed max context length"
+    ],
+    [
+     "fromcolumn",
+     "column",
+     "BBH / Greedy"
+    ],
+    [
+     "tocolumn",
+     "column",
+     "BBH / Sampling"
+    ],
+    [
+     "rowcell",
+     "cell",
+     "Recurrent TinyLlama"
+    ],
+    [
+     "cell",
+     "cell",
+     "prompts exceed max context length"
+    ],
+    [
+     "fromcolumn",
+     "column",
+     "BBH / Greedy"
+    ],
+    [
+     "tocolumn",
+     "column",
+     "BBH / Sampling"
+    ],
+    [
+     "rowcell",
+     "cell",
+     "Recurrent TinyLlama"
+    ],
+    [
+     "cell",
+     "cell",
+     "prompts exceed max context length"
+    ],
+    [
+     "fromcolumn",
+     "column",
+     "BBH / Greedy"
+    ],
+    [
+     "tocolumn",
+     "column",
+     "BBH / Sampling"
+    ],
+    [
+     "rowcell",
+     "cell",
+     "Recurrent TinyLlama"
+    ],
+    [
+     "cell",
+     "cell",
+     "prompts exceed max context length"
+    ],
+    [
+     "fromcolumn",
+     "column",
+     "BBH / Greedy"
+    ],
+    [
+     "tocolumn",
+     "column",
+     "BBH / Sampling"
+    ],
+    [
+     "rowcell",
+     "cell",
+     "Recurrent TinyLlama"
+    ],
+    [
+     "cell",
+     "cell",
+     "prompts exceed max context length"
+    ],
+    [
+     "fromcolumn",
+     "column",
+     "BBH / Greedy"
+    ],
+    [
+     "tocolumn",
+     "column",
+     "BBH / Sampling"
+    ],
+    [
+     "rowcell",
+     "cell",
+     "Recurrent TinyLlama"
+    ],
+    [
+     "cell",
+     "cell",
+     "cellcolorLoopedFlowLight"
+    ],
+    [
+     "fromcolumn",
+     "column",
+     "BBH / Greedy"
+    ],
+    [
+     "tocolumn",
+     "column",
+     "BBH / Sampling"
+    ]
+   ]
+  },
+  {
+   "matcher": "equation-head",
+   "text": "**Eq. (1).**",
+   "expect": [
+    [
+     "first",
+     "equation-number",
+     "1"
+    ]
+   ]
+  },
+  {
+   "matcher": "equation-unnumbered-head",
+   "text": "**Unnumbered equation (eq1).**",
+   "expect": [
+    [
+     "eid",
+     "equation-id",
+     "eq1"
+    ]
+   ]
+  },
+  {
+   "matcher": "rendering-unchecked",
+   "text": "*Automatic rendering: the glyphs the PDF prints, placed by where it draws them: scripts (_ ^), limits, fractions ((a)/(b)), radicals (√) and stacked cases ({ row ; row }) are inferred from glyph positions and sizes, not read from a source; its letters, digits and operators match the printed glyphs (check the structure against the crop). Not engine LaTeX: there is no LaTeX proposal for this display. Crop: `equations/eq1.png`.*",
+   "expect": [
+    [
+     "crop",
+     "bundle-path",
+     "equations/eq1.png"
+    ]
+   ]
+  },
+  {
+   "matcher": "reference-key",
+   "text": "- **[1]** Arash Afkanpour, Omkar Dige, Fatemeh Tavakoli, Negin Baghbanzadeh, Farnaz Kohankhaki, and Elham Dolatabadi. *Automated capability evaluation of foundation models.* arXiv preprint arXiv:2505.17228, 2025. URL <https://arxiv.org/abs/2505.17228>.",
+   "expect": [
+    [
+     "key",
+     "cite-label",
+     "1"
+    ],
+    [
+     "entry",
+     "text",
+     "Arash Afkanpour, Omkar Dige, Fatemeh Tavakoli, Negin Baghbanzadeh, Farnaz Kohankhaki, and Elham Dolatabadi. *Automated capability evaluation of foundation models.* arXiv preprint arXiv:2505.17228, 2025. URL <https://arxiv.org/abs/2505.17228>."
+    ]
+   ]
+  },
+  {
+   "matcher": "merged-cells",
+   "text": "*Merged cells (one printed value covering several columns, kept in the first of them):* row 1: \"x\" spans column 12 / Acc through column 2.",
+   "expect": [
+    [
+     "row",
+     "int",
+     "1"
+    ],
+    [
+     "cell",
+     "cell",
+     "x"
+    ],
+    [
+     "fromcolumn",
+     "column",
+     "column 12 / Acc"
+    ],
+    [
+     "toj",
+     "column-number",
+     "2"
+    ]
+   ]
+  },
+  {
+   "matcher": "merged-cells",
+   "text": "*Merged cells (one printed value covering several columns, kept in the first of them):* row 1: \"x\" spans column 1 through column 2.",
+   "expect": [
+    [
+     "row",
+     "int",
+     "1"
+    ],
+    [
+     "cell",
+     "cell",
+     "x"
+    ],
+    [
+     "fromj",
+     "column-number",
+     "1"
+    ],
+    [
+     "toj",
+     "column-number",
+     "2"
+    ]
+   ]
+  },
+  {
+   "matcher": "merged-cells",
+   "text": "*Merged cells (one printed value covering several columns, kept in the first of them):* row \"r\": \"x\" spans Epochs through 5 through Size.",
+   "expect": null
+  },
+  {
+   "matcher": "merged-cells",
+   "text": "*Merged cells (one printed value covering several columns, kept in the first of them):* row \"r\": \"x\" spans A; B through C; row 2: \"y\" spans column 1 through column 3.",
+   "expect": [
+    [
+     "rowcell",
+     "cell",
+     "r"
+    ],
+    [
+     "cell",
+     "cell",
+     "x"
+    ],
+    [
+     "fromcolumn",
+     "column",
+     "A; B"
+    ],
+    [
+     "tocolumn",
+     "column",
+     "C"
+    ],
+    [
+     "row",
+     "int",
+     "2"
+    ],
+    [
+     "cell",
+     "cell",
+     "y"
+    ],
+    [
+     "fromj",
+     "column-number",
+     "1"
+    ],
+    [
+     "toj",
+     "column-number",
+     "3"
+    ]
+   ]
+  },
+  {
+   "matcher": "merged-cells",
+   "text": "*Merged cells (one printed value covering several columns, kept in the first of them):* row \"r\": \"x\" spans A through B; C; row 2: \"y\" spans column 1 through column 3.",
+   "expect": [
+    [
+     "rowcell",
+     "cell",
+     "r"
+    ],
+    [
+     "cell",
+     "cell",
+     "x"
+    ],
+    [
+     "fromcolumn",
+     "column",
+     "A"
+    ],
+    [
+     "tocolumn",
+     "column",
+     "B; C"
+    ],
+    [
+     "row",
+     "int",
+     "2"
+    ],
+    [
+     "cell",
+     "cell",
+     "y"
+    ],
+    [
+     "fromj",
+     "column-number",
+     "1"
+    ],
+    [
+     "toj",
+     "column-number",
+     "3"
+    ]
+   ]
+  }
+ ],
+ "inline": [
+  {
+   "text": "widehat( xy) and hat( z)",
+   "expect": "ˆxy and ˆz"
+  },
+  {
+   "text": "chat( x) stays",
+   "expect": "chat( x) stays"
+  },
+  {
+   "text": "éhat( x)",
+   "expect": "éhat( x)"
+  },
+  {
+   "text": "x^{2} y_{i}",
+   "expect": "x 2  y i "
+  },
+  {
+   "text": "word[^3].",
+   "expect": "word 3 ."
+  },
+  {
+   "text": "a⍰b",
+   "expect": "ab"
+  },
+  {
+   "text": "a/b",
+   "expect": "a/b"
+  },
+  {
+   "text": "1/(binom(|K|, 2)) and abinom(n, k)",
+   "expect": "1/( |K| 2 ) and abinom(n, k)"
+  },
+  {
+   "text": "binom(n,k) binom( n , k ) binom(n+1, k-1)",
+   "expect": " n k   n k   n+1 k-1 "
+  },
+  {
+   "text": "widehat(Pr) widehat( Pr ) widehat(x y) hat(z) hat( z ) hat(z w)",
+   "expect": "ˆPr ˆPr ˆx y ˆz ˆz hat(z w)"
+  },
+  {
+   "text": "éhat( x) and αhat(x) and 𝒲hat(x) and 2hat(x) and _hat(x)",
+   "expect": "éhat( x) and αhat(x) and 𝒲hat(x) and 2hat(x) and _hat(x)"
+  },
+  {
+   "text": "−hat(x) (hat(x)) 𝒲 hat(x) ∑binom(n, k) xwidehat(y) widehat(y)",
+   "expect": "−ˆx (ˆx) 𝒲 ˆx ∑ n k  xwidehat(y) ˆy"
+  },
+  {
+   "text": "hat(        x) hat(         x) binom(        n, k) binom(         n, k)",
+   "expect": "ˆx hat(         x)  n k    n k "
+  },
+  {
+   "text": "widehat(         xy)",
+   "expect": "ˆ xy"
+  }
+ ],
+ "rejects": [
+  {
+   "why": "an unknown top-level key",
+   "registry": {
+    "format": 1,
+    "about": "",
+    "syntax": {},
+    "inline": {
+     "about": "",
+     "forms": [
+      {
+       "id": "f",
+       "form": "x\\(([^()]+)\\)",
+       "reads": "{1}",
+       "means": "m"
+      }
+     ]
+    },
+    "slot_types": {
+     "int": {
+      "pattern": "[0-9]+",
+      "check": "c"
+     },
+     "figure-number": {
+      "pattern": "[0-9]+",
+      "check": "c"
+     }
+    },
+    "blocks": [
+     {
+      "id": "a",
+      "template": "A {n}",
+      "slots": {
+       "n": "int"
+      },
+      "then": [
+       {
+        "list": "+ {k}",
+        "slots": {
+         "k": "int"
+        }
+       }
+      ]
+     }
+    ],
+    "extra": 1
+   }
+  },
+  {
+   "why": "format 2",
+   "registry": {
+    "format": 2,
+    "about": "",
+    "syntax": {},
+    "inline": {
+     "about": "",
+     "forms": [
+      {
+       "id": "f",
+       "form": "x\\(([^()]+)\\)",
+       "reads": "{1}",
+       "means": "m"
+      }
+     ]
+    },
+    "slot_types": {
+     "int": {
+      "pattern": "[0-9]+",
+      "check": "c"
+     },
+     "figure-number": {
+      "pattern": "[0-9]+",
+      "check": "c"
+     }
+    },
+    "blocks": [
+     {
+      "id": "a",
+      "template": "A {n}",
+      "slots": {
+       "n": "int"
+      },
+      "then": [
+       {
+        "list": "+ {k}",
+        "slots": {
+         "k": "int"
+        }
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "why": "format true",
+   "registry": {
+    "format": true,
+    "about": "",
+    "syntax": {},
+    "inline": {
+     "about": "",
+     "forms": [
+      {
+       "id": "f",
+       "form": "x\\(([^()]+)\\)",
+       "reads": "{1}",
+       "means": "m"
+      }
+     ]
+    },
+    "slot_types": {
+     "int": {
+      "pattern": "[0-9]+",
+      "check": "c"
+     },
+     "figure-number": {
+      "pattern": "[0-9]+",
+      "check": "c"
+     }
+    },
+    "blocks": [
+     {
+      "id": "a",
+      "template": "A {n}",
+      "slots": {
+       "n": "int"
+      },
+      "then": [
+       {
+        "list": "+ {k}",
+        "slots": {
+         "k": "int"
+        }
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "why": "blocks missing",
+   "registry": {
+    "format": 1,
+    "about": "",
+    "syntax": {},
+    "inline": {
+     "about": "",
+     "forms": [
+      {
+       "id": "f",
+       "form": "x\\(([^()]+)\\)",
+       "reads": "{1}",
+       "means": "m"
+      }
+     ]
+    },
+    "slot_types": {
+     "int": {
+      "pattern": "[0-9]+",
+      "check": "c"
+     },
+     "figure-number": {
+      "pattern": "[0-9]+",
+      "check": "c"
+     }
+    }
+   }
+  },
+  {
+   "why": "a slot type with a capturing group",
+   "registry": {
+    "format": 1,
+    "about": "",
+    "syntax": {},
+    "inline": {
+     "about": "",
+     "forms": [
+      {
+       "id": "f",
+       "form": "x\\(([^()]+)\\)",
+       "reads": "{1}",
+       "means": "m"
+      }
+     ]
+    },
+    "slot_types": {
+     "int": {
+      "pattern": "([0-9]+)",
+      "check": "c"
+     },
+     "figure-number": {
+      "pattern": "[0-9]+",
+      "check": "c"
+     }
+    },
+    "blocks": [
+     {
+      "id": "a",
+      "template": "A {n}",
+      "slots": {
+       "n": "int"
+      },
+      "then": [
+       {
+        "list": "+ {k}",
+        "slots": {
+         "k": "int"
+        }
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "why": "\\d in a slot type",
+   "registry": {
+    "format": 1,
+    "about": "",
+    "syntax": {},
+    "inline": {
+     "about": "",
+     "forms": [
+      {
+       "id": "f",
+       "form": "x\\(([^()]+)\\)",
+       "reads": "{1}",
+       "means": "m"
+      }
+     ]
+    },
+    "slot_types": {
+     "int": {
+      "pattern": "\\d+",
+      "check": "c"
+     },
+     "figure-number": {
+      "pattern": "[0-9]+",
+      "check": "c"
+     }
+    },
+    "blocks": [
+     {
+      "id": "a",
+      "template": "A {n}",
+      "slots": {
+       "n": "int"
+      },
+      "then": [
+       {
+        "list": "+ {k}",
+        "slots": {
+         "k": "int"
+        }
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "why": "\\s inside a class",
+   "registry": {
+    "format": 1,
+    "about": "",
+    "syntax": {},
+    "inline": {
+     "about": "",
+     "forms": [
+      {
+       "id": "f",
+       "form": "x\\(([^()]+)\\)",
+       "reads": "{1}",
+       "means": "m"
+      }
+     ]
+    },
+    "slot_types": {
+     "int": {
+      "pattern": "[^\\s]+",
+      "check": "c"
+     },
+     "figure-number": {
+      "pattern": "[0-9]+",
+      "check": "c"
+     }
+    },
+    "blocks": [
+     {
+      "id": "a",
+      "template": "A {n}",
+      "slots": {
+       "n": "int"
+      },
+      "then": [
+       {
+        "list": "+ {k}",
+        "slots": {
+         "k": "int"
+        }
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "why": "\\b in a slot type",
+   "registry": {
+    "format": 1,
+    "about": "",
+    "syntax": {},
+    "inline": {
+     "about": "",
+     "forms": [
+      {
+       "id": "f",
+       "form": "x\\(([^()]+)\\)",
+       "reads": "{1}",
+       "means": "m"
+      }
+     ]
+    },
+    "slot_types": {
+     "int": {
+      "pattern": "\\b[0-9]+",
+      "check": "c"
+     },
+     "figure-number": {
+      "pattern": "[0-9]+",
+      "check": "c"
+     }
+    },
+    "blocks": [
+     {
+      "id": "a",
+      "template": "A {n}",
+      "slots": {
+       "n": "int"
+      },
+      "then": [
+       {
+        "list": "+ {k}",
+        "slots": {
+         "k": "int"
+        }
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "why": "\".\" outside a class",
+   "registry": {
+    "format": 1,
+    "about": "",
+    "syntax": {},
+    "inline": {
+     "about": "",
+     "forms": [
+      {
+       "id": "f",
+       "form": "x\\(([^()]+)\\)",
+       "reads": "{1}",
+       "means": "m"
+      }
+     ]
+    },
+    "slot_types": {
+     "int": {
+      "pattern": "[0-9].",
+      "check": "c"
+     },
+     "figure-number": {
+      "pattern": "[0-9]+",
+      "check": "c"
+     }
+    },
+    "blocks": [
+     {
+      "id": "a",
+      "template": "A {n}",
+      "slots": {
+       "n": "int"
+      },
+      "then": [
+       {
+        "list": "+ {k}",
+        "slots": {
+         "k": "int"
+        }
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "why": "\"$\" outside a class",
+   "registry": {
+    "format": 1,
+    "about": "",
+    "syntax": {},
+    "inline": {
+     "about": "",
+     "forms": [
+      {
+       "id": "f",
+       "form": "x\\(([^()]+)\\)",
+       "reads": "{1}",
+       "means": "m"
+      }
+     ]
+    },
+    "slot_types": {
+     "int": {
+      "pattern": "[0-9]+$",
+      "check": "c"
+     },
+     "figure-number": {
+      "pattern": "[0-9]+",
+      "check": "c"
+     }
+    },
+    "blocks": [
+     {
+      "id": "a",
+      "template": "A {n}",
+      "slots": {
+       "n": "int"
+      },
+      "then": [
+       {
+        "list": "+ {k}",
+        "slots": {
+         "k": "int"
+        }
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "why": "a class that starts with ]",
+   "registry": {
+    "format": 1,
+    "about": "",
+    "syntax": {},
+    "inline": {
+     "about": "",
+     "forms": [
+      {
+       "id": "f",
+       "form": "x\\(([^()]+)\\)",
+       "reads": "{1}",
+       "means": "m"
+      }
+     ]
+    },
+    "slot_types": {
+     "int": {
+      "pattern": "[^]]+",
+      "check": "c"
+     },
+     "figure-number": {
+      "pattern": "[0-9]+",
+      "check": "c"
+     }
+    },
+    "blocks": [
+     {
+      "id": "a",
+      "template": "A {n}",
+      "slots": {
+       "n": "int"
+      },
+      "then": [
+       {
+        "list": "+ {k}",
+        "slots": {
+         "k": "int"
+        }
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "why": "a named group",
+   "registry": {
+    "format": 1,
+    "about": "",
+    "syntax": {},
+    "inline": {
+     "about": "",
+     "forms": [
+      {
+       "id": "f",
+       "form": "x\\(([^()]+)\\)",
+       "reads": "{1}",
+       "means": "m"
+      }
+     ]
+    },
+    "slot_types": {
+     "int": {
+      "pattern": "(?P<n>[0-9]+)",
+      "check": "c"
+     },
+     "figure-number": {
+      "pattern": "[0-9]+",
+      "check": "c"
+     }
+    },
+    "blocks": [
+     {
+      "id": "a",
+      "template": "A {n}",
+      "slots": {
+       "n": "int"
+      },
+      "then": [
+       {
+        "list": "+ {k}",
+        "slots": {
+         "k": "int"
+        }
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "why": "\\p",
+   "registry": {
+    "format": 1,
+    "about": "",
+    "syntax": {},
+    "inline": {
+     "about": "",
+     "forms": [
+      {
+       "id": "f",
+       "form": "x\\(([^()]+)\\)",
+       "reads": "{1}",
+       "means": "m"
+      }
+     ]
+    },
+    "slot_types": {
+     "int": {
+      "pattern": "\\p{N}+",
+      "check": "c"
+     },
+     "figure-number": {
+      "pattern": "[0-9]+",
+      "check": "c"
+     }
+    },
+    "blocks": [
+     {
+      "id": "a",
+      "template": "A {n}",
+      "slots": {
+       "n": "int"
+      },
+      "then": [
+       {
+        "list": "+ {k}",
+        "slots": {
+         "k": "int"
+        }
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "why": "a slot type pattern that doesn't compile",
+   "registry": {
+    "format": 1,
+    "about": "",
+    "syntax": {},
+    "inline": {
+     "about": "",
+     "forms": [
+      {
+       "id": "f",
+       "form": "x\\(([^()]+)\\)",
+       "reads": "{1}",
+       "means": "m"
+      }
+     ]
+    },
+    "slot_types": {
+     "int": {
+      "pattern": "[0-9",
+      "check": "c"
+     },
+     "figure-number": {
+      "pattern": "[0-9]+",
+      "check": "c"
+     }
+    },
+    "blocks": [
+     {
+      "id": "a",
+      "template": "A {n}",
+      "slots": {
+       "n": "int"
+      },
+      "then": [
+       {
+        "list": "+ {k}",
+        "slots": {
+         "k": "int"
+        }
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "why": "a slot type without a check",
+   "registry": {
+    "format": 1,
+    "about": "",
+    "syntax": {},
+    "inline": {
+     "about": "",
+     "forms": [
+      {
+       "id": "f",
+       "form": "x\\(([^()]+)\\)",
+       "reads": "{1}",
+       "means": "m"
+      }
+     ]
+    },
+    "slot_types": {
+     "int": {
+      "pattern": "[0-9]+"
+     },
+     "figure-number": {
+      "pattern": "[0-9]+",
+      "check": "c"
+     }
+    },
+    "blocks": [
+     {
+      "id": "a",
+      "template": "A {n}",
+      "slots": {
+       "n": "int"
+      },
+      "then": [
+       {
+        "list": "+ {k}",
+        "slots": {
+         "k": "int"
+        }
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "why": "an unknown key in a slot type",
+   "registry": {
+    "format": 1,
+    "about": "",
+    "syntax": {},
+    "inline": {
+     "about": "",
+     "forms": [
+      {
+       "id": "f",
+       "form": "x\\(([^()]+)\\)",
+       "reads": "{1}",
+       "means": "m"
+      }
+     ]
+    },
+    "slot_types": {
+     "int": {
+      "pattern": "[0-9]+",
+      "check": "c",
+      "flags": "i"
+     },
+     "figure-number": {
+      "pattern": "[0-9]+",
+      "check": "c"
+     }
+    },
+    "blocks": [
+     {
+      "id": "a",
+      "template": "A {n}",
+      "slots": {
+       "n": "int"
+      },
+      "then": [
+       {
+        "list": "+ {k}",
+        "slots": {
+         "k": "int"
+        }
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "why": "\\b in an inline form",
+   "registry": {
+    "format": 1,
+    "about": "",
+    "syntax": {},
+    "inline": {
+     "about": "",
+     "forms": [
+      {
+       "id": "f",
+       "form": "\\bx\\(([^()]+)\\)",
+       "reads": "{1}",
+       "means": "m"
+      }
+     ]
+    },
+    "slot_types": {
+     "int": {
+      "pattern": "[0-9]+",
+      "check": "c"
+     },
+     "figure-number": {
+      "pattern": "[0-9]+",
+      "check": "c"
+     }
+    },
+    "blocks": [
+     {
+      "id": "a",
+      "template": "A {n}",
+      "slots": {
+       "n": "int"
+      },
+      "then": [
+       {
+        "list": "+ {k}",
+        "slots": {
+         "k": "int"
+        }
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "why": "an inline form that matches the empty string",
+   "registry": {
+    "format": 1,
+    "about": "",
+    "syntax": {},
+    "inline": {
+     "about": "",
+     "forms": [
+      {
+       "id": "f",
+       "form": "x*",
+       "reads": "{1}",
+       "means": "m"
+      }
+     ]
+    },
+    "slot_types": {
+     "int": {
+      "pattern": "[0-9]+",
+      "check": "c"
+     },
+     "figure-number": {
+      "pattern": "[0-9]+",
+      "check": "c"
+     }
+    },
+    "blocks": [
+     {
+      "id": "a",
+      "template": "A {n}",
+      "slots": {
+       "n": "int"
+      },
+      "then": [
+       {
+        "list": "+ {k}",
+        "slots": {
+         "k": "int"
+        }
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "why": "reads names a group the form doesn't have",
+   "registry": {
+    "format": 1,
+    "about": "",
+    "syntax": {},
+    "inline": {
+     "about": "",
+     "forms": [
+      {
+       "id": "f",
+       "form": "x\\(([^()]+)\\)",
+       "reads": "{2}",
+       "means": "m"
+      }
+     ]
+    },
+    "slot_types": {
+     "int": {
+      "pattern": "[0-9]+",
+      "check": "c"
+     },
+     "figure-number": {
+      "pattern": "[0-9]+",
+      "check": "c"
+     }
+    },
+    "blocks": [
+     {
+      "id": "a",
+      "template": "A {n}",
+      "slots": {
+       "n": "int"
+      },
+      "then": [
+       {
+        "list": "+ {k}",
+        "slots": {
+         "k": "int"
+        }
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "why": "an unknown key in an inline form",
+   "registry": {
+    "format": 1,
+    "about": "",
+    "syntax": {},
+    "inline": {
+     "about": "",
+     "forms": [
+      {
+       "id": "f",
+       "form": "x\\(([^()]+)\\)",
+       "reads": "{1}",
+       "means": "m",
+       "flags": "g"
+      }
+     ]
+    },
+    "slot_types": {
+     "int": {
+      "pattern": "[0-9]+",
+      "check": "c"
+     },
+     "figure-number": {
+      "pattern": "[0-9]+",
+      "check": "c"
+     }
+    },
+    "blocks": [
+     {
+      "id": "a",
+      "template": "A {n}",
+      "slots": {
+       "n": "int"
+      },
+      "then": [
+       {
+        "list": "+ {k}",
+        "slots": {
+         "k": "int"
+        }
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "why": "a template slot not in slots",
+   "registry": {
+    "format": 1,
+    "about": "",
+    "syntax": {},
+    "inline": {
+     "about": "",
+     "forms": [
+      {
+       "id": "f",
+       "form": "x\\(([^()]+)\\)",
+       "reads": "{1}",
+       "means": "m"
+      }
+     ]
+    },
+    "slot_types": {
+     "int": {
+      "pattern": "[0-9]+",
+      "check": "c"
+     },
+     "figure-number": {
+      "pattern": "[0-9]+",
+      "check": "c"
+     }
+    },
+    "blocks": [
+     {
+      "id": "a",
+      "template": "A {n} {m}",
+      "slots": {
+       "n": "int"
+      },
+      "then": [
+       {
+        "list": "+ {k}",
+        "slots": {
+         "k": "int"
+        }
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "why": "a slot declared and never used",
+   "registry": {
+    "format": 1,
+    "about": "",
+    "syntax": {},
+    "inline": {
+     "about": "",
+     "forms": [
+      {
+       "id": "f",
+       "form": "x\\(([^()]+)\\)",
+       "reads": "{1}",
+       "means": "m"
+      }
+     ]
+    },
+    "slot_types": {
+     "int": {
+      "pattern": "[0-9]+",
+      "check": "c"
+     },
+     "figure-number": {
+      "pattern": "[0-9]+",
+      "check": "c"
+     }
+    },
+    "blocks": [
+     {
+      "id": "a",
+      "template": "A {n}",
+      "slots": {
+       "n": "int",
+       "m": "int"
+      },
+      "then": [
+       {
+        "list": "+ {k}",
+        "slots": {
+         "k": "int"
+        }
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "why": "a slot of an undeclared type",
+   "registry": {
+    "format": 1,
+    "about": "",
+    "syntax": {},
+    "inline": {
+     "about": "",
+     "forms": [
+      {
+       "id": "f",
+       "form": "x\\(([^()]+)\\)",
+       "reads": "{1}",
+       "means": "m"
+      }
+     ]
+    },
+    "slot_types": {
+     "int": {
+      "pattern": "[0-9]+",
+      "check": "c"
+     },
+     "figure-number": {
+      "pattern": "[0-9]+",
+      "check": "c"
+     }
+    },
+    "blocks": [
+     {
+      "id": "a",
+      "template": "A {n}",
+      "slots": {
+       "n": "nope"
+      },
+      "then": [
+       {
+        "list": "+ {k}",
+        "slots": {
+         "k": "int"
+        }
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "why": "an id used twice",
+   "registry": {
+    "format": 1,
+    "about": "",
+    "syntax": {},
+    "inline": {
+     "about": "",
+     "forms": [
+      {
+       "id": "f",
+       "form": "x\\(([^()]+)\\)",
+       "reads": "{1}",
+       "means": "m"
+      }
+     ]
+    },
+    "slot_types": {
+     "int": {
+      "pattern": "[0-9]+",
+      "check": "c"
+     },
+     "figure-number": {
+      "pattern": "[0-9]+",
+      "check": "c"
+     }
+    },
+    "blocks": [
+     {
+      "id": "a",
+      "template": "A {n}",
+      "slots": {
+       "n": "int"
+      },
+      "then": [
+       {
+        "list": "+ {k}",
+        "slots": {
+         "k": "int"
+        }
+       }
+      ]
+     },
+     {
+      "id": "a",
+      "template": "A {n}",
+      "slots": {
+       "n": "int"
+      },
+      "then": [
+       {
+        "list": "+ {k}",
+        "slots": {
+         "k": "int"
+        }
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "why": "an unknown key in a block",
+   "registry": {
+    "format": 1,
+    "about": "",
+    "syntax": {},
+    "inline": {
+     "about": "",
+     "forms": [
+      {
+       "id": "f",
+       "form": "x\\(([^()]+)\\)",
+       "reads": "{1}",
+       "means": "m"
+      }
+     ]
+    },
+    "slot_types": {
+     "int": {
+      "pattern": "[0-9]+",
+      "check": "c"
+     },
+     "figure-number": {
+      "pattern": "[0-9]+",
+      "check": "c"
+     }
+    },
+    "blocks": [
+     {
+      "id": "a",
+      "template": "A {n}",
+      "slots": {
+       "n": "int"
+      },
+      "then": [
+       {
+        "list": "+ {k}",
+        "slots": {
+         "k": "int"
+        }
+       }
+      ],
+      "writer": "x.py"
+     }
+    ]
+   }
+  },
+  {
+   "why": "an id that isn't lower-case words joined by -",
+   "registry": {
+    "format": 1,
+    "about": "",
+    "syntax": {},
+    "inline": {
+     "about": "",
+     "forms": [
+      {
+       "id": "f",
+       "form": "x\\(([^()]+)\\)",
+       "reads": "{1}",
+       "means": "m"
+      }
+     ]
+    },
+    "slot_types": {
+     "int": {
+      "pattern": "[0-9]+",
+      "check": "c"
+     },
+     "figure-number": {
+      "pattern": "[0-9]+",
+      "check": "c"
+     }
+    },
+    "blocks": [
+     {
+      "id": "Bad_Id",
+      "template": "A {n}",
+      "slots": {
+       "n": "int"
+      },
+      "then": [
+       {
+        "list": "+ {k}",
+        "slots": {
+         "k": "int"
+        }
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "why": "an unclosed optional part",
+   "registry": {
+    "format": 1,
+    "about": "",
+    "syntax": {},
+    "inline": {
+     "about": "",
+     "forms": [
+      {
+       "id": "f",
+       "form": "x\\(([^()]+)\\)",
+       "reads": "{1}",
+       "means": "m"
+      }
+     ]
+    },
+    "slot_types": {
+     "int": {
+      "pattern": "[0-9]+",
+      "check": "c"
+     },
+     "figure-number": {
+      "pattern": "[0-9]+",
+      "check": "c"
+     }
+    },
+    "blocks": [
+     {
+      "id": "a",
+      "template": "A {n}{[ more",
+      "slots": {
+       "n": "int"
+      },
+      "then": [
+       {
+        "list": "+ {k}",
+        "slots": {
+         "k": "int"
+        }
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "why": "an unmatched }",
+   "registry": {
+    "format": 1,
+    "about": "",
+    "syntax": {},
+    "inline": {
+     "about": "",
+     "forms": [
+      {
+       "id": "f",
+       "form": "x\\(([^()]+)\\)",
+       "reads": "{1}",
+       "means": "m"
+      }
+     ]
+    },
+    "slot_types": {
+     "int": {
+      "pattern": "[0-9]+",
+      "check": "c"
+     },
+     "figure-number": {
+      "pattern": "[0-9]+",
+      "check": "c"
+     }
+    },
+    "blocks": [
+     {
+      "id": "a",
+      "template": "A {n} }",
+      "slots": {
+       "n": "int"
+      },
+      "then": [
+       {
+        "list": "+ {k}",
+        "slots": {
+         "k": "int"
+        }
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "why": "a bad slot name",
+   "registry": {
+    "format": 1,
+    "about": "",
+    "syntax": {},
+    "inline": {
+     "about": "",
+     "forms": [
+      {
+       "id": "f",
+       "form": "x\\(([^()]+)\\)",
+       "reads": "{1}",
+       "means": "m"
+      }
+     ]
+    },
+    "slot_types": {
+     "int": {
+      "pattern": "[0-9]+",
+      "check": "c"
+     },
+     "figure-number": {
+      "pattern": "[0-9]+",
+      "check": "c"
+     }
+    },
+    "blocks": [
+     {
+      "id": "a",
+      "template": "A {n} {1x}",
+      "slots": {
+       "n": "int"
+      },
+      "then": [
+       {
+        "list": "+ {k}",
+        "slots": {
+         "k": "int"
+        }
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "why": "a then part with two kinds",
+   "registry": {
+    "format": 1,
+    "about": "",
+    "syntax": {},
+    "inline": {
+     "about": "",
+     "forms": [
+      {
+       "id": "f",
+       "form": "x\\(([^()]+)\\)",
+       "reads": "{1}",
+       "means": "m"
+      }
+     ]
+    },
+    "slot_types": {
+     "int": {
+      "pattern": "[0-9]+",
+      "check": "c"
+     },
+     "figure-number": {
+      "pattern": "[0-9]+",
+      "check": "c"
+     }
+    },
+    "blocks": [
+     {
+      "id": "a",
+      "template": "A {n}",
+      "slots": {
+       "n": "int"
+      },
+      "then": [
+       {
+        "list": "+ {k}",
+        "slots": {
+         "k": "int"
+        },
+        "fence": "text"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "why": "slots on a then part without a template",
+   "registry": {
+    "format": 1,
+    "about": "",
+    "syntax": {},
+    "inline": {
+     "about": "",
+     "forms": [
+      {
+       "id": "f",
+       "form": "x\\(([^()]+)\\)",
+       "reads": "{1}",
+       "means": "m"
+      }
+     ]
+    },
+    "slot_types": {
+     "int": {
+      "pattern": "[0-9]+",
+      "check": "c"
+     },
+     "figure-number": {
+      "pattern": "[0-9]+",
+      "check": "c"
+     }
+    },
+    "blocks": [
+     {
+      "id": "a",
+      "template": "A {n}",
+      "slots": {
+       "n": "int"
+      },
+      "then": [
+       {
+        "list": "+ {k}",
+        "slots": {
+         "k": "int"
+        }
+       },
+       {
+        "fence": "text",
+        "slots": {}
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "why": "a pipe table without cells",
+   "registry": {
+    "format": 1,
+    "about": "",
+    "syntax": {},
+    "inline": {
+     "about": "",
+     "forms": [
+      {
+       "id": "f",
+       "form": "x\\(([^()]+)\\)",
+       "reads": "{1}",
+       "means": "m"
+      }
+     ]
+    },
+    "slot_types": {
+     "int": {
+      "pattern": "[0-9]+",
+      "check": "c"
+     },
+     "figure-number": {
+      "pattern": "[0-9]+",
+      "check": "c"
+     }
+    },
+    "blocks": [
+     {
+      "id": "a",
+      "template": "A {n}",
+      "slots": {
+       "n": "int"
+      },
+      "then": [
+       {
+        "list": "+ {k}",
+        "slots": {
+         "k": "int"
+        }
+       },
+       {
+        "pipe_table": true
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "why": "an empty repeat",
+   "registry": {
+    "format": 1,
+    "about": "",
+    "syntax": {},
+    "inline": {
+     "about": "",
+     "forms": [
+      {
+       "id": "f",
+       "form": "x\\(([^()]+)\\)",
+       "reads": "{1}",
+       "means": "m"
+      }
+     ]
+    },
+    "slot_types": {
+     "int": {
+      "pattern": "[0-9]+",
+      "check": "c"
+     },
+     "figure-number": {
+      "pattern": "[0-9]+",
+      "check": "c"
+     }
+    },
+    "blocks": [
+     {
+      "id": "a",
+      "template": "A {n}",
+      "slots": {
+       "n": "int"
+      },
+      "then": [
+       {
+        "list": "+ {k}",
+        "slots": {
+         "k": "int"
+        }
+       },
+       {
+        "repeat": []
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "why": "optional that isn't a boolean",
+   "registry": {
+    "format": 1,
+    "about": "",
+    "syntax": {},
+    "inline": {
+     "about": "",
+     "forms": [
+      {
+       "id": "f",
+       "form": "x\\(([^()]+)\\)",
+       "reads": "{1}",
+       "means": "m"
+      }
+     ]
+    },
+    "slot_types": {
+     "int": {
+      "pattern": "[0-9]+",
+      "check": "c"
+     },
+     "figure-number": {
+      "pattern": "[0-9]+",
+      "check": "c"
+     }
+    },
+    "blocks": [
+     {
+      "id": "a",
+      "template": "A {n}",
+      "slots": {
+       "n": "int"
+      },
+      "then": [
+       {
+        "list": "+ {k}",
+        "slots": {
+         "k": "int"
+        },
+        "optional": "yes"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "why": "a figure scope without a figure-number slot",
+   "registry": {
+    "format": 1,
+    "about": "",
+    "syntax": {},
+    "inline": {
+     "about": "",
+     "forms": [
+      {
+       "id": "f",
+       "form": "x\\(([^()]+)\\)",
+       "reads": "{1}",
+       "means": "m"
+      }
+     ]
+    },
+    "slot_types": {
+     "int": {
+      "pattern": "[0-9]+",
+      "check": "c"
+     },
+     "figure-number": {
+      "pattern": "[0-9]+",
+      "check": "c"
+     }
+    },
+    "blocks": [
+     {
+      "id": "a",
+      "template": "A {n}",
+      "slots": {
+       "n": "int"
+      },
+      "then": [
+       {
+        "list": "+ {k}",
+        "slots": {
+         "k": "int"
+        }
+       }
+      ],
+      "scope": "figure"
+     }
+    ]
+   }
+  },
+  {
+   "why": "an unknown scope",
+   "registry": {
+    "format": 1,
+    "about": "",
+    "syntax": {},
+    "inline": {
+     "about": "",
+     "forms": [
+      {
+       "id": "f",
+       "form": "x\\(([^()]+)\\)",
+       "reads": "{1}",
+       "means": "m"
+      }
+     ]
+    },
+    "slot_types": {
+     "int": {
+      "pattern": "[0-9]+",
+      "check": "c"
+     },
+     "figure-number": {
+      "pattern": "[0-9]+",
+      "check": "c"
+     }
+    },
+    "blocks": [
+     {
+      "id": "a",
+      "template": "A {n}",
+      "slots": {
+       "n": "int"
+      },
+      "then": [
+       {
+        "list": "+ {k}",
+        "slots": {
+         "k": "int"
+        }
+       }
+      ],
+      "scope": "section"
+     }
+    ]
+   }
+  },
+  {
+   "why": "a list slot without a separator",
+   "registry": {
+    "format": 1,
+    "about": "",
+    "syntax": {},
+    "inline": {
+     "about": "",
+     "forms": [
+      {
+       "id": "f",
+       "form": "x\\(([^()]+)\\)",
+       "reads": "{1}",
+       "means": "m"
+      }
+     ]
+    },
+    "slot_types": {
+     "int": {
+      "pattern": "[0-9]+",
+      "check": "c"
+     },
+     "figure-number": {
+      "pattern": "[0-9]+",
+      "check": "c"
+     }
+    },
+    "blocks": [
+     {
+      "id": "a",
+      "template": "A {n}",
+      "slots": {
+       "n": {
+        "list": "int"
+       }
+      },
+      "then": [
+       {
+        "list": "+ {k}",
+        "slots": {
+         "k": "int"
+        }
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "why": "an empty enum",
+   "registry": {
+    "format": 1,
+    "about": "",
+    "syntax": {},
+    "inline": {
+     "about": "",
+     "forms": [
+      {
+       "id": "f",
+       "form": "x\\(([^()]+)\\)",
+       "reads": "{1}",
+       "means": "m"
+      }
+     ]
+    },
+    "slot_types": {
+     "int": {
+      "pattern": "[0-9]+",
+      "check": "c"
+     },
+     "figure-number": {
+      "pattern": "[0-9]+",
+      "check": "c"
+     }
+    },
+    "blocks": [
+     {
+      "id": "a",
+      "template": "A {n}",
+      "slots": {
+       "n": {
+        "enum": []
+       }
+      },
+      "then": [
+       {
+        "list": "+ {k}",
+        "slots": {
+         "k": "int"
+        }
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "why": "model_text with open equal to close",
+   "registry": {
+    "format": 1,
+    "about": "",
+    "syntax": {},
+    "inline": {
+     "about": "",
+     "forms": [
+      {
+       "id": "f",
+       "form": "x\\(([^()]+)\\)",
+       "reads": "{1}",
+       "means": "m"
+      }
+     ]
+    },
+    "slot_types": {
+     "int": {
+      "pattern": "[0-9]+",
+      "check": "c"
+     },
+     "figure-number": {
+      "pattern": "[0-9]+",
+      "check": "c"
+     }
+    },
+    "blocks": [
+     {
+      "id": "a",
+      "template": "A {n}",
+      "slots": {
+       "n": "int"
+      },
+      "then": [
+       {
+        "list": "+ {k}",
+        "slots": {
+         "k": "int"
+        }
+       }
+      ]
+     }
+    ],
+    "model_text": {
+     "open": "<!--m-->",
+     "close": "<!--m-->"
+    }
+   }
+  },
+  {
+   "why": "prints names a slot the form doesn't have",
+   "registry": {
+    "format": 1,
+    "about": "",
+    "syntax": {},
+    "inline": {
+     "about": "",
+     "forms": [
+      {
+       "id": "f",
+       "form": "x\\(([^()]+)\\)",
+       "reads": "{1}",
+       "means": "m"
+      }
+     ]
+    },
+    "slot_types": {
+     "int": {
+      "pattern": "[0-9]+",
+      "check": "c"
+     },
+     "figure-number": {
+      "pattern": "[0-9]+",
+      "check": "c"
+     }
+    },
+    "blocks": [
+     {
+      "id": "a",
+      "template": "A {n}",
+      "slots": {
+       "n": "int"
+      },
+      "then": [
+       {
+        "list": "+ {k}",
+        "slots": {
+         "k": "int"
+        }
+       }
+      ],
+      "prints": "A {m}"
+     }
+    ]
+   }
+  },
+  {
+   "why": "prints names an enum slot",
+   "registry": {
+    "format": 1,
+    "about": "",
+    "syntax": {},
+    "inline": {
+     "about": "",
+     "forms": [
+      {
+       "id": "f",
+       "form": "x\\(([^()]+)\\)",
+       "reads": "{1}",
+       "means": "m"
+      }
+     ]
+    },
+    "slot_types": {
+     "int": {
+      "pattern": "[0-9]+",
+      "check": "c"
+     },
+     "figure-number": {
+      "pattern": "[0-9]+",
+      "check": "c"
+     }
+    },
+    "blocks": [
+     {
+      "id": "a",
+      "template": "A {n}",
+      "slots": {
+       "n": {
+        "enum": [
+         "1",
+         "2"
+        ]
+       }
+      },
+      "then": [
+       {
+        "list": "+ {k}",
+        "slots": {
+         "k": "int"
+        }
+       }
+      ],
+      "prints": "A {n}"
+     }
+    ]
+   }
+  },
+  {
+   "why": "prints with an optional part",
+   "registry": {
+    "format": 1,
+    "about": "",
+    "syntax": {},
+    "inline": {
+     "about": "",
+     "forms": [
+      {
+       "id": "f",
+       "form": "x\\(([^()]+)\\)",
+       "reads": "{1}",
+       "means": "m"
+      }
+     ]
+    },
+    "slot_types": {
+     "int": {
+      "pattern": "[0-9]+",
+      "check": "c"
+     },
+     "figure-number": {
+      "pattern": "[0-9]+",
+      "check": "c"
+     }
+    },
+    "blocks": [
+     {
+      "id": "a",
+      "template": "A {n}",
+      "slots": {
+       "n": "int"
+      },
+      "then": [
+       {
+        "list": "+ {k}",
+        "slots": {
+         "k": "int"
+        }
+       }
+      ],
+      "prints": "A{[ {n}]}"
+     }
+    ]
+   }
+  },
+  {
+   "why": "a slot type acceptance has no check for",
+   "registry": {
+    "format": 1,
+    "about": "",
+    "syntax": {},
+    "inline": {
+     "about": "",
+     "forms": [
+      {
+       "id": "f",
+       "form": "x\\(([^()]+)\\)",
+       "reads": "{1}",
+       "means": "m"
+      }
+     ]
+    },
+    "slot_types": {
+     "int": {
+      "pattern": "[0-9]+",
+      "check": "c"
+     },
+     "figure-number": {
+      "pattern": "[0-9]+",
+      "check": "c"
+     },
+     "bogus": {
+      "pattern": "[a-z]+",
+      "check": "c"
+     }
+    },
+    "blocks": [
+     {
+      "id": "a",
+      "template": "A {n}",
+      "slots": {
+       "n": "int"
+      },
+      "then": [
+       {
+        "list": "+ {k}",
+        "slots": {
+         "k": "int"
+        }
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "why": "starts_word that isn't a boolean",
+   "registry": {
+    "format": 1,
+    "about": "",
+    "syntax": {},
+    "inline": {
+     "about": "",
+     "forms": [
+      {
+       "id": "f",
+       "form": "x\\(([^()]+)\\)",
+       "reads": "{1}",
+       "means": "m",
+       "starts_word": "yes"
+      }
+     ]
+    },
+    "slot_types": {
+     "int": {
+      "pattern": "[0-9]+",
+      "check": "c"
+     },
+     "figure-number": {
+      "pattern": "[0-9]+",
+      "check": "c"
+     }
+    },
+    "blocks": [
+     {
+      "id": "a",
+      "template": "A {n}",
+      "slots": {
+       "n": "int"
+      },
+      "then": [
+       {
+        "list": "+ {k}",
+        "slots": {
+         "k": "int"
+        }
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "why": "a lookbehind",
+   "registry": {
+    "format": 1,
+    "about": "",
+    "syntax": {},
+    "inline": {
+     "about": "",
+     "forms": [
+      {
+       "id": "f",
+       "form": "x\\(([^()]+)\\)",
+       "reads": "{1}",
+       "means": "m"
+      }
+     ]
+    },
+    "slot_types": {
+     "int": {
+      "pattern": "(?<=x)[0-9]+",
+      "check": "c"
+     },
+     "figure-number": {
+      "pattern": "[0-9]+",
+      "check": "c"
+     }
+    },
+    "blocks": [
+     {
+      "id": "a",
+      "template": "A {n}",
+      "slots": {
+       "n": "int"
+      },
+      "then": [
+       {
+        "list": "+ {k}",
+        "slots": {
+         "k": "int"
+        }
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "why": "a lookbehind",
+   "registry": {
+    "format": 1,
+    "about": "",
+    "syntax": {},
+    "inline": {
+     "about": "",
+     "forms": [
+      {
+       "id": "f",
+       "form": "x\\(([^()]+)\\)",
+       "reads": "{1}",
+       "means": "m"
+      }
+     ]
+    },
+    "slot_types": {
+     "int": {
+      "pattern": "(?<!x)[0-9]+",
+      "check": "c"
+     },
+     "figure-number": {
+      "pattern": "[0-9]+",
+      "check": "c"
+     }
+    },
+    "blocks": [
+     {
+      "id": "a",
+      "template": "A {n}",
+      "slots": {
+       "n": "int"
+      },
+      "then": [
+       {
+        "list": "+ {k}",
+        "slots": {
+         "k": "int"
+        }
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "why": "an inline form that matches the empty string where a lookahead holds",
+   "registry": {
+    "format": 1,
+    "about": "",
+    "syntax": {},
+    "inline": {
+     "about": "",
+     "forms": [
+      {
+       "id": "f",
+       "form": "(?=a)",
+       "reads": "x",
+       "means": "m"
+      }
+     ]
+    },
+    "slot_types": {
+     "int": {
+      "pattern": "[0-9]+",
+      "check": "c"
+     },
+     "figure-number": {
+      "pattern": "[0-9]+",
+      "check": "c"
+     }
+    },
+    "blocks": [
+     {
+      "id": "a",
+      "template": "A {n}",
+      "slots": {
+       "n": "int"
+      },
+      "then": [
+       {
+        "list": "+ {k}",
+        "slots": {
+         "k": "int"
+        }
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "why": "a starts_word form that matches the empty string where a lookahead holds",
+   "registry": {
+    "format": 1,
+    "about": "",
+    "syntax": {},
+    "inline": {
+     "about": "",
+     "forms": [
+      {
+       "id": "f",
+       "form": "(?!x)y*",
+       "reads": "x",
+       "means": "m",
+       "starts_word": true
+      }
+     ]
+    },
+    "slot_types": {
+     "int": {
+      "pattern": "[0-9]+",
+      "check": "c"
+     },
+     "figure-number": {
+      "pattern": "[0-9]+",
+      "check": "c"
+     }
+    },
+    "blocks": [
+     {
+      "id": "a",
+      "template": "A {n}",
+      "slots": {
+       "n": "int"
+      },
+      "then": [
+       {
+        "list": "+ {k}",
+        "slots": {
+         "k": "int"
+        }
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "why": "a form whose lookahead holds a group, and matches the empty string where it holds",
+   "registry": {
+    "format": 1,
+    "about": "",
+    "syntax": {},
+    "inline": {
+     "about": "",
+     "forms": [
+      {
+       "id": "f",
+       "form": "(?=(a|b))[c]*",
+       "reads": "x",
+       "means": "m",
+       "starts_word": true
+      }
+     ]
+    },
+    "slot_types": {
+     "int": {
+      "pattern": "[0-9]+",
+      "check": "c"
+     },
+     "figure-number": {
+      "pattern": "[0-9]+",
+      "check": "c"
+     }
+    },
+    "blocks": [
+     {
+      "id": "a",
+      "template": "A {n}",
+      "slots": {
+       "n": "int"
+      },
+      "then": [
+       {
+        "list": "+ {k}",
+        "slots": {
+         "k": "int"
+        }
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "why": "a backreference",
+   "registry": {
+    "format": 1,
+    "about": "",
+    "syntax": {},
+    "inline": {
+     "about": "",
+     "forms": [
+      {
+       "id": "f",
+       "form": "x\\(([^()]+)\\)",
+       "reads": "{1}",
+       "means": "m"
+      }
+     ]
+    },
+    "slot_types": {
+     "int": {
+      "pattern": "([0-9])\\1",
+      "check": "c"
+     },
+     "figure-number": {
+      "pattern": "[0-9]+",
+      "check": "c"
+     }
+    },
+    "blocks": [
+     {
+      "id": "a",
+      "template": "A {n}",
+      "slots": {
+       "n": "int"
+      },
+      "then": [
+       {
+        "list": "+ {k}",
+        "slots": {
+         "k": "int"
+        }
+       }
+      ]
+     }
+    ]
+   }
+  }
+ ],
+ "types": [
+  {
+   "type": "plot-value",
+   "value": "0.198",
+   "matches": true
+  },
+  {
+   "type": "plot-value",
+   "value": "46.87",
+   "matches": true
+  },
+  {
+   "type": "plot-value",
+   "value": "−1.5e3",
+   "matches": true
+  },
+  {
+   "type": "plot-value",
+   "value": "+.5",
+   "matches": true
+  },
+  {
+   "type": "plot-value",
+   "value": "12.",
+   "matches": true
+  },
+  {
+   "type": "plot-value",
+   "value": "",
+   "matches": false
+  },
+  {
+   "type": "plot-value",
+   "value": "1,053",
+   "matches": false
+  },
+  {
+   "type": "plot-value",
+   "value": "about forty-seven",
+   "matches": false
+  },
+  {
+   "type": "plot-value",
+   "value": "8.2 ±0.1",
+   "matches": false
+  },
+  {
+   "type": "plot-value",
+   "value": "1e",
+   "matches": false
+  },
+  {
+   "type": "column",
+   "value": "BBH / Greedy",
+   "matches": true
+  },
+  {
+   "type": "column",
+   "value": "column 12 / Acc",
+   "matches": true
+  },
+  {
+   "type": "column",
+   "value": "column 1x",
+   "matches": true
+  },
+  {
+   "type": "column",
+   "value": "columns 3",
+   "matches": true
+  },
+  {
+   "type": "column",
+   "value": "column",
+   "matches": true
+  },
+  {
+   "type": "column",
+   "value": "column 3",
+   "matches": false
+  },
+  {
+   "type": "column",
+   "value": "column 12",
+   "matches": false
+  },
+  {
+   "type": "column",
+   "value": "Epochs through 5",
+   "matches": false
+  },
+  {
+   "type": "column",
+   "value": "a; b",
+   "matches": true
+  },
+  {
+   "type": "column",
+   "value": "through",
+   "matches": true
+  }
+ ]
+}
