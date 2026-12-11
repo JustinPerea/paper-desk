@@ -9,12 +9,13 @@ one expression giving a list, and op is one relation or one per value.
 Every number in expr and every stated value passes the numbers rule of section 6, through the same
 prose_rules.Witness: printed in the PDF's text, or a value code measured in a figure that the claim's where cites
 ("Figure 3", "Fig. 3b": prose_rules.cited_figures); a value measured in another figure is not one. A number in expr
-may also be one of CONSTANTS or a power of ten (10, 1000, 1e9), which convert a printed spelling inside expr
-(61.7/100 for 61.7%, 43.9*1000 for 43.9K, 1 + 40/100 for +40%); a number the paper prints in scientific notation is
-written in expr as its mantissa times a power of ten (3.3*1e9 for 3.3 × 10^9). Any other number written in
-e-notation in expr (3.3e9, 0e5) is ERROR. A stated value may be written in e-notation only as a number the paper
-prints in scientific notation, with the same exponent, and a mantissa other than zero; any other is ERROR. A value code measured in a figure decides no
-claim: a claim with a number that only a measurement witnesses is UNDECIDED. In a claim with expect "mismatch" every
+may also be one of CONSTANTS or a power of ten (10, 1000, 0.01, 1e9), by its value however it is written (60.0 is
+60), which convert a printed spelling inside expr (61.7/100 for 61.7%, 43.9*1000 for 43.9K, 1 + 40/100 for +40%);
+one the paper prints is a number like any other, and one it does not print is exact. A number the paper prints in
+scientific notation is written in expr as its mantissa times a power of ten (3.3*1e9 for 3.3 × 10^9). Any other
+number written in e-notation in expr (3.3e9, 0e5) is ERROR. A stated value may be written in e-notation only as a
+number the paper prints in scientific notation, with the same exponent, and a mantissa other than zero; any other is
+ERROR. A value code measured in a figure decides no claim: a claim with a number that only a measurement witnesses is UNDECIDED. In a claim with expect "mismatch" every
 number is printed: a measured value is no witness there, since PAPER says the printed values disagree.
 
 How exact a number is comes from how the paper prints it; the claim's writing only chooses among the paper's own
@@ -26,7 +27,7 @@ mantissa (10^2, 3 × 10^9), is exact. A number in expr the paper prints more tha
 it is judged at that printing (34.50, printed as 34.5 and 34.50: 34.495 to 34.505; 34, printed as 34 and 34.0:
 exactly 34); one written with fewer digits than any printing takes the coarsest printing (34 where the paper prints
 only 34.0: 33.95 to 34.05). A number the claim writes with more digits than the paper prints (0.750 where it prints
-only 0.75) is not printed. CONSTANTS and powers of ten are exact. The arithmetic is exact over fractions; sqrt, log,
+only 0.75) is not printed. The arithmetic is exact over fractions; sqrt, log,
 exp and a power whose exponent is not an exact integer round outward: the argument's bounds outward to floats first,
 then the result one float outward. A tol key is not read.
 
@@ -40,8 +41,10 @@ ERROR. <, >, <= and >= are decided at the printed values themselves, with no pre
 not hold, and neither does 1.44 < 1.4. A comparison the outward rounding of a function leaves undecided is ERROR.
 
 Verdicts: OK, the stated relation holds; DIFF, it does not. A claim with expect "mismatch" is one where the printed
-values disagree (a total that is not the sum of its printed rows): PAPER when the relation does not hold for some
-stated value, STALE when it holds for all. UNDECIDED when a measured value or a range across a rounding boundary
+values disagree (a total that is not the sum of its printed rows): each verdict under the reading that makes it
+hardest to reach, PAPER when the relation does not hold for some stated value over its printing's whole rounding
+interval, half a unit of its last printed digit either side, an integer's included (41/97*100 against a printed 42
+is not PAPER, against 43 it is), STALE when it holds for all at the precision above, UNDECIDED in between. UNDECIDED when a measured value or a range across a rounding boundary
 leaves it open, UNPRINTED when a number in the claim passes no rule above, ERROR when the claim cannot be evaluated.
 DIFF, STALE, UNDECIDED, UNPRINTED and ERROR fail the run.
 
@@ -78,6 +81,7 @@ FAILING = ("DIFF", "STALE", "UNDECIDED", "UNPRINTED", "ERROR")
 # why a claim is UNDECIDED: fixed harness text
 MEASURED_ONLY = "a value only a figure measurement witnesses"
 ACROSS = "a range that prints as the stated value only in part"
+ROUNDING = "a difference the rounding of the printed value may account for"
 # a number as a claim writes it: digits, then a fraction, then an exponent, the last two optional
 _LIT = re.compile(r"(0|[1-9][0-9]*)(?:\.([0-9]+))?(?:[eE]([-+]?[0-9]{1,3}))?")
 
@@ -120,9 +124,21 @@ def _neg(r):
     return -r[1], -r[0]
 
 
-def _is_constant(t):
-    """One of CONSTANTS, or an exact power of ten (10, 1000, 1e9, 1e-3), as written in expr."""
-    return bool(re.fullmatch(r"10*|1[eE][-+]?[0-9]{1,3}", t) or (re.fullmatch(r"[0-9]+", t) and int(t) in CONSTANTS))
+def _is_constant(t, v):
+    """Whether expr's number t, of value v, is one of CONSTANTS or an exact power of ten (10, 1000, 0.001, 1e9,
+    1e-3): by its value, so 60 and 60.0 are the same constant; in e-notation only as 1eN."""
+    if re.fullmatch(r"1[eE][-+]?[0-9]{1,3}", t):
+        return True
+    if not re.fullmatch(r"[0-9]+(?:\.[0-9]+)?", t) or v <= 0:
+        return v == 0 and bool(re.fullmatch(r"0(?:\.0+)?", t))
+    n, d = v.numerator, v.denominator
+    return v in CONSTANTS or (d == 1 and re.fullmatch(r"10*", str(n)) is not None) or (
+        n == 1 and re.fullmatch(r"10*", str(d)) is not None)
+
+
+def _plain_text(v):
+    """A constant's value as the paper would print it plainly: 60, 1000, 0.001."""
+    return str(v.numerator) if v.denominator == 1 else format(decimal.Decimal(v.numerator) / v.denominator, "f")
 
 
 _SCI_FACTORS = (re.compile(r"[0-9]+(?:\.[0-9]+)?"), re.compile(r"1[eE][-+]?[0-9]{1,3}"))
@@ -164,8 +180,12 @@ def _literal_one(text, W, measured, constants, sci=False, stated=False):
     neg, core = text.startswith("-"), text.lstrip("-")
     v, places, exp = _parts(core)
     v = -v if neg else v
-    if constants and not neg and _is_constant(core):
-        return Val((v, v), (v, v)), "printed"
+    if constants and not neg and _is_constant(core, v):
+        # a constant is an operand like any other: printed, in any spelling, it takes its coarsest printing's width;
+        # the list only makes one the paper does not print exact rather than unprinted
+        printed = W.places_of(prose_rules.numbers(_plain_text(v))[0])
+        coarse = [k for k in printed if k > 0]
+        return Val(_around(v, min(coarse), 0) if coarse else (v, v), (v, v)), "printed"
     stated_sci = "e" in core.lower() and not sci
     if stated_sci and constants:
         raise Bad("a number in e-notation other than a power of ten in expr")
@@ -193,6 +213,15 @@ def _literal_one(text, W, measured, constants, sci=False, stated=False):
         return Val(_around(v, places, exp) if places else (v, v), (v, v)), "printed"
     coarse = [k for k in printed if k > 0]
     return Val(_around(v, min(coarse), exp) if coarse else (v, v), (v, v)), "printed"
+
+
+def _rounding(iv, text):
+    """The whole rounding interval of a stated value's printing: its interval iv when that is a range, else half a
+    unit of its last printed digit either side (42 is 41.5 to 42.5, 1e2 is 50 to 150)."""
+    if iv[0] != iv[1]:
+        return iv
+    _, places, exp = _parts(text.lstrip("-"))
+    return _around(iv[0], places, exp)
 
 
 def _stated_text(s):
@@ -504,6 +533,7 @@ def verdict(c, W, seen=None):
     if unprinted:
         return {"verdict": "UNPRINTED", "numbers": unprinted[:20]}
     st = [(v, t) for (v, _), t in zip(st, st_texts)]
+    mismatch = c.get("expect", "match") == "mismatch"
     if "measured" in how:
         # stage A writes work/charts, so a value measured there vouches for nothing a model wrote
         return {"verdict": "UNDECIDED", "why": MEASURED_ONLY, "expr": exprs, "op": ops,
@@ -511,12 +541,19 @@ def verdict(c, W, seen=None):
     holds = [_equals(v.iv, s.iv) if o == "==" else _rel(o, v, s) for o, v, (s, _) in zip(ops, vals, st)]
     if any(h is None and o != "==" for h, o in zip(holds, ops)):
         return {"verdict": "ERROR", "why": "a comparison the evaluator cannot decide"}
-    if c.get("expect", "match") == "mismatch":
-        tag = "PAPER" if False in holds else "UNDECIDED" if None in holds else "STALE"
+    why = ACROSS
+    if mismatch:
+        # each verdict under the reading that makes it hardest to reach: PAPER only when the relation fails over the
+        # stated value's whole rounding interval (an integer is half a unit either side), STALE only when it holds at
+        # the exact reading
+        loose = [_equals(v.iv, r) if o == "==" else _rel(o, Val(v.iv, v.iv), Val(r, r))
+                 for o, v, r in zip(ops, vals, (_rounding(s.iv, t) for s, t in st))]
+        tag = "PAPER" if False in loose else "STALE" if all(h is True for h in holds) else "UNDECIDED"
+        why = ACROSS if None in holds else ROUNDING
     else:
         tag = "DIFF" if False in holds else "UNDECIDED" if None in holds else "OK"
     if tag == "UNDECIDED":
-        return {"verdict": tag, "why": ACROSS, "expr": exprs, "op": ops,
+        return {"verdict": tag, "why": why, "expr": exprs, "op": ops,
                 "gives": [_show(v.iv if o == "==" else v.pt) for o, v in zip(ops, vals)], "prints": [t for _, t in st]}
     if tag == "OK":
         return {"verdict": "OK"}

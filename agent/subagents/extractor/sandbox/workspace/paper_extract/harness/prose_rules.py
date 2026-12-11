@@ -467,6 +467,44 @@ def _sci_printed(num, sup_text, text):
     return bool(_sci_mantissas(num, sup_text, text))
 
 
+def _sci_key(mant):
+    """A printed mantissa as _sci_mantissas matches it: trailing zeros of a fraction, and then its point, dropped
+    (3.30 and 3.3 are 3.3, 3.0 is 3; 300 stays 300, 03.3 stays 03.3)."""
+    return mant.rstrip("0").rstrip(".") if "." in mant else mant
+
+
+class SciIndex:
+    """Every printing in scientific notation in a paper's text, found once and kept by (mantissa, exponent sign,
+    exponent digits), so that looking a number up costs a dictionary access, not a search of the whole text per
+    number. mantissas() gives what _sci_mantissas gives, in its order within each kind of printing. Each pattern is a lookahead tried at every position, so
+    printings that overlap ("10^2 × 10^3") are each found, as _sci_mantissas' per-number patterns find them."""
+    _MANT = re.compile(r"(?=(?<![\w.-])(-?)([0-9]+(?:\.[0-9]+)?)\s*[×x·]\s*10\s*\^\s*\{?\s*([-+]?)([0-9]+)(?!\d))")
+    _BARE = re.compile(r"(?=(?<![\w.-])(?<![×x·]\s)(?<![×x·])10\s*\^\s*\{?\s*([-+]?)([0-9]+)(?!\d))")
+    _E = re.compile(r"(?=(?<![\w.-])(-?)([0-9]+(?:\.[0-9]+)?)[eE]([-+]?)([0-9]+)(?!\d))")
+    # a negative bare power (-10^5 in agent text, whose mantissa is "-"), as _sci_mantissas reads it: a minus sign and
+    # nothing or a point and zeros before × 10^ or e
+    _NEG_MANT = re.compile(r"(?=(?<![\w.-])-((?:\.0+)?)\s*[×x·]\s*10\s*\^\s*\{?\s*([-+]?)([0-9]+)(?!\d))")
+    _NEG_E = re.compile(r"(?=(?<![\w.-])-((?:\.0+)?)[eE]([-+]?)([0-9]+)(?!\d))")
+
+    def __init__(self, sup_text, text):
+        self.held = {}
+        put = lambda k, m: self.held.setdefault(k, []).append(m)
+        for m in self._MANT.finditer(sup_text):
+            put((m[1] + _sci_key(m[2]), "-" if m[3] == "-" else "+", m[4]), m[2])
+        for m in self._BARE.finditer(sup_text):
+            put((None, "-" if m[1] == "-" else "+", m[2]), "")
+        for m in self._E.finditer(text):
+            put((m[1] + _sci_key(m[2]), "-" if m[3] == "-" else "+", m[4]), m[2])
+        for rx, t in ((self._NEG_MANT, sup_text), (self._NEG_E, text)):
+            for m in rx.finditer(t):
+                put(("-", "-" if m[2] == "-" else "+", m[3]), m[1])
+
+    def mantissas(self, num):
+        """_sci_mantissas(num, sup_text, text)."""
+        mant, exp = num.sci
+        return list(self.held.get((mant, "-" if exp < 0 else "+", str(abs(exp))), ()))
+
+
 # Where values in data units sit in a work/charts JSON (chart_points.py, raster_chart.py), read through explicit
 # containers and fields only: no recursive harvest of every number in the file. Positions in points or pixels
 # (center_pt, size_pt, bbox_pt, pos, px), sizes, colours, fit slopes, legend entries and their labels, axis counts and
@@ -573,14 +611,15 @@ def chart_witnesses(P, f):
     return vals
 
 
-def witnessed(num, paper, vals, pdf_text="", pdf_words=frozenset(), ids=frozenset(), sup_text=""):
+def witnessed(num, paper, vals, pdf_text="", pdf_words=frozenset(), ids=frozenset(), sup_text="", sci=None):
     """Where a number in agent prose comes from: 'pdf', 'chart' or None.
 
     paper: canonical plain numbers of the PDF text (paper_numbers); vals: values code measured in the figure (data
     units); pdf_text (prepared with _prep) for e-notation and sup_text (superscripts marked with ^) for powers of
     ten; pdf_words (words()) for a number inside a word; ids: names
     the harness's code gave (the manifest's figure, table and equation ids such as eq12, and its source files'
-    stems), for a word that is one or a path or file named after one (figures/fig3.md)."""
+    stems), for a word that is one or a path or file named after one (figures/fig3.md). sci: a SciIndex of pdf_text
+    and sup_text, which finds a number in scientific notation without a search of the text."""
     if num.word is not None:
         # the word, the word without hyphens, or the piece of it (between - / :) this number is in (ABC123-like);
         # an id or file name counts only as that piece (figures/fig3.md), so it vouches for no other number in the word
@@ -593,7 +632,7 @@ def witnessed(num, paper, vals, pdf_text="", pdf_words=frozenset(), ids=frozense
     if num.canon is not None:
         if num.canon in paper:
             return "pdf"
-    elif _sci_printed(num, sup_text, pdf_text):
+    elif sci.mantissas(num) if sci is not None else _sci_printed(num, sup_text, pdf_text):
         return "pdf"
     # a measured value vouches only for a finite number written plainly: 1e400 and 000 must be printed
     if not (math.isfinite(num.value) and math.isfinite(num.tol)) or re.match(r"-?0\d{2}", num.canon or ""):
@@ -1143,35 +1182,61 @@ def agent_texts(files, P):
 # Agent text may say where the printed values disagree (section 4's PAPER claims) and list spellings kept as printed,
 # but never word either as the paper's or its authors' error: that the printed values disagree is what the check
 # shows, not that the authors erred. Every agent text section 6 reads is checked, sentence by sentence, after the
-# confusable fold (_fold), so no heading, title or look-alike letter moves a sentence out of reach. Strong words
-# almost never describe a result and fail in any sentence. Weak words also describe what a paper measures (a model's
-# wrong answers, a slip of a sliding block), so they fail only in a sentence that names the source: the paper, its
-# authors, its printing or its numbering. A weak word in a sentence that names no source passes (the sign in the
-# second term is wrong): a limit of a wording rule, which no accounting of the paper relies on. A word inside a
-# quotation of four words or more that the PDF's text prints word for word is the paper's own and does not count.
+# confusable fold (_fold) and with letters spaced apart joined (_joined: "t y p o", "w-r-o-n-g"), so no heading,
+# title, look-alike letter or spacing moves a sentence out of reach. Strong words almost never describe a result and
+# fail in any sentence. Weak words also describe what a paper measures (a model's wrong answers, a slip of a sliding
+# block), so they fail only in a sentence that names the source: the paper, its authors, its printing, its numbering,
+# or one of its tables, figures, equations, sections or appendices by number. A weak word in a sentence that names
+# none of these passes (the sign in the second term is wrong): a limit of a wording rule, which no accounting of the
+# paper relies on. A word inside a quotation of four words or more that the PDF's text prints word for word is the
+# paper's own and does not count.
+_MIS = r"mis[-\s]?"     # mis-print, mis stated
 BLAME_STRONG = [(w, re.compile(rf"(?i)\b{rx}\b")) for w, rx in (
-    ("typo", r"typo(?:s|graph(?:ic|ical)(?:ly)?)?"), ("misprint", r"misprint(?:s|ed|ing)?"),
-    ("erratum", r"errat(?:um|a)"), ("mistype", r"mistyp(?:e|es|ed|ing)"), ("misreport", r"misreport(?:s|ed|ing)?"),
-    ("misstate", r"misstat(?:e|es|ed|ing|ements?)"), ("miscalculate", r"miscalculat(?:e|es|ed|ing|ions?)"),
-    ("miscompute", r"miscomput(?:e|es|ed|ing|ations?)"), ("misquote", r"misquot(?:e|es|ed|ing|ations?)"),
-    ("miscopy", r"miscop(?:y|ies|ied|ying)"), ("erred", r"err(?:ed|ing)"))]
+    ("typo", r"typo(?:s|graph(?:ic|ical)(?:ly)?)?"), ("misprint", _MIS + r"print(?:s|ed|ing)?"),
+    ("erratum", r"errat(?:um|a)"), ("mistype", _MIS + r"typ(?:e|es|ed|ing)"),
+    ("misreport", _MIS + r"report(?:s|ed|ing)?"), ("misstate", _MIS + r"stat(?:e|es|ed|ing|ements?)"),
+    ("miscalculate", _MIS + r"calculat(?:e|es|ed|ing|ions?)"), ("miscompute", _MIS + r"comput(?:e|es|ed|ing|ations?)"),
+    ("misquote", _MIS + r"quot(?:e|es|ed|ing|ations?)"), ("miscopy", _MIS + r"cop(?:y|ies|ied|ying)"),
+    ("mislabel", _MIS + r"label(?:s|ed|led|ing|ling)?"), ("mistranscribe", _MIS + r"transcri(?:be|bes|bed|bing|ptions?)"),
+    # the verb as a whole word ("error" is weak), not a superscript or subscript of notation (t_v^err)
+    ("err", r"(?<![\^_{\\])err(?:s|ed|ing)?"))]
 BLAME_WEAK = [(w, re.compile(rf"(?i)\b{rx}\b")) for w, rx in (
     ("wrong", r"wrong(?:ly|s)?"), ("incorrect", r"incorrect(?:ly|ness)?"), ("mistake", r"mistak(?:e|es|en|enly)"),
     ("erroneous", r"erroneous(?:ly)?"), ("slip", r"slip(?:s|ped|ping)?"),
-    ("error", r"(?:authors?(?:'s?|\u2019s?)?\s+(?:own\s+)?errors?|errors?\s+(?:by|of|from|on\s+the\s+part\s+of)\s+the"
+    ("error", r"(?:authors?(?:'s?|’s?)?\s+(?:own\s+)?errors?|errors?\s+(?:by|of|from|on\s+the\s+part\s+of)\s+the"
               r"\s+authors?|(?:printing|reporting|copying|calculation|arithmetic(?:al)?|transcription)\s+errors?"
-              r"|(?:an?|the)\s+errors?\s+in\s+the\s+(?:paper|text|table|caption|sum|total|arithmetic|calculation)|in\s+error)"),
+              r"|(?:an?|the)\s+errors?\s+in\s+(?:the\s+)?(?:paper|text|table|caption|sum|total|arithmetic|calculation"
+              r"|figure|fig\.|eq\.|equation|section|appendix)|in\s+error)"),
     ("the authors made", r"the\s+authors\s+made"), ("the authors got", r"the\s+authors\s+got"))]
 BLAME = BLAME_STRONG + BLAME_WEAK
-# a sentence that names the source: the paper, its authors, its printing, its numbering and cross-references
+# a sentence that names the source: the paper, its authors, its printing, its numbering and cross-references, or one
+# of its numbered tables, figures, equations, sections or appendices
 NAMES_SOURCE = re.compile(
-    r"(?i)\b(?:the\s+(?:paper|pdf|text|authors?|original|caption|source|manuscript|article)|authors?(?:'s?|\u2019s?)?"
+    r"(?i)\b(?:the\s+(?:paper|pdf|text|authors?|original|caption|source|manuscript|article)|authors?(?:'s?|’s?)?"
     r"|print(?:s|ed|ing)?|typeset|as\s+(?:printed|typeset|written|given|reported)|cross[-\s]?references?"
-    r"|labels?|labell?ed|numbering|numbered|(?:refers?|referring|points?|pointing)\s+to"
-    r"|(?:table|figure|fig\.|eq\.|equation|section)\s*[a-z]?\d+[a-z]?\s+(?:reports?|lists?|gives?|shows?|states?|says?|prints?))\b")
-# a sentence: up to . ! or ? before a space and a capital, a blank line, or a list item, heading or table row
-_SENTENCE_END = re.compile(r"(?<=[.!?])\s+(?=[\"\u201c(]?[A-Z])|\n[ \t]*\n|\n(?=[ \t]*(?:[-*+>]|\d+[.)]|#|\|))")
-_QUOTE = re.compile(r"\"([^\"\n]+)\"|\u201c([^\u201d\n]+)\u201d|\u00ab([^\u00bb\n]+)\u00bb")
+    r"|labels?|labell?ed|numbering|numbered|(?:refers?|referring|points?|pointing)\s+to|references?\s+to"
+    r"|(?:table|figure|fig\.|eq\.|equation|section|appendix)\s*\(?[a-z]?\.?\d+(?:\.\d+)*[a-z]?\)?|appendix\s+[a-z](?:\.\d+)*)"
+    r"(?!\w)")
+# a sentence: up to . ! or ? before a space and a capital, a blank line, or a list item, heading or table row; the
+# point of an abbreviation that numbers a source (Eq. (B.3), Fig. S2) ends none
+_ABBREVIATIONS = ("eq", "eqs", "fig", "figs", "sec", "secs", "tab", "app", "ref", "refs", "no", "nos", "cf", "vs")
+_NOT_AFTER = "".join(rf"(?<!\b{a}\.)(?<!\b{a.capitalize()}\.)" for a in _ABBREVIATIONS)
+_SENTENCE_END = re.compile(r"(?<=[.!?])" + _NOT_AFTER + r"\s+(?=[\"“(]?[A-Z])|\n[ \t]*\n|\n(?=[ \t]*(?:[-*+>]|\d+[.)]|#|\|))")
+_QUOTE = re.compile(r"\"([^\"\n]+)\"|“([^”\n]+)”|«([^»\n]+)»")
+# three or more single letters spaced apart by blanks or hyphens: "t y p o", "w-r-o-n-g"
+_SPACED = re.compile(r"(?<![^\W\d_])(?:[^\W\d_](?:[ \t]+|[ \t]*-[ \t]*)){2,}[^\W\d_](?![^\W\d_])")
+
+
+def _joined(t):
+    """t with each run of letters spaced apart (_SPACED) written as one word, an a or I before it kept apart ("A t y p o"
+    is "A typo")."""
+    def join(m):
+        run = m.group(0)
+        head = re.match(r"(?i)[ai][ \t]+", run)
+        if head and _SPACED.fullmatch(run[head.end():]):
+            return head.group(0) + re.sub(r"[ \t-]+", "", run[head.end():])
+        return re.sub(r"[ \t-]+", "", run)
+    return _SPACED.sub(join, t)
 
 
 def _words_of(t):
@@ -1181,14 +1246,14 @@ def _words_of(t):
 def blame_hits(texts, printed):
     """(word, file) for each BLAME word agent text uses as the paper's or its authors' error: texts as agent_texts
     gives them (NOT_PROSE left out), printed the PDF's text as B reads it (for quotations)."""
-    pdf = f" {_words_of(_fold(printed))} "
+    pdf = f" {_words_of(_joined(_fold(printed)))} "
     out = []
     for rel, t in texts:
         if rel in NOT_PROSE:
             continue
         found = set()
         for v in views(t):
-            for sent in _SENTENCE_END.split(_fold(v)):
+            for sent in map(_joined, _SENTENCE_END.split(_fold(v))):
                 quoted = [m.span(next(g for g in (1, 2, 3) if m.group(g) is not None)) for m in _QUOTE.finditer(sent)
                           if len((q := _words_of(next(x for x in m.groups() if x is not None))).split()) >= 4
                           and f" {q} " in pdf]
@@ -1286,6 +1351,7 @@ class Witness:
         while re.search(r"\^([-+]?\d*)\^", sup_n):  # a sign and its digits set as separate superscript spans: 10^-^9
             sup_n = re.sub(r"\^([-+]?\d*)\^", r"^\1", sup_n)
         self.sup_n = sup_n
+        self.sci = SciIndex(self.sup_n, self.pdf_n)
         self.places, self.pdf_words = printed_places(self.pdf_n), words(self.pdf_n)
         try:
             meta = json.loads((P / "raw/metadata.json").read_text())
@@ -1322,14 +1388,14 @@ class Witness:
 
     def where(self, num, vals):
         """'pdf', 'chart' or None for a Num (see witnessed), with vals the measured values it may match."""
-        return witnessed(num, self.paper, vals, self.pdf_n, self.pdf_words, self.ids, self.sup_n)
+        return witnessed(num, self.paper, vals, self.pdf_n, self.pdf_words, self.ids, self.sup_n, self.sci)
 
     def places_of(self, num):
         """The decimal places the PDF prints a Num with (the mantissa's in scientific notation); empty when it does
         not print it that way."""
         if num.canon is not None:
             return set(self.places.get(num.canon, ()))
-        return {len(m.partition(".")[2]) for m in _sci_mantissas(num, self.sup_n, self.pdf_n)}
+        return {len(m.partition(".")[2]) for m in self.sci.mantissas(num)}
 
 
 def run(P, man, pdf_text, page_text="", sup_text="", witness=None):

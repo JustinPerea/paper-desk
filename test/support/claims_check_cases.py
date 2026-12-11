@@ -143,7 +143,7 @@ out = {"verdicts": {
     "constant": claim(expr="7 * 3600", stated=0.4, op=">"),
     "unprinted constant": claim(expr="8 * 86400", stated=0.4, op=">"),
     "unprinted integer": claim(expr="13 * 4", stated=0.4, op=">"),
-    "decimal power of ten unprinted": claim(expr="61.7 * 0.01", stated=0.617),
+    "decimal power of ten": claim(expr="61.7 * 0.01", stated=0.617),
     "exponent power of ten": claim(expr="61.7 * 1e-2", stated=0.617),
     "physical constant": claim(expr="299792458 * 0", stated=0.4, op="<"),
     "stated unprinted": claim(expr="61.7/100", stated=0.6170001),
@@ -282,8 +282,8 @@ out["stated precision"] = {
     # a number in expr printed as 3 and 3.0 keeps 2.95 to 3.05 however it is written: 3*11 is 32.45 to 33.55
     "an operand printed as an integer and a decimal": raw_in(W_S, '{"expr": "3 * 11", "stated": 33}'),
     # the worklist's fix for a range that a printed integer only partly holds: round()
-    "a sum against an integer, undecided": raw_in(W_S, '{"expr": "1+2*(3+4+6+3)+1", "stated": 34}'),
-    "a sum against an integer, through round()": raw_in(W_S, '{"expr": "round(1+2*(3+4+6+3)+1)", "stated": 34}'),
+    "a sum against an integer, undecided": raw_in(W_S, '{"expr": "3+3+3+3+11+11", "stated": 34}'),
+    "a sum against an integer, through round()": raw_in(W_S, '{"expr": "round(3+3+3+3+11+11)", "stated": 34}'),
     # round 1's false relations, with each stated integer printed as an integer and as a decimal, so its own
     # writing decides: each fails
     **{f"false, printed both ways: {e} == {t}": raw_in(W_S, f'{{"expr": "{e}", "stated": {t}}}')
@@ -298,10 +298,76 @@ out["log near 1 holds the true value"] = v.iv[0] <= claims_check.Fraction(999999
 # the unit constants and powers of ten, against a paper that prints none of them: each passes in expr, and the
 # integers and spellings beside them do not
 WK = prose_rules.Witness(P0, {}, "A value of 1.4 and nothing else.")
-ks = [str(k) for k in sorted(claims_check.CONSTANTS)] + ["10", "1000", "1e5", "1E-3", "1e300"]
-not_ks = ["3", "7", "20", "300", "1001", "2e3", "1.0e3", "10.0", "01", "1e1000"]
+ks = [str(k) for k in sorted(claims_check.CONSTANTS)] + ["10", "1000", "1e5", "1E-3", "1e300", "10.0", "60.0", "0.001"]
+not_ks = ["3", "7", "20", "300", "1001", "2e3", "1.0e3", "0.002", "01", "1e1000"]
 out["constants"] = {k: claims_check.verdict(agent_data.load_json_spelled(json.dumps(
     {"expr": f"1.4 + {k} - {k}", "stated": 1.4})), WK)["verdict"] for k in ks + not_ks}
+
+# a constant is an operand like any other: one the paper prints, in any spelling, takes the width of its coarsest
+# printing; the list only makes one it does not print exact. The record's gives is the interval expr computes
+WK2 = prose_rules.Witness(P0, {}, "A span of 60.0 minutes, a total of 100.0 points, 12 and 12.0 months, 2.5 hours.")
+out["printed constants"] = {e: claim_in(WK2, expr=e, stated=2.5).get("gives") for e in (
+    "60", "60.0", "100", "1e2", "12", "24", "24.0", "1000")}
+
+# the intervals expr computes, as exact fractions, with each number read as printed (0.4 is 0.35 to 0.45)
+def interval(expr):
+    try:
+        v = claims_check.evaluate(expr)
+    except claims_check.Bad:
+        return "ERROR"
+    return [str(v.iv[0]), str(v.iv[1])]
+
+
+out["intervals"] = {e: interval(e) for e in (
+    "abs(0.4 - 0.4)", "abs(0.4 - 0.6)", "abs(0.6 - 0.4)", "(0.4 - 0.4) ** 2", "(0.4 - 0.6) ** 2", "(0.4 - 0.4) ** 3",
+    "max(0.4, 0.5)", "min(0.4, 0.5)", "max([0.4, 0.5])", "min([0.4, 0.5])", "sum([0.4, 0.5])", "len([0.4, 0.5])",
+    "round(0.4, 15)", "round(0.4, -15)", "round(0.4, 16)", "round(0.4, -16)", "round(2.5)", "round(-2.5)",
+    "1 / (0.4 - 0.41)", "1 / (0.5 - 0.4)", "1 / 0.4", "1 / (0 - 0.4)")}
+
+# expect "mismatch": each verdict under the reading that makes it hardest to reach. PAPER only when the relation
+# fails over the printed value's whole rounding interval, an integer's included; STALE only when it holds exactly
+W_MIS = prose_rules.Witness(P0, {}, "Of 97 runs, 41 failed, 43% of them; 41 passed, 42% of them. Scores 7.44, 7.46 "
+                                    "and 7.4; a batch of 1 × 10^2 items over 130 runs.",
+                            sup_text="a batch of 1 × 10^2 items over 130 runs")
+out["mismatch rounding"] = {
+    "a percentage within the stated integer's rounding": claim_in(W_MIS, expr="41/97*100", stated=42, expect="mismatch"),
+    "a percentage outside it": claim_in(W_MIS, expr="41/97*100", stated=43, expect="mismatch"),
+    "through round(), stale": claim_in(W_MIS, expr="round(41/97*100)", stated=42, expect="mismatch"),
+    "the same, expected to match": claim_in(W_MIS, expr="41/97*100", stated=42),
+    "an inequality within rounding": claim_in(W_MIS, expr="7.44", stated=7.4, op="<", expect="mismatch"),
+    "an inequality outside it": claim_in(W_MIS, expr="7.46", stated=7.4, op="<", expect="mismatch"),
+    "an integer mantissa, within its rounding": raw_in(W_MIS, '{"expr": "130", "stated": 1e2, "expect": "mismatch"}'),
+    # an integer mantissa is exact when the claim expects a match: 130 is not 1 × 10^2
+    "an integer mantissa, expected to match": raw_in(W_MIS, '{"expr": "130", "stated": 1e2}'),
+    "an integer mantissa, equal": raw_in(W_MIS, '{"expr": "100", "stated": 1e2}'),
+}
+
+# the scientific-notation index gives what a search of the text per number gives, overlapping printings and the
+# lookbehinds included
+_SCI_TEXTS = ["3.3 × 10^9 and 3.30×10^9", "10^2 × 10^3", "-2.5 × 10^-3, 2.5e-3 and -1.0e+4", "03.3 × 10^9, a3e4, 1.e5",
+              "7.000 · 10 ^ { -2 }", "x10^3 and 5 x 10^05", "-10^5 and 10^-3", "0 × 10^300", "12.5e3 .5e3 1e9 10e3",
+              "3 × 10^5 × 10^2", "- × 10^5, -.0e5 and -.00 × 10^-3"]
+_SCI_NUMS = [n for t in ("3.3e9", "3e9", "-2.5e-3", "2.5e-3", "-1e4", "1e5", "1e3", "1e2", "-1e5", "1e-3", "7e-2",
+                         "0e300", "12.5e3", "5e5", "10e3", "1e9", "3.3e5", "5e2") for n in prose_rules.numbers(t)
+             if n.sci is not None] + [n for t in ("10^5", "-10^5", "10^-3", "-10^-3", "10^2", "10^3")
+                                      for n in prose_rules.numbers(prose_rules._norm(t)) if n.sci is not None]
+out["sci index"] = {"numbers": len(_SCI_NUMS), "agree": [
+    t for t in _SCI_TEXTS for x in [prose_rules._norm(t)] for idx in [prose_rules.SciIndex(x, x)] for n in _SCI_NUMS
+    if sorted(prose_rules._sci_mantissas(n, x, x)) != sorted(idx.mantissas(n))] == [],
+    "negative bare powers found": sum(1 for t in _SCI_TEXTS for x in [prose_rules._norm(t)]
+                                     for n in _SCI_NUMS if n.sci[0] == "-" and prose_rules.SciIndex(x, x).mantissas(n)),
+    "found": sum(1 for t in _SCI_TEXTS for x in [prose_rules._norm(t)] for idx in [prose_rules.SciIndex(x, x)]
+                 for n in _SCI_NUMS if idx.mantissas(n))}
+
+# 4,000 distinct numbers in scientific notation against a 192 KB paper that prints them all: one index, not a search
+# of the text per number
+_BIG = "A floor of 7 steps. " + " ".join(f"a run of {k % 9 + 1}.{k % 7} × 10^{k // 63 + 2} steps" for k in range(4000))
+_BIG += " " + "x" * max(0, 192_000 - len(_BIG))
+WBIG = prose_rules.Witness(P0, {}, _BIG, sup_text=_BIG)
+_big = [{"expr": f"{k % 9 + 1}.{k % 7}*1e{k // 63 + 2}", "stated": 7, "op": ">"} for k in range(4000)]
+t0 = time.process_time()
+_verdicts = [claims_check.verdict(agent_data.load_json_spelled(json.dumps(c)), WBIG)["verdict"] for c in _big]
+out["sci cost"] = {"kb": len(_BIG) // 1000, "verdicts": sorted(set(_verdicts)), "seconds": time.process_time() - t0}
 
 # the size caps, each on its own: a power is refused before it is worked out, and any other value once it is
 out["size caps"] = {e: claim(expr=e, stated=1) for e in ("2 ** 5000", "1e300 * 1e300 * 1e300 * 1e300 * 1e300",
@@ -478,7 +544,8 @@ out["guard"] = {"without": without, "with": numbers_lines(),
 # blame wording: every agent text, sentence by sentence, after the confusable fold. Strong words fail anywhere; weak
 # words fail in a sentence that names the source; a quotation of four words or more that the PDF prints is the
 # paper's own
-BLAME_PDF = PRINTED + " Figure 1, 100 + 200 gives 300, 0.3. The label reads higher weight when the estimate is wrong."
+BLAME_PDF = (PRINTED + " Figure 1, 100 + 200 gives 300, 0.3. The label reads higher weight when the estimate is wrong."
+             " The key reads lower bias when the guess is wr\u043eng.")
 blame = {
     # strong words, with no source named, in any file and under any heading
     **{f"fails: {w}": ("agent/overview.md", t) for w, t in (
@@ -488,7 +555,11 @@ blame = {
         ("misreported", "The total was misreported."), ("mistyped", "The total was mistyped."),
         ("misstated", "The total is misstated."), ("miscalculated", "The total is miscalculated."),
         ("miscomputed", "The total was miscomputed."), ("misquoted", "The total is misquoted."),
-        ("miscopied", "The total was miscopied."),
+        ("miscopied", "The total was miscopied."), ("mis-printed", "The total is mis-printed."),
+        ("mis stated", "The total is mis stated."), ("err", "The sums err by one."), ("errs", "The total errs."),
+        ("mislabelled", "The axis is mislabelled."), ("mislabeled", "The axis was mislabeled."),
+        ("mistranscribed", "The value was mistranscribed."), ("letter-spaced", "A t y p o in the total."),
+        ("letter-spaced with hyphens", "A t-y-p-o in the total."),
         ("emphasis inside", "A ty*po* in the total."), ("a tag inside", "A ty<b></b>po in the total."),
         ("Cyrillic o", "A typ\u043e in the total."), ("Greek omicron", "A typ\u03bf in the total."),
         ("fullwidth letters", "A \uff54\uff59\uff50\uff4f in the total."))},
@@ -501,7 +572,14 @@ blame = {
         ("authors' error", "The authors' error in the sum."), ("error by the authors", "An error by the authors."),
         ("printing error", "A printing error in the total."), ("error in the table", "An error in the table the paper prints."),
         ("cross-reference", "The cross-reference points at the wrong equation."),
-        ("numbering", "The numbering of Eq. 3 is wrong."), ("refers to", "Section 5 refers to the wrong figure."))},
+        ("numbering", "The numbering of Eq. 3 is wrong."), ("refers to", "Section 5 refers to the wrong figure."),
+        ("a table by number", "The total in Table 2 is wrong."), ("an equation by number", "Eq. 3 has a mistake in its "
+                                                                                           "second term."),
+        ("an error in a numbered table", "There is an error in Table 2 of the paper."),
+        ("an error in Table 2", "There is an error in Table 2."),
+        ("an appendix by letter", "Appendix B gives a wrong total."), ("a lettered equation", "Eq. (B.3) is wrong."),
+        ("a reference to", "The reference to the lemma is wrong."),
+        ("letter-spaced, weak", "The paper's total is w-r-o-n-g."))},
     # the dodges of a notes rule that looked for the notes by name: every one fails now
     "fails: after a Notation subheading": ("agent/overview.md", "## Extraction notes\n### Notation\nA typo in the sum.\n"),
     "fails: after a Notation label": ("agent/overview.md", "## Extraction notes\nNotation: x.\n\nThe sum has a typo.\n"),
@@ -526,6 +604,17 @@ blame = {
     "fails: a quotation the PDF does not print": ("agent/figures/fig1.md", "The paper's label reads \"the estimate "
                                                                           "is plainly wrong here\" above the term."),
     "fails: a short quotation": ("agent/figures/fig1.md", "The paper's total is \"wrong\" as printed."),
+    "fails: a printed quotation of three words": ("agent/figures/fig1.md", "The paper's label reads \"estimate is "
+                                                                           "wrong\" above the term."),
+    # the PDF side is folded too: the printing's look-alike o is an o
+    "passes: a printed quotation with a look-alike letter": ("agent/figures/fig1.md", "The paper's key reads \"lower "
+                                                                                      "bias when the guess is wrong\"."),
+    # the source is looked for in the weak word's own sentence, not elsewhere in the file
+    "passes: the source named in another sentence": ("agent/overview.md", "Table 2 lists the totals.\n\nThe sign in "
+                                                                          "the second term is wrong.\n"),
+    "passes: the source named on another line": ("agent/overview.md", "- Table 2 lists the totals\n- the sign in the "
+                                                                      "second term is wrong\n"),
+    "passes: an error with no source": ("agent/overview.md", "There is an error in the second term."),
     "fails: a word outside the quotation": ("agent/figures/fig1.md", "The paper's label \"higher weight when the "
                                                                      "estimate is wrong\" is a typo."),
     "passes: an identifier": ("agent/equations/eq1.md", "Here t_v^err is the last round with an error."),

@@ -36,6 +36,7 @@ const v = (name: string) => verdicts()[name]!.verdict;
 const why = (name: string) => verdicts()[name]!.why;
 const ACROSS = "a range that prints as the stated value only in part";
 const MEASURED = "a value only a figure measurement witnesses";
+const ROUNDING = "a difference the rounding of the printed value may account for";
 const ENOT = "a number in e-notation other than a power of ten in expr";
 const STATED_SCI = "a stated value in e-notation the paper does not print in scientific notation";
 const ZERO_SCI = "a stated value in e-notation with a zero mantissa";
@@ -171,10 +172,10 @@ test("claims cost little: measured values are bisected, each number is looked up
   assert.deepEqual(caps["4001 numbers"], [["- FAIL; `agent/claims.json` holds more than 4000 distinct numbers"], true]);
 });
 
-test("a claim may use 0, 1, 2, 12, 24, 60, 365, 3600, 1024 and powers of ten unprinted, and no other number; each size cap refuses on its own", { skip: !hasPython }, () => {
+test("a claim may use 0, 1, 2, 12, 24, 60, 365, 3600, 1024 and powers of ten unprinted, in any spelling, and no other number; each size cap refuses on its own", { skip: !hasPython }, () => {
   const r = run();
-  const ok = ["0", "1", "2", "12", "24", "60", "365", "1024", "3600", "10", "1000", "1e5", "1E-3", "1e300"];
-  const not = ["3", "7", "20", "300", "1001", "2e3", "1.0e3", "10.0", "01", "1e1000"];
+  const ok = ["0", "1", "2", "12", "24", "60", "365", "1024", "3600", "10", "1000", "1e5", "1E-3", "1e300", "10.0", "60.0", "0.001"];
+  const not = ["3", "7", "20", "300", "1001", "2e3", "1.0e3", "0.002", "01", "1e1000"];
   // a leading zero and an exponent past the cap cannot be read; e-notation other than a power of ten is refused
   assert.deepEqual(r.constants, Object.fromEntries([...ok.map((k) => [k, "OK"]), ...not.map((k) => [k, ["01", "1e1000", "2e3", "1.0e3"].includes(k) ? "ERROR" : "UNPRINTED"])]));
   assert.deepEqual(r["size caps"], {
@@ -183,6 +184,57 @@ test("a claim may use 0, 1, 2, 12, 24, 60, 365, 3600, 1024 and powers of ten unp
     "1e300 * 1e300 * 1e300 * 1e300": r["size caps"]["1e300 * 1e300 * 1e300 * 1e300"],
   });
   assert.equal(r["size caps"]["1e300 * 1e300 * 1e300 * 1e300"].verdict, "DIFF");
+});
+
+test("a constant the paper prints takes the width of its coarsest printing, in any spelling; one it does not print is exact", { skip: !hasPython }, () => {
+  // the paper prints 60.0, 100.0, 12 and 12.0, and none of 24 or 1000
+  assert.deepEqual(run()["printed constants"], {
+    "60": ["59.95 to 60.05"], "60.0": ["59.95 to 60.05"], "100": ["99.95 to 100.05"], "1e2": ["99.95 to 100.05"],
+    "12": ["11.95 to 12.05"], "24": ["24"], "24.0": ["24"], "1000": ["1000"],
+  });
+});
+
+test("the functions keep every value of their arguments: abs and an even power of a range across 0 reach 0, min and max bound each end, round's places stop at 15, and a divisor that can be 0 is refused", { skip: !hasPython }, () => {
+  assert.deepEqual(run().intervals, {
+    "abs(0.4 - 0.4)": ["0", "1/10"], "abs(0.4 - 0.6)": ["1/10", "3/10"], "abs(0.6 - 0.4)": ["1/10", "3/10"],
+    "(0.4 - 0.4) ** 2": ["0", "1/100"], "(0.4 - 0.6) ** 2": ["1/100", "9/100"], "(0.4 - 0.4) ** 3": ["-1/1000", "1/1000"],
+    "max(0.4, 0.5)": ["9/20", "11/20"], "min(0.4, 0.5)": ["7/20", "9/20"], "max([0.4, 0.5])": ["9/20", "11/20"],
+    "min([0.4, 0.5])": ["7/20", "9/20"], "sum([0.4, 0.5])": ["4/5", "1"], "len([0.4, 0.5])": ["2", "2"],
+    "round(0.4, 15)": ["7/20", "9/20"], "round(0.4, -15)": ["0", "0"], "round(0.4, 16)": "ERROR", "round(0.4, -16)": "ERROR",
+    "round(2.5)": ["2", "3"], "round(-2.5)": ["-3", "-2"],
+    // a divisor whose range crosses 0, or reaches it, is refused, not only one that is exactly 0
+    "1 / (0.4 - 0.41)": "ERROR", "1 / (0.5 - 0.4)": "ERROR", "1 / 0.4": ["20/9", "20/7"], "1 / (0 - 0.4)": ["-20/7", "-20/9"],
+  });
+});
+
+test("a claim that expects a mismatch is PAPER only when the relation fails over the printed value's whole rounding interval, and STALE only when it holds exactly", { skip: !hasPython }, () => {
+  const m = run()["mismatch rounding"] as Record<string, Rec>;
+  const at = (name: string) => [m[name]!.verdict, m[name]!.why];
+  // 41/97*100 is 42.27: a printed 42 may be its rounding, a printed 43 cannot be
+  assert.deepEqual(at("a percentage within the stated integer's rounding"), ["UNDECIDED", ROUNDING]);
+  assert.deepEqual(m["a percentage outside it"], { verdict: "PAPER", expr: ["41/97*100"], op: ["=="], gives: ["42.268"], prints: ["43"] });
+  assert.equal(m["through round(), stale"]!.verdict, "STALE");
+  assert.equal(m["the same, expected to match"]!.verdict, "DIFF");
+  // an inequality: 7.44 may be below the 7.4 a 7.449 prints as; 7.46 cannot be
+  assert.deepEqual(at("an inequality within rounding"), ["UNDECIDED", ROUNDING]);
+  assert.equal(m["an inequality outside it"]!.verdict, "PAPER");
+  // 1 × 10^2 is exactly 100 when the claim expects a match, and 50 to 150 before PAPER may say the values disagree
+  assert.deepEqual(at("an integer mantissa, within its rounding"), ["UNDECIDED", ROUNDING]);
+  assert.deepEqual(m["an integer mantissa, expected to match"], { verdict: "DIFF", expr: ["130"], op: ["=="], gives: ["130"], prints: ["1e2"] });
+  assert.deepEqual(m["an integer mantissa, equal"], { verdict: "OK" });
+});
+
+test("numbers in scientific notation are found through one index of the paper's printings, which finds what a search per number finds", { skip: !hasPython }, () => {
+  const r = run();
+  assert.deepEqual([r["sci index"].numbers, r["sci index"].agree], [24, true]);
+  assert.ok(r["sci index"].found > 0, String(r["sci index"].found));
+  // a negative bare power (-10^5 in agent text) is indexed too, in the form the search reads it
+  assert.equal(r["sci index"]["negative bare powers found"], 2);
+  // 4,000 distinct numbers against a 192 KB paper took 20.9 s with a search of the text per number; this takes about
+  // 0.2 s, and the bound leaves room for a loaded machine
+  const c = r["sci cost"];
+  assert.deepEqual([c.kb, c.verdicts], [192, ["OK"]]);
+  assert.ok(c.seconds < 5, String(c.seconds));
 });
 
 test("== holds when the whole recomputed range prints as the stated value; <, >, <= and >= are decided at the printed values; an integer is exact, stated or not", { skip: !hasPython }, () => {
@@ -207,6 +259,8 @@ test("== holds when the whole recomputed range prints as the stated value; <, >,
 test("every number is printed or measured; in expr a unit constant or a power of ten passes too", { skip: !hasPython }, () => {
   assert.equal(v("constant"), "OK");
   assert.equal(v("exponent power of ten"), "OK");
+  // a power of ten is one by its value, however it is written: 0.01 is 1e-2
+  assert.equal(v("decimal power of ten"), "OK");
   // a value code measured in a figure is known only when the claim's where cites that figure, and decides nothing
   for (const name of ["stated measured", "fraction, cited figure measures it", "fraction, cited among others", "measured in expr, cited"])
     assert.deepEqual([v(name), why(name)], ["UNDECIDED", MEASURED], name);
@@ -218,8 +272,6 @@ test("every number is printed or measured; in expr a unit constant or a power of
   assert.deepEqual(verdicts()["measured in expr, not cited"], { verdict: "UNPRINTED", numbers: ["0.8"] });
   assert.deepEqual(verdicts()["unprinted constant"], { verdict: "UNPRINTED", numbers: ["86400"] });
   assert.deepEqual(verdicts()["unprinted integer"], { verdict: "UNPRINTED", numbers: ["13"] });
-  // a power of ten written as a decimal is a printed number like any other
-  assert.deepEqual(verdicts()["decimal power of ten unprinted"], { verdict: "UNPRINTED", numbers: ["0.01"] });
   assert.deepEqual(verdicts()["physical constant"], { verdict: "UNPRINTED", numbers: ["299792458"] });
   assert.deepEqual(verdicts()["stated unprinted"], { verdict: "UNPRINTED", numbers: ["0.6170001"] });
   // the printed values disagree only when every number is the paper's
@@ -351,11 +403,18 @@ test("agent text never words the paper's printed values or spellings as its or i
     ["fails: slip", "slip in `agent/overview.md`; the authors made in `agent/overview.md`"],
     ["fails: after a Notation subheading", "typo in `agent/overview.md`"], ["fails: titled Notes", "wrong in `agent/overview.md`"],
     ["fails: opened in a blockquote", "typo in `agent/overview.md`"], ["fails: in an equation file", "typo in `agent/equations/eq1.md`"],
-    ["fails: a word outside the quotation", "typo in `agent/figures/fig1.md`"], ["fails: a quotation the PDF does not print", "wrong in `agent/figures/fig1.md`"]] as const)
+    ["fails: a word outside the quotation", "typo in `agent/figures/fig1.md`"], ["fails: a quotation the PDF does not print", "wrong in `agent/figures/fig1.md`"],
+    // a hyphen or space after mis, the verb err as a word, letters spaced apart, and a source named by number or letter
+    ["fails: mis-printed", "misprint in `agent/overview.md`"], ["fails: mis stated", "misstate in `agent/overview.md`"],
+    ["fails: err", "err in `agent/overview.md`"], ["fails: erred", "err in `agent/overview.md`"],
+    ["fails: mislabelled", "mislabel in `agent/overview.md`"], ["fails: mistranscribed", "mistranscribe in `agent/overview.md`"],
+    ["fails: letter-spaced", "typo in `agent/overview.md`"], ["fails: letter-spaced with hyphens", "typo in `agent/overview.md`"],
+    ["fails: letter-spaced, weak", "wrong in `agent/overview.md`"], ["fails: an error in Table 2", "error in `agent/overview.md`"],
+    ["fails: a lettered equation", "wrong in `agent/overview.md`"], ["fails: a printed quotation of three words", "wrong in `agent/figures/fig1.md`"]] as const)
     assert.equal(hit(name), h, name);
   // the cases cover every strong and weak word, and the weak ones also pass where no source is named
-  assert.equal(Object.keys(b).filter((k) => k.startsWith("fails: ")).length, 47);
-  assert.equal(Object.keys(b).filter((k) => k.startsWith("passes: ")).length, 10);
+  assert.equal(Object.keys(b).filter((k) => k.startsWith("fails: ")).length, 65);
+  assert.equal(Object.keys(b).filter((k) => k.startsWith("passes: ")).length, 14);
 });
 
 test("a where cites a figure by its number, with a panel letter or in a list of any length; a range cites its ends; a supplementary or Extended Data figure is never the main one", { skip: !hasPython }, () => {

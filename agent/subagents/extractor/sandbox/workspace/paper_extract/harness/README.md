@@ -511,7 +511,10 @@ the claim holds only if every pair holds.
 
 Every number in `expr`, and every stated value, must be printed in the paper. A number in `expr` may also be 0, 1,
 2, 12, 24, 60, 365, 3600, 1024 or a power of ten, which convert a printed spelling inside `expr`: `61.7/100` for
-61.7%, `43.9*1000` for 43.9K, `1 + 40/100` for +40%, `3.3*1e9` for 3.3 × 10^9. Any other number in e-notation in
+61.7%, `43.9*1000` for 43.9K, `1 + 40/100` for +40%, `3.3*1e9` for 3.3 × 10^9. These count by value, however they
+are written (`60.0` is 60, `0.01` is a power of ten), and are numbers like any other: one the paper prints takes
+the precision of its coarsest printing (60 where the paper prints 60.0 is 59.95 to 60.05), and one it does not print
+is exact. Any other number in e-notation in
 `expr` is `ERROR`. A stated value is written in e-notation (`3.3e9`) only for a number the paper prints in
 scientific notation, with that exponent and a mantissa other than zero, and is as exact as the printed mantissa; any
 other stated value in e-notation is `ERROR`. Physical constants are not numbers the paper prints. How exact a number is
@@ -536,8 +539,10 @@ the range the stated value stands for, ends included (papers round a half either
 Inside `expr`, `==` holds between two exact equal values, fails between two that cannot meet, and is `ERROR`
 otherwise. A claim is `OK` when its relation holds and `DIFF` when it does not; a comparison the outward rounding of
 `sqrt`, `log`, `exp` or a power leaves undecided is `ERROR`. When the printed values themselves disagree (a total
-that is not the sum of its printed rows), set `"expect": "mismatch"`: the claim is `PAPER` when they disagree and
-`STALE` when they agree. `UNPRINTED` marks a number that passes none of the rules above, `ERROR` a claim that cannot
+that is not the sum of its printed rows), set `"expect": "mismatch"`: the claim is `PAPER` when they disagree even
+allowing for the rounding of the stated value, half a unit of its last printed digit either side, an integer's
+included (`41/97*100` against a printed 42 is not `PAPER`, against 43 it is), `STALE` when they agree at the
+precision above, and `UNDECIDED` when the rounding may account for the difference. `UNPRINTED` marks a number that passes none of the rules above, `ERROR` a claim that cannot
 be evaluated. `DIFF`, `STALE`, `UNDECIDED`, `UNPRINTED` and `ERROR` fail the run. The report is published and
 `claims.json` is not, so the report counts the claims and the ones that do not check, and the undecided ones by
 reason (a file of more than 200 claims, over 256 KB or with more than 4,000 distinct numbers fails whole); each
@@ -548,12 +553,14 @@ Where `overview.md`'s Extraction notes mention a `PAPER` claim, word it as the w
 disagree: <expr> gives X, the paper prints Y", without blaming the paper or its authors. List spellings the paper
 prints as kept as printed, without calling them errors. Section 6 reads every agent file but `claims.json`,
 `ocr_misreads.json` and `measure_disputes.json`, sentence by sentence, after folding look-alike letters and markup
-inside a word, and fails one that words the paper's printing as an error. "Typo", "typographical", "misprint",
-"erratum", "erred", "mistype", "misreport", "misstate", "miscalculate", "miscompute", "misquote" and "miscopy" fail in
-any sentence. "Wrong", "incorrect", "mistake", "erroneous", "slip", "error" with the authors or the paper's text as
-its author or place, "the authors made" and "the authors got" fail in a sentence that names the paper, its authors,
-its printing, a caption, a cross-reference, a label or numbering, or what a numbered table, figure, equation or
-section reports. A bare "error" passes (test error, error bars, rounding error), and so does one of the second group
+inside a word and joining letters spaced apart ("t y p o"), and fails one that words the paper's printing as an
+error. "Typo", "typographical", "misprint", "erratum", "err" (and "errs", "erred"), "mistype", "misreport",
+"misstate", "miscalculate", "miscompute", "misquote", "miscopy", "mislabel" and "mistranscribe", with or without a
+hyphen or space after "mis", fail in any sentence. "Wrong", "incorrect", "mistake", "erroneous", "slip", "error" with
+the authors or the paper's text as its author or place, "the authors made" and "the authors got" fail in a sentence
+that names the paper, its authors, its printing, a caption, a cross-reference or a reference to something, a label
+or numbering, or a table, figure, equation, section or appendix by number or letter ("Table 2", "Eq. (B.3)",
+"Appendix B"). A bare "error" passes (test error, error bars, rounding error), and so does one of the second group
 in a sentence that names none of those ("wrong answers"). A quotation of four words or more that the paper prints
 is the paper's own wording, and a word inside it does not count.
 ## Output bundle (`<papers_root>/<id>/out/`)

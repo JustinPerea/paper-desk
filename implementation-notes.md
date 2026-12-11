@@ -2167,8 +2167,12 @@ the coordinator's rulings.
     `<`, `>`, `<=` and `>=` are decided at the printed values themselves (each value carries both: `Val.iv` for
     the precision, `Val.pt` for the value, the second an interval only as wide as outward rounding makes it); a
     comparison that rounding leaves undecided is ERROR rather than a guess either way. With `expect: "mismatch"`,
-    PAPER when the relation does not hold for some stated value, UNDECIDED when no relation fails but one is
-    undecided, and STALE when all hold.
+    each verdict is reached only under the reading that makes it hardest to reach (coordinator's ruling,
+    2026-12-11): PAPER when the relation fails for some stated value over that value's whole rounding interval,
+    half a unit of its last printed digit either side, an integer's included (41/97*100, 42.27, against a printed
+    42 is not PAPER, against 43 it is; 1 × 10^2 is 50 to 150 there); STALE when every relation holds at the
+    precision above, where a stated integer is exact; UNDECIDED otherwise, with the reason "a difference the
+    rounding of the printed value may account for" when nothing was undecided at the exact reading.
   - Every number in `expr` and every stated value passes the numbers rule through `prose_rules.Witness`, which
     validation builds once and hands to sections 4 and 6: printed in the PDF's text, or a value code measured in a
     figure that the claim's `where` cites by number (`prose_rules.cited_figures`: "Figure 3", "Fig. 3b" and "Fig. 3B"
@@ -2189,9 +2193,12 @@ the coordinator's rulings.
     measure stage, when its values come back as witnesses: a measured value's width comes from the measurement
     itself, never from the claim's spelling. In a claim with `expect: "mismatch"` a measured value is no witness at
     all (UNPRINTED), so PAPER rests on numbers the PDF's text prints, plus CONSTANTS and powers of ten in `expr`.
-  - In `expr` a number may also be 0, 1, 2, 12, 24, 60, 365, 3600, 1024 or a power of ten written as an integer or
-    `1eN`, which is how a claim converts a printed spelling (`61.7/100`, `43.9*1000`, `1 + 40/100`); a power of ten
-    written as a decimal (`0.01`) has to be printed. Any other number in e-notation is ERROR, in `expr` or stated
+  - In `expr` a number may also be 0, 1, 2, 12, 24, 60, 365, 3600, 1024 or a power of ten, which is how a claim
+    converts a printed spelling (`61.7/100`, `43.9*1000`, `1 + 40/100`). Since the third round (coordinator's
+    ruling, 2026-12-11) a constant is one by its value, so `60.0` is 60 and `0.01` is a power of ten, and it is an
+    operand like any other: one the paper prints, in any spelling, takes its coarsest printing's width (60 where the
+    paper prints 60.0 is 59.95 to 60.05), and the list only makes one the paper does not print exact rather than
+    UNPRINTED. In e-notation a constant is written `1eN`. Any other number in e-notation is ERROR, in `expr` or stated
     (the coordinator's ruling): a zero or decimal mantissa with a large exponent let the claim's spelling set a
     width. A number the paper prints in scientific notation is written as a product of a plain number and `1eN`
     (`3.3*1e9` for 3.3 × 10^9; `_sci_product`), read as one number through the same `_sci_mantissas` lookup, with
@@ -2210,9 +2217,15 @@ the coordinator's rulings.
     share their lookups (`seen`, keyed by number and the figures cited), so a number is looked up once per set of
     figures. The second review found that keeping one per set let 200 claims each citing its own set of figures sort
     the same values 200 times: on 40 figures of 10,000 values, 200 claims citing 20 each took 16.8 s and peaked at
-    1.5 GB under tracemalloc; one per figure takes 0.3 s and 16 MB, and a test bounds it. The 50 KB claim now takes 0.3 s. A number in scientific notation still costs one search of the whole
-    text (about 1 ms on that paper), so the file has caps that fail the section beyond them: 200 claims, 256 KB and
-    4,000 distinct numbers; at the caps the worst case measured is 4.8 s. `_close` also requires a finite value now:
+    1.5 GB under tracemalloc; one per figure takes 0.3 s and 16 MB, and a test bounds it. The 50 KB claim now takes
+    0.3 s. A number in scientific notation cost one search of the whole text each, and the third review measured
+    4,000 of them against a 192 KB paper at 20.9 s. `SciIndex` now finds every printing in scientific notation
+    once, when the `Witness` is built, keyed by mantissa (trailing zeros of a fraction dropped, as
+    `_sci_mantissas` matches them), exponent sign and exponent digits; `places_of` and `witnessed` look a number up
+    there. The same 4,000 take 0.17 s, and a test bounds them and checks that the index finds what a search per
+    number finds, overlapping printings, the lookbehinds and a negative bare power (-10^5 in agent text, whose
+    mantissa is "-") included. The file keeps its caps: 200 claims,
+    256 KB and 4,000 distinct numbers. `_close` also requires a finite value now:
     inf <= inf let an infinite value witness any number in the list path (chart_witnesses already keeps only finite
     values, so nothing changed for real chart files).
   - Mutants. The review of #71 listed mutants no test killed; each now has a test that fails with it alone: a
@@ -2249,11 +2262,17 @@ the coordinator's rulings.
     every agent file but `claims.json`, `ocr_misreads.json` and `measure_disputes.json`, sentence by sentence, in
     both views of the text and after the confusable fold. The words come in two tiers. A strong word always fails:
     "typo" and "typographical", "misprint", "erratum", "mistype", "misreport", "misstate", "miscalculate",
-    "miscompute", "misquote", "miscopy", "erred". A weak word fails only in a sentence that names a source
-    (`NAMES_SOURCE`: the paper, the PDF, the text, the authors, the caption, printed or typeset, a cross-reference, a
-    label or numbering, "refers to", "Table 3 reports" and the like): "wrong", "incorrect", "mistake", "erroneous",
-    "slip", "the authors made", "the authors got", and "error" with the authors or the paper's text as its author or
-    place ("the authors' error", "a printing error", "an error in the table", "in error"). A bare "error" passes
+    "miscompute", "misquote", "miscopy", "mislabel", "mistranscribe" (each also with "mis-" or "mis " written apart),
+    and the verb "err" as a whole word ("errs", "erred"; not "error", and not a superscript or subscript such as
+    `t_v^err`). Before matching, a run of three or more single letters spaced apart by blanks or hyphens is joined
+    into one word ("t y p o", "w-r-o-n-g"; an "a" or "I" before it stays a word), on the agent's side and the PDF's.
+    A weak word fails only in a sentence that names a source (`NAMES_SOURCE`: the paper, the PDF, the text, the
+    authors, the caption, printed or typeset, a cross-reference, "refers to" or "a reference to", a label or
+    numbering, or a table, figure, equation, section or appendix by number or letter: "Table 2", "Eq. (B.3)",
+    "Appendix B"): "wrong", "incorrect", "mistake", "erroneous", "slip", "the authors made", "the authors got", and
+    "error" with the authors or the paper's text as its author or place ("the authors' error", "a printing error",
+    "an error in the table", "an error in Table 2", "in error"). The point of "Eq.", "Fig.", "Sec.", "Tab.", "App.",
+    "Ref.", "No.", "cf." or "vs." ends no sentence, so "Eq. (B.3) is wrong." is one sentence. A bare "error" passes
     (test error, error bars, rounding error). A quotation of four words or more that the paper prints is not read,
     so the agent can quote the paper's own wording. The first version read only the Extraction notes of
     `overview.md` (`notes_spans`), and every word on one list; the second review of #71 moved the rule to every
