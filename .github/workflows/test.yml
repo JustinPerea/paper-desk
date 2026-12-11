@@ -1,0 +1,74 @@
+name: test
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: test-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    # Pull requests from forks do not run: they would run with the same read-only token, but the job is meant for
+    # branches of this repository.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      WORKSPACE_DIR: agent/subagents/extractor/sandbox/workspace
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+          cache: npm
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+
+      # The same programs the extractor sandbox installs: poppler's pdfinfo and pdftoppm, and tesseract. TeX Live is
+      # not installed, so the TeX route's TeX builds are not run.
+      - name: System packages
+        run: |
+          sudo apt-get update -qq
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends poppler-utils tesseract-ocr tesseract-ocr-eng
+          pdfinfo -v
+          tesseract --version
+
+      # The pandoc build the sandbox uses (agent/subagents/extractor/sandbox/sandbox.ts), checked by SHA-256.
+      - name: pandoc
+        run: |
+          curl -fsSLo "$RUNNER_TEMP/pandoc.tar.gz" https://github.com/jgm/pandoc/releases/download/3.7.0.2/pandoc-3.7.0.2-linux-amd64.tar.gz
+          echo "8f8f67fdd540b6519326b0ac49d5c55c5d5d15e43920e80a086e02c8aff83268  $RUNNER_TEMP/pandoc.tar.gz" | sha256sum -c -
+          sudo tar xzf "$RUNNER_TEMP/pandoc.tar.gz" -C /usr/local --strip-components=1 --no-same-owner pandoc-3.7.0.2/bin/pandoc
+          pandoc --version | head -1
+
+      # The harness's Python environment, built the way the sandbox builds it: hashed lock files, then the harness
+      # itself without dependencies or build isolation.
+      - name: Harness Python environment
+        run: |
+          python -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/python" -m pip install -q --require-hashes --no-deps \
+            -r "$WORKSPACE_DIR/extract-requirements.txt" -r "$WORKSPACE_DIR/extract-build-requirements.txt"
+          cp -r "$WORKSPACE_DIR/paper_extract" "$RUNNER_TEMP/paper_extract"
+          "$RUNNER_TEMP/venv/bin/python" -m pip install -q --no-deps --no-build-isolation "$RUNNER_TEMP/paper_extract"
+          mkdir -p "$RUNNER_TEMP/tiktoken"
+          TIKTOKEN_CACHE_DIR="$RUNNER_TEMP/tiktoken" "$RUNNER_TEMP/venv/bin/python" -I -c 'import tiktoken; tiktoken.get_encoding("o200k_base")'
+          echo "$RUNNER_TEMP/venv/bin" >> "$GITHUB_PATH"
+          echo "PAPER_EXTRACT_PYTHON=$RUNNER_TEMP/venv/bin/python" >> "$GITHUB_ENV"
+          echo "TIKTOKEN_CACHE_DIR=$RUNNER_TEMP/tiktoken" >> "$GITHUB_ENV"
+
+      - run: npm ci --ignore-scripts
+
+      - run: npm run typecheck
+
+      - run: npm test
