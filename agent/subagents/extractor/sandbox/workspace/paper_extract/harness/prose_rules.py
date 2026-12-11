@@ -466,7 +466,7 @@ BUNDLE_FILES = {"paper.md", "paper.slim.md", "index.json", "references.json", "e
                 "claims.json", "glyphs.json", "table_overrides.json", "ocr_misreads.json", "measure_disputes.json"}
 # the harness's own modules, by name (chart_points.py measured the figure); a fixed list, which a test checks against
 # the folder
-HARNESS_MODULES = {"agent_data.py", "assemble.py", "assemble_pdf.py", "build_tex.py", "chart_points.py",
+HARNESS_MODULES = {"agent_data.py", "agent_files.py", "assemble.py", "assemble_pdf.py", "build_tex.py", "chart_points.py",
                    "claims_check.py", "cli.py", "confusable_letters.py", "crop_read.py", "eqlayout.py", "fetch.py",
                    "glyphs.py", "latex_tables.py", "marker_shapes.py", "meaning.py", "ocr_pdf.py", "pairing.py",
                    "pdftext.py", "prepare_tex.py", "prose_rules.py", "raster_chart.py", "report_guard.py",
