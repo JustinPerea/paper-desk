@@ -202,7 +202,8 @@ def limit_boxes(boxes):
     of it, as in _is_script), and the run sits under or over one of j's hosts (_hosts) with its centre within the
     host's width (0.5 pt of slack, as linear() allows), starting no higher than a quarter of the base size above the
     host's bottom (or ending that far below its top) and at most LIMIT_GAP of the base size away. Of several such
-    hosts, the nearest wins. A display that is itself a limit takes none."""
+    hosts, the nearest wins. A limit of such a limit belongs to the display the first one belongs to (each step is
+    smaller than 0.88 of the one above it, so there is no cycle)."""
     out, best = [None] * len(boxes), [None] * len(boxes)
     for j, other in enumerate(boxes):
         if not other:
@@ -221,9 +222,9 @@ def limit_boxes(boxes):
                 gap = (ry0 - h["y1"]) if ry0 >= h["y1"] - 0.25 * bs else (h["y0"] - ry1) if ry1 <= h["y0"] + 0.25 * bs else None
                 if gap is not None and gap <= LIMIT_GAP * bs and (best[k] is None or gap / bs < best[k]):
                     out[k], best[k] = j, gap / bs
-    for k, j in enumerate(out):        # a limit's limit stays apart: no chains
-        if j is not None and out[j] is not None:
-            out[k] = None
+    for k in range(len(out)):
+        while out[k] is not None and out[out[k]] is not None:
+            out[k] = out[out[k]]
     return out
 
 

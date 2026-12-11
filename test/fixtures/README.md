@@ -15,6 +15,8 @@ arXiv LaTeXML HTML pages, fetched with curl from `https://arxiv.org/html/<id>` o
 
 `cmex-display-sum.json` holds the glyphs that the 2611.27106v1 PDF prints for its equations (1) and (2), as PyMuPDF reads them (`rawdict`, clipped to each display's box), and each display's fraction bars. `test/cmex-big-operators.test.ts` lays them out with the vendored harness.
 
+`display-limits/2611.33402v1-p3.pdf` is page 3 of the arXiv PDF of 2611.33402v1 (CC BY 4.0; title and authors in the table above), copied out with PyMuPDF and otherwise unchanged. PyMuPDF's layout model cuts the i under "max" in its equation (3) into a formula box of its own; `test/display-limits.test.ts` runs the vendored `assemble_pdf.py` on the page.
+
 `iana-tlds.txt` is IANA's list of top-level domains in the root zone (https://data.iana.org/TLD/tlds-alpha-by-domain.txt), version 2026121000, fetched 2026-12-10. `test/agent-checks.test.ts` checks that no file extension the agent-text link rule lets through is one of them.
 
 `unicode-confusables.txt` is Unicode's list of characters drawn alike (https://www.unicode.org/Public/security/latest/confusables.txt, UTS #39), version 18.0.0, dated 2026-08-06, fetched 2026-12-10 and unmodified. `unicode-license.txt` is the licence it is published under, the Unicode License V3 (https://www.unicode.org/license.txt), fetched the same day. `test/support/confusable_letters.py` builds the harness's `confusable_letters.py` from the two, with the licence notice in it, and `test/agent-checks.test.ts` checks that they agree.

@@ -391,6 +391,11 @@ caption, table, picture, formula, page header/footer), and engines only *propose
     The glyphs are printed and the engine's LaTeX follows, labelled unverified. Labelling the glyphs in
     `agent/glyphs.json` turns these into `match` or `mismatch`.
 
+  The displays are the layout model's formula boxes, except that a box holding only a limit of another
+  display (the layout model can cut the `i` off `max_i`) goes back into that display's box first:
+  `eqlayout.limit_boxes` takes a box as a limit when `eqlayout` would place its glyphs as one, so the display is
+  read, cropped, numbered and placed whole.
+
   A display printed from its own glyphs (no proposal, `mismatch`, `unverifiable`, or Docling off) is rebuilt
   from where the PDF draws each glyph (`eqlayout.py`): scripts, limits under ∑ or `mean`, fractions as
   `(num)/(den)`, radicals, cases blocks and stretched brackets, using every glyph once and adding only layout
