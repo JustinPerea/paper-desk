@@ -242,6 +242,13 @@ describe("math alphabets: a script, double-struck or fraktur letter is not its p
     ok(foldSymbols("ℒ_R(r_ϕ,𝒟)") !== foldSymbols("L_R(r_ϕ,D)"));
     equal(foldSymbols("𝑅 ∈ ℝ"), "R∈ℝ");
   });
+  it("read a hat the same however it is written: composed (ẑ), combining, or the registry's ˆ before its letter", () => {
+    // 2611.33896v1 Eq. (4) prints a hat over a bold z; main's PDF route (e046e02) writes "ẑ^t", U+1E91 after NFC
+    deepEqual(letterUnits("\u1e91^t"), ["z", "t"]);
+    deepEqual(letterUnits("z\u0302^t"), ["z", "t"]);
+    deepEqual(letterUnits("ˆz^t"), ["z", "t"]);
+    deepEqual(letterUnits("ḡ c̄"), ["ḡ", "c̄"]); // other marks stay with their letter
+  });
   it("fail a display written with plain capitals where the PDF prints \\mathcal and \\mathbb letters", () => {
     // 2611.33402v1 display 1 prints ℒ and 𝒲 (CMSY8); the TeX route writes them, the PDF route writes L and W
     const t1 = textTruth("2611.33402v1");

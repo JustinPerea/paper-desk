@@ -739,11 +739,13 @@ def display_contents(doc, d):
 def display_letters(tokens):
     """The display's letters and digits, each with the combining marks right after it in its token ("c̄" is one letter,
     as "ḡ" is), sorted. Modifier letters such as ˆ, and a combining circumflex, are left out: the registry reads a hat
-    as "ˆ" before its token."""
+    as "ˆ" before its token. The circumflex is read after decomposition, so a letter composed with it (ẑ U+1E91) is its
+    letter too."""
     out = []
     for t in tokens:
         after_letter = False
-        for ch in MA.fold(t).translate(B.LETTER_FOLD).lower():
+        bare = unicodedata.normalize("NFC", unicodedata.normalize("NFD", MA.fold(t)).replace("\u0302", ""))
+        for ch in bare.translate(B.LETTER_FOLD).lower():
             cat = unicodedata.category(ch)
             if cat in ("Ll", "Lu", "Lt", "Lo", "Nd", "Nl", "No"):
                 out.append(ch)

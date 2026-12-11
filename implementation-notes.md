@@ -1979,6 +1979,12 @@ Rules beyond the limits: regular files and directories only (every other typefla
   reported "q_\ud835…" for q_𝒲, a lone surrogate in the JSON report. Every cut now counts code points
   (lib/acceptance-clip.ts). One verdict item is named by a cut too (a break's sentence); no name changed on the twelve
   bundles.
+- A display's hat: the truth leaves a circumflex out of `letters` (the registry reads a hat as "ˆ" before its token),
+  and so did the check while the mark stood alone. Main's PDF route at e046e02 composes the hat onto its letter, and
+  NFKC turns z + U+0302 into ẑ U+1E91, a letter of its own: 2611.33896v1 displays 4, 6 and 8 failed with "adds ẑ,
+  leaves out z" on a correct transcription. Both readers now drop the circumflex after decomposing (NFD, then NFC). The
+  six text truths rebuild byte for byte. A display written without its hat still passes, as before: hats aren't
+  compared.
 
 ## Prompt, output schema and agent files (figure step, piece 2, 2026-12-10, branch `figure/prompt`)
 

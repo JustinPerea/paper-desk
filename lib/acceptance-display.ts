@@ -65,7 +65,9 @@ const MARK = /\p{M}/u;
 export function letterUnits(s: string): string[] {
   const out: string[] = [];
   let after = false;
-  for (const ch of foldLetters(nfkcKeeping(s)).toLowerCase()) {
+  // a circumflex is read after decomposition, so a letter composed with it (ẑ U+1E91) is its letter too
+  const bare = nfkcKeeping(s).normalize("NFD").replace(/\u0302/gu, "").normalize("NFC");
+  for (const ch of foldLetters(bare).toLowerCase()) {
     if (LETTER.test(ch)) {
       out.push(ch);
       after = true;
