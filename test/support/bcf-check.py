@@ -63,7 +63,7 @@ CASES = {
     "malformed": dict(text=bcf(plain("refs.bib"))[:-40]),
     "latin1": dict(raw=bcf(plain("caf\u00e9.bib")).encode("latin-1")),
     "no_datasource": dict(text=bcf([])),
-    # shapes the two XML readers could see differently (biber's strips namespace prefixes)
+    # shapes biblatex never writes
     "comment_in_name": dict(text=bcf(plain("refs.bib")).replace(">refs.bib<", ">refs<!-- x -->.bib<")),
     "pi_in_name": dict(text=bcf(plain("refs.bib")).replace(">refs.bib<", ">refs<?x y?>.bib<")),
     "child_in_name": dict(text=bcf(plain("refs.bib")).replace(">refs.bib<", "><bcf:x>refs.bib</bcf:x><")),

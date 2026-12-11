@@ -72,17 +72,15 @@ BIBER_BCF_OPTIONS = frozenset({"output_encoding", "input_encoding", "debug", "mi
 BCF_MAX_BYTES = 8 << 20
 BCF_NS = "{https://sourceforge.net/projects/biblatex}"
 BCF_DATASOURCE_ATTRS = frozenset({"type", "datatype", "glob", "encoding"})
-# biber with no config file (it reads biber.conf from the folder it runs in), its data files looked up in the build
+# biber with no config file, its data files looked up in the build
 BIBER_ARGS = ["--noconf", "--input-directory=."]
 
 
 def bcf_problem(bcf, build_root):
-    """Why biber must not run on this .bcf, or None. biber reads every datasource the .bcf names, wherever it is, and
-    takes any biber option it sets; a paper's TeX can write the .bcf. Allowed: biblatex's own biber options, and
+    """Why biber must not run on this .bcf, or None. Allowed: biblatex's own biber options, and
     datasources of type file and datatype bibtex whose names are relative ASCII paths to regular files inside the build
-    folder, with no symbolic link on the way. biber reads the file with another XML parser, which strips namespace
-    prefixes, so the shape is checked as strictly as biblatex writes it: UTF-8, every element in the bcf namespace, no
-    prefixed attribute, and nothing but text inside a datasource or an option key."""
+    folder, with no symbolic link on the way. The file must have the shape biblatex writes: UTF-8, every element in the
+    bcf namespace, and nothing but text inside a datasource or an option key."""
     try:
         if bcf.is_symlink() or bcf.stat().st_size > BCF_MAX_BYTES:
             return "the .bcf is a link or too large"

@@ -61,8 +61,7 @@ test("a .bcf that sets another biber option, declares entities, or can't be read
   assert.match(String(o.huge), /link or too large/);
 });
 
-test("a .bcf the two XML readers could read differently is refused", skip, () => {
-  // biber reads the .bcf with another XML library that strips namespace prefixes, so only biblatex's own shape passes
+test("a .bcf in any other shape than the one biblatex writes is refused", skip, () => {
   const o = results();
   const refused = {
     comment_in_name: /not a plain BibTeX file/,
