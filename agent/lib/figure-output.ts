@@ -126,7 +126,16 @@ function textOf(input: FigureInput): Map<string, { text: string; chart: number; 
   return out;
 }
 
-const joined = (ids: string[], text: Map<string, { text: string }>) => ids.map((id) => text.get(id)?.text ?? "").join(" ").trim();
+/**
+ * Printed lines joined into one string, with a space, or with "; " where a line ending in a digit meets a line starting
+ * with one: #47's numbers rule reads digit groups set apart by spaces on one line as one number ("100 200" is 100200),
+ * which the PDF, printing the two on separate lines, does not witness.
+ */
+const joined = (ids: string[], text: Map<string, { text: string }>) =>
+  ids
+    .map((id) => text.get(id)?.text.trim() ?? "")
+    .filter(Boolean)
+    .reduce((acc, t) => (acc === "" ? t : `${acc}${/\d$/.test(acc) && /^\d/.test(t) ? "; " : " "}${t}`), "");
 
 // ---------------------------------------------------------------------------------------------------------------------
 // Numbers

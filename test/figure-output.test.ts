@@ -8,6 +8,7 @@ import { type FigureInput, figureInputs } from "../agent/lib/figure-input";
 import { BLOCKS } from "../agent/lib/blocks";
 import { answerFigure, checkFigureOutput, claimable, type FigureOutput, figureOutputSchema, issueMessage, MODEL_ALPHABET, parseFigureOutput, unwitnessedNumbers } from "../agent/lib/figure-output";
 import { FIGURE_SYSTEM, figureMessage, retryMessage } from "../agent/lib/figure-prompt";
+import { hasPython, runPython } from "./support/python";
 
 // 2611.33791v1 (CC BY 4.0), the piece-1 fixture: main's harness with no agent files
 const DIR = resolve(dirname(fileURLToPath(import.meta.url)), "fixtures/figure-input/2611.33791v1");
@@ -275,6 +276,51 @@ test("each run of model text is one block on one line after a fixed prefix, and 
   }
   // both strings hold a character outside the model's alphabet, so model text can't contain either
   assert.ok(/[<>!]/.test(OPEN) && /[<>!]/.test(CLOSE));
+});
+
+test("labels printed one per line never read as one number under #47's numbers rule", { skip: !hasPython && "no python3" }, () => {
+  // three three-digit labels, printed one per line: in the file's list, in a box that holds all three, in an arrow's
+  // label and in a name made of two of them; the PDF prints each on its own line
+  const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+  const f = input("fig4");
+  const labels = [{ id: "t1", text: "100" }, { id: "t2", text: "200" }, { id: "t3", text: "300" }, { id: "t4", text: "Stage" }];
+  const diagram: FigureInput = { ...f, caption: "Figure 4: Stages.", mentions: [], charts: [{ ...f.charts[0]!, text: labels, panels: [] }] };
+  const out: FigureOutput = {
+    id: "fig4", kind: "diagram", type: "A diagram of three stages", names: [], image_text: [], reading: "Three labelled stages in a row.",
+    boxes: [{ id: "a", text_ids: ["t1", "t2", "t3"], inside: null }, { id: "b", text_ids: ["t4"], inside: null }],
+    arrows: [{ from: "a", to: "b", text_ids: [] }],
+  };
+  const r = answerFigure(diagram, JSON.stringify(out), {});
+  assert.ok(r.ok, JSON.stringify(r));
+  const md = r.files[0]!.content;
+  assert.ok(md.includes("100; 200; 300"), md);
+  const read = (md: string, pdf: string) => {
+    const p = runPython([join(ROOT, "test/support/figure_numbers.py"), join(ROOT, "agent/subagents/extractor/sandbox/workspace/paper_extract/harness")], { input: JSON.stringify({ md, pdf }) });
+    assert.equal(p.status, 0, p.stderr);
+    return JSON.parse(p.stdout) as { text: string; canon: string; witnessed: string | null }[];
+  };
+  const pdf = "Stage\n100\n200\n300\nFigure 4: Stages.";
+  const nums = read(md, pdf);
+  assert.ok(nums.length >= 6, JSON.stringify(nums));
+  assert.deepEqual(nums.filter((n) => n.witnessed === null), [], "every number the rule reads in the file is printed");
+  assert.deepEqual([...new Set(nums.map((n) => n.canon))].sort(), ["100", "200", "300"]);
+  // the rule does read a space-joined pair as one number, so the "; " is what keeps them apart
+  assert.deepEqual(read("a box: 100 200 300", pdf).map((n) => [n.canon, n.witnessed]), [["100200300", null]]);
+  // a name made of two printed lines, and a chart's ticks, the same way
+  const chart: FigureInput = { ...f, charts: [{ ...f.charts[0]!, text: [...f.charts[0]!.text, { id: "t900", text: "100" }, { id: "t901", text: "200" }] }] };
+  const named = fig4Answer();
+  named.names[0]!.text_ids = ["t900", "t901"];
+  const c = answerFigure(chart, JSON.stringify(named), rawOf(f));
+  assert.ok(c.ok, JSON.stringify(c));
+  assert.match(c.files[0]!.content, /^\| 100; 200 \|/m);
+  const ticked: FigureInput = { ...f, charts: [{ ...f.charts[0]!, panels: [{ ...f.charts[0]!.panels[0]!, x: { ...f.charts[0]!.panels[0]!.x!, ticks: [100, 200, 300] } }] }] };
+  const t = answerFigure(ticked, JSON.stringify(fig4Answer()), rawOf(f));
+  assert.ok(t.ok, JSON.stringify(t));
+  const tickLine = t.files[0]!.content.split("\n").find((l) => l.startsWith("**Axes and ticks.**"))!;
+  assert.ok(tickLine.includes("ticks 100, 200, 300"), tickLine);
+  const tickNums = read(tickLine, pdf).map((n) => n.canon);
+  assert.ok(["100", "200", "300"].every((v) => tickNums.includes(v)), tickNums.join(" "));
+  assert.ok(!tickNums.some((v) => /^(100200|200300|100200300)$/.test(v)), tickNums.join(" "));
 });
 
 test("blocks.ts holds the harness's blocks.json strings, and the harness package installs the file", () => {

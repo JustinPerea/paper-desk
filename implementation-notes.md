@@ -1273,6 +1273,13 @@ The TeX route needs TeX Live in the extractor's sandbox. `sandbox.ts` installs o
   writes the axes, legend, values, every printed line in the list (`meaning.py` wants each verbatim; a line a box
   or arrow holds stays in the list too), the `clipped_vertices` sentence, the "read off the image" sentence, and
   how values were measured. None of code's sentences holds a digit.
+- Where code joins printed lines on one line (a box's or arrow's text, a name printed over several lines), a line
+  ending in a digit and the next starting with one are joined with "; ", not a space. #47's numbers rule reads digit
+  groups set apart by spaces on one line as one number ("100 200" is 100200), which the PDF, printing them on separate
+  lines, does not witness. Everything else is already safe from it: the printed lines are one list item each, and
+  ticks and legends are joined with ", ". Paper text can't bring a line break in, since piece 1 collapses every
+  whitespace run in it to one space. A test runs #47's `numbers` and `witnessed` over a rendered file whose labels are
+  100, 200 and 300.
 - Points files claim markers the way `meaning.py`'s `_check_points` does. Each point claims the nearest drawn marker
   (the first, on a tie), and every marker drawn in a claimed style (shape, size, fill) inside the tick range must be
   claimed. `claimable` leaves out a named marker drawn on another marker: on 2611.33402's Figure 2, MiniMax M3 sits on
