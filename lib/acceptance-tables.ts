@@ -7,6 +7,9 @@
  *   (wrapped labels joined) and `header_lines` (one row per printed line) rows whose letters and digits are exactly
  *   the printed header's.
  * - `table-numbers`: the multiset of numbers in the bundle grid equals the multiset printed in the table's grid.
+ * - `table-cells`: every cell reads as printed, at its printed row and column (`cellKey` on both sides). The header is
+ *   compared row by row when the grid has its logical rows, and column by column, top to bottom, when a wrapped label
+ *   comes out as a row per printed line.
  *
  * Numbers come from one tokenizer, `numberTokens`, used on the truth's cells and the bundle's alike. A raised or
  * lowered run (`^{1}`, `_{2}`, `<sup>1</sup>`, a Unicode superscript digit) is a token of its own, so a footnote mark
@@ -78,6 +81,33 @@ export function numberTokens(s: string): string[] {
     out.push(sign + m[0]);
   }
   return out;
+}
+
+const SCRIPT_TAG = /<(sup|sub)>(.*?)<\/\1>/gi;
+const HYPHENS = /[\u2010\u2011]/g;
+
+/**
+ * A cell as compared by `table-cells`. Raised and lowered runs become `^{…}` and `_{…}` whatever the markup (`<sup>`,
+ * a Unicode superscript or subscript, the truth's own braces), adjacent runs of one kind merge, and a run sits against
+ * the text before it. Then NFKC, spaces of every width as one space, a hyphen (U+2010, U+2011) as "-", and a sign
+ * before a number (the same rule as `numberTokens`) as U+2212. Dashes that stand for no value, or join a range, stay
+ * as printed.
+ */
+export function cellKey(s: string): string {
+  let t = s.normalize("NFC").replace(ZERO_WIDTH, "");
+  t = t.replace(SCRIPT_TAG, (_m, tag: string, x: string) => `${tag.toLowerCase() === "sup" ? "^" : "_"}{${x}}`);
+  t = t.replace(/[⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻]+/g, (r) => `^{${Array.from(r, (c) => SUP[c]).join("")}}`);
+  t = t.replace(/[₀₁₂₃₄₅₆₇₈₉₊₋]+/g, (r) => `_{${Array.from(r, (c) => SUB[c]).join("")}}`);
+  t = t.normalize("NFKC").replace(SPACES, " ").replace(HYPHENS, "-");
+  t = t.replace(/([\^_])\{\s*([^{}]*?)\s*\}/g, "$1{$2}");
+  let prev = "";
+  while (prev !== t) {
+    prev = t;
+    t = t.replace(/\^\{([^{}]*)\}\^\{([^{}]*)\}/g, "^{$1$2}").replace(/_\{([^{}]*)\}_\{([^{}]*)\}/g, "_{$1$2}");
+  }
+  t = t.replace(/\s+(?=[\^_]\{)/g, "");
+  t = t.replace(/(^|[^\p{L}\p{N})\].}])[-\u2212\u2013](?=[0-9])/gu, "$1\u2212");
+  return t.replace(/ +/g, " ").trim();
 }
 
 const multiset = (xs: string[]): Map<string, number> => {
@@ -230,13 +260,46 @@ export function gridTruthProblem(labels: string[], grids: unknown): string | nul
   return null;
 }
 
+const quote = (s: string): string => JSON.stringify(s.length > 60 ? `${s.slice(0, 60)}…` : s);
+
 /**
- * `table-shape` and `table-numbers` verdicts for every table the truth lists. `labels` are the tables in the main
- * truth file (tables.items); each must have a grid record, or both families FAIL for it.
+ * The `table-cells` verdict for a grid whose shape lets it be aligned with the truth: `head` header rows (between
+ * header_rows and header_lines), then body rows and columns as printed. Null reason when every cell reads as printed.
+ */
+function cellMismatches(g: TableGridTruth, rows: string[][], head: number): string[] {
+  const out: string[] = [];
+  const truthHead = g.rows.slice(0, g.header_rows);
+  if (head === g.header_rows) {
+    truthHead.forEach((r, i) =>
+      r.cells.forEach((c, j) => {
+        const have = rows[i]?.[j] ?? "";
+        if (cellKey(have) !== cellKey(c)) out.push(`header row ${i + 1}, column ${j + 1}: printed ${quote(c)}, grid ${quote(have)}`);
+      }),
+    );
+  } else {
+    // a wrapped label came out as a row per printed line: compare each column's header text, top to bottom
+    for (let j = 0; j < g.columns; j++) {
+      const want = truthHead.map((r) => r.cells[j] ?? "").filter((c) => c.trim() !== "").join(" ");
+      const have = rows.slice(0, head).map((r) => r[j] ?? "").filter((c) => c.trim() !== "").join(" ");
+      if (cellKey(have) !== cellKey(want)) out.push(`header, column ${j + 1}: printed ${quote(want)}, grid ${quote(have)}`);
+    }
+  }
+  g.rows.slice(g.header_rows).forEach((r, i) =>
+    r.cells.forEach((c, j) => {
+      const have = rows[head + i]?.[j] ?? "";
+      if (cellKey(have) !== cellKey(c)) out.push(`body row ${i + 1}, column ${j + 1}: printed ${quote(c)}, grid ${quote(have)}`);
+    }),
+  );
+  return out;
+}
+
+/**
+ * `table-shape`, `table-numbers` and `table-cells` verdicts for every table the truth lists. `labels` are the tables in the main
+ * truth file (tables.items); each must have a grid record, or every family FAILs for it.
  */
 export function checkTableGrids(dir: string, labels: string[], grids: TableGridTruth[] | null | undefined): Verdict[] {
   const out: Verdict[] = [];
-  const families = ["table-shape", "table-numbers"];
+  const families = ["table-shape", "table-numbers", "table-cells"];
   if (labels.length === 0 && (!grids || grids.length === 0)) return [];
   if (!grids || grids.length === 0) {
     for (const f of families) out.push({ family: f, item: "grid truth", pass: false, reason: "the truth lists tables but has no grid records" });
@@ -281,6 +344,16 @@ export function checkTableGrids(dir: string, labels: string[], grids: TableGridT
         ? { family: "table-shape", item: label, pass: true, reason: `${rows.length} rows (${head} header), ${width} columns, as printed` }
         : { family: "table-shape", item: label, pass: false, reason: shape.join("; ") },
     );
+    // cells: only a grid with the printed rows and columns can be aligned with the truth, cell for cell
+    const aligned = head >= g.header_rows && head <= g.header_lines && width === g.columns && widths.length === 1;
+    const bad = aligned ? cellMismatches(g, rows, head) : null;
+    const cells = g.rows.reduce((n, r) => n + r.cells.length, 0);
+    const cellVerdict: Verdict =
+      bad === null
+        ? { family: "table-cells", item: label, pass: false, reason: `not compared: the grid has ${rows.length} rows of ${widths.join("/")} cells, printed ${g.header_rows}${g.header_lines > g.header_rows ? `-${g.header_lines}` : ""} header + ${g.body_rows} body rows of ${g.columns}` }
+        : bad.length === 0
+          ? { family: "table-cells", item: label, pass: true, reason: `all ${cells} cells read as printed` }
+          : { family: "table-cells", item: label, pass: false, reason: `${bad.length} of ${cells} cells differ: ${bad.slice(0, 4).join("; ")}${bad.length > 4 ? " …" : ""}` };
     // numbers
     const want = g.rows.flatMap((r) => r.cells.flatMap(numberTokens));
     const have = rows.flatMap((r) => r.flatMap(numberTokens));
@@ -300,6 +373,7 @@ export function checkTableGrids(dir: string, labels: string[], grids: TableGridT
               .filter(Boolean)
               .join("; "),
           },
+      cellVerdict,
     );
   }
   return out;

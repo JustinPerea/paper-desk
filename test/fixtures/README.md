@@ -44,7 +44,7 @@ Fields, each with the page it is printed on. Every field is required: `null` or 
 
 ## ground-truth/tables/
 
-One JSON file per paper, with every printed row of every table in that paper's truth file, in the same order. `loadTruth` in `lib/acceptance.ts` reads it into `table_grids`, and a paper with tables and no grid file fails the truth check. The `table-shape` and `table-numbers` families (`lib/acceptance-tables.ts`) use it.
+One JSON file per paper, with every printed row of every table in that paper's truth file, in the same order. `loadTruth` in `lib/acceptance.ts` reads it into `table_grids`, and a paper with tables and no grid file fails the truth check. The `table-shape`, `table-numbers` and `table-cells` families (`lib/acceptance-tables.ts`) use it.
 
 Each table has `pages`, `header_rows`, `header_lines`, `body_rows`, `columns` (leaf columns), `rows[]` and `flags[]`. Each row has a `part` (`header`, `body`, or `group` for a label row spanning the width) and one cell per leaf column.
 

@@ -8,8 +8,8 @@
  * malformed field FAILs (family `truth`), and so does a family that gives another number of verdicts than its truth
  * entries call for (`coverage`). `url-split` needs no truth and gives one verdict.
  *
- * Families: truth, table, table-shape, table-numbers, heading, heading-body, references, hyphen, accent, equation1,
- * break, url-split, coverage. table-shape and table-numbers are in lib/acceptance-tables.ts; their truth, every printed
+ * Families: truth, table, table-shape, table-numbers, table-cells, heading, heading-body, references, hyphen, accent,
+ * equation1, break, url-split, coverage. The three table-* families are in lib/acceptance-tables.ts; their truth, every printed
  * row of every table, is in ground-truth/tables/<id>.json, which `loadTruth` reads into `table_grids`.
  */
 import { existsSync, readFileSync } from "node:fs";
@@ -50,7 +50,7 @@ export const TRUTH_FIELDS = [
 
 /** Every family, in the order checkBundle reports them. */
 export const FAMILIES = [
-  "truth", "table", "table-shape", "table-numbers", "heading", "heading-body", "references", "hyphen", "accent", "equation1", "break", "url-split",
+  "truth", "table", "table-shape", "table-numbers", "table-cells", "heading", "heading-body", "references", "hyphen", "accent", "equation1", "break", "url-split",
   "coverage",
 ] as const;
 
@@ -870,6 +870,7 @@ export function expectedCounts(truth: GroundTruth): Record<string, number> {
     table: 1 + n(truth.tables?.items),
     "table-shape": n(truth.tables?.items),
     "table-numbers": n(truth.tables?.items),
+    "table-cells": n(truth.tables?.items),
     heading: heads.length > 0 ? heads.length + 1 : 0,
     "heading-body": heads.filter((h) => h.text_directly_under).length,
     references: truth.references ? 3 : 0,

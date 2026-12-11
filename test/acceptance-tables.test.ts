@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
-import { checkTableGrids, gridTruthProblem, numberTokens, rawGrid, type TableGridsFile } from "../lib/acceptance-tables.ts";
+import { cellKey, checkTableGrids, gridTruthProblem, numberTokens, rawGrid, type TableGridsFile } from "../lib/acceptance-tables.ts";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const TRUTH_DIR = join(root, "test", "fixtures", "ground-truth");
@@ -73,26 +73,27 @@ describe("truth files for the table grids", () => {
 });
 
 describe("no silent passes in the table-grid families", () => {
-  it("tables listed but no grid records: both families fail", () => {
+  it("tables listed but no grid records: every family fails", () => {
     const vs = checkTableGrids("/nonexistent", ["Table 1"], null);
     deepEqual(
       vs.map((v) => [v.family, v.pass]),
       [
         ["table-shape", false],
         ["table-numbers", false],
+        ["table-cells", false],
       ],
     );
   });
-  it("a table with no grid record fails both families", () => {
+  it("a table with no grid record fails every family", () => {
     const g = gridsFor("2611.27139v1").tables.slice(1);
     const vs = checkTableGrids("/nonexistent", ["Table 1", "Table 2"], g).filter((v) => v.item === "Table 1");
-    equal(vs.length, 2);
+    equal(vs.length, 3);
     ok(vs.every((v) => !v.pass && /no grid record/.test(v.reason)));
   });
-  it("a missing bundle fails every table in both families", () => {
+  it("a missing bundle fails every table in every family", () => {
     const g = gridsFor("2611.27139v1").tables;
     const vs = checkTableGrids("/nonexistent", g.map((t) => t.label), g);
-    equal(vs.length, g.length * 2);
+    equal(vs.length, g.length * 3);
     ok(vs.every((v) => !v.pass && /index\.json is missing/.test(v.reason)));
   });
 });
@@ -106,7 +107,7 @@ function oneTable(rows: string[][], num = "1"): { dir: string; done: () => void 
   return { dir, done: () => rmSync(dir, { recursive: true, force: true }) };
 }
 
-describe("table-shape and table-numbers on single grids", () => {
+describe("table-shape, table-numbers and table-cells on single grids", () => {
   const truth = {
     label: "Table 1",
     pages: [1],
@@ -160,10 +161,19 @@ describe("table-shape and table-numbers on single grids", () => {
     const vc = run(good.map((r) => r.slice(0, 2)));
     ok(/2 columns, printed 3/.test(vc.find((x) => x.family === "table-shape")!.reason));
   });
-  it("fails two numbers swapped between tables' worth of cells only when the multiset changes", () => {
-    // a swap inside the grid keeps the multiset: table-numbers is a multiset check, by design
-    const v = run([good[0]!, ["GPT-5.6", "0.90", "−0.12"], ["Ours", "0.81^{1}", "+0.05"]]).find((x) => x.family === "table-numbers")!;
-    equal(v.pass, true);
+  it("a value moved inside a grid of the right shape passes numbers and fails cells, with its coordinates", () => {
+    const vs = run([good[0]!, ["GPT-5.6", "0.90", "−0.12"], ["Ours", "0.81^{1}", "+0.05"]]);
+    equal(vs.find((x) => x.family === "table-numbers")!.pass, true);
+    equal(vs.find((x) => x.family === "table-shape")!.pass, true);
+    const v = vs.find((x) => x.family === "table-cells")!;
+    equal(v.pass, false);
+    ok(/^2 of 9 cells differ: body row 1, column 2: printed "0\.81\^\{1\}", grid "0\.90"; body row 2, column 2/.test(v.reason), v.reason);
+  });
+  it("fails a cell with other text, and leaves a grid of the wrong shape uncompared", () => {
+    const v = run([good[0]!, ["GPT-5.4", "0.81^{1}", "−0.12"], good[2]!]).find((x) => x.family === "table-cells")!;
+    ok(!v.pass && /body row 1, column 1: printed "GPT-5\.6", grid "GPT-5\.4"/.test(v.reason), v.reason);
+    const w = run([good[0]!, good[1]!]).find((x) => x.family === "table-cells")!;
+    ok(!w.pass && /^not compared: the grid has 2 rows of 3 cells, printed 1 header \+ 2 body rows of 3/.test(w.reason), w.reason);
   });
   it("an all-empty row is not a row", () => ok(run([good[0]!, ["", "", ""], good[1]!, good[2]!]).every((v) => v.pass)));
 });
@@ -194,6 +204,21 @@ describe("the header/body boundary is tied to the header's text", () => {
     ok(run([["Notes", "Approx. MDE (quality)"], ["Distinct DB per instance", "Extraction"], ["Claim grounding", "Workflow"]]).pass);
     ok(run([["Notes", "Approx. MDE"], ["", "(quality)"], ["Distinct DB per instance", "Extraction"], ["Claim grounding", "Workflow"]]).pass);
   });
+  it("cells: a header split over its lines is compared column by column, top to bottom", () => {
+    const cells = (rows: string[][]) => {
+      const b = oneTable(rows);
+      try {
+        return checkTableGrids(b.dir, ["Table 1"], [truth]).find((v) => v.family === "table-cells")!;
+      } finally {
+        b.done();
+      }
+    };
+    ok(cells([["Notes", "Approx. MDE"], ["", "(quality)"], ["Distinct DB per instance", "Extraction"], ["Claim grounding", "Workflow"]]).pass);
+    const v = cells([["Notes", "(quality)"], ["", "Approx. MDE"], ["Distinct DB per instance", "Extraction"], ["Claim grounding", "Workflow"]]);
+    ok(!v.pass && /header, column 2: printed "Approx\. MDE \(quality\)", grid "\(quality\) Approx\. MDE"/.test(v.reason), v.reason);
+    const w = cells([["", "Approx. MDE"], ["Notes", "(quality)"], ["Distinct DB per instance", "Extraction"], ["Claim grounding", "Workflow"]]);
+    ok(w.pass, "a label on the second printed line of its column is still that column's text");
+  });
   it("fails an extra header line that hides a dropped body row", () => {
     const v = run([["Notes", "Approx. MDE"], ["", "(quality)"], ["Distinct DB per instance", "Extraction"]]);
     equal(v.pass, false);
@@ -201,6 +226,39 @@ describe("the header/body boundary is tied to the header's text", () => {
   });
   it("fails a body row taken into the header", () => {
     equal(run([["Notes Distinct DB per instance", "Approx. MDE (quality) Extraction"], ["Claim grounding", "Workflow"]]).pass, false);
+  });
+});
+
+describe("cell keys", () => {
+  const same = (a: string, b: string) => equal(cellKey(a), cellKey(b), `${a} vs ${b}`);
+  const differ = (a: string, b: string) => ok(cellKey(a) !== cellKey(b), `${a} should differ from ${b}`);
+  it("reads every markup for a raised or lowered run as one", () => {
+    same("0.81^{1}", "0.81¹");
+    same("0.81^{1}", "0.81<sup>1</sup>");
+    same("x_{2}", "x₂");
+    same("x_{2}", "x<sub>2</sub>");
+    same("Parallel sampler^{†}", "Parallel sampler ^{ † }");
+    same("a^{12}", "a¹²");
+    same("a^{12}", "a^{1}^{2}");
+  });
+  it("keeps a raised run apart from the text around it", () => {
+    differ("0.81^{1}", "0.811");
+    differ("0.81^{1}", "0.81 1");
+    differ("x_{2}", "x^{2}");
+    differ("c^{∗}", "c∗");
+  });
+  it("folds signs, hyphens and spaces, and keeps dashes as printed", () => {
+    same("−0.12", "-0.12");
+    same("(−0.5)", "(-0.5)");
+    same("GPT-5.4-nano", "GPT‑5.4‑nano");
+    same("1 000", "1\u2009000");
+    same("two  words", " two words ");
+    same("ＡＢ", "AB");
+    differ("–", "-");
+    differ("0–100", "0-100");
+    differ("+0.05", "0.05");
+    differ("Cross-references", "Cross- references");
+    differ("integrations", "inte- grations");
   });
 });
 
@@ -268,15 +326,41 @@ describe("mutant pairs on the PR #38 bundle", () => {
     ok(v.pass, v.reason);
     ok(pick(vs, "table-numbers", "Table 9").pass);
   });
+  it("Table 1: the group label moved to the leftmost column of its span and the wrap space removed turns table-cells into a PASS", () => {
+    const before = pick(run(), "table-cells", "Table 1");
+    ok(!before.pass && /header row 1, column 2: printed "Extraction challenges", grid ""/.test(before.reason), before.reason);
+    ok(/header row 2, column 4: printed "Cross-references", grid "Cross- references"/.test(before.reason), before.reason);
+    const after = pick(
+      run((d) =>
+        edit(d, "parts/table01.md", (t) =>
+          t
+            .replace("|  |  |  | Extraction challenges |  |  | Evaluation |  |", "|  | Extraction challenges |  |  |  |  | Evaluation |  |")
+            .replace("| Cross- references |", "| Cross-references |"),
+        ),
+      ),
+      "table-cells",
+      "Table 1",
+    );
+    ok(after.pass, after.reason);
+  });
+  it("Table 2: two cells of one row swapped fails table-cells only", () => {
+    const vs = run((d) => edit(d, "parts/table02.md", (t) => t.replace("| Rules, aggregation | 18 | 22 |", "| Rules, aggregation | 22 | 18 |")));
+    equal(pick(vs, "table-shape", "Table 2").pass, true);
+    equal(pick(vs, "table-numbers", "Table 2").pass, true);
+    const v = pick(vs, "table-cells", "Table 2");
+    equal(v.pass, false);
+    ok(/^2 of \d+ cells differ: body row 1, column 3: printed "18", grid "22"; body row 1, column 4: printed "22", grid "18"$/.test(v.reason), v.reason);
+  });
   it("Table 5: a digit glued to a number turns table-numbers into a FAIL", () => {
     equal(pick(run(), "table-numbers", "Table 5").pass, true);
     const v = pick(run((d) => edit(d, "parts/table05.md", (t) => t.replace("| 72.2 |", "| 72.21 |"))), "table-numbers", "Table 5");
     equal(v.pass, false);
     ok(/printed but not in the grid: 72\.2\b/.test(v.reason) && /in the grid but not printed: 72\.21/.test(v.reason), v.reason);
   });
-  it("Table 5: a body row dropped turns both families into FAILs", () => {
+  it("Table 5: a body row dropped turns shape and numbers into FAILs, and leaves the cells uncompared", () => {
     const vs = run((d) => edit(d, "parts/table05.md", (t) => t.replace(/^\| Codex GPT-6 Luna .*\n/m, "")));
     equal(pick(vs, "table-shape", "Table 5").pass, false);
     equal(pick(vs, "table-numbers", "Table 5").pass, false);
+    ok(/^not compared/.test(pick(vs, "table-cells", "Table 5").reason));
   });
 });

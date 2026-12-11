@@ -75,24 +75,34 @@ describe("acceptance checks on the PR #38 bundle (a record of known defects)", (
     ["table", "Table 10", true],
     ["table-shape", "Table 1", true],
     ["table-numbers", "Table 1", true],
+    ["table-cells", "Table 1", false], // 'Extraction challenges' centred over its span (column 4), printed leftmost (column 2); 'Cross- references' keeps the wrap space
     ["table-shape", "Table 2", true],
     ["table-numbers", "Table 2", true],
+    ["table-cells", "Table 2", true],
     ["table-shape", "Table 3", false], // parts/table03.md holds Table 4's grid: 44 rows of 13 columns; truth p7 prints 1-2 header + 20 body rows of 5
     ["table-numbers", "Table 3", false], // the same swap: its numbers are Table 4's (0.0 x31 among them)
+    ["table-cells", "Table 3", false], // not compared: Table 4's grid
     ["table-shape", "Table 4", false], // parts/table04.md is an empty code fence; truth p8 prints 22 rows of 13
     ["table-numbers", "Table 4", false], // the same empty part
+    ["table-cells", "Table 4", false], // empty part
     ["table-shape", "Table 5", true],
     ["table-numbers", "Table 5", true],
+    ["table-cells", "Table 5", false], // 'Grounding F1' centred over its span (column 5), printed leftmost (column 2)
     ["table-shape", "Table 6", false], // parts/table06.md holds Table 7's grid (22 rows); truth p27 prints 2-3 header + 21 body
     ["table-numbers", "Table 6", false], // the same swap: Table 7's numbers in place of Table 6's
+    ["table-cells", "Table 6", false], // not compared: Table 7's grid
     ["table-shape", "Table 7", false], // parts/table07.md is an empty code fence; truth p27 prints 22 rows of 7
     ["table-numbers", "Table 7", false], // the same empty part
+    ["table-cells", "Table 7", false], // empty part
     ["table-shape", "Table 8", true],
     ["table-numbers", "Table 8", true],
+    ["table-cells", "Table 8", true],
     ["table-shape", "Table 9", false], // parts/table09.md has 14 rows: '02' and two '01' split onto rows of their own; truth p30 prints 2 header + 10 body
     ["table-numbers", "Table 9", true], // the split rows keep every number, only their place changes
+    ["table-cells", "Table 9", false], // not compared: 14 rows
     ["table-shape", "Table 10", true],
     ["table-numbers", "Table 10", true],
+    ["table-cells", "Table 10", true],
     ["heading", "Abstract", true],
     ["heading", "1 Introduction", true],
     ["heading", "2 Related Work", true],
