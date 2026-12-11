@@ -1000,21 +1000,36 @@ describe("public wording in the acceptance files", () => {
     ...["hyphens", "text"].flatMap((d) =>
       readdirSync(join(root, "test", "fixtures", "ground-truth", d)).filter((f) => f.endsWith(".py")).map((f) => join("test", "fixtures", "ground-truth", d, f))),
   ];
-  it("state each rule, with no label or decider", () => {
-    ok(files.length >= 15, files.join(", "));
+  /** Lines of `files` (read through `read`) and of this branch's part of `notesText` that cite a rule by a label or a decider. */
+  const wordingHits = (read: (f: string) => string, notesText: string): string[] => {
     const hit = (f: string, l: string): boolean => label.test(l) || (f.endsWith("README.md") ? false : session.test(l));
-    const hits = files.flatMap((f) =>
-      readFileSync(join(root, f), "utf8").split("\n").flatMap((l, i) => (hit(f, l) ? [`${f}:${i + 1}: ${l.trim().slice(0, 100)}`] : [])));
-    const notes = readFileSync(join(root, "implementation-notes.md"), "utf8").split("\n");
+    const hits = files.flatMap((f) => read(f).split("\n").flatMap((l, i) => (hit(f, l) ? [`${f}:${i + 1}: ${l.trim().slice(0, 100)}`] : [])));
+    const notes = notesText.split("\n");
     const from = notes.indexOf(NOTES_HEAD);
-    ok(from >= 0, `implementation-notes.md has no line ${NOTES_HEAD}`);
+    if (from < 0) return [...hits, `implementation-notes.md has no line ${NOTES_HEAD}`];
     const after = notes.findIndex((l, i) => i > from && l.startsWith("## "));
     const to = after < 0 ? notes.length : after;
-    ok(to - from > 400, `this branch's notes run ${to - from} lines, from L${from + 1}`);
+    if (to - from <= 400) return [...hits, `this branch's notes run ${to - from} lines, from L${from + 1}`];
     for (let i = from; i < to; i++) {
       const l = notes[i] as string;
       if (hit("implementation-notes.md", l)) hits.push(`implementation-notes.md:${i + 1}: ${l.trim().slice(0, 100)}`);
     }
-    deepEqual(hits, []);
+    return hits;
+  };
+  it("state each rule, with no label or decider", () => {
+    ok(files.length >= 15, files.join(", "));
+    deepEqual(wordingHits((f) => readFileSync(join(root, f), "utf8"), readFileSync(join(root, "implementation-notes.md"), "utf8")), []);
+  });
+  it("state each rule: the check flags a model named in a file and in this branch's part of the notes, and only there", () => {
+    const model = "Son" + "net";
+    const part = Array.from({ length: 450 }, (_v, i) => `A plain line ${i}.`);
+    part[300] = `A ${model} check of the change found two defects.`;
+    const notes = ["# Notes", `A ${model} line before the part.`, NOTES_HEAD, ...part, "## The next part", `A ${model} line after it.`].join("\n");
+    const first = files[0] as string;
+    deepEqual(wordingHits((f) => (f === first ? `x\nA ${model} review said so.` : ""), notes), [
+      `${first}:2: A ${model} review said so.`,
+      `implementation-notes.md:304: A ${model} check of the change found two defects.`,
+    ]);
+    deepEqual(wordingHits(() => "", notes.replace(NOTES_HEAD, "## Some other part")), [`implementation-notes.md has no line ${NOTES_HEAD}`]);
   });
 });

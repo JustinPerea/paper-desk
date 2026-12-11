@@ -2249,7 +2249,10 @@ A review of ed606e3..7db4bd5 found the seven fixes met, one in part, and asked f
   heading, and also refuses the names of the models that write or review code. Two lines this branch wrote named a
   reviewer or a working session, one of them in an earlier section; they now state the fact. The check asserts that
   the heading exists and that the part it reads runs over 400 lines, so a renamed heading fails instead of reading
-  nothing. The 44 lines from main that name a decider or a working session are left to the docs change.
+  nothing. The 44 lines from main that name a decider or a working session are left to the docs change. A control
+  test gives the check a file with a model named on one line and a notes text whose part names one on one line,
+  with the same name before and after the part, and expects exactly those two lines; a check that reads no lines
+  of the notes or of the files fails it, and so does one that passes when the heading is missing.
 - `splitList`'s comment now states when a list is read in linear time: no two items joined by the separator read as
   one item, and inside an item's text the test for an item beginning after a separator fails within a few characters.
   The pgfplots axes list broke the first. Its label (`figure-phrase`, `[^\n]+?`) could hold " · x-axis: …", so
