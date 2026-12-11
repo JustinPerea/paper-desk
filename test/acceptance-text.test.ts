@@ -50,8 +50,8 @@ describe("text readers", () => {
     "",
     "Text printed inside the figure, machine-extracted from the PDF text layer in block order (positions and meaning not interpreted):",
     "",
-    "+ axis label",
-    "+ legend",
+    "- axis label",
+    "- legend",
     "",
     "**Eq. (3).**",
     "",
@@ -79,7 +79,7 @@ describe("text readers", () => {
     deepEqual(ps.filter((p) => p.reader === "slot").map((p) => `${p.slot?.name}=${p.slot?.value}`), ["number=2", "first=3", "key=4"]);
   });
   it("read figure text with no numbered figure above it as running text", () => {
-    const loose = pieces(reg, "**Figure (unnumbered).** Shown.\n\nText printed inside the figure, machine-extracted from the PDF text layer in block order (positions and meaning not interpreted):\n\n+ a label").pieces;
+    const loose = pieces(reg, "**Figure (unnumbered).** Shown.\n\nText printed inside the figure, machine-extracted from the PDF text layer in block order (positions and meaning not interpreted):\n\n- a label").pieces;
     deepEqual(loose.filter((p) => p.reader === "running").map((p) => p.tokens.join(" ")), ["shown", "a label"]);
     equal(loose.filter((p) => p.reader === "figure").length, 0);
   });

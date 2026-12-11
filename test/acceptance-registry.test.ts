@@ -18,6 +18,7 @@ import {
   SLOT_TYPES,
   isWordChar,
   type Piece,
+  type Matcher,
   type Registry,
   type SlotDef,
 } from "../lib/acceptance-registry.ts";
@@ -382,36 +383,8 @@ describe("the registry's forms", () => {
     }
   });
 
-  /**
-   * What the fixture bundles fail today, by form and then part. Two forms in blocks.json ask the writers for a
-   * change they haven't made yet: figure-text lists take "+" bullets (so a list of figure text
-   * and a body list after it are two lists), and a vector figure's panel line is "Panel {k}:" with no file name.
-   */
-  const EXPECTED_FAILURES: Record<string, Record<string, number>> = {
-    "pdf-route/2611.26897v1": { "figure-text-pdf then[0]": 9 },
-    "pdf-route/2611.27106v1": { "figure-text-pdf then[0]": 1 },
-    "pdf-route/2611.27139v1": { "figure-text-pdf then[0]": 2 },
-    "pdf-route/2611.33402v1": { "figure-text-pdf then[0]": 5 },
-    "pdf-route/2611.33791v1": { "figure-text-pdf then[0]": 15 },
-    "pdf-route/2611.33896v1": { "figure-text-pdf then[0]": 10 },
-    "tex-route/2611.26897v1": { "figure-text-vector then[0]": 9 },
-    "tex-route/2611.27106v1": {},
-    "tex-route/2611.27139v1": { "figure-text-vector then[0]": 2 },
-    "tex-route/2611.33402v1": { "figure-text-vector then[0]": 5 },
-    "tex-route/2611.33791v1": { "figure-text-vector then[0]": 11 },
-    "tex-route/2611.33896v1": { "figure-text-vector then[0]": 12 },
-  };
-
-  it("read the fixture bundles with no problem but the writer changes not yet made", () => {
-    deepEqual(Object.keys(EXPECTED_FAILURES).sort(), BUNDLES.map((b) => b.name).sort());
-    for (const b of BUNDLES) {
-      const got: Record<string, number> = {};
-      for (const p of readPaper(reg, b.md).problems) {
-        const k = `${p.form} ${p.problem.split(" ")[0]}`;
-        got[k] = (got[k] ?? 0) + 1;
-      }
-      deepEqual(got, EXPECTED_FAILURES[b.name] ?? {}, b.name);
-    }
+  it("read the fixture bundles with no problem", () => {
+    for (const b of BUNDLES) deepEqual(readPaper(reg, b.md).problems, [], b.name);
   });
 });
 
@@ -420,10 +393,10 @@ describe("the registry's forms", () => {
 describe("reading paper.md against the registry", () => {
   const head = "Text printed inside the figure, machine-extracted from the PDF text layer in block order (positions and meaning not interpreted):";
 
-  it("ends a figure-text list where a body list starts, as a CommonMark parser does", () => {
-    const md = `**Figure 2.** A caption.\n\n${head}\n\n+ Seed tasks\n+ 14 seeds\n- a body item\n`;
-    equal(micromark(md).match(/<ul>/g)?.length, 2);
-    equal(micromark("- a\n- b\n- c\n").match(/<ul>/g)?.length, 1);
+  it("ends a figure-text list at a blank line, where CommonMark would join the body list after it", () => {
+    const md = `**Figure 2.** A caption.\n\n${head}\n\n- Seed tasks\n- 14 seeds\n\n- a body item\n`;
+    // one list to a CommonMark parser; the writers write a figure's list tight, so the blank line ends it here
+    equal(micromark(md).match(/<ul>/g)?.length, 1);
     const r = readPaper(reg, md);
     deepEqual(r.problems, []);
     deepEqual(
@@ -439,15 +412,75 @@ describe("reading paper.md against the registry", () => {
   });
 
   it("reports a form whose then part is missing", () => {
-    const r = readPaper(reg, `${head}\n\n- written with the old bullet\n`);
+    const r = readPaper(reg, `${head}\n\n+ written with a bullet the list doesn't take\n`);
     deepEqual(r.problems, [{ line: 1, form: "figure-text-pdf", problem: "then[0] (list) is missing or doesn't match the next block" }]);
     equal(r.segments[1]?.form, null);
+  });
+
+  /**
+   * The figure text assemble.py's vector_text_block writes for a figure with two vector panels, run from the writer's
+   * own source: the script runs on import, so the function is taken out with Python's ast and run on its own.
+   */
+  const writerPanels = (): string => {
+    const run = runPython([
+      "-c",
+      [
+        "import ast, json, pathlib, sys, tempfile",
+        "tree = ast.parse(open(sys.argv[1], encoding='utf-8').read())",
+        "fn = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == 'vector_text_block')",
+        "with tempfile.TemporaryDirectory() as d:",
+        "    W = pathlib.Path(d)",
+        "    (W / 'charts').mkdir()",
+        "    for stem, lines in (('left', ['Accuracy', 'x^{2}']), ('right', ['Steps'])):",
+        "        (W / 'charts' / (stem + '.json')).write_text(json.dumps({'text_blocks': [{'text': t} for t in lines]}))",
+        "    ns = {'json': json, 'pathlib': pathlib, 'W': W}",
+        "    exec(compile(ast.Module([fn], []), 'assemble.py', 'exec'), ns)",
+        "    print(ns['vector_text_block']({'id': 'fig4', 'sources': ['figures/left.pdf', 'figures/right.pdf']}))",
+      ].join("\n"),
+      here("../agent/subagents/extractor/sandbox/workspace/paper_extract/harness/assemble.py"),
+    ]);
+    equal(run.status, 0, run.stderr);
+    return run.stdout.replace(/\n$/, "");
+  };
+
+  it("writes each line of a panel block in the registry's forms (TeX writer)", { skip: !hasPython }, () => {
+    const [head, blank, ...lines] = writerPanels().split("\n");
+    equal(blank, "");
+    deepEqual(headMatches(reg, mdBlocks(head as string)[0] as MdBlock).map((h) => h.id), ["figure-text-vector"]);
+    const panel = reg.matchers.get("figure-text-vector/then/0/repeat/0") as Matcher;
+    const item = reg.matchers.get("figure-text-vector/then/0/repeat/1") as Matcher;
+    deepEqual(
+      lines.map((l) => (readSlots(panel, l) ?? readSlots(item, l))?.map((v) => `${v.type}=${v.value}`).join("|") ?? `no form: ${l}`),
+      ["int=1|bundle-path=figures/left.pdf", "figure-text=Accuracy", "figure-text=x^{2}", "int=2|bundle-path=figures/right.pdf", "figure-text=Steps"],
+    );
+  });
+
+  it("reads a panel block whole as the TeX writer writes it", {
+    skip: !hasPython,
+    todo: "assemble.py writes a panel line right after the last item of the panel before, so CommonMark reads it as part of that item; the blank line before it is the TeX writer's to add",
+  }, () => {
+    const block = writerPanels();
+    const r = readPaper(reg, `**Figure 4.** Two panels.\n\n${block}\n`);
+    deepEqual(r.problems, [], block);
+    deepEqual(
+      r.segments.map((s) => [s.form, s.part ?? null, s.slots.map((v) => `${v.type}=${v.value}`).join("|")]),
+      [
+        ["figure-head", "head", "figure-number=4|text=Two panels."],
+        ["figure-text-vector", "head", ""],
+        ["figure-text-vector", "template", "int=1|bundle-path=figures/left.pdf"],
+        ["figure-text-vector", "list", "figure-text=Accuracy"],
+        ["figure-text-vector", "list", "figure-text=x^{2}"],
+        ["figure-text-vector", "template", "int=2|bundle-path=figures/right.pdf"],
+        ["figure-text-vector", "list", "figure-text=Steps"],
+      ],
+      block,
+    );
   });
 
   it("reads panels and their lines, and the fence after an equation head", () => {
     const vector =
       "Text printed inside the figure, machine-extracted from the vector PDF in block order (positions and meaning not interpreted; raised and lowered characters are marked ^{…} and _{…}):";
-    const md = `**Figure 4.** Two panels.\n\n${vector}\n\nPanel 1:\n\n+ left\n\nPanel 2:\n\n+ right\n+ x^{2}\n\n**Eq. (3).**\n\n\`\`\`text\nx = 1\n\`\`\`\n`;
+    const md = `**Figure 4.** Two panels.\n\n${vector}\n\nPanel 1:\n\n- left\n\nPanel 2:\n\n- right\n- x^{2}\n\n**Eq. (3).**\n\n\`\`\`text\nx = 1\n\`\`\`\n`;
     const r = readPaper(reg, md);
     deepEqual(r.problems, []);
     deepEqual(

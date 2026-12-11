@@ -2005,6 +2005,23 @@ Rules beyond the limits: regular files and directories only (every other typefla
   conditional expressions: a change there fails that test before it fails a grade. The fixture bundles (8f048b9)
   still carry the old wording; the line-pattern test names those six lines, and the 2611.33791v1-pr38 bundle's text
   page 1 now fails on them. They are rebuilt from main after this checker merges.
+- The registry's figure-text forms follow the writers. Both routes write each line of a figure's text as a "- " item,
+  the bundle's list marker everywhere else, and the TeX route writes ``Panel {k} (`{path}`):`` before each panel of
+  a figure with several vector files; the registry had asked for "+" items and a bare "Panel {k}:". The lists now
+  take "- ", and a panel line is ``Panel {k} (`{path}`):`` with the path a file of the bundle, or ``Panel {k}:`` when
+  the bundle has no file for the panel. The registry chose "+" because CommonMark joins a "-" body list after the
+  figure's list into one list. The reader now ends a then list at a blank line between two items instead: the
+  writers write a figure's list tight, and the blank line before a body list ends it (the contributions list after
+  Figure 1 in 2611.33896v1's TeX bundle is the case). The PDF route writes no panel lines.
+  - Two writer defects surfaced, both outside this lane. assemble.py writes the next panel's line straight after
+    the last item of the panel before, so CommonMark reads it as part of that item; a registry test runs the
+    writer's own `vector_text_block` on a two-panel figure (taken out of the script with `ast`, since the script
+    runs on import), checks every line against the forms, and pins the whole-block reading as a todo until the
+    writer adds the blank line. The PDF route writes an item that is only "+" (or "-", "*", "1.") as "- +", which
+    CommonMark reads as an empty nested list, so the figure's list ends there and the rest reads as running text:
+    1, 10 and 6 such items in the e046e02 bundles of 2611.26897v1, 2611.27106v1 and 2611.33791v1.
+  - The TeX route's panel paths are LaTeX source paths (2611.26897v1: `figures/probeagent_overview.pdf`), not files
+    of the bundle, so the slot family fails them as bundle paths.
 
 ## Prompt, output schema and agent files (figure step, piece 2, 2026-12-10, branch `figure/prompt`)
 

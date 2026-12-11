@@ -9,7 +9,7 @@
     "then": "blocks that belong to the form after the matched block, in order; they are dropped with it",
     "slot types": "`slot_types` gives each type's pattern and how it is checked; a slot of any other type fails to load. A pattern, and an inline form, stays in the subset JavaScript (with the u flag) and Python read alike: no \\b \\B \\w \\W \\d \\D \\s \\S except in the class [\\s\\S], no . outside a class, no ^ or $ outside a class, no \\p, no named group, and in a slot type no capturing group",
     "slots": "a slot is a type name, {\"enum\": [...]} (one of the alternatives, which may hold slots), or {\"list\": <slot>, \"separator\": \"...\"} (one or more)",
-    "then kinds": "{\"list\": item template, \"slots\"}: one or more list items, each a block of its own; {\"template\", \"slots\"}: one block; {\"repeat\": [...]}: the parts in order, repeated while one matches; {\"fence\": info}: a fenced code block with that info string; {\"pipe_table\": true, \"header\", \"cells\"}: a pipe table with those slot types. \"optional\": true lets a part be absent",
+    "then kinds": "{\"list\": item template, \"slots\"}: one or more list items, each a block of its own, one per line: a blank line between two items ends the list, so a list after a blank line (a body list after a figure's text) is a block of its own, though CommonMark would join the two; {\"template\", \"slots\"}: one block; {\"repeat\": [...]}: the parts in order, repeated while one matches; {\"fence\": info}: a fenced code block with that info string; {\"pipe_table\": true, \"header\", \"cells\"}: a pipe table with those slot types. \"optional\": true lets a part be absent",
     "scope": "\"figure\" and \"table\" heads open the scope of the figure or table their number names, and \"unnumbered\" a scope with no figure, until the next head with a scope or the next Markdown heading",
     "prints": "a template over the form's own slots giving the words of the block the paper prints (a caption's label); they are read as paper text, the rest of the template is not"
   },
@@ -533,17 +533,16 @@
       "then": [
         {
           "optional": true,
-          "list": "+ {line}",
+          "list": "- {line}",
           "slots": {
             "line": "figure-text"
           }
         }
       ],
       "writers": [
-        "assemble_pdf.py:1124",
-        "assemble_pdf.py:1127"
-      ],
-      "writer_change": "figure-text items with a \"+\" bullet (today \"-\")"
+        "assemble_pdf.py:1157",
+        "assemble_pdf.py:1160"
+      ]
     },
     {
       "id": "no-transcription",
@@ -560,16 +559,15 @@
       "slots": {},
       "then": [
         {
-          "list": "+ {line}",
+          "list": "- {line}",
           "slots": {
             "line": "figure-text"
           }
         }
       ],
       "writers": [
-        "assemble_pdf.py:557-559"
-      ],
-      "writer_change": "figure-text items with a \"+\" bullet (today \"-\"): CommonMark starts a new list when the bullet changes, and body lists never use \"+\", so a body list after the transcription stays a list of its own"
+        "assemble_pdf.py:692-693"
+      ]
     },
     {
       "id": "figure-text-vector",
@@ -580,13 +578,14 @@
           "repeat": [
             {
               "optional": true,
-              "template": "Panel {k}:",
+              "template": "Panel {k}{[ (`{path}`)]}:",
               "slots": {
-                "k": "int"
+                "k": "int",
+                "path": "bundle-path"
               }
             },
             {
-              "list": "+ {line}",
+              "list": "- {line}",
               "slots": {
                 "line": "figure-text"
               }
@@ -597,7 +596,7 @@
       "writers": [
         "assemble.py:130-146"
       ],
-      "writer_change": "panel lines: `Panel {k}:` without the source path (today ``Panel {k} (`{source path}`):``, a path in the LaTeX source that is in neither the bundle nor the PDF); figure-text items with a \"+\" bullet (today \"-\")"
+      "note": "a panel line names the panel's file when the bundle has it, and is `Panel {k}:` when it doesn't: the path is checked as a file of the bundle"
     },
     {
       "id": "unreadable-font",

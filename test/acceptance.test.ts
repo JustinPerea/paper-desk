@@ -252,53 +252,53 @@ describe("acceptance checks on the PR #38 bundle (a record of known defects)", (
     ["table-md", "Table 10", true],
     ["table-md", "strays", true],
     ["text", "page 1", false], // line 13: the pdf-route note in this bundle's wording ("Equations: no LaTeX engine (not installed (…))"), which the writer no longer writes and the registry no longer lists, so its words read as paper text
-    ["text", "page 2", false], // lines 47-66: Figure 1's words under its figure-text head as '- ' items, where the registry's list takes '+', so they read as running text
+    ["text", "page 2", true],
     ["text", "page 3", true],
-    ["text", "page 4", false], // lines 130-186: Figure 2's words under its figure-text head as '- ' items, where the registry's list takes '+', so they read as running text
-    ["text", "page 5", false], // line 206 '## ExtractBench Pro', words Figure 3 prints, as a heading; lines 218-235: Figure 3's words under its figure-text head as '- ' items, where the registry's list takes '+', so they read as running text
+    ["text", "page 4", true],
+    ["text", "page 5", false], // line 206 '## ExtractBench Pro', words Figure 3 prints, as a heading; line 228 '- +': Figure 3 prints a '+', and an item holding only '+' is an empty nested list to a CommonMark parser, so the figure's list ends there and lines 229-235 read as running text
     ["text", "page 6", false], // line 279 'Md', 'Gd', line 291 'F1,d', line 303 'Cd' with no lowered-text notation; truth p6 prints M, G, F, C with a lowered d (F with 1,d)
-    ["text", "page 7", false], // lines 315-349: Figure 4's words under its figure-text head as '- ' items, where the registry's list takes '+', so they read as running text
+    ["text", "page 7", true],
     ["text", "page 8", true],
     ["text", "page 9", true],
     ["text", "page 10", true],
     ["text", "page 11", false], // lines 474-475 'Štˇepán', 'Uˇriˇcáˇr', 'Matˇej', 'Jiˇrí', 'Grali´nski', 'Lipi´nski' (spacing accents); truth p11 prints the accented letters
-    ["text", "page 12", false], // lines 494-514: Figure 5's words under its figure-text head as '- ' items, where the registry's list takes '+', so they read as running text; line 518 '## holdings[14].value' and line 520, Figure 6's question, before its head
-    ["text", "page 13", false], // the rest of line 520; lines 530-542: Figure 6's words under its figure-text head as '- ' items, where the registry's list takes '+', so they read as running text; the heading 'A.2.1 Interpretation rules' on truth p13 is left out (line 518 has the JSON key)
+    ["text", "page 12", false], // line 518 '## holdings[14].value' and line 520, Figure 6's question, before its head
+    ["text", "page 13", false], // the rest of line 520; the heading 'A.2.1 Interpretation rules' on truth p13 is left out (line 518 has the JSON key)
     ["text", "page 14", true],
-    ["text", "page 15", false], // lines 550-554 '## bookings[17].category' and Figure 7's question; lines 564-572: Figure 7's words under its figure-text head as '- ' items, where the registry's list takes '+', so they read as running text
-    ["text", "page 16", false], // lines 580-582 '## weeks[0].other_points' and Figure 8's question; lines 592-611: Figure 8's words under its figure-text head as '- ' items, where the registry's list takes '+', so they read as running text
+    ["text", "page 15", false], // lines 550-554 '## bookings[17].category' and Figure 7's question, before its head
+    ["text", "page 16", false], // lines 580-582 '## weeks[0].other_points' and Figure 8's question, before its head
     ["text", "page 17", true],
-    ["text", "page 18", false], // lines 619-621 '## dmas[10].customers' and Figure 9's question; lines 631-650: Figure 9's words under its figure-text head as '- ' items, where the registry's list takes '+', so they read as running text
+    ["text", "page 18", false], // lines 619-621 '## dmas[10].customers' and Figure 9's question, before its head
     ["text", "page 19", true],
-    ["text", "page 20", false], // lines 663-665 '## assemblies.bha_1.vibration_feet' and Figure 10's question; lines 675-698: Figure 10's words under its figure-text head as '- ' items, where the registry's list takes '+', so they read as running text
+    ["text", "page 20", false], // lines 663-665 '## assemblies.bha_1.vibration_feet' and Figure 10's question, before its head
     ["text", "page 21", true],
-    ["text", "page 22", false], // lines 706-708 '## gr.at_11262_ft' and Figure 11's question; lines 718-728: Figure 11's words under its figure-text head as '- ' items, where the registry's list takes '+', so they read as running text
+    ["text", "page 22", false], // lines 706-708 '## gr.at_11262_ft' and Figure 11's question, before its head
     ["text", "page 23", true],
-    ["text", "page 24", false], // line 784 '(a) Page template': Figure 12's words under its figure-text head as '- ' items, where the registry's list takes '+', so they read as running text
-    ["text", "page 25", false], // lines 785-789: the rest of Figure 12's words, the same way
+    ["text", "page 24", true],
+    ["text", "page 25", true],
     ["text", "page 26", false], // lines 856-997: Table 6's cells as '- ' items under '**Table (unnumbered).**' (line 852); truth p27 prints them in Table 6, and its head at line 1003 holds Table 7's grid
     ["text", "page 27", true],
     ["text", "page 28", true],
-    ["text", "page 29", false], // lines 1084-1115: Figure 13's words under its figure-text head as '- ' items, where the registry's list takes '+', so they read as running text
+    ["text", "page 29", true],
     ["text", "page 30", true],
     ["text", "page 31", true],
-    ["text", "page 32", false], // lines 1173-1209: Figure 14's words under its figure-text head as '- ' items, where the registry's list takes '+', so they read as running text
-    ["text", "page 33", false], // lines 1227-1272: Figure 15's words under its figure-text head as '- ' items, where the registry's list takes '+', so they read as running text
-    ["figure-text", "Figure 1", false], // its words are '- ' items, which the registry's figure-text list doesn't take ('+'); none reads as figure text
-    ["figure-text", "Figure 2", false], // the same: '- ' items
+    ["text", "page 32", true],
+    ["text", "page 33", true],
+    ["figure-text", "Figure 1", true],
+    ["figure-text", "Figure 2", true],
     ["figure-text", "Figure 3", false], // the same: '- ' items
-    ["figure-text", "Figure 4", false], // the same: '- ' items
-    ["figure-text", "Figure 5", false], // the same: '- ' items
+    ["figure-text", "Figure 4", true],
+    ["figure-text", "Figure 5", true],
     ["figure-text", "Figure 6", false], // the same: '- ' items
     ["figure-text", "Figure 7", false], // the same: '- ' items
     ["figure-text", "Figure 8", false], // the same: '- ' items
     ["figure-text", "Figure 9", false], // the same: '- ' items
     ["figure-text", "Figure 10", false], // the same: '- ' items
     ["figure-text", "Figure 11", false], // the same: '- ' items
-    ["figure-text", "Figure 12", false], // the same: '- ' items
-    ["figure-text", "Figure 13", false], // the same: '- ' items
-    ["figure-text", "Figure 14", false], // the same: '- ' items
-    ["figure-text", "Figure 15", false], // the same: '- ' items
+    ["figure-text", "Figure 12", true],
+    ["figure-text", "Figure 13", true],
+    ["figure-text", "Figure 14", true],
+    ["figure-text", "Figure 15", true],
     ["figure-text", "strays", true],
     ["display", "display 1", true],
     ["display", "strays", true],
@@ -330,7 +330,7 @@ describe("acceptance checks on the PR #38 bundle (a record of known defects)", (
     ["slot", "column-number", true],
     ["slot", "equation-number", true],
     ["slot", "cite-label", false], // the 25 references are written without the reference-key form
-    ["blocks", "declared forms", false], // the 15 figure-text heads (lines 45 to 1225) are followed by '- ' items where the registry's list takes '+'
+    ["blocks", "declared forms", true],
     ...HYPHENS,
     ["accent", "Štěpán Šimsa", false], // paper.md line 474 reads 'Štˇepán' (caron as a separate U+02C7); truth p11
     ["accent", "Milan Šulc", true],

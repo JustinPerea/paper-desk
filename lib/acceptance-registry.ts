@@ -637,12 +637,17 @@ export function readPaper(reg: Registry, md: string): Reading {
     switch (part.kind) {
       case "list": {
         let n = 0;
+        // the line the next item starts on: a blank line between two items ends the list, so a body list after a
+        // figure's text is the body's own (the registry's "then kinds")
+        let next = -1;
         while (k < blocks.length) {
           const c = blocks[k] as MdBlock;
           if (!c.itemStart || c.kind !== "paragraph") break;
+          if (n > 0 && c.start !== next) break;
           const s = readSlots(part.item, blockText(c));
           if (s === null) break;
           segments.push({ block: c, form, part: "list", slots: s, scope });
+          next = c.start + c.lines.length;
           k++;
           n++;
         }

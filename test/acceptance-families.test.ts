@@ -21,23 +21,6 @@ const ROUTES = ["pdf", "tex"];
 const textTruth = (id: string): TextTruth => JSON.parse(readFileSync(join(fixtures, "ground-truth", "text", `${id}.json`), "utf8")) as TextTruth;
 const paperMd = (route: string, id: string): string => readFileSync(join(fixtures, "bundles", "paper-md", `${route}-route`, `${id}.md`), "utf8");
 
-/**
- * The figure-text lists of a paper.md written before the registry: their items as the registry's list writes them
- * ("+ ", where today's writers write "- "). This stands in for the writers' change, so a family can be graded on
- * text it reads as figure text.
- */
-function plusFigureLists(md: string): string {
-  const L = md.split("\n");
-  let on = false;
-  for (let i = 0; i < L.length; i++) {
-    const l = L[i] as string;
-    if (/^Text printed inside the figure, machine-extracted/.test(l)) on = true;
-    else if (on && l.startsWith("- ")) L[i] = `+ ${l.slice(2)}`;
-    else if (on && l.trim() !== "") on = false;
-  }
-  return L.join("\n");
-}
-
 /** The text, figure-text and display verdicts of one paper.md, as item -> pass. */
 function grade(md: string, truth: TextTruth): Map<string, boolean> {
   const r = readPaperText(reg, md, truth);
@@ -63,10 +46,10 @@ function editLine(md: string, n: number, f: (l: string) => string): string {
   return L.join("\n");
 }
 
-describe("mutants on items that pass (2611.33896v1, PDF route, figure lists as the registry writes them)", () => {
+describe("mutants on items that pass (2611.33896v1, PDF route)", () => {
   const id = "2611.33896v1";
   const truth = textTruth(id);
-  const md = plusFigureLists(paperMd("pdf", id));
+  const md = paperMd("pdf", id);
   const L = md.split("\n");
   const base = grade(md, truth);
   const line = (start: string, after = 0): number => {
@@ -96,12 +79,12 @@ describe("mutants on items that pass (2611.33896v1, PDF route, figure lists as t
   });
   it("a figure's line moved under another figure fails both figures and nothing else", () => {
     // Figure 1 prints the same axis label; this one is Figure 3's
-    const from = line("+ Speedup over plain decoding", line("**Figure 3.**")) - 1;
+    const from = line("- Speedup over plain decoding", line("**Figure 3.**")) - 1;
     const moved = L.slice();
     const [item] = moved.splice(from, 1);
     const f4 = moved.findIndex((l, i) => i > from && /^\*\*Figure 4\.\*\*/.test(l));
     ok(f4 > 0);
-    const list = moved.findIndex((l, i) => i > f4 && l.startsWith("+ "));
+    const list = moved.findIndex((l, i) => i > f4 && moved[i - 2]?.startsWith("Text printed inside the figure") === true);
     moved.splice(list, 0, item as string);
     deepEqual(flips(base, grade(moved.join("\n"), truth)).sort(), ["figure-text Figure 3", "figure-text Figure 4"]);
   });
@@ -113,7 +96,11 @@ describe("mutants on items that pass (2611.33896v1, PDF route, figure lists as t
   it("figure words with no figure-text list fail that figure, and nothing else", () => {
     const head = line("**Figure 3.**");
     const next = line("**Figure 4.**");
-    const cut = L.filter((l, i) => !(i + 1 > head && i + 1 < next && l.startsWith("+ ")));
+    // the items of the figure's text list: from the line after its head's blank line to the next blank line
+    const text = line("Text printed inside the figure", head) + 1;
+    const end = L.findIndex((l, i) => i > text && l === "");
+    const cut = L.filter((l, i) => !(i + 1 > head && i + 1 < next && i >= text && i < end && l.startsWith("- ")));
+    ok(cut.length < L.length);
     deepEqual(flips(base, grade(cut.join("\n"), truth)), ["figure-text Figure 3"]);
   });
 });
@@ -482,7 +469,7 @@ describe("reference keys in running text: a numbered list prints its keys, an au
 describe("pgfplots data blocks (2611.33402v1 Figures 2 to 5, TeX route): labels the figure prints, restated and checked", () => {
   const id = "2611.33402v1";
   const truth = textTruth(id);
-  const md = plusFigureLists(paperMd("tex", id));
+  const md = paperMd("tex", id);
   const FIGS = ["Figure 2", "Figure 3", "Figure 4", "Figure 5"];
   const grade = (m: string) => {
     const r = readPaperText(reg, m, truth);
@@ -508,8 +495,8 @@ describe("pgfplots data blocks (2611.33402v1 Figures 2 to 5, TeX route): labels 
     equal(base("slot", "plot-header").reason, "all 27 read as the truth says");
   });
   it("fail Figure 2 when its figure-text list leaves out a label the data block repeats", () => {
-    const n = at("+ Cost per build ($)", at(head2));
-    const g = grade(editLine(md, n, () => "+ ViBench"));
+    const n = at("- Cost per build ($)", at(head2));
+    const g = grade(editLine(md, n, () => "- ViBench"));
     equal(g("figure-text", "Figure 2").pass, false);
     match(g("figure-text", "Figure 2").reason, /leaves out \("cost per build"\)/);
   });
@@ -528,8 +515,8 @@ describe("pgfplots data blocks (2611.33402v1 Figures 2 to 5, TeX route): labels 
     match(x("slot", "plot-header").reason, /"series 1" heads the x column/);
   });
   it("read \"series {k}\" anywhere else as figure text, which fails as unprinted", () => {
-    const n = at("+ ViBench score", at(head2));
-    const g = grade(editLine(md, n, (l) => `${l}\n+ series 3`));
+    const n = at("- ViBench score", at(head2));
+    const g = grade(editLine(md, n, (l) => `${l}\n- series 3`));
     equal(g("figure-text", "Figure 2").pass, false);
     match(g("figure-text", "Figure 2").reason, /doesn't print \(L\d+ "series 3"\)/);
   });

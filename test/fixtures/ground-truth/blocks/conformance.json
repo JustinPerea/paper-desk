@@ -191,7 +191,7 @@
   },
   {
    "matcher": "figure-text-pdf/then/0",
-   "text": "+ Total: 128",
+   "text": "- Total: 128",
    "expect": [
     [
      "line",
@@ -202,7 +202,7 @@
   },
   {
    "matcher": "figure-text-pdf/then/0",
-   "text": "- Total: 128",
+   "text": "+ Total: 128",
    "expect": null
   },
   {
@@ -219,11 +219,27 @@
   {
    "matcher": "figure-text-vector/then/0/repeat/0",
    "text": "Panel 1 (`figures/probeagent_overview.pdf`):",
+   "expect": [
+    [
+     "k",
+     "int",
+     "1"
+    ],
+    [
+     "path",
+     "bundle-path",
+     "figures/probeagent_overview.pdf"
+    ]
+   ]
+  },
+  {
+   "matcher": "figure-text-vector/then/0/repeat/0",
+   "text": "Panel 1 (`../../work/pages/a.pdf`):",
    "expect": null
   },
   {
    "matcher": "figure-text-vector/then/0/repeat/1",
-   "text": "+ x^{2} + y_{i}",
+   "text": "- x^{2} + y_{i}",
    "expect": [
     [
      "line",
@@ -234,7 +250,7 @@
   },
   {
    "matcher": "unnumbered-image/then/0",
-   "text": "+ Seed tasks",
+   "text": "- Seed tasks",
    "expect": [
     [
      "line",
