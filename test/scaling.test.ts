@@ -1,7 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { performance } from "node:perf_hooks";
-import { assertScales } from "./support/scaling.ts";
+import { assertScales, cpuMs } from "./support/scaling.ts";
 
 // Results go here so that no call is optimized away.
 let sink = 0;
@@ -39,18 +38,27 @@ test("assertScales with ratio 1 fails when the big input costs more although a c
   const capped = (s: string) => () => linear(Math.min(s.length, 10_000))();
   const uncapped = (s: string) => () => linear(s.length)();
   const kept = "a".repeat(10_000);
-  const big = "a".repeat(400_000);
+  // long enough that a call takes several times constMs, so the uncapped side lands far over the limit
+  const big = "a".repeat(16_000_000);
   assertScales("capped", capped(kept), capped(big), 1);
-  assert.throws(() => assertScales("uncapped", uncapped(kept), uncapped(big), 1, { rounds: 3 }), assert.AssertionError);
+  assert.throws(
+    () => assertScales("uncapped", uncapped(kept), uncapped(big), 1, { rounds: 3 }),
+    (e: Error) => {
+      const m = /a call took ([\d.]+) ms on the big input .* = ([\d.]+) ms$/.exec(e.message);
+      assert.ok(m, e.message);
+      assert.ok(Number(m[1]) >= 5 * Number(m[2]), `not 5 times over the limit: ${e.message}`);
+      return true;
+    },
+  );
 });
 
 test("assertScales stops starting rounds once its time budget is spent, so a slow regression fails after a few calls", () => {
-  // a function that takes ms milliseconds of wall time and counts its calls
+  // a function that takes ms milliseconds of CPU time, the clock assertScales reads, and counts its calls
   const slow = (ms: number) => {
     const f = () => {
       f.calls++;
-      const end = performance.now() + ms;
-      while (performance.now() < end);
+      const end = cpuMs() + ms;
+      while (cpuMs() < end);
     };
     f.calls = 0;
     return f;

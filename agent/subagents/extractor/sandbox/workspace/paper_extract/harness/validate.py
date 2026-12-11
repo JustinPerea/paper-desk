@@ -39,10 +39,16 @@ man = json.loads((P / "work/manifest.json").read_text())
 md = (O / "paper.md").read_text()
 PDF = P / man.get("text_pdf", "raw/paper.pdf")   # PDF route on a scan: the OCRed copy
 EXCLUDE = [("arXiv identifier stamp in the page margin", r"arXiv:\d{4}\.\d{4,5}v\d+\s*\[[^\]\n]+\]\s*\d{1,2}\s+\w{3}\s+\d{4}")]
-# a glyph the PDF maps to no character prints as ⍰ (glyphs.py); the word it touches cannot be checked, so word pieces
-# joined to one are taken out on both sides and counted
-UNKNOWN_WORD = re.compile(r"[\w⍰]*⍰[\w⍰]*")
-UNKNOWN_RULE = "word pieces joined to a glyph the PDF maps to no character (⍰)"
+# a glyph the PDF maps to no character prints as ⍰ (glyphs.py) in paper.md and in the text this reads. It is a word
+# boundary on both sides, so the letters printed against it still count: paper.md's "𝑟̅⍰" and the text layer's "𝑟‾⍰"
+# both give the word r, although NFKD turns the spacing overline ‾ into a space and the combining one into nothing.
+# Taking out the word pieces joined to ⍰ instead lost that r on one side only.
+UNKNOWN = "\u2370"
+
+
+def unknown_as_space(t):
+    return t.replace(UNKNOWN, " ")
+
 
 # PyMuPDF rather than pdftotext: pdftotext always removes line-end hyphens (turning real compounds
 # like free-form into "freeform") and merges side-by-side captions; PyMuPDF keeps both as printed.
@@ -74,7 +80,7 @@ def stack_parts(m):
 
 def strip_md(t, stack_sep=" ", stack_lead=""):
     """Make Markdown/Unicode math tokenize the way the PDF text layer renders it."""
-    t = UNKNOWN_WORD.sub(" ", plain(t))
+    t = unknown_as_space(plain(t))
     t = re.sub(r"(\S)\[\^(\d+)\](?!:)", r"\1", t)               # footnote marks are dropped on both sides
     t = re.sub(r"(?m)^\[\^(\d+)\]:\s*", "", t)
     # raised citation and affiliation numbers after a word (dataset^{14}, changes^{16,17}): dropped like the PDF's
@@ -309,9 +315,7 @@ for pno, blocks in enumerate(page_blocks, 1):
     # URLs and DOIs broken over several lines, including right after "https:" (each pass joins one more line)
     while (t2 := re.sub(r"(https?:(?://)?\S*|\b10\.\d{4,9}/\S*)\n(\S+)", _url_join, t)) != t:
         t = t2
-    for m in UNKNOWN_WORD.finditer(t):
-        excluded[UNKNOWN_RULE] += len(norm(m.group(0)))
-    t = UNKNOWN_WORD.sub(" ", t)
+    t = unknown_as_space(t)
     for name, rx in EXCLUDE:
         for m in re.finditer(rx, t):
             excluded[name] += len(re.findall(r"[a-z0-9]+", m.group(0).lower()))

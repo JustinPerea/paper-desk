@@ -362,21 +362,26 @@ r = safe_exec.run(["tesseract", "--version"], capture_output=True, text=True)
 sys.exit(0 if r.returncode == 0 else "tesseract did not run through safe_exec")
 '`,
   // OCR as the figure checks run it: meaning.OCR_SETTINGS (--oem 1, one thread) reads words with this image's Tesseract
-  // and language data, and a second call gets the same words from the OCR cache.
+  // and language data, and a second call gets the same words from the OCR cache. Its folder is removed however the
+  // step ends, so the render and the cache entry stay out of the template's snapshot.
   `${VENV}/bin/python -I -c '
-import sys, tempfile
+import shutil, sys, tempfile
 from pathlib import Path
 import harness, pymupdf
 sys.path.insert(0, str(Path(harness.__file__).parent))
 import meaning
 d = Path(tempfile.mkdtemp())
-img = d / "page.png"
-pymupdf.open(sys.argv[1])[0].get_pixmap(dpi=300).save(img)
-words = meaning._ocr_words(img, d / "cache")
-if not words or meaning.WARNINGS:
-    sys.exit("OCR with meaning.OCR_SETTINGS read no word: " + "; ".join(meaning.WARNINGS))
-again = meaning._ocr_words(img, d / "cache")
-sys.exit(0 if again == words and len(list((d / "cache").glob("*.json"))) == 1 else "the OCR cache did not give the words back")
+try:
+    img = d / "page.png"
+    pymupdf.open(sys.argv[1])[0].get_pixmap(dpi=300).save(img)
+    words = meaning._ocr_words(img, d / "cache")
+    if not words or meaning.WARNINGS:
+        sys.exit("OCR with meaning.OCR_SETTINGS read no word: " + "; ".join(meaning.WARNINGS))
+    again = meaning._ocr_words(img, d / "cache")
+    same = again == words and len(list((d / "cache").glob("*.json"))) == 1
+finally:
+    shutil.rmtree(d)
+sys.exit(0 if same else "the OCR cache did not give the words back")
 ' "$S/smoke.pdf"`,
   // the sentinel run: its own scratch paper folder under $S, never a folder the snapshot keeps
   'M=$(mktemp) && L=$(mktemp) && W="$S/out/smoke" && mkdir -p "$W/agent"',
