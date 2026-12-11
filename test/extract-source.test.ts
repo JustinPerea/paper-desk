@@ -276,6 +276,12 @@ const badPaths: [string, string | Uint8Array, string][] = [
   ["a right-to-left override", "a\u202Eb.tex", "format_character"],
   ["a zero-width space", "a\u200Bb.tex", "format_character"],
   ["a byte order mark", "\uFEFFmain.tex", "format_character"],
+  ["texmf.cnf", "texmf.cnf", "reserved_name"],
+  ["biber.conf in a folder", "sec/biber.conf", "reserved_name"],
+  [".latexmkrc", ".latexmkrc", "reserved_name"],
+  ["latexmkrc", "latexmkrc", "reserved_name"],
+  ["a reserved name in another case", "TeXmf.CNF", "reserved_name"],
+  ["a reserved name as a folder", "latexmkrc/x.tex", "reserved_name"],
 ];
 for (const [label, name, reason] of badPaths) {
   test(`${label} is rejected`, () => {
@@ -382,6 +388,29 @@ test("the count is checked before the checksum: a bad checksum on the 2001st hea
   rejected(tar([...entries, { name: "bad", badChecksum: true }]), "too_many_members");
 });
 
+test("paths that differ only in case are duplicates, as on a case-insensitive file system", () => {
+  rejected(tar([file("A.tex"), file("a.tex")]), "duplicate_path");
+  rejected(tar([file("Main.TEX"), file("main.tex")]), "duplicate_path");
+  rejected(tar([file("stra\u00dfe.tex"), file("STRASSE.tex")]), "duplicate_path");
+  rejected(tar([dir("Sec/"), file("sec")]), "file_dir_conflict");
+  rejected(tar([file("Figs"), file("figs/a.png")]), "file_is_prefix");
+  // Each keeps its own spelling when the other is absent.
+  assert.deepEqual(unpacksTo(tar([file("Sec/A.tex"), file("sec2/a.tex")])).files.map((f) => f.path), ["Sec/A.tex", "sec2/a.tex"]);
+});
+
+test("only zero bytes may follow the end blocks: GNU tar's record padding passes, anything else is trailing data", () => {
+  const body = tar([file("main.tex")]);
+  const padded = new Uint8Array(10240);
+  padded.set(body);
+  assert.deepEqual(unpacksTo(padded).files.map((f) => f.path), ["main.tex"]);
+  assert.deepEqual(unpacksTo(gzipSync(padded)).files.map((f) => f.path), ["main.tex"]);
+  rejected(Buffer.concat([body, enc.encode("x")]), "trailing_data");
+  const late = new Uint8Array(padded);
+  late[10239] = 1;
+  rejected(late, "trailing_data");
+  rejected(gzipSync(Buffer.concat([body, tar([file("hidden.tex")])])), "trailing_data");
+});
+
 test("a member's data is never read past its limit: a huge declared size with no data fails on the cap, not on missing data", () => {
   rejected(tar([file("ok"), { name: "huge", size: 8 ** 11 - 1 }], false), "member_too_large");
 });
@@ -423,7 +452,7 @@ test("a good download is unpacked and its sha256 is of the downloaded bytes; one
   assert.equal(seen.length, 1);
   assert.equal(seen[0]!.url, SRC);
   assert.equal(seen[0]!.init?.redirect, "manual");
-  assert.deepEqual(seen[0]!.init?.headers, { "user-agent": USER_AGENT });
+  assert.deepEqual(seen[0]!.init?.headers, { "user-agent": USER_AGENT, "accept-encoding": "identity" });
   assert.ok(seen[0]!.init?.signal);
 });
 
@@ -443,6 +472,17 @@ test("a tar is typed by its bytes even when it is served as text/html", async ()
   fakeFetch([new Response(tar([file("a.tex")]) as BodyInit, { headers: { "content-type": "text/html" } })]);
   const r = await fetchArxivSource(ID);
   assert.ok(r.ok);
+});
+
+test("a response with any Content-Encoding is refused and its body never read", async () => {
+  for (const encoding of ["gzip", "x-gzip", "br", "identity"]) {
+    let pulled = false;
+    const body = new ReadableStream<Uint8Array>({ pull(c) { pulled = true; c.enqueue(good()); c.close(); } }, { highWaterMark: 0 });
+    fakeFetch([new Response(body, { headers: { "content-encoding": encoding } })]);
+    const r = await fetchArxivSource(ID);
+    assert.deepEqual(r, { ok: false, code: "source_fetch_unavailable", reason: "content_encoding" }, encoding);
+    assert.equal(pulled, false, `${encoding}: the body was read`);
+  }
 });
 
 test("a response that is not 200 is never read: an oversized 404 body is unavailable, not too large", async () => {

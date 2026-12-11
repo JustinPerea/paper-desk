@@ -24,6 +24,10 @@ const MAX_PATH_SEGMENTS = 16;
 /** A PAX or GNU long-name header carries one path; anything bigger is not one. */
 const MAX_META_BYTES = 8192;
 const BLOCK = 512;
+/** Files a TeX tool reads as its own configuration when one sits in the working folder. */
+const RESERVED_NAMES = new Set(["biber.conf", ".latexmkrc", "latexmkrc", "texmf.cnf"]);
+/** The key two paths share when a case-insensitive file system would see one file: NFC, then case folded. */
+const fold = (s: string) => s.normalize("NFC").toUpperCase().toLowerCase().normalize("NFC");
 
 export const sourceUrl = (id: string) => `https://arxiv.org/src/${id}`;
 
@@ -80,11 +84,12 @@ export async function fetchArxivSource(id: string): Promise<SourceFetch> {
     let res: Awaited<ReturnType<typeof fetchBoundedBytes>>;
     try {
       res = await fetchBoundedBytes(url, {
-        headers: { "user-agent": USER_AGENT },
+        headers: { "user-agent": USER_AGENT, "accept-encoding": "identity" },
         maxBytes: MAX_SOURCE_BYTES,
         timeoutMs: SOURCE_TIMEOUT_MS,
         redirect: "manual",
         onlyReadStatus: 200,
+        refuseContentEncoding: true,
       });
     } catch (e) {
       return e instanceof ResponseTooLargeError ? fail("source_fetch_too_large", "download_too_large") : fail("source_fetch_unavailable", "network");
@@ -101,6 +106,8 @@ export async function fetchArxivSource(id: string): Promise<SourceFetch> {
       continue;
     }
     if (res.status !== 200) return fail("source_fetch_unavailable", "status");
+    // Asked for identity: an encoded body would be decoded by fetch before the cap and the hash saw it.
+    if (res.contentEncoding !== null) return fail("source_fetch_unavailable", "content_encoding");
     const unpacked = unpackSource(res.bytes);
     if (!unpacked.ok) return unpacked;
     return { ...unpacked, sha256: createHash("sha256").update(res.bytes).digest("hex") };
@@ -169,6 +176,7 @@ function checkPath(raw: Uint8Array, isDir: boolean): { path: string; segments: s
     if (s === ".") return { reason: "dot_segment" };
     if (s === "..") return { reason: "dotdot_segment" };
     if (s.startsWith("-")) return { reason: "dash_segment" };
+    if (RESERVED_NAMES.has(fold(s))) return { reason: "reserved_name" };
   }
   return { path, segments };
 }
@@ -225,7 +233,8 @@ function parsePax(data: Uint8Array): { path: Uint8Array } | { reason: string } {
 
 /**
  * Reads a tar header by header and stops at the first limit or rule it breaks, without reading further. Regular files
- * and directories only. Needs the two zero blocks that end an archive; fewer means truncated.
+ * and directories only. Needs the two zero blocks that end an archive; fewer means truncated. Only zero bytes may
+ * follow them.
  */
 function readTar(b: Uint8Array): Unpacked {
   const files: SourceFile[] = [];
@@ -240,6 +249,8 @@ function readTar(b: Uint8Array): Unpacked {
       if (at + 2 * BLOCK > b.length) return reject("truncated");
       if (!isZero(b, at + BLOCK)) return reject("bad_end_marker");
       if (pendingPath !== null) return reject("dangling_path_header");
+      // GNU tar pads an archive to its record size with zeros; anything else after the end is refused.
+      for (let i = at + 2 * BLOCK; i < b.length; i++) if (b[i] !== 0) return reject("trailing_data");
       return { ok: true, kind: "tar", files };
     }
     if (++headers > MAX_SOURCE_MEMBERS) return reject("too_many_members");
@@ -300,12 +311,12 @@ function readTar(b: Uint8Array): Unpacked {
 
     const { path, segments } = checked;
     for (let i = 1; i < segments.length; i++) {
-      const prefixKey = segments.slice(0, i).join("/").normalize("NFC");
+      const prefixKey = fold(segments.slice(0, i).join("/"));
       const k = kinds.get(prefixKey);
       if (k === "file") return reject("file_is_prefix");
       if (k === undefined) kinds.set(prefixKey, "implicit");
     }
-    const key = path.normalize("NFC");
+    const key = fold(path);
     const existing = kinds.get(key);
     if (isDir) {
       if (existing === "file") return reject("file_dir_conflict");
