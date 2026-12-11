@@ -516,14 +516,18 @@ KIND_NAMES = {"section": "Section", "subsection": "Section", "subsubsection": "S
               "table": "Table", "figure": "Figure", "equation": "Equation", "theorem": "Theorem", "lemma": "Lemma",
               "proposition": "Proposition", "corollary": "Corollary", "definition": "Definition", "algorithm": "Algorithm"}
 
-# cleveref defaults + preamble \crefname/\Crefname overrides
-_pre_cref = tex.split("\\begin{document}", 1)[0] if "\\begin{document}" in tex else ""
-_cref_opts = set(re.findall(r"[A-Za-z]+", " ".join(re.findall(r"\\usepackage\s*\[([^\]]*)\]\s*\{cleveref\}", _pre_cref))))
+# cleveref defaults + \crefname/\Crefname overrides, read with the class and package files the source ships (2611.33896v1's
+# class loads cleveref with noabbrev)
+_pre_cref = STYLE_DEFS
+_cref_opts = set(re.findall(r"[A-Za-z]+", " ".join(re.findall(r"\\(?:usepackage|RequirePackage)\s*\[([^\]]*)\]\s*\{cleveref\}",
+                                                               _pre_cref))))
 _cref_noabbrev = "noabbrev" in _cref_opts
 _cref_cap = ("capitalize" in _cref_opts) or ("capitalise" in _cref_opts)
 CREF_LOWER = {
     "section": ("section", "sections"), "subsection": ("section", "sections"), "subsubsection": ("section", "sections"),
-    "appendix": ("section", "sections"), "subappendix": ("section", "sections"), "subsubappendix": ("section", "sections"),
+    # cleveref's English names: a section after \appendix is an appendix at every level
+    "appendix": ("appendix", "appendices"), "subappendix": ("appendix", "appendices"),
+    "subsubappendix": ("appendix", "appendices"),
     "table": ("table", "tables"),
     "figure": ("figure", "figures") if _cref_noabbrev else ("fig.", "figs."),
     "equation": ("equation", "equations") if _cref_noabbrev else ("eq.", "eqs."),
@@ -533,7 +537,8 @@ CREF_LOWER = {
 }
 CREF_UPPER = {
     "section": ("Section", "Sections"), "subsection": ("Section", "Sections"), "subsubsection": ("Section", "Sections"),
-    "appendix": ("Section", "Sections"), "subappendix": ("Section", "Sections"), "subsubappendix": ("Section", "Sections"),
+    "appendix": ("Appendix", "Appendices"), "subappendix": ("Appendix", "Appendices"),
+    "subsubappendix": ("Appendix", "Appendices"),
     "table": ("Table", "Tables"),
     "figure": ("Figure", "Figures"), "equation": ("Equation", "Equations"),
     "theorem": ("Theorem", "Theorems"), "lemma": ("Lemma", "Lemmas"),

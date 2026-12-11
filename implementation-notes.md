@@ -1075,5 +1075,8 @@ The `table` family samples: a caption start and one distinct cell per table. `ta
   environment its PDF does not print. A one-argument command whose name contains "abstract" and whose definition
   stores `#1` in a macro is taken as the abstract's holder; the paper's last call gives the text. `cell_to_text`
   drops a line break's `*` and `[length]` (`\\[2pt]` left "[2pt]" in 33896's abstract).
+- **Appendix references.** cleveref names a section after `\appendix` "Appendix" (lowercase "appendix") at every
+  level, as the installed cleveref.sty's English definitions do; the tables had "Section". Its options and `\crefname`
+  overrides are now read with the shipped class and package files too: 2611.33896v1's class loads it with `noabbrev`.
 - **Joining branches.** When a kept branch ends in a control word and the text after it starts with a letter, a space goes between them (`\ifpre\hline\fi` then `cell` would read as `\hlinecell`). The line end after `\fi` is dropped as TeX drops it.
 - **Tests.** `test/tex-conditionals.test.ts`: the scan, the markers, the value read from log lines, the resolution, a probe that compiles differently, and a paper written for the test built with real pdflatex (skipped without it). A second paper sets the flag inside table cells from macros, globally and for one cell only; its three table conditionals stay as written. Mutations, each caught: no level check, no nonce filter, no space when joining, no construct detection, no check of the probe's compile, no branch check, no prefix check, no guard, settings inside definitions not marked.

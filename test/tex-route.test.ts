@@ -390,3 +390,23 @@ test("an abstract the class takes as an argument is the bundle's abstract (2611.
     }
   }
 });
+
+test("\\cref names an appendix section Appendix, with the options the class loads cleveref with (2611.33896v1)", { skip }, () => {
+  const dir = paper({
+    "main.tex": "\\documentclass{lab}\n\\begin{document}\nSee \\Cref{sec:probe}, \\cref{sec:probe} and \\cref{fig:a}.\n" +
+      "\\begin{figure}\\includegraphics{a.png}\\caption{A.}\\label{fig:a}\\end{figure}\n" +
+      "\\appendix\n\\section{More}\\label{sec:more}\n\\subsection{Probe}\\label{sec:probe}\nText.\n\\end{document}\n",
+    "lab.cls": "\\LoadClass{article}\n\\RequirePackage{graphicx}\n\\RequirePackage[noabbrev,nameinlink]{cleveref}\n",
+    "a.png": "",
+  });
+  writeFileSync(join(dir, "build/main.aux"), "\\relax\n\\newlabel{fig:a}{{1}{1}}\n\\newlabel{fig:a@cref}{{[figure][1][]1}{[1][1][]1}}\n" +
+    "\\newlabel{sec:more}{{A}{2}}\n\\newlabel{sec:more@cref}{{[appendix][1][2147483647]A}{[1][2][]2}}\n" +
+    "\\newlabel{sec:probe}{{A.1}{2}}\n\\newlabel{sec:probe@cref}{{[subappendix][1][2147483647,1]A.1}{[1][2][]2}}\n");
+  try {
+    const r = prepare(dir);
+    assert.equal(r.status, 0, r.stderr);
+    assert.match(r.body, /See Appendix A\.1, appendix A\.1 and figure 1\./);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
