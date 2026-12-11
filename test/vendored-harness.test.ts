@@ -58,6 +58,12 @@ test("only safe_exec.py starts other programs", () => {
   assert.deepEqual(python.filter((p) => basename(p) !== "safe_exec.py" && spawn.test(read(p))).map(rel), []);
 });
 
+test("the TeX route runs pandoc with --sandbox", () => {
+  const calls = [...read(join(HARNESS, "assemble.py")).matchAll(/safe_exec\.run\(\["pandoc", ([^\]]*)\]/g)];
+  assert.equal(calls.length, 1);
+  assert.match(calls[0]![1]!, /^"--sandbox", /);
+});
+
 test("safe_exec allows the harness's own Python and a fixed list of tools from PATH", () => {
   const src = read(join(HARNESS, "safe_exec.py"));
   const block = /^TOOLS = frozenset\(\{([\s\S]*?)\}\)/m.exec(src);
