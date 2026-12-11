@@ -109,7 +109,7 @@
    ],
    "flags": [
     {"row": null, "why": "Subscripts (max, build, 0, +, −, nn, m, ±) read on the page image; the script-candidates list for page 23 matches them. Symbols are italic math letters, written as plain Unicode."},
-    {"row": null, "why": "AGENT BEHAVIOUR is printed in small caps; written in capitals."},
+    {"row": null, "why": "AGENT BEHAVIOUR is printed in small caps; written in capitals. The text layer gives 'AGENT BEHAViOUR' (the small-cap i maps to a lowercase i); the page image shows every letter as the same small capital (acceptance lane, 2026-12-10)."},
     {"row": 14, "why": "Last row sits below a thin rule inside the grid; recorded as a body row."},
     {"row": 6, "why": "Value printed as '3 / 6' with spaces; row 8 value '2/3' printed without."}
    ]

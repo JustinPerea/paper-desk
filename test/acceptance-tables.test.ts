@@ -218,6 +218,23 @@ describe("the header/body boundary is tied to the header's text", () => {
     ok(!v.pass && /header, column 2: printed "Approx\. MDE \(quality\)", grid "\(quality\) Approx\. MDE"/.test(v.reason), v.reason);
     const w = cells([["", "Approx. MDE"], ["Notes", "(quality)"], ["Distinct DB per instance", "Extraction"], ["Claim grounding", "Workflow"]]);
     ok(w.pass, "a label on the second printed line of its column is still that column's text");
+    ok(!cells([["Notes", "Approx. MDE (quality)"], ["Distinct DB per instance", "Extraction"], ["Claim grounding", "Workflow"]].map((r) => [r[1]!, r[0]!])).pass);
+  });
+  it("cells: a compound broken after its hyphen joins up; a word hyphenated at the wrap does not", () => {
+    const t = { ...truth, rows: [{ part: "header" as const, cells: ["Hand-offs", "Approx. integrations"] }, ...truth.rows.slice(1)] };
+    const cells = (rows: string[][]) => {
+      const b = oneTable(rows);
+      try {
+        return checkTableGrids(b.dir, ["Table 1"], [t]).find((v) => v.family === "table-cells")!;
+      } finally {
+        b.done();
+      }
+    };
+    const body = [["Distinct DB per instance", "Extraction"], ["Claim grounding", "Workflow"]];
+    ok(cells([["Hand-", "Approx. integrations"], ["offs", ""], ...body]).pass);
+    ok(cells([["Hand-offs", "Approx. integrations"], ...body]).pass);
+    ok(!cells([["Hand-", "Approx. inte-"], ["offs", "grations"], ...body]).pass);
+    ok(!cells([["Hand- offs", "Approx. integrations"], ...body]).pass);
   });
   it("fails an extra header line that hides a dropped body row", () => {
     const v = run([["Notes", "Approx. MDE"], ["", "(quality)"], ["Distinct DB per instance", "Extraction"]]);
@@ -328,8 +345,8 @@ describe("mutant pairs on the PR #38 bundle", () => {
   });
   it("Table 1: the group label moved to the leftmost column of its span and the wrap space removed turns table-cells into a PASS", () => {
     const before = pick(run(), "table-cells", "Table 1");
-    ok(!before.pass && /header row 1, column 2: printed "Extraction challenges", grid ""/.test(before.reason), before.reason);
-    ok(/header row 2, column 4: printed "Cross-references", grid "Cross- references"/.test(before.reason), before.reason);
+    ok(!before.pass && /header, column 2: printed "Extraction challenges Long lists", grid "Long lists"/.test(before.reason), before.reason);
+    ok(/header, column 4: printed "Cross-references", grid "Extraction challenges Cross- references"/.test(before.reason), before.reason);
     const after = pick(
       run((d) =>
         edit(d, "parts/table01.md", (t) =>

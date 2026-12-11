@@ -7,9 +7,9 @@
  *   (wrapped labels joined) and `header_lines` (one row per printed line) rows whose letters and digits are exactly
  *   the printed header's.
  * - `table-numbers`: the multiset of numbers in the bundle grid equals the multiset printed in the table's grid.
- * - `table-cells`: every cell reads as printed, at its printed row and column (`cellKey` on both sides). The header is
- *   compared row by row when the grid has its logical rows, and column by column, top to bottom, when a wrapped label
- *   comes out as a row per printed line.
+ * - `table-cells`: every cell reads as printed (`cellKey` on both sides). Body and group cells are compared at their
+ *   printed row and column. The header is compared column by column, each column's text read top to bottom, since a
+ *   label that wraps inside the header may come out on one row or on a row per printed line.
  *
  * Numbers come from one tokenizer, `numberTokens`, used on the truth's cells and the bundle's alike. A raised or
  * lowered run (`^{1}`, `_{2}`, `<sup>1</sup>`, a Unicode superscript digit) is a token of its own, so a footnote mark
@@ -129,14 +129,17 @@ function excess(a: string[], b: string[]): string[] {
 }
 
 /**
- * The letters and digits of a text as a sorted multiset: NFKC after the script markup is unwrapped, lower-cased.
- * Indifferent to how wrapped labels are split into lines or rows, to spans' placement and to hyphens at a wrap.
+ * The letters and digits of a text as a sorted multiset: NFKC after the script markup is unwrapped, accents removed,
+ * lower-cased. Indifferent to how wrapped labels are split into lines or rows, to spans' placement, to hyphens at a
+ * wrap and to accents (`table-cells` compares those).
  */
 export function alnumKey(s: string): string {
   const t = s
     .replace(/<\/?(?:sup|sub)>/gi, " ")
     .replace(/[\^_]\{([^{}]*)\}/g, " $1 ")
     .normalize("NFKC")
+    .normalize("NFD")
+    .replace(/\p{M}/gu, "")
     .toLowerCase();
   return [...(t.match(/[\p{L}\p{N}]/gu) ?? [])].sort().join("");
 }
@@ -266,23 +269,24 @@ const quote = (s: string): string => JSON.stringify(s.length > 60 ? `${s.slice(0
  * The `table-cells` verdict for a grid whose shape lets it be aligned with the truth: `head` header rows (between
  * header_rows and header_lines), then body rows and columns as printed. Null reason when every cell reads as printed.
  */
+/**
+ * A column's header text, top to bottom. Fragments join with a space, except after one that ends in a hyphen: a
+ * compound broken at a line end ("Hand-" over "offs") reads "Hand-offs", while "inte-" over "grations" stays wrong.
+ */
+const columnText = (cells: string[]): string =>
+  cells
+    .map((c) => c.trim())
+    .filter((c) => c !== "")
+    .reduce((acc, c) => (acc === "" ? c : /[-\u2010\u2011]$/.test(acc) ? acc + c : `${acc} ${c}`), "");
+
 function cellMismatches(g: TableGridTruth, rows: string[][], head: number): string[] {
   const out: string[] = [];
   const truthHead = g.rows.slice(0, g.header_rows);
-  if (head === g.header_rows) {
-    truthHead.forEach((r, i) =>
-      r.cells.forEach((c, j) => {
-        const have = rows[i]?.[j] ?? "";
-        if (cellKey(have) !== cellKey(c)) out.push(`header row ${i + 1}, column ${j + 1}: printed ${quote(c)}, grid ${quote(have)}`);
-      }),
-    );
-  } else {
-    // a wrapped label came out as a row per printed line: compare each column's header text, top to bottom
-    for (let j = 0; j < g.columns; j++) {
-      const want = truthHead.map((r) => r.cells[j] ?? "").filter((c) => c.trim() !== "").join(" ");
-      const have = rows.slice(0, head).map((r) => r[j] ?? "").filter((c) => c.trim() !== "").join(" ");
-      if (cellKey(have) !== cellKey(want)) out.push(`header, column ${j + 1}: printed ${quote(want)}, grid ${quote(have)}`);
-    }
+  // the header by column: which printed line a wrapped label's words sit on is layout, not content
+  for (let j = 0; j < g.columns; j++) {
+    const want = columnText(truthHead.map((r) => r.cells[j] ?? ""));
+    const have = columnText(rows.slice(0, head).map((r) => r[j] ?? ""));
+    if (cellKey(have) !== cellKey(want)) out.push(`header, column ${j + 1}: printed ${quote(want)}, grid ${quote(have)}`);
   }
   g.rows.slice(g.header_rows).forEach((r, i) =>
     r.cells.forEach((c, j) => {

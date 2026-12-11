@@ -52,6 +52,7 @@ How the rows were read, on 2026-12-10:
 
 - One reader per paper worked only from the PDF, page images at 150 dpi, 300 dpi crops it made itself, and `pdftotext -layout` of each page. It saw no converter output and no HTML. It could copy ordinary words and digits from the text layer, and checked every digit on the image.
 - A cell spanning several columns is in the leftmost one, with `""` in the rest. A cell centred across several rows is in the top row it covers. Text that wraps inside a cell is one cell, and a word hyphenated at the wrap is written whole.
+- Small capitals are written as capitals, as they appear on the page.
 - Raised text is written `^{…}` and lowered text `_{…}`, each read on a crop. A list of the page's small or off-baseline spans, taken from the text layer, pointed to places to look. A minus sign is U+2212 whatever glyph is printed, and a dash meaning "no value" is kept as printed.
 - `header_rows` counts logical header rows, with a wrapped label as one row. `header_lines` counts the header's printed text lines. A label centred between the two lines of a wrapped neighbour is not a line of its own (2611.33791v1 Tables 1, 3, 4 and 6 have one; each is flagged).
 - Each reader ran a self-check: every row has `columns` cells, and the numbers in its rows equal the numbers in the text-layer lines of the grid. Where neighbouring text shared those lines (side-by-side tables in 2611.33402v1, prose beside a table), the difference was read on the image and is in `flags[]`.
