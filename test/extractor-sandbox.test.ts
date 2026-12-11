@@ -37,8 +37,10 @@ test("the extractor pins the same uv build as the renderer, as literals in its o
  * extractor's model has no shell and no file tools, and its one tool takes an arXiv id and runs fixed harness
  * commands. A subagent has only what its own folder gives it (tools/, skills/, connections/, subagents/, extensions/)
  * plus eve's default tools unless defaultTools is false. If this test has to change, revisit the cache's trust model.
- * The TeX route also writes into the paper folder, from the paper's source archive, which an attacker can shape: its
- * unpack must write only under its own folder, never into cache/ocr or a folder above it.
+ * The TeX route also writes into the paper folder, from the paper's source archive, which an attacker can shape: every
+ * member goes through sourceFilePath, under sourceDir (raw/src), in agent/lib/extract-source.ts, never into cache/ocr or
+ * a folder above it. test/extract-source.test.ts holds both: raw/src is no ancestor of cache/ocr, and a member named
+ * cache/ocr/… lands under raw/src while one that climbs out is refused.
  */
 test("the extractor's model has one tool, extract_pdf, which takes only an arXiv id, and no default tools", () => {
   assert.deepEqual(readdirSync(join(ROOT, EXTRACTOR)).sort(), ["agent.ts", "instructions.md", "sandbox", "tools"]);
