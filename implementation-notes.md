@@ -1677,7 +1677,8 @@ Rules beyond the limits: regular files and directories only (every other typefla
   `harness/blocks.json`; `agent/lib/blocks.ts` holds the same strings, since agent code can't read workspace
   files, and a test holds the two equal. Both strings contain characters outside the alphabet. After rendering,
   the file must hold the open and close strings exactly once per block written, alternating; otherwise no file is
-  written. That covers a printed line, label or caption that holds a block string. Outside those strings the file
+  written. `esc` writes paper text's `<` and `>` escaped, so a printed line, label or caption never holds a block
+  string, and this check is a guard. Outside those strings the file
   may hold no `<!--`, `-->` or `--!>` at all, escaped or not, so no paper text can open or close a comment either:
   not as written, and not in the plain view #47's prose rules read before they look for comments (`_plain`:
   invisible characters removed, HTML references decoded, backslash escapes resolved, combining marks dropped), where
@@ -1687,17 +1688,20 @@ Rules beyond the limits: regular files and directories only (every other typefla
   coordinator sent it to the build lane); this check keeps #55's files out of it either way.
 - Paper text is escaped where code places it: the printed-line list, a box's and an arrow's text, names in table
   cells and bold labels, panel titles, axis titles, legend labels, line names, bar categories and series. `esc`
-  backslash-escapes, wherever they are, `\` `` ` `` `*` `_` `[` `<` `~` `&` `|` `@` and the `http:`, `https:` and
-  `www.` of a GFM autolink; at the start of the string it also escapes a heading's `#`, a quote's `>`, a list's
+  backslash-escapes, wherever they are, `\` `` ` `` `*` `_` `[` `]` `<` `>` `~` `&` `|` `@` and the `http:`,
+  `https:` and `www.` of a GFM autolink; at the start of the string it also escapes a heading's `#`, a list's
   `-`, `+` or `1.`/`1)`, and a rule's `---`; it reads a line break as a space (code's paper text is cleaned to one
   line before it gets here, so that is a second guard), and it trims both ends. A CommonMark and GFM parser (micromark 4.0.3
   with micromark-extension-gfm 3.0.0, devDependencies used only by `test/figure-markdown.test.ts`) checks that
   1,500 seeded strings over all of ASCII punctuation, and a list of probes for each construct, render as
   themselves in every place code puts paper text, and that a whole rendered file whose printed lines, names and
   chart labels are those probes holds only code's tags (`p`, `ul`, `li`, `strong`, the table tags) and the declared
-  comments. Removing any one escape, start rule or the trim fails that test; `]`, `>` mid-line and `=` at the
-  start were tried and are not needed (without `[` nothing opens a link, and one line can't be a setext
-  underline).
+  comments. Removing any other escape, a start rule or the trim fails that test. That parser needs neither `]` nor
+  `>` escaped mid-line; both are escaped everywhere all the same (coordinator, 2026-12-11), since GitHub's renderer,
+  other viewers and agents read the bundle too. Both readers here undo every backslash escape of ASCII punctuation:
+  `plainView`, and `meaning.py`'s figure-text check through prose_rules' `_ESCAPE`. A test holds both classes equal
+  to ASCII punctuation and round-trips `\]`, `\>`, `\*\*` and `\\`. `=` at the start was tried and is not needed
+  (one line can't be a setext underline).
 - The chart JSON's other strings are checked where piece 1 reads them: a marker's legend group (the label of the
   legend entry drawn in its style) is cleaned to one line like every other label, and a marker or legend shape must
   be a harness shape name (lowercase words joined by `_`, at most 40 characters), else the chart file is unreadable
@@ -1735,8 +1739,8 @@ Rules beyond the limits: regular files and directories only (every other typefla
   model string and in a printed line and checks no problem holds it. `retryMessage` sends the list back as one JSON
   value after a fixed label.
 - `renderFigure` writes `figures/<id>.md` and the data files from the input, the answer and the chart files. Code
-  writes the axes, legend, values, every printed line in the list (a line a box or arrow holds stays in the list
-  too; `meaning.py` finds a line whose characters were escaped by its letters and digits in order), the
+  writes the axes, legend, values, every printed line in the list (`meaning.py` reads the file's backslash escapes
+  as the characters they stand for, so an escaped line is found as printed), the
   `clipped_vertices` sentence, the "read off the image" sentence, and how values were measured. None of code's
   sentences holds a digit.
 - A figure with no printed lines and no crop takes no answer: the model would have seen only the caption, and
@@ -1853,6 +1857,10 @@ Rules beyond the limits: regular files and directories only (every other typefla
   drawn, so it is the one that can grow: 75 KB on 2611.33791's Figure 14). In data/<a>_<letter>_points.json the
   letter reads as a panel unless <a>_<letter> is itself a figure id, so a figure id ending in _ and one lowercase
   letter is ambiguous there.
+- A figure whose paper text trips the comment check gets no file, with a reason code, not a retry: nothing the model
+  writes can change it. The case is a printed `-->` or `<!--`, which `esc` writes as `--\>` or `\<!--`, and the
+  plain view reads as a marker. No figure of the six papers does, before or after `]` and `>` were escaped
+  (0 of 44 figures either way, with a planted `-->` as the control).
 - The model never sees the report's text: per round it gets refusal codes by field position, for its own fields
   only, from a fixed list, as `retryMessage` does for code's own refusals. A report carries paper text and the
   checks' wording, and across rounds it would let the model probe the validator.
@@ -1864,24 +1872,38 @@ Rules beyond the limits: regular files and directories only (every other typefla
   comment, and an unbalanced or nested pair, still fails. The scan calls the build lane's `declared_pair_spans(text,
   path)`, which its agent-text rule (any HTML comment, processing instruction, CDATA section, declaration or tag
   with attributes fails) also calls, so there is one exemption, not two; the text between the pair is still checked
-  in every view (coordinator, 2026-12-11). Every acceptance family drops the block's text. Adding `blocks.json` changes the extractor template's
-  key, so the next `eve build` builds a new template.
+  in every view (coordinator, 2026-12-11). Every acceptance family drops the block's text. The agent-text rule also
+  fails any tag but a bare `br`, `sub`, `sup`, `b`, `i`, `em` or `strong`, and any Markdown line that begins with
+  HTML; `declared_pair_spans` is blanked before every part of it, the line-start part included, so a declared
+  marker may stand at the start of a line (build lane, 2026-12-11). The renderer's block lines start with a fixed
+  prefix, and `esc` escapes paper text's `<`. Adding `blocks.json` changes the extractor template's key, so the next
+  `eve build` builds a new template.
 - `meaning.py`'s "read off the image" acceptance must key on code's sentence outside the model block, never on
   anything inside it, and piece 3 needs a test where a reading holding that sentence, for a figure with no printed
   lines and no crop, is refused. Piece 3 makes no model call for such a figure (`answerFigure` refuses it anyway).
 - `meaning.py` compares a points file's names with the table's first cells as written, so a name with an escaped
-  character finds no row: the renderer drops those points from the data file (the table keeps them), and
-  `meaning.py`'s figure-text check finds such a line by its letters and digits, except a line of two or more
-  escaped characters only (`**`, `[]`), which it would miss. Reading Markdown backslash escapes as the characters
-  they stand for in both places fixes both.
+  character finds no row: the renderer drops those points from the data file (the table keeps them). Reading the
+  escapes there too would let those points stay. The figure-text check reads them since this PR:
+  `figure_line_finder` makes one pass from the left that resolves each escape of ASCII punctuation (prose_rules'
+  `_ESCAPE`, imported, so there is one definition) and drops only an unescaped `**` or backtick. A line of
+  punctuation only (`->`, `**`) is found when the file lists it and missing when it doesn't. Before, such a line
+  escaped was never found, since the check matched an escaped line only by its letters and digits. The check
+  also reads the transcription's text for the OCR of a vector figure's render, so both reads come from one
+  function, `transcription_views`. Moving them into `figure_line_finder` alone left the OCR step reading names
+  that no longer existed, and every paper with a PDF-sourced figure stopped at the meaning checks; the unit tests
+  call only `figure_line_finder`, so the set c regrade was what showed it. A test now runs the whole
+  `check_figure_text` on a temporary paper folder with a PDF-sourced figure (`test/support/figure_text_check.py`,
+  with PyMuPDF and the OCR call stubbed), so that path runs in the suite.
 - `;` stays in rule 1's closed alphabet: the renderer joins digit-ended printed lines with "; ".
 - No diagram structure in the bundle until it is checked from the drawing (coordinator, 2026-12-11). Nothing
   verifies a box, an arrow or nesting today: `checkFigureOutput` checks only that an arrow joins two box ids and
   owns its label lines, the rendered arrow sentence is printed lines (so the text checks pass for any pair), and
-  `meaning.py` reads no structure. Piece 3 writes each figure's printed lines and reading but no boxes, arrows or
-  nesting, for vector and raster figures alike, with a test that an answer holding boxes and arrows installs a file
-  without them. #55 keeps the schema's box and arrow types, since it changes no run. Raster figures (no drawing in
-  the chart file) never get structure.
+  `meaning.py` reads no structure. The renderer writes each figure's printed lines and reading but no boxes, arrows
+  or nesting, for vector and raster figures alike: the Structure and Arrows sections are written only with
+  `RenderOptions.structure`, and a test fails if any code outside the tests sets it. Another renders a diagram
+  answer with nested boxes and an arrow and finds neither section, every printed line still listed. #55 keeps the
+  schema's box and arrow types and their checks. Raster figures (no drawing in the chart file) never get
+  structure.
 - Measured structure for vector figures is its own piece after piece 3, in this order: (a) piece 1 measures each
   drawn arrow (id, head, tail, shaft) and box regions from drawn outlines, not nearest words; (b) the schema names a
   measured arrow id plus its two boxes, and a drawn arrow left unassigned is a refusal naming its id; (c) the TS
