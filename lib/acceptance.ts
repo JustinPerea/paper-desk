@@ -167,11 +167,11 @@ export function normHeading(s: string): string {
     nfkc(s)
       .replace(/\*/g, "")
       .replace(/\s+/g, " ")
-      // TeX sets a relation in math with space around it ("δ = 0.75"); a route that copies the source writes "δ=0.75"
-      .replace(/ ?([=<>≤≥≈≠∈]) ?/g, "$1")
       .trim()
       // a period right after the section number ("1. Introduction") is typography: some routes print it, some do not
       .replace(/^(\d+(?:\.\d+)*|[A-Z](?:\.\d+)*)\.(?=\s)/, "$1")
+      // TeX sets a relation in math with space around it ("δ = 0.75"); a route that copies the source writes "δ=0.75"
+      .replace(/ ?([=<>≤≥≈≠∈]) ?/g, "$1")
       .toLowerCase()
   );
 }

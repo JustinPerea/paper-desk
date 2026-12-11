@@ -43,6 +43,26 @@ describe("Markdown blocks", () => {
     equal(b?.items, 1);
     equal(b?.itemStart, true);
   });
+  it("count a tab after a list or quote marker to the next multiple of four columns", () => {
+    const md = "-\titem\n\t```\n\tcode **x**\n\t```\n";
+    deepEqual(kinds(md), ["paragraph@0", "code@1"]);
+    equal(mdBlocks(md)[1]?.items, 1);
+    deepEqual(mdBlocks(md)[0]?.lines, ["-\titem"]);
+    deepEqual(kinds("1.\tx\n\t```\n\tcode\n\t```"), ["paragraph@0", "code@1"]);
+    // CommonMark example 6: the tab after ">" fills three columns, so the second leaves an indented code block "  foo"
+    deepEqual(mdBlocks(">\t\tfoo")[0]?.content, ["  foo"]);
+  });
+  it("let a list item interrupt a paragraph only with text and, if ordered, from 1", () => {
+    deepEqual(mdBlocks("foo\n2019. bar **x**\n")[0]?.content, ["foo", "2019. bar **x**"]);
+    deepEqual(kinds("foo\n*\nbar"), ["paragraph@0"]);
+    deepEqual(kinds("foo\n1. bar"), ["paragraph@0", "paragraph@1"]);
+    deepEqual(kinds("- a\n2. b"), ["paragraph@0", "paragraph@1"]);
+  });
+  it("end a list item that opens with a blank line at the next blank line", () => {
+    equal(mdBlocks("-\n\n  text")[0]?.items, 0);
+    equal(mdBlocks("-\n  text")[0]?.items, 1);
+    equal(mdBlocks("- a\n\n  text")[1]?.items, 1);
+  });
   it("end a paragraph at a thematic break, never reading it as a list item", () => {
     deepEqual(kinds("a\n- - -\nb\n***\nc"), ["paragraph@0", "paragraph@2", "paragraph@4"]);
   });

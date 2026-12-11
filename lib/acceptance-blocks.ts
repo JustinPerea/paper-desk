@@ -6,12 +6,14 @@
  *
  * Containers: a quote ("> ", up to three spaces before it) and a list item ("- ", "1. "; its content column is where
  * the text after the marker starts). A line stays in a container while it carries the quote marker or is indented to
- * the item's content column, or while it is a blank line inside an item, or continues a paragraph lazily. Inside a
- * container, a fence may be indented up to three columns past the content column, and four columns past it begin an
- * indented code block unless a paragraph is open (an indented line can't interrupt a paragraph).
+ * the item's content column, or while it is a blank line inside an item that holds a block already, or continues a
+ * paragraph lazily. Inside a container, a fence may be indented up to three columns past the content column, and four
+ * columns past it begin an indented code block unless a paragraph is open (an indented line can't interrupt a paragraph).
+ * A list item can interrupt a paragraph only when it has text and, if ordered, starts at 1 ("foo\n2019. bar" is one
+ * paragraph). Tabs count to the next multiple of four columns, after a marker too ("-\tx", "1.\tx").
  *
  * Not modelled, because no check depends on them: HTML blocks, setext headings (the underline is read as a thematic
- * break, which ends the paragraph either way), link reference definitions, and a list item that opens with a blank line.
+ * break, which ends the paragraph either way) and link reference definitions.
  */
 
 export type BlockKind = "paragraph" | "heading" | "code" | "table";
@@ -33,15 +35,16 @@ export interface MdBlock {
   info?: string;
 }
 
-type Container = { type: "quote" } | { type: "item"; col: number };
+/** An item is `empty` until a block opens in it: a blank line then ends it ("-\n\n  text" leaves "text" outside). */
+type Container = { type: "quote" } | { type: "item"; col: number; empty: boolean };
 
-/** Leading tabs expanded to the next multiple of four columns. */
+/** Every tab expanded to the next multiple of four columns, counted from the start of the line, so a tab after a quote
+ * or list marker counts the columns it fills there. */
 function expandTabs(line: string): string {
-  const lead = /^[ \t]*/.exec(line)?.[0] ?? "";
-  if (!lead.includes("\t")) return line;
-  let col = 0;
-  for (const c of lead) col = c === "\t" ? col + 4 - (col % 4) : col + 1;
-  return " ".repeat(col) + line.slice(lead.length);
+  if (!line.includes("\t")) return line;
+  let out = "";
+  for (const c of line) out += c === "\t" ? " ".repeat(4 - (out.length % 4)) : c;
+  return out;
 }
 
 const indentOf = (s: string): number => (/^ */.exec(s)?.[0].length ?? 0);
@@ -72,8 +75,12 @@ export function mdBlocks(md: string): MdBlock[] {
     fence = null;
     indented = false;
   };
+  const filled = (): void => {
+    for (const c of stack) if (c.type === "item") c.empty = false;
+  };
   const open = (kind: BlockKind, n: number, line: string, content: string, info?: string): void => {
     close();
+    filled();
     const quotes = stack.filter((c) => c.type === "quote").length;
     leaf = { kind, start: n, lines: [line], content: [content], quotes, items: stack.length - quotes, itemStart: pendingItem };
     if (info !== undefined) leaf.info = info;
@@ -84,17 +91,17 @@ export function mdBlocks(md: string): MdBlock[] {
     (leaf as MdBlock).content.push(content);
   };
 
-  md.split("\n").forEach((raw, n) => {
-    const line = expandTabs(raw);
+  md.split("\n").forEach((line, n) => {
     // 1. the open containers this line continues
-    let rest = line;
+    let rest = expandTabs(line);
     let matched = 0;
     for (const c of stack) {
       if (c.type === "quote") {
         const m = QUOTE.exec(rest);
         if (!m) break;
-        rest = expandTabs(rest.slice(m[0].length));
+        rest = rest.slice(m[0].length);
       } else if (rest.trim() === "") {
+        if (c.empty) break;
         rest = "";
       } else if (indentOf(rest) >= c.col) {
         rest = rest.slice(c.col);
@@ -125,18 +132,24 @@ export function mdBlocks(md: string): MdBlock[] {
       const q = QUOTE.exec(rest);
       if (q) {
         close();
+        filled();
         stack.push({ type: "quote" });
-        rest = expandTabs(rest.slice(q[0].length));
+        rest = rest.slice(q[0].length);
         continue;
       }
       if (THEMATIC.test(rest)) break;
       const it = ITEM.exec(rest);
-      // an empty item or an ordered item other than 1 can't interrupt a paragraph; neither matters here, so any marker opens
-      if (it && !(it[3] === "" && leaf !== null && (leaf as MdBlock).kind === "paragraph")) {
+      const marker = (it?.[2] ?? "") as string;
+      const blank = it !== null && rest.slice(it[0].length).trim() === "";
+      // an open paragraph here would take the line as its next line: an item without text, or ordered from any number but
+      // 1, can't interrupt it
+      const continues = leaf !== null && (leaf as MdBlock).kind === "paragraph" && (blank || (/^\d/.test(marker) && parseInt(marker, 10) !== 1));
+      if (it && !continues) {
         close();
-        const spaces = (it[3] as string).length;
-        const width = (it[1] as string).length + (it[2] as string).length + (spaces >= 5 || spaces === 0 ? 1 : spaces);
-        stack.push({ type: "item", col: width });
+        filled();
+        const spaces = blank ? 0 : (it[3] as string).length;
+        const width = (it[1] as string).length + marker.length + (spaces >= 5 || spaces === 0 ? 1 : spaces);
+        stack.push({ type: "item", col: width, empty: true });
         rest = rest.slice(Math.min(rest.length, width));
         pendingItem = true;
         continue;

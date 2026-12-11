@@ -570,6 +570,8 @@ describe("failing mutants: one change turns a PASS into a FAIL", () => {
     notEqual(normHeading("δ = 0.75"), normHeading("δ = 0.7 5"));
     notEqual(normHeading("δ = 0.75"), normHeading("δ ≤ 0.75"));
     notEqual(normHeading("a - b"), normHeading("a-b"));
+    // the section number is read before the spacing goes
+    equal(normHeading("1. < foo"), normHeading("1 < foo"));
   });
 
   it("heading: a heading inside a code fence is not a heading", () => {
