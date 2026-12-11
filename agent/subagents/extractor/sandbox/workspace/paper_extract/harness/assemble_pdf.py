@@ -1222,34 +1222,65 @@ _chars = {}
 
 
 def page_chars(pno):
-    """A page's characters as printed, (character, bbox, font size), from the PDF's rawdict. The spans raw_spans and
-    line_spans give carry no characters: text_dict (pdftext.py) keeps only each span's text."""
+    """A page's printed characters, (character, bbox, font size, font name), from the PDF's rawdict. The spans
+    raw_spans and line_spans give carry no characters: text_dict (pdftext.py) keeps only each span's text. Text drawn
+    invisibly (alpha 0: render mode 3, as a scan's OCR layer is drawn over the page image) prints nothing and is left
+    out: its font is the one the OCR tool chose, not the one on the page."""
     if pno not in _chars:
-        _chars[pno] = [(c["c"], c["bbox"], s["size"]) for b in doc[pno].get_text("rawdict")["blocks"]
-                       for l in b.get("lines", []) for s in l["spans"] for c in s["chars"]]
+        _chars[pno] = [(c["c"], c["bbox"], s["size"], s["font"]) for b in doc[pno].get_text("rawdict")["blocks"]
+                       for l in b.get("lines", []) for s in l["spans"] if s.get("alpha", 255) for c in s["chars"]]
     return _chars[pno]
 
 
-def letter_widths(it):
-    """The advance widths, as a share of the font size, of the narrow letters (i l j t f r I) and of the wide ones
-    (m w M W) a block prints, read from the PDF's own characters (page_chars): those whose centre is on one of the
-    block's lines, each line's box padded as line_spans pads it."""
+_pitch = None
+
+
+def font_pitch(font):
+    """Whether a font is fixed-width (monospaced: True, False, or None when unclassified), measured on the narrow and
+    wide letters the whole document prints in it, so a font that prints only a few of them in one block is still
+    classified. The name is only the key that groups a font's glyphs: neither it nor the font's fixed-pitch flag is read
+    (LMMono10 reports flags 12, Inconsolata 4)."""
+    global _pitch
+    if _pitch is None:
+        narrow, wide = {}, {}
+        for pno in range(len(doc)):
+            for ch, bb, size, f in page_chars(pno):
+                if ch in NARROW_LETTERS or ch in WIDE_LETTERS:
+                    (narrow if ch in NARROW_LETTERS else wide).setdefault(f, []).append((bb[2] - bb[0]) / max(size, 1e-6))
+        _pitch = {f: monospaced(narrow.get(f, []), wide.get(f, [])) for f in set(narrow) | set(wide)}
+    return _pitch.get(font)
+
+
+def fixed_width_block(it):
+    """True when a block is printed in a fixed-width font: each of its lines with 8 or more letters has 90% of them in
+    fonts font_pitch measures as fixed-width, and at least one line has 8. A paragraph with code or a URL inline in it
+    has a line mostly in its text font, and so has an author's name above a typewriter address. Letters are the PDF's
+    own characters (page_chars) whose centre is on one of the block's lines, each line's box padded as line_spans pads
+    it; a short line (a brace, x = f(y) in the math font) says too little and is not judged."""
     boxes = [pymupdf.Rect(l["bbox"]) + (-0.5, -1.5, 0.5, 1.5) for l in it["box"].textlines or []]
-    narrow, wide = [], []
-    for ch, bb, size in page_chars(it["page"] - 1):
-        if ch in NARROW_LETTERS or ch in WIDE_LETTERS:
+    if not boxes:
+        return False
+    whole = pymupdf.Rect(boxes[0])
+    for r in boxes[1:]:
+        whole |= r
+    lines = [[0, 0] for _ in boxes]          # [letters, letters in a fixed-width font]
+    for ch, bb, size, font in page_chars(it["page"] - 1):
+        if ch.isascii() and ch.isalpha():
             p = pymupdf.Point((bb[0] + bb[2]) / 2, (bb[1] + bb[3]) / 2)
-            if any(r.contains(p) for r in boxes):
-                (narrow if ch in NARROW_LETTERS else wide).append((bb[2] - bb[0]) / max(size, 1e-6))
-    return narrow, wide
+            if whole.contains(p):
+                k = next((k for k, r in enumerate(boxes) if r.contains(p)), None)
+                if k is not None:
+                    lines[k][0] += 1
+                    lines[k][1] += font_pitch(font) is True
+    judged = [(n, m) for n, m in lines if n >= 8]
+    return bool(judged) and all(m >= 0.9 * n for n, m in judged)
 
 
 def monospaced(narrow, wide):
-    """True when a block's letters are set in a fixed-width font: the narrow letters' median advance is at least 0.9
-    of the wide ones'. A proportional font gives 0.3 to 0.65, and so does a paragraph with code inline in it; under
-    0.75 is False. None, left unclassified, with fewer than 4 narrow or 2 wide letters or between the two bounds.
-    Only letters are read: digits have one width in most proportional fonts too, so a block of numbers never counts.
-    The font's name and its fixed-pitch flag are not read: LMMono10 reports flags 12 and Inconsolata 4."""
+    """True when a font is fixed-width: the narrow letters' median advance is at least 0.9 of the wide ones'. A
+    proportional font gives 0.3 to 0.65; under 0.75 is False. None, left unclassified, with fewer than 4 narrow or 2
+    wide letters or between the two bounds. Only letters are read: digits have one width in most proportional fonts
+    too."""
     if len(narrow) < 4 or len(wide) < 2:
         return None
     r = sorted(narrow)[len(narrow) // 2] / sorted(wide)[len(wide) // 2]
@@ -1568,7 +1599,7 @@ for it in items:
         refs.append(text)
         ref_src.setdefault(str(it["page"]), []).extend(lines)
         continue
-    if cls in ("text", "list-item") and monospaced(*letter_widths(it)):
+    if cls in ("text", "list-item") and fixed_width_block(it):
         flush()
         out.append(code_block(lines))     # a code listing printed in the text (2611.27106v1's Listings 2 to 5)
         continue

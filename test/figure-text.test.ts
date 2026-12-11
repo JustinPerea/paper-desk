@@ -6,7 +6,7 @@ import { hasPython, runPython } from "./support/python";
 
 /**
  * Text a figure or a code listing prints, kept out of the body's paragraphs and headings
- * (harness/assemble_pdf.py): a block set in a fixed-width font is a code fence (monospaced, code_block), and a
+ * (harness/assemble_pdf.py): a block set in a fixed-width font is a code fence (fixed_width_block, code_block), and a
  * captioned figure takes the labels and text the layout model gave as separate blocks (claim_figure_text).
  * test/support/figure-text-cases.py runs them on the blocks below.
  */
@@ -20,8 +20,8 @@ type Block = { cls: string; rect: Box; spans: Span[]; lines?: string[]; caption?
 type Claim = { region: Box; caption: Box; prose?: Box[]; objs?: Box[]; clips?: Box[]; words?: [string, Box][]; blocks: Block[] };
 type TextBlock = { bbox: Box; lines: { bbox: Box; spans: [string, number][] }[] };
 type Prose = { width: number; size: number; blocks: TextBlock[]; points: [number, number][] };
-type Request = { mono?: [string, number][][]; mono_below?: [string, number][]; crop?: { region: Box; claimed: [Box, string[]][]; has_text: boolean }[]; fence?: string[][]; claims?: Claim[]; prose?: Prose[] };
-type Result = { mono: (boolean | null)[]; crop: [Box, string[]][]; fence: string[]; claims: { claimed: [string, string][]; cut: string[] }[]; prose: boolean[][] };
+type Request = { mono?: [string, number, string][][][]; mono_below?: [string, number, string][]; mono_doc?: [string, number, string][]; crop?: { region: Box; claimed: [Box, string[]][]; has_text: boolean }[]; fence?: string[][]; claims?: Claim[]; prose?: Prose[] };
+type Result = { mono: boolean[]; crop: [Box, string[]][]; fence: string[]; claims: { claimed: [string, string][]; cut: string[] }[]; prose: boolean[][] };
 
 function run(req: Request): Result {
   const r = runPython([join(ROOT, "test/support/figure-text-cases.py"), HARNESS], { input: JSON.stringify(req) });
@@ -29,31 +29,44 @@ function run(req: Request): Result {
   return JSON.parse(r.stdout) as Result;
 }
 
-/** A block's characters, each letter's advance as a share of the font size: fixed width or a proportional font's. */
-const chars = (text: string, width: (c: string) => number): [string, number][] => [...text].map((c) => [c, width(c)]);
+/** A line's characters in one font, each letter's advance as a share of the font size. */
+type Ch = [string, number, string];
+const chars = (text: string, width: (c: string) => number, font: string): Ch[] => [...text].map((c) => [c, width(c), font]);
 const FIXED = () => 0.525;
 const PROPORTIONAL = (c: string) =>
-  (({ i: 0.28, l: 0.28, j: 0.31, t: 0.39, f: 0.31, r: 0.39, I: 0.36, m: 0.83, w: 0.72, M: 0.92, W: 1.03 }) as Record<string, number>)[c] ??
-  (/\d/.test(c) ? 0.5 : 0.5);
+  (({ i: 0.28, l: 0.28, j: 0.31, t: 0.39, f: 0.31, r: 0.39, I: 0.36, m: 0.83, w: 0.72, M: 0.92, W: 1.03 }) as Record<string, number>)[c] ?? 0.5;
+const tt = (text: string, font = "LMMono10-Regular") => chars(text, FIXED, font);
+const rm = (text: string) => chars(text, PROPORTIONAL, "LMRoman10-Regular");
 
-test("a block set in a fixed-width font is code; one in a proportional font, or with too few letters, is not", { skip }, () => {
+test("a block is code when each of its lines is set in a fixed-width font, measured on the document's letters", { skip }, () => {
   // Advances measured on 2611.27106v1 page 25: LMMono10 gives the narrow and wide letters one width (1.00), the
-  // paper's LMRoman10 paragraphs 0.33 to 0.63. A table of numbers in a proportional font has digits of one width,
-  // which says nothing, and few letters, so it is left unclassified. Mutants caught: deciding at 0.75 fences the
-  // paragraph with code in it (0.8); no minimum count classifies the short line; reading digits as letters of two
-  // widths (1 narrow, 0 wide) fences the table; reading the page's characters off the block's lines takes in the
-  // paragraph line printed under each block, and the listing is no longer code.
+  // paper's LMRoman10 paragraphs 0.33 to 0.63. Each font is classified once, on every narrow and wide letter the
+  // document prints in it; a block is code when each of its lines with 8 or more letters has 90% of them in a
+  // fixed-width font. Mutants caught: deciding a font's pitch at 0.75 (the in-between font); no minimum count of a
+  // font's letters (the font that prints two narrow letters); measuring a font on the block's page only (the listing
+  // whose font prints its narrow letters on page 2); judging short lines (the listing with x = f(y) in the math
+  // font); no line judged counting as code (id: tl); taking a line at half its letters fixed-width (the reference
+  // with a URL); pooling the letters of the block's lines (the author's name over two addresses); counting a font
+  // left unclassified as fixed-width; reading the page's characters off the block's lines (the paragraph line
+  // printed under each block,
+  // counted in the listing's line).
   const out = run({
-    mono_below: chars("The runner writes each completed row before the next call, mostly with new ids.", PROPORTIONAL),
+    mono_below: rm("The runner writes each completed row before the next call, mostly with new ids."),
+    mono_doc: tt("make bench MODE=warm --all --pilot --wait", "Inconsolata"),
     mono: [
-      chars("# Resume uses the same id and validates compatible metadata:", FIXED),
-      chars("The runner writes each completed row before the next call.", PROPORTIONAL),
-      chars("Method Win 10.1 11.0 10.0 100.1 0.10 1.01 11.10 10.01", PROPORTIONAL),
-      chars("id: tl", FIXED),
-      chars("run with --resume to continue it", (c) => (c === "m" || c === "w" ? 0.6 : 0.48)),
+      [tt("# Resume uses the same id and validates compatible metadata:")],
+      [rm("The runner writes each completed row before the next call.")],
+      [rm("Method Win 10.1 11.0 10.0 100.1 0.10 1.01 11.10 10.01")],
+      [tt("id: tl")],
+      [chars("run with --resume to continue it", (c) => (c === "m" || c === "w" ? 0.6 : 0.48), "Between")],
+      [tt("for row in completed_rows:"), tt("    pass"), chars("x = f(y)", PROPORTIONAL, "CMMI10")],
+      [[...rm("[12] Survey Office, "), ...tt("https://www.example.org/explore/regions")]],
+      [rm("Ada Byron"), tt("ada.lovelace@analytical-engine-society.example.org"), tt("babbage@analytical-engine-society.example.org")],
+      [tt("cd bench && python -m venv venv", "Inconsolata")],
+      [tt("swim wing", "Sparse")],
     ],
   });
-  assert.deepEqual(out.mono, [true, false, null, null, null]);
+  assert.deepEqual(out.mono, [true, false, false, false, false, true, false, false, true, false]);
 });
 
 /**
@@ -61,13 +74,14 @@ test("a block set in a fixed-width font is code; one in a proportional font, or 
  * It needs the harness's Python environment: PAPER_EXTRACT_PYTHON names its interpreter (CI sets it).
  */
 const EXTRACT_PY = process.env.PAPER_EXTRACT_PYTHON;
-test("a listing in Courier is code and a paragraph in Helvetica is not, read from a real PDF's characters", { skip: !EXTRACT_PY && "PAPER_EXTRACT_PYTHON is not set" }, () => {
-  // pdftext.text_dict keeps no characters on its spans, so letter_widths reads them from the page's rawdict
-  // (page_chars). Mutant caught: reading the characters off the spans line_spans gives (the listing reads as
-  // unclassified, null).
+test("a listing in Courier is code, and a paragraph in Helvetica or invisible Courier is not, read from a real PDF's characters", { skip: !EXTRACT_PY && "PAPER_EXTRACT_PYTHON is not set" }, () => {
+  // pdftext.text_dict keeps no characters on its spans, so the rule reads them from the page's rawdict (page_chars).
+  // The third line is Courier drawn invisibly (render mode 3), as a scan's OCR layer is: it prints nothing, so its font
+  // says nothing about the page. Mutants caught: reading the characters off the spans line_spans gives (the listing is
+  // not code); reading invisible text (the third line is code).
   const r = runPython([join(ROOT, "test/support/listing-chars.py"), HARNESS], { python: EXTRACT_PY });
   assert.equal(r.status, 0, r.stderr);
-  assert.deepEqual(JSON.parse(r.stdout).mono, [true, false]);
+  assert.deepEqual(JSON.parse(r.stdout).mono, [true, false, false]);
 });
 
 test("a code block keeps its lines, and its fence is longer than any backticks inside", { skip }, () => {

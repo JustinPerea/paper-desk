@@ -1,9 +1,11 @@
-"""Runs the PDF route's rules for text a figure or a code listing prints (harness/assemble_pdf.py): monospaced and
-code_block, and claim_figure_text, on made-up blocks, without PyMuPDF.
+"""Runs the PDF route's rules for text a figure or a code listing prints (harness/assemble_pdf.py): fixed_width_block
+(with font_pitch and monospaced) and code_block, and claim_figure_text, on made-up blocks, without PyMuPDF.
 
 Usage: python3 -I -B figure-text-cases.py <harness dir>, with a JSON object on stdin:
-  mono:   [[[char, advance as a share of the font size], ...]]   one block's characters, at 10 pt, on one line
-  mono_below: [[char, advance], ...]                             a line the page prints under each of those blocks
+  mono:   [[[[char, advance as a share of the font size, font], ...], ...]]   one block's lines of characters, at 10 pt
+          on page 1 (line k at y 20k to 20k + 10); fixed_width_block on each block
+  mono_below: [[char, advance, font], ...]                       a line page 1 prints under each of those blocks (y 200)
+  mono_doc: [[char, advance, font], ...]                         a line page 2 prints, which font_pitch also reads
   fence:  [[line, ...]]                                          code_block on these lines
   crop:   [{region, claimed: [[rect, [line, ...]], ...], has_text}]   crop_with_claims: [crop, text listed beside it]
   claims: [{region, caption, prose?, objs?, clips?, words?, blocks: [{cls, rect, spans: [[text, font, size, bbox?], ...],
@@ -14,7 +16,7 @@ Usage: python3 -I -B figure-text-cases.py <harness dir>, with a JSON object on s
           caption: true is a table's caption
   prose:  [{width, size, blocks: [{bbox, lines: [{bbox, spans: [[text, size]]}]}], points: [[x, y]]}]
           prose_line_boxes on text-layer blocks, and whether each point is on one of the boxes it gives
-Prints {"mono": [true | false | null], "fence": [text], "claims": [{"claimed": [[text, rule]], "cut": [text]}],
+Prints {"mono": [true | false], "fence": [text], "claims": [{"claimed": [[text, rule]], "cut": [text]}],
 "prose": [[bool]]}:
 for claims, the blocks the figure takes with the rule that took each, and what is left of each block that lost
 spans to the figure or its caption. The functions are read from assemble_pdf.py's source (ast), as assemble_pdf.py is
@@ -71,7 +73,7 @@ class Rect:
 req = json.load(sys.stdin)
 src = open(sys.argv[1] + "/assemble_pdf.py", encoding="utf-8").read()
 WANT = {"join_lines", "sec_number", "_spans", "_style", "span_style", "body_style", "inside", "_centre",
-        "in_prose_block", "claim_figure_text", "letter_widths", "monospaced", "code_block", "SECNUM",
+        "in_prose_block", "claim_figure_text", "fixed_width_block", "font_pitch", "_pitch", "monospaced", "code_block", "SECNUM",
         "prose_line_boxes", "clip_growth", "crop_growth", "crop_with_claims",
         "NARROW_LETTERS", "WIDE_LETTERS"}
 A = {"re": re, "Counter": Counter, "hyphenation": hy, "EVIDENCE": hy.Evidence(),
@@ -100,21 +102,23 @@ def text_part(it, keep, cls):
 A["_text_part"] = text_part
 out = {}
 def printed(chars, y):
-    """Characters set at 10 pt on one line, at y to y + 10, each after the one before."""
+    """Characters set at 10 pt on one line, at y to y + 10, each after the one before: (char, bbox, size, font)."""
     out, x = [], 0.0
-    for c, w in chars:
-        out.append((c, (x, y, x + w * 10.0, y + 10), 10.0))
+    for c, w, font in chars:
+        out.append((c, (x, y, x + w * 10.0, y + 10), 10.0, font))
         x += w * 10.0
     return out
 
 
 out["mono"] = []
-for chars in req.get("mono", []):
-    # the block's line at y 0 to 10; the page also prints mono_below's line under it, at y 20 to 30
-    A["page_chars"] = lambda pno, c=printed(chars, 0) + printed(req.get("mono_below", []), 20): c
-    width = sum(w for _, w in chars) * 10.0
-    out["mono"].append(A["monospaced"](*A["letter_widths"](
-        {"page": 1, "box": types.SimpleNamespace(textlines=[{"bbox": (0, 0, width, 10), "spans": []}])})))
+A["doc"] = [None, None]
+for block in req.get("mono", []):
+    page1 = [c for k, line in enumerate(block) for c in printed(line, 20 * k)] + printed(req.get("mono_below", []), 200)
+    pages = [page1, printed(req.get("mono_doc", []), 0)]
+    A["page_chars"] = lambda pno, pages=pages: pages[pno]
+    A["_pitch"] = None           # font_pitch measures each made-up document afresh
+    tl = [{"bbox": (0, 20 * k, sum(w for _, w, _ in line) * 10.0, 20 * k + 10), "spans": []} for k, line in enumerate(block)]
+    out["mono"].append(A["fixed_width_block"]({"page": 1, "box": types.SimpleNamespace(textlines=tl)}))
 out["fence"] = [A["code_block"](lines) for lines in req.get("fence", [])]
 out["crop"] = []
 for c in req.get("crop", []):
