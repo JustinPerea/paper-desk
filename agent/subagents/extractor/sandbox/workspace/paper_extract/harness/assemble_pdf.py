@@ -1103,6 +1103,137 @@ def flush():
         pending_floats.clear()
 
 
+# ---------- section headings the layout model labelled list-item or text ----------
+SECNUM = re.compile(r"^(\d+(?:\.\d+)*|[A-Z](?:\.\d+)+)\.?\s+(?=[^\W\d_])")
+
+
+def sec_number(text):
+    """A heading's section number as a tuple ("4", "2") when the text starts with one and a word follows, else None."""
+    m = SECNUM.match(text)
+    return tuple(m.group(1).split(".")) if m else None
+
+
+def _next_part(p):
+    return str(int(p) + 1) if p.isdigit() else chr(ord(p) + 1) if len(p) == 1 and p.isalpha() and p < "Z" else None
+
+
+def follows(a, b):
+    """Whether section number b can be the heading right after a: a's first child (4.1 → 4.1.1), the next number at a's
+    level (4.1 → 4.2) or at a level above it (4.1 → 5). a is None before the first numbered heading, where only a
+    first number (1, A) can come."""
+    if a is None:
+        return b in (("1",), ("A",))
+    if b == a + ("1",):
+        return True
+    return any(len(b) == n and b[:n - 1] == a[:n - 1] and b[n - 1] == _next_part(a[n - 1]) for n in range(1, len(a) + 1))
+
+
+def _spans(it):
+    pno = it["page"] - 1
+    return [s for l in it["box"].textlines or [] for s in line_spans(l, pno) if s.get("text", "").strip()]
+
+
+def _style(s):
+    return re.sub(r"^[A-Z]{6}\+", "", s.get("font", "")), round(s.get("size", 0), 1)
+
+
+def span_style(it):
+    """The set of (font, size) a block's printed spans use: a numbered heading prints its number and words in the
+    paper's heading style (2611.27139v1: the number at 10 pt, the words in 8 pt small capitals)."""
+    return frozenset(_style(s) for s in _spans(it))
+
+
+def body_style(items):
+    """The (font, size) that prints the most characters of the paper's text blocks."""
+    n = Counter()
+    for it in items:
+        if it["cls"] == "text":
+            for s in _spans(it):
+                n[_style(s)] += len(s["text"].strip())
+    return n.most_common(1)[0][0] if n else None
+
+
+TOC_LINE = re.compile(r"(?:\.\s*){3,}|…|\s\d+$")
+
+
+def numbered_headings(items):
+    """Blocks the layout model labelled list-item or text that are section headings: one printed line starting with a
+    section number that fills a gap in the paper's sequence of numbered headings (1, [2], 2.1; 4.1, [4.2, 4.3], 4.4)
+    and set in exactly the spans' style of a section-header block of the same depth. 2611.27139v1 prints "2 ROLE
+    INTEGRITY AND THE RI-BENCH SCENARIOS", "4.2 COURT: …" and "4.3 PARLIAMENT: …" in its heading style and the
+    layout model labels them list-item. Not taken: a numbered list item, which rarely fills such a gap and is set
+    in the body's style (so a paper whose headings are set in the body's style gets nothing from this rule); a
+    contents line, which ends with a page number or dot leaders; anything in the reference list. Returns the set of
+    id(block)."""
+    heads = [it for it in items if not it.get("owned") and it["cls"] == "section-header" and it["lines"]
+             and sec_number(join_lines(it["lines"]))]
+    body = frozenset([body_style(items)])
+    styles = {}
+    for it in heads:
+        styles.setdefault(len(sec_number(join_lines(it["lines"]))), set()).add(span_style(it))
+    head_ids = {id(h) for h in heads}
+    seq, in_list = [], False
+    for it in items:
+        if it.get("owned") or not it["lines"]:
+            continue
+        t = join_lines(it["lines"])
+        if it["cls"] in ("section-header", "title"):
+            in_list = bool(REFHEAD.match(t))
+        if id(it) in head_ids:
+            seq.append((sec_number(t), it, False))
+        elif it["cls"] in ("list-item", "text") and not in_list and len(it["lines"]) == 1 and (n := sec_number(t)) \
+                and not TOC_LINE.search(t) and (st := span_style(it)) != body and st in styles.get(len(n), ()):
+            seq.append((n, it, True))
+    out, prev = set(), None
+    for k, (n, it, cand) in enumerate(seq):
+        if cand:
+            nxt = seq[k + 1][0] if k + 1 < len(seq) else None
+            if not (follows(prev, n) and (nxt is None or follows(n, nxt))):
+                continue
+            out.add(id(it))
+        prev = n
+    return out
+
+
+def indented_headings(items):
+    """Unnumbered section-header blocks that are lines of an indented passage, such as a quoted prompt: 2611.33402v1
+    page 11 prints "Work the worker handles well — hand these off by default" inside the prompt excerpt under "Prose
+    guidance, …", at x 327.5, with the excerpt's blocks before and after it at 327.7 and 327.6 and the column's edge
+    at 306.1. The column edges are where the paper's numbered headings start. A heading at least one body em right of
+    its column's edge, whose blocks just before and after it on the page are text starting where it does (within
+    1.5 pt), is a line of that passage. A centred heading has body text at the edge around it, a heading at the edge
+    (the excerpt's own title) is kept, and a numbered heading starts an edge of its own. Returns the set of
+    id(block)."""
+    body = body_style(items)
+    edges = sorted({round(it["rect"].x0, 1) for it in items if it["cls"] == "section-header" and it["lines"]
+                    and sec_number(join_lines(it["lines"]))})
+    if not body or not edges:
+        return set()
+    live = [it for it in items if not it.get("owned") and it["lines"]]
+    out = set()
+    for k, it in enumerate(live):
+        if it["cls"] != "section-header":
+            continue
+        x = it["rect"].x0
+        edge = max((e for e in edges if e <= x + 1.5), default=None)
+        if edge is None or x - edge < body[1]:
+            continue
+        near = [live[j] for j in (k - 1, k + 1) if 0 <= j < len(live)]
+        if len(near) == 2 and all(n["page"] == it["page"] and n["cls"] in ("text", "list-item")
+                                  and abs(n["rect"].x0 - x) <= 1.5 for n in near):
+            out.add(id(it))
+    return out
+
+
+_promoted = numbered_headings(items)
+for it in items:
+    if id(it) in _promoted:
+        it["cls"] = "section-header"
+_demoted = indented_headings(items)
+for it in items:
+    if id(it) in _demoted:
+        it["cls"] = "text"
+
 prev_it = None
 for it in items:
     cls, lines = it["cls"], it["lines"]
