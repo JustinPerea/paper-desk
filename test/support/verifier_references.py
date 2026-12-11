@@ -9,7 +9,8 @@ a note in page 2's bottom band, a passage printed on pages 4 and 5, an arXiv-sty
 printed in page 4's right margin, and "3" in page 3's last sentence. The base paper.md holds every printed line but
 the page numbers, the running head and the stamp, and the manifest's furniture list names those as the layout model
 would. Each other case leaves one printed line, or part of one, out of paper.md; some also add a furniture entry that
-names it. Two cases add an agent overview that cites a number.
+names it. Two cases add an agent overview that cites a number. A second paper prints ten lines of text on each page
+over a running foot of 13 words (9% of its words) or 6 (4%).
 """
 import json
 import random
@@ -97,15 +98,15 @@ def manifest():
             "equation_engine": "not installed", "title_block": {"source_text": TITLE}, "references_source": {}}
 
 
-def bundle(d, paras, man):
+def bundle(d, paras, man, pdf="paper.pdf", title=TITLE):
     shutil.rmtree(d, ignore_errors=True)
     for sub in ("raw", "work", "out"):
         (d / sub).mkdir(parents=True)
-    shutil.copy(ROOT / "paper.pdf", d / "raw/paper.pdf")
+    shutil.copy(ROOT / pdf, d / "raw/paper.pdf")
     (d / "raw/no_tex_source").write_text("")
     (d / "work/manifest.json").write_text(json.dumps(man))
-    meta = {"title": TITLE, "id": "2611.99999"}
-    Views(d / "out", meta, man).write(f"# {TITLE}\n\n" + "\n\n".join(paras) + "\n")
+    meta = {"title": title, "id": "2611.99999"}
+    Views(d / "out", meta, man).write(f"# {title}\n\n" + "\n\n".join(paras) + "\n")
 
 
 def validate(d):
@@ -168,6 +169,31 @@ OUT["an overview with a number printed in the text"] = case(
     "overview-3", agent={"overview.md": "The widget scores settled after 3 rounds of review.\n"})
 OUT["an overview with a number printed only as a page number"] = case(
     "overview-5", agent={"overview.md": "The widget scores settled after 5 rounds of review.\n"})
+
+# a second paper: ten lines of text on each page over a one-line running foot, long or short
+SHORT = {p: [sentence(7) + " " + sentence(5) for _ in range(10)] for p in range(1, 7)}
+FEET = {"long": "Widget Letters, the quarterly of the widget ranking society, volume nine, spring.",
+        "short": "Widget Letters, volume nine, spring."}
+
+
+def make_footed(path, foot):
+    doc = pymupdf.open()
+    for p in range(1, 7):
+        page = doc.new_page(width=612, height=792)
+        if p == 1:
+            page.insert_text((72, 120), TITLE, fontsize=16, fontname="helv")
+        for k, line in enumerate(SHORT[p]):
+            page.insert_text((72, 160 + 14 * k), line, fontsize=10, fontname="helv")
+        page.insert_text((72, 740), foot, fontsize=8, fontname="helv")
+    doc.save(path)
+
+
+for _k, _foot in FEET.items():
+    make_footed(ROOT / f"footed-{_k}.pdf", _foot)
+    _m = manifest()
+    _m["furniture"] = []
+    bundle(ROOT / f"footed-{_k}", [" ".join(SHORT[p]) for p in range(1, 7)], _m, pdf=f"footed-{_k}.pdf")
+    OUT[f"a paper whose running foot is {_k}"] = validate(ROOT / f"footed-{_k}")
 
 
 def lone_note_mark():

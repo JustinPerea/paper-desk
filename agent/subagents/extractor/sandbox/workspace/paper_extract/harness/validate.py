@@ -326,6 +326,10 @@ FURNITURE_RULE = {furniture.PAGE_NUMBER: "page furniture: page numbers (listed i
                   furniture.ARXIV: "page furniture: arXiv identifier stamp in the page margin",
                   furniture.REPEAT: "page furniture: table header rows printed again on a continuation page (listed in "
                                     "the report)"}
+# a backstop on those rules: of the 26 PDF-route and 18 TeX-route bundles graded when it was set, none has more than
+# 4.0% of its PDF words in page furniture (1602.03837, a long running head on every page); a paper with more than twice
+# that fails
+FURNITURE_CAP = 0.08
 furniture_lines = []   # (1-based page, reason, text as printed)
 page_blocks = []
 for pno, td in enumerate(_tds):
@@ -1039,6 +1043,11 @@ if furniture_lines:
     for p, why, txt in furniture_lines:
         groups.setdefault((why, "" if why == furniture.PAGE_NUMBER else " ".join(txt.split())[:120]), []).append(p)
     report += [f"- {why}" + (f" `{t}`" if t else "") + f": p{', p'.join(map(str, ps))}" for (why, t), ps in groups.items()]
+_furn_n = sum(n for name, n in excluded.items() if name in FURNITURE_RULE.values())
+if _furn_n > FURNITURE_CAP * tot:
+    report += ["", f"- page furniture: {_furn_n} of the PDF's {tot} words ({_furn_n / tot:.1%}), more than the "
+                   f"{FURNITURE_CAP:.0%} a paper's furniture may take: FAIL"]
+    failures.append("too much page furniture")
 # the manifest's furniture list is a nomination only: each one is counted as confirmed when every word of it is in
 # furniture the rule found on that page, and the report names the others by page and kind, not by their text
 _furn_words = defaultdict(set)

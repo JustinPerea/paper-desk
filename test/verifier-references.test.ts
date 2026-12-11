@@ -191,6 +191,14 @@ test("printed text left out of paper.md fails as unaccounted text: an arXiv-styl
   }
 });
 
+test("a paper with more than 8% of its words in page furniture fails", GATE, () => {
+  // a running foot of 13 words over ten lines of text a page (9.0% of the words), and one of 6 (4.0%)
+  const g = at("a paper whose running foot is long");
+  assert.equal(g.verdict, "FAIL");
+  assert.deepEqual(g.failures, ["too much page furniture"]);
+  assert.equal(at("a paper whose running foot is short").verdict, "PASS");
+});
+
 test("agent text: a number the paper prints only as a page number is not in the paper", GATE, () => {
   assert.equal(at("an overview with a number printed in the text").verdict, "PASS");
   const g = at("an overview with a number printed only as a page number");
