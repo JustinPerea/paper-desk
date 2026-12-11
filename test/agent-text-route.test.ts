@@ -251,7 +251,7 @@ test("no harness module puts the strings of agent/data or agent/claims.json into
   // looked at again.
   const MENTION = /agent\/data|A \/ "data"|\("data",|claims\.json/;
   const CHECKERS = new Set(["agent_data.py", "claims_check.py", "meaning.py", "prose_rules.py", "validate.py"]);
-  const PATH_ONLY = /\.exists\(\)|\.glob\(|^for sub, dest in \(\("data", pathlib\.Path\(O\) \/ "figures"\), \("code", pathlib\.Path\(O\) \/ "code"\)\):$|^"""agent\/data\/\* into out\/figures and agent\/code\/\* into out\/code: /;
+  const PATH_ONLY = /\.exists\(\)|\.glob\(|^for sub, dest in \(\("data", pathlib\.Path\(O\) \/ "figures"\), \("code", pathlib\.Path\(O\) \/ "code"\)\):$|^"""agent\/data\/\* into out\/figures and agent\/code\/\* into out\/code: plotted data and code derived from the paper\.$/;
   const mentions = readdirSync(HARNESS).filter((f) => f.endsWith(".py")).flatMap((f) =>
     readFileSync(join(HARNESS, f), "utf8").split("\n").filter((l) => MENTION.test(l)).map((l) => [f, l.trim()] as const));
   assert.deepEqual([...new Set(mentions.map(([f]) => f).filter((f) => !CHECKERS.has(f)))].sort(), ["agent_files.py", "assemble.py", "assemble_pdf.py"]);
