@@ -98,17 +98,25 @@ export function hyphenTokens(s: string): string[] {
 
 /**
  * Emphasis unwrapped where CommonMark pairs it: within a paragraph, a heading, a list item or one cell of a pipe table,
- * never across them. So "**eval**uation" reads "evaluation" and "MATH-*500*" "MATH-500".
+ * never across them, and never in a fenced code block. So "**eval**uation" reads "evaluation" and "MATH-*500*"
+ * "MATH-500".
  */
 function unwrapBlocks(md: string): string {
   const out: string[] = [];
   let para: string[] = [];
+  let fence: string | null = null;
   const flush = (): void => {
     if (para.length > 0) out.push(unwrapEmphasis(para.join("\n")));
     para = [];
   };
   for (const line of md.split("\n")) {
-    if (/^\s*\|/.test(line)) {
+    const f = /^\s{0,3}(`{3,}|~{3,})/.exec(line)?.[1];
+    if (fence !== null || f !== undefined) {
+      flush();
+      out.push(line);
+      if (fence === null) fence = f as string;
+      else if (f !== undefined && f[0] === fence[0] && f.length >= fence.length && line.trim() === f) fence = null;
+    } else if (/^\s*\|/.test(line)) {
       flush();
       out.push(line.split(/(?<!\\)\|/).map(unwrapEmphasis).join("|"));
     } else if (line.trim() === "") {

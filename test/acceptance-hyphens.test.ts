@@ -54,6 +54,8 @@ describe("hyphen tokens", () => {
     equal(renderedText("| a*b | c*d |"), "| a*b | c*d |");
     equal(renderedText("| *a* | b |"), "| a | b |");
     equal(renderedText("5.1*–6.2* and 419\\*"), "5.1*–6.2* and 419*");
+    equal(renderedText("```py\nx**2 + y**2\n```\nthe **eval**uation"), "```py\nx**2 + y**2\n```\nthe evaluation");
+    equal(renderedText("~~~~\na *b* c\n~~~\nd *e* f\n~~~~\ng *h* i"), "~~~~\na *b* c\n~~~\nd *e* f\n~~~~\ng h i");
   });
 });
 
