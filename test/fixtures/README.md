@@ -46,6 +46,11 @@ Fields, each with the page it is printed on. Every field is required: `null` or 
 - `accented_names[]`: names printed with a diacritic, in composed form.
 - `breaks[]`: sentences that a column end, a page end, a footnote or a float interrupts.
 - `equation1`: the symbols of the display numbered (1) in reading order, and a LaTeX description. `unordered` lists groups of runs the PDF prints with no order between them, such as a subscript set at the x of its superscript. Each group is backed by glyph positions in `flags[]`, and the check takes a group's runs in either order and every other symbol in place.
+- `arxiv`: the arXiv record of the version the id names, which the extractor's header slots are checked against. Read on 2026-12-11 from the abstract page (`arxiv.org/abs/<id>`) and the arXiv API (`export.arxiv.org/api/query?id_list=<id>`); the two agree on every field they share, for all six papers.
+  - `id`, `title`, `authors` (in order), `categories` (primary first): the abstract page. The API gives the same values.
+  - `submitted`: the date of v1 in the abstract page's submission history (UTC), as YYYY-MM-DD; the API's `published` is the same day. `updated`: the date of the named version when it is not v1, else `null`; all six are v1.
+  - `comment`: the API's `arxiv:comment`, or `null` when there is none. The abstract page renders a URL in the comment as a link reading "this http URL", so the API keeps the text the authors wrote (flagged in 2611.27106v1).
+  - `licence`: the licence link on the abstract page, the only source for it. All six are CC BY 4.0.
 - `flags[]`: anything the reader was unsure of, and every later change with its reason.
 
 ## ground-truth/tables/
@@ -95,6 +100,26 @@ How the files were made, on 2026-12-11:
 - Entries that share an anchored form don't vouch for each other: 2611.33402v1 page 8 has four breaks at "Accessed 2026-10-06", which the PDF prints five times, so the check needs the form five times and fails one break for each one missing. Nine groups in the six papers share one; the truth check holds that every entry of a group gives the same count and that the count covers each break.
 - The 47 hand-read entries in the truth files' `line_end_hyphens` are each an entry with the same page, printed form and word.
 - Every page an entry, an exclusion or an `uncounted` occurrence names is one of the PDF's pages: the main truth's `pages`, which every truth file must have.
+
+## ground-truth/text/
+
+One JSON file per paper with every word the PDF prints, in reading order, each with its page and a class: `r` running text, `f` inside a figure, `t` inside a table, `e` inside a display equation, `x` page furniture (running heads, page numbers, the arXiv stamp in the margin). The text families read paper.md against it: every word of paper.md outside the extractor's declared blocks must be printed in the PDF as often as paper.md prints it, figure text inside its own figure, and a display fence's words inside its own display. `build.py` writes the files from the PDF, the LaTeXML HTML (`test/fixtures/<id>.html`), the grid truth, the hyphen builder and `overrides.json`; run with PyMuPDF 2.2, it reproduces the committed files byte for byte. Its docstring gives every rule; in short:
+
+- `tables[]`: each table's region on each page it is printed on, the band of text lines that best matches its grid. `grid_match` is the precision and recall of the region's words against the grid's cells; the builder stops below 0.9, and the lowest is 0.949 (2611.33402v1, where side-by-side tables share lines).
+- `figures[]`: each printed figure caption opens a float, whose region grows from the drawings, pictures and non-body text next to the caption. Every word inside the region and outside the main caption is figure text: panel titles, axis labels, legends, subcaptions (the coordinator's ruling, 2026-12-11). `overrides.json` replaces one region a reader judged wrong on the page image, 2611.26897v1 Figure 1, and names the box the builder proposed, so a change to the builder that moves it stops the build. The builder also stops on a caption with no region, a region that holds another float's caption or a table caption, and a figure overlapping a table.
+- `displays[]`: each display equation's region, numbered or not, and `equation_numbers[]`: each printed "(n)" with its page, its box and the display it belongs to. The builder stops unless the displays and their numbers match the HTML's display equations one for one, in order.
+- `runs[]`: consecutive words of one page and class (and one region, `in`), as check tokens: lower-cased letter and digit runs, every line-end break joined as `hyphens/` classifies it. A letter set in a math-extension font is left out, because those fonts hold only big operators and delimiters that the text layer names by slot letters (a display sum is "X"; flagged in 2611.27106v1 and 2611.33896v1).
+
+| Paper | Running | Figure | Table | Display | Furniture | Figures | Displays | Equation numbers |
+|---|---|---|---|---|---|---|---|---|
+| 2611.26897v1 | 11271 | 944 | 803 | 245 | 170 | 9 | 14 | 1–12 |
+| 2611.27106v1 | 10339 | 22 | 1437 | 45 | 36 | 1 | 3 | 1–3 |
+| 2611.27139v1 | 12388 | 212 | 2316 | 0 | 54 | 2 | 0 | none |
+| 2611.33402v1 | 8720 | 317 | 1188 | 52 | 24 | 5 | 3 | 1–5 |
+| 2611.33791v1 | 9606 | 929 | 2413 | 10 | 41 | 15 | 1 | 1 |
+| 2611.33896v1 | 14003 | 726 | 4125 | 166 | 36 | 10 | 8 | 1–8 |
+
+How the regions were checked, on 2026-12-11: every page of the six PDFs was rendered with its words painted by class and its regions outlined (`build.py --overlay DIR`), and two readers went through all 156 pages. They found one region too large (2611.26897v1 Figure 1, now in `overrides.json`) and one strip of a figure left out (2611.33896v1 Figure 2), which the builder now includes. In 2611.33791v1 some figures print words only as pixels; those words are not in the text layer and so not in this file, and every text-layer word inside those figures is class `f`. The 29 displays were read on crops with their boxes drawn: each holds its whole equation, limits, scripts, fraction parts and tag included. 2611.27106v1 prints ⊮ in equations (1) and (2) where the source means an indicator 1, and the truth keeps the printed glyph.
 
 ## records/
 

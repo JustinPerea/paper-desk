@@ -503,6 +503,25 @@
     "description": "\\mathbf{z}_r^t = f_\\theta\\big(\\mathbf{z}_{r-1}^t;\\, \\mathbf{c}_r^{<t}\\big), \\qquad r = 1,\\ldots,R,",
     "unordered": [["r", "t"], ["r−1", "t"], ["r", "<t"]]
   },
+  "arxiv": {
+    "id": "2611.33896v1",
+    "title": "Looped Models are Fast Multi-Token Predictors",
+    "authors": [
+      "Ayhan Suleymanzade",
+      "Sean McLeish",
+      "Sehoon Kim",
+      "Jinwoo Kim",
+      "Antoine Bosselut"
+    ],
+    "submitted": "2026-11-25",
+    "updated": null,
+    "categories": [
+      "cs.LG",
+      "cs.CL"
+    ],
+    "comment": null,
+    "licence": "http://creativecommons.org/licenses/by/4.0/"
+  },
   "flags": [
     {
       "page": 6,
@@ -613,6 +632,11 @@
       "page": 3,
       "item": "equation1 unordered",
       "why": "Changed 2026-12-10: in Eq. (1) each subscript starts at the x of its superscript, so the PDF fixes no order between them: z_r^t has r and t at x 230.2, z_{r−1}^t has r and t at x 266.9, and c_r^{<t} has r and < at x 292.7 (PyMuPDF rawdict glyph origins). The three pairs are marked unordered; each script keeps its own order."
+    },
+    {
+      "page": 3,
+      "item": "Equations (2), (4), (5), (7) and inline sums",
+      "why": "Big operators and delimiters are set in LMMathExtension10, whose text layer names them by slot letters: the display sum \"X\", the text sum \"P\", the product \"Q\", the big square brackets \"h\" and \"i\". The page image shows ∑, ∏, [ and ]. The text truth leaves letters set in a math-extension font out of its words (pages 3, 4 and 5)."
     }
   ]
 }

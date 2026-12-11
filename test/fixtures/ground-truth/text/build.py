@@ -1,0 +1,625 @@
+"""Builds ground-truth/text/<id>.json: the PDF's printed words in reading order, each with its page and class.
+
+usage: python3 build.py <id> <paper.pdf> <latexml.html> <out.json> [--overlay DIR]
+
+Needs PyMuPDF (the harness pins pymupdf==2.2; the committed files were built with it). The PDF is arxiv.org/pdf/<id>;
+the HTML is test/fixtures/<id>.html. Reads the grid truth ../tables/<id>.json, the hyphen builder ../hyphens/build.py
+(its word list and line-end break classification) and overrides.json next to this file.
+
+1. Table regions. For each page of each table in the grid truth, the band of text lines (across the page or in one
+   column) whose words best match the table's cells (F1), narrowed to the x-extent of the table's own rules when it has
+   any. Once words are classed (4), the script stops when a region's words, line-end breaks joined, match its grid
+   below 0.9 precision or recall; `grid_match` records both.
+2. Figure regions. Each printed caption ("Figure 3:", "Fig. 3.", "FIGURE 3", "Supplementary Figure S1") opens a float.
+   Its region grows from the drawings, pictures and non-body text blocks within 45pt above the caption (else below),
+   adding any such element within 12pt vertically and 40pt across, on the same side. Body text (the paper's body font,
+   a full-column line) and other captions are never added, and a region must hold a drawing or a picture.
+   overrides.json replaces a box a reader judged wrong on the page image, naming the builder's proposal and the reason.
+   The script stops on a caption with no region, a region holding another float's caption or a table caption line,
+   and a figure region overlapping a table region.
+3. Words. PyMuPDF's words, split where math meets text or a raised or lowered run starts (horizontal lines only), with
+   every line-end break joined as the hyphen truth classifies it. A letter or digit set in a math-extension font (CMEX,
+   LMMathExtension) is left out: those fonts hold only big operators, delimiters, radicals and wide accents, and the
+   text layer names them by the letters of their slots (a display sum is "X", a text sum "P", big brackets "h" and
+   "i"); the script stops if one is left in a word it could not split by character. a break's continuation is moved next to its first
+   half, and the words printed between them (a running head, a footnote, a float) follow at the end of the stream.
+4. Classes. x: page furniture (a margin line whose text, digits aside, recurs on three pages or more, a margin line
+   that is only a number, vertical text in the side margins). t: the word's centre is in a table region. f: the
+   word's centre is in a figure region and not in its caption. r: everything else, the running text.
+5. Equation numbers. A "(n)" word flush (within 3pt) with one of the paper's column right edges, with 15pt or more of
+   space before it on its line and nothing after it, outside table and figure regions.
+6. Displays. A printed line (PyMuPDF's pieces of one line, whose heights overlap by half, in one column on a two-column
+   page) is a display line when it holds an equation number, or when it is not a body line, not an algorithm line
+   ("3:", "Require:"), at least 35% of its letters are set in a math font or are operators, and it is centred in its
+   column or indented by 8% of the column. Display lines of one column less than 6pt apart form one display. A word
+   whose centre is in a display is class e. The script stops unless the displays and their numbers match the LaTeXML
+   HTML's display equations (its top-level ltx_equation and ltx_equationgroup tables) one for one, in order.
+
+Output: tables[], figures[] and displays[] with their boxes, equation_numbers[] (each naming its display), and runs[]:
+consecutive words of one page, class and region ("in"), as space-separated check tokens.
+"""
+import collections, importlib.util, json, os, re, sys
+
+import pymupdf
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+# the hyphen builder, by path: both builders are named build.py
+_spec = importlib.util.spec_from_file_location("hyphen_build", os.path.join(HERE, "..", "hyphens", "build.py"))
+B = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(B)
+
+GAP, HGAP, GAP_CAP = 12, 40, 45
+CAP = re.compile(r"^(Supplementary\s+)?(Figure|Fig\.|FIGURE)\s*(S?\d+[a-z]?)\s*([.:|]|\n)")
+TABLE_CAP = re.compile(r"^(Table|TABLE)\s*S?\d+\s*[.:|]?")
+EQ_TAG = re.compile(r"^\(([A-Z]?\.?\d+[a-z]?)\)$")
+OPERATORS = set("=<>≤≥≈≠∈∉∑∏∫√∞±×·∗∀∃∂∇→←↦⊂⊆∪∩∧∨¬^_+−∝⊤")   # brackets and punctuation don't count as math
+MATH_EXTENSION = re.compile(r"^(?:[A-Z]{6}\+)?(?:CMEX|EUEX|.*MathExtension)", re.I)
+ALGORITHM_LINE = re.compile(r"^\s*(\d+:|Algorithm\s+\d+|Require:|Ensure:|Input:|Output:)")
+PAD = (-0.5, -0.5, 0.5, 0.5)   # a rule or an outline side has no area, and an empty rect intersects nothing
+
+
+def ctoks(s):
+    return B.ctoks(s)
+
+
+def rect(r):
+    return [round(v, 1) for v in r]
+
+
+# ---- 1. table regions
+
+def page_lines(page):
+    out = []
+    for b in page.get_text("dict", flags=pymupdf.TEXTFLAGS_WORDS)["blocks"]:
+        for ln in b.get("lines", []):
+            tt = ctoks(" ".join(s["text"] for s in ln["spans"]))
+            if tt:
+                out.append((*ln["bbox"], tt))
+    return out
+
+
+def table_region(page, bag):
+    W = page.rect.width
+    lines = page_lines(page)
+    best, total = None, sum(bag.values())
+    for xr in ((0, W), (0, W / 2 + 5), (W / 2 - 5, W)):
+        ls = sorted([l for l in lines if l[0] >= xr[0] - 1 and l[2] <= xr[1] + 1], key=lambda l: l[1])
+        tops = sorted({round(l[1], 1) for l in ls})
+        for i, y0 in enumerate(tops):
+            for y1 in tops[i:]:
+                inside = collections.Counter(t for l in ls if y0 <= round(l[1], 1) <= y1 for t in l[4])
+                hit = sum((inside & bag).values())
+                if not hit:
+                    continue
+                p, r = hit / sum(inside.values()), hit / total
+                f = 2 * p * r / (p + r)
+                if best is None or f > best[0] + 1e-9:
+                    ys = [l for l in ls if y0 <= round(l[1], 1) <= y1]
+                    best = (f, p, r, pymupdf.Rect(min(l[0] for l in ys), y0, max(l[2] for l in ys), max(l[3] for l in ys)))
+    if best is None:
+        return None
+    f, p, r, R = best
+
+    def inside_band(d):
+        return d.width >= 0.5 * R.width and min(d.x1, R.x1 + 3) - max(d.x0, R.x0 - 3) >= 0.8 * d.width
+    wide = [d["rect"] for d in page.get_drawings() if d["rect"].height < 0.6 * R.height
+            and d["rect"].y1 >= R.y0 - 15 and d["rect"].y0 <= R.y1 + 15 and inside_band(d["rect"])]
+    if wide:
+        R = pymupdf.Rect(max(R.x0, min(d.x0 for d in wide) - 2), R.y0, min(R.x1, max(d.x1 for d in wide) + 2), R.y1)
+    return f, p, r, R
+
+
+# ---- 2. figure regions
+
+def body_signature(doc):
+    c = collections.Counter()
+    for page in doc:
+        for b in page.get_text("dict", flags=pymupdf.TEXTFLAGS_WORDS)["blocks"]:
+            for ln in b.get("lines", []):
+                for s in ln["spans"]:
+                    c[(s["font"], round(s["size"], 1))] += len(s["text"].strip())
+    return c.most_common(1)[0][0]
+
+
+def figure_regions(doc, tables):
+    body = body_signature(doc)
+    figures = []
+    for pno, page in enumerate(doc):
+        W, H = page.rect.width, page.rect.height
+        blocks = [b for b in page.get_text("dict", flags=pymupdf.TEXTFLAGS_WORDS)["blocks"] if b.get("lines")]
+        texts = {b["number"]: "\n".join(" ".join(s["text"] for s in ln["spans"]) for ln in b["lines"]) for b in blocks}
+        lines_all = [ln for b in blocks for ln in b["lines"]]
+        inner = [ln for ln in lines_all if ln["bbox"][1] > 0.08 * H and ln["bbox"][3] < 0.93 * H]
+        left, right = (min(ln["bbox"][0] for ln in inner), max(ln["bbox"][2] for ln in inner)) if inner else (0, W)
+        two_col = (sum(1 for ln in lines_all if ln["bbox"][2] < W / 2 + 5) > 10
+                   and sum(1 for ln in lines_all if ln["bbox"][0] > W / 2 - 5) > 10)
+        tables_here = [pymupdf.Rect(t["box"]) for t in tables if t["page"] == pno + 1]
+        for b in blocks:
+            m = CAP.match(texts[b["number"]].strip())
+            if not m:
+                continue
+            cap = pymupdf.Rect(b["bbox"])
+            if not two_col or cap.width > 0.6 * (right - left):
+                col = (left, right)
+            elif cap.x0 + cap.width / 2 < W / 2:
+                col = (left, W / 2)
+            else:
+                col = (W / 2, right)
+            colw = col[1] - col[0]
+
+            def is_body(bb):
+                for ln in bb["lines"]:
+                    sig = collections.Counter()
+                    for s in ln["spans"]:
+                        sig[(s["font"], round(s["size"], 1))] += len(s["text"].strip())
+                    if sig:
+                        # font expansion (microtype) reports the body size a few tenths off from line to line
+                        (font, size), _ = sig.most_common(1)[0]
+                        if font == body[0] and abs(size - body[1]) <= 0.3 and ln["bbox"][2] - ln["bbox"][0] >= 0.85 * colw:
+                            return True
+                return False
+
+            elems = []
+            for dr in page.get_drawings():
+                r = pymupdf.Rect(dr["rect"])
+                if r.width * r.height > 0.5 * W * H or r.y1 < 0.07 * H or r.y0 > 0.94 * H:
+                    continue
+                if any(t.contains((r.tl + r.br) / 2) for t in tables_here):
+                    continue
+                elems.append(("g", r + PAD))
+            for im in page.get_image_info():
+                elems.append(("g", pymupdf.Rect(im["bbox"]) + PAD))
+            for bb in blocks:
+                if bb is b:
+                    continue
+                r = pymupdf.Rect(bb["bbox"])
+                if r.y1 < 0.07 * H or r.y0 > 0.94 * H:
+                    continue
+                elems.append(("body" if is_body(bb) or CAP.match(texts[bb["number"]].strip()) else "t", r))
+            elems = [(k, r) for k, r in elems if r.x1 > col[0] + 2 and r.x0 < col[1] - 2]
+
+            def grow(side):
+                if side == "above":
+                    seeds = [r for k, r in elems if k != "body" and r.y1 <= cap.y0 + 2 and cap.y0 - r.y1 < GAP_CAP]
+                else:
+                    seeds = [r for k, r in elems if k != "body" and r.y0 >= cap.y1 - 2 and r.y0 - cap.y1 < GAP_CAP]
+                if not seeds:
+                    return None
+                R = pymupdf.Rect(seeds[0])
+                for r in seeds:
+                    R |= r
+                changed = True
+                while changed:
+                    changed = False
+                    for k, r in elems:
+                        if k == "body" or R.contains(r):
+                            continue
+                        on_side = r.y1 <= cap.y0 + 2 if side == "above" else r.y0 >= cap.y1 - 2
+                        if on_side and pymupdf.Rect(R.x0 - HGAP, R.y0 - GAP, R.x1 + HGAP, R.y1 + GAP).intersects(r):
+                            R |= r
+                            changed = True
+                # a float holds a drawing or a picture; text alone near a caption is running text set apart
+                return R if any(k == "g" and R.contains(r) for k, r in elems) else None
+
+            R = grow("above") or grow("below") or pymupdf.Rect(cap.x0, cap.y0, cap.x0, cap.y0)
+            figures.append({"label": " ".join(m.group(0).strip().rstrip(".:|").split()), "number": m.group(3),
+                            "page": pno + 1, "box": rect(R), "caption_box": rect(cap)})
+    return figures
+
+
+def apply_overrides(pid, figures, overrides):
+    for o in overrides.get(pid, []):
+        hit = [f for f in figures if f["number"] == o["number"] and f["page"] == o["page"]]
+        if len(hit) != 1:
+            sys.exit(f"{pid}: the override for figure {o['number']} on page {o['page']} matches {len(hit)} figures")
+        f = hit[0]
+        if f["box"] != o["proposed"]:
+            sys.exit(f"{pid}: the override for figure {o['number']} expects the builder to propose {o['proposed']}, got {f['box']}")
+        f["proposed"], f["box"], f["override"] = f["box"], o["box"], o["reason"]
+
+
+def region_stops(doc, tables, figures):
+    bad = []
+    for f in figures:
+        R = pymupdf.Rect(f["box"])
+        if R.is_empty:
+            bad.append(f"{f['label']} p{f['page']}: no region")
+            continue
+        for g in figures:
+            if g is not f and g["page"] == f["page"] and R.intersects(pymupdf.Rect(g["caption_box"])):
+                bad.append(f"{f['label']} p{f['page']}: holds the caption of {g['label']}")
+        for t in tables:
+            if t["page"] == f["page"] and R.intersects(pymupdf.Rect(t["box"])):
+                bad.append(f"{f['label']} p{f['page']}: overlaps {t['label']}")
+        for b in doc[f["page"] - 1].get_text("dict", flags=pymupdf.TEXTFLAGS_WORDS)["blocks"]:
+            if b.get("lines"):
+                first = " ".join(s["text"] for s in b["lines"][0]["spans"]).strip()
+                if TABLE_CAP.match(first) and R.intersects(pymupdf.Rect(b["bbox"])):
+                    bad.append(f"{f['label']} p{f['page']}: holds the table caption line {first[:30]!r}")
+    return bad
+
+
+# ---- 3 and 4. words and classes
+
+def words(doc, ws, hits):
+    lines = {}
+    for pno, page in enumerate(doc):
+        for b in page.get_text("rawdict", flags=pymupdf.TEXTFLAGS_WORDS, sort=False)["blocks"]:
+            for ln, l in enumerate(b.get("lines", [])):
+                lines[(pno + 1, b["number"], ln)] = [(c["c"], s["font"], s["size"], c["origin"][1], l["dir"])
+                                                     for s in l["spans"] for c in s["chars"]]
+    by_line = collections.defaultdict(list)
+    for k, w in enumerate(ws):
+        by_line[(w["page"], w["b"], w["l"])].append(k)
+    split, vertical, stuck = {}, set(), []
+    for key, ks in by_line.items():
+        cw, cur = [], []
+        for c in lines.get(key, []):
+            if c[0].isspace() or ord(c[0]) < 32:   # MuPDF's words break at control characters too
+                if cur:
+                    cw.append(cur)
+                    cur = []
+            else:
+                cur.append(c)
+        if cur:
+            cw.append(cur)
+        if len(cw) != len(ks) or any("".join(c[0] for c in cw[n]) != ws[k]["t"] for n, k in enumerate(ks)):
+            # PyMuPDF's words and its characters disagree on this line: the word stays whole
+            if any(c[0].isalnum() and MATH_EXTENSION.match(c[1]) for c in lines.get(key, [])):
+                stuck.append(f"p{key[0]}: {' '.join(ws[k]['t'] for k in ks)[:60]!r}")
+            continue
+        for n, k in enumerate(ks):
+            if cw[n][0][4][0] < 0.9:
+                vertical.add(k)
+            chars = [c for c in cw[n] if not (c[0].isalnum() and MATH_EXTENSION.match(c[1]))]
+            if not chars:
+                split[k] = ""
+                continue
+            parts, cur = [], chars[0][0]
+            for a, b in zip(chars, chars[1:]):
+                switch = bool(B.MATH_FONT.match(a[1])) != bool(B.MATH_FONT.match(b[1]))
+                shift = a[4][0] > 0.99 and abs(a[3] - b[3]) > 0.15 * max(a[2], b[2])
+                if switch or shift:
+                    parts.append(cur)
+                    cur = b[0]
+                else:
+                    cur += b[0]
+            parts.append(cur)
+            if " ".join(parts) != ws[k]["t"]:
+                split[k] = " ".join(parts)
+    if stuck:
+        sys.exit("letters set in a math-extension font, in lines the script can't split by character:\n  " + "\n  ".join(stuck))
+    res = [split.get(k, w["t"]) for k, w in enumerate(ws)]
+    for h in hits:
+        if not h.get("kind"):
+            continue
+        i, j = h["_i"], h["_j"]
+        lead = ws[i]["t"][: len(ws[i]["t"]) - 1 - len(h["a"])]
+        rest = ws[j]["t"][len(h["b"]):]
+        if h["kind"] == "suspended":
+            res[i], res[j] = lead + h["a"] + "-", h["b"] + rest
+        else:
+            res[i], res[j] = lead + B.form(h["kind"], h["a"], h["b"]) + rest, ""
+    return res, vertical
+
+
+def classes(doc, ws, vertical, tables, figures, displays):
+    H = {p + 1: doc[p].rect.height for p in range(len(doc))}
+    W = {p + 1: doc[p].rect.width for p in range(len(doc))}
+    by_line = collections.defaultdict(list)
+    for k, w in enumerate(ws):
+        by_line[(w["page"], w["b"], w["l"])].append(k)
+
+    def margin(w):
+        return w["y1"] < 0.08 * H[w["page"]] or w["y0"] > 0.93 * H[w["page"]]
+    shape = {key: re.sub(r"\d+", "#", " ".join(ws[k]["t"] for k in ks)).strip()
+             for key, ks in by_line.items() if all(margin(ws[k]) for k in ks)}
+    recurs = collections.Counter(shape.values())
+    cls, where = ["r"] * len(ws), {}
+    for key, ks in by_line.items():
+        s = shape.get(key)
+        if s is not None and (recurs[s] >= 3 or re.fullmatch(r"[#ivxlc]+", s)):
+            for k in ks:
+                cls[k] = "x"
+    for k in vertical:
+        w = ws[k]
+        if w["x1"] < 0.12 * W[w["page"]] or w["x0"] > 0.88 * W[w["page"]]:
+            cls[k] = "x"
+    tab = collections.defaultdict(list)
+    for t in tables:
+        tab[t["page"]].append((t["label"], pymupdf.Rect(t["box"]) + (-2, -2, 2, 2)))
+    fig = collections.defaultdict(list)
+    for f in figures:
+        fig[f["page"]].append((f["label"], pymupdf.Rect(f["box"]), pymupdf.Rect(f["caption_box"])))
+    for k, w in enumerate(ws):
+        if cls[k] != "r":
+            continue
+        c = pymupdf.Point((w["x0"] + w["x1"]) / 2, (w["y0"] + w["y1"]) / 2)
+        for lab, R in tab[w["page"]]:
+            if R.contains(c):
+                cls[k], where[k] = "t", lab
+        if cls[k] == "r":
+            for lab, R, cap in fig[w["page"]]:
+                if R.contains(c) and not cap.contains(c):
+                    cls[k], where[k] = "f", lab
+        if cls[k] == "r":
+            for d in displays:
+                if d["page"] == w["page"] and pymupdf.Rect(d["box"]).contains(c):
+                    cls[k], where[k] = "e", d["id"]
+    return cls, where
+
+
+# ---- 5. equation numbers
+
+def equation_numbers(doc, tables, figures):
+    rights = collections.Counter()
+    for page in doc:
+        lines = collections.defaultdict(list)
+        for w in page.get_text("words", sort=False):
+            lines[(w[5], w[6])].append(w)
+        rights.update(max(round(w[2]) for w in ws) for ws in lines.values() if len(ws) >= 6)
+    edges = [x for x, n in rights.most_common(3) if n >= 0.05 * sum(rights.values())]
+    boxes = collections.defaultdict(list)
+    for r in tables + figures:
+        boxes[r["page"]].append(pymupdf.Rect(r["box"]))
+    out = []
+    for pno, page in enumerate(doc, 1):
+        words = page.get_text("words", sort=False)
+        for w in words:
+            m = EQ_TAG.match(w[4])
+            if not m:
+                continue
+            r = pymupdf.Rect(w[:4])
+            c = (r.tl + r.br) / 2
+            if any(b.contains(c) for b in boxes[pno]) or min(abs(r.x1 - e) for e in edges) > 3:
+                continue
+            same = [v for v in words if v is not w and abs((v[1] + v[3]) / 2 - c.y) < 3]
+            if any(v[0] >= r.x1 - 0.5 for v in same):
+                continue
+            if r.x0 - max((v[2] for v in same if v[2] <= r.x0 + 0.5), default=0) < 15:
+                continue
+            out.append({"number": m.group(1), "page": pno, "box": rect(r)})
+    return out
+
+
+# ---- 6. displays
+
+def display_regions(doc, tables, figures, eqnums):
+    body = body_signature(doc)
+
+    def is_body_font(f):
+        return f[0] == body[0] and abs(f[1] - body[1]) <= 0.3
+    regs = collections.defaultdict(list)
+    for r in tables + figures:
+        regs[r["page"]].append(pymupdf.Rect(r["box"]))
+        if "caption_box" in r:
+            regs[r["page"]].append(pymupdf.Rect(r["caption_box"]))
+    tags = collections.defaultdict(list)
+    for e in eqnums:
+        tags[e["page"]].append(e)
+    out = []
+    for pno, page in enumerate(doc, 1):
+        W, H = page.rect.width, page.rect.height
+        pieces = []
+        for b in page.get_text("dict", flags=pymupdf.TEXTFLAGS_WORDS)["blocks"]:
+            for ln in b.get("lines", []):
+                r = pymupdf.Rect(ln["bbox"])
+                if r.y1 < 0.08 * H or r.y0 > 0.93 * H or ln["dir"][0] < 0.99:
+                    continue
+                if any(g.contains((r.tl + r.br) / 2) for g in regs[pno]):
+                    continue
+                n = m = 0
+                fonts = collections.Counter()
+                for sp in ln["spans"]:
+                    for ch in sp["text"]:
+                        if not ch.isspace():
+                            n += 1
+                            m += bool(B.MATH_FONT.match(sp["font"]) or ch in OPERATORS)
+                    fonts[(sp["font"], round(sp["size"], 1))] += len(sp["text"].strip())
+                if n:
+                    pieces.append({"r": r, "n": n, "m": m, "font": fonts.most_common(1)[0][0],
+                                   "text": " ".join(sp["text"] for sp in ln["spans"])})
+        if not pieces:
+            continue
+        body_pieces = [q for q in pieces if is_body_font(q["font"])]
+        two = (sum(1 for q in body_pieces if q["r"].x1 < W / 2 + 5) > 8
+               and sum(1 for q in body_pieces if q["r"].x0 > W / 2 - 5) > 8)
+
+        def side(r):
+            return "L" if r.x1 < W / 2 + 5 else "R" if r.x0 > W / 2 - 5 else "M"
+        # printed lines: PyMuPDF breaks a line where inline math changes font or baseline
+        lines = []
+        for q in sorted(pieces, key=lambda q: (q["r"].y0, q["r"].x0)):
+            for ln in lines:
+                r = ln["r"]
+                overlap = min(r.y1, q["r"].y1) - max(r.y0, q["r"].y0)
+                if ((not two or side(r) == side(q["r"])) and overlap >= 0.5 * min(r.height, q["r"].height)
+                        and abs((r.y0 + r.y1) / 2 - (q["r"].y0 + q["r"].y1) / 2) < 0.6 * max(r.height, q["r"].height)):
+                    ln["parts"].append(q)
+                    ln["r"] = r | q["r"]
+                    break
+            else:
+                lines.append({"r": pymupdf.Rect(q["r"]), "parts": [q]})
+        for ln in lines:
+            ps = sorted(ln["parts"], key=lambda q: q["r"].x0)
+            fonts = collections.Counter()
+            for q in ps:
+                fonts[q["font"]] += q["n"]
+            ln["math"] = sum(q["m"] for q in ps) / sum(q["n"] for q in ps)
+            ln["font"] = fonts.most_common(1)[0][0]
+            ln["text"] = " ".join(q["text"] for q in ps)
+        body_lines = [ln for ln in lines if is_body_font(ln["font"])]
+        left = min((ln["r"].x0 for ln in body_lines), default=0)
+        right = max((ln["r"].x1 for ln in body_lines), default=W)
+
+        def column(r):
+            if not two:
+                return (left, right)
+            return (left, W / 2) if (r.x0 + r.x1) / 2 < W / 2 else (W / 2, right)
+        found = []
+        for ln in lines:
+            r = ln["r"]
+            c0, c1 = column(r)
+            cw = c1 - c0
+            tagged = any(pymupdf.Rect(t["box"]).intersects(r) for t in tags[pno])
+            body_line = is_body_font(ln["font"]) and r.width >= 0.85 * cw and ln["math"] < 0.3
+            centred = abs((r.x0 + r.x1) / 2 - (c0 + c1) / 2) < 0.12 * cw and r.width < 0.85 * cw
+            indented = r.x0 > c0 + 0.08 * cw
+            if tagged or (not body_line and not ALGORITHM_LINE.match(ln["text"]) and ln["math"] >= 0.35
+                          and (centred or indented)):
+                found.append(ln)
+        found.sort(key=lambda ln: (column(ln["r"])[0], ln["r"].y0))
+        groups = []
+        for ln in found:
+            if groups and column(groups[-1]) == column(ln["r"]) and ln["r"].y0 - groups[-1].y1 < 6:
+                groups[-1] |= ln["r"]
+            else:
+                groups.append(pymupdf.Rect(ln["r"]))
+        for R in groups:
+            nums = [t["number"] for t in tags[pno] if R.contains((pymupdf.Rect(t["box"]).tl + pymupdf.Rect(t["box"]).br) / 2)]
+            out.append({"page": pno, "box": rect(R), "numbers": nums})
+    for k, d in enumerate(out, 1):
+        d["id"] = f"display {k}"
+    return out
+
+
+def html_displays(html):
+    """The LaTeXML HTML's display equations in order: each top-level ltx_equation or ltx_equationgroup table's tags."""
+    from html.parser import HTMLParser
+
+    class P(HTMLParser):
+        def __init__(self):
+            super().__init__()
+            self.stack, self.out, self.tag_open = [], [], None
+
+        def handle_starttag(self, tag, attrs):
+            cls = (dict(attrs).get("class") or "").split()
+            if tag == "table":
+                top = bool({"ltx_equation", "ltx_equationgroup"} & set(cls)) and not any(self.stack)
+                self.stack.append(top or (bool({"ltx_equation", "ltx_equationgroup"} & set(cls)) and "inner"))
+                if top:
+                    self.out.append([])
+            elif {"ltx_tag_equation", "ltx_tag_equationgroup"} & set(cls) and any(self.stack):
+                self.tag_open = ""
+
+        def handle_endtag(self, tag):
+            if tag == "table" and self.stack:
+                self.stack.pop()
+            elif tag == "span" and self.tag_open is not None:
+                self.out[-1].append(self.tag_open.strip().strip("()"))
+                self.tag_open = None
+
+        def handle_data(self, data):
+            if self.tag_open is not None:
+                self.tag_open += data
+    p = P()
+    p.feed(open(html, encoding="utf-8").read())
+    return p.out
+
+
+def overlay(doc, ws, cls, tables, figures, displays, dest):
+    """Every page with its word classes painted: figure green, table blue, display orange, furniture grey; regions
+    outlined."""
+    os.makedirs(dest, exist_ok=True)
+    fill = {"f": (0.2, 0.75, 0.3), "t": (0.25, 0.45, 0.95), "e": (0.95, 0.55, 0.1), "x": (0.55, 0.55, 0.55)}
+    for k, w in enumerate(ws):
+        if cls[k] in fill:
+            doc[w["page"] - 1].draw_rect(pymupdf.Rect(w["x0"], w["y0"], w["x1"], w["y1"]), color=None,
+                                         fill=fill[cls[k]], fill_opacity=0.35)
+    for f in figures:
+        doc[f["page"] - 1].draw_rect(pymupdf.Rect(f["box"]), color=(0.9, 0.1, 0.1), width=1)
+    for t in tables:
+        doc[t["page"] - 1].draw_rect(pymupdf.Rect(t["box"]), color=(0.1, 0.3, 0.9), width=1)
+    for d in displays:
+        doc[d["page"] - 1].draw_rect(pymupdf.Rect(d["box"]), color=(0.85, 0.4, 0.0), width=1)
+    for pno, page in enumerate(doc, 1):
+        page.get_pixmap(dpi=80).save(os.path.join(dest, f"page-p{pno:02d}.png"))
+
+
+def build(pid, pdf, html):
+    doc = pymupdf.open(pdf)
+    grids = json.load(open(os.path.join(HERE, "..", "tables", f"{pid}.json")))["tables"]
+    overrides = json.load(open(os.path.join(HERE, "overrides.json")))
+    tables, stops = [], []
+    for t in grids:
+        bag = collections.Counter(x for row in t["rows"] for c in row["cells"] for x in ctoks(c))
+        for p in t["pages"]:
+            got = table_region(doc[p - 1], bag)
+            if got is None:
+                stops.append(f"{t['label']} p{p}: no line on the page holds a word of its grid")
+                continue
+            tables.append({"label": t["label"], "page": p, "box": rect(got[3])})
+    figures = figure_regions(doc, tables)
+    apply_overrides(pid, figures, overrides)
+    stops += region_stops(doc, tables, figures)
+    if stops:
+        sys.exit(f"{pid}: the regions can't be truth:\n  " + "\n  ".join(stops))
+
+    ws = B.load_words(doc)
+    hraw = B.html_text(html)
+    hits = B.classify(B.enumerate_hits(ws, B.toks(hraw)), ws, B.toks(hraw), hraw, None)
+    B.exclude_table_cells(hits, grids)
+    res, vertical = words(doc, ws, hits)
+    eqnums = equation_numbers(doc, tables, figures)
+    displays = display_regions(doc, tables, figures, eqnums)
+    printed = [d["numbers"] for d in displays]
+    expected = html_displays(html)
+    if printed != expected:
+        sys.exit(f"{pid}: the PDF's displays {printed} don't match the HTML's {expected}")
+    for e in eqnums:
+        e["display"] = next(d["id"] for d in displays if e["number"] in d["numbers"] and d["page"] == e["page"])
+    cls, where = classes(doc, ws, vertical, tables, figures, displays)
+    # each table's region words, breaks joined, against its grid: a region that misses rows or takes in other text
+    # stops the build
+    for t in tables:
+        g = next(x for x in grids if x["label"] == t["label"])
+        bag = collections.Counter(x for row in g["rows"] for c in row["cells"] for x in ctoks(c))
+        if len(g["pages"]) > 1:
+            stops.append(f"{t['label']}: printed over pages {g['pages']}; the grid truth doesn't say which rows are on which")
+        got = collections.Counter(x for k in range(len(ws)) if where.get(k) == t["label"] and ws[k]["page"] == t["page"]
+                                  for x in (ctoks(res[k]) if res[k] else []))
+        hit = sum((bag & got).values())
+        t["grid_match"] = [round(hit / max(1, sum(got.values())), 3), round(hit / max(1, sum(bag.values())), 3)]
+        if min(t["grid_match"]) < 0.9:
+            stops.append(f"{t['label']} p{t['page']}: its region's words match the grid at precision "
+                         f"{t['grid_match'][0]}, recall {t['grid_match'][1]}")
+    if stops:
+        sys.exit(f"{pid}: the table regions can't be truth:\n  " + "\n  ".join(stops))
+    moved = set()
+    for h in hits:
+        if h.get("kind") and h["_j"] > h["_i"] + 1:
+            moved.update(range(h["_i"] + 1, h["_j"]))
+    runs = []
+    for k in [k for k in range(len(ws)) if k not in moved] + sorted(moved):
+        tt = ctoks(res[k]) if res[k] else []
+        if not tt:
+            continue
+        key = (ws[k]["page"], cls[k], where.get(k))
+        if runs and (runs[-1]["p"], runs[-1]["c"], runs[-1].get("in")) == key:
+            runs[-1]["t"] += " " + " ".join(tt)
+        else:
+            runs.append({"p": key[0], "c": key[1], "t": " ".join(tt)})
+            if key[2]:
+                runs[-1]["in"] = key[2]
+    out = {"id": pid, "pages": len(doc), "tables": tables, "figures": figures, "displays": displays,
+           "equation_numbers": eqnums, "runs": runs}
+    return out, (doc, ws, cls, tables, figures, displays)
+
+
+def main(argv):
+    pid, pdf, html, dest = argv[:4]
+    out, parts = build(pid, pdf, html)
+    with open(dest, "w", encoding="utf-8") as fh:
+        json.dump(out, fh, ensure_ascii=False, indent=0)
+        fh.write("\n")
+    if "--overlay" in argv:
+        overlay(*parts, argv[argv.index("--overlay") + 1])
+    n = collections.Counter()
+    for r in out["runs"]:
+        n[r["c"]] += len(r["t"].split())
+    print(pid, "words:", dict(sorted(n.items())), "tables", len(out["tables"]), "figures", len(out["figures"]),
+          "displays", len(out["displays"]), "equation numbers", [e["number"] for e in out["equation_numbers"]])
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])

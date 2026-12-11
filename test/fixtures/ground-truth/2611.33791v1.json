@@ -529,6 +529,24 @@
     "symbols": "F1,d=2CdMd+Gd.",
     "description": "F_{1,d} = \\frac{2 C_d}{M_d + G_d}."
   },
+  "arxiv": {
+    "id": "2611.33791v1",
+    "title": "ExtractBench Pro: The Long Tail of Document Extraction",
+    "authors": [
+      "Boyang Zhang",
+      "Justin Xu",
+      "Adrian Lyjak",
+      "Eli Stewart",
+      "Simon Suo"
+    ],
+    "submitted": "2026-11-25",
+    "updated": null,
+    "categories": [
+      "cs.AI"
+    ],
+    "comment": null,
+    "licence": "http://creativecommons.org/licenses/by/4.0/"
+  },
   "flags": [
     {
       "page": 3,
@@ -599,6 +617,11 @@
       "page": 33,
       "item": "Table 10",
       "why": "Printed with no horizontal rules between rows besides top/mid/bottom rules; caption below."
+    },
+    {
+      "page": null,
+      "item": "Figure text: subcaptions and plot titles",
+      "why": "Ruling of 2026-12-11: every word inside a float's region and outside its main caption is figure text. The subcaptions under the panels of Figures 1, 5 and 12 are LaTeX text in the HTML (paragraphs and subfigure captions under each panel image), and the titles above the plots are part of the plot images there; both sit inside their figure's region on the page, so both are figure text."
     }
   ]
 }

@@ -1496,3 +1496,37 @@ Rules beyond the limits: regular files and directories only (every other typefla
   out of the key fail it. With the harness's Python it runs the real harness on its synthetic chart PDF with a
   transcription, behind a script that counts real Tesseract calls: an empty cache, a hit and an empty cache again give
   the same `out/`, byte for byte, and the hit runs no OCR.
+
+## Text truth: every printed word with its class (2026-12-11, branch `extract/acceptance-text`)
+
+- `test/fixtures/ground-truth/text/build.py` writes `text/<id>.json` from the PDF, the LaTeXML HTML, the grid truth, the
+  hyphen builder (loaded by path, since both are named `build.py`) and `overrides.json`. Under PyMuPDF 2.2 it
+  reproduces the committed files byte for byte. Its running, figure and table streams equal the scratch prototype's
+  for all six papers, word for word, before the two changes below.
+- Table regions are gated on the words they class: the region's words, line-end breaks joined, against the grid's
+  cells, at 0.9 precision and recall. The prototype gated the raw line band, where a break's two halves don't match a
+  joined cell; three 27106 tables scored 0.84 to 0.88 that way and 1.0 on classed words. A table printed over two
+  pages stops the build, because the grid truth doesn't say which rows sit on which page; none of the six has one.
+- Displays (the coordinator's Q3 ruling, 2026-12-11): a printed line is a display line when it holds an equation
+  number, or when it is not body text or an algorithm line, at least 35% of its letters are math (a math font or an
+  operator) and it is centred or indented; display lines of one column under 6pt apart make one display. Printed
+  lines are rebuilt from PyMuPDF's pieces first, because PyMuPDF breaks a line wherever inline math changes font or
+  baseline; on a two-column page pieces join only within a column, and on a one-column page they join across the
+  middle (an earlier version split "FinalValid(f, t) =" from the rest of 27106's equation (1)). The builder stops
+  unless the displays and their tags match the HTML's top-level `ltx_equation`/`ltx_equationgroup` tables one for
+  one, in order: 14, 3, 0, 3, 1 and 8 displays, every tag in place. All 29 were read on crops.
+- Letters set in a math-extension font (CMEX, LMMathExtension) are dropped from every word. Those fonts hold no
+  letters; the text layer names their glyphs by slot letter ("X" a display sum, "P" a text sum, "Q" a product, "h"
+  and "i" big brackets), read on 27106 p7 and 33896 p3 and p5. It takes 12 tokens out of 33896 and 2 out of 27106,
+  three of them in 33896's running text (inline sums and a product).
+- The word splitter breaks at control characters, as MuPDF's word list does. 33896 has `\x01` between a bold
+  superscript and a big bracket; before the fix those lines fell back to whole words, which would have kept the
+  bracket's slot letter.
+- A break's continuation joins its first half, and the words printed between them (running heads, footnotes, a float
+  at the top of the next page) follow at the end of the stream with their own page. The text check aligns runs
+  longest first, so their position in the stream doesn't change what aligns; verdicts per page read the run's page.
+- Flags added to the main truth: the 26897 Figure 1 override, the 33791 subcaptions and plot titles as figure text
+  (Q1 ruling), the math-extension letters in 27106 and 33896, and the arXiv comment's source.
+- `arxiv` in the main truth: from the abstract page, except `comment`, which comes from the API (the abstract page
+  turns the URL in 27106's comment into a link reading "this http URL"). A script asserted that the two sources agree
+  on title, authors, categories and submission day, and that every licence is CC BY 4.0, before writing.

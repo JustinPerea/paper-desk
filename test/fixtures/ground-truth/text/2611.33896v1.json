@@ -1,0 +1,1189 @@
+{
+"id": "2611.33896v1",
+"pages": 28,
+"tables": [
+{
+"label": "Table 1",
+"page": 6,
+"box": [
+69.4,
+146.9,
+545.1,
+531.4
+],
+"grid_match": [
+1.0,
+1.0
+]
+},
+{
+"label": "Table 2",
+"page": 7,
+"box": [
+146.8,
+123.1,
+465.2,
+291.1
+],
+"grid_match": [
+1.0,
+1.0
+]
+},
+{
+"label": "Table 3",
+"page": 8,
+"box": [
+317.3,
+260.0,
+532.6,
+314.1
+],
+"grid_match": [
+1.0,
+1.0
+]
+},
+{
+"label": "Table 4",
+"page": 9,
+"box": [
+355.1,
+69.9,
+540.4,
+237.3
+],
+"grid_match": [
+1.0,
+1.0
+]
+},
+{
+"label": "Table 5",
+"page": 18,
+"box": [
+120.8,
+304.0,
+491.2,
+376.6
+],
+"grid_match": [
+1.0,
+1.0
+]
+},
+{
+"label": "Table 6",
+"page": 18,
+"box": [
+128.9,
+591.6,
+483.1,
+664.1
+],
+"grid_match": [
+1.0,
+1.0
+]
+},
+{
+"label": "Table 7",
+"page": 19,
+"box": [
+104.8,
+422.0,
+507.1,
+508.6
+],
+"grid_match": [
+1.0,
+1.0
+]
+},
+{
+"label": "Table 8",
+"page": 21,
+"box": [
+128.7,
+123.0,
+483.3,
+474.5
+],
+"grid_match": [
+0.996,
+0.998
+]
+},
+{
+"label": "Table 9",
+"page": 21,
+"box": [
+113.6,
+533.8,
+498.2,
+648.4
+],
+"grid_match": [
+1.0,
+1.0
+]
+},
+{
+"label": "Table 10",
+"page": 22,
+"box": [
+127.7,
+159.8,
+484.3,
+264.0
+],
+"grid_match": [
+1.0,
+1.0
+]
+},
+{
+"label": "Table 11",
+"page": 22,
+"box": [
+127.7,
+513.9,
+484.3,
+629.1
+],
+"grid_match": [
+0.986,
+0.993
+]
+},
+{
+"label": "Table 12",
+"page": 23,
+"box": [
+69.4,
+125.0,
+545.2,
+210.8
+],
+"grid_match": [
+1.0,
+1.0
+]
+},
+{
+"label": "Table 13",
+"page": 26,
+"box": [
+134.0,
+123.0,
+478.1,
+473.5
+],
+"grid_match": [
+1.0,
+1.0
+]
+},
+{
+"label": "Table 14",
+"page": 27,
+"box": [
+90.1,
+171.7,
+522.0,
+309.1
+],
+"grid_match": [
+1.0,
+1.0
+]
+},
+{
+"label": "Table 15",
+"page": 28,
+"box": [
+158.7,
+414.5,
+453.4,
+509.0
+],
+"grid_match": [
+1.0,
+1.0
+]
+}
+],
+"figures": [
+{
+"label": "Figure 1",
+"number": "1",
+"page": 1,
+"box": [
+329.6,
+353.7,
+547.3,
+478.9
+],
+"caption_box": [
+330.1,
+480.9,
+548.4,
+545.4
+]
+},
+{
+"label": "Figure 2",
+"number": "2",
+"page": 2,
+"box": [
+71.7,
+65.6,
+541.5,
+290.8
+],
+"caption_box": [
+65.2,
+305.7,
+547.1,
+362.2
+]
+},
+{
+"label": "Figure 3",
+"number": "3",
+"page": 8,
+"box": [
+324.8,
+356.9,
+547.3,
+584.6
+],
+"caption_box": [
+325.0,
+592.6,
+547.0,
+657.1
+]
+},
+{
+"label": "Figure 4",
+"number": "4",
+"page": 9,
+"box": [
+64.7,
+82.5,
+340.2,
+226.4
+],
+"caption_box": [
+65.2,
+251.5,
+339.7,
+294.0
+]
+},
+{
+"label": "Figure 5",
+"number": "5",
+"page": 10,
+"box": [
+64.7,
+67.5,
+547.3,
+210.9
+],
+"caption_box": [
+64.7,
+217.9,
+547.1,
+263.5
+]
+},
+{
+"label": "Figure 6",
+"number": "6",
+"page": 10,
+"box": [
+64.7,
+275.5,
+547.3,
+461.3
+],
+"caption_box": [
+64.1,
+468.4,
+548.6,
+524.9
+]
+},
+{
+"label": "Figure 7",
+"number": "7",
+"page": 11,
+"box": [
+64.7,
+67.5,
+547.3,
+247.0
+],
+"caption_box": [
+65.2,
+257.2,
+547.0,
+299.6
+]
+},
+{
+"label": "Figure 8",
+"number": "8",
+"page": 24,
+"box": [
+64.7,
+236.5,
+547.3,
+509.8
+],
+"caption_box": [
+65.2,
+516.8,
+546.8,
+551.5
+]
+},
+{
+"label": "Figure 9",
+"number": "9",
+"page": 25,
+"box": [
+64.7,
+224.2,
+547.3,
+511.2
+],
+"caption_box": [
+65.2,
+518.2,
+547.1,
+563.8
+]
+},
+{
+"label": "Figure 10",
+"number": "10",
+"page": 27,
+"box": [
+64.7,
+445.2,
+547.3,
+614.5
+],
+"caption_box": [
+65.2,
+624.5,
+548.7,
+656.1
+]
+}
+],
+"displays": [
+{
+"page": 3,
+"box": [
+225.1,
+278.1,
+548.0,
+296.5
+],
+"numbers": [
+"1"
+],
+"id": "display 1"
+},
+{
+"page": 3,
+"box": [
+212.0,
+389.2,
+548.0,
+420.5
+],
+"numbers": [
+"2"
+],
+"id": "display 2"
+},
+{
+"page": 3,
+"box": [
+166.8,
+539.1,
+548.0,
+553.5
+],
+"numbers": [
+"3"
+],
+"id": "display 3"
+},
+{
+"page": 4,
+"box": [
+134.2,
+332.4,
+548.0,
+348.9
+],
+"numbers": [
+"4"
+],
+"id": "display 4"
+},
+{
+"page": 4,
+"box": [
+212.9,
+537.2,
+548.0,
+568.7
+],
+"numbers": [
+"5"
+],
+"id": "display 5"
+},
+{
+"page": 5,
+"box": [
+154.1,
+125.2,
+548.0,
+143.2
+],
+"numbers": [
+"6"
+],
+"id": "display 6"
+},
+{
+"page": 5,
+"box": [
+212.0,
+598.7,
+548.0,
+630.9
+],
+"numbers": [
+"7"
+],
+"id": "display 7"
+},
+{
+"page": 28,
+"box": [
+150.7,
+199.3,
+548.0,
+216.2
+],
+"numbers": [
+"8"
+],
+"id": "display 8"
+}
+],
+"equation_numbers": [
+{
+"number": "1",
+"page": 3,
+"box": [
+535.3,
+279.7,
+548.0,
+289.6
+],
+"display": "display 1"
+},
+{
+"number": "2",
+"page": 3,
+"box": [
+535.2,
+399.1,
+548.0,
+409.0
+],
+"display": "display 2"
+},
+{
+"number": "3",
+"page": 3,
+"box": [
+535.3,
+543.2,
+548.0,
+553.2
+],
+"display": "display 3"
+},
+{
+"number": "4",
+"page": 4,
+"box": [
+535.3,
+336.6,
+548.0,
+346.6
+],
+"display": "display 4"
+},
+{
+"number": "5",
+"page": 4,
+"box": [
+535.2,
+547.1,
+548.0,
+557.1
+],
+"display": "display 5"
+},
+{
+"number": "6",
+"page": 5,
+"box": [
+535.2,
+129.4,
+548.0,
+139.4
+],
+"display": "display 6"
+},
+{
+"number": "7",
+"page": 5,
+"box": [
+535.2,
+607.6,
+548.0,
+617.6
+],
+"display": "display 7"
+},
+{
+"number": "8",
+"page": 28,
+"box": [
+535.2,
+203.5,
+548.0,
+213.5
+],
+"display": "display 8"
+}
+],
+"runs": [
+{
+"p": 1,
+"c": "r",
+"t": "looped models are fast multi-token predictors ayhan suleymanzade 1 sean mcleish 1 2 sehoon kim 3 jinwoo kim 3 antoine bosselut 1 1 epfl 2 university of maryland 3 kaist abstract looped language models can adapt computation for predicting a token without a proportional rescaling in unique model parameters by adjusting the number of loops this property has been used for self-speculative decoding taking shallow loops as fast drafters and deep loops as verifiers which is effective since drafting still uses full parameters in this paper we show that shallow loops can be also predictive of several future tokens and leverage this to drastically accelerate the inference of looped language models to that end we present floodgates a simple self-speculative decoding method that appends a block of mask tokens as a suffix and learns via low-rank adaptation to draft these tokens in parallel across seven models five benchmarks a range of batch sizes and both greedy and sampled decoding floodgates is the fastest lossless decoding method in most cases attaining up to 7 5 acceleration through analysis we show that this speedup is enabled by all-depth training of looped models with the shallow drafter s ability to leverage full-depth computation by conditioning on deep prefix cache evaluated during verification code https github com misakitaro0414 floodgates 1 introduction"
+},
+{
+"p": 1,
+"c": "f",
+"t": "1 2 4 6 8 speedup over plain decoding ouro 1 4b ouro 2 6b ouro 1 4b thinking ouro 2 6b thinking recurrent llama 3 2 recurrent tinyllama huginn 3 5b 2 9 4 4 3 1 5 1 2 7 3 7 3 0 3 8 5 6 6 3 6 6 7 5 5 0 5 5 floodgates ours fastest prior method",
+"in": "Figure 1"
+},
+{
+"p": 1,
+"c": "r",
+"t": "figure 1 floodgates is up to 7 5 faster than autoregressive generation and faster than prior methods on every model speedup over plain decoding under greedy decoding at batch size one averaged over the benchmarks of each model open circles show the fastest prior lossless method on each model autoregressive ar transformer language models produce text one token after another in each layer the hidden state of the new token is updated by attending to the hidden states of all earlier tokens by the preceding layer a token can therefore be generated only after all of the tokens before it leading to a serialized bottleneck in speed santilli et al 2023 suleymanzade et al 2026a due to local regularities in natural language church and hanks 1990 many upcoming tokens can be easy to predict and speculative decoding uses this to accelerate generation leviathan et al 2023 chen et al 2023 a fast drafter proposes several tokens and the model verifies all of them in one forward pass yet the drafter is usually a small separate network li et al 2024a chen et al 2026a or a subset of the layers zhang et al 2024 elhoushi et al 2024 liu et al 2024 computed with only a fraction of the parameters of the model thus the drafters are usually prevented from using the full knowledge encoded in all layers of the model leading to a limited verification rate of their drafts looped language models naturally avoid this limitation they process each token through a group of layers repeatedly dehghani et al 2019 geiping et al 2025 zhu et al 2025 so they can reduce their computation for faster generation by shallowing their loop without a proportional decrease in their parameters this allows for an effective self-speculative decoding scheme that uses the deep loop to verify each token drafted by a shallow loop in which the drafter now has access to the full knowledge within the model since every loop runs the same block yet existing methods either draft a single token per loop cho et al 2026 ha and kim 2026 or attain good acceptance rate only when the model runs many loops li et al 2026 moreover they often rely on pipelining for parallelism starting the next token before the current one has finished its loops as tokens at different loops are batched together the methods need to maintain separate per-depth prefix cache across all batched loops diminishing their utility when serving many requests at once where memory becomes a bottleneck correspondence to ayhan suleymanzade epfl ch"
+},
+{
+"p": 1,
+"c": "x",
+"t": "1 arxiv 2611 33896v1 cs lg 25 nov 2026"
+},
+{
+"p": 2,
+"c": "f",
+"t": "looped model the sky is blue r loops floodgates ours the sky is blue 1 r loops time loops 1 r drafting loop drafting verification the sky is red roses are red and and the sky is roses are red the sky is red draft the sky is blue verifier depth m m m m",
+"in": "Figure 2"
+},
+{
+"p": 2,
+"c": "r",
+"t": "figure 2 floodgates drafts a block of tokens with a single loop and verifies it in one decoding step left a single loop reads the deep prefix cache purple computed during the previous verification and drafts several tokens lilac in parallel from mask tokens right the full model verifies the drafts in one decoding step accepts them up to the first mismatch and produces the prefix cache for the next draft top this allows the shallow drafter to leverage full-depth computation for fast speculative decoding in this paper we show that a single loop of a looped language model can be adapted to draft several future tokens in parallel while attending to the final-loop prefix cache computed during verification drastically accelerating inference our first intuition is that looped training can make shallow loops predictive of several future tokens as it supervises every depth and hence pressures each future token to be predicted as early as possible encouraging shallow hidden states of past tokens to be already helpful section 4 2 the second is that the shallow drafter can make use of full-depth computation through the prefix cache which holds the keys and values of earlier tokens at the final loop the model computes this cache during verification so the drafter can attend to it for free we present floodgates a simple self-speculative decoding method that appends a block of mask tokens as a suffix and learns to read the final-loop prefix cache to draft these tokens in parallel using a single loop iteration we use low-rank adapters hu et al 2022 that are active only while drafting so the verifier parameters do not change and thus decoding remains lossless on models that run many loops where a single loop costs only a small fraction of a decoding step floodgates further refines this draft with additional passes of the pretrained loop elastic drafting to balance drafting cost and acceptance without extra training across seven looped models and five math coding and reasoning benchmarks floodgates decodes faster than all prior lossless methods under greedy decoding and in most cases under sampling figure 1 an illustration is given in figure 2 in summary we make the following contributions 1 we introduce floodgates a simple self-speculative decoding method that adapts a single loop via low-rank adapters to draft several tokens in parallel from mask tokens while reading the deep prefix cache from verification and refines the draft with elastic passes of the pretrained loop on deep models section 3 it overcomes the limitations of existing methods by effective multi-token prediction and its access to the deep prefix cache 2 we evaluate floodgates on seven looped models and five math coding and reasoning benchmarks floodgates is the fastest lossless decoding method on every model and every task under greedy decoding and in most cases under sampling section 4 1 it decodes up to 5 1 faster than plain decoding on average with a single loop on 4-loop models and up to 7 5 faster with elastic drafting on 32-loop models and on some models it is nearly twice as fast as the best prior method at the largest batch size that fits in memory it reaches up to 1 9 the throughput of the strongest baseline method section 4 4"
+},
+{
+"p": 2,
+"c": "x",
+"t": "2"
+},
+{
+"p": 3,
+"c": "r",
+"t": "3 through controlled comparisons we show that self-speculative drafting with a single loop iteration gives larger speedups than drafting with a separate smaller network eagle dflash or with the first layers of a non-looped model llama 3 2 layerskip supporting the utility of drafting with all of the parameters of the model section 4 2 we also show that deep prefix cache accelerates decoding up to 1 3 section 4 2 and that elastic drafting maximizes acceleration by optimizing the cost-acceptance tradeoff across verifiers of varying depths section 4 3 2 background let v denote a token vocabulary and let v 1 be the probability simplex over v whose vectors p v 1 we index by p v r an autoregressive language model generates text x x 1 x 2 with x t v sequentially predicting each next token from a conditional distribution p x t v 1 we write the cross-entropy between a predicted distribution p v 1 and a target token v v as ce p v log p v looped language models looped language models compute a hidden state z t r d for each token by recurrently applying a shared block of layers f θ dehghani et al 2019 geiping et al 2025 zhu et al 2025"
+},
+{
+"p": 3,
+"c": "e",
+"t": "z t r f θ z t r 1 c t r r 1 r 1",
+"in": "display 1"
+},
+{
+"p": 3,
+"c": "r",
+"t": "where z t 0 r d is computed from the token embedding e x t r d and c t r denotes the context at loop r that is the keys and values produced by earlier tokens in loop r we refer to the context at the final loop c t r as the deep prefix cache the shared block updates the hidden state at each step f θ c t r r d r d and an output head g r d v 1 predicts the next token from the final state p x t g z t r we call each application of fθ a loop the r loops that produce a token a decoding step and r the depth of the model in practice looped models are trained with a next-token loss not only at the final loop r but also at earlier loops either by randomizing depth geiping et al 2025 mcleish et al 2025 or by supervising every loop zhu et al 2025"
+},
+{
+"p": 3,
+"c": "e",
+"t": "l loop θ e x t r r 1 λr ce g z t r x t 1 2",
+"in": "display 2"
+},
+{
+"p": 3,
+"c": "r",
+"t": "where λr 0 weights the loss at loop r while 2 trains every loop to output the immediate next token no loop is trained to output the tokens that follow it an early loop can therefore directly read out the next token but not several future tokens at once even though supervising early depths can encourage their hidden states to carry information about future tokens pal et al 2023 elhoushi et al 2024 as we demonstrate in section 4 2 speculative decoding speculative decoding leviathan et al 2023 chen et al 2023 accelerates a target model p using a faster draft model q that proposes upcoming tokens given a prefix x t the drafter proposes k draft tokens d d 1 d k v k and the target model evaluates all of them in a single decoding step to obtain its own predictions under greedy decoding this is done as"
+},
+{
+"p": 3,
+"c": "e",
+"t": "y j argmax p j p j p x t d j j 1 k 1 3",
+"in": "display 3"
+},
+{
+"p": 3,
+"c": "r",
+"t": "and the drafts are accepted up to the first mismatch d j y j where the target model substitutes its own prediction y j each step thus produces at least one and at most k 1 tokens while keeping the output identical to greedy decoding with p under sampling each draft d j is drawn from a draft distribution q j and accepted with probability min 1 p j d j q j d j upon the first rejection a replacement token is sampled from the normalization of max 0 p j q j which leaves the output distribution of p unchanged leviathan et al 2023 because verifying k 1 tokens in parallel at small batch sizes takes nearly the same time as a single-token decoding step the speedup grows with the number of accepted tokens τ generated per step and decreases with the relative cost of drafting 3 floodgates in this section we present floodgates a simple self-speculative decoding framework for looped language models algorithms 1 and 2 summarize training and decoding"
+},
+{
+"p": 3,
+"c": "x",
+"t": "3"
+},
+{
+"p": 4,
+"c": "r",
+"t": "algorithm 1 training input looped block fθ head g draft length k weights w 1 k learning rate η initial adapters φ and mask m 1 repeat 2 x d self-generated 3 t unif 1 x 4 run 1 on x t to obtain c t r prefix cache 5 slots z t 0 m m 6 ˆz t ˆz t k fθ slots c t r with φ draft 7 q j g ˆz t j for j k 8 l k j 1 wj ce q j x t j 5 9 φ m φ m η φ m l θ frozen 10 until converged 11 return φ m algorithm 2 decoding step input prefix x t deep prefix cache c t r model fθ g drafter φ m draft length k elastic draft budget e window w 1 slots z t 0 m m 2 ˆz t ˆz t k fθ slots c t r with φ draft 3 q j g ˆz t j d j argmax q j for j k 4 d j d k and ˆz t j z t j 0 for k j w extend 5 for e 1 e do 6 ˆz t ˆz t w fθ ˆz t j e d j w j 0 c t r 6 7 d j argmax g ˆz t j for j w 8 end for 9 p j p x t d j for j w 1 verify 10 y j argmax p j for j w 1 11 a max j d 1 y 1 d j y j accept 12 return x t d 1 d a y a 1 drafting let x t be the latest generated token and m r d be a learnable vector to draft k tokens in a single loop iteration we append k mask tokens after x t by repeating m forming k 1 positions that we call slots and run the shared block f θ once over all slots in parallel while attending to the deep prefix cache c t r we then read out the resulting slot states with the head g to obtain the draft distributions q j"
+},
+{
+"p": 4,
+"c": "e",
+"t": "ˆz t ˆz t 1 ˆz t k f θ z t 0 m m c t r q j g ˆz t j j 1 k 4",
+"in": "display 4"
+},
+{
+"p": 4,
+"c": "r",
+"t": "where ˆz t j r d is the hidden state of slot j and d j argmax q j under greedy decoding for instance while mask tokens have been used for parallel drafting with dense non-looped models monea et al 2023 bhendawade et al 2024 samragh et al 2025 sahoo et al 2026 a dense model must pass the mask tokens through all of its layers in our approach the slots pass through the shared block only once using all parameters of the model at the cost of a single loop and they attend to the deep prefix cache c t r instead of the first-loop cache c t 1 here c t r provides the model s full-depth representation of all earlier tokens x t which is already in the cache from verifying tokens from previous steps to teach a single loop to predict these tokens without changing the verifier we use lightweight adapters that are active only while drafting training our insight is that all-depth training 2 already encourages the shared block fθ to build features that are predictive of several future tokens in its early loops see section 4 2 during pretraining however the first loop is trained to output only the immediate next token and attends only to the first-loop cache c t 1 therefore our approach further learns to read the deep prefix cache c t r and decode those future tokens into the mask slots to this end we train the slots with a cross-entropy objective applied j tokens ahead"
+},
+{
+"p": 4,
+"c": "e",
+"t": "l φ m e x t k j 1 wj ce g ˆz t j x t j 5",
+"in": "display 5"
+},
+{
+"p": 4,
+"c": "r",
+"t": "where x d is a sequence generated by the target model itself and t is a sampled position in its continuation after which the slots are placed we train on the model s own generations cai et al 2024 because verification 3 checks drafts against the model predictions because a draft at slot j can be accepted only if all earlier drafts j are also accepted we set exponentially decaying weights w j e j 1 4 normalized to sum to one to incentivize the drafter to prioritize accuracy on earlier positions we parameterize the drafter with low-rank adapters φ hu et al 2022 that are active only at the slots samragh et al 2025 keeping the base model weights θ and output head g frozen elastic drafting when a looped model runs many loops either by design or through test-time scaling a single loop may be too shallow to draft a long continuation that the full model will accept we find that the pretrained loop fθ can be applied out of the box to iteratively refine the initial draft over a window of w k positions specifically each position j 0 w in the window maintains a hidden feature ˆz t j r d and a"
+},
+{
+"p": 4,
+"c": "x",
+"t": "4"
+},
+{
+"p": 5,
+"c": "r",
+"t": "draft token d j with d 0 x t before the first pass the first k positions 1 j k take their features ˆz t j and drafted tokens d j directly from the single-loop draft of 4 while the remaining w k extended positions k j w repeat the last drafted token d j d k and initialize ˆz t j to its initial state z t j 0 we then run e 0 elastic passes that jointly update the features and draft tokens across the window"
+},
+{
+"p": 5,
+"c": "e",
+"t": "ˆz t ˆz t w fθ ˆz t j e d j w j 0 c t r d j argmax g ˆz t j 6",
+"in": "display 6"
+},
+{
+"p": 5,
+"c": "r",
+"t": "where e d j r d is the token embedding of d j combined with the feature ˆz t j through the model s input projection so that each pass revises both the features and the draft tokens using the latest tokens in the window these passes do not use the adapters φ and therefore require no extra training while this update resembles jacobi decoding santilli et al 2023 fu et al 2024 and das-wave li et al 2026 which refine uninitialized or repeated tokens from scratch elastic drafting starts from the trained multi-token draft of 4 and therefore requires far fewer passes iterating 6 creates a direct tradeoff between drafting cost and acceptance since running more passes e improves the draft at the cost of one additional loop per pass because each pass updates all w draft tokens in parallel running e passes costs only e w effective loops per position which is much cheaper than the r loops of tokenwise generation and yields higher speedup when e and w are chosen adaptively to the verifier depth r on shallow models with e g r 4 where a single loop already costs a quarter of a decoding step single-pass drafting with e 0 is fastest whereas on deep models with e g r 32 where each loop is a small fraction of a step additional passes e 0 pay off we treat e as a hyperparameter and select the value that maximizes speedup on held-out problems for each model appendix b 1 following standard practice for choosing the draft block size in speculative decoding leviathan et al 2023 chen et al 2024 concurrent serving because an untrained shallow loop only predicts the immediate next token prior self-speculative methods for looped models cho et al 2026 ha and kim 2026 rely on depth pipelining starting the next token at the first loop before earlier tokens have finished their r loops while pipelining parallelizes drafting and verification it batches together tokens at different loop depths say b r e g one every four loops and therefore must store and read the prefix cache c t r of all such loops r b when serving many concurrent requests maintaining and reading b separate caches per request saturates runtime memory bandwidth causing diminishing return in throughput by drafting a block of future tokens in parallel from a single loop floodgates avoids pipelining altogether all drafted slots of a sequence attend only to the deep prefix cache c t r reading the keys and values of past tokens once per step for the entire draft block at batch size one decoding is memory-bound so verifying all k draft tokens in parallel takes nearly the same time as verifying a single token as the batch size b grows verification becomes compute-bound and its runtime increases with the total number of verified drafts so checking all kb candidates across the batch wastes compute on low-confidence tokens at later positions sahoo et al 2026 to keep throughput high across batch sizes we use single-pass drafting e 0 and verify only the most promising drafts in the batch specifically let α b j be the probability q j d j assigned by the drafter to slot j of sequence b because slot j is accepted only if all earlier slots i j in sequence b are also accepted we estimate its acceptance probability as πb j j i 1 αb i given a total budget of m drafts across the batch we select the subset sm of m slots with the largest πb j verifying s m takes time t m and yields b b j sm π b j tokens in expectation b guaranteed tokens from verification plus the expected accepted drafts at each step we therefore choose the budget m that maximizes expected throughput"
+},
+{
+"p": 5,
+"c": "e",
+"t": "m argmax m b 2 b kb b b j sm π b j t m 7",
+"in": "display 7"
+},
+{
+"p": 5,
+"c": "r",
+"t": "where the verification time t m is profiled once at initialization for multiples m of b since πb j decreases with j the selected slots form a prefix of the draft block of each sequence the remaining drafts are discarded without running further loops and each sequence drafts a new block after its last verified token at the next step 4 experiments through experiments we aim to answer the following core questions"
+},
+{
+"p": 5,
+"c": "x",
+"t": "5"
+},
+{
+"p": 6,
+"c": "r",
+"t": "table 1 floodgates is the fastest lossless method on every model and task under greedy decoding and in 16 of 24 settings under sampling we report wall-clock speedup over plain decoding on an a100 at batch size one with accepted tokens per step τ in parentheses sampling uses temperature 1 0 and top- p 0 7 we bold the fastest lossless method and underline the second fastest loopspec uses one proposal cho et al 2026 wavefront ha and kim 2026 and das das-wave li et al 2026 are training-free looped baselines jd denotes jacobi decoding santilli et al 2023 and pld denotes prompt lookup decoding saxena 2023"
+},
+{
+"p": 6,
+"c": "t",
+"t": "gsm8k math-500 humaneval mbpp bbh model method greedy sampling greedy sampling greedy sampling greedy sampling greedy sampling ouro 1 4b loopspec 2 51 3 1 2 10 2 8 2 60 3 2 2 34 3 0 3 01 3 7 2 67 3 5 2 62 3 3 2 23 3 0 2 67 3 3 2 25 2 9 loopspec 2 77 3 5 2 40 3 3 2 81 3 5 2 53 3 4 3 10 3 9 2 77 3 8 2 83 3 6 2 51 3 5 2 86 3 6 2 46 3 4 wavefront 2 34 3 1 1 85 2 4 2 47 3 2 2 10 2 7 2 77 3 7 2 31 3 0 2 38 3 2 2 00 2 6 2 52 3 4 1 96 2 5 das 1 91 5 8 1 74 5 3 2 07 6 4 1 97 6 0 2 59 7 9 2 40 7 3 2 06 6 3 1 83 5 6 2 16 6 6 2 07 6 3 das-wave 0 44 1 8 0 54 1 9 0 44 1 8 0 53 1 9 0 43 1 8 0 52 1 8 0 44 1 8 0 50 1 8 0 42 1 7 0 50 1 8 jd 0 95 3 3 0 83 4 6 0 94 5 3 0 87 4 9 0 90 5 1 0 87 4 9 0 91 3 2 0 78 4 4 0 93 5 3 0 90 5 0 pld 2 08 2 0 1 97 1 9 1 96 2 0 1 86 1 9 3 27 3 3 2 91 2 9 1 37 1 4 1 33 1 3 3 38 3 4 3 23 3 2 floodgates 5 04 7 5 4 16 6 3 4 69 7 0 4 41 6 7 4 83 7 2 4 49 6 8 3 01 4 6 2 75 4 3 4 40 6 6 4 11 6 2 ouro 2 6b loopspec 2 86 3 4 2 68 3 3 2 90 3 4 2 79 3 4 3 28 3 8 3 03 3 6 2 94 3 5 2 79 3 3 2 95 3 5 2 65 3 2 loopspec 3 06 3 6 2 89 3 6 3 10 3 7 2 96 3 6 3 33 3 9 3 14 3 8 3 09 3 7 2 95 3 7 3 10 3 7 2 86 3 6 wavefront 2 53 3 3 2 01 2 6 2 50 3 3 2 20 2 9 2 83 3 8 2 32 3 0 2 51 3 3 2 18 2 9 2 61 3 5 2 13 2 8 das 2 24 6 7 2 04 6 1 2 35 7 1 2 22 6 7 2 71 8 2 2 47 7 4 2 19 6 6 1 96 5 9 2 36 7 1 2 28 6 8 das-wave 0 55 2 2 0 66 2 3 0 49 2 0 0 56 2 0 0 51 2 0 0 59 2 1 0 50 2 1 0 58 2 1 0 49 2 0 0 59 2 1 jd 0 95 3 2 0 81 4 5 0 94 5 3 0 87 4 9 0 90 5 1 0 85 4 8 0 86 3 0 0 75 4 3 0 91 5 2 0 88 5 0 pld 2 04 2 0 1 94 1 9 2 79 2 7 2 75 2 7 3 17 3 1 2 55 2 5 1 31 1 3 1 34 1 3 3 40 3 4 3 28 3 3 floodgates 5 56 8 2 4 50 6 7 6 04 9 0 4 90 7 3 5 57 8 3 4 82 7 2 3 39 5 2 3 23 4 9 5 07 7 5 4 77 7 1 recurrent llama 3 2 loopspec 3 27 7 7 2 98 7 5 5 03 11 3 3 86 9 3 5 14 11 7 4 10 10 0 3 91 9 1 3 79 9 2 4 27 10 1 3 86 9 6 loopspec 4 61 12 2 3 80 12 3 6 11 14 5 4 73 13 5 6 03 14 5 4 81 13 9 5 41 13 5 4 63 13 4 5 65 13 8 4 77 13 7 das 3 82 7 5 2 77 5 4 4 30 8 4 3 45 6 7 4 32 8 4 3 58 7 0 4 01 7 8 3 38 6 6 4 22 8 2 3 83 7 5 das-wave 4 56 17 9 2 78 6 1 5 98 23 6 3 71 14 7 5 92 23 1 3 95 15 4 5 19 20 3 3 52 13 7 5 84 23 1 4 63 18 2 jd 0 76 4 9 0 68 2 6 0 80 3 2 0 71 2 8 0 80 3 1 0 74 2 9 0 78 3 1 0 74 2 9 0 81 3 2 0 78 3 1 pld 1 83 1 9 1 55 1 6 3 74 4 0 2 66 2 8 3 54 3 7 3 03 3 2 2 23 2 3 2 31 2 4 3 48 3 7 3 24 3 5 floodgates 5 04 20 4 3 28 7 6 6 97 28 5 4 66 11 0 6 91 28 0 4 69 10 9 5 84 23 5 4 34 10 1 6 62 27 1 5 13 12 1 huginn 3 5b loopspec 1 35 2 4 1 14 2 1 2 54 5 3 1 44 2 9 2 20 3 9 1 76 3 2 1 87 3 2 1 69 3 0 1 48 3 0 1 20 2 5 loopspec 2 20 5 4 1 64 4 7 3 07 9 0 2 16 7 4 3 87 9 0 2 89 7 8 3 21 7 3 2 62 6 7 2 02 7 2 1 43 6 3 wavefront 2 29 3 1 1 62 2 5 2 99 5 3 1 76 3 0 3 53 5 8 2 27 3 6 2 85 4 6 2 03 3 2 2 55 4 4 1 96 3 3 das 2 74 6 2 2 20 5 0 3 47 7 9 2 88 6 6 3 59 8 2 3 15 7 2 3 05 6 9 2 57 5 9 3 38 7 7 3 06 7 0 das-wave 4 23 17 6 2 57 5 7 5 38 22 8 3 57 15 0 5 45 22 7 4 15 17 3 4 57 19 0 3 02 6 7 5 20 22 0 4 22 17 8 jd 0 83 3 1 0 74 2 8 0 82 3 1 0 77 3 0 0 80 3 1 0 80 3 0 0 81 3 1 0 74 2 8 0 81 3 1 0 78 3 0 pld 2 11 2 2 1 88 1 9 4 16 4 3 3 51 3 7 4 77 4 9 3 51 3 6 2 26 2 3 2 08 2 1 3 43 3 6 3 28 3 4 floodgates 4 48 19 0 3 16 7 3 6 21 26 6 4 60 10 8 6 18 26 2 4 70 10 9 5 06 21 4 3 52 8 1 5 70 24 6 4 48 19 3 recurrent tinyllama loopspec 3 92 7 7 3 47 7 2 5 39 10 2 4 70 9 2 6 25 11 8 4 71 9 5 4 97 9 7 4 38 8 9 prompts exceed max context length loopspec 5 79 12 6 4 95 12 4 6 92 13 9 5 90 13 3 7 35 14 7 6 13 13 9 6 48 13 7 5 89 13 6 das 4 20 7 6 3 06 5 5 4 53 8 2 3 57 6 4 4 66 8 4 3 93 7 1 4 46 8 0 3 75 6 8 das-wave 6 07 19 2 3 40 6 5 6 86 22 1 3 82 12 2 7 10 22 6 4 81 15 2 6 43 20 4 4 13 13 1 jd 0 87 3 2 0 77 2 9 0 86 3 3 0 77 2 9 0 84 3 1 0 79 2 9 0 85 3 2 0 80 3 0 pld 1 98 2 1 1 77 1 9 2 76 2 9 2 34 2 5 3 86 4 1 2 85 3 0 2 14 2 2 2 29 2 4 floodgates 6 73 22 2 4 01 8 1 7 79 26 0 4 83 9 9 8 20 27 0 5 61 11 4 7 17 23 5 5 25 10 6",
+"in": "Table 1"
+},
+{
+"p": 6,
+"c": "r",
+"t": "q1 can floodgates accelerate looped decoding across models and decoding regimes section 4 1 q2 how do all-depth supervision and deep prefix conditioning contribute to multi-token drafting section 4 2 q3 does elastic drafting adapt its depth to maximize performance section 4 3 q4 do the decoding gains persist under high-throughput batched serving section 4 4 the dataset hyperparameters and hardware configurations for each model can be found in appendix a 2 4 1 accelerating looped decoding across models and regimes q1 setup we evaluate floodgates on seven looped models from two families ouro 1 4b and ouro 2 6b zhu et al 2025 together with their reasoning variants ouro 1 4b thinking and ouro 2 6b thinking loop their entire stack of layers r 4 times recurrent llama 3 2 recurrent tinyllama mcleish et al 2025 and"
+},
+{
+"p": 6,
+"c": "x",
+"t": "6"
+},
+{
+"p": 7,
+"c": "r",
+"t": "table 2 on the reasoning models floodgates is the fastest method on both tasks under greedy decoding and sampling we report wall-clock speedup over plain decoding on an a100 at batch size one with accepted tokens per step τ in parentheses sampling uses temperature 0 6 and top- p 0 95 we bold the fastest lossless method and underline the second fastest"
+},
+{
+"p": 7,
+"c": "t",
+"t": "gsm8k math-500 model method greedy sampling greedy sampling ouro 1 4b thinking loopspec 2 72 3 3 2 40 3 3 2 74 3 5 2 47 3 5 wavefront 2 24 2 9 2 13 2 8 2 31 3 2 2 18 3 0 das 1 76 5 5 1 65 5 1 1 97 6 0 1 80 5 5 das-wave 0 47 1 8 0 47 1 8 0 48 1 9 0 46 1 8 jd 0 86 5 3 0 77 4 7 0 85 5 3 0 76 4 8 pld 1 65 1 7 1 59 1 6 2 29 2 3 1 81 1 9 floodgates 3 70 5 6 3 46 5 2 3 68 5 5 3 23 4 9 ouro 2 6b thinking loopspec 3 09 3 5 2 87 3 6 2 98 3 6 2 85 3 6 wavefront 2 42 3 1 2 39 3 1 2 42 3 3 2 36 3 2 das 2 05 6 2 1 89 5 8 2 23 6 8 2 02 6 1 das-wave 0 57 2 2 0 56 2 1 0 51 2 0 0 50 2 0 jd 0 86 5 3 0 76 4 7 0 87 5 5 0 77 4 8 pld 1 62 1 7 1 60 1 6 2 03 2 1 1 84 1 9 floodgates 3 90 5 9 3 71 5 5 3 72 5 5 3 41 5 1",
+"in": "Table 2"
+},
+{
+"p": 7,
+"c": "r",
+"t": "huginn 3 5b geiping et al 2025 run their initial layers prelude once loop their middle layers core r 32 times by default and run their final layers coda once because these three models were trained with randomized loop counts they can be run at any depth at inference time we evaluate on five standard benchmarks spanning mathematical reasoning on gsm8k cobbe et al 2021 and math-500 hendrycks et al 2021 lightman et al 2024 code generation on humaneval and mbpp chen et al 2021 austin et al 2021 liu et al 2023 and general reasoning on bbh suzgun et al 2023 under both greedy decoding and sampling following the protocol of loopspec cho et al 2026 using 100 held-out problems we set the elastic drafting budget e as a single loop iteration e 0 on 4-loop ouro models and e 24 on the remaining 32-loop models we leave a comparison of e 0 and 24 across every model and task in appendix b 1 for reference we compare floodgates with existing training-free self-speculative decoding methods for looped models namely loopspec cho et al 2026 wavefront ha and kim 2026 das and das-wave li et al 2026 as well as jacobi decoding jd santilli et al 2023 fu et al 2024 and prompt lookup decoding pld saxena 2023 we report wall-clock speedup over plain decoding and the average number of accepted tokens per step τ on one nvidia a100-80gb gpu at batch size one full experimental details are provided in appendix a results tables 1 and 2 show the results under greedy decoding floodgates is the fastest lossless method on every model and task with the largest margin on the shallow 4-loop ouro models ouro 1 4b and ouro 2 6b there floodgates drafts with a single loop iteration without elastic passes section 3 to accept 4 6 9 0 tokens per step decoding 3 0 6 0 faster than plain decoding while no prior method exceeds 3 4 on the deeper 32-loop models recurrent llama 3 2 huginn 3 5b and recurrent tinyllama floodgates uses elastic drafting with 24 elastic passes section 3 to accept between 19 and 29 tokens per step which reaches 4 5 8 2 speedup and outperforms the strongest training-free baselines loopspec and das-wave by 6 15 on every task under sampling stochastic verification at each draft position reduces the number of accepted tokens per step for all block drafters nevertheless in table 1 floodgates remains the fastest lossless method across all five benchmarks on ouro 1 4b 2 8 4 5 ouro 2 6b 3 2 4 9 and huginn 3 5b 3 2 4 7 as well as on bbh for recurrent llama 3 2 5 1 while loopspec is faster under sampling on recurrent tinyllama and four tasks of recurrent llama 3 2 on the long-horizon reasoning models ouro 1 4b thinking and ouro 2 6b thinking table 2 floodgates achieves the highest speedup on every task under both greedy decoding 3 7 3 9 vs 2 7 3 1 for loopspec and sampling 3 2 3 7 vs 2 4 2 9 in appendix b we provide confidence intervals for all speedups verify that decoding is lossless through task accuracy measurements and further compare floodgates against lossy acceleration methods"
+},
+{
+"p": 7,
+"c": "x",
+"t": "7"
+},
+{
+"p": 8,
+"c": "r",
+"t": "4 2 contribution of all-depth supervision and deep prefix conditioning q2 in sections 1 and 3 we hypothesized that a shallow loop of a looped model is a strong multi-token drafter because all-depth supervision 2 encourages shallow states to encode future tokens while sharing all model parameters and because conditioning on the deep prefix cache c t r provides full-depth context representations we now test both factors through controlled comparisons all-depth supervision and full-parameter sharing we compare a single loop iteration of floodgates e 0 against separate draft networks and early layers of non-looped models trained on the same data with the same objective 5 evaluated in a shared pytorch implementation at batch size one table 3 floodgates gives larger speedups than a separate drafter speedup over plain decoding with accepted tokens per step in parentheses params is the number of trained parameters and depth is the number of layer evaluations in one drafting pass relative to a full decoding step"
+},
+{
+"p": 8,
+"c": "t",
+"t": "drafter params depth gsm8k math-500 separate 1 layer 56m 1 2 55 2 9 2 85 2 9 separate 4 layers 210m 4 3 70 4 5 4 09 4 4 separate dflash 278m 5 4 32 5 1 4 05 4 6 floodgates 61m 25 5 48 7 6 5 54 7 0",
+"in": "Table 3"
+},
+{
+"p": 8,
+"c": "r",
+"t": "first on ouro 1 4b table 3 a single loop of floodgates runs 25 of the layers of a decoding step yet its higher acceptance 7 0 7 6 tokens per step yields a 5 5 speedup on both gsm8k and math-500 this outperforms the 5-layer dflash block drafter chen et al 2026a which reaches 4 3 and 4 1 despite having 4 5 more trained parameters than our adapters 278m vs 61m as well as 1-layer and 4-layer eagle-style separate drafters li et al 2024a at 2 6 4 1 even though a separate drafter runs fewer layers per pass its small network has limited capacity and must learn representations from scratch whereas adapting a single loop leverages all pretrained parameters of the target model to achieve a much higher acceptance with far fewer trained parameters"
+},
+{
+"p": 8,
+"c": "f",
+"t": "0 1 2 3 4 5 6 speedup over plain decoding floodgates ours 1 layer 4 layers 8 layers 16 layers 1 layer 4 layers 8 layers 16 layers own decoding recurrent llama 3 2 4 9 5 8 llama 3 2 1b 1 6 1 8 2 5 3 0 2 4 3 0 3 3 3 5 layerskip llama 3 2 1b 1 9 1 9 3 5 4 0 3 7 4 3 3 8 3 9 2 0 2 0 gsm8k math-500",
+"in": "Figure 3"
+},
+{
+"p": 8,
+"c": "r",
+"t": "figure 3 floodgates gives larger speedups than any number of layers of a non-looped model speedup over plain decoding on gsm8k and math-500 on llama 3 2 1b and layerskip llama 3 2 1b we train our drafter on the first 1 to 16 layers and own decoding is the native self-speculative decoding of layerskip second to separate the effect of early-depth supervision from that of looped parameter sharing we compare recurrent llama 3 2 against the 16-layer non-looped model it was built from llama 3 2 1b and against layerskip llama 3 2 1b elhoushi et al 2024 which finetunes llama 3 2 1b with next-token losses at early layers figure 3 on both non-looped models we apply our method to the first ld 1 16 layers by training lora adapters on those ld layers to draft k mask tokens in parallel which are then verified by all 16 layers by comparing llama 3 2 1b and layerskip we isolate the benefit of supervising early depths when drafting with only the first layer ld 1 which matches the 7 relative depth of one loop of recurrent llama 3 2 llama 3 2 1b reaches only 1 6 1 8 speedup on gsm8k and math-500 whereas early-exit supervision in layerskip raises the speedup of our drafter to 1 9 on the first layer and from 2 5 3 0 to 3 5 4 0 on the first four layers ld 4 consistent with this gain training linear probes pal et al 2023 on each layer of both non-looped models to predict the next three tokens shows that early-exit supervision improves accuracy at all three future positions across all five benchmarks appendix b 5 figure 8 even so the non-looped drafters peak at 3 5 4 3 with half or all 16 layers whereas a single loop of recurrent llama 3 2 reaches 4 9 and 5 8 while running just 7 of the layers of a decoding step this is because the first ld layers of a non-looped model use only l d 16 of the parameters and attend only to their own shallow prefix states whereas one loop of recurrent llama 3 2 uses all parameters of the shared block and attends to the deep prefix cache c t r"
+},
+{
+"p": 8,
+"c": "x",
+"t": "8"
+},
+{
+"p": 9,
+"c": "f",
+"t": "1 2 4 8 16 32 loops r of the context 40 60 80 100 agreement with the full model models with 32 loops recurrent llama 3 2 recurrent tinyllama huginn 3 5b 1 2 3 4 loop r of the context 0 20 40 60 80 100 88 54 51 33 ouro 1 4b 4 loops",
+"in": "Figure 4"
+},
+{
+"p": 9,
+"c": "r",
+"t": "figure 4 without training a deeper prefix cache helps one loop on the 32-loop models but not on ouro 1 4b next-token agreement on gsm8k between the full model and one untrained loop that attends to the prefix cache after r loops"
+},
+{
+"p": 9,
+"c": "t",
+"t": "benchmark final loop c t r first loop c t 1 recurrent llama 3 2 gsm8k 4 93 5 9 4 35 5 2 math-500 6 47 7 8 5 89 7 1 humaneval 5 37 6 5 4 61 5 5 mbpp 4 53 5 4 4 01 4 8 bbh 4 47 5 4 3 39 4 1 ouro 1 4b gsm8k 5 04 7 5 4 42 6 6 math-500 4 69 7 0 4 05 6 1 humaneval 4 83 7 2 4 33 6 5 mbpp 3 01 4 6 2 70 4 1 bbh 4 40 6 6 3 62 5 4",
+"in": "Table 4"
+},
+{
+"p": 9,
+"c": "r",
+"t": "table 4 after training the final-loop cache gives larger speedups on both models speedup over plain decoding with a single pass e 0 with τ in parentheses the two drafters of each model differ only in the cache they read conditioning on the deep prefix cache during pretraining each loop attends to the context from the same loop depth so the first loop only sees the shallowest states of earlier tokens c t 1 and never sees the final-loop cache c t r to see how cache depth affects the first loop before any training we run one untrained loop over the current token with the prefix cache after r loops and measure how often its predicted next token agrees with the full model figure 4 on the 32-loop models moving from the first-loop cache r 1 to the final-loop cache r 32 raises agreement from 86 88 to 93 94 on recurrent llama 3 2 and recurrent tinyllama and from 41 to 70 on huginn 3 5b on ouro 1 4b however agreement drops from 88 at the first-loop cache r 1 to 33 at the final-loop cache r 4 because ouro loops its entire layer stack and its first loop cannot directly read the final-loop cache without adaptation to test whether the deep prefix cache is still better once the drafter is trained we train drafters under identical settings conditioned on either c t r or c t 1 table 4 once adapted ouro 1 4b reverses the untrained trend and accepts 4 6 7 5 tokens per step from c t r compared to 4 1 6 6 from c t 1 decoding 11 22 faster across all five benchmarks while recurrent llama 3 2 decodes 10 32 faster with c t r than with c t 1 together these results confirm that both the deep prefix cache and adapter training are essential for fast drafting 4 3 elastic drafting across verifier depths q3 a key advantage of looped models is that their compute can be scaled at test time by varying the number of loops r without retraining geiping et al 2025 suleymanzade et al 2026b in section 3 we showed that because each elastic pass of floodgates costs a single loop iteration 1 r of a decoding step and requires no extra parameters a single trained drafter can adjust its elastic drafting budget e to the depth of the verifier we now test how the optimal budget e changes with verifier depth and how floodgates compares with prior methods across test-time depths elastic drafting budget figure 5 shows how speedup varies with the number of elastic passes e as the verifier depth of recurrent llama 3 2 scales from 4 to 64 loops using a single drafter trained at 32 loops on shallower verifiers running up to 16 loops where each loop is a large fraction of a decoding step single-pass drafting e 0 is fastest and additional passes reduce speedup whereas for deeper verifiers running 32 and 64 loops the speedup rises up to 16 24 elastic passes before declining at every depth and budget e 24 floodgates outperforms das-wave which runs the same loops starting from copies of the last token the gap is largest when only a few elastic passes are run 63 89 higher speedup at 4 passes 37 49 at 8 passes and 16 21 at 16 passes because floodgates starts its elastic passes from a trained multi-token draft appendix b 6 shows per-position acceptance rates across e"
+},
+{
+"p": 9,
+"c": "x",
+"t": "9"
+},
+{
+"p": 10,
+"c": "f",
+"t": "0 16 32 48 0 1 2 3 speedup 4 loops 0 16 32 48 0 2 4 plain decoding 8 loops 0 16 32 48 0 2 4 16 loops 0 16 32 48 0 2 4 32 loops 0 16 32 48 0 3 6 64 loops recurrent llama 3 2 elastic passes e floodgates ours das-wave",
+"in": "Figure 5"
+},
+{
+"p": 10,
+"c": "r",
+"t": "figure 5 elastic passes increase the speedup only on deep verifiers speedup over plain decoding on gsm8k against the elastic drafting budget e recurrent llama 3 2 runs at 4 to 64 loops with a single drafter trained at 32 loops up to 16 loops a single pass e 0 is fastest whereas at 32 and 64 loops the speedup peaks at 16 to 24 passes das-wave runs the same loops starting from copies of the last token"
+},
+{
+"p": 10,
+"c": "f",
+"t": "4 8 16 32 64 0 2 4 6 8 speedup plain decoding recurrent llama 3 2 3 4 3 6 4 4 5 2 7 4 4 8 16 32 64 huginn 3 5b 2 7 4 1 4 0 4 6 6 9 verifier depth r loops per token floodgates ours single pass floodgates ours elastic drafting loopspec wavefront das das-wave",
+"in": "Figure 6"
+},
+{
+"p": 10,
+"c": "r",
+"t": "figure 6 floodgates is the fastest method at every verifier depth speedup over plain decoding on gsm8k when recurrent llama 3 2 and huginn 3 5b run at 4 to 64 loops each method uses its best setting and floodgates uses a single drafter per model trained at 32 loops at each depth we select the elastic drafting budget e on held-out problems open circles mark the depths where a single pass e 0 is selected filled circles mark the depths where elastic passes e 0 are preferred the deeper depths effect of model depth choosing the elastic drafting budget e by optimizing on held-out problems at each depth we compare floodgates against all baselines as the test-time depth of recurrent llama 3 2 and huginn 3 5b varies from 4 to 64 loops figure 6 floodgates is the fastest method at every depth on both models from 4 to 16 loops where single-pass drafting e 0 is selected floodgates already achieves 3 4 4 4 speedup on recurrent llama 3 2 and 2 7 4 1 on huginn 3 5b at 32 and 64 loops adding elastic passes raises the speedup to 5 2 and 7 4 on recurrent llama 3 2 and to 4 6 and 6 9 on huginn 3 5b in contrast training-free methods use untrained loops that predict only one new token per step making them slow on shallow models 1 3 1 5 for loopspec 0 9 1 4 for das and 0 9 1 2 for das-wave at 4 loops and competitive only at 32 loops and beyond 4 4 high-throughput batched serving q4 in section 3 we argued that floodgates is well suited to concurrent serving because it avoids depth pipelining and reads only the final-loop prefix cache c t r once per draft block while dynamically adapting the number of verified drafts m 7 as the batch size grows to test whether these properties translate to high-throughput"
+},
+{
+"p": 10,
+"c": "x",
+"t": "10"
+},
+{
+"p": 11,
+"c": "f",
+"t": "0 200 400 600 0 2 000 4 000 6 000 system throughput toks sec 1 4 16 ouro 1 4b gsm8k max batch size 80 0 100 200 300 0 1 000 2 000 3 000 1 4 16 ouro 2 6b gsm8k max batch size 40 0 100 200 0 1 000 2 000 3 000 1 4 16 recurrent llama 3 2 gsm8k max batch size 128 0 200 400 0 500 1 000 1 500 1 4 ouro 1 4b thinking math-500 max batch size 12 per-request throughput toks sec floodgates ours das das-wave loopspec plain decoding",
+"in": "Figure 7"
+},
+{
+"p": 11,
+"c": "r",
+"t": "figure 7 floodgates has the highest serving throughput at every batch size on the ouro models and up to batch size 64 on recurrent llama 3 2 system throughput tokens s over all requests against per-request throughput on an a100 under continuous batching each point is one batch size which grows from 1 at the bottom right to the largest that fits in memory at the top left serving under hardware saturation we evaluate continuous batching across varying batch sizes setup following sahoo et al 2026 we evaluate continuous batching on an a100-80gb gpu across batch sizes up to the device memory limit decoding all 1 319 gsm8k test problems with ouro 1 4b ouro 2 6b and recurrent llama 3 2 and all 500 math-500 problems with ouro 1 4b thinking under greedy decoding at each batch size we report total system throughput tokens s across all requests and per-request throughput system throughput divided by batch size since loopspec s official implementation decodes one request at a time we run as many instances of its server on the gpu as fit in memory results figure 7 shows the results on ouro 1 4b and ouro 2 6b floodgates achieves the highest system throughput at every batch size at the largest batch that fits in memory it generates 2 1 and 2 7 as many tokens per second as plain decoding 5 805 and 2 827 tokens s outperforming the strongest baseline das which reaches 1 2 and 1 5 while replicated loopspec servers exhaust memory early and peak at 0 15 0 21 on recurrent llama 3 2 floodgates leads up to batch size 64 while das slightly leads at the two largest batch sizes 1 75 vs 1 65 at batch size 128 across these models our adaptive verification budget m 7 matches fixed-block verification which verifies all k drafts for every request at small batch sizes and increases throughput at the largest batch size by 19 on ouro 1 4b and 54 on recurrent llama 3 2 appendix b 7 on ouro 1 4b thinking where long reasoning chains limit the maximum batch size to 12 floodgates reaches 3 2 the throughput of plain decoding and 1 9 that of das furthermore because floodgates does not batch tokens at different loop depths as pipelined methods do it can be combined directly with cross-loop cache sharing prairie et al 2026 where all r verification loops reuse only the final-loop key-value cache in appendix b 8 table 14 and figure 10 we show that serving huginn 3 5b with a single shared cache across loops preserves accuracy within 2 points while scaling the maximum batch size on gsm8k from 16 to 320 where floodgates achieves the highest throughput at every batch size across all five benchmarks 1 08 1 33 over the strongest baseline at the largest batch size 5 related work speculative decoding and drafter capacity speculative decoding accelerates generation without changing the target distribution by using a fast draft model to propose candidate tokens and verifying them in a single forward pass of the target model leviathan et al 2023 chen et al 2023 to achieve a large speedup the drafter must be both much cheaper to run than the target model and accurate enough that most of its proposals"
+},
+{
+"p": 11,
+"c": "x",
+"t": "11"
+},
+{
+"p": 12,
+"c": "r",
+"t": "are accepted leviathan et al 2023 zhou et al 2024 in dense models where every layer is applied once per token these two requirements conflict fast drafters are therefore either small separate networks trained on target features li et al 2024a b 2025 chen et al 2026a hui et al 2026 cheng et al 2026 huang et al 2026 chen et al 2026b or self-speculative methods that skip or exit early from layers of the target model zhang et al 2024 elhoushi et al 2024 liu et al 2024 xia et al 2025 lin et al 2026 in both cases the drafter uses only a fraction of the parameters of the target model which limits its verification rate on looped models cho et al 2026 even found a separate drafter slower than training-free self-speculation floodgates avoids this tradeoff by using a shallow loop of the model s own shared block as the drafter reducing computation while keeping all parameters of the model multi-token prediction and mask-token drafting to propose multiple tokens without running the drafter sequentially a model can be trained to predict several future tokens in parallel one line of work adds auxiliary output heads that predict future tokens from the final hidden state cai et al 2024 ankner et al 2024 gloeckle et al 2024 deepseek-ai 2024 or pretrains a looped model so that later loops predict later tokens shomali et al 2026 a second line of work which is closest to our drafting pass appends placeholder or mask tokens as a suffix and adapts the model with a small number of trained parameters to fill them in at once monea et al 2023 bhendawade et al 2024 samragh et al 2025 sahoo et al 2026 on a dense model however the mask tokens pass through all layers so a separate drafting pass costs about as much as verification which can cancel the speedup javat and kazakov 2026 in a looped model a drafting pass can be as cheap as a single loop iteration so floodgates drafts from the accepted tokens at a small fraction of a decoding step looped language models and their decoding looped language models apply a shared block of layers repeatedly to every token dehghani et al 2019 geiping et al 2025 zhu et al 2025 mcleish et al 2025 bae et al 2025 and the number of loops can be chosen at inference time yu et al 2026 schwethelm et al 2026 prior methods for fast decoding of looped models use the loop without training loopspec and wavefront take the prediction after an early loop as the draft for the next token cho et al 2026 ha and kim 2026 building on pipelined speculative execution hooper et al 2023 because the model has only been trained to predict the immediate next token this yields at most one draft token per loop and because later tokens start their loops before earlier tokens finish it requires storing a separate key-value cache for every loop depth das and das-wave instead let shallow passes attend to the final-loop prefix cache li et al 2026 but because the loop is not trained to look ahead das drafts one token at a time and das-wave refines a window of drafts over many shallow passes which pays off only on models with many loops similarly the parallel sampler of geiping et al 2026 decodes multiple tokens in parallel without a verification step which changes the outputs of the model and thus is not lossless floodgates shares with das-wave the deep prefix cache and the use of the model s own loops for elastic passes but starts from a trained multi-token draft so that a single loop iteration already yields several tokens and elastic passes are used only when a single loop is cheap 6 conclusion we presented floodgates a simple self-speculative decoding method that adapts a shallow loop of a looped language model to draft several upcoming tokens in parallel over suffix mask tokens across seven looped models and five benchmarks floodgates outperforms prior lossless decoding methods at batch size one and its speedups carry over to high-throughput batched serving our analysis shows that a shallow loop makes an effective drafter because all-depth training already encourages early states to carry information about future tokens and because conditioning on the deep prefix cache lets a single loop build on full-depth context computation these findings suggest that looped models are naturally suited for fast multi-token generation once their shallow loops are trained to look ahead references zachary ankner rishab parthasarathy aniruddha nrusimha christopher rinard jonathan ragan-kelley and william brandon hydra sequentially-dependent draft heads for medusa decoding in first conference on language modeling colm 2024 page 12"
+},
+{
+"p": 12,
+"c": "x",
+"t": "12"
+},
+{
+"p": 13,
+"c": "r",
+"t": "jacob austin augustus odena maxwell nye maarten bosma henryk michalewski david dohan ellen jiang carrie cai michael terry quoc le and charles sutton program synthesis with large language models arxiv preprint arxiv 2108 07732 2021 pages 7 18 sangmin bae adam fisch hrayr harutyunyan ziwei ji seungyeon kim and tal schuster relaxed recursive transformers effective parameter sharing with layer-wise lora in international conference on learning representations iclr 2025 page 12 nikhil bhendawade irina belousova qichen fu henry mason mohammad rastegari and mahyar najibi speculative streaming fast llm inference without auxiliary models arxiv preprint arxiv 2402 11131 2024 pages 4 12 tianle cai yuhong li zhengyang geng hongwu peng jason d lee deming chen and tri dao medusa simple llm inference acceleration framework with multiple decoding heads in proceedings of the 41st international conference on machine learning icml volume 235 of proceedings of machine learning research pages 5209 5235 2024 pages 4 12 charlie chen sebastian borgeaud geoffrey irving jean-baptiste lespiau laurent sifre and john jumper accelerating large language model decoding with speculative sampling arxiv preprint arxiv 2302 01318 2023 pages 1 3 11 jian chen yesheng liang and zhijian liu dflash block diffusion for flash speculative decoding in proceedings of the 43rd international conference on machine learning icml volume 306 of proceedings of machine learning research pages 15343 15355 2026a pages 1 8 12 20 kecheng chen yuyang he cheng gong hui liu guoping long jiajun li shi wu suiyun zhang haoliang li ziru liu and rui liu d-loop looped diffusion drafting for speculative decoding arxiv preprint arxiv 2610 06011 2026b page 12 mark chen jerry tworek heewoo jun qiming yuan henrique ponde de oliveira pinto jared kaplan harri edwards yuri burda nicholas joseph greg brockman et al evaluating large language models trained on code arxiv preprint arxiv 2107 03374 2021 pages 7 18 zhuoming chen avner may ruslan svirschevski yuhsun huang max ryabinin zhihao jia and beidi chen sequoia scalable robust and hardware-aware speculative decoding in advances in neural information processing systems neurips 2024 page 5 xin cheng xingkai yu chenze shao jiashi li yunfan xiong yi qian jiaqi zhu shirong ma xiaokang zhang jiasheng ye qinyu chen chengqi deng jiping yu damai dai zhengyan zhang yixuan wei yixuan tan wenkai yang runxin xu yu wu zhean xu xuanyu wang muyang chen rui tian xiao bi zhewen hao shaoyuan chen huanqi cao wentao zhang anyi xu huishuai zhang dongyan zhao and wenfeng liang dspark confidence-scheduled speculative decoding with semi-autoregressive generation arxiv preprint arxiv 2607 05147 2026 pages 12 28 sanglyul cho langqing cui sehoon kim dongsu han and insu han loopspec pipelined self-speculative decoding for looped transformers arxiv preprint arxiv 2609 17184 2026 pages 1 5 6 7 12 18 20 kenneth ward church and patrick hanks word association norms mutual information and lexicography computational linguistics 16 1 22 29 1990 page 1 karl cobbe vineet kosaraju mohammad bavarian mark chen heewoo jun lukasz kaiser matthias plappert jerry tworek jacob hilton reiichiro nakano christopher hesse and john schulman training verifiers to solve math word problems arxiv preprint arxiv 2110 14168 2021 pages 7 18 deepseek-ai deepseek-v3 technical report arxiv preprint arxiv 2412 19437 2024 page 12 mostafa dehghani stephan gouws oriol vinyals jakob uszkoreit and łukasz kaiser universal transformers in international conference on learning representations iclr 2019 pages 1 3 12 mostafa elhoushi akshat shrivastava diana liskovich basil hosmer bram wasti liangzhen lai anas mahmoud bilge acun saurabh agarwal ahmed roman ahmed a aly beidi chen and carole-jean wu"
+},
+{
+"p": 13,
+"c": "x",
+"t": "13"
+},
+{
+"p": 14,
+"c": "r",
+"t": "layerskip enabling early exit inference and self-speculative decoding in proceedings of the 62nd annual meeting of the association for computational linguistics acl 2024 pages 1 3 8 12 20 22 yichao fu peter bailis ion stoica and hao zhang break the sequential dependency of llm inference using lookahead decoding in proceedings of the 41st international conference on machine learning icml 2024 pages 5 7 20 leo gao jonathan tow baber abbasi stella biderman sid black anthony dipofi charles foster laurence golding jeffrey hsu alain le noac h haonan li kyle mcdonell niklas muennighoff chris ociepa jason phang laria reynolds hailey schoelkopf aviya skowron lintang sutawika eric tang anish thite ben wang kevin wang and andy zou the language model evaluation harness zenodo version v0 4 3 july 2024 url https zenodo org records 12608602 page 18 jonas geiping sean mcleish neel jain john kirchenbauer siddharth singh brian r bartoldson bhavya kailkhura abhinav bhatele and tom goldstein scaling up test-time compute with latent reasoning a recurrent depth approach in advances in neural information processing systems neurips 2025 pages 1 3 7 9 12 18 jonas geiping xinyu yang and guinan su efficient parallel samplers for recurrent-depth models and their connection to diffusion language models in proceedings of the 43rd international conference on machine learning icml volume 306 of proceedings of machine learning research pages 34442 34462 2026 pages 12 22 23 fabian gloeckle badr youbi idrissi baptiste rozière david lopez-paz and gabriel synnaeve better faster large language models via multi-token prediction in proceedings of the 41st international conference on machine learning icml volume 235 of proceedings of machine learning research pages 15706 15734 2024 page 12 hyeongju ha and jae-joon kim wavefront decoding parallelized self-speculative decoding for looped language models arxiv preprint arxiv 2609 23033 2026 pages 1 5 6 7 12 dan hendrycks collin burns saurav kadavath akul arora steven basart eric tang dawn song and jacob steinhardt measuring mathematical problem solving with the math dataset in advances in neural information processing systems neurips datasets and benchmarks track 2021 pages 7 19 coleman hooper sehoon kim hiva mohammadzadeh hasan genc kurt keutzer amir gholami and yakun sophia shao speed speculative pipelined execution for efficient decoding arxiv preprint arxiv 2310 12072 2023 page 12 edward j hu yelong shen phillip wallis zeyuan allen-zhu yuanzhi li shean wang lu wang and weizhu chen lora low-rank adaptation of large language models in international conference on learning representations iclr 2022 pages 2 4 19 jianuo huang yaojie zhang qituan zhang hao lin hanlin xu and linfeng zhang domino decoupling causal modeling from autoregressive drafting in speculative decoding arxiv preprint arxiv 2605 29707 2026 page 12 mude hui xin huang jaime campos salas yue sun nathan pemberton xiang song ashish khetan and george karypis p-eagle parallel-drafting eagle with scalable training arxiv preprint arxiv 2602 01469 2026 page 12 hamel husain ho-hsiang wu tiferet gazit miltiadis allamanis and marc brockschmidt codesearchnet challenge evaluating the state of semantic code search arxiv preprint arxiv 1909 09436 2019 page 19 abdurrahman javat and allan kazakov accepted prefixes are not all you need a negative result on peft-based block-diffusion drafting arxiv preprint arxiv 2607 12422 2026 page 12 yaniv leviathan matan kalman and yossi matias fast inference from transformers via speculative decoding in proceedings of the 40th international conference on machine learning icml 2023 pages 1 3 5 11 12"
+},
+{
+"p": 14,
+"c": "x",
+"t": "14"
+},
+{
+"p": 15,
+"c": "r",
+"t": "guanghao li zihan su hao yu jinyang jiang tao ren zehao li feng lu ming tang and chun yuan shallow queries mature values depth-asynchronous self-speculation for looped transformers arxiv preprint arxiv 2609 34538 2026 pages 1 5 6 7 12 20 yuhui li fangyun wei chao zhang and hongyang zhang eagle speculative sampling requires rethinking feature uncertainty in proceedings of the 41st international conference on machine learning icml volume 235 of proceedings of machine learning research pages 28935 28948 2024a pages 1 8 12 20 yuhui li fangyun wei chao zhang and hongyang zhang eagle-2 faster inference of language models with dynamic draft trees in proceedings of the 2024 conference on empirical methods in natural language processing emnlp pages 7421 7432 2024b doi 10 18653 v1 2024 emnlp-main 422 page 12 yuhui li fangyun wei chao zhang and hongyang zhang eagle-3 scaling up inference acceleration of large language models via training-time test in advances in neural information processing systems neurips 2025 page 12 hunter lightman vineet kosaraju yura burda harri edwards bowen baker teddy lee jan leike john schulman ilya sutskever and karl cobbe let s verify step by step in international conference on learning representations iclr 2024 pages 7 18 hankun lin patrick pynadath and ruqi zhang seed self-speculative decoding via implicit encoder decoder arxiv preprint arxiv 2609 36590 2026 page 12 fangcheng liu yehui tang zhenhua liu yunsheng ni duyu tang kai han and yunhe wang kangaroo lossless self-speculative decoding for accelerating llms via double early exiting in advances in neural information processing systems neurips 2024 pages 1 12 jiawei liu chunqiu steven xia yuyao wang and lingming zhang is your code generated by chatgpt really correct rigorous evaluation of large language models for code generation in advances in neural information processing systems neurips 2023 pages 7 18 ilya loshchilov and frank hutter decoupled weight decay regularization in international conference on learning representations iclr 2019 page 19 sean mcleish ang li john kirchenbauer dayal singh kalra brian r bartoldson bhavya kailkhura avi schwarzschild jonas geiping tom goldstein and micah goldblum teaching pretrained language models to think deeper with retrofitted recurrence arxiv preprint arxiv 2511 07384 2025 pages 3 6 12 18 giovanni monea armand joulin and edouard grave pass parallel speculative sampling in 3rd workshop on efficient natural language and speech processing enlsp neurips 2023 2023 pages 4 12 koyena pal jiuding sun andrew yuan byron wallace and david bau future lens anticipating subsequent tokens from a single hidden state in proceedings of the 27th conference on computational natural language learning conll pages 548 560 association for computational linguistics 2023 doi 10 18653 v1 2023 conll-1 37 pages 3 8 23 guilherme penedo hynek kydlíček loubna ben allal anton lozhkov margaret mitchell colin raffel leandro von werra and thomas wolf the fineweb datasets decanting the web for the finest text data at scale in advances in neural information processing systems neurips datasets and benchmarks track 2024 page 19 hayden prairie jacob m ryan taylor berg-kirkpatrick and daniel y fu benice closing looping s inference-memory gap via kv-sharing arxiv preprint arxiv 2610 31633 2026 pages 11 26 subham sekhar sahoo lingjie chen khiem pham jonathan geuter chaitanya dwivedi varad pimpalkhute yash akhauri alexander moreno mikhail yurochkin zhenting wang mostafa elhoushi nolan dey shane bergsma joel hestness john thickstun eric xing and zhengzhong liu unlocking lossless speedups in llms via discrete diffusion arxiv preprint arxiv 2609 04010 2026 pages 4 5 11 12 mohammad samragh arnav kundu david harrison kumari nishu devang naik minsik cho and mehrdad farajtabar your llm knows the future uncovering its multi-token prediction potential arxiv preprint arxiv 2507 11851 2025 pages 4 12"
+},
+{
+"p": 15,
+"c": "x",
+"t": "15"
+},
+{
+"p": 16,
+"c": "r",
+"t": "andrea santilli silvio severino emilian postolache valentino maiorca michele mancusi riccardo marin and emanuele rodolà accelerating transformer inference for translation via parallel decoding in proceedings of the 61st annual meeting of the association for computational linguistics acl 2023 pages 1 5 6 7 20 apoorv saxena prompt lookup decoding https github com apoorvumang prompt-lookup-decoding 2023 pages 6 7 20 kristian schwethelm daniel rueckert and georgios kaissis depth-adaptive inference of looped language models via continuous depth batching arxiv preprint arxiv 2608 09444 2026 page 12 behzad shomali markus frey david berghaus joachim koehler and mehdi ali loopmtp a looped transformer guided by latent multi-token prediction arxiv preprint arxiv 2608 03624 2026 page 12 ayhan suleymanzade halil alperen gozeten michael bronstein i smail i lkan ceylan and jinwoo kim mux continuous reasoning via multiplexed tokens in advances in neural information processing systems 2026a page 1 ayhan suleymanzade chanhyuk lee floor eijkelboom nicholas m boffi i smail i lkan ceylan and jinwoo kim thinking with looped flows arxiv preprint arxiv 2609 11801 2026b page 9 mirac suzgun nathan scales nathanael schärli sebastian gehrmann yi tay hyung won chung aakanksha chowdhery quoc v le ed h chi denny zhou and jason wei challenging big-bench tasks and whether chain-of-thought can solve them in findings of the association for computational linguistics acl 2023 2023 pages 7 18 heming xia yongqi li jun zhang cunxiao du and wenjie li swift on-the-fly self-speculative decoding for llm inference acceleration in international conference on learning representations iclr 2025 page 12 mingqian yu wenpeng zhang shaobo cui and peilin zhao t-loopformer token-level elastic-depth looped transformers for latent reasoning with dynamic routing arxiv preprint arxiv 2609 15160 2026 page 12 jun zhang jue wang huan li lidan shou ke chen gang chen and sharad mehrotra draft verify lossless large language model acceleration via self-speculative decoding in proceedings of the 62nd annual meeting of the association for computational linguistics acl 2024 pages 1 12 lianmin zheng liangsheng yin zhiqiang xie chuyue sun jeff huang cody hao yu shiyi cao christos kozyrakis ion stoica joseph e gonzalez clark barrett and ying sheng sglang efficient execution of structured language model programs in advances in neural information processing systems neurips 2024 page 19 yongchao zhou kaifeng lyu ankit singh rawat aditya krishna menon afshin rostamizadeh sanjiv kumar jean-françois kagy and rishabh agarwal distillspec improving speculative decoding via knowledge distillation in international conference on learning representations 2024 page 12 rui-jie zhu zixuan wang kai hua tianyu zhang ziniu li haoran que boyi wei zixin wen fan yin he xing lu li jiajun shi kaijing ma shanda li taylor kergan andrew smith xingwei qu mude hui bohong wu qiyang min hongzhi huang xun zhou wei ye jiaheng liu jian yang yunfeng shi chenghua lin enduo zhao tianle cai ge zhang wenhao huang yoshua bengio and jason eshraghian scaling latent reasoning via looped language models arxiv preprint arxiv 2510 25741 2025 pages 1 3 6 12 18"
+},
+{
+"p": 16,
+"c": "x",
+"t": "16"
+},
+{
+"p": 17,
+"c": "r",
+"t": "appendix a experimental details 18 a 1 models and tasks 18 a 2 training details 19 a 3 implementation details 19 a 4 baseline settings 19 b additional results 20 b 1 single-pass vs elastic drafting 20 b 2 confidence intervals 20 b 3 accuracy 21 b 4 comparison with the parallel sampler 22 b 5 multi-token prediction with early layer states 22 b 6 acceptance rate by draft position 23 b 7 system throughput across batch sizes 26 b 8 serving with a single shared cache across loops 26 c design choices 28"
+},
+{
+"p": 17,
+"c": "x",
+"t": "17"
+},
+{
+"p": 18,
+"c": "r",
+"t": "a experimental details we describe the evaluated models and benchmarks in appendix a 1 drafter training in appendix a 2 our inference engine in appendix a 3 and baseline configurations in appendix a 4 a 1 models and tasks models table 5 summarizes the seven looped models evaluated in our experiments ouro 1 4b and ouro 2 6b zhu et al 2025 along with their reasoning variants ouro 1 4b thinking and ouro 2 6b thinking loop their entire layer stack r 4 times recurrent llama 3 2 recurrent tinyllama mcleish et al 2025 and huginn 3 5b geiping et al 2025 run an initial prelude once loop a middle core block and run a final coda once because these three models were trained with loop counts sampled randomly they can be evaluated at arbitrary loop depths at inference time recurrent llama 3 2 and recurrent tinyllama were adapted from pretrained llama 3 2 1b and tinyllama 1 1b checkpoints mcleish et al 2025 while huginn 3 5b was pretrained from scratch geiping et al 2025 all models are evaluated using their public checkpoints in bfloat16 precision table 5 the ouro models loop all of their layers four times and the other three models loop a middle block 32 times block denotes the looped layers r the default number of loops and layers per token the total number of layer evaluations in one decoding step"
+},
+{
+"p": 18,
+"c": "t",
+"t": "model block r layers per token width ouro 1 4b ouro 1 4b thinking entire stack 24 layers 4 96 2048 ouro 2 6b ouro 2 6b thinking entire stack 48 layers 4 192 2048 recurrent llama 3 2 prelude 4 core 6 coda 4 32 200 2048 recurrent tinyllama prelude 4 core 8 coda 4 32 264 2048 huginn 3 5b prelude 2 core 4 coda 2 32 132 5280",
+"in": "Table 5"
+},
+{
+"p": 18,
+"c": "r",
+"t": "tasks table 6 lists the evaluation benchmarks comprising gsm8k cobbe et al 2021 math-500 lightman et al 2024 humaneval and mbpp chen et al 2021 austin et al 2021 liu et al 2023 and bbh suzgun et al 2023 following loopspec cho et al 2026 we use the prompts few-shot formats generation limits and stop strings implemented in lm-evaluation-harness gao et al 2024 prompts on gsm8k and bbh use 3-shot chain-of-thought examples and prompts on math-500 use 4-shot examples on humaneval and mbpp each prompt provides a python function signature and docstring and the model completes the function body the reasoning models use their native chat template with thinking enabled capped at 4 096 new tokens on gsm8k and 8 192 on math-500 a generation is scored as correct on gsm8k and bbh if the extracted final answer matches the reference on math-500 if it is mathematically equivalent to the reference and on humaneval and mbpp if the completed function passes all test cases recurrent tinyllama has a 2 048-token context limit which excludes bbh prompts and caps its math-500 generation length at 1 024 tokens table 6 all benchmarks follow the evaluation protocol of loopspec we list the number of test problems few-shot examples maximum new tokens and stop strings of each benchmark cho et al 2026"
+},
+{
+"p": 18,
+"c": "t",
+"t": "task problems shots max new tokens stop strings gsm8k first 100 of 1 319 3 512 q end of text math-500 first 100 of 500 4 2 048 problem humaneval all 164 0 1 024 end of function mbpp all 378 0 1 024 end of function bbh 20 per task 540 3 1 024 q blank line end of text",
+"in": "Table 6"
+},
+{
+"p": 18,
+"c": "x",
+"t": "18"
+},
+{
+"p": 19,
+"c": "r",
+"t": "a 2 training details data we train each drafter on greedy generations from its target model for the five base models we generate continuations on 7 473 gsm8k training problems 7 500 math training problems hendrycks et al 2021 3 000 python function signatures and docstrings from codesearchnet husain et al 2019 and 256-token prefixes from 4 000 fineweb-edu documents penedo et al 2024 gsm8k and math prompts follow the 3-shot and 4-shot evaluation formats and codesearchnet prompts follow the humaneval mbpp format for the reasoning models we generate continuations on the 7 473 gsm8k training problems and 2 032 math training problems using their chat template with thinking enabled and a limit of 4 096 new tokens adapters and loss we apply rank-64 lora adapters hu et al 2022 to all attention and feed-forward projections on recurrent llama 3 2 recurrent tinyllama and huginn 3 5b adapters are placed on the prelude core and coda layers as well as the input projection that combines the token embedding with the recurrent state adapters and the mask embedding m are initialized to zero in the training loss 5 we set slot weights w j e j 1 4 normalized to sum to one on the ouro models each mask slot predicts the token at its own position producing k drafts from k mask tokens on the other three models each position predicts the next token so the slot of the last verified token x t also produces a draft and k mask tokens yield k 1 drafts optimization we train with adamw loshchilov and hutter 2019 using decay rates β 1 β 2 0 9 0 95 for the first and second moments zero weight decay a peak learning rate of 4 10 4 with 100 warmup steps and linear decay to 4 10 5 gradient clipping at 1 0 and a batch size of 8 sequences for each training sequence we sample 64 positions uniformly from the generated continuation and append a block of k mask slots after each position a single forward pass of the frozen target model computes the deep prefix cache c t r for all sampled positions in a sequence attention masks prevent slots placed at different sampled positions from attending to one another the frozen model runs in bfloat16 and the adapters in float32 table 7 lists the hyperparameters and training time for each model and appendix c ablates the main design choices table 7 each drafter trains 31m to 121m parameters in 4 to 15 hours on one gpu drafts per pass is the number of tokens drafted by one loop and e is the elastic drafting budget selected on held-out problems appendix b 1"
+},
+{
+"p": 19,
+"c": "t",
+"t": "ouro 1 4b ouro 2 6b 1 4b thinking 2 6b thinking rec llama rec tinyllama huginn training sequences 21 973 21 973 9 505 9 505 21 973 21 973 21 973 mask tokens k 12 12 8 8 12 12 12 drafts per pass 12 12 8 8 13 13 13 adapter rank 64 64 64 64 64 64 64 trained parameters 60 6m 121 1m 60 6m 121 1m 34 3m 30 8m 50 2m training steps 32k 32k 16k 16k 32k 32k 32k elastic passes e 0 0 0 0 24 24 24 training time 6 3 h 9 2 h 3 8 h 7 3 h 8 4 h 8 9 h 14 7 h gpu h200 b300 b300 b300 h100 h100 b300",
+"in": "Table 7"
+},
+{
+"p": 19,
+"c": "r",
+"t": "a 3 implementation details we implement our decoding engine in pytorch with static key-value buffers for each loop depth cuda graphs and triton kernels the training-free baselines in table 1 except loopspec and wavefront which use the authors code run in this engine and share the same verification step plain decoding in our engine is 32 faster on ouro 1 4b than in sglang ensuring that our speedups are measured against a strong baseline all inference experiments are run on a single nvidia a100-80gb gpu in bfloat16 a 4 baseline settings loopspec and wavefront we use the official implementations from the authors loopspec serves one request at a time in sglang zheng et al 2024 and is benchmarked against sglang s plain decoding following the authors settings we use proposal depths d 1 1 for one proposal loopspec and d 1 d 2 1 2 for the full method on the ouro models and d 1 2 and 2 8 on the 32-loop models wavefront is evaluated in its lossless setting on the models it supports drafting a token after every loop on the ouro models and after every td loops on huginn 3 5b where we report the better of td 4 and td 8"
+},
+{
+"p": 19,
+"c": "x",
+"t": "19"
+},
+{
+"p": 20,
+"c": "r",
+"t": "das and das-wave since neither method has public code we reimplemented both following li et al 2026 in our engine with the same verification step as floodgates das drafts eight tokens sequentially where each draft position runs r loops conditioned on the deep prefix cache r 2 on recurrent llama 3 2 and recurrent tinyllama and r 4 on huginn 3 5b on the ouro models where an untrained first loop cannot read the final-loop cache figure 4 das runs one loop per draft conditioned on the first-loop cache which gives its best results das-wave updates a window of up to γ positions in parallel over j refinement rounds each round runs k loops over the window conditioned on the deep prefix cache where each position takes as input the token predicted at the preceding position in the previous round and the window grows by one position per round on the 32-loop models we use the paper s settings γ 32 and j 24 with k 1 on recurrent llama 3 2 and recurrent tinyllama and k 2 on huginn 3 5b on the 4-loop ouro models where each round costs 1 4 of a decoding step we use j 12 rounds over γ 16 positions on the base models and j 8 rounds over γ 32 positions on the reasoning models which performed best among the settings we tested jacobi decoding and prompt lookup decoding jacobi decoding iteratively refines a window of candidate tokens over multiple passes of the full model santilli et al 2023 fu et al 2024 we use a window of 32 positions with two model passes conditioned on the deep prefix cache on the 32-loop models and report the best of one two or four passes on the ouro models prompt lookup decoding searches the prefix for the most recent match of the last n tokens and proposes the γ tokens that followed it saxena 2023 we report the better of n γ 2 8 and 3 12 trained baselines the separate drafters in section 4 2 are trained for ouro 1 4b on the same four-domain data and for the same 32k steps as floodgates appendix a 2 the 1-layer and 4-layer separate drafters follow eagle li et al 2024a where each position combines its token embedding with the final hidden state of ouro 1 4b passes through the drafter layers and is read out by the frozen head of ouro 1 4b over k 12 mask tokens using the loss in 5 the dflash drafter chen et al 2026a following loopspec cho et al 2026 uses five layers at the width of ouro 1 4b that attend to hidden states from five layers of ouro 1 4b and drafts a block of 16 tokens from mask tokens trained with the optimizer settings and loss weights of dflash on llama 3 2 1b and layerskip llama 3 2 1b elhoushi et al 2024 we replace the loop with the first ld layers of the dense model and train lora adapters on those layers over k 12 mask tokens using each model s own generations appendix a 2 for layerskip s native self-speculative decoding we draft one token at a time from the exit after layer l d verify with the remaining layers and report the speedup at its best l d b additional results b 1 single-pass vs elastic drafting the elastic drafting budget e is the only inference hyperparameter of floodgates for each model we select e on 100 held-out problems test problems 101 150 of gsm8k and math-500 excluded from tables 1 and 2 we evaluate e 0 1 2 on the ouro models and e 0 8 16 24 32 on the 32-loop models choosing the e with the highest mean speedup over the two tasks this selects e 0 on the four ouro models and e 24 on the three 32-loop models table 8 compares both settings across all models and tasks on the ouro models r 4 where each elastic pass costs 1 4 of a decoding step a single pass e 0 is faster on every task under both greedy decoding and sampling on the 32-loop models r 32 where each pass costs 1 32 of a decoding step elastic drafting e 24 is faster on 12 of the 14 tasks under greedy decoding except gsm8k and math-500 on huginn 3 5b where e 0 is faster by 0 4 and 8 and on 12 of the 14 tasks under sampling except gsm8k on recurrent llama 3 2 and huginn 3 5b b 2 confidence intervals table 9 reports 95 bootstrap confidence intervals for the greedy speedups in table 1 for each task we resample the test problems 2 000 times with replacement and compute the speedup of each method on the same resamples the intervals remain within 5 of the speedup for the training-free baselines and within 8 for floodgates"
+},
+{
+"p": 20,
+"c": "x",
+"t": "20"
+},
+{
+"p": 21,
+"c": "r",
+"t": "table 8 a single pass is fastest on the 4-loop ouro models and elastic drafting is faster on most tasks of the 32-loop models speedup over plain decoding at batch size one with tokens per step τ in parentheses for a single pass e 0 and for elastic drafting with e passes shaded rows indicate the setting selected on held-out problems and reported in tables 1 and 2 reasoning models are sampled at temperature 0 6 and top- p 0 95"
+},
+{
+"p": 21,
+"c": "t",
+"t": "model e gsm8k math-500 humaneval mbpp bbh greedy decoding ouro 1 4b 0 5 04 7 5 4 69 7 0 4 83 7 2 3 01 4 6 4 40 6 6 1 3 75 7 0 2 89 5 4 3 37 6 3 2 27 4 4 3 29 6 2 ouro 2 6b 0 5 56 8 2 6 04 9 0 5 57 8 3 3 39 5 2 5 07 7 5 1 3 43 6 3 2 92 5 4 3 14 5 8 2 28 4 4 3 15 5 9 ouro 1 4b thinking 0 3 70 5 6 3 68 5 5 1 2 56 4 9 2 39 4 5 ouro 2 6b thinking 0 3 90 5 9 3 72 5 5 1 2 19 4 1 2 09 3 9 recurrent llama 3 2 0 4 93 5 9 6 47 7 8 5 37 6 5 4 53 5 4 4 47 5 4 24 5 04 20 4 6 97 28 5 6 91 28 0 5 84 23 5 6 62 27 1 huginn 3 5b 0 4 50 5 1 6 69 7 5 4 77 5 4 3 72 4 2 3 66 4 1 24 4 48 19 0 6 21 26 6 6 18 26 2 5 06 21 4 5 70 24 6 recurrent tinyllama 0 5 22 6 2 6 07 7 2 5 27 6 2 4 72 5 5 24 6 73 22 2 7 79 26 0 8 20 27 0 7 17 23 5 sampling at temperature 1 and top- p 0 7 ouro 1 4b 0 4 16 6 3 4 41 6 7 4 49 6 8 2 75 4 3 4 11 6 2 1 3 16 6 0 2 63 5 0 3 17 6 0 2 09 4 1 3 02 5 7 ouro 2 6b 0 4 50 6 7 4 90 7 3 4 82 7 2 3 23 4 9 4 77 7 1 1 3 05 5 7 2 57 4 8 2 79 5 2 2 15 4 1 3 01 5 6 ouro 1 4b thinking 0 3 46 5 2 3 23 4 9 1 2 31 4 5 2 14 4 2 ouro 2 6b thinking 0 3 71 5 5 3 41 5 1 1 2 06 3 9 1 97 3 8 recurrent llama 3 2 0 3 65 4 4 4 47 5 5 4 35 5 3 4 23 5 1 4 00 4 9 24 3 28 7 6 4 66 11 0 4 69 10 9 4 34 10 1 5 13 12 1 huginn 3 5b 0 3 24 3 7 4 53 5 1 3 91 4 4 2 93 3 3 3 34 3 8 24 3 16 7 3 4 60 10 8 4 70 10 9 3 52 8 1 4 48 19 3 recurrent tinyllama 0 3 73 4 4 4 54 5 4 4 16 5 0 4 00 4 8 24 4 01 8 1 4 83 9 9 5 61 11 4 5 25 10 6",
+"in": "Table 8"
+},
+{
+"p": 21,
+"c": "r",
+"t": "table 9 the greedy speedups of table 1 vary by at most 8 when the test problems are resampled speedup over plain decoding with 95 bootstrap intervals over problems for floodgates and the prior method with the highest mean speedup on each model"
+},
+{
+"p": 21,
+"c": "t",
+"t": "model method gsm8k math-500 humaneval mbpp bbh ouro 1 4b loopspec 2 77 2 73 2 80 2 81 2 78 2 84 3 10 3 08 3 11 2 83 2 79 2 88 2 86 2 84 2 88 floodgates 5 04 4 84 5 24 4 69 4 49 4 91 4 83 4 69 4 99 3 01 2 85 3 25 4 40 4 28 4 52 ouro 2 6b loopspec 3 06 3 03 3 09 3 09 3 02 3 15 3 33 3 31 3 34 3 09 3 07 3 11 3 10 3 08 3 11 floodgates 5 56 5 36 5 77 6 04 5 59 6 46 5 57 5 43 5 70 3 39 3 30 3 49 5 07 4 93 5 20 rec llama 3 2 loopspec 4 61 4 45 4 77 6 11 5 88 6 28 6 03 5 90 6 14 5 41 5 21 5 60 5 65 5 57 5 73 floodgates 5 04 4 75 5 35 6 97 6 68 7 16 6 91 6 75 7 06 5 84 5 54 6 07 6 62 6 54 6 70 huginn 3 5b das-wave 4 23 4 03 4 43 5 38 5 12 5 55 5 45 5 36 5 53 4 57 4 43 4 72 5 20 5 14 5 26 floodgates 4 48 4 20 4 76 6 21 5 83 6 47 6 18 6 06 6 30 5 06 4 88 5 25 5 70 5 62 5 78 rec tinyllama loopspec 5 79 5 58 6 01 6 92 6 65 7 16 7 35 7 16 7 50 6 48 6 20 6 74 floodgates 6 73 6 44 7 01 7 79 7 52 8 04 8 20 8 01 8 37 7 17 6 84 7 47",
+"in": "Table 9"
+},
+{
+"p": 21,
+"c": "r",
+"t": "b 3 accuracy table 10 reports the task accuracy of plain decoding and floodgates across all models and benchmarks in tables 1 and 2 on each task the two methods differ on at most seven test problems due to bfloat16 rounding when"
+},
+{
+"p": 21,
+"c": "x",
+"t": "21"
+},
+{
+"p": 22,
+"c": "r",
+"t": "verifying several tokens in parallel instead of one at a time in our batched serving experiments section 4 4 where we use batch-invariant kernels whose floating-point reductions are independent of batch size floodgates produces bit-identical outputs to plain decoding across all problems on every model table 10 floodgates matches the accuracy of plain decoding within 3 points on every task accuracy under greedy decoding for each task the left column is plain decoding and the shaded column is floodgates the two differ on at most seven problems per task because bfloat16 rounding differs when several tokens are verified in parallel"
+},
+{
+"p": 22,
+"c": "t",
+"t": "model gsm8k math-500 humaneval mbpp bbh ouro 1 4b 75 0 74 0 76 0 73 0 64 6 64 0 65 1 65 1 70 9 71 1 ouro 2 6b 85 0 85 0 57 0 59 0 74 4 74 4 69 3 69 0 78 9 80 2 recurrent llama 3 2 47 0 45 0 44 0 41 0 11 6 11 0 24 3 23 8 34 3 34 1 huginn 3 5b 29 0 29 0 25 0 26 0 14 6 14 6 26 2 26 5 31 9 32 0 recurrent tinyllama 38 0 40 0 41 0 42 0 14 0 13 4 23 3 23 0 ouro 1 4b thinking 87 0 85 0 88 0 85 0 ouro 2 6b thinking 88 0 87 0 89 0 91 0",
+"in": "Table 10"
+},
+{
+"p": 22,
+"c": "r",
+"t": "b 4 comparison with the parallel sampler the parallel sampler of geiping et al 2026 initializes a window of tokens and updates their hidden states in parallel across multiple recurrent steps emitting each token once its hidden state changes by less than a threshold because the released code does not support the retrofitted models we reimplemented it in pytorch with four loops per step and a convergence threshold of 0 03 and measure its speedup relative to plain decoding in the same implementation because the parallel sampler does not verify its predictions it is not lossless table 11 under greedy decoding its accuracy stays within 3 points of plain decoding on recurrent llama 3 2 and recurrent tinyllama but drops on all five tasks on huginn 3 5b including by 4 points on gsm8k 23 0 vs 27 0 and 9 points on math-500 16 0 vs 25 0 where a third of the tokens reach 32 loops before converging under sampling accuracy drops further by 13 points on gsm8k and 12 points on mbpp for huginn 3 5b and by 6 8 points on math-500 and mbpp for recurrent llama 3 2 table 12 compares its speedups with those of floodgates under greedy decoding the parallel sampler is faster than floodgates on gsm8k for recurrent llama 3 2 and huginn 3 5b and on mbpp for huginn 3 5b and slower in the other eleven settings but it does not preserve the outputs of the model table 11 the parallel sampler does not preserve accuracy which drops by up to 13 points on huginn 3 5b accuracy for each task the left column is plain decoding and the shaded column is the parallel sampler geiping et al 2026"
+},
+{
+"p": 22,
+"c": "t",
+"t": "model gsm8k math-500 humaneval mbpp bbh greedy decoding recurrent llama 3 2 46 0 47 0 41 0 39 0 11 0 8 5 23 0 23 0 37 0 38 5 huginn 3 5b 27 0 23 0 25 0 16 0 14 6 12 2 27 0 25 4 31 9 31 1 recurrent tinyllama 37 0 40 0 40 0 39 0 14 0 14 0 24 1 24 1 sampling at temperature 1 and top- p 0 7 recurrent llama 3 2 52 0 50 0 39 0 31 0 13 4 11 6 16 9 11 1 38 5 36 3 huginn 3 5b 19 0 6 0 18 0 10 0 7 3 6 1 22 0 10 3 30 4 31 1 recurrent tinyllama 39 0 34 0 34 0 33 0 7 9 7 9 16 9 16 1",
+"in": "Table 11"
+},
+{
+"p": 22,
+"c": "r",
+"t": "b 5 multi-token prediction with early layer states in sections 1 and 4 2 we argue that supervising next-token prediction at early depths encourages shallow states to carry information about several upcoming tokens to test this on dense models we compare llama 3 2 1b against layerskip llama 3 2 1b elhoushi et al 2024 which fine-tunes llama 3 2 1b with next-token losses at shallow layers and measure how well the hidden state after each layer predicts the next three tokens"
+},
+{
+"p": 22,
+"c": "x",
+"t": "22"
+},
+{
+"p": 23,
+"c": "r",
+"t": "table 12 under greedy decoding floodgates is faster than the parallel sampler in 11 of 14 settings without changing the outputs wall-clock speedup over plain decoding on an a100 at batch size one with accepted tokens per step τ in parentheses sampling uses temperature 1 0 and top- p 0 7 marks the parallel sampler geiping et al 2026 which is not lossless it is faster under sampling where its accuracy drops the most table 11"
+},
+{
+"p": 23,
+"c": "t",
+"t": "gsm8k math-500 humaneval mbpp bbh model method greedy sampling greedy sampling greedy sampling greedy sampling greedy sampling recurrent llama 3 2 parallel sampler 5 38 5 03 5 68 5 41 5 67 5 56 5 54 5 52 5 44 5 39 floodgates 5 04 20 4 3 28 7 6 6 97 28 5 4 66 11 0 6 91 28 0 4 69 10 9 5 84 23 5 4 34 10 1 6 62 27 1 5 13 12 1 huginn 3 5b parallel sampler 5 37 5 38 5 79 5 79 5 78 5 73 5 24 5 38 5 34 5 13 floodgates 4 48 19 0 3 16 7 3 6 21 26 6 4 60 10 8 6 18 26 2 4 70 10 9 5 06 21 4 3 52 8 1 5 70 24 6 4 48 19 3 recurrent tinyllama parallel sampler 5 72 5 32 6 01 5 87 6 03 5 06 5 86 5 54 prompts exceed max context length floodgates 6 73 22 2 4 01 8 1 7 79 26 0 4 83 9 9 8 20 27 0 5 61 11 4 7 17 23 5 5 25 10 6",
+"in": "Table 12"
+},
+{
+"p": 23,
+"c": "r",
+"t": "linear readers following future lens pal et al 2023 we train a separate linear reader for each layer and each lookahead offset j 1 2 3 the reader applies a learned linear map to the hidden state of token x t after a given layer followed by the frozen final normalization and output head of the model to predict x t j because the output head is frozen the reader only extracts information already present in the hidden state we initialize each reader to the identity matrix which recovers the model s next-token prediction at the final layer and train it with cross-entropy for four epochs selecting the checkpoint with the highest accuracy on a held-out 10 validation split data because the two models share a tokenizer we train and evaluate both on the same text the training set consists of 6 300 sequences from the benchmark training splits reference solutions of gsm8k and math problems mbpp programs outside mbpp and bbh problems outside our evaluation split the test set consists of reference solutions for 500 gsm8k test problems and math-500 canonical programs for humaneval and mbpp and the evaluation problems of bbh results figure 8 shows the reader accuracy across layers on each benchmark on all five benchmarks layerskip llama 3 2 1b predicts the immediate next token j 1 more accurately than llama 3 2 1b from every intermediate layer by up to 22 points while llama 3 2 1b is equally or more accurate at the final layer this gap carries over to two and three tokens ahead j 2 and j 3 though it narrows with distance the only exception is j 3 on humaneval where both models remain within one point across all layers these results support the hypothesis in sections 1 and 4 2 that next-token supervision at early depths causes intermediate states to encode information about future tokens b 6 acceptance rate by draft position to examine how elastic drafting increases accepted draft length figure 9 plots the acceptance rate at each draft position j on recurrent llama 3 2 r 32 single-pass drafting e 0 is accurate on early slots with 88 94 acceptance at the first position but its acceptance rate drops after position 12 elastic drafting with e 24 passes extends high acceptance across the window keeping the acceptance rate above 50 up to positions 23 32 depending on the task das-wave runs the same loops initialized from copies of the last verified token it matches floodgates over the first 16 positions but falls behind on later positions and drops sharply after position 26 on math-500 humaneval and bbh because floodgates initializes the full window from its trained parallel draft it retains 44 86 acceptance at position 24 compared to 20 67 for das-wave the last panel of figure 9 varies the elastic drafting budget e on gsm8k showing that additional passes extend the 50 acceptance horizon from position 7 at e 4 to position 23 at e 24"
+},
+{
+"p": 23,
+"c": "x",
+"t": "23"
+},
+{
+"p": 24,
+"c": "f",
+"t": "40 60 token t 1 gsm8k 45 60 math-500 25 50 75 humaneval 20 40 60 mbpp 64 72 bbh 32 40 48 token t 2 24 32 40 16 24 12 18 24 48 54 60 1 2 4 8 12 16 layer 25 30 token t 3 1 2 4 8 12 16 layer 16 20 1 2 4 8 12 16 layer 10 0 12 5 15 0 1 2 4 8 12 16 layer 10 0 12 5 15 0 1 2 4 8 12 16 layer 45 50 55 llama 3 2 1b layerskip llama 3 2 1b",
+"in": "Figure 8"
+},
+{
+"p": 24,
+"c": "r",
+"t": "figure 8 early-exit supervision makes the early layers more predictive of the next tokens accuracy of linear readers that predict the token one two or three positions ahead from the hidden state after each layer of llama 3 2 1b and layerskip llama 3 2 1b"
+},
+{
+"p": 24,
+"c": "x",
+"t": "24"
+},
+{
+"p": 25,
+"c": "f",
+"t": "0 0 0 2 0 4 0 6 0 8 1 0 p draft j accepted gsm8k math-500 humaneval 1 8 16 24 32 draft position j 0 0 0 2 0 4 0 6 0 8 1 0 p draft j accepted mbpp 1 8 16 24 32 draft position j bbh 1 8 16 24 32 draft position j gsm8k elastic budget e e 4 e 8 e 16 e 24 das-wave 24 floodgates ours single pass das-wave 24 loops floodgates ours 24 elastic passes",
+"in": "Figure 9"
+},
+{
+"p": 25,
+"c": "r",
+"t": "figure 9 with 24 elastic passes the acceptance rate stays above 50 up to draft positions 23 to 32 acceptance rate by draft position on recurrent llama 3 2 r 32 measured as the fraction of verification steps in which the j th draft is accepted das-wave runs the same 24 loops starting from copies of the last verified token the last panel varies the elastic drafting budget e on gsm8k"
+},
+{
+"p": 25,
+"c": "x",
+"t": "25"
+},
+{
+"p": 26,
+"c": "r",
+"t": "table 13 floodgates reaches the highest peak throughput on three of the four models and the adaptive budget adds up to 54 at the largest batch size system throughput tokens s across batch sizes the last column reports the speedup of each method s peak throughput over that of plain decoding fixed block verifies all k drafts of every request instead of the budget m in 7 loopspec runs as many server instances as fit in memory"
+},
+{
+"p": 26,
+"c": "t",
+"t": "batch size 1 2 4 8 16 32 largest best ouro 1 4b gsm8k largest batch size 80 plain decoding 105 207 394 733 1 252 1 948 2 708 1 00 loopspec 229 322 384 414 419 0 15 das 193 371 674 1 183 1 832 2 502 3 302 1 22 prompt lookup decoding 206 387 662 1 045 1 460 1 775 2 079 0 77 floodgates fixed block 588 1 099 1 865 2 980 3 787 4 463 4 859 1 81 floodgates 593 1 111 1 913 3 037 4 185 5 559 5 805 2 14 ouro 2 6b gsm8k largest batch size 40 plain decoding 53 104 199 370 629 985 1 051 1 00 loopspec 130 177 209 220 0 21 das 114 219 399 699 1 079 1 458 1 628 1 55 prompt lookup decoding 102 192 331 523 725 886 950 0 90 floodgates fixed block 323 603 1 023 1 636 2 073 2 456 2 218 2 34 floodgates 327 613 1 055 1 673 2 283 2 966 2 827 2 82 recurrent llama 3 2 gsm8k largest batch size 128 plain decoding 39 78 152 290 522 850 1 580 1 00 loopspec 180 264 314 320 315 0 20 das 152 291 548 937 1 431 1 843 2 767 1 75 das-wave 178 308 425 587 704 822 866 0 56 prompt lookup decoding 73 138 256 445 671 824 1 033 0 65 floodgates fixed block 190 354 631 1 009 1 271 1 426 1 697 1 07 floodgates 194 365 658 1 143 1 778 2 176 2 609 1 65 ouro 1 4b thinking math-500 largest batch size 12 plain decoding 97 175 290 439 530 1 00 loopspec 174 232 272 292 292 0 55 das 181 321 519 760 890 1 68 prompt lookup decoding 170 302 471 642 764 1 44 floodgates fixed block 369 636 999 1 406 1 598 3 02 floodgates 367 641 1 054 1 443 1 705 3 22",
+"in": "Table 13"
+},
+{
+"p": 26,
+"c": "r",
+"t": "b 7 system throughput across batch sizes table 13 reports the per-batch-size system throughput values underlying figure 7 along with the maximum batch size that fits in memory and the peak throughput of each method relative to plain decoding we also evaluate floodgates with a fixed verification block which verifies all k drafts for every sequence at all batch sizes instead of using the adaptive budget m in 7 fixed-block verification matches m at small batch sizes but falls behind as the batch size grows reducing throughput at the largest batch size by 19 on ouro 1 4b and 54 on recurrent llama 3 2 b 8 serving with a single shared cache across loops a looped model stores the keys and values of every loop which limits how many requests fit in memory prairie et al 2026 show that some looped models can instead keep only the final-loop key-value cache and reuse it at every loop without further training unlike the deep prefix cache in the main text which only the drafting pass reads this setting reuses the final-loop cache across all r verification loops as well because loopspec and wavefront start the next token before the current token finishes its loops they require the cache of every loop and cannot use a single cache we therefore compare floodgates with das das-wave and plain decoding"
+},
+{
+"p": 26,
+"c": "x",
+"t": "26"
+},
+{
+"p": 27,
+"c": "r",
+"t": "accuracy table 14 compares per-loop caches with a single shared cache at batch size one on the three 32-loop models using a single cache changes the accuracy of plain decoding by at most 2 points on huginn 3 5b and recurrent tinyllama and lowers it by 3 5 points on gsm8k and math-500 for recurrent llama 3 2 with the single cache floodgates matches plain decoding within 1 point on almost every task table 14 a single shared cache changes the accuracy of plain decoding by at most 2 points on huginn 3 5b and recurrent tinyllama accuracy at batch size one with a separate cache per loop or with the final-loop cache reused by all loops both cache settings are evaluated on the same problems with the number of problems in parentheses"
+},
+{
+"p": 27,
+"c": "t",
+"t": "model decoding gsm8k math-500 humaneval mbpp bbh 100 100 164 378 540 recurrent llama 3 2 plain decoding per-loop caches 47 0 44 0 11 6 24 3 34 3 plain decoding single cache 44 0 39 0 9 8 24 6 35 2 floodgates single cache 44 0 42 0 10 4 24 3 35 0 recurrent tinyllama plain decoding per-loop caches 38 0 41 0 14 0 23 3 plain decoding single cache 38 0 42 0 13 4 24 3 floodgates single cache 39 0 42 0 14 0 23 8 huginn 3 5b plain decoding per-loop caches 29 0 25 0 14 6 26 2 31 9 plain decoding single cache 27 0 23 0 13 4 26 7 32 6 floodgates single cache 28 0 23 0 14 0 27 2 32 2",
+"in": "Table 14"
+},
+{
+"p": 27,
+"c": "r",
+"t": "throughput since a single cache preserves the accuracy of huginn 3 5b we serve it with continuous batching as in section 4 4 on all problems of the five tasks figure 10 with per-loop caches floodgates runs out of memory on gsm8k at batch size 24 and peaks at 380 tokens s at batch size 16 with a single cache it scales to batch size 320 on gsm8k reaching 481 tokens s 192 on mbpp 96 on math-500 and bbh and 64 on humaneval floodgates achieves the highest system throughput at every batch size on all five tasks at the largest batch size it outperforms the strongest baseline by 1 29 1 33 on humaneval gsm8k and math-500 1 15 on mbpp and 1 08 on bbh together these results show that floodgates combines naturally with cache sharing to serve much larger batches while maintaining the highest throughput"
+},
+{
+"p": 27,
+"c": "f",
+"t": "1 4 16 64 256 0 100 200 300 400 500 system throughput toks sec 1 31 gsm8k 4 16 64 1 33 math-500 4 16 64 1 08 bbh 4 16 64 1 15 mbpp 4 16 64 1 29 humaneval batch size floodgates ours das das-wave plain decoding",
+"in": "Figure 10"
+},
+{
+"p": 27,
+"c": "r",
+"t": "figure 10 with a single shared cache floodgates has the highest throughput at every batch size on all five tasks system throughput against batch size on an a100 for huginn 3 5b served with one key-value cache for all loops the number in each panel is the throughput of floodgates relative to the strongest baseline at the largest batch size"
+},
+{
+"p": 27,
+"c": "x",
+"t": "27"
+},
+{
+"p": 28,
+"c": "r",
+"t": "c design choices we ablate the design choices of floodgates on ouro 1 4b in table 15 our default configuration samples 64 training positions per sequence and uses k 12 mask tokens with rank-64 lora adapters each row of table 15 modifies a single choice from this default with all drafters trained for 8k steps on the four-domain dataset of appendix a 2 markov head in 4 each slot state ˆz t j is read out independently by the head g so the draft token d j does not depend directly on the preceding draft token d j 1 following dspark cheng et al 2026 we also evaluate a markov head that adds a logit bias conditioned on the previous draft token"
+},
+{
+"p": 28,
+"c": "e",
+"t": "q j v g ˆz t j v exp a d j 1b v d j argmax q j d 0 x t 8",
+"in": "display 8"
+},
+{
+"p": 28,
+"c": "r",
+"t": "where a u r 128 is a learned token embedding and b r 128 v projects it to a vocabulary bias we initialize b to zero so that training starts from the standard drafter during training d j 1 is replaced by the ground-truth token x t j 1 during drafting tokens are selected from left to right after the parallel pass of f θ adding one small matrix-vector product per slot results table 15 shows the ablation results sampling fewer positions per sequence 16 using fewer mask tokens k 8 halving the adapter rank 32 and replacing the learned mask embedding with random noise all reduce both accepted tokens per step and decoding throughput increasing the number of mask tokens to k 16 raises accepted tokens per step on gsm8k from 7 69 to 8 26 and adding the markov head improves acceptance on both tasks from 7 69 to 8 00 on gsm8k and from 6 46 to 6 98 on math-500 yielding the highest throughput 482 tokens s table 15 the default drafter is within 2 of the fastest configuration accepted tokens per step on gsm8k and math-500 and decoding throughput tokens s on gsm8k for drafters of ouro 1 4b trained for 8k steps each row changes one choice of the default configuration in the first row"
+},
+{
+"p": 28,
+"c": "t",
+"t": "configuration gsm8k math-500 tok s floodgates 64 positions k 12 rank 64 7 69 6 46 475 16 sampled positions per sequence 7 30 5 90 449 k 8 6 58 5 84 410 k 16 8 26 6 63 477 rank 32 7 50 6 23 465 noise input instead of mask tokens 7 54 6 21 451 markov head 8 00 6 98 482",
+"in": "Table 15"
+},
+{
+"p": 28,
+"c": "x",
+"t": "28"
+}
+]
+}
