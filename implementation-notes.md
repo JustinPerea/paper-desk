@@ -2329,8 +2329,10 @@ The PDF route's paragraph text had three defects, all listed in the PR #38 revie
   escape (`amp`, `num`, `semi`, `bsol`; `amp`, `AMP` and `shy` also with no semicolon). `test/figure-output.test.ts`
   compares it with `html.unescape` for every HTML5 name in ten places where one could form a marker, written as is and
   escaped, and at nesting depths 0 to 11. `plainView(esc("&amp;"))` is now `&`, as the prose rules read it.
-- On the bundles on this Mac (the six papers on both routes and 12 more on the TeX route: 785 Markdown and JSON files
-  holding 221 reference-like strings), the plain view, the raw reading and the invisible characters found are the same
-  as with one decode, and no text is nested too deep.
+- On real agent text, the agent folders of 20 earlier sandbox runs (599 files, 1.09 million characters, 5
+  reference-like strings), `views`, `hidden_markup`, `scan_text` and `invisible` give the same results as before this
+  change on every file, and no text reaches the cap. On the bundles on this Mac (the six papers on both routes and 12
+  more on the TeX route: 785 Markdown and JSON files holding 221 reference-like strings), the plain view, the raw
+  reading and the invisible characters found are the same as with one decode.
 - Known limit: the figure step writes printed text escaped and does not check it for invisible characters itself, so a
   paper that prints a reference to one (`&#8203;` as text) gives a figure file the validator fails. None of the six does.
