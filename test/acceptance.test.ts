@@ -655,7 +655,7 @@ describe("no silent passes", () => {
   });
 
   it("a family whose truth is null or [] gives no verdicts, and the table count still compares", () => {
-    const empty: GroundTruth = { id: "x", tables: { count: 0, items: [] }, headings: [], references: null, line_end_hyphens: [], accented_names: null, breaks: [], equation1: null };
+    const empty: GroundTruth = { id: "x", pages: 1, tables: { count: 0, items: [] }, headings: [], references: null, line_end_hyphens: [], accented_names: null, breaks: [], equation1: null };
     const vs = checkBundle(FIXTURE, empty);
     deepEqual(vs.map((v) => [v.family, v.item, v.pass]), [["table", "count", false], ["url-split", "urls", false]]);
     equal(checkBundle(FIXTURE, { ...empty, tables: null })[0]?.reason, "10 table objects in index.json, printed 0");

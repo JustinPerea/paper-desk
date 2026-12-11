@@ -28,6 +28,8 @@ export interface Verdict {
 
 export interface GroundTruth {
   id?: string;
+  /** The PDF's page count; every page a truth file names must be one of these. */
+  pages?: number;
   tables?: {
     count?: number;
     items?: Array<{ label: string; caption_start: string; distinct_cell: string }> | null;
@@ -54,7 +56,7 @@ export interface GroundTruth {
 
 /** The truth fields every truth file must have, each explicitly null or [] when the PDF has none. */
 export const TRUTH_FIELDS = [
-  "id", "tables", "headings", "references", "line_end_hyphens", "accented_names", "breaks", "equation1",
+  "id", "pages", "tables", "headings", "references", "line_end_hyphens", "accented_names", "breaks", "equation1",
 ] as const;
 
 /** Every family, in the order checkBundle reports them. */
@@ -802,6 +804,7 @@ export function truthProblems(truth: GroundTruth): Verdict[] {
   }
   const bad = (k: string, why: string): void => void out.push(fail("truth", k, why));
   if ("id" in t && (typeof t.id !== "string" || t.id === "")) bad("id", "not a non-empty string");
+  if ("pages" in t && !(Number.isInteger(t.pages) && (t.pages as number) >= 1)) bad("pages", "not a page count");
   if ("tables" in t) {
     const tb = t.tables as { count?: unknown; items?: unknown } | null;
     if (!isObjectOrNull(tb)) bad("tables", "not an object or null");
@@ -827,7 +830,7 @@ export function truthProblems(truth: GroundTruth): Verdict[] {
   }
   // whenever hyphens/<id>.json was read, whatever the main truth samples; loadTruth sets `hyphens` only then
   if ("line_end_hyphens" in t || "hyphens" in t) {
-    const why = hyphenTruthProblem(t.id, t.line_end_hyphens, t.hyphens);
+    const why = hyphenTruthProblem(t.id, t.line_end_hyphens, t.hyphens, t.pages);
     if (why !== null) bad("hyphens", why);
   }
   if ("equation1" in t) {
