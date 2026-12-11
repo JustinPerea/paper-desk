@@ -291,7 +291,9 @@ const LATEX_SYMBOL: Record<string, string> = {
   mid: "|",
   max: "max",
 };
-const LATEX_TEXT = new Set(["text", "mathrm", "operatorname", "mathbf"]);
+const LATEX_TEXT = new Set(["text", "mathrm", "operatorname", "mathbf", "mathit", "mathsf", "mathtt"]);
+/** Old-style font switches: they act from the switch to the end of the enclosing group. */
+const LATEX_FONT_SWITCH = new Set(["bf", "it", "rm", "sf", "tt"]);
 const MATHBB: Record<string, string> = { E: "𝔼", "1": "⊮" }; // the truth prints \mathbb{1} as U+22AE
 const MATHCAL: Record<string, string> = { I: "ℐ", D: "𝒟", W: "𝒲", L: "ℒ" };
 
@@ -300,6 +302,8 @@ class LatexError extends Error {}
 /** Reduces LaTeX to the symbols a reader sees, in reading order. Throws LatexError on a command it does not know. */
 export function latexToSymbols(src: string): string {
   let pos = 0;
+  /** Inside a \cal group: a typed letter is set in \mathcal's font. */
+  let cal = false;
   const peek = (): string => src[pos] ?? "";
 
   function skipSpace(): void {
@@ -351,6 +355,14 @@ export function latexToSymbols(src: string): string {
       return a + b;
     }
     if (LATEX_TEXT.has(name)) return arg();
+    if (LATEX_FONT_SWITCH.has(name) || name === "cal") skipSpace(); // TeX skips the spaces after a control word
+    if (LATEX_FONT_SWITCH.has(name)) return seq("}", true);
+    if (name === "cal") {
+      // \cal sets the letters typed after it in its group in \mathcal's font; a command's own letters (\max, \mathrm{d})
+      // keep their font
+      cal = true;
+      return seq("}", true);
+    }
     if (name === "bar") return arg() + "̄";
     if (name === "mathbb" || name === "mathcal") {
       const table = name === "mathbb" ? MATHBB : MATHCAL;
@@ -364,26 +376,39 @@ export function latexToSymbols(src: string): string {
     throw new LatexError(`unknown LaTeX command \\${name}`);
   }
 
-  function seq(close: string | null): string {
+  /** With `scope`, reads up to the enclosing group's closing brace (left unread) or the end of the input. */
+  function seq(close: string | null, scope = false): string {
     let out = "";
+    const outer = cal;
     while (pos < src.length) {
       const c = peek();
       if (close !== null && c === close) {
-        pos++;
+        if (!scope) pos++;
+        cal = outer;
         return out;
       }
-      if (c === "\\") out += command();
-      else if (c === "{") {
+      if (c === "\\") {
+        const typed = cal;
+        cal = false;
+        out += command();
+        cal = typed;
+      } else if (c === "{") {
         pos++;
         out += seq("}");
       } else if (c === "}") throw new LatexError("unbalanced }");
       else if (c === "_" || c === "^" || c === "&") pos++;
-      else {
+      else if (cal && /[A-Za-z]/.test(c)) {
+        const hit = MATHCAL[c];
+        if (hit === undefined) throw new LatexError(`unknown LaTeX command \\cal{${c}}`);
+        out += hit;
+        pos++;
+      } else {
         out += c === "-" ? "−" : c;
         pos++;
       }
     }
-    if (close !== null) throw new LatexError("unbalanced {");
+    if (close !== null && !scope) throw new LatexError("unbalanced {");
+    cal = outer;
     return out;
   }
 

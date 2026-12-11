@@ -1969,6 +1969,12 @@ Rules beyond the limits: regular files and directories only (every other typefla
   styled copy of each word for the display letters only, since running text folds as before. Rebuilt, the six text
   truths change only in display `letters`, at the glyphs the fonts print: 26897v1 displays 2, 4, 8, 10, 13, 14;
   33402v1 display 1; 33896v1 displays 2, 5, 7.
+- Old-style font switches in an equation's LaTeX: the TeX route keeps 2611.33896v1's source, `{\bf z}^t_r = …`,
+  and the reader refused `\bf` as an unknown command, so Eq. (1) failed on a correct bundle. `\bf`, `\it`, `\rm`,
+  `\sf` and `\tt` now act from the switch to the end of the group, as in TeX. `\cal` sets the letters typed after it
+  in its group through the same table as `\mathcal` (an unlisted letter is refused); a command's own letters, such
+  as `\max` or `\mathrm{d}`, keep their font. `\mathit`, `\mathsf` and `\mathtt` read as their argument, as `\mathbf`
+  already did.
 
 ## Prompt, output schema and agent files (figure step, piece 2, 2026-12-10, branch `figure/prompt`)
 

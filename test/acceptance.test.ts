@@ -820,11 +820,40 @@ describe("LaTeX reduction", () => {
   it("refuses a command it does not know", () => {
     let msg = "";
     try {
-      latexToSymbols("\\mathsf{x}");
+      latexToSymbols("\\mathfrak{x}");
     } catch (e) {
       msg = (e as Error).message;
     }
-    equal(msg, "unknown LaTeX command \\mathsf");
+    equal(msg, "unknown LaTeX command \\mathfrak");
+  });
+
+  it("reads 2611.33896v1 Eq. (1), written with old-style font switches, as the truth's symbols", () => {
+    const latex = "{\\bf z}^t_r = f_\\theta\\bigl({\\bf z}^t_{r-1};\\,{\\bf c}^{<t}_r\\bigr), \\qquad r=1,\\dots,R,";
+    const got = foldSymbols(latexToSymbols(latex));
+    const truth = foldSymbols("zrt=fθ(zr−1t;cr<t),r=1,…,R,");
+    // the source writes ^t_r where the truth reads the subscript first; the truth marks those pairs unordered
+    equal(got, "ztr=fθ(ztr−1;c<tr),r=1,...,R,");
+    equal(symbolsMatch(got, truth, [["r", "t"], ["r−1", "t"], ["r", "<t"]]), true);
+  });
+
+  it("an old-style switch acts to the end of its group; \\cal maps letters through the \\mathcal table", () => {
+    for (const f of ["bf", "it", "rm", "sf", "tt"]) {
+      equal(latexToSymbols(`{\\${f} a} b`), latexToSymbols("a b"), f);
+      equal(latexToSymbols(`\\${f} a b`), latexToSymbols("a b"), f);
+    }
+    for (const f of ["mathit", "mathsf", "mathtt"]) equal(latexToSymbols(`\\${f}{a} b`), latexToSymbols("a b"), f);
+    equal(latexToSymbols("{\\cal L} x"), "ℒ x");
+    equal(latexToSymbols("{\\cal L} x"), latexToSymbols("\\mathcal{L} x"));
+    equal(latexToSymbols("{\\cal LD}x"), "ℒ𝒟x");
+    // only the letters typed in the group: a command's own letters keep their font, and the group ends the switch
+    equal(latexToSymbols("{\\cal L_\\theta \\mathrm{d} \\max {W}} L"), "ℒθ d max 𝒲 L");
+    let msg = "";
+    try {
+      latexToSymbols("{\\cal Q}");
+    } catch (e) {
+      msg = (e as Error).message;
+    }
+    equal(msg, "unknown LaTeX command \\cal{Q}");
   });
 });
 
