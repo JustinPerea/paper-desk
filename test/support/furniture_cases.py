@@ -64,6 +64,32 @@ C["offset -1: numbers"] = furniture.page_numbers(pages(10, lambda p: [foot(p - 1
 C["table values 90.4, 91.2, 92.7 at one height: numbers"] = furniture.page_numbers(
     pages(9, lambda p: [ln(f"{84 + p}.{p % 7}", 300, 100)] if p in (6, 7, 8) else []))[0]
 
+# two figure ticks 1, 2 at one height on two consecutive pages of nine: too few pages for a segment
+C["figure ticks 1, 2 at one height on two pages: numbers"] = furniture.page_numbers(
+    pages(9, lambda p: [ln(str(p - 3), 200, 700)] if p in (4, 5) else []))[0]
+
+# page numbers printed on pages 1, 5 and 9 only: fewer than half the pages of their run
+C["page numbers on pages 1, 5 and 9: numbers"] = furniture.page_numbers(pages(9, lambda p: [foot(p)] if p in (1, 5, 9) else []))[0]
+
+# values 3.6, 3.7, 3.8 and 6.5, 7.5, 8.5 on pages 6 to 8: neither the digit after the point nor the one before it is a
+# printed number
+C["table values 3.6, 3.7, 3.8 at one height: numbers"] = furniture.page_numbers(
+    pages(9, lambda p: [ln(f"3.{p}", 300, 100)] if p in (6, 7, 8) else []))[0]
+C["table values 6.5, 7.5, 8.5 at one height: numbers"] = furniture.page_numbers(
+    pages(9, lambda p: [ln(f"{p}.5", 300, 100)] if p in (6, 7, 8) else []))[0]
+
+# pages 3 to 5 print their number at the foot and the number after it at the top: two offsets equally supported
+C["two numberings on the same pages: numbers"] = furniture.page_numbers(
+    pages(9, lambda p: [foot(p), ln(str(p + 1), 300, 40)] if p in (3, 4, 5) else []))[0]
+
+# page 7 prints "Table 7" at the page number's height, and page 8 a bare 8 higher in the bottom band
+C["the page's number in other band lines"] = reasons(
+    pages(12, lambda p: [foot(p)] + ([ln("Table 7", 72, 745.0)] if p == 7 else [ln("8", 200, 700)] if p == 8 else [])),
+    lambda t: t in ("7", "8", "Table 7"))
+# a running foot that holds the page's number, and on page 7 the bare number beside it at its height
+C["a bare number beside a running foot that holds it"] = reasons(
+    pages(12, lambda p: [ln(f"041207-{p}", 280, 745)] + ([ln("7", 500, 745)] if p == 7 else [])), page=7)
+
 # 2. running feet with the page number inside them
 C["041207-N feet"] = reasons(pages(12, lambda p: [ln(f"041207-{p}", 280, 745)]))
 C["page N of 15"] = reasons(pages(15, lambda p: [ln(f"Widget Journal, page {p} of 15", 400, 745)]))

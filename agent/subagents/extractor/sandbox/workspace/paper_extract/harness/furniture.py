@@ -222,9 +222,8 @@ def page_numbers(pages):
     kept = kept[:MAX_SEGMENTS]
     numbers = [None] * len(pages)
     for d, a, b, n, _ in kept:
-        for pi in range(a, b + 1):
-            if pages[pi]["page"] + d >= 1:
-                numbers[pi] = pages[pi]["page"] + d
+        for pi in range(a, b + 1):      # at least 1: a segment's first page prints a number, and the pages ascend
+            numbers[pi] = pages[pi]["page"] + d
     return numbers, kept
 
 

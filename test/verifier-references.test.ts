@@ -44,11 +44,25 @@ test("page numbers are furniture where a segment prints them, a supplement numbe
   assert.deepEqual(furniture()["a supplement numbered from 1 again: offsets"], [0, -8]);
 });
 
-test("a number off a segment is no page number: figure ticks at different heights, decimals in a table, nothing below 1", { skip: !hasPython }, () => {
+test("a number off a segment is no page number: ticks at different heights or on too few pages, numbers on under half their run, decimals, two offsets tied, other lines in the band", { skip: !hasPython }, () => {
   assert.deepEqual(reasons("figure ticks 1, 2, 3 at different heights"), [null]);
   assert.deepEqual(furniture()["figure ticks 1, 2, 3 at different heights: numbers"], Array(9).fill(null));
   assert.deepEqual(furniture()["table values 90.4, 91.2, 92.7 at one height: numbers"], Array(9).fill(null));
   assert.deepEqual(furniture()["offset -1: numbers"], [null, 1, 2, 3, 4, 5, 6, 7, 8, 9]);
+  assert.deepEqual(furniture()["table values 3.6, 3.7, 3.8 at one height: numbers"], Array(9).fill(null));
+  assert.deepEqual(furniture()["table values 6.5, 7.5, 8.5 at one height: numbers"], Array(9).fill(null));
+  // a segment needs three pages, and half the pages of its run
+  assert.deepEqual(furniture()["figure ticks 1, 2 at one height on two pages: numbers"], Array(9).fill(null));
+  assert.deepEqual(furniture()["page numbers on pages 1, 5 and 9: numbers"], Array(9).fill(null));
+  // two offsets equally supported on the same pages: neither
+  assert.deepEqual(furniture()["two numberings on the same pages: numbers"], Array(9).fill(null));
+  // only the line that is the number alone, where a segment of bare numbers prints it, is the page number
+  assert.deepEqual(rows("the page's number in other band lines").filter(([p]) => p === 7 || p === 8).map(([p, t, r]) => [p, t, r]), [
+    [7, "7", "page number"], [7, "Table 7", null], [8, "8", "page number"], [8, "8", null],
+  ]);
+  assert.deepEqual(rows("a bare number beside a running foot that holds it").map(([, t, r]) => [t, r]), [
+    ["041207-7", "running head"], ["7", null],
+  ]);
 });
 
 test("running heads and feet: the page number inside them, a date holding a page's number, alternating heads", { skip: !hasPython }, () => {
