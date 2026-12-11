@@ -25,6 +25,7 @@ except ImportError:
 
 sys.path.insert(0, str(HARNESS))
 import fetch as fetch_mod  # noqa: E402
+import owned  # noqa: E402
 import safe_exec  # noqa: E402
 
 
@@ -96,6 +97,32 @@ def _parse_report(P):
     }
 
 
+def _unchecked_figures(P):
+    """The ids of the figures check/figure_reference.json gives as having nothing a transcription could be checked
+    against: no printed line, and no OCR word at fail confidence (or no OCR run). The worklist asks for no
+    transcription of them, and validate.py fails one. The validator writes the file on every run; it is read only from
+    a check/ folder and file of the validator's own (owned), and only in the shape it is written in. It decides what
+    the worklist asks for and nothing else: validate.py works each figure out again."""
+    fd = owned.folder(P / "check", create=False)
+    if fd is None:
+        return set()
+    try:
+        d = owned.read_json(fd, "figure_reference.json")
+    finally:
+        os.close(fd)
+    if not (isinstance(d, dict) and d.get("version") == 1 and isinstance(d.get("figures"), dict)):
+        return set()
+    return {k for k, v in d["figures"].items() if isinstance(v, dict) and set(v) == {"printed_lines", "ocr_words"}
+            and type(v["printed_lines"]) is int and v["printed_lines"] == 0
+            and (v["ocr_words"] is None or (type(v["ocr_words"]) is int and v["ocr_words"] == 0))}
+
+
+def _reference_id(f):
+    """A figure's id as check/figure_reference.json writes it (meaning.figure_id)."""
+    i = f.get("id")
+    return i if isinstance(i, str) and i else f"fig{f.get('number')}"
+
+
 def _find_missing_agent_files(P):
     """Determine which agent/ files are still missing for a paper based on work/manifest.json."""
     man_path = P / "work/manifest.json"
@@ -103,7 +130,7 @@ def _find_missing_agent_files(P):
         return []
     man = json.loads(man_path.read_text())
     A = P / "agent"
-    missing = []
+    missing, unchecked = [], _unchecked_figures(P)
     if not (A / "header.md").exists():
         missing.append("agent/header.md")
     if not (A / "overview.md").exists():
@@ -112,6 +139,9 @@ def _find_missing_agent_files(P):
         fid = f.get("id") or f"fig{f.get('number')}"
         # Skip uncaptioned/unrendered layout artifacts (e.g. publisher logo on page 1)
         if f.get("number") is None and not f.get("caption") and not (P / "out/figures" / f"{fid}.png").exists():
+            continue
+        # nothing to check a transcription against: none is asked for
+        if _reference_id(f) in unchecked:
             continue
         if not (A / "figures" / f"{fid}.md").exists():
             missing.append(f"agent/figures/{fid}.md")
@@ -279,10 +309,11 @@ def build_worklist(P):
             ),
         })
 
+    unchecked = _unchecked_figures(P)
     for f in man.get("figures", []):
         fid = f.get("id") or f"fig{f.get('number')}"
         target = f"agent/figures/{fid}.md"
-        if (A / "figures" / f"{fid}.md").exists():
+        if (A / "figures" / f"{fid}.md").exists() or _reference_id(f) in unchecked:
             continue
         ev = []
         for s in (f.get("sources") or [f.get("source_file")]):
