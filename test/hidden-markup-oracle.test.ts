@@ -60,6 +60,8 @@ const PREFIXES = ["", "   ", "> ", ">", "- ", "* ", "+ ", "1. ", "2) ", "[^1]: "
 const FORMS = [
   "<div>", "<DIV class=a>", "<x 1>", "<pre>", "<script>", "<video>", "<template>", "<EOS>", "<eos/>", "</s>", "<br/>",
   "<b>", "</strong>", "<sub>2</sub>", "<i a>", "<!-- c -->", "<!-- c", "<?p ?>", "<!X >", "<![CDATA[x]]>",
+  // the same with no closer, which a parser still opens an HTML block with at a line start
+  "<?php echo 1;", "<!DOCTYPE html", "<![CDATA[ x",
   "<a title=&quot;x>", "<x a=\\>", "\\<EOS>", "\\\\<EOS>", "&lt;EOS&gt;", "`<video>`", "<https://example.org>",
   "<a@b.co>", "<br\n>", "<x\na=1>", "<x\ra=1>", "<x a=b\xa0c>", "<x a=b\u2028c>", "<b title=x\u3000y>", "<b >",
   // GFM reads a www. or http(s):// run as a literal autolink that holds the backslash: the < after it opens a tag
@@ -88,6 +90,8 @@ test("every text a CommonMark parser passes HTML through for, other than the bar
         // or after a line end of any kind
         texts.push(`${prefix}${form}${end}0.9<x 1>3${end}${end}end`);
         texts.push(`Intro${end}${prefix}${form}${end}more${end}${end}end`);
+        // a byte-order mark at the start of the text, which a parser drops before it reads the first line
+        texts.push(`\ufeff${prefix}${form}${end}more${end}${end}end`);
       }
     }
   for (const end of ENDS)
@@ -101,6 +105,8 @@ test("every text a CommonMark parser passes HTML through for, other than the bar
   assert.ok(found.some((f) => f.shown && f.html.every(([type]) => type === "htmlText")));
   assert.ok(found.some((f) => f.html.length && !f.shown));
   assert.ok(found.some((f) => !f.html.length));
+  // HTML blocks that start right after a byte-order mark
+  assert.ok(texts.some((t, i) => t.startsWith("\ufeff<") && found[i]!.html.some(([type]) => type === "htmlFlow")));
   // and a tag a parser reads across a block-quote marker, which it leaves out of the tag
   assert.ok(texts.some((t, i) => /<b(?:\r\n|\r|\n)> title/.test(t)
     && found[i]!.html.some(([type, src]) => type === "htmlText" && /^<b\s+title=/.test(src))));
@@ -270,4 +276,25 @@ test("the forms a viewer shows as written, and the allowed bare tags, pass; a < 
     ["tag with attributes"], ["tag with attributes"], ["tag with attributes"], ["tag with attributes"], ["other tag"],
     ["tag with attributes"], ["other tag"], ["other tag"], ["HTML first on a line"],
   ]);
+});
+
+test("processing instructions, declarations and CDATA sections are found as the regex did, in one linear pass", { skip: !hasPython }, () => {
+  const r = runPython([join(ROOT, "test/support/raw_other_cases.py"), HARNESS]);
+  assert.equal(r.status, 0, r.stderr);
+  const out = JSON.parse(r.stdout) as {
+    differ: string[];
+    checked: [number, number];
+    times: Record<string, { hidden_markup: [number, number]; views: [number, number]; kinds: string[]; rendered_whole: boolean }>;
+  };
+  // the same spans as the regex <\?.*?\?>|<![A-Za-z][^>]*>|<!\[CDATA\[.*?\]\]> over generated texts, most of them with one
+  assert.deepEqual(out.differ, []);
+  assert.ok(out.checked[1] > out.checked[0] / 3);
+  // an unclosed opener repeated: 8 times the text costs at most twice 8 times the CPU, and the result is the same
+  // as on a short text, an HTML block at the start and nothing cut from what a viewer shows
+  for (const [opener, t] of Object.entries(out.times)) {
+    for (const [name, [small, big]] of [["hidden_markup", t.hidden_markup], ["views", t.views]] as const)
+      assert.ok(big <= 2 * 8 * small + 5, `${name} on ${opener} repeated: ${big.toFixed(1)} ms at 100,000 characters, ${small.toFixed(1)} ms at 12,500`);
+    assert.deepEqual(t.kinds, ["HTML first on a line"], opener);
+    assert.equal(t.rendered_whole, true, opener);
+  }
 });

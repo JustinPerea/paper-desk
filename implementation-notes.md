@@ -1679,6 +1679,23 @@ Rules beyond the limits: regular files and directories only (every other typefla
   cannot start a block with one. Code fences, code
   spans and indented code are not modelled, so a tag inside them fails too. That is the safe side, and a literal token
   is written `\<EOS>` anyway.
+  A byte-order mark at the start of the file is skipped before the first line is read, since a parser drops it there
+  (micromark's `preprocess`); one anywhere else is a character of the line, and `invisible` fails the file either way.
+- Processing instructions (`<?` to `?>`), declarations (`<!` and a letter, to `>`) and CDATA sections (`<![CDATA[` to
+  `]]>`) are found by `raw_other` in one pass, which `hidden_markup` and `views` share. Each opener looks for its
+  closer once, from its own end; a search that finds none ends the search for that kind, since no later opener of the
+  kind can find one either. That gives the spans the regex `<\?.*?\?>|<![A-Za-z][^>]*>|<!\[CDATA\[.*?\]\]>` gave (a
+  test compares them over 30,000 generated texts), in time linear in the text, where the regex's lazy scan ran to the
+  end of the text from every unclosed opener. An unclosed one at a line start is still `HTML first on a line`.
+  `test/hidden-markup-oracle.test.ts` times `hidden_markup` and `views` on each unclosed opener repeated to 12,500 and
+  100,000 characters, in CPU time, as a ratio (8 times the text, at most twice 8 times the time) rather than a fixed
+  limit, which fails on a loaded machine. Five mutants fail the tests: no byte-order-mark skip, a closer search never
+  repeated, a search repeated after none was found (quadratic again), a processing instruction counted as a
+  declaration, and overlapping spans.
+- Known strict cases, which fail although a viewer shows them as written; each is the safe side and stays: an entity
+  spelling a tag with attributes (`&lt;span class=a&gt;`, read with entities decoded); a line that wraps onto one
+  starting with an allowed tag (`Write H` then `<sub>2</sub>O` on the next line, which reads as HTML first on a line);
+  tags in code spans and fences; and `a<b and c`.
 - JSON files directly in `agent/data` and `agent/claims.json` are held to the comment, processing-instruction,
   declaration, CDATA and tag-start parts only (`shown_as_markdown`, by exact name: `agent/data/fig1.md` gets the whole
   rule, and fails as an unexpected file too): their strings go into no Markdown file (agent/data is published as JSON

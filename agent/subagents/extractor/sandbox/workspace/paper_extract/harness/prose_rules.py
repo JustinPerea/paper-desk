@@ -103,9 +103,40 @@ _WS = r"[ \t]*(?:\r?\n[ \t]*)?"
 _WS1 = r"(?:[ \t]+(?:\r?\n[ \t]*)?|\r?\n[ \t]*)"
 _TAG_ATTR = rf"""{_WS1}[A-Za-z_:][A-Za-z0-9_.:-]*(?:{_WS}={_WS}(?:[^\s"'=<>`]+|'[^']*'|"[^"]*"))?"""
 _TAG = re.compile(rf"<([A-Za-z][A-Za-z0-9-]*)(?:{_TAG_ATTR})*{_WS}/?>|</([A-Za-z][A-Za-z0-9-]*){_WS}>")
-# the other raw HTML CommonMark passes through, which a viewer does not show: processing instructions,
-# declarations and CDATA
-_RAW_OTHER = re.compile(r"<\?.*?\?>|<![A-Za-z][^>]*>|<!\[CDATA\[.*?\]\]>", re.S)
+# the other raw HTML CommonMark passes through, which a viewer does not show: processing instructions (<? to ?>),
+# declarations (<! and a letter, to >) and CDATA sections (<![CDATA[ to ]]>), each ended by the first closer after it
+_RAW_OPEN = re.compile(r"<(?:\?|![A-Za-z]|!\[CDATA\[)")
+_RAW_KINDS = {"<?": ("?>", "processing instruction"), "<![": ("]]>", "CDATA section"), "<!": (">", "declaration")}
+
+
+def raw_other(t):
+    """[(start, end, kind)] of each processing instruction, declaration and CDATA section in t, in order and not
+    overlapping: the first one from each place on, as a regex alternation of the three forms would find them. One
+    pass: each opener looks for its closer once, and a search that finds none ends the search for its kind, since no
+    later opener of that kind can find one either."""
+    out, pos, closer_at = [], 0, {}
+    for m in _RAW_OPEN.finditer(t):
+        if m.start() < pos:
+            continue
+        key = m.group(0)[:3] if m.group(0).startswith("<![") else m.group(0)[:2]
+        close, kind = _RAW_KINDS[key]
+        at = closer_at.get(key)
+        # an earlier search's closer still holds when it lies past this opener; none found means none from here on
+        if at is None or 0 <= at < m.end():
+            at = closer_at[key] = t.find(close, m.end())
+        if at >= 0:
+            pos = at + len(close)
+            out.append((m.start(), pos, kind))
+    return out
+
+
+def _cut(t, spans):
+    """t without each (start, end, ...) span of spans, which are in order and do not overlap."""
+    parts, pos = [], 0
+    for a, b, *_ in spans:
+        parts.append(t[pos:a])
+        pos = b
+    return "".join(parts) + t[pos:]
 # a CommonMark backslash escape: a backslash before ASCII punctuation shows the punctuation alone (evil\.com)
 _ESCAPE = re.compile(r"\\([!-/:-@\[-`{-~])")
 
@@ -176,8 +207,9 @@ def line_starts(t):
     on a line whose markers are followed by a [, after any ]: on that line and the markers that may follow it, so that
     a link or footnote label of any shape (escapes and brackets inside it included) counts. Code fences, code spans and
     indented code are not modelled, and neither is whether CommonMark would open a block there: such a line fails
-    anyway. Linear in t: each line is read once from its start and once for each ]: on it."""
-    out, pos = [], 0
+    anyway. A byte-order mark at the start of t is skipped, as a parser drops it there. Linear in t: each line is
+    read once from its start and once for each ]: on it."""
+    out, pos = [], 1 if t.startswith("\ufeff") else 0
     while pos <= len(t):
         end = t.find("\n", pos)
         end = len(t) if end < 0 else end
@@ -233,10 +265,9 @@ def hidden_markup(text, path=""):
     t = _plain(t0)
     kinds = ["comment"] * len(_COMMENT.findall(t))
     t = _COMMENT.sub("", t)
-    for m in _RAW_OTHER.finditer(t):
-        kinds.append("processing instruction" if m.group(0).startswith("<?") else
-                     "CDATA section" if m.group(0).startswith("<![") else "declaration")
-    kinds += ["tag with attributes" for m in _TAG.finditer(_RAW_OTHER.sub("", t)) if _attributes(m)]
+    other = raw_other(t)
+    kinds += [kind for _, _, kind in other]
+    kinds += ["tag with attributes" for m in _TAG.finditer(_cut(t, other)) if _attributes(m)]
     raw = _raw(t0)
     starts = tag_starts(raw)
     kinds += ["tag with attributes" for _, bare in starts if not bare]
@@ -273,7 +304,8 @@ def views(text):
     t = _plain(text)
     pieces = _COMMENT.sub(lambda m: " " + m.group(0)[4:].removesuffix("-->") + " ", t)
     pieces = _TAG.sub(_tag_inside, pieces).replace("`", " ")
-    rendered = _TAG.sub("", _RAW_OTHER.sub("", _COMMENT.sub("", t))).replace("`", "")
+    rendered = _COMMENT.sub("", t)
+    rendered = _TAG.sub("", _cut(rendered, raw_other(rendered))).replace("`", "")
     for _ in range(3):
         rendered = _EMPH.sub(r"\2", rendered)
     return pieces, rendered
