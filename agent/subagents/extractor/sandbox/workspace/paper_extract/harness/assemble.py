@@ -148,7 +148,8 @@ def vector_text_block(f):
             blocks = [b.get("text_marked", b["text"]).replace("\n", " ") for b in json.loads(cj.read_text())["text_blocks"]
                       if b["text"].strip()]
             if blocks:
-                out += ([f"Panel {k + 1} (`{s}`):"] if len(srcs) > 1 else []) + [f"- {b}" for b in blocks]
+                # the panel's number only: a source file's name is the paper's text, kept out of the label
+                out += ([f"Panel {k + 1}:"] if len(srcs) > 1 else []) + [f"- {b}" for b in blocks]
     if not out:
         return None
     return ("Text printed inside the figure, machine-extracted from the vector PDF in block order "
@@ -298,7 +299,7 @@ sc = ["# Commented-out passages in the LaTeX source", "",
 for c in prose:
     sc += [f"## {c.get('file', 'main.tex')} line {c['start_line']}", "", c["text"].strip(), ""]
 (O / "source_comments.md").write_text("\n".join(sc))
-header = agent_file("header.md") or auto_header(P, meta, man)
+header = auto_header(P, meta, man)   # the header's facts come from the metadata and the manifest, never agent text
 overview = agent_file("overview.md") or ""
 # a class that runs its label into the abstract ("Abstract." then the text, 2611.33896v1) prints no heading
 abstract = (f"**{man['abstract_run_in']}** {man['abstract']}" if man.get("abstract_run_in")

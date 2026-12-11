@@ -568,3 +568,31 @@ print(json.dumps(out))
     assert.deepEqual([o.dfu.missing, o.dfu.differs], [[], []]);
   }
 });
+
+test("stage 5 writes the header from the metadata and labels a figure's panels by number alone", { skip: skip || (!hasPandoc && "no pandoc") }, () => {
+  const dir = paper({
+    "main.tex": doc("Text.\n\\begin{figure}\\includegraphics{a.pdf}\\includegraphics{b.pdf}\\caption{Two panels.}\\end{figure}"),
+  });
+  try {
+    assert.equal(prepare(dir).status, 0);
+    writeFileSync(join(dir, "raw/metadata.json"), JSON.stringify({ id: "2611.00001v1", title: "Real Title", authors: ["A. Writer"], published: "2026-11-01", updated: "2026-11-01" }));
+    mkdirSync(join(dir, "agent"), { recursive: true });
+    writeFileSync(join(dir, "agent/header.md"), "# Agent Title\n");
+    mkdirSync(join(dir, "work/charts"), { recursive: true });
+    for (const n of ["a", "b"]) writeFileSync(join(dir, `work/charts/${n}.json`), JSON.stringify({ text_blocks: [{ text: `inside ${n}` }] }));
+    // the header reads page 1's margin lines with pymupdf: a stand-in gives an empty page
+    mkdirSync(join(dir, "stub"));
+    writeFileSync(join(dir, "stub/pymupdf.py"), "class _Rect:\n    height = 792.0\n\n\nclass _Page:\n    rect = _Rect()\n\n" +
+      "    def get_text(self, kind):\n        return {'blocks': []}\n\n\ndef open(path):\n    return [_Page()]\n");
+    const r = runPython(["-c", "import runpy, sys; sys.path.insert(0, sys.argv[1]); sys.argv = sys.argv[2:]; " +
+      "runpy.run_path(sys.argv[0], run_name='__main__')", join(dir, "stub"), join(ROOT, "test/support/run-stage.py"), HARNESS, "assemble.py", dir]);
+    assert.equal(r.status, 0, r.stderr);
+    const md = readFileSync(join(dir, "out/paper.md"), "utf8");
+    assert.match(md, /^# Real Title\n/);
+    assert.doesNotMatch(md, /Agent Title/);
+    assert.match(md, /^Panel 1:\n- inside a\nPanel 2:\n- inside b$/m);
+    assert.doesNotMatch(md, /a\.pdf|b\.pdf/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
