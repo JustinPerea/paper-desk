@@ -167,8 +167,8 @@
       "check": "the page the truth prints the scope figure on"
     },
     "figure-phrase": {
-      "pattern": "[^\\n]+?",
-      "check": "a restatement of what the scope figure prints: its words stand in a row among the figure's words (among the running words under an unnumbered head); it adds nothing to the figure's text, which a figure-text list carries"
+      "pattern": "(?:(?! · (?:title|x-axis|y-axis): )[^\\n])+?",
+      "check": "a restatement of what the scope figure prints: its words stand in a row among the figure's words (among the running words under an unnumbered head); it adds nothing to the figure's text, which a figure-text list carries. It holds no \" · \" followed by \"title: \", \"x-axis: \" or \"y-axis: \", where the axes list's next item begins, so the list reads one way"
     },
     "plot-header": {
       "pattern": "[^\\n]+?",

@@ -2227,6 +2227,22 @@ A review of ed606e3..7db4bd5 found the seven fixes met, one in part, and asked f
   reviewer or a working session, one of them in an earlier section; they now state the fact. The check asserts that
   the heading exists and that the part it reads runs over 400 lines, so a renamed heading fails instead of reading
   nothing. The 44 lines from main that name a decider or a working session are left to the docs change.
+- `splitList`'s comment now states when a list is read in linear time: no two items joined by the separator read as
+  one item, and inside an item's text the test for an item beginning after a separator fails within a few characters.
+  The pgfplots axes list broke the first. Its label (`figure-phrase`, `[^\n]+?`) could hold " · x-axis: …", so
+  "title: a · x-axis: b" read as one item and as two, and a list whose end didn't match was tried every way: 14, 54
+  and 206 ms at 20, 22 and 24 items in TypeScript, 128 and 547 ms at 20 and 22 in Python. `figure-phrase` (used only
+  for that label) now refuses " · " followed by "title: ", "x-axis: " or "y-axis: ", where the next item begins, so a
+  list reads one way, and 2,000 items read in 1.6 ms. The writer writes at most three items; the bundles' eight axes
+  lines (2611.33402v1 on the TeX route) hold two each with no " · " in a label, so both patterns read them alike and no
+  verdict moves. The scaling test now finds every list in the registry (the file's list slots, counted against the
+  compiled matchers' list groups) and builds items from its own templates, with one sample per slot type; a type with
+  no sample fails the test. It checks that no two items joined by the separator read as one, then times in both
+  readers a list of 3 to 200 items whose end doesn't match and, for each slot whose type holds the separator, one item
+  holding it 1,000 to 8,000 times. These shapes replace the four merged-cells ones. Two tests show what the check
+  catches: the old axes label fails the sample check, and an item `(?:a;)*ax` with the separator ";" fails the timing.
+  With the old label restored in blocks.json, the sample check and both readers' timings fail. It is a check on
+  samples, not a proof.
 
 ## Prompt, output schema and agent files (figure step, piece 2, 2026-12-10, branch `figure/prompt`)
 

@@ -422,7 +422,8 @@ def read_slots(m, text):
 def split_list(lst, v):
     """A list value cut into its items, as lib/acceptance-registry.ts splitList cuts it: a greedy pass first, then
     each cut testing its tail only if the greedy pass leaves a piece that isn't an item. Each separator is tested
-    first by whether an item begins after it, read in place (no lookbehind is admitted, so it reads as in the tail)."""
+    first by whether an item begins after it, read in place (no lookbehind is admitted, so it reads as in the tail).
+    Linear in the value's length only for items that meet the two conditions splitList's comment states."""
     out = cut_list(lst, v, False)
     return out if out is not None else cut_list(lst, v, True)
 

@@ -515,10 +515,19 @@ export function readSlots(m: Matcher, text: string): SlotValue[] | null {
  * First a greedy pass cuts at the leftmost separator where what comes before is one item and what comes after begins
  * with one. When every piece it leaves is an item, each of its tails was a list, so its cuts are the ones above. Only a
  * list whose items hold the separator followed by what begins an item can leave a piece that isn't an item; then each
- * cut also tests its whole tail. Each separator is tested first by whether an item begins after it, which inside an
- * item's own text fails within a few characters ("a; a" in a cell begins no "row"), so a separator an item's text
- * holds costs no read of the text before it, and the list is cut in time linear in its length. The registry admits no
- * lookbehind (`subsetProblem`), so what begins after a separator reads the same in the whole value as in its tail.
+ * cut also tests its whole tail. Each separator is tested first by whether an item begins after it, so the text before
+ * a separator is read only where the next item could begin. The registry admits no lookbehind (`subsetProblem`), so
+ * what begins after a separator reads the same in the whole value as in its tail.
+ *
+ * The list is read in time linear in its length only when its items meet two conditions. First, no two items joined by
+ * the separator read as one item, so the template's own pattern reads the list one way, and a list whose end doesn't
+ * match fails in one pass instead of trying every reading (an axes label that could hold " · x-axis: …" doubled the
+ * time with every two items). Second, inside an item's own text, the test for an item beginning after a separator
+ * fails within a few characters ("a; a" in a cell begins no "row"), so a separator an item's text holds costs no read
+ * of the text before it. An item `(?:a;)*ax` with the separator ";" breaks the second: in "a;a;…;ax" an item begins
+ * after every separator and runs to the end, so each test reads the rest of the value. Every list in blocks.json meets
+ * both, and test/acceptance-scaling.test.ts checks each list on samples built from its own templates, timing both
+ * readers; that is a check on samples, not a proof.
  */
 function splitList(list: NonNullable<Group["list"]>, v: string): string[] | null {
   return cutList(list, v, false) ?? cutList(list, v, true);
