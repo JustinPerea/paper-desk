@@ -154,18 +154,31 @@ out["direct"] = {
     "no_cwd": attempt(lambda: safe_exec.run(good, env=env)),
     "other_cwd": attempt(lambda: safe_exec.run(good, cwd=OUTSIDE, env=env)),
     "until_no_env": attempt(lambda: safe_exec.run_until(good, 1e12, cwd=build)),
-    "pandoc_good": attempt(lambda: safe_exec.run(["pandoc", *safe_exec.PANDOC_RTS, "--sandbox", "in.tex"], cwd=build,
+    "pandoc_good": attempt(lambda: safe_exec.run(safe_exec.pandoc_argv("in.tex", "out.md"), cwd=build,
                                                  env={"PATH": str(BIN), "HOME": str(build)})),
+    # pandoc's argv is exactly pandoc_argv's: nothing after it (turning --sandbox off, in full or as a prefix; ending
+    # the runtime's options; a defaults file; a filter), no option ahead of --sandbox, no file name read as an option
+    **{name: attempt(lambda argv=argv: safe_exec.run(argv, cwd=build, env={"PATH": str(BIN), "HOME": str(build)}))
+       for name, argv in {
+           "pandoc_sandbox_off": safe_exec.pandoc_argv("in.tex", "out.md") + ["--sandbox=false"],
+           "pandoc_sandbox_prefix": safe_exec.pandoc_argv("in.tex", "out.md") + ["--sand=false"],
+           "pandoc_dash_rts": safe_exec.pandoc_argv("in.tex", "out.md") + ["--RTS"],
+           "pandoc_defaults": safe_exec.pandoc_argv("in.tex", "out.md") + ["-d", "x.yaml"],
+           "pandoc_filter": safe_exec.pandoc_argv("in.tex", "out.md") + ["--filter", "x"],
+           "pandoc_option_first": ["pandoc", *safe_exec.PANDOC_RTS, "--metadata", "--sandbox", "in.tex", "-f", "latex",
+                                   "-t", "gfm", "--wrap=none", "--shift-heading-level-by=1", "-o", "out.md"],
+           "pandoc_src_rts": safe_exec.pandoc_argv("+RTS", "out.md"),
+           "pandoc_dest_option": safe_exec.pandoc_argv("in.tex", "--filter=x"),
+       }.items()},
     "pandoc_no_rts": attempt(lambda: safe_exec.run(["pandoc", "--sandbox", "in.tex"], cwd=build,
                                                    env={"PATH": str(BIN), "HOME": str(build)})),
     "pandoc_second_rts": attempt(lambda: safe_exec.run(["pandoc", *safe_exec.PANDOC_RTS, "--sandbox", "+RTS", "-M64g",
                                                         "-RTS"], cwd=build, env={"PATH": str(BIN)})),
     "pandoc_no_sandbox": attempt(lambda: safe_exec.run(["pandoc", *safe_exec.PANDOC_RTS, "in.tex"], cwd=build,
                                                        env={"PATH": str(BIN)})),
-    "pandoc_inherits": attempt(lambda: safe_exec.run(["pandoc", *safe_exec.PANDOC_RTS, "--sandbox", "in.tex"],
-                                                     cwd=build)),
-    "pandoc_data_dir": attempt(lambda: safe_exec.run(["pandoc", *safe_exec.PANDOC_RTS, "--sandbox", "in.tex"],
-                                                     cwd=build, env={"PATH": str(BIN), "XDG_DATA_HOME": "/"})),
+    "pandoc_inherits": attempt(lambda: safe_exec.run(safe_exec.pandoc_argv("in.tex", "out.md"), cwd=build)),
+    "pandoc_data_dir": attempt(lambda: safe_exec.run(safe_exec.pandoc_argv("in.tex", "out.md"), cwd=build,
+                                                     env={"PATH": str(BIN), "XDG_DATA_HOME": "/"})),
 }
 saved = safe_exec.TEX_LIMITS
 safe_exec.TEX_LIMITS = ((-12345, 1),)  # a limit that cannot be set: the program must not start

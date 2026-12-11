@@ -66,6 +66,13 @@ def which(name):
     return shutil.which(name)
 
 
+def pandoc_argv(src, dest):
+    """The one argv pandoc starts with (assemble.py): its heap limit, --sandbox ahead of every other option, LaTeX
+    from `src` to GitHub Markdown in `dest`."""
+    return ["pandoc", *PANDOC_RTS, "--sandbox", src, "-f", "latex", "-t", "gfm", "--wrap=none",
+            "--shift-heading-level-by=1", "-o", dest]
+
+
 def engine_argv(engine, file):
     """The argv of one engine pass over `file`, the only shape run() starts an engine in."""
     return [engine, *ENGINE_FLAGS, f"-fmt={engine}", "--", file]
@@ -132,8 +139,12 @@ def _pandoc_checked(args, kwargs):
     env = kwargs.get("env")
     if not isinstance(env, dict) or set(env) - PANDOC_ENV_KEYS:
         raise PermissionError("pandoc runs only with an explicit env= of PATH, HOME and the locale")
-    if tuple(args[:3]) != PANDOC_RTS or "--sandbox" not in args[3:] or any(a.startswith(("+RTS", "--RTS")) for a in args[3:]):
-        raise PermissionError("pandoc runs only as: pandoc +RTS -M2g -RTS --sandbox ...")
+    # exactly pandoc_argv's shape; the two file names may not read as an option or as the runtime's +RTS
+    ok = (len(args) == len(pandoc_argv("", "")) - 1 and args == pandoc_argv(args[4], args[-1])[1:]
+          and all(f and not f.startswith(("-", "+")) for f in (args[4], args[-1])))
+    if not ok:
+        raise PermissionError("pandoc runs only as: pandoc +RTS -M2g -RTS --sandbox <in> -f latex -t gfm --wrap=none "
+                              "--shift-heading-level-by=1 -o <out>")
 
 
 def _checked(cmd, kwargs):

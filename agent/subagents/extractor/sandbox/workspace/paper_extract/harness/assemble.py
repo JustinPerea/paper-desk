@@ -37,8 +37,7 @@ elif _home.exists():
     shutil.rmtree(_home)
 _home.mkdir()
 _env = {k: os.environ[k] for k in ("PATH", "LANG", "LC_ALL", "LC_CTYPE") if k in os.environ} | {"HOME": str(_home)}
-safe_exec.run(["pandoc", *safe_exec.PANDOC_RTS, "--sandbox", str(W / "body.tex"), "-f", "latex", "-t", "gfm",
-               "--wrap=none", "--shift-heading-level-by=1", "-o", str(W / "pandoc.md")], check=True, env=_env)
+safe_exec.run(safe_exec.pandoc_argv(str(W / "body.tex"), str(W / "pandoc.md")), check=True, env=_env)
 md = (W / "pandoc.md").read_text()
 md = re.sub(r"\$`(.+?)`\$", lambda m: tex_to_text(m.group(1).replace("\n", " ")), md, flags=re.S)
 md = re.sub(r"(?m)^ZZBULLETZZ ", "- ", md)

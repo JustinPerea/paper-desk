@@ -292,6 +292,8 @@ test("safe_exec starts a TeX program only with the route's argv and an environme
     lualatex: /not an allowed tool: 'lualatex'/, latexmk: /not an allowed tool: 'latexmk'/,
     pandoc_no_rts: /\+RTS -M2g -RTS --sandbox/, pandoc_second_rts: /\+RTS -M2g -RTS --sandbox/,
     pandoc_no_sandbox: /\+RTS -M2g -RTS --sandbox/, pandoc_inherits: /explicit env=/, pandoc_data_dir: /explicit env=/,
+    ...Object.fromEntries(["pandoc_sandbox_off", "pandoc_sandbox_prefix", "pandoc_dash_rts", "pandoc_defaults", "pandoc_filter",
+      "pandoc_option_first", "pandoc_src_rts", "pandoc_dest_option"].map((n) => [n, /\+RTS -M2g -RTS --sandbox <in>/])),
   };
   for (const [name, re] of Object.entries(refused)) {
     assert.match(String(d[name]!.error), re, name);
