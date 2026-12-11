@@ -196,7 +196,7 @@ test("the template ends with the harness home and HOME root's, and its smoke run
   assert.ok(SMOKE_COMMAND.includes('want = dict.fromkeys(("CapInh", "CapPrm", "CapEff", "CapBnd", "CapAmb"), "0000000000000000") | {"NoNewPrivs": "1"}'));
   assert.ok(
     SMOKE_COMMAND.includes(
-      `W=$(find / \\( -path /proc -o -path /sys \\) -prune -o \\( \\( -type d -o -type f -o -type s \\) -writable -o -user "$(id -u)" \\) -print 2>/dev/null | grep -v -E '^/(workspace|tmp|var/tmp|dev/shm|dev/mqueue)(/|$)' | head -n 5 || true); if test -n "$W"`,
+      `W=$(find / -path /proc -prune -o \\( \\( ! -type l -writable \\) -o -user "$(id -u)" \\) -print 2>/dev/null | grep -v -E '^/(workspace|tmp|var/tmp|dev/shm)(/|$)|^/dev/(null|zero|full|random|urandom)$' | head -n 5 || true); if test -n "$W"`,
     ),
   );
   // core dumps go to no program, the command holds no descriptor but 0, 1 and 2, and it can make no user namespace
@@ -227,11 +227,11 @@ test("the template ends with the harness home and HOME root's, and its smoke run
   // and any process of the sandbox user but the check itself and its parents
   for (const line of ["chain, p = set(), os.getpid()", 'left = [d for d in os.listdir("/proc") if d.isdigit() and int(d) not in chain and field(d, "Uid") == uid]'])
     assert.ok(LEFTOVER_CHECK.includes(line), line);
-  // before that, a command that stops its own group and every process it may signal still ends at its 3 s limit (137);
-  // it checks first that its group and session lead inside its namespace, so a wrapper without setsid fails fast
+  // before that, a command that stops every process it may signal, then its own group, still ends at its 3 s limit
+  // (137); it checks first that its group and session lead inside its namespace, so a wrapper without setsid fails fast
   assert.equal(
     SIGNAL_CHECK,
-    "read -r l < /proc/self/stat; set -- ${l##*) }; test \"$3\" != 0 && test \"$4\" != 0 || exit 9; setsid /bin/bash -c 'exec -a paper-extract-leftover sleep 600' </dev/null >/dev/null 2>&1 & sleep 0.2; kill -STOP 0; kill -STOP -1; sleep 600",
+    "read -r l < /proc/self/stat; set -- ${l##*) }; test \"$3\" != 0 && test \"$4\" != 0 || exit 9; setsid /bin/bash -c 'exec -a paper-extract-leftover sleep 600' </dev/null >/dev/null 2>&1 & sleep 0.2; kill -STOP -1; kill -STOP 0; sleep 600",
   );
   assert.equal(SIGNAL_CHECK_SECONDS, 3);
   assert.ok(at("must(sandbox, unprivileged(TEX_SMOKE_COMMAND, SMOKE_SECONDS))") < at("unprivileged(SIGNAL_CHECK, SIGNAL_CHECK_SECONDS)"));
