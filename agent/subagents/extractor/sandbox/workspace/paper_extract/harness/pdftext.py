@@ -135,23 +135,91 @@ def compose_accents(chars):
     return [c for k, c in enumerate(chars) if k not in gone]
 
 
+# TeX's math symbol fonts (OMS encoding: cmsy, Latin Modern's LMMathSymbols) hold the calligraphic capitals in the A-Z
+# slots, and the text layer reads them as plain letters: \mathcal{L} prints ℒ and reads "L". The same letters as
+# texmath.py writes for \mathcal on the TeX route.
+CALLIGRAPHIC = dict(zip("ABCDEFGHIJKLMNOPQRSTUVWXYZ", "𝒜ℬ𝒞𝒟ℰℱ𝒢ℋℐ𝒥𝒦ℒℳ𝒩𝒪𝒫𝒬ℛ𝒮𝒯𝒰𝒱𝒲𝒳𝒴𝒵"))
+_OMS = re.compile(r"(?:[A-Z]{6}\+)?(?:CMSY|CMBSY|LMMathSymbols)\d", re.I)
+
+# Small caps. A font's small-cap glyphs sit in one block in alphabetical order, so a glyph's id minus its capital's
+# code is the same for every letter of the block. The text layer gives each the code the font's map names, and some
+# maps name one of them in lower case: 2611.26897v1's Source Sans maps every small cap to its capital but the small-cap
+# I to "i", so "AGENT BEHAVIOUR" reads "BEHAViOUR" (A 1349, E 1353, I 1357, V 1370: 1284 above each capital's code).
+_SC_CANDIDATE = re.compile(r"(?=[A-Za-z]*[a-z])(?:[A-Za-z]*[A-Z]){3}[A-Za-z]*")
+
+
+def small_caps(chars):
+    """Characters (dicts with "c", and "font" and "gid" where the glyph is known) of one line, in text order, with a
+    lower-case letter raised to a capital when it sits in a word of three or more capitals and every letter of that
+    word, its own glyph included, is on one glyph-id offset from its capital's code in one font. A real lower-case
+    letter (GiB, LiDAR) has its glyph in another block, so its offset differs and the word is left alone."""
+    out = [dict(c) for c in chars]
+    k = 0
+    while k < len(out):
+        if not ("A" <= out[k]["c"] <= "Z" or "a" <= out[k]["c"] <= "z"):
+            k += 1
+            continue
+        j = k
+        while j < len(out) and ("A" <= out[j]["c"] <= "Z" or "a" <= out[j]["c"] <= "z"):
+            j += 1
+        word = out[k:j]
+        if _SC_CANDIDATE.fullmatch("".join(c["c"] for c in word)) and all(c.get("gid") is not None for c in word) \
+                and len({c.get("font") for c in word}) == 1 and len({c["gid"] - ord(c["c"].upper()) for c in word}) == 1:
+            for c in word:
+                c["c"] = c["c"].upper()
+        k = j
+    return out
+
+
+_GLYPH_IDS = {}
+
+
+def _glyph_ids(page):
+    """{rounded origin of a character: (font, glyph id)} for the page's text, from MuPDF's text trace; kept per page,
+    with the document it belongs to, as words such as LLMs or GPUs ask for it on most pages."""
+    key = (id(page.parent), page.number)
+    if key not in _GLYPH_IDS or _GLYPH_IDS[key][0] is not page.parent:
+        _GLYPH_IDS[key] = (page.parent, {(round(c[2][0], 2), round(c[2][1], 2)): (tr["font"], c[1])
+                                         for tr in page.get_texttrace() for c in tr["chars"]})
+    return _GLYPH_IDS[key][1]
+
+
+def as_printed(page, lines):
+    """rawdict lines (changed in place) with what the text layer misreads put right: TeX's spacing accents attached to
+    their glyphs (compose_accents, over the whole line, as an accent and its glyph may sit in different spans; a span
+    left with no characters is dropped), small caps given as capitals (small_caps) and the calligraphic capitals of
+    TeX's math symbol fonts as ℒ, 𝒲 (CALLIGRAPHIC)."""
+    gids = None
+    for l in lines:
+        spans = l["spans"]
+        flat = [dict(c, span=k) for k, s in enumerate(spans) for c in s["chars"]]
+        kept = compose_accents(flat)
+        if _SC_CANDIDATE.search("".join(c["c"] for c in kept)):
+            gids = _glyph_ids(page) if gids is None else gids
+            for c in kept:
+                c["font"], c["gid"] = gids.get((round(c["origin"][0], 2), round(c["origin"][1], 2)), (None, None))
+            kept = [{k: v for k, v in c.items() if k not in ("font", "gid")} for c in small_caps(kept)]
+        for s in spans:
+            s["chars"] = []
+        for c in kept:
+            s = spans[c.pop("span")]
+            if _OMS.match(s.get("font", "")) and c["c"] in CALLIGRAPHIC:
+                c["c"] = CALLIGRAPHIC[c["c"]]
+            s["chars"].append(c)
+        l["spans"] = [s for s in spans if s["chars"]]
+
+
 def text_dict(page, accents=False, respace=True, **kw):
     """page.get_text("dict", ...) with word spaces restored where the PDF stores none (see _respace); the block and
-    line numbering is unchanged. accents=True attaches TeX's spacing accents to their glyphs (compose_accents, over
-    the whole line, as an accent and its glyph may sit in different spans), and a span left with no characters is
-    dropped; validate.py reads the text layer without it. respace=False keeps each span's characters as printed."""
+    line numbering is unchanged. accents=True reads the characters as printed (as_printed: accents attached, small
+    caps and calligraphic capitals); validate.py reads the text layer without it. respace=False keeps each span's
+    characters as printed."""
     d = page.get_text("rawdict", **kw)
+    if accents:
+        as_printed(page, [l for b in d["blocks"] for l in b.get("lines", [])])
     for b in d["blocks"]:
         for l in b.get("lines", []):
             spans = l["spans"]
-            if accents:
-                flat = [dict(c, span=k) for k, s in enumerate(spans) for c in s["chars"]]
-                kept = compose_accents(flat)
-                for s in spans:
-                    s["chars"] = []
-                for c in kept:
-                    spans[c.pop("span")]["chars"].append(c)
-                l["spans"] = spans = [s for s in spans if s["chars"]]
             for s in spans:
                 chars = s.pop("chars", [])
                 s["text"] = _respace(chars, s["size"]) if respace else "".join(c["c"] for c in chars)
@@ -174,6 +242,7 @@ def script_words(page):
                 if q.height < 1.5 and q.width > 2 * q.height:
                     dashes.append((q.x0, q.x1, (q.y0 + q.y1) / 2))
     d = page.get_text("rawdict")
+    as_printed(page, [l for b in d["blocks"] for l in b.get("lines", [])])
     for bi, b in enumerate(d["blocks"]):
         for li, l in enumerate(b.get("lines", [])):
             if l.get("dir", (1, 0))[1] != 0:
@@ -199,14 +268,24 @@ def script_words(page):
                         break
             prev = role[-1] if role else None
             if prev and prev[3] and abs(prev[2]["size"] - s["size"]) < 0.1 and abs(prev[2]["bbox"][2] - x0) < 1.5 \
-                    and abs(prev[2]["bbox"][1] - y0) < 0.15 * s["size"]:
-                r = prev[3]          # the next piece of the same script (+ then 160)
+                    and (abs(prev[2]["bbox"][1] - y0) < 0.15 * s["size"]
+                         or abs(prev[2]["origin"][1] - s["origin"][1]) < 0.15 * s["size"]):
+                r = prev[3]          # the next piece of the same script (+ then 160; a symbol font's − then 4)
             elif base:
                 o = max(base, key=lambda o: min(o["bbox"][3], y1) - max(o["bbox"][1], y0))
+                shift = (o["origin"][1] - s["origin"][1]) / o["size"]      # above the base's baseline, in its size
                 if y1 < o["bbox"][3] - 0.15 * o["size"]:
                     r = "^"
                 elif y0 > o["bbox"][1] + 0.25 * o["size"] and y1 > o["bbox"][3] - 0.05 * o["size"]:
                     r = "_"          # a subscript reaches down to the base's line or below it
+                # A box runs from the font's ascender to its descender, so the boxes miss a math symbol set raised
+                # (LoopSpec^{∗}: the symbol font's descender reaches below the base's box) and a subscript in a font
+                # with a tall box (z_{0}, τ_{c}). The baselines decide then. They don't decide first: a script on a
+                # big operator or delimiter (∑, a tall parenthesis) has a baseline that says nothing about height.
+                elif shift > 0.25:
+                    r = "^"
+                elif shift < -0.1:
+                    r = "_"
             if r != "^":
                 minus = None
         role.append((bi, li, s, r, minus))

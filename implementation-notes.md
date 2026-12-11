@@ -1029,3 +1029,26 @@ The PDF route's paragraph text had three defects, all listed in the PR #38 revie
 - **Line ends found by walking back, not by a regex.** A security review flagged `(\S*?)([^\W_]+)-$`, which found the word before a line-end hyphen. join_lines runs it on the paragraph so far, once per line, and on a long run of letters with no space it backtracks in cubic time: 0.3 s at 600 letters, and an untrusted PDF can print far longer runs. `hyphen_end` and `_token_start` walk back from the end instead. A fuzz of 200,000 strings gave the same results as the regex, and a test joins a 20,000-letter line in well under a second.
 - **A guard test and the word list.** `test/vendored-harness.test.ts` fails if any vendored text file other than VENDORED.md mentions `decompose`, a removed subcommand. The SCOWL list holds "decompose" as an English word. The check now skips `harness/data/en_US.txt` by exact path. The scans for removed modules and settings still read it.
 - **A bar over a letter in an equation.** 2611.33402v1's Eq. (1) prints `\bar{c}`. The text layer gives the bar (¯, CMR10) as its own span before the c (CMMI10), and the bar's box covers 81% of its width of the c. The bundle wrote "¯c" in the glyph string and "c¯" in the layout. Both are now c + U+0304, which Unicode has no single character for. Acceptance check: Eq. (1) goes from FAIL to PASS.
+
+## Table-cell text as printed (PDF fixes, piece 1b, 2026-12-10, branch `extract/pdf-text-layer`)
+
+#48's acceptance checker grades every table cell. Five of its FAILs came from the text layer, not the grid:
+- 33402 T5 and T6 headers: "¯c_{L}" and "¯g", where c̄_{ℒ} and ḡ are printed.
+- 26897 T4: "BEHAViOUR", where small caps print AGENT BEHAVIOUR.
+- 33896 T1, T4, T12 and T13: raised and lowered marks flattened.
+
+Table cells read their words through `pdftext.script_words`, which piece 1's accent work didn't reach. The tables lane found the cause of the flattened marks. `VENDORED.md` lists the code changes.
+
+- **Small caps, by glyph id.** Source Sans in 2611.26897v1 draws the cell with small-cap glyphs 1349 to 1370. Glyph id minus the capital's code is 1284 for every letter (A 1349, E 1353, V 1370), the "i" included (1357 = 1284 + "I"). So the font's map gives one glyph of the block in lower case. A rule on the text alone ("a lower-case letter among capitals") would break GiB, LiDAR and LLaMA. The glyph offset is evidence from the font. The coordinator accepted it, asking for the LiDAR-style test.
+- **Calligraphic capitals.** 33402's subscripts L and W are in CMSY8, whose A-Z slots (OMS encoding) are `\mathcal` capitals. #48's truth writes ℒ and 𝒲 in the table and in Eq. (1). The checkers and the validator apply NFKC, which folds ℒ to L, so this changes no verdict. It makes the PDF route print what the TeX route writes for `\mathcal`. The coordinator asked to hear first if the glyph evidence did not support it; the font's encoding does.
+- **Scripts by baseline, where the box is silent.** Measured over every smaller span set against a base on all 26 test PDFs (9,041 spans):
+  - The box rule and the baseline agree on almost all of them.
+  - The box misses 31 raised math symbols on 33896 (∗, ≤, |, set 0.36 to 0.43 of the base's size high), because the symbol font's descender pulls the box below the base's box.
+  - It misses 77 subscripts (τ_c on 34234, z_0 and β_1 on 33896, 0.12 to 0.25 below).
+  - In the other direction, 90 scripts the box calls raised have a baseline below their base's. All of them sit on a cmex big operator or delimiter, whose baseline is at the glyph's top. 27 subscripts drop only 0.07 to 0.1 (d_model, P_max), and the box catches them.
+  - So the box decides first and the baseline only where the box marks nothing.
+  - A script continuing into the next span by box top alone split 10^{−4} into 10^{−}4 (a symbol-font minus, then a roman digit), so continuation also takes a shared baseline.
+- **What changed in `script_words` across the 26 PDFs.**
+  - 486 runs of words differ from piece 1. Most are accents (Štěpán, 𝑋̄) and calligraphic capitals (ℒ_{DPO}, 𝒩(0,1)).
+  - The other 174 change script marks. Each one I read moves toward the print: 10^{−4}, e^{−(j−1)/4}, x^{t+1}, ẑ^{t+k}, w_{1:k}, ℝ^{128×|V|}, LoopSpec^{∗}, x^{≤t}, τ_{c}, d_{1}.
+  - Paragraph text doesn't go through `script_words`, so its scripts don't change. Its accents, small caps and calligraphic capitals go through `as_printed` as the table cells' do.

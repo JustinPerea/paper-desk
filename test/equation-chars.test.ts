@@ -54,5 +54,6 @@ test("a bar drawn over c becomes c + U+0304, in the layout and in the text", { s
   const out = run();
   assert.deepEqual(out.text_macron_raw, ["¯", "c", "W"], "the text layer gives the bar first, in a span of its own");
   assert.equal(out.pdf_macron, `c${MACRON}_W`);
-  assert.deepEqual(out.text_macron, [`c${MACRON}`, "W"], "the bar's span is left empty and dropped");
+  // the bar's span is left empty and dropped; the W, in cmsy, is the calligraphic 𝒲 it prints (2611.33402v1 Eq. (1))
+  assert.deepEqual(out.text_macron, [`c${MACRON}`, "𝒲"]);
 });
