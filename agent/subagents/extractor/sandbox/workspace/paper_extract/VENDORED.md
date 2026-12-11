@@ -62,6 +62,12 @@ Apart from the removals and settings above, every change is behaviour-neutral on
   - `_unwrap_prose_text`, `collect_macros` and `_drop_drawing_setup` read brace groups from one table built in one pass (`texmath.brace_ends`), and find closing delimiters with searches that never go back, so groups or math that never close cost one pass instead of a scan to the end of the text for each. `_unwrap_prose_text` is iterative. `_drop_drawing_setup` also removes the macro that `\pgfmath...macro` or `\pgfplotstableread` sets.
   - `_panel_chart` picks only among the figure's own files (manifest sources, `source_file`, drawn crop), refuses a name the agent wrote with a backslash, a `..` segment or a leading `/` (even one equal to a manifest entry), and accepts the manifest's TeX copies (`../../work/pages/<stem>_p<n>_t<…>.pdf`) only when code took the name from the manifest, the whole name matches that pattern, and it is a regular file in the paper's own `work/pages`; `check_charts`, `_check_lines` and `_check_points` find a data file's chart through it.
   - `test/tex-route.test.ts` covers each with a small paper written for the test, and times stage 2 on about 400 KB of unclosed or deeply nested groups and math.
+- `latex_tables.py` (changes output, TeX route): table cells follow the conventions the acceptance checks grade, the same as the PDF route's. Upstream repeats a `\multicolumn` header label across its columns, copies a `\multirow` label into every row of its span, and joins the header rows into one row per column ("Group / Column").
+  - A spanning label sits in the leftmost column of its span with the rest of the span empty, and a `\multirow` label in the first row of its span with the cells below it empty.
+  - Each header row is a row of the grid: the first is the CSV's and markdown's header line, the others lead the rows, and the table JSON gains `header_rows`.
+  - A `\cmidrule` or `\cline` that only underlines the row above's `\multicolumn` labels no longer ends the header, so a grouped header whose column names are numbers stays two rows. Other rules end it as before.
+  - The "Merged cells" note still names columns by their joined header labels. `agent/table_overrides.json` `columns` still replaces the whole header, and `header_rows` still sets how many rows form it.
+  - `test/tex-tables.test.ts` covers each convention on tables written for the test.
 
 ## Notes
 

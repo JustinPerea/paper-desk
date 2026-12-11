@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
 """Stage 3: parse LaTeX tabular bodies from the manifest into flat, merged-cell-free tables.
 
-- \\multicolumn is expanded (value repeated across spanned header columns, kept once in data rows, where the
-  span is recorded in the JSON "spans" field and in a note under the markdown table)
-- \\multirow is filled down into the rows it spans
-- header rows are joined per column with " / " (e.g. "LME / Score")
+- a \\multicolumn label sits in the leftmost column of its span and the other cells of the span stay empty, in the
+  header and in data rows (a data-row span is also recorded in the JSON "spans" field and in a note under the
+  markdown table)
+- a \\multirow label sits in the first row of its span; the cells below it stay empty
+- each header row is a row of the grid: a grouped header (labels over a \\cmidrule, column names under it) is two
+  rows, the first one the CSV's and the markdown's header line, the rest its first rows
 Writes <paper>/out/tables/tableNN.{csv,json} and returns markdown via render_markdown().
 Per-table overrides: <paper>/agent/table_overrides.json  {"<number>": {"header_rows": 3, "columns": [...], "notes": "..."}}
 """
@@ -13,6 +15,8 @@ from texmath import find_group, cell_to_text
 
 RULES = re.compile(r"\\(hline|toprule|midrule|bottomrule|addlinespace)\b(?:\s*\[[^\]]*\])?|\\cline\{[^}]*\}|\\cmidrule(\([^)]*\))?\{[^}]*\}"
                    r"|\\specialrule\{[^}]*\}\{[^}]*\}\{[^}]*\}|\\arrayrulecolor(?:\[[^\]]*\])?\{[^}]*\}")
+# a rule under some columns only (booktabs' \cmidrule, \cline): {first-last}, counted from 1
+PARTIAL = re.compile(r"\\(?:cmidrule(?:\([^)]*\))?|cline)\{\s*(\d+)\s*-\s*(\d+)\s*\}")
 
 
 def split_top(s, sep):
@@ -72,10 +76,15 @@ def parse_tabular(body):
     # what follows a row break \\ may be its star and spacing argument (\\[0.5ex], \\*[-2mm]): not cell text
     raw_rows = raw_rows[:1] + [re.sub(r"^\*?\s*\[\s*-?[\d.]+\s*(?:ex|em|pt|mm|cm|in|bp|pc|sp|mu|\\[A-Za-z]+)\s*\]|^\*", "", r)
                                for r in raw_rows[1:]]
-    rows, rule_after = [], []
+    rows, rule_after, partial = [], [], {}
     for r in raw_rows:
-        if RULES.search(r):
+        found = [m.group(0) for m in RULES.finditer(r)]
+        if found:
             rule_after.append(len(rows))
+            # columns (from 0) under each partial rule here; None when a rule here runs the table's width
+            for f in found:
+                m = PARTIAL.fullmatch(f.strip())
+                partial.setdefault(len(rows), []).append((int(m.group(1)) - 1, int(m.group(2)) - 1) if m else None)
         r = RULES.sub("", r)
         if not r.strip():
             continue
@@ -88,62 +97,81 @@ def parse_tabular(body):
     width = max((len(r) for r in rows), default=0)
     for r in rows:
         r.extend({"text": "", "span": 1, "rows": 1} for _ in range(width - len(r)))
-    pending = {}
-    for r in rows:
-        for j, c in enumerate(r):
-            has_text = (c["text"] or "") != ""
-            if j in pending and pending[j][1] > 0:
-                if not has_text:
-                    c["text"] = pending[j][0]; c["filled"] = True
-                    pending[j][1] -= 1
-                else:
-                    # A non-empty cell overrides any stale pending \multirow carry-down
-                    pending.pop(j, None)
-            if c["rows"] > 1:
-                pending[j] = [c["text"], c["rows"] - 1]
-    # rows made only of filled-down \multirow copies and blanks repeat the row above, and all-blank rows are
-    # spacing struts (&&&\\[-2ex]): drop them
-    keep = [k for k, r in enumerate(rows) if not all((c["text"] or "") == "" for c in r)
-            and (k == 0 or not all(c.get("filled") or (c["text"] or "") == "" for c in r))]
+    # a \multirow label stays in the first row of its span: the cells below it are left empty, as printed
+    # all-blank rows are spacing struts (&&&\\[-2ex]), or the rest of a \multirow label's span with nothing else in
+    # it: drop them
+    keep = [k for k, r in enumerate(rows) if not all((c["text"] or "") == "" for c in r)]
     if len(keep) < len(rows):
         remap = {old: new for new, old in enumerate(keep)}
-        rule_after = [remap.get(k, next((remap[o] for o in keep if o > k), len(keep))) for k in rule_after]
+        at = lambda k: remap.get(k, next((remap[o] for o in keep if o > k), len(keep)))
+        rule_after = [at(k) for k in rule_after]
+        moved = {}
+        for k, v in partial.items():
+            moved.setdefault(at(k), []).extend(v)
+        partial = moved
         rows = [rows[k] for k in keep]
-    return rows, sorted(set(rule_after))
+    return rows, sorted(set(rule_after)), partial
+
+
+def group_rule(rows, k, ranges):
+    """Rules before row k that only underline spanning labels of row k - 1 (\\cmidrule under \\multicolumn): the
+    header goes on below them."""
+    if k < 1 or k >= len(rows) or not ranges or None in ranges:
+        return False
+    starts = {j: j + c["span"] - 1 for j, c in enumerate(rows[k - 1]) if c["span"] > 1}
+    return all(a in starts and starts[a] == b for a, b in ranges)
 
 
 def build(t, override):
-    rows, rules = parse_tabular(t["tabular"])
+    """(header line, rows, data-row spans): the header's first row; its other rows, then the data rows, each cell as
+    printed (a spanning label in the leftmost column of its span, the rest empty). Also sets t["header_rows"], the
+    number of header rows in the grid, and t["column_names"], each column's header labels joined with " / " (for
+    the merged-cell note)."""
+    rows, rules, partial = parse_tabular(t["tabular"])
     hdr_n = override.get("header_rows")
     if hdr_n is None:
-        # the first rule between rows ends the header; rules only above and below the rows: no header row
-        hdr_n = next((k for k in rules if 0 < k < len(rows)), 0 if rules and len(rows) > 1 else 1)
+        # the first rule between rows ends the header, but not a \cmidrule that underlines the spanning labels of
+        # the row above it (a grouped header goes on below it); rules only above and below the rows: no header row
+        ends = [k for k in rules if not group_rule(rows, k, partial.get(k))]
+        hdr_n = next((k for k in ends if 0 < k < len(rows)), None)
+        if hdr_n is None:
+            ends = rules
+            hdr_n = next((k for k in ends if 0 < k < len(rows)), 0 if ends and len(rows) > 1 else 1)
         # grouped header: spanning group labels, then a rule, then the column names (no numbers yet)
-        nxt = next((k for k in rules if k > hdr_n), None)
+        nxt = next((k for k in ends if k > hdr_n), None)
         numeric = re.compile(r"[\d.,%±+−\-–\s]+")
         if (hdr_n and nxt and nxt < len(rows) and nxt - hdr_n <= 2 and any(c["text"] is None for c in rows[hdr_n - 1])
                 and not any(numeric.fullmatch(c["text"] or "x") for r in rows[hdr_n:nxt] for c in r)):
             hdr_n = nxt
     header, data = rows[:hdr_n], rows[hdr_n:]
-    cols = []
-    for j in range(len(rows[0]) if rows else 0):
+    width = len(rows[0]) if rows else 0
+    names = []      # each column's header labels top to bottom, " / " between: for notes and spans only
+    for j in range(width):
         parts = []
         for r in header:
             v = r[j]["text"] if r[j]["text"] is not None else r[j].get("cont", "")
             if v and (not parts or parts[-1] != v):
                 parts.append(v)
-        cols.append(" / ".join(parts))  # an empty header stays empty: no invented names
-    out_rows = [[(c["text"] if c["text"] is not None else "") for c in r] for r in data]
+        names.append(" / ".join(parts))
+    cell = lambda c: c["text"] if c["text"] is not None else ""
+    head = [[cell(c) for c in r] for r in header] or [[""] * width]   # no header printed: an empty header line
+    out_rows = [[cell(c) for c in r] for r in data]
     spans = [(i, j, j + c["span"] - 1) for i, r in enumerate(data) for j, c in enumerate(r) if c["span"] > 1 and c["text"]]
     if "columns" in override:
+        t["header_rows"], t["column_names"] = 1, override["columns"]
         return override["columns"], out_rows, spans
-    keep = [j for j in range(len(cols)) if cols[j] or any(r[j] for r in out_rows)]  # spacer columns go
+    keep = [j for j in range(width) if names[j] or any(r[j] for r in out_rows)]  # spacer columns go
     pos = {j: k for k, j in enumerate(keep)}
     spans = [(i, pos[a], max(pos[j] for j in range(a, b + 1) if j in pos)) for i, a, b in spans if a in pos]
-    cols = [cols[j] for j in keep]
+    names = [names[j] for j in keep]
     # row labels and group-label rows start in column 0; a span over columns sharing one header is one column
-    spans = [s for s in spans if s[1] > 0 and s[2] > s[1] and len(set(cols[s[1]:s[2] + 1])) > 1]
-    return cols, [[r[j] for j in keep] for r in out_rows], spans
+    spans = [s for s in spans if s[1] > 0 and s[2] > s[1] and len(set(names[s[1]:s[2] + 1])) > 1]
+    head = [[r[j] for j in keep] for r in head]
+    # the header's later rows lead the grid's rows; data-row spans count from the first of them
+    extra = len(head) - 1
+    spans = [(i + extra, a, b) for i, a, b in spans]
+    t["header_rows"], t["column_names"] = len(head) if header else 0, names
+    return head[0], head[1:] + [[r[j] for j in keep] for r in out_rows], spans
 
 
 def strip_md(v):
@@ -151,7 +179,8 @@ def strip_md(v):
 
 
 def span_note(cols, rows, spans):
-    """One line per data cell printed across several columns, which the flat table keeps in its first column."""
+    """One line per data cell printed across several columns, which the flat table keeps in its first column. cols
+    are the columns' names (each column's header labels, " / " between)."""
     if not spans:
         return ""
     name = lambda j: cols[j] or f"column {j + 1}"
@@ -160,7 +189,7 @@ def span_note(cols, rows, spans):
     return "*Merged cells (one printed value covering several columns, kept in the first of them):* " + "; ".join(items) + "."
 
 
-def render_markdown(t, cols, rows, notes=None, spans=()):
+def render_markdown(t, cols, rows, notes=None, spans=(), names=None):
     esc = lambda v: v.replace("|", "\\|")
     title = f"Table {t['number']}" + (f", part {t['part']}" if t.get("part") else "") if t["number"] else "Table (unnumbered)"
     lines = [f"**{title}.** {t['caption']}".rstrip(), ""]
@@ -169,7 +198,7 @@ def render_markdown(t, cols, rows, notes=None, spans=()):
     for r in rows:
         lines.append("| " + " | ".join(esc(v) for v in r) + " |")
     if spans:
-        lines += ["", span_note(cols, rows, spans)]
+        lines += ["", span_note(names or cols, rows, spans)]
     if notes:
         lines += ["", notes]
     return "\n".join(lines)
@@ -194,10 +223,11 @@ def main(paper):
         (outdir / f"{stem}.json").write_text(json.dumps({
             "number": t["number"], "label": t["label"], "caption": t["caption"], "page": t["page"],
             "columns": [strip_md(c) for c in cols], "rows": [[strip_md(v) for v in r] for r in rows],
+            "header_rows": t["header_rows"],
             "bold_cells": [[i, j] for i, r in enumerate(rows) for j, v in enumerate(r) if v.startswith("**")],
             "spans": [{"row": i, "first_col": a, "last_col": b} for i, a, b in spans],
             "notes": ov.get("notes")}, indent=1, ensure_ascii=False))
-        rendered[t["id"]] = render_markdown(t, cols, rows, ov.get("notes"), spans)
+        rendered[t["id"]] = render_markdown(t, cols, rows, ov.get("notes"), spans, t["column_names"])
     (P / "work/tables_rendered.json").write_text(json.dumps(rendered, indent=1, ensure_ascii=False))
     return rendered
 
