@@ -8,6 +8,13 @@ MATHFONT = re.compile(r"^(CMMI|CMSY|CMEX|MSAM|MSBM|CMBSY|LMMathItalic|LMMathSymb
                       r"|CambriaMath|Cambria-Math|STIXMath|STIXTwoMath|XITSMath|LatinModernMath)", re.I)
 
 
+def page_size(td):
+    """A page's width and height in the coordinates of its text boxes, from its get_text("dict") or ("rawdict"): every
+    box is on the unrotated page, while page.rect follows /Rotate, so a page turned to landscape by /Rotate keeps its
+    portrait size here. Code that compares a text box with the page's size takes the size from here."""
+    return td["width"], td["height"]
+
+
 NOTE_TEXT = 0.9     # a note's text is set at most this share of the body size
 NOTE_BAND = 0.14    # the bottom band of the page (as furniture.BAND), where a note block needs no rule above it
 
@@ -43,7 +50,9 @@ def footnote_marks(doc):
     marks = {}
     for pno, page in enumerate(doc):
         rules = None
-        for bi, b in enumerate(page.get_text("dict")["blocks"]):
+        d = page.get_text("dict")
+        H = page_size(d)[1]
+        for bi, b in enumerate(d["blocks"]):
             for li, l in enumerate(b.get("lines", [])):
                 sp = l["spans"]
                 for k, s in enumerate(sp):
@@ -56,7 +65,7 @@ def footnote_marks(doc):
                         line = max(sp, key=lambda x: x["size"])
                         high = s["bbox"][3] < line["bbox"][3] - 0.15 * line["size"]
                         if high and ((k and (bi, li, k - 1) in marks.get(pno, ()))
-                                     or (k == 0 and nxt is not None and (s["bbox"][1] > 0.5 * page.rect.height or pno in affil))):
+                                     or (k == 0 and nxt is not None and (s["bbox"][1] > 0.5 * H or pno in affil))):
                             marks.setdefault(pno, set()).add((bi, li, k))
                         continue
                     if (not re.fullmatch(r"[\d∗*†‡§¶,]{1,5}", s["text"].strip()) or s["size"] >= 0.85 * body
@@ -73,7 +82,7 @@ def footnote_marks(doc):
                                 and re.fullmatch(r"\d{1,2}", s["text"].strip())
                                 and bool(nxt["text"].lstrip()[:1].isupper()))
                     note_start = (k == 0 and 0.5 * body <= s["size"] <= 0.75 * body and k + 1 < len(sp)
-                                  and (s["bbox"][1] > 0.5 * page.rect.height or pno in affil))
+                                  and (s["bbox"][1] > 0.5 * H or pno in affil))
                     # the note number set as a line of its own at the left of its note block, the note's first
                     # line beside it in larger type that is still smaller than body text, the block in the page's
                     # bottom band or right under a footnote rule
@@ -88,7 +97,7 @@ def footnote_marks(doc):
                     if note_alone:
                         if rules is None:
                             rules = footnote_rules(page, body)
-                        note_alone = (b["bbox"][1] >= (1 - NOTE_BAND) * page.rect.height
+                        note_alone = (b["bbox"][1] >= (1 - NOTE_BAND) * H
                                       or any(abs(r[0] - b["bbox"][0]) <= body and 0 <= b["bbox"][1] - r[3] <= 1.5 * body
                                              for r in rules))
                     if raised or note_start or note_alone or affil_p1:

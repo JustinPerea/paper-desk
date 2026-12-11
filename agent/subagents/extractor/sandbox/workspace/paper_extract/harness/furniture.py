@@ -36,7 +36,7 @@ import math
 import re
 from collections import defaultdict
 
-from pdftext import text_dict
+from pdftext import page_size, text_dict
 
 BAND = 0.14          # top and bottom bands, as a fraction of the page height
 SIDE = 0.14          # left and right margins (the arXiv stamp), as a fraction of the page width
@@ -198,12 +198,13 @@ def page_input(page, number, td=None):
     """read()'s entry for a PyMuPDF page (1-based number): every text line as pdftext.text_dict gives it (td, if the
     caller has it already), spans joined, in block and line order, and the rectangles PyMuPDF's bbox log gives for
     the page's drawn paths, shadings and images."""
+    td = td or text_dict(page)
     lines = [("".join(s["text"] for s in l["spans"]), tuple(l["bbox"]))
-             for b in (td or text_dict(page))["blocks"] if b["type"] == 0 for l in b["lines"]]
+             for b in td["blocks"] if b["type"] == 0 for l in b["lines"]]
     obstacles = [tuple(r) for kind, r in page.get_bboxlog()
                  if not kind.endswith("-text") and not kind.startswith(("clip", "ignore"))]
-    return {"page": number, "width": page.rect.width, "height": page.rect.height, "lines": lines,
-            "obstacles": obstacles}
+    w, h = page_size(td)          # the unrotated page, as the boxes are
+    return {"page": number, "width": w, "height": h, "lines": lines, "obstacles": obstacles}
 
 
 def read(pages):

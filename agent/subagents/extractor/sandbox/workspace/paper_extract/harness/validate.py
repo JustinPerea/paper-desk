@@ -30,7 +30,7 @@ import furniture
 import meaning
 import prose_rules
 import report_guard
-from pdftext import MATHFONT, footnote_marks, text_dict
+from pdftext import MATHFONT, footnote_marks, page_size, text_dict
 from texmath import tex_to_text
 from collections import Counter, defaultdict
 
@@ -836,7 +836,7 @@ for _bl in _dict_pages:
 BODY_SIZE = _sizes.most_common(1)[0][0] if _sizes else 0
 prose_text = {}
 for pno, _bl in enumerate(_dict_pages, 1):
-    W_ = _doc[pno - 1].rect.width
+    W_ = page_size(_tds[pno - 1])[0]
     chunks = []
     for bi, b in enumerate(_bl):
         if b["type"] != 0 or len(b["lines"]) < 2 or b["bbox"][2] - b["bbox"][0] < 0.3 * W_:

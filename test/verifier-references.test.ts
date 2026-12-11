@@ -134,7 +134,7 @@ after(() => {
 });
 type Graded = { rc: number; verdict: string | null; failures: string[]; nominations: string; stderr: string };
 let graded: Record<string, Graded | Record<string, string[]>> | undefined;
-function grade(): Record<string, Graded | string[]> {
+function grade(): Record<string, Graded | Record<string, string[]>> {
   if (!graded) {
     const dir = mkdtempSync(join(tmpdir(), "paper-desk-verifier-refs-"));
     temps.push(dir);
@@ -148,7 +148,7 @@ function grade(): Record<string, Graded | string[]> {
     };
     const r = runPython([join(ROOT, "test/support/verifier_references.py"), HARNESS, join(dir, "cases")], { python: PY!, env, timeout: 900_000 });
     assert.equal(r.status, 0, r.stderr);
-    graded = JSON.parse(r.stdout.trim().split("\n").at(-1)!) as Record<string, Graded | string[]>;
+    graded = JSON.parse(r.stdout.trim().split("\n").at(-1)!) as Record<string, Graded | Record<string, string[]>>;
   }
   return graded;
 }
@@ -202,4 +202,35 @@ test("a note number set as a line of its own beside its note, in smaller type th
   // page 1: the note in the bottom band, not the small "1" inside a paragraph line; page 2: the note under its rule;
   // page 3: the same note with no rule, above the band; page 4: a small number beside text in the body size
   assert.deepEqual(grade().marks, { "page 1": ["5"], "page 2": ["5"] });
+});
+
+test("furniture, footnote marks and page 1's venue lines read the same on pages turned by /Rotate 90, 180 or 270, every page or two", GATE, () => {
+  const dir = mkdtempSync(join(tmpdir(), "paper-desk-rotation-"));
+  temps.push(dir);
+  const env: Record<string, string> = {
+    TMPDIR: dir,
+    HOME: dir,
+    LANG: "en_US.UTF-8",
+    ...(process.env.TIKTOKEN_CACHE_DIR ? { TIKTOKEN_CACHE_DIR: process.env.TIKTOKEN_CACHE_DIR } : {}),
+  };
+  const r = runPython([join(ROOT, "test/support/furniture_rotation.py"), HARNESS], { python: PY!, env });
+  assert.equal(r.status, 0, r.stderr);
+  const v = JSON.parse(r.stdout) as Record<string, unknown>;
+  const base = v["/Rotate 0, every page"];
+  assert.deepEqual(Object.keys(v).length, 7);
+  for (const [name, got] of Object.entries(v)) assert.deepEqual(got, base, name);
+  // the head on pages 2-6 and every page number; the sentence at 73% of the height on pages 5 and 6 stays paper text
+  const LOW = "We restate the main result for each widget list here.";
+  assert.deepEqual(base, {
+    lines: [
+      [1, "1", "page number"],
+      ...[2, 3, 4, 5, 6].flatMap((p) => [
+        [p, "Widget Letters", "running head"],
+        ...(p >= 5 ? [[p, LOW, null]] : []),
+        [p, String(p), "page number"],
+      ]),
+    ],
+    marks: { "3": ["5"], "4": ["6"] },
+    venue: ["Copyright 2026 the Widget Society."],
+  });
 });
