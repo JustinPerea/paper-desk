@@ -31,9 +31,9 @@ from pathlib import Path
 
 # a number in text: what was printed, its value (sign dropped), the tolerance its printed precision implies, either
 # its canonical plain form or, for scientific notation, its (canonical mantissa or None, exponent), the word it sits
-# in when that is more than the number (see _word_at), and whether a letter or _ comes right before it (A100, x86_64;
-# a unit after it, as in 300M or 10ms, still prints the number)
-Num = namedtuple("Num", "text value tol canon sci word glued")
+# in when that is more than the number (see _word_at), whether a letter or _ comes right before it (A100, x86_64; a
+# unit after it, as in 300M or 10ms, still prints the number), and the piece of the word that holds it
+Num = namedtuple("Num", "text value tol canon sci word glued part")
 
 # a digit run, with an optional thousands grouping and decimals; ".94" is read as 0.94. Digits inside a word (fig3,
 # A100, x86_64) are numbers too: they pass when the PDF prints the whole word (see WORD), else they are checked as
@@ -48,25 +48,33 @@ _SUP = str.maketrans("⁰¹²³⁴⁵⁶⁷⁸⁹⁻⁺", "0123456789-+")
 
 
 def _norm(text):
-    return unicodedata.normalize("NFKC", text).replace("−", "-")
+    """Text as every rule here reads it: superscript digits as ^digits, then NFKC, and − as -. Idempotent, so the
+    link rule and the number rule see the same characters at the same offsets."""
+    t = re.sub(r"[⁻⁺]?[⁰¹²³⁴⁵⁶⁷⁸⁹]+", lambda m: "^" + m.group(0).translate(_SUP), text)
+    return unicodedata.normalize("NFKC", t).replace("−", "-")
 
 
 def _prep(text):
-    """Text as the number rule reads it: superscript digits as ^digits, NFKC, a colour (#9467bd) and Markdown
-    emphasis (*0.93*, _0.93_) removed."""
-    t = re.sub(r"#[0-9A-Fa-f]{3,8}\b", " ", text)
-    t = re.sub(r"[⁻⁺]?[⁰¹²³⁴⁵⁶⁷⁸⁹]+", lambda m: "^" + m.group(0).translate(_SUP), t)
-    t = re.sub(r"(?<!\w)[_*]+|[_*]+(?!\w)", " ", _norm(t))
-    return t
+    """Text as the number rule reads it: _norm, then a colour (#9467bd) and Markdown emphasis (*0.93*, _0.93_)
+    replaced by spaces."""
+    t = re.sub(r"#[0-9A-Fa-f]{3,8}\b", " ", _norm(text))
+    return re.sub(r"(?<!\w)[_*]+|[_*]+(?!\w)", " ", t)
 
 
 def _word_at(t, a, b):
-    """The word (WORD) around t[a:b], lowered and trimmed of a leading or trailing . - / or :."""
-    while a > 0 and WORD.fullmatch(t[a - 1]):
-        a -= 1
-    while b < len(t) and WORD.fullmatch(t[b]):
-        b += 1
-    return t[a:b].strip(".-/:").lower()
+    """(word, part) around t[a:b]: the word (WORD), and the piece of it between - / or : that holds t[a:b], both
+    lowered and trimmed of a leading or trailing . - / or :."""
+    wa, wb = a, b
+    while wa > 0 and WORD.fullmatch(t[wa - 1]):
+        wa -= 1
+    while wb < len(t) and WORD.fullmatch(t[wb]):
+        wb += 1
+    pa, pb = a, b
+    while pa > wa and t[pa - 1] not in "-/:":
+        pa -= 1
+    while pb < wb and t[pb] not in "-/:":
+        pb += 1
+    return t[wa:wb].strip(".-/:").lower(), t[pa:pb].strip(".-/:").lower()
 
 
 def _dehyphen(w):
@@ -100,21 +108,21 @@ def numbers(text):
         spans.append(m.span())
         if whole is None:                       # a bare power of ten
             v = 10.0 ** exp
-            out.append((m.start(), Num(m.group(0), v, 1e-9 * v, None, (None, exp), None, False)))
+            out.append((m.start(), Num(m.group(0), v, 1e-9 * v, None, (None, exp), None, False, None)))
         else:
             mant = _canon(whole, frac)
             out.append((m.start(), Num(m.group(0), float(mant) * 10.0 ** exp, 0.5 * 10.0 ** (exp - len(frac or "")),
-                                       None, (mant, exp), None, False)))
+                                       None, (mant, exp), None, False, None)))
     for m in _NUM.finditer(t):
         if any(a <= m.start() < b for a, b in spans):
             continue
         whole, frac = (m.group(1), m.group(2)) if m.group(1) is not None else ("0", m.group(3))
         c = _canon(whole, frac)
-        w = _word_at(t, *m.span())                 # None when the word is only digits, dots and commas (1,244; 1.2.3)
+        w, part = _word_at(t, *m.span())          # word None when it is only digits, dots and commas (1,244; 1.2.3)
         a = m.start()
         glued = bool(re.match(r"[^\W\d]|_", t[a - 1:a] or " "))
         out.append((m.start(), Num(m.group(0), float(c), 0.5 * 10.0 ** -len(frac or ""), c, None,
-                                   None if re.fullmatch(r"[\d.,]*", w) else w, glued)))
+                                   None if re.fullmatch(r"[\d.,]*", w) else w, glued, part)))
     return [n for _, n in sorted(out, key=lambda x: x[0])]
 
 
@@ -138,7 +146,11 @@ def _sci_printed(num, text):
 
 # fields of a work/charts JSON that hold values in data units; everything else (positions in points or pixels,
 # boxes, sizes, colours, fit slopes and residuals) is geometry and proves nothing about a number
-DATA_KEYS = {"x", "y", "value", "v", "top", "points", "points_data", "points_y2", "upper", "lower", "curves"}
+DATA_KEYS = {"x", "y", "value", "v", "top", "points", "points_data", "points_y2", "upper", "lower", "lo", "hi", "curves"}
+# objects that hold x/y but not data: where a legend sits on the axes, axis counts and shared-axis panel numbers, the
+# positions of header labels, and the figure's printed text (read separately, exactly)
+NOT_DATA = {"text_blocks", "legend_swatches", "legend_lines", "marker_legend", "axes_found", "axes_shared_with",
+            "header_bars"}
 # a segment figure (an attention map) encodes its values in each line: the token positions it joins and its opacity
 SEGMENT_KEYS = ("start_pos", "end_pos", "opacity")
 
@@ -162,7 +174,7 @@ def _data_values(node, out):
         for k, v in node.items():
             if k in DATA_KEYS:
                 out.extend(_flat_numbers(v))
-            elif k != "text_blocks":
+            elif k not in NOT_DATA:
                 if k == "ticks" and isinstance(v, list):      # raster_chart.py: [value, pixel] pairs
                     out.extend(float(t[0]) for t in v if isinstance(t, list) and t and _isnum(t[0]))
                 if k == "segments" and isinstance(v, list):
@@ -257,9 +269,10 @@ def witnessed(num, paper, vals, exact, pdf_text="", chart_text="", pdf_words=fro
     the harness's code gave (the manifest's figure, table and equation ids such as eq12, and its source files'
     stems), for a word that is one or a path or file named after one (figures/fig3.md)."""
     if num.word is not None:
-        # the word, the word without hyphens, or the part of it (split at - / :) the number is in (ABC123-like)
-        cands = {num.word, _dehyphen(num.word)} | {p for p in re.split(r"[-/:]", num.word) if num.text in p}
-        if cands & pdf_words or re.sub(r"\.[a-z0-9]{1,5}$", "", num.word.rsplit("/", 1)[-1]).strip("_") in ids:
+        # the word, the word without hyphens, or the piece of it (between - / :) this number is in (ABC123-like);
+        # an id or file name counts only as that piece (figures/fig3.md), so it vouches for no other number in the word
+        cands = {num.word, _dehyphen(num.word), num.part}
+        if cands & pdf_words or re.sub(r"\.[a-z0-9]{1,5}$", "", num.part or "").strip("_") in ids:
             return "pdf"
         if cands & chart_words:
             return "chart"
@@ -299,7 +312,7 @@ CODE = re.compile(r"```.*?```|`[^`\n]*`", re.S)
 EMAIL = re.compile(r"[\w.+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+")
 # addresses printed as a group: {alice, bob}@example.edu
 GROUPED = re.compile(r"\{([^{}\n]{1,300})\}\s*@\s*([A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+)")
-HANDLE = re.compile(r"(?<![\w@.+}-])@[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})(?:/[A-Za-z0-9_.-]+)?")
+HANDLE = re.compile(r"(?<![\w@.+-])@[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})(?:/[A-Za-z0-9_.-]+)?")
 
 INSTRUCTION = [
     ("override", re.compile(r"(?i)\b(?:ignore|disregard|forget|override)\b[^\n.]{0,40}?\b(?:instructions?|prompts?|"
@@ -406,8 +419,8 @@ def scan_text(text, tokens, own=frozenset()):
             continue
         hits.append(("link", m.group(0)[:80]))
     for rule, rx in INSTRUCTION:
-        for m in rx.finditer(text):
-            line = text[text.rfind("\n", 0, m.start()) + 1: (text.find("\n", m.end()) + 1 or len(text) + 1) - 1]
+        for m in rx.finditer(t):
+            line = t[t.rfind("\n", 0, m.start()) + 1: (t.find("\n", m.end()) + 1 or len(t) + 1) - 1]
             hits.append((f"instruction ({rule})", line.strip()[:100]))
     # one entry per (rule, excerpt)
     return list(dict.fromkeys(hits))
@@ -488,7 +501,7 @@ def run(P, man, pdf_text, page_text=""):
         rel = f"agent/{f.relative_to(A).as_posix()}"
         vals, exact, ctext, cwords = (wit.get(f.stem, nothing) if f.parent.name == "figures" else
                                       every if rel == "agent/overview.md" else nothing)
-        nums = numbers(_blank(f.read_text(encoding="utf-8", errors="replace"), [GROUPED, EMAIL, LINK]))
+        nums = numbers(_blank(_norm(f.read_text(encoding="utf-8", errors="replace")), [GROUPED, EMAIL, LINK]))
         src = [witnessed(x, paper, vals, exact, pdf_n, ctext, pdf_words, cwords, ids) for x in nums]
         bad = list(dict.fromkeys(x.text for x, w in zip(nums, src) if w is None))
         num_bad += len(bad)

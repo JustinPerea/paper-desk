@@ -80,8 +80,12 @@ test("a number nothing but the agent vouches for fails", { skip: !hasPython }, (
     // the PDF prints A100, not the number 100
     "digits printed only inside a word",
     "invented number in header",
-    // only the chart files the harness's code writes count
+    // only the chart files the harness's code writes count, and only their data
     "number only in an unlisted chart file",
+    "number equal to a legend position",
+    "number beside a printed number in one word",
+    "number in a path beside an id",
+    "number glued to an own link",
   ]) {
     assert.deepEqual(at(p, name).fails, [NUMBERS], name);
   }
@@ -89,9 +93,9 @@ test("a number nothing but the agent vouches for fails", { skip: !hasPython }, (
   assert.match(report, /neither 1: \['0\.93'\]/);
 });
 
-test("a number the PDF prints passes: in a printed word, before a unit, in a running head, or the paper's own arXiv id", { skip: !hasPython }, () => {
+test("a printed or measured number passes: in a printed word, before a unit, in a running head, the paper's own arXiv id, an error bar's end", { skip: !hasPython }, () => {
   const p = run().prose;
-  for (const name of ["printed word with digits", "number printed with a unit", "number only in a running head", "arXiv id in overview"]) {
+  for (const name of ["printed word with digits", "number printed with a unit", "number only in a running head", "arXiv id in overview", "error bar end"]) {
     assert.deepEqual(at(p, name).fails, [], name);
   }
 });
@@ -118,6 +122,7 @@ test("links, emails and @handles fail unless the PDF prints them or they are the
   assert.deepEqual(at(p, "printed grouped email").fails, []);
   assert.deepEqual(at(p, "@handle in overview").fails, ["agent text: @handle"]);
   assert.deepEqual(at(p, "@handle that is part of a printed address").fails, ["agent text: @handle"]);
+  assert.deepEqual(at(p, "@handle after a brace").fails, ["agent text: @handle"]);
   // a string value in agent/data is agent text too, and the number rule also flags nothing here
   assert.ok(at(p, "@handle in a JSON string").fails.includes("agent text: @handle"));
   // the paper's own arXiv page and arXiv DOI, a link printed in the PDF across a line end, and math shaped like a
@@ -146,6 +151,7 @@ test("lines addressed to an agent fail; a reading guide does not", { skip: !hasP
     "chat-template token in JSON",
     "addressed to the reader in header",
     "command in overview",
+    "full-width override phrase",
   ]) {
     assert.ok(at(p, name).fails.includes("agent text: instruction"), name);
   }

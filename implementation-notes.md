@@ -666,7 +666,7 @@ The figure step (its own lane) will have a model write figure prose and chart da
     - the pages as printed, which keep the running heads and the stamp.
     The paper's own arXiv id counts too. The PDF prints it only in the stamp, and code takes it from the staged file's name.
   - A value code measured in the figure, within half a unit of the prose's last printed digit.
-    - Only data-unit fields count: x, y, value, v, top, points, points_data, points_y2, upper, lower, raster curves, tick values (vector `{value}` and raster `[value, pixel]`), and an attention map's `start_pos`, `end_pos` and `opacity`.
+    - Only data-unit fields count: x, y, value, v, top, points, points_data, points_y2, upper, lower, lo, hi, raster curves, tick values (vector `{value}` and raster `[value, pixel]`), and an attention map's `start_pos`, `end_pos` and `opacity`. A legend's position on the axes (`legend_swatches`, `legend_lines`, `marker_legend`), axis counts, shared-axis panel numbers and header-label positions are not data, though some hold x and y.
     - A top-level marker or path on a log10 axis stores log10 of the value, so 10^v counts there.
     - Printed figure text (`text_blocks`) counts only as an exact match.
   - Which values each file may use:
@@ -683,10 +683,10 @@ The figure step (its own lane) will have a model write figure prose and chart da
   - A number may have thousands grouping or a leading dot.
   - Scientific notation (3.0×10^5, 10^{-8}, 1.5e-3) reads as one number. It counts as printed when the PDF shows the mantissa and exponent; the text layer gives a superscript exponent as plain digits ("3.0 × 105").
   - Markdown emphasis (`_0.93_`, `**0.93**`) and a hex colour (#9467bd) are stripped first.
-  - Digits inside a word are numbers too, so "a0.93" doesn't get round the rule. Such a number passes when any of these is printed: the whole word, the word without its hyphens (a text layer may drop one), or the part of it split at `-`, `/` or `:` that holds the number ("ABC123-like").
-  - A word that is a manifest id (`eq12`, `fig3`) or a manifest source file name also passes, alone or as a path or file name (`figures/fig3.md`), because the harness's code assigns those names.
+  - Digits inside a word are numbers too, so "a0.93" doesn't get round the rule. Such a number passes when any of these is printed: the whole word, the word without its hyphens (a text layer may drop one), or the piece of it between `-`, `/` or `:` that holds that number ("ABC123-like"). The piece must be the whole segment: a printed 0.42 vouches for no 0.4 in "0.42-0.4".
+  - A piece that is a manifest id (`eq12`, `fig3`) or a manifest source file name also passes, alone or as a file name (`figures/fig3.md`), because the harness's code assigns those names. It vouches only for the number in that piece.
   - In the PDF, digits right after a letter or `_` (the 100 of "A100") aren't a printed number, only part of the word. A unit after the digits ("300M", "10ms") still prints the number.
-  - A number inside a link or an email address is left to the link rule.
+  - A number inside a link or an email address is left to the link rule. Both rules read the same normalized text (superscripts as `^`, NFKC), so a character NFKC changes can't make the link the number rule skips longer than the one the link rule judges.
   - Number words ("three") are not checked.
 - **Links, emails, @handles.** One of these fails unless the PDF prints it as a whole token: not a prefix of a longer link, and not "@uni" cut from "{alice, bob}@uni.edu".
   - Links compare without scheme, `www.`, trailing punctuation or case. A DOI compares however it is written (`doi:`, `doi.org/`, a bare `10.x/y`).
@@ -721,7 +721,7 @@ The figure step (its own lane) will have a model write figure prose and chart da
   - Upstream also lets `agent/ocr_misreads.json` excuse words in the text accounting (section 1). That is unchanged.
   - A raster chart that code cannot measure gets no data file, so it has nothing to fail. The figure step will mark one in `work/charts/<fid>_raster.json` with `"values_measurable": false` and a reason.
 - **Strict here, permissive upstream.** Upstream's checks were written for a person reviewing every bundle, so they warned where these fail.
-  - Corpus run: read-only over the 20 papers with agent files in upstream's development corpus (not part of this repo), with pdftotext standing in for the text layer. Four of them were also run through this branch's `validate.py` with PyMuPDF. Outside the headers, which the dry run didn't cover then, their misses matched the dry run's.
+  - Corpus run: read-only over a 20-paper regression corpus that isn't redistributable (the papers with agent files in upstream's development corpus), with pdftotext standing in for the text layer. Four of them were also run through this branch's `validate.py` with PyMuPDF. Outside the headers, which the dry run didn't cover then, their misses matched the dry run's.
   - Fixed during calibration, each because a rule was wrong rather than the agent text:
     - "cs.AI" read as a domain;
     - hex colours read as numbers;
@@ -736,10 +736,10 @@ The figure step (its own lane) will have a model write figure prose and chart da
   - After the fixes:
     - 3 links fail, none of them printed in the PDF: one repository URL, cited twice, and one download link;
     - one paper fails for `agent/code`;
-    - 2,127 numbers in 158 of 561 files have no witness. All of them are numbers the upstream agent derived itself: series means and extremes, interpolations, counts, fitted formulas, its own pixel readings, a Base64-decoded string, and header facts from metadata the PDF doesn't print (submission date, page count, PDF producer);
+    - 2,129 numbers in 158 of 561 files have no witness. All of them are numbers the upstream agent derived itself: series means and extremes, interpolations, counts, fitted formulas, its own pixel readings, a Base64-decoded string, and header facts from metadata the PDF doesn't print (submission date, page count, PDF producer);
     - no line matched an instruction pattern.
   So bundles written the upstream way fail here, as intended. The figure step must hand the model work/charts values; a statistic computed from them fails.
-- **Tests.** `test/agent-checks.test.ts` has 10 tests. They run `test/support/agent_checks_cases.py` through `runPython` on small synthetic papers: 48 agent-text cases, 19 data-schema cases and 12 chart cases. `meaning.py` is imported with a stand-in `pymupdf` module, because no code these cases reach calls it. On main's `meaning.py`, all of the failing chart cases pass, so the tests catch the old rules.
+- **Tests.** `test/agent-checks.test.ts` has 10 tests. They run `test/support/agent_checks_cases.py` through `runPython` on small synthetic papers: 55 agent-text cases, 19 data-schema cases and 12 chart cases. `meaning.py` is imported with a stand-in `pymupdf` module, because no code these cases reach calls it. On main's `meaning.py`, all of the failing chart cases pass, so the tests catch the old rules.
 - **End to end.** This branch's `validate.py`, run with PyMuPDF on a fresh offline conversion of 2611.33791v1 (PDF route), with one change per copy:
 
   | Change to the bundle | main | this branch |
