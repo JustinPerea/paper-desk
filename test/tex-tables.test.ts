@@ -473,6 +473,49 @@ test("tables: \\cellcolor, a \\rowcolor's overhang arguments and braces inside a
   assert.deepEqual(json("cellcolour").rows, [["x", "1"], ["A", "2"], ["y", "3"], ["B", "4"]]);
 });
 
+/** Runs code with the harness on the import path and returns its printed JSON. */
+function harnessJson<T>(code: string, input: unknown): T {
+  const script = ["import json, sys", `sys.path.insert(0, ${JSON.stringify(HARNESS)})`, "import latex_tables as lt", code].join("\n");
+  const r = runPython(["-c", script, JSON.stringify(input)]);
+  assert.equal(r.status, 0, r.stderr);
+  return JSON.parse(r.stdout) as T;
+}
+
+test("tables: a colour argument that never closes leaves the text after it, and drops nothing printed", { skip }, () => {
+  const rows = [
+    String.raw`\cellcolor[a}x ] B`,
+    String.raw`\rowcolor{band}[x`,
+    String.raw`\cellcolor{red x`,
+    String.raw`\cellcolor{a[b}x`,
+    String.raw`\rowcolor{gray} [1] Foo`,
+  ];
+  const got = harnessJson<[string, string | null][]>("print(json.dumps([lt.strip_colours(r) for r in json.loads(sys.argv[1])]))", rows);
+  assert.deepEqual(got, [
+    ["[a}x ] B", null],
+    ["[x", "band"],
+    ["{red x", null],
+    ["x", null],
+    // a known limit (implementation-notes.md): a bracket after \rowcolor's colour is an overhang argument, as colortbl reads it
+    [" Foo", "gray"],
+  ]);
+});
+
+test("tables: colour commands whose arguments never close take time in step with the row's length", { skip }, () => {
+  // a row of n unclosed arguments, read at n and 4n: linear reading takes about 4 times as long, a scan per command 16
+  const shapes = [String.raw`\cellcolor{`, String.raw`\cellcolor{\\`, String.raw`\rowcolor{`, String.raw`\cellcolor[`, String.raw`\rowcolor{x}[`];
+  const code = [
+    "import time",
+    "def best(r):",
+    "    out = []",
+    "    for _ in range(5):",
+    "        t = time.perf_counter(); lt.strip_colours(r); out.append(time.perf_counter() - t)",
+    "    return min(out)",
+    "print(json.dumps([best(s * 4000) / max(best(s * 1000), 1e-6) for s in json.loads(sys.argv[1])]))",
+  ].join("\n");
+  const ratios = harnessJson<number[]>(code, shapes);
+  for (const [k, ratio] of ratios.entries()) assert.ok(ratio < 8, `${shapes[k]} ×4000 took ${ratio.toFixed(1)} times as long as ×1000`);
+});
+
 test("tables: numeric labels under empty stub cells, or labelled units with a dash, stay in a header a rule closes", { skip }, () => {
   for (const id of ["years", "yearshline"]) {
     assert.deepEqual(

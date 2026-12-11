@@ -2132,7 +2132,8 @@ The PDF route's paragraph text had three defects, all listed in the PR #38 revie
     first rule) keeps the body rows in the header, as before. Counting any labelled row as data would fix the second
     and cut a coloured names row over labelled units (`Unit & (s) & (GB)`), which this rule keeps, so it was not
     taken. On 161 TeX tables from 16 papers' manifests, the data-row rule gives the same header rows as a rule on
-    numbers anywhere below the band.
+    numbers anywhere below the band. A bracket right after `\rowcolor`'s colour is read as an overhang argument, as
+    colortbl reads it, so `\rowcolor{gray} [1] Foo` loses "[1]".
 - **Group-label rows stay in the header.** A row at the top of the header block with a cell spanning two or more
   columns (`\multicolumn` with n ≥ 2; a `\multirow` stub spans rows and doesn't count) stays header whatever its
   style, and the style run is measured from the first row under these rows. In 2611.33791v1 Table 5 the first row is
@@ -2144,7 +2145,12 @@ The PDF route's paragraph text had three defects, all listed in the PR #38 revie
   `\rowcolors`, `\arrayrulecolor`, `\hiderowcolors`, `\showrowcolors` and `\cellcolor` come out of the row before it
   is split into cells. Before, the colour reached the cell's text: "rowcolortblZebra DeepSeek-V4-Pro" in 2611.26897v1
   Table 2 (32 such cells across six papers), "cellcolorblue!10x" for `\cellcolor{blue!10}x`, and "[2pt] A" after a
-  `\rowcolor` with overhangs. Each argument is read as a balanced group, so `\cellcolor{red!{10}}x` leaves "x".
+  `\rowcolor` with overhangs. Each argument is read as a balanced group or a balanced `[..]`, so
+  `\cellcolor{red!{10}}x` leaves "x". Arguments are read up to the first that is missing or never closes; the command
+  and the arguments before it go and the rest stays as text, so `\cellcolor[a}x ] B` keeps "x" (TeX ends an optional
+  argument inside the group it starts in, so the `}` leaves that `[` unclosed). The ends of every group and bracket in
+  a row are found in one pass (texmath's `brace_ends`, and `bracket_ends`), so a row of thousands of unclosed
+  `\cellcolor{` reads in time linear in its length; a scan per command took 11 s on an 88 KB row.
   Taking the row colour off before the cells are cut also gives the row's style for the header rule above. `\arrayrulecolor` was in `RULES`, so a row holding only it counted as a rule; it colours the
   rules after it and draws none, so it no longer does.
 - **Tests.** `test/tex-tables.test.ts`, on tables written for the test:
@@ -2177,3 +2183,8 @@ The PDF route's paragraph text had three defects, all listed in the PR #38 revie
     `\cellcolor{red!{10}}y` and `\rowcolor{red!{20}} B` give "x", "1", "A", "y" and "B"; it fails without
     `\cellcolor` in the colour pass, without the overhang arguments, or with a colour read only up to its first
     brace.
+  - `strip_colours` on rows whose arguments never close: `\cellcolor[a}x ] B`, `\rowcolor{band}[x`, `\cellcolor{red x`
+    keep their text, and `\rowcolor{gray} [1] Foo` pins the overhang limit. Read at 1,000 and 4,000 repeats of five
+    unclosed shapes, the time must grow less than 8 times (about 4 when linear, 16 with a scan per command); it fails
+    with `find_group` per command, and the text checks fail with `[..]` read to the next `]` or with parsing stopped
+    at the first unclosed argument.

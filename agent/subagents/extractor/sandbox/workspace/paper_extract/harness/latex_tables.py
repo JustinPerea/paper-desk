@@ -17,7 +17,7 @@ Writes <paper>/out/tables/tableNN.{csv,json} and returns markdown via render_mar
 Per-table overrides: <paper>/agent/table_overrides.json  {"<number>": {"header_rows": 3, "columns": [...], "notes": "..."}}
 """
 import csv, json, re, shutil, sys, pathlib
-from texmath import find_group, cell_to_text
+from texmath import brace_ends, find_group, cell_to_text
 
 RULES = re.compile(r"\\(hline|toprule|midrule|bottomrule|addlinespace)\b(?:\s*\[[^\]]*\])?|\\cline\{[^}]*\}|\\cmidrule(\([^)]*\))?\{[^}]*\}"
                    r"|\\specialrule\{[^}]*\}\{[^}]*\}\{[^}]*\}")
@@ -65,28 +65,59 @@ def data_row(r):
     return bool(r and r[0]["text"]) and any(c["text"] and NUMBER_CELL.fullmatch(c["text"]) for c in r[1:])
 
 
+def bracket_ends(s):
+    """For every '[' in s, the index just after the ']' that closes it, or -1 when none does. Brackets nest, a
+    backslash takes the next character with it, and a '}' that closes a group opened before a '[' leaves that '['
+    unclosed (TeX reads an optional argument inside the group it starts in). One pass, like texmath's brace_ends."""
+    ends, stack, j, n = {}, [], 0, len(s)
+    while j < n:
+        c = s[j]
+        if c == "\\":
+            j += 2
+            continue
+        if c in "{[":
+            stack.append((c, j))
+        elif c == "}":
+            while stack and stack[-1][0] == "[":
+                ends[stack.pop()[1]] = -1
+            if stack:
+                stack.pop()
+        elif c == "]" and stack and stack[-1][0] == "[":
+            ends[stack.pop()[1]] = j + 1
+        j += 1
+    for c, k in stack:
+        if c == "[":
+            ends[k] = -1
+    return ends
+
+
 def strip_colours(r):
-    """A row's text without its colour commands, and the colour of its last \\rowcolor (None without one). A colour
-    argument is read as a balanced group, so an expression with braces in it (red!{20}) leaves nothing behind."""
-    out, colour, i = [], None, 0
+    """A row's text without its colour commands, and the colour of its last \\rowcolor (None without one). Each
+    argument is read as a balanced group or a balanced [..], so an expression with braces in it (red!{20}) leaves
+    nothing behind. Arguments are read up to the first that is missing or never closes: the command and the arguments
+    before it go, and the rest is left as text, so an unclosed [ or { drops nothing printed. Every
+    group's and bracket's end is found in one pass over the row, so a row of unclosed arguments costs no more than its
+    length to read."""
+    out, colour, i, ends = [], None, 0, None
     while m := COLOUR_CMD.search(r, i):
-        out.append(r[i:m.start()])
+        if ends is None:
+            ends = {**brace_ends(r), **bracket_ends(r)}
         j, args = m.end(), []
         for kind in COLOUR_ARGS[m.group(1)]:
             k = j
             while k < len(r) and r[k].isspace():
                 k += 1
-            if kind == "o":
-                if r.startswith("[", k) and "]" in r[k:]:
-                    j = r.index("]", k) + 1
-            elif r.startswith("{", k):
-                try:
-                    a, j = find_group(r, k)
-                except ValueError:
-                    break
-                args.append(a)
-            else:
+            if not r.startswith("[" if kind == "o" else "{", k):
+                if kind == "o":
+                    continue
                 break
+            e = ends.get(k, -1)
+            if e < 0:
+                break
+            if kind == "m":
+                args.append(r[k + 1:e - 1])
+            j = e
+        out.append(r[i:m.start()])
         if m.group(1) == "rowcolor" and args:
             colour = args[0].strip()
         i = j
