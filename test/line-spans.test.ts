@@ -41,3 +41,11 @@ test("the line keeps the characters the PDF prints", { skip }, () => {
   assert.deepEqual(run([["𝒟 = {x}", UPPER]], [["D = {x}", UPPER]]), [["pdf", "𝒟 = {x}"]]);
   assert.deepEqual(run([["ℒ𝒲", UPPER]], [["LW", UPPER]]), [["pdf", "ℒ𝒲"]]);
 });
+
+test("a capital sigma counts as one letter in both sources, whether or not a space precedes it", { skip }, () => {
+  // 2611.34867: the layout model's text runs "asΣ(r)" together, where the text layer has "as Σ(r)"; lower() made the
+  // first a final ς and the second σ, so the line fell back to the layout model's spans, which print cmex parentheses
+  // as U+FFFD
+  assert.deepEqual(run([["set as Σ(r) ∝ r", UPPER]], [["setasΣ(r)∝r", UPPER]]), [["pdf", "set as Σ(r) ∝ r"]]);
+  assert.deepEqual(run([["ΑΣ x", UPPER]], [["ας x", UPPER]]), [["pdf", "ΑΣ x"]], "and a final ς is a σ");
+});

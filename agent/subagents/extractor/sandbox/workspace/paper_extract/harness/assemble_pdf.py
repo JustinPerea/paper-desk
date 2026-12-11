@@ -226,7 +226,9 @@ def line_spans(l, pno):
     r = pymupdf.Rect(l["bbox"]) + (-0.5, -1.5, 0.5, 1.5)
     hit = [s for s in raw_spans(pno) if not s["used"]
            and r.contains(pymupdf.Point((s["bbox"][0] + s["bbox"][2]) / 2, (s["bbox"][1] + s["bbox"][3]) / 2))]
-    chars = lambda spans: Counter(fold_accents("".join(s["text"] for s in spans)).lower().replace(" ", "").replace("\u00a0", ""))
+    # casefold, not lower: lower() writes a capital sigma that ends a word as final ς, and the layout model's text has
+    # no spaces ("asΣ(r)") where the text layer's does ("as Σ(r)"), so the same Σ lowered differently on the two sides
+    chars = lambda spans: Counter(fold_accents("".join(s["text"] for s in spans)).replace(" ", "").replace("\u00a0", "").casefold())
     lay = chars(l["spans"])
     unknown = lay.pop("\ufffd", 0)      # glyphs the layout model could not map (TeX's cmex Σ prints "P")
     if hit and sum(chars(hit).values()) == sum(lay.values()) + unknown and not lay - chars(hit):

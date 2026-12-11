@@ -370,17 +370,22 @@ def script_words(page):
             elif base:
                 o = max(base, key=lambda o: min(o["bbox"][3], y1) - max(o["bbox"][1], y0))
                 shift = (o["origin"][1] - s["origin"][1]) / o["size"]      # above the base's baseline, in its size
+                big = o["origin"][1] - o["bbox"][1] <= 0.25 * (o["bbox"][3] - o["bbox"][1])   # baseline in its box's top quarter
                 if y1 < o["bbox"][3] - 0.15 * o["size"]:
                     r = "^"
                 elif y0 > o["bbox"][1] + 0.25 * o["size"] and y1 > o["bbox"][3] - 0.05 * o["size"]:
                     r = "_"          # a subscript reaches down to the base's line or below it
                 # A box runs from the font's ascender to its descender, so the boxes miss a math symbol set raised
                 # (LoopSpec^{∗}: the symbol font's descender reaches below the base's box) and a subscript in a font
-                # with a tall box (z_{0}, τ_{c}). The baselines decide then. They don't decide first: a script on a
-                # big operator or delimiter (∑, a tall parenthesis) has a baseline that says nothing about height.
-                elif shift > 0.25:
+                # with a tall box (z_{0}, τ_{c}). The baselines decide then. They don't decide first, and not at all
+                # against a big operator or delimiter (∑, a tall parenthesis): its baseline is at the top of its box
+                # and says nothing about height. Next to one, 2001.08361's (N_c/N) read N as a subscript of nothing.
+                # Measured on the 26 test PDFs in the pipeline's geometry: 756 of the 766 spans in cmex, LM Math
+                # Extension and txex have their baseline in the top quarter of the box (median 0.06 to 0.11 of its
+                # height), and every other font's median is 0.45 or more (LM Math Symbols, CMSY)
+                elif not big and shift > 0.25:
                     r = "^"
-                elif shift < -0.1:
+                elif not big and shift < -0.1:
                     r = "_"
             if r != "^":
                 minus = None

@@ -98,6 +98,15 @@ lines = {
     # a script on a big operator: the box says raised and the cmex glyph's baseline says nothing about height
     "sum^d": [span("P", "CMEX10", 9.96, 100.0, 80.0, 100.0, 80.8, 10.5),
               span("d", "CMMI7", 6.97, 110.6, 79.0, 86.0, 84.0)],
+    # 2001.08361 Table 4, as the pipeline measures it (quad corrections off): N_c over N inside a cmex parenthesis. The
+    # boxes say nothing, and the parenthesis's baseline is at its top, so it says nothing either: N is no subscript
+    "paren N_c": [span("\x14\x00", "CMEX10", 10.0, 380.6, 241.1, 253.5, 241.5, 4.9),
+                  span(" N", "CMMI7", 7.0, 390.4, 242.7, 252.9, 247.5, 3.75),
+                  span("c", "CMR5", 5.0, 397.9, 249.0, 253.5, 252.5, 3.1)],
+    # a base in LM Math Symbols, whose baseline is 0.45 of its box from the top (2611.33896v1's ⊤): the boxes say
+    # nothing and its baseline still decides
+    "symbol base_j": [span("⊤", "LMMathSymbols10-Regular", 10.0, 100.0, 90.0, 110.0, 99.0, 7.8),
+                      span("j", "LMMathItalic7-Italic", 7.0, 107.8, 93.0, 109.0, 101.0, 3.0)],
     # d_model in Helvetica: a shallow drop the boxes catch
     "d_model": [span("d", "HelveticaNeue-Light", 10.0, 100.0, 90.0, 101.0, 98.5, 6.0),
                 span("model", "HelveticaNeue-Light", 7.0, 106.1, 93.5, 101.2, 99.2)],

@@ -71,6 +71,10 @@ test("a script is marked by its box, or by its baseline where the box shows noth
   // the box still decides first: a script on cmex's sum (baseline at the glyph's top) and a shallow subscript
   assert.deepEqual(out.script_words["sum^d"], ["P^{d}"]);
   assert.deepEqual(out.script_words["d_model"], ["d_{model}"]);
+  // a big delimiter's baseline is at the top of its box, so it never decides: N_c stays N_{c}, not a subscript "_{Nc}"
+  assert.deepEqual(out.script_words["paren N_c"], ["\x14\x00", "N_{c}"]);
+  // a symbol font's baseline sits lower in its box (0.45 of it in LM Math Symbols), and it does decide
+  assert.deepEqual(out.script_words["symbol base_j"], ["⊤_{j}"]);
   // 2611.33402v1 Table 5's head: the bar joins c, cmsy's L and W are calligraphic, and they are subscripts
   assert.deepEqual(out.script_words["c-bar_L c-bar_W"], ["c̄_{ℒ}", "c̄_{𝒲}", "ḡ"]);
 });
