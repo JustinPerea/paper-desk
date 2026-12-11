@@ -2,36 +2,50 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
-import { test } from "node:test";
+import { mock, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import * as core from "../agent/lib/extract-core";
 import { NETWORK_PROBE } from "../agent/lib/video-config";
 import {
   EXTRACT_ENV,
   EXTRACT_HOME,
+  FILTER_CONTROL,
+  INBOX_CHECK_BYTES,
+  INBOX_CHECK_STAGE,
+  INBOX_SEAL,
   INSTALL_COMMANDS,
   LEFTOVER_CHECK,
   LEFTOVER_START,
   CLOSE_FDS,
   LOCKDOWN_COMMANDS,
+  NAMESPACE_LIST,
   NAMESPACE_SETUP,
   PAPER_EXTRACT_BIN,
+  PDF_INBOX,
   prepareTemplate,
   READ_CHECK_BATCHES,
   READ_CHECK_DIR,
   READ_CHECK_SETUP,
   readCheckCommand,
+  SECCOMP_FILTER,
+  SECCOMP_SHA256,
   SIGNAL_CHECK,
+  SIGNAL_CHECK_MAX_MS,
   SIGNAL_CHECK_SECONDS,
   SMOKE_COMMAND,
   SMOKE_SECONDS,
   SMOKE_SENTINEL,
+  SWEEP_COMMAND,
+  SWEEP_GONE,
+  SWEEP_PLANT,
+  SWEEP_PLANTED,
   TEX_SMOKE_COMMAND,
   UNPRIVILEGED,
   unprivileged,
   USERNS_OFF,
+  UTIL_LINUX_VERSION,
 } from "../agent/subagents/extractor/sandbox/sandbox";
-import { MEASURE_INBOX, MEASURE_MARK } from "../agent/subagents/extractor/sandbox/measure";
+import { MEASURE_MARK } from "../agent/subagents/extractor/sandbox/measure";
 
 /**
  * The extractor's sandbox: what its template installs, how it is pinned, and how sessions open it. eve's template key
@@ -150,17 +164,20 @@ test("prepare ends with an offline smoke run of the extractor's own command", ()
 test("the template ends with the harness home and HOME root's, and its smoke runs are sent as the server sends commands", () => {
   // sandbox.ts holds its own copy of the wrapper, since the template key hashes only that file; it equals the server's
   assert.equal(NAMESPACE_SETUP, core.NAMESPACE_SETUP);
-  assert.equal(
-    UNPRIVILEGED,
-    `/usr/bin/unshare ${core.NAMESPACE_FLAGS} -- /bin/bash -c '${core.NAMESPACE_SETUP}; exec /usr/bin/setpriv ${core.UNPRIVILEGED_FLAGS} -- /usr/bin/setsid -w /bin/bash -c "$1"' unprivileged`,
-  );
+  assert.equal(UNPRIVILEGED, `/usr/bin/unshare ${core.NAMESPACE_FLAGS} -- /bin/bash -c '${core.NAMESPACE_SETUP}; ${core.DROP}' unprivileged`);
+  assert.equal(SECCOMP_FILTER, core.SECCOMP_FILTER);
+  assert.equal(SECCOMP_SHA256, core.SECCOMP_SHA256);
+  // the full-capability commands the server runs, as the template build runs them
+  assert.equal(INBOX_SEAL, core.INBOX_SEAL);
+  assert.equal(SWEEP_COMMAND, core.SWEEP_COMMAND);
   assert.equal(USERNS_OFF, core.USERNS_OFF);
   assert.equal(CLOSE_FDS, core.CLOSE_FDS);
   for (const c of [SMOKE_COMMAND, SIGNAL_CHECK, "it's", "a'b'c", core.listingCommand('"$B"')]) assert.equal(unprivileged(c, SMOKE_SECONDS), core.unprivileged(c, SMOKE_SECONDS));
-  // the last build step, after TeX: bytecode compiled in place, then the two homes root's with no group or other write
+  // the last build step, after TeX: bytecode compiled in place, the inbox made, then the two homes root's with no group
+  // or other write
   assert.deepEqual(LOCKDOWN_COMMANDS, [
     `${EXTRACT_HOME}/venv/bin/python -I -m compileall -q -j 4 ${EXTRACT_HOME}/venv/lib ${EXTRACT_HOME}/python >/dev/null`,
-    `sudo chown -R root:root ${EXTRACT_HOME} "$HOME" && sudo chmod -R go-w ${EXTRACT_HOME} "$HOME" && sudo chmod 755 "$HOME"`,
+    `sudo install -d -o root -g root -m 0755 ${PDF_INBOX} && sudo chown -R root:root ${EXTRACT_HOME} "$HOME" && sudo chmod -R go-w ${EXTRACT_HOME} "$HOME" && sudo chmod 755 "$HOME"`,
     "sudo chmod o-w /var/lib/pebble/default",
   ]);
   const prepare = sandboxSrc.slice(sandboxSrc.indexOf("export async function prepareTemplate("), sandboxSrc.indexOf("const DAY_MS"));
@@ -227,15 +244,24 @@ test("the template ends with the harness home and HOME root's, and its smoke run
  * prepare itself against a stand-in that records what it is sent: every command exits 0, and the read check's files
  * are made and read back as the sandbox would. `lose` cuts each read's stdout, as a transport that dropped bytes would.
  */
-async function recordPrepare(lose = 0, signalExit = 137, measureFails = false): Promise<string[]> {
+async function recordPrepare(lose = 0, signalExit = 137, measureFails = false, failText?: string, signalMs = 0): Promise<string[]> {
   const sent: string[] = [];
+  let clock = Date.now();
+  const now = mock.method(Date, "now", () => clock);
   const content = (name: string) => Buffer.alloc(READ_CHECK_BATCHES.flat().find((f) => f.name === name)!.bytes, name);
   const box = {
     run: async ({ command }: { command: string }) => {
       sent.push(command);
       if (measureFails && command.includes(MEASURE_MARK)) throw new Error("measurement transport failed");
       const text = core.unprivilegedText(command);
-      if (text === SIGNAL_CHECK) return { exitCode: signalExit, stdout: "", stderr: "" };
+      if (failText !== undefined && (text === failText || command === failText)) return { exitCode: 4, stdout: "", stderr: "" };
+      if (text === SIGNAL_CHECK) {
+        clock += signalMs;
+        return { exitCode: signalExit, stdout: "", stderr: "" };
+      }
+      // the namespaces a wrapped command sees, and the sandbox's own
+      if (text === NAMESPACE_LIST) return { exitCode: 0, stdout: "ipc:[11]\nmnt:[12]\nnet:[13]\npid:[14]\n", stderr: "" };
+      if (command === NAMESPACE_LIST) return { exitCode: 0, stdout: "ipc:[1]\nmnt:[2]\nnet:[3]\npid:[4]\n", stderr: "" };
       if (text === READ_CHECK_SETUP) {
         const sums = READ_CHECK_BATCHES.flat().map((f) => `${createHash("sha256").update(content(f.name)).digest("hex")}  ${f.name}`);
         return { exitCode: 0, stdout: `${sums.join("\n")}\n`, stderr: "" };
@@ -250,7 +276,6 @@ async function recordPrepare(lose = 0, signalExit = 137, measureFails = false): 
     setNetworkPolicy: async (policy: string) => void sent.push(`<network ${policy}>`),
     writeFiles: async ({ files }: { files: { path: string }[] }) => {
       sent.push(`<write ${files.map((f) => f.path).join(" ")}>`);
-      if (measureFails) throw new Error("write refused");
     },
   };
   const log = console.log;
@@ -259,24 +284,39 @@ async function recordPrepare(lose = 0, signalExit = 137, measureFails = false): 
     await prepareTemplate(box as never);
   } finally {
     console.log = log;
+    now.mock.restore();
   }
   return sent;
 }
 
 /** The print-only measurements (measure.ts), removed before the branch merges, are left out of the checks below. */
-const isMeasure = (c: string) => c.includes(MEASURE_MARK) || c === `<write ${MEASURE_INBOX}/m.pdf>`;
+const isMeasure = (c: string) => c.includes(MEASURE_MARK);
 
 test("after the lock-down, prepare sends every command through unprivileged() but the network probe and the leftover check", async () => {
   const sent = (await recordPrepare()).filter((c) => !isMeasure(c));
   const lockdown = sent.indexOf(LOCKDOWN_COMMANDS.at(-1)!);
   assert.ok(lockdown > 0 && sent.slice(lockdown - LOCKDOWN_COMMANDS.length + 1, lockdown + 1).join("\n") === LOCKDOWN_COMMANDS.join("\n"));
   const after = sent.slice(lockdown + 1);
-  assert.deepEqual(after.filter((c) => core.unprivilegedParts(c) === null), ["<network deny-all>", NETWORK_PROBE, LEFTOVER_CHECK]);
+  // the inbox check's write goes through eve's writeFiles and the seal, as the server's does; the filter's control,
+  // the namespace list and the sweep's case run outside the wrapper on purpose
+  assert.deepEqual(after.filter((c) => core.unprivilegedParts(c) === null), [
+    "<network deny-all>",
+    NETWORK_PROBE,
+    FILTER_CONTROL,
+    `<write ${PDF_INBOX}/paper.pdf>`,
+    INBOX_SEAL,
+    NAMESPACE_LIST,
+    SWEEP_PLANT,
+    SWEEP_PLANTED,
+    SWEEP_COMMAND,
+    SWEEP_GONE,
+    LEFTOVER_CHECK,
+  ]);
   const reads = READ_CHECK_BATCHES.map((b) => readCheckCommand(b.map((f) => ({ path: `${READ_CHECK_DIR}/${f.name}`, max: f.bytes }))));
   assert.deepEqual(
     after.map((c) => core.unprivilegedParts(c)).filter(Boolean),
     [
-      ...[SMOKE_COMMAND, TEX_SMOKE_COMMAND, READ_CHECK_SETUP, ...reads, `rm -rf ${READ_CHECK_DIR}`].map((text) => ({ text, seconds: SMOKE_SECONDS })),
+      ...[INBOX_CHECK_STAGE, "rm -rf extract", NAMESPACE_LIST, SMOKE_COMMAND, TEX_SMOKE_COMMAND, READ_CHECK_SETUP, ...reads, `rm -rf ${READ_CHECK_DIR}`].map((text) => ({ text, seconds: SMOKE_SECONDS })),
       { text: SIGNAL_CHECK, seconds: SIGNAL_CHECK_SECONDS },
       { text: LEFTOVER_START, seconds: SMOKE_SECONDS },
     ],
@@ -286,17 +326,58 @@ test("after the lock-down, prepare sends every command through unprivileged() bu
   for (const code of [0, 9, 124]) await assert.rejects(recordPrepare(0, code), new RegExp(`the signal check ended with ${code} after`), String(code));
 });
 
+test("the template build writes to the inbox through eve's writeFiles and stages it with the server's own command", async () => {
+  assert.equal(INBOX_CHECK_STAGE, core.stageCommand("inbox-check", createHash("sha256").update(INBOX_CHECK_BYTES).digest("hex")));
+  assert.equal(`${PDF_INBOX}/paper.pdf`, core.INBOX_PDF);
+  const sent = (await recordPrepare()).filter((c) => !isMeasure(c));
+  const at = sent.indexOf(`<write ${core.INBOX_PDF}>`);
+  assert.ok(at > sent.indexOf(NETWORK_PROBE));
+  // sealed right after the write, as the server does, then staged by a wrapped command and extract/ removed
+  assert.equal(sent[at + 1], INBOX_SEAL);
+  assert.deepEqual(sent.slice(at + 2, at + 4).map((c) => core.unprivilegedText(c)), [INBOX_CHECK_STAGE, "rm -rf extract"]);
+  assert.ok(sent.indexOf(core.unprivileged(SMOKE_COMMAND, SMOKE_SECONDS)) > at + 3, "before the smoke run, whose scan then sees the sealed inbox");
+  // a seal that fails fails the build
+  await assert.rejects(recordPrepare(0, 137, false, INBOX_SEAL), (e: Error) => e.message.startsWith(`extract sandbox prepare failed: ${INBOX_SEAL.slice(0, 200)}\n`));
+  // a stage that fails fails the build
+  const stage = core.unprivileged(INBOX_CHECK_STAGE, SMOKE_SECONDS);
+  await assert.rejects(recordPrepare(0, 137, false, INBOX_CHECK_STAGE), (e: Error) => e.message.startsWith(`extract sandbox prepare failed: ${stage.slice(0, 200)}\n`));
+});
+
+test("the signal check must end within 30 s: one that ends later fails the build, one that ends sooner passes", async () => {
+  assert.equal(SIGNAL_CHECK_MAX_MS, 30_000);
+  await assert.rejects(recordPrepare(0, 137, false, undefined, SIGNAL_CHECK_MAX_MS + 1), new RegExp(`the signal check ended with 137 after ${SIGNAL_CHECK_MAX_MS + 1} ms`));
+  const sent = await recordPrepare(0, 137, false, undefined, SIGNAL_CHECK_MAX_MS - 1000);
+  assert.equal(sent.at(-1), LEFTOVER_CHECK);
+  // it stops every process it may signal before its own group, since stopping its own group stops it
+  assert.ok(SIGNAL_CHECK.endsWith("kill -STOP -1; kill -STOP 0; sleep 600"));
+});
+
+test("the template pins util-linux and mount, writes the seccomp filter from source with its SHA-256 checked, and the smoke run checks both", () => {
+  assert.match(UTIL_LINUX_VERSION, /^2\.41\.3-/);
+  assert.ok(INSTALL_COMMANDS.includes(`sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends util-linux=${UTIL_LINUX_VERSION} mount=${UTIL_LINUX_VERSION}`));
+  const write = INSTALL_COMMANDS.find((c) => c.includes("seccomp_filter.py"));
+  assert.equal(
+    write,
+    `sudo install -d -o root -g root -m 0755 ${EXTRACT_HOME}/seccomp && ${EXTRACT_HOME}/venv/bin/python -I /workspace/seccomp_filter.py x86_64 > /tmp/filter.bpf` +
+      ` && echo "${SECCOMP_SHA256}  /tmp/filter.bpf" | sha256sum -c --quiet - && sudo install -o root -g root -m 0644 /tmp/filter.bpf ${SECCOMP_FILTER} && rm /tmp/filter.bpf`,
+  );
+  assert.ok(existsSync(join(ROOT, WORKSPACE, "seccomp_filter.py")));
+  assert.ok(SMOKE_COMMAND.includes(`test "$(setpriv --version)" = "setpriv from util-linux 2.41.3"`));
+  assert.ok(SMOKE_COMMAND.includes(`= "${UTIL_LINUX_VERSION}${UTIL_LINUX_VERSION}"`));
+  for (const check of ['bad.append("%s Seccomp %s, filters %s" % (who, m, n))', "for fam in (socket.AF_VSOCK, socket.AF_NETLINK, socket.AF_PACKET):", "for nr in (425, 426, 427, 438):", "if x32.returncode != -31:"])
+    assert.ok(SMOKE_COMMAND.includes(check), check);
+  assert.ok(FILTER_CONTROL.includes("for fam, kind in ((socket.AF_VSOCK, socket.SOCK_STREAM), (socket.AF_NETLINK, socket.SOCK_DGRAM)):"));
+});
+
 test("the print-only measurements run after the network probe and before the smoke run, and never fail the build", async () => {
   const sent = await recordPrepare();
   const marked = sent.map((c, i) => (isMeasure(c) ? i : -1)).filter((i) => i >= 0);
   assert.equal(marked.length, 5);
   assert.deepEqual(marked, [marked[0]!, marked[0]! + 1, marked[0]! + 2, marked[0]! + 3, marked[0]! + 4], "one run of them, back to back");
   assert.equal(sent[marked[0]! - 1], NETWORK_PROBE);
-  assert.equal(core.unprivilegedText(sent[marked.at(-1)! + 1]!), SMOKE_COMMAND);
-  // the second goes through the server's wrapper, the others run as the template build's own commands
-  assert.deepEqual(marked.map((i) => core.unprivilegedParts(sent[i]!) !== null), [false, true, false, false, false]);
-  assert.equal(sent[marked[3]!], `<write ${MEASURE_INBOX}/m.pdf>`);
-  assert.match(sent[marked[4]!]!, new RegExp(`sudo rm -rf ${MEASURE_INBOX}; test ! -e ${MEASURE_INBOX}`));
+  assert.equal(sent[marked.at(-1)! + 1], FILTER_CONTROL, "before every check that fails the build");
+  // the first runs as the template build's own command, the others through the server's wrapper
+  assert.deepEqual(marked.map((i) => core.unprivilegedParts(sent[i]!) !== null), [false, true, true, true, true]);
   // a run that throws and a write that is refused are printed, and the build goes on
   const failing = await recordPrepare(0, 137, true);
   assert.equal(failing.at(-1), LEFTOVER_CHECK);

@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
-import { appendFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, test } from "node:test";
-import { COMMAND_SECONDS, MAX_REPORT_BYTES, readCommand, RUN_SECONDS, unprivileged, unprivilegedText } from "../agent/lib/extract-core";
+import { COMMAND_SECONDS, INBOX_PDF, INBOX_SEAL, MAX_REPORT_BYTES, readCommand, RUN_SECONDS, stageCommand, SWEEP_COMMAND, unprivileged, unprivilegedText } from "../agent/lib/extract-core";
 import { gatePaper, openPaperPr } from "../agent/lib/extract-steps";
 import extractPdf from "../agent/subagents/extractor/tools/extract_pdf";
 import publishNight from "../agent/tools/publish_night";
@@ -96,13 +97,23 @@ test("a CC BY paper becomes a PR adding papers/<id>/ with its attribution; nothi
   assert.equal(box.probes, 1);
   // each one, the probe included, arrived inside core.unprivileged(): user namespaces off, a time limit, its own PID
   // namespace, no capabilities, no_new_privs
-  assert.equal(box.sent.length, box.commands.length + box.probes);
-  assert.ok(box.sent.every((c) => c.startsWith("printf 0 > /proc/sys/user/max_user_namespaces || exit 120; ")));
-  assert.ok(box.sent.every((c) => unprivilegedText(c) !== null));
+  // but the sweep before the PDF goes in and before the bundle is listed, and the seal right after the write
+  assert.deepEqual(box.full, ["sweep", "seal", "sweep"]);
+  const wrapped = box.sent.filter((c) => c !== SWEEP_COMMAND && c !== INBOX_SEAL);
+  assert.equal(box.sent.length, wrapped.length + 3);
+  assert.equal(wrapped.length, box.commands.length + box.probes);
+  assert.ok(wrapped.every((c) => c.startsWith("printf 0 > /proc/sys/user/max_user_namespaces || exit 120; ")));
+  assert.ok(wrapped.every((c) => unprivilegedText(c) !== null));
+  assert.deepEqual(
+    box.sent.map((c) => (c === SWEEP_COMMAND ? "sweep" : c === INBOX_SEAL ? "seal" : unprivilegedText(c)!.startsWith("rm -rf extract && ") ? "stage" : unprivilegedText(c)!.startsWith("set -o pipefail; P=") || unprivilegedText(c)!.includes("find extract/out/") ? "list" : "other")).filter((k) => k !== "other"),
+    ["sweep", "seal", "stage", "sweep", "list"],
+  );
   // the harness run's limit is past its own 600 s and 30 s grace; every other command has the default
   assert.deepEqual(box.seconds, box.commands.map((c) => (c.includes("paper-extract run") ? RUN_SECONDS : COMMAND_SECONDS)));
   assert.equal(RUN_SECONDS > 630, true);
-  assert.equal(box.commands[0], "rm -rf extract && mkdir -p extract");
+  // the server writes the PDF only to the inbox; a wrapped command makes a fresh extract/ and copies it in
+  assert.deepEqual(box.written, [INBOX_PDF]);
+  assert.equal(box.commands[0], stageCommand(ID, PDF_SHA));
   assert.equal(box.commands[1], `set -o pipefail; timeout -k 5 60 pdfinfo extract/${ID}.pdf 2>/dev/null | grep '^Pages:' | head -c 256`);
   // a report an earlier run left is removed first, so the one read afterwards is this run's own
   assert.equal(box.commands[2], `rm -f extract/out/${ID}/out/validation_report.md`);
@@ -209,6 +220,51 @@ test("the abs page is read only at this version's own URL: a redirect, an oversi
     assert.deepEqual(turns, []);
     assert.ok(!fetched.some((u) => u.includes("/pdf/") || u.endsWith("v2")));
   }
+});
+
+test("the server writes only to the inbox: a symlink planted in extract/ after any command redirects nothing", async () => {
+  const outside = mkdtempSync(join(tmpdir(), "paper-desk-victim-"));
+  try {
+    const victim = join(outside, "victim");
+    writeFileSync(victim, "untouched");
+    const box = sandbox();
+    // as a process an earlier command left would, if one could outlive its command
+    box.afterRun = () => {
+      mkdirSync(join(box.root, "extract"), { recursive: true });
+      rmSync(join(box.root, `extract/${ID}.pdf`), { force: true });
+      symlinkSync(victim, join(box.root, `extract/${ID}.pdf`));
+    };
+    await runExtract({ sandbox: box }).catch(() => undefined);
+    assert.deepEqual(box.written, [INBOX_PDF]);
+    assert.equal(readFileSync(victim, "utf8"), "untouched");
+    assert.deepEqual(box.violations, []);
+  } finally {
+    rmSync(outside, { recursive: true, force: true });
+  }
+});
+
+test("a PDF whose copy in extract/ doesn't hash to what the server fetched stops before the page count", async () => {
+  const box = sandbox();
+  const write = box.writeFiles.bind(box);
+  box.writeFiles = async (opts) => {
+    await write(opts);
+    box.inbox = Buffer.from("%PDF-1.4 some other file\n");
+  };
+  await assert.rejects(runExtract({ sandbox: box }), /could not stage the PDF in extract\/ \(exit 4\)/);
+  assert.deepEqual(box.commands, [stageCommand(ID, PDF_SHA)]);
+  // a write that left no file in the inbox stops at the seal, before any command reads it
+  const lost = sandbox();
+  lost.writeFiles = async () => undefined;
+  await assert.rejects(runExtract({ sandbox: lost }), /the inbox seal failed \(exit 1\)/);
+  assert.deepEqual(lost.commands, []);
+});
+
+test("a process left in another PID namespace that the sweep can't clear stops the step before the PDF goes in", async () => {
+  const box = sandbox();
+  box.sweepExit = 1;
+  await assert.rejects(runExtract({ sandbox: box }), /the sweep failed \(exit 1\): processes outside the sandbox's PID namespace remain: 41/);
+  assert.deepEqual(box.written, []);
+  assert.deepEqual(box.commands, []);
 });
 
 test("a sandbox with network stops before any input goes in", async () => {
@@ -657,6 +713,12 @@ test("the stand-in sandbox fails the test on a command not sent through unprivil
     wrapped.replace("printf 0 > /proc/sys/user/max_user_namespaces || exit 120; ", ""),
     wrapped.replace("/usr/bin/timeout -k 5 120 ", ""),
     wrapped.replace(/for f in .*? done; /, ""),
+    wrapped.replace(" --ipc", ""),
+    wrapped.replace(/--seccomp-filter \S+ /, ""),
+    wrapped.replace(" || exit 122", ""),
+    // a full-capability command the server runs is still not one the stand-in accepts in its place
+    `${SWEEP_COMMAND}; rm -rf extract`,
+    `${INBOX_SEAL}; rm -rf extract`,
   ];
   for (const command of unwrapped) await assert.rejects(box.run({ command }), /not sent through unprivileged/, command);
   await box.readFile({ path: "extract/x" });

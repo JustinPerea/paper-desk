@@ -5,7 +5,7 @@ import { dirname, join, relative } from "node:path";
 import { defaultGitHubAuth, type GitHubInboundContext } from "eve/channels/github";
 import { JUSTIN_GITHUB_ID } from "../../agent/lib/comment-gate";
 import { credentials } from "../../agent/lib/github";
-import { bundleListingCommand, readCommand, tailCommand, unprivilegedParts } from "../../agent/lib/extract-core";
+import { bundleListingCommand, INBOX_PDF, INBOX_SEAL, readCommand, SWEEP_COMMAND, tailCommand, unprivilegedParts } from "../../agent/lib/extract-core";
 import { extractPrompt } from "../../agent/lib/extract-flow";
 import { NETWORK_PROBE } from "../../agent/lib/video-config";
 import extractPdf from "../../agent/subagents/extractor/tools/extract_pdf";
@@ -74,6 +74,16 @@ export class FakeExtractSandbox {
   probes = 0;
   /** Runs right after the bundle listing, to change the files between the listing and the reads. */
   afterList?: (out: string) => void;
+  /** Runs after every command, with its shell text, to change the working folder between commands. */
+  afterRun?: (command: string) => void;
+  /** What the server wrote to the inbox (core.INBOX_PDF), the one path outside the working folder it may write. */
+  inbox?: Uint8Array;
+  /** Every path the server wrote through writeFiles, in order. */
+  written: string[] = [];
+  /** The full-capability commands that arrived (core.SWEEP_COMMAND and core.INBOX_SEAL, the only two allowed), in order. */
+  full: ("sweep" | "seal")[] = [];
+  /** Replaces the sweep's exit status (1 is what it returns when a process is left). */
+  sweepExit?: number;
   networkOpen = false;
   /** The page count pdfinfo reports for the PDF; null makes pdfinfo fail, as it does on a file it can't read. */
   pages: number | null = 30;
@@ -110,8 +120,18 @@ export class FakeExtractSandbox {
     return join(this.root, path);
   }
 
+  /**
+   * eve's writeFiles writes with the sandbox's full capabilities, so the steps may write only the inbox, which no
+   * command can write. A write anywhere else is a violation; it still lands, following any symlink, as eve's would.
+   */
   async writeFiles({ files }: { files: readonly { path: string; content: Uint8Array }[] }): Promise<void> {
     for (const f of files) {
+      this.written.push(f.path);
+      if (f.path === INBOX_PDF) {
+        this.inbox = Uint8Array.from(f.content);
+        continue;
+      }
+      this.violations.push(`writeFiles outside the inbox: ${f.path}`);
       mkdirSync(dirname(this.at(f.path)), { recursive: true });
       writeFileSync(this.at(f.path), f.content);
     }
@@ -148,9 +168,25 @@ export class FakeExtractSandbox {
     }
   }
 
-  async run({ command: sent, env }: { command: string; env?: Record<string, string> }): Promise<{ exitCode: number; stdout: string; stderr: string }> {
+  async run(args: { command: string; env?: Record<string, string> }): Promise<{ exitCode: number; stdout: string; stderr: string }> {
+    const result = await this.runOne(args);
+    this.afterRun?.(unprivilegedParts(args.command)?.text ?? "");
+    return result;
+  }
+
+  private async runOne({ command: sent, env }: { command: string; env?: Record<string, string> }): Promise<{ exitCode: number; stdout: string; stderr: string }> {
     const done = (exitCode: number, stdout = "", stderr = "") => ({ exitCode, stdout: this.stdoutWithoutFinalNewline ? stdout.replace(/\n$/, "") : stdout, stderr });
     this.sent.push(sent);
+    // the two commands the server runs with full capabilities: the sweep removes the inbox's file, the seal needs one
+    if (sent === SWEEP_COMMAND) {
+      this.full.push("sweep");
+      this.inbox = undefined;
+      return done(this.sweepExit ?? 0, this.sweepExit ? "processes outside the sandbox's PID namespace remain: 41\n" : "");
+    }
+    if (sent === INBOX_SEAL) {
+      this.full.push("seal");
+      return done(this.inbox === undefined ? 1 : 0);
+    }
     const parts = unprivilegedParts(sent);
     if (parts === null) {
       this.violations.push(`not sent through unprivileged(): ${sent}`);
@@ -183,6 +219,15 @@ export class FakeExtractSandbox {
       rmSync(this.at("extract"), { recursive: true, force: true });
       mkdirSync(this.at("extract"), { recursive: true });
       return done(0);
+    }
+    // core.stageCommand: a fresh working folder, the inbox's PDF copied in as the sandbox user, its SHA-256 checked
+    const stage = /^rm -rf extract && mkdir -p extract && cp -- (\S+) extract\/(\S+)\.pdf && h=\$\(sha256sum < extract\/\2\.pdf\) && test "\$h" = "([0-9a-f]{64})  -" \|\| exit 4$/.exec(command);
+    if (stage) {
+      rmSync(this.at("extract"), { recursive: true, force: true });
+      mkdirSync(this.at("extract"), { recursive: true });
+      if (stage[1] !== INBOX_PDF || this.inbox === undefined) return done(4, "", `cp: cannot stat '${stage[1]}': No such file or directory\n`);
+      writeFileSync(this.at(`extract/${stage[2]}.pdf`), this.inbox);
+      return done(createHash("sha256").update(this.inbox).digest("hex") === stage[3] ? 0 : 4);
     }
     const info = /^set -o pipefail; timeout -k 5 60 pdfinfo extract\/(\S+)\.pdf 2>\/dev\/null \| grep '\^Pages:' \| head -c 256$/.exec(command);
     if (info) {

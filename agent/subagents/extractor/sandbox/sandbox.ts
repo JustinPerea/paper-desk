@@ -24,6 +24,8 @@ import { measure } from "./measure";
  * a broken install or anything left to download fails the build instead of a run.
  */
 const UV_VERSION = "0.13.12";
+/** util-linux and mount, Ubuntu 26.04's build: the version the template's base image ships. */
+export const UTIL_LINUX_VERSION = "2.41.3-3ubuntu2.2";
 const UV_SHA256 = "0bc2e0afabc7791518b20545e54bc5dec8c401b4063ce4b5060133a73210f8ee";
 
 /** Where prepare installs everything the harness needs. Outside /workspace, so no session file can shadow it. */
@@ -38,11 +40,19 @@ export const EXTRACT_ENV: Readonly<Record<string, string>> = { TIKTOKEN_CACHE_DI
 
 const UV = `${EXTRACT_HOME}/bin/uv`;
 const VENV = `${EXTRACT_HOME}/venv`;
+/** The one folder the server writes in (extract-core.ts's PDF_INBOX): root's, mode 755, so no command can write it. */
+export const PDF_INBOX = `${EXTRACT_HOME}/inbox`;
+/** The seccomp filter: written at the build by workspace/seccomp_filter.py, root's, 0644, in a root-owned folder. */
+export const SECCOMP_FILTER = `${EXTRACT_HOME}/seccomp/filter.bpf`;
+export const SECCOMP_SHA256 = "dcd40d713d7053cfccb7d7a00a49f96e35ab6e6b91102d013c47b47350b18953";
 const UV_ENV = `UV_PYTHON_INSTALL_DIR=${EXTRACT_HOME}/python UV_CACHE_DIR=${EXTRACT_HOME}/uv-cache VIRTUAL_ENV=${VENV}`;
 
 export const INSTALL_COMMANDS = [
   "sudo apt-get update -qq",
   "sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends poppler-utils tesseract-ocr tesseract-ocr-eng ca-certificates",
+  // setpriv (util-linux) loads the seccomp filter every command runs under, and mount (its own package) sets up each
+  // command's view; both pinned, so a different build fails here rather than changing what the wrapper does.
+  `sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends util-linux=${UTIL_LINUX_VERSION} mount=${UTIL_LINUX_VERSION}`,
   // The PDF route calls pdfinfo, and tesseract for scans and chart labels.
   "command -v pdfinfo >/dev/null && tesseract --version >/dev/null",
   `sudo mkdir -p ${EXTRACT_HOME} && sudo chown "$(id -u):$(id -g)" ${EXTRACT_HOME} && mkdir -p ${EXTRACT_HOME}/bin`,
@@ -59,6 +69,9 @@ export const INSTALL_COMMANDS = [
   // tiktoken checks the file against the hash it ships for o200k_base.
   `TIKTOKEN_CACHE_DIR=${EXTRACT_ENV.TIKTOKEN_CACHE_DIR} ${VENV}/bin/python -I -c 'import tiktoken; tiktoken.get_encoding("o200k_base")'`,
   `rm -rf ${EXTRACT_HOME}/uv-cache`,
+  // The seccomp filter, written from source and checked against its pinned SHA-256 before it is installed root's.
+  `sudo install -d -o root -g root -m 0755 ${EXTRACT_HOME}/seccomp && ${VENV}/bin/python -I /workspace/seccomp_filter.py x86_64 > /tmp/filter.bpf` +
+    ` && echo "${SECCOMP_SHA256}  /tmp/filter.bpf" | sha256sum -c --quiet - && sudo install -o root -g root -m 0644 /tmp/filter.bpf ${SECCOMP_FILTER} && rm /tmp/filter.bpf`,
 ];
 
 /**
@@ -161,13 +174,13 @@ export const TEX_INSTALL_COMMANDS = [
 
 /**
  * The template's last build step, once everything is installed: the bytecode is compiled in place, since nothing may
- * write it later, then the harness home and the sandbox user's home become root's, with no group or other write (the
- * home stays readable). No command after the build can change either: every one runs without capabilities
+ * write it later, then the inbox is made, and the harness home (the inbox in it) and the sandbox user's home become
+ * root's, with no group or other write (the home stays readable). No command after the build can change either: every one runs without capabilities
  * (unprivileged() below).
  */
 export const LOCKDOWN_COMMANDS = [
   `${VENV}/bin/python -I -m compileall -q -j 4 ${VENV}/lib ${EXTRACT_HOME}/python >/dev/null`,
-  `sudo chown -R root:root ${EXTRACT_HOME} "$HOME" && sudo chmod -R go-w ${EXTRACT_HOME} "$HOME" && sudo chmod 755 "$HOME"`,
+  `sudo install -d -o root -g root -m 0755 ${PDF_INBOX} && sudo chown -R root:root ${EXTRACT_HOME} "$HOME" && sudo chmod -R go-w ${EXTRACT_HOME} "$HOME" && sudo chmod 755 "$HOME"`,
   // so that nothing outside the working folders is writable to the commands (the smoke run checks it)
   "sudo chmod o-w /var/lib/pebble/default",
 ];
@@ -334,16 +347,31 @@ const SENTINEL_FILES = [
 /**
  * How the extractor's server sends every command (extract-core.ts's unprivileged(), held equal by
  * test/extractor-sandbox.test.ts): user namespaces turned off for the whole sandbox first (the command does not run
- * if that write fails), every file descriptor above 2 closed, then, under a time limit, PID, mount and network
- * namespaces of its own. Their first process mounts a fresh /proc and an empty read-only /run (exit 121 if it can't),
- * then runs the whole shell text, its one argument, as a bash that setpriv starts with no capability in any set and
- * no_new_privs, in a session of its own. The smoke runs are sent the same way.
+ * if that write fails), every file descriptor above 2 closed, then, under a time limit, PID, mount, network and IPC
+ * namespaces of its own. Their first process keeps the sandbox's capabilities and sets up the view: a fresh /proc, an
+ * empty read-only /run, a fresh read-only /sys and a read-only /dev of six devices, the fd links and its own /dev/shm
+ * (exit 121 if it can't), and it checks the seccomp filter's owner, mode and SHA-256 (exit 122). Then it runs the
+ * whole shell text, its one argument, as its child: a bash that setpriv starts with no capability in any set,
+ * no_new_privs and the seccomp filter, in a session of its own. The smoke runs are sent the same way.
  */
 export const USERNS_OFF = "printf 0 > /proc/sys/user/max_user_namespaces || exit 120";
 export const CLOSE_FDS = 'for f in /proc/$$/fd/*; do fd=${f##*/}; if [ "$fd" -gt 2 ]; then { exec {fd}>&-; } 2>/dev/null; fi; done';
 export const NAMESPACE_SETUP =
-  'R="/usr/bin/setpriv --reuid=0 --regid=0 --clear-groups -- /usr/bin/env -i"; $R /usr/bin/umount -n -l /proc && $R /usr/bin/mount -n -t proc -o nosuid,nodev,noexec proc /proc && $R /usr/bin/mount -n -t tmpfs -o ro,nosuid,nodev,noexec,mode=0755,size=4k paper-extract-run /run || exit 121';
-export const UNPRIVILEGED = `/usr/bin/unshare --pid --fork --mount --kill-child --net -- /bin/bash -c '${NAMESPACE_SETUP}; exec /usr/bin/setpriv --no-new-privs --inh-caps=-all --ambient-caps=-all --bounding-set=-all -- /usr/bin/setsid -w /bin/bash -c "$1"' unprivileged`;
+  'R="/usr/bin/setpriv --reuid=0 --regid=0 --clear-groups -- /usr/bin/env -i"; ' +
+  "$R /usr/bin/umount -n -l /proc && $R /usr/bin/mount -n -t proc -o nosuid,nodev,noexec proc /proc" +
+  " && $R /usr/bin/mount -n -t tmpfs -o ro,nosuid,nodev,noexec,mode=0755,size=4k paper-extract-run /run" +
+  " && $R /usr/bin/umount -n -l /sys && $R /usr/bin/mount -n -t sysfs -o ro,nosuid,nodev,noexec sysfs /sys" +
+  " && $R /usr/bin/umount -n -l /dev && $R /usr/bin/mount -n -t tmpfs -o nosuid,noexec,mode=0755,size=4k paper-extract-dev /dev" +
+  ' && $R /bin/sh -c "cd /dev && /usr/bin/mknod -m 666 null c 1 3 && /usr/bin/mknod -m 666 zero c 1 5 && /usr/bin/mknod -m 666 full c 1 7' +
+  " && /usr/bin/mknod -m 666 random c 1 8 && /usr/bin/mknod -m 666 urandom c 1 9 && /usr/bin/ln -s /proc/self/fd fd" +
+  " && /usr/bin/ln -s /proc/self/fd/0 stdin && /usr/bin/ln -s /proc/self/fd/1 stdout && /usr/bin/ln -s /proc/self/fd/2 stderr" +
+  ' && /usr/bin/mkdir -m 755 shm"' +
+  " && $R /usr/bin/mount -n -t tmpfs -o nosuid,nodev,noexec,mode=1777 paper-extract-shm /dev/shm" +
+  " && $R /usr/bin/mount -n -o remount,ro,bind /dev || exit 121; " +
+  `test "$(/usr/bin/stat -c %u:%g:%a:%F -- ${SECCOMP_FILTER})" = "0:0:644:regular file" && test "$(/usr/bin/sha256sum < ${SECCOMP_FILTER})" = "${SECCOMP_SHA256}  -" || exit 122`;
+export const UNPRIVILEGED =
+  `/usr/bin/unshare --pid --fork --mount --kill-child --net --ipc -- /bin/bash -c '${NAMESPACE_SETUP}; ` +
+  `/usr/bin/setpriv --no-new-privs --inh-caps=-all --ambient-caps=-all --bounding-set=-all --seccomp-filter ${SECCOMP_FILTER} -- /usr/bin/setsid -w /bin/bash -c "$1"; exit' unprivileged`;
 /** The smoke runs' time limit, in seconds. */
 export const SMOKE_SECONDS = 600;
 
@@ -378,13 +406,17 @@ sys.exit("a process of this user outlived its command: " + " ".join(left[:5]) if
 '`,
 ].join("; ");
 /**
- * Sent under a 3 s limit: a command that stops its own process group and every process it may signal still ends at its
- * limit (137, 5 s after it), and what it started ends with it. It first requires that its process group and session
- * have their leaders inside its namespace (exit 9 if not), so a wrapper without its own session fails here quickly.
+ * Sent under a 3 s limit: a command that stops every process it may signal, then its own process group, still ends
+ * at its limit (137, 5 s after it), and what it started ends with it. The namespace's first process, which holds the
+ * capabilities, is not among them: the kernel delivers no signal to it from inside its namespace that it has no
+ * handler for. The check first requires that its process group and session have their leaders inside its namespace
+ * (exit 9 if not), so a wrapper without its own session fails here quickly.
  */
 export const SIGNAL_CHECK =
-  "read -r l < /proc/self/stat; set -- ${l##*) }; test \"$3\" != 0 && test \"$4\" != 0 || exit 9; setsid /bin/bash -c 'exec -a paper-extract-leftover sleep 600' </dev/null >/dev/null 2>&1 & sleep 0.2; kill -STOP 0; kill -STOP -1; sleep 600";
+  "read -r l < /proc/self/stat; set -- ${l##*) }; test \"$3\" != 0 && test \"$4\" != 0 || exit 9; setsid /bin/bash -c 'exec -a paper-extract-leftover sleep 600' </dev/null >/dev/null 2>&1 & sleep 0.2; kill -STOP -1; kill -STOP 0; sleep 600";
 export const SIGNAL_CHECK_SECONDS = 3;
+/** The signal check must end within this: its 3 s limit, timeout's 5 s grace, and room for the transport. */
+export const SIGNAL_CHECK_MAX_MS = 30_000;
 export const unprivileged = (command: string, seconds: number) =>
   `${USERNS_OFF}; ${CLOSE_FDS}; exec /usr/bin/timeout -k 5 ${seconds} ${UNPRIVILEGED} '${command.replaceAll("'", "'\\''")}'`;
 
@@ -404,9 +436,113 @@ sys.exit(0 if got == want else "a program the harness starts: " + repr(got))
   // Its /proc is its PID namespace's own (the pid there is the one bash has), and its process group and session have
   // their leaders inside that namespace.
   'read -r l < /proc/self/stat; test "${l%% *}" = "$$" || { echo "/proc belongs to another PID namespace"; exit 1; }; set -- ${l##*) }; test "$3" != 0 && test "$4" != 0 || { echo "the command shares a process group or session with what started it"; exit 1; }',
-  // Outside the working folders no folder, file or socket is writable to it and nothing is its own, core dumps go to
-  // no program, it holds no file descriptor but 0, 1 and 2, and it can make no user namespace.
-  `W=$(find / \\( -path /proc -o -path /sys \\) -prune -o \\( \\( -type d -o -type f -o -type s \\) -writable -o -user "$(id -u)" \\) -print 2>/dev/null | grep -v -E '^/(workspace|tmp|var/tmp|dev/shm|dev/mqueue)(/|$)' | head -n 5 || true); if test -n "$W"; then echo "writable or owned after the build:" $W; exit 1; fi`,
+  // It is not its namespace's first process: that one holds the sandbox's capabilities, sits in another session, and
+  // can't be read by the command.
+  'test "$$" != 1 || { echo "the command is its namespace first process"; exit 1; }; read -r l < /proc/1/stat; set -- ${l##*) }; s1=$4; read -r l < /proc/self/stat; set -- ${l##*) }; test "$s1" != "$4" || { echo "the namespace first process shares the command session"; exit 1; }; grep -q "^CapPrm:[[:space:]]*0*[1-9a-f]" /proc/1/status || { echo "the namespace first process holds no capability"; exit 1; }; if cat /proc/1/environ >/dev/null 2>&1; then echo "the namespace first process is readable"; exit 1; fi; cat /proc/self/environ >/dev/null',
+  // nor traced, nor its memory opened
+  `${VENV}/bin/python -I -c '
+import ctypes, errno, os, sys
+libc = ctypes.CDLL(None, use_errno=True)
+libc.ptrace.restype = ctypes.c_long
+if libc.ptrace(16, 1, None, None) != -1:
+    sys.exit("the command can trace its namespace first process")
+try:
+    os.close(os.open("/proc/1/mem", os.O_RDONLY))
+    sys.exit("the command can open its namespace first process memory")
+except PermissionError:
+    pass
+'`,
+  // The wrapper's own tools are the pinned build.
+  `test "$(setpriv --version)" = "setpriv from util-linux 2.41.3" && test "$(dpkg-query -W -f='\${Version}' util-linux mount)" = "${UTIL_LINUX_VERSION}${UTIL_LINUX_VERSION}" || { echo "setpriv or mount is not util-linux ${UTIL_LINUX_VERSION}"; exit 1; }`,
+  // Its seccomp filter: in force in it and in what it starts; no socket outside AF_UNIX, AF_INET and AF_INET6, no
+  // socketpair but AF_UNIX's, no io_uring or pidfd_getfd, and an x32 call kills the process. The controls: AF_UNIX and
+  // AF_INET sockets and an AF_UNIX pair still work (prepare shows the refused calls work outside the filter).
+  `${VENV}/bin/python -I -c '
+import ctypes, errno, socket, subprocess, sys
+bad = []
+def mode(text):
+    st = dict(line.split(":", 1) for line in text.splitlines() if ":" in line)
+    return st.get("Seccomp", "").strip(), st.get("Seccomp_filters", "").strip()
+for who, text in (("command", open("/proc/self/status").read()), ("grandchild", subprocess.run(["/bin/bash", "-c", "/bin/cat /proc/self/status"], capture_output=True, text=True).stdout)):
+    m, n = mode(text)
+    if m != "2" or not n.isdigit() or int(n) < 1:
+        bad.append("%s Seccomp %s, filters %s" % (who, m, n))
+for fam in (socket.AF_VSOCK, socket.AF_NETLINK, socket.AF_PACKET):
+    for kind in (socket.SOCK_STREAM, socket.SOCK_DGRAM, socket.SOCK_SEQPACKET, socket.SOCK_RAW):
+        try:
+            socket.socket(fam, kind).close()
+            bad.append("socket(%d, %d) works" % (fam, kind))
+        except OSError as e:
+            if e.errno != errno.EAFNOSUPPORT:
+                bad.append("socket(%d, %d): %s" % (fam, kind, errno.errorcode.get(e.errno)))
+try:
+    socket.socketpair(socket.AF_INET)
+    bad.append("socketpair(AF_INET) works")
+except OSError as e:
+    if e.errno != errno.EAFNOSUPPORT:
+        bad.append("socketpair(AF_INET): %s" % errno.errorcode.get(e.errno))
+for fam in (socket.AF_UNIX, socket.AF_INET):
+    socket.socket(fam, socket.SOCK_STREAM).close()
+for s in socket.socketpair(socket.AF_UNIX):
+    s.close()
+libc = ctypes.CDLL(None, use_errno=True)
+for nr in (425, 426, 427, 438):
+    if libc.syscall(nr, 0, 0, 0, 0, 0) != -1 or ctypes.get_errno() != errno.ENOSYS:
+        bad.append("syscall %d: %s" % (nr, errno.errorcode.get(ctypes.get_errno())))
+x32 = subprocess.run([sys.executable, "-I", "-c", "import ctypes; ctypes.CDLL(None).syscall(0x40000027)"])
+if x32.returncode != -31:
+    bad.append("an x32 call ended with %d, not SIGSYS" % x32.returncode)
+sys.exit("seccomp: " + "; ".join(bad) if bad else 0)
+'`,
+  // /dev holds the five devices, the fd links and an empty /dev/shm of its own, read-only but for /dev/shm; /sys is a
+  // fresh read-only sysfs with nothing mounted under it.
+  `${VENV}/bin/python -I -c '
+import os, stat, sys
+bad = []
+devices = {"null": (1, 3), "zero": (1, 5), "full": (1, 7), "random": (1, 8), "urandom": (1, 9)}
+links = {"fd": "/proc/self/fd", "stdin": "/proc/self/fd/0", "stdout": "/proc/self/fd/1", "stderr": "/proc/self/fd/2"}
+names = sorted(os.listdir("/dev"))
+if names != sorted([*devices, *links, "shm"]):
+    bad.append("/dev holds " + repr(names))
+for n, (major, minor) in devices.items():
+    st = os.lstat("/dev/" + n)
+    if not stat.S_ISCHR(st.st_mode) or (os.major(st.st_rdev), os.minor(st.st_rdev)) != (major, minor) or stat.S_IMODE(st.st_mode) != 0o666 or st.st_uid != 0:
+        bad.append("/dev/" + n)
+for n, target in links.items():
+    if not os.path.islink("/dev/" + n) or os.readlink("/dev/" + n) != target:
+        bad.append("/dev/" + n)
+st = os.lstat("/dev/shm")
+if not stat.S_ISDIR(st.st_mode) or stat.S_IMODE(st.st_mode) != 0o1777 or os.listdir("/dev/shm"):
+    bad.append("/dev/shm")
+mounts = []
+for line in open("/proc/self/mountinfo"):
+    head, tail = line.split(" - ", 1)
+    f = head.split()
+    mounts.append((f[4], tail.split()[0], f[5].split(",")))
+def top(at):
+    m = [r for r in mounts if r[0] == at]
+    return m[-1] if m else None
+for at, fs, ro in (("/dev", "tmpfs", True), ("/dev/shm", "tmpfs", False), ("/sys", "sysfs", True)):
+    r = top(at)
+    if r is None or r[1] != fs or ("ro" in r[2]) != ro:
+        bad.append("mount at %s: %r" % (at, r))
+under = [r[0] for r in mounts if r[0].startswith(("/sys/", "/dev/")) and r[0] != "/dev/shm"]
+if under:
+    bad.append("mounts under /sys or /dev: " + repr(under))
+sys.exit("dev and sys: " + "; ".join(bad) if bad else 0)
+'`,
+  // Every folder on PATH and every file a login shell reads (those its trace names, the profile and rc files whether
+  // or not they exist, and all of /etc/profile.d, where an empty file leaves no trace), and each folder above them, is
+  // root's and not writable, and no BASH_ENV or ENV names another.
+  'below() { case $1 in /*) ;; *) echo "$2 $1 is not an absolute path"; exit 1 ;; esac; local p=$1; while [ ! -e "$p" ]; do p=${p%/*}; p=${p:-/}; done; while :; do if [ -w "$p" ] || [ "$(stat -L -c %u "$p")" != 0 ]; then echo "$2 $1: $p is writable or not root"; exit 1; fi; [ "$p" = / ] && break; p=${p%/*}; p=${p:-/}; done; }',
+  'for d in ${PATH//:/ }; do below "$d" "PATH folder"; done',
+  `T=$(PS4='+ \${BASH_SOURCE[0]:-?} ' bash -lxc true 2>&1 || true); F=$(printf '%s\\n' "$T" | grep -o -E '^\\++ /[^ ]+' | awk '{print $2}' | sort -u || true); printf '%s\\n' "$F" | grep -qx /etc/profile || { echo "the login trace names no file"; exit 1; }`,
+  'for f in $F "$HOME"/.bash_profile "$HOME"/.bash_login "$HOME"/.profile "$HOME"/.bashrc /etc/profile /etc/bash.bashrc /etc/profile.d /etc/profile.d/*; do below "$f" "login file"; done',
+  'test -z "${BASH_ENV-}" && test -z "${ENV-}" || { echo "BASH_ENV or ENV is set"; exit 1; }',
+  // Outside the working folders and the five devices nothing of any type, /sys and /dev included, is writable to it and
+  // nothing is its own, core dumps go to no program, it holds no file descriptor but 0, 1 and 2, and it can make no
+  // user namespace.
+  `W=$(find / -path /proc -prune -o \\( \\( ! -type l -writable \\) -o -user "$(id -u)" \\) -print 2>/dev/null | grep -v -E '^/(workspace|tmp|var/tmp|dev/shm)(/|$)|^/dev/(null|zero|full|random|urandom)$' | head -n 5 || true); if test -n "$W"; then echo "writable or owned after the build:" $W; exit 1; fi`,
   'case "$(cat /proc/sys/kernel/core_pattern)" in "|"*) echo "core dumps go to a program"; exit 1;; esac',
   'for f in /proc/$$/fd/*; do n=${f##*/}; if [ "$n" -gt 2 ] && readlink "$f" >/dev/null 2>&1; then echo "file descriptor $n is open: $(readlink "$f")"; exit 1; fi; done',
   'test "$(cat /proc/sys/user/max_user_namespaces)" = 0 || { echo "user namespaces are on"; exit 1; }',
@@ -588,6 +724,96 @@ async function readCheck(sandbox: VercelSandboxSession): Promise<string> {
   return `read check ok: ${READ_CHECK_BATCHES.map((b) => `${b.length} file(s), ${b.reduce((n, f) => n + f.bytes, 0)} bytes`).join("; ")}`;
 }
 
+/**
+ * The server's way in, as it sends it (extract-steps.ts's stagePaper, held equal by test/extractor-sandbox.test.ts):
+ * eve's writeFiles to the inbox, then a wrapped command that copies the file to extract/ and checks its SHA-256. The
+ * build fails if either fails, then removes extract/. The inbox keeps the check's file, which is root's to write.
+ */
+export const INBOX_CHECK_BYTES = Buffer.from("%PDF-1.4\n% paper-extract inbox check\n");
+export const INBOX_CHECK_STAGE =
+  'rm -rf extract && mkdir -p extract && cp -- /opt/paper-extract/inbox/paper.pdf extract/inbox-check.pdf && h=$(sha256sum < extract/inbox-check.pdf) && test "$h" = "d5b3b44b3e23050241beb8934fdf6c8576406160c1cf990d728d7718a4c04744  -" || exit 4';
+
+/** extract-core.ts's INBOX_SEAL and SWEEP_COMMAND, run with full capabilities (held equal by the tests). */
+export const INBOX_SEAL = `test -f ${PDF_INBOX}/paper.pdf && test ! -L ${PDF_INBOX}/paper.pdf && chown 0:0 ${PDF_INBOX}/paper.pdf && chmod 0444 ${PDF_INBOX}/paper.pdf`;
+export const SWEEP_COMMAND = [
+  `/usr/bin/rm -f -- ${PDF_INBOX}/paper.pdf || exit 1`,
+  'r=$(/usr/bin/readlink /proc/$$/ns/pid) && test -n "$r" || exit 1',
+  "for t in 1 2 3 4 5 6 7 8 9 10; do",
+  "  left=",
+  "  for p in /proc/[0-9]*; do",
+  "    n=",
+  '    for q in "$p" "$p"/task/[0-9]*; do n=$(/usr/bin/readlink "$q/ns/pid" 2>/dev/null) && test -n "$n" && break; n=; done',
+  '    if [ -z "$n" ]; then',
+  '      if [ -e "$p" ]; then read -r s 2>/dev/null < "$p/stat"; s=${s##*) }; set -- "$p"/task/[0-9]*; if [ "${s%% *}" != Z ] || [ $# -gt 1 ]; then left="$left ${p#/proc/}?"; fi; fi',
+  "      continue",
+  "    fi",
+  '    test "$n" = "$r" && continue',
+  '    kill -KILL "${p#/proc/}" 2>/dev/null',
+  '    left="$left ${p#/proc/}"',
+  "  done",
+  '  test -z "$left" && exit 0',
+  "  /usr/bin/sleep 0.2",
+  "done",
+  `echo "processes outside the sandbox's PID namespace remain:$left"; exit 1`,
+].join("\n");
+
+async function inboxCheck(sandbox: VercelSandboxSession): Promise<string> {
+  await sandbox.writeFiles({ files: [{ path: `${PDF_INBOX}/paper.pdf`, content: INBOX_CHECK_BYTES }] });
+  await must(sandbox, INBOX_SEAL);
+  await must(sandbox, unprivileged(INBOX_CHECK_STAGE, SMOKE_SECONDS));
+  await must(sandbox, unprivileged("rm -rf extract", SMOKE_SECONDS));
+  return `inbox check ok: ${INBOX_CHECK_BYTES.length} bytes through ${PDF_INBOX}`;
+}
+
+/**
+ * The filter's control, run with full capabilities outside the filter: a socket of each family whose refusal in the
+ * smoke run has to come from the filter opens here, so those refusals are the filter's. It prints what the two refused
+ * calls return here, for the log.
+ */
+export const FILTER_CONTROL = `${VENV}/bin/python -I -c '
+import ctypes, errno, socket, sys
+bad = []
+for fam, kind in ((socket.AF_VSOCK, socket.SOCK_STREAM), (socket.AF_NETLINK, socket.SOCK_DGRAM)):
+    try:
+        socket.socket(fam, kind).close()
+    except OSError as e:
+        bad.append("socket(%d, %d): %s" % (fam, kind, errno.errorcode.get(e.errno)))
+libc = ctypes.CDLL(None, use_errno=True)
+seen = []
+for nr, name in ((425, "io_uring_setup"), (438, "pidfd_getfd")):
+    libc.syscall(nr, 0, 0, 0)
+    seen.append("%s %s" % (name, errno.errorcode.get(ctypes.get_errno())))
+if bad:
+    sys.exit("filter control: " + "; ".join(bad))
+print("filter control ok: the families the filter refuses open outside it; " + ", ".join(seen))
+'`;
+
+/** Every namespace a wrapped command sees (IPC, mount, network, PID) differs from the sandbox's own. */
+export const NAMESPACE_LIST = "for n in ipc mnt net pid; do readlink /proc/self/ns/$n; done";
+async function namespaceCheck(sandbox: VercelSandboxSession): Promise<string> {
+  const inside = (await must(sandbox, unprivileged(NAMESPACE_LIST, SMOKE_SECONDS))).stdout.trim().split("\n");
+  const outside = (await must(sandbox, NAMESPACE_LIST)).stdout.trim().split("\n");
+  const ok = inside.length === 4 && outside.length === 4 && inside.every((n, i) => /^[a-z]+:\[\d+\]$/.test(n) && /^[a-z]+:\[\d+\]$/.test(outside[i]!) && n !== outside[i]);
+  if (!ok) throw new Error(`extract sandbox prepare failed: the namespace check got ${JSON.stringify(inside)} inside, ${JSON.stringify(outside)} outside`);
+  return "namespace check ok: IPC, mount, network and PID namespaces of its own";
+}
+
+/**
+ * The sweep's case: a process in a PID namespace of its own that outlives the command that started it (only a
+ * full-capability command can make one) is gone after the sweep.
+ */
+export const SWEEP_PLANT = "setsid /usr/bin/unshare --pid --fork /bin/bash -c 'exec -a paper-extract-swept sleep 600' </dev/null >/dev/null 2>&1 &";
+const sweptCount = "$(grep -lsa 'paper-extract-swep[t]' /proc/[0-9]*/cmdline | wc -l)";
+export const SWEEP_PLANTED = `for i in $(seq 50); do test ${sweptCount} != 0 && exit 0; sleep 0.1; done; echo 'the planted process never started'; exit 1`;
+export const SWEEP_GONE = `for i in $(seq 50); do test ${sweptCount} = 0 && exit 0; sleep 0.1; done; echo 'the planted process outlived the sweep'; exit 1`;
+async function sweepCheck(sandbox: VercelSandboxSession): Promise<string> {
+  await must(sandbox, SWEEP_PLANT);
+  await must(sandbox, SWEEP_PLANTED);
+  await must(sandbox, SWEEP_COMMAND);
+  await must(sandbox, SWEEP_GONE);
+  return "sweep check ok: a process in another PID namespace is gone";
+}
+
 async function must(sandbox: VercelSandboxSession, command: string, env?: Record<string, string>) {
   const result = await sandbox.run(env ? { command, env } : { command });
   if (result.exitCode !== 0) throw new Error(`extract sandbox prepare failed: ${command.slice(0, 200)}\n${(result.stderr || result.stdout).slice(-2000)}`);
@@ -608,6 +834,9 @@ export async function prepareTemplate(sandbox: VercelSandboxSession): Promise<vo
   await must(sandbox, NETWORK_PROBE);
   // Print-only measurements for the next wrapper change; measure.ts and this call are removed before the branch merges.
   await measure(sandbox, unprivileged, `${VENV}/bin/python`);
+  console.log(`extract sandbox ${(await must(sandbox, FILTER_CONTROL)).stdout.trim()}`);
+  console.log(`extract sandbox ${await inboxCheck(sandbox)}`);
+  console.log(`extract sandbox ${await namespaceCheck(sandbox)}`);
   // Both smoke runs are sent as the server sends every command: with no capabilities and no_new_privs.
   const smoke = await must(sandbox, unprivileged(SMOKE_COMMAND, SMOKE_SECONDS), { ...EXTRACT_ENV });
   console.log(`extract sandbox smoke run: ${smoke.stdout.trim()}`);
@@ -617,10 +846,11 @@ export async function prepareTemplate(sandbox: VercelSandboxSession): Promise<vo
   const started = Date.now();
   const stopped = await sandbox.run({ command: unprivileged(SIGNAL_CHECK, SIGNAL_CHECK_SECONDS) });
   const took = Date.now() - started;
-  if (stopped.exitCode !== 137 || took > 30_000) {
+  if (stopped.exitCode !== 137 || took > SIGNAL_CHECK_MAX_MS) {
     throw new Error(`extract sandbox prepare failed: the signal check ended with ${stopped.exitCode} after ${took} ms`);
   }
   console.log(`extract sandbox signal check ok: exit 137 after ${took} ms`);
+  console.log(`extract sandbox ${await sweepCheck(sandbox)}`);
   await must(sandbox, unprivileged(LEFTOVER_START, SMOKE_SECONDS));
   await must(sandbox, LEFTOVER_CHECK);
 }

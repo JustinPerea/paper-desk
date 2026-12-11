@@ -29,6 +29,16 @@ function runUnprivileged(sandbox: Sandbox, command: string, opts: { env?: Record
   return sandbox.run(opts.env ? { command: wrapped, env: opts.env } : { command: wrapped });
 }
 
+/**
+ * The two commands this module runs with the sandbox's full capabilities, outside unprivileged(): the sweep and the
+ * inbox seal (extract-core.ts). Both are fixed text that takes no input. A sweep that leaves a process stops the step.
+ */
+async function runFull(sandbox: Sandbox, command: string): Promise<void> {
+  if (command !== core.SWEEP_COMMAND && command !== core.INBOX_SEAL) throw new Error("runFull runs only the sweep and the inbox seal");
+  const r = await sandbox.run({ command });
+  if (r.exitCode !== 0) throw new Error(`extract: ${command === core.SWEEP_COMMAND ? "the sweep" : "the inbox seal"} failed (exit ${r.exitCode}): ${r.stdout.slice(0, 300)}`);
+}
+
 function requireId(id: string): void {
   if (!core.ARXIV_VERSIONED_ID.test(id)) throw new FatalError("a paper extraction takes a versioned arXiv id");
 }
@@ -105,9 +115,13 @@ export async function stagePaper(
   if (!license.ok) return { ok: false, code: license.code };
   const pdf = await fetchArxivPdf(id);
   if (!pdf.ok) return { ok: false, code: pdf.code };
-  const clear = await runUnprivileged(sandbox, "rm -rf extract && mkdir -p extract");
-  if (clear.exitCode !== 0) throw new Error(`extract_pdf: could not clear extract/ (exit ${clear.exitCode})`);
-  await sandbox.writeFiles({ files: [{ path: core.pdfPath(id), content: pdf.bytes }] });
+  // The server writes only to the inbox, which no command can write, once no process an earlier command started is
+  // left; the file becomes root's and read-only, and a wrapped command copies it into extract/ and checks its hash.
+  await runFull(sandbox, core.SWEEP_COMMAND);
+  await sandbox.writeFiles({ files: [{ path: core.INBOX_PDF, content: pdf.bytes }] });
+  await runFull(sandbox, core.INBOX_SEAL);
+  const stage = await runUnprivileged(sandbox, core.stageCommand(id, pdf.sha256));
+  if (stage.exitCode !== 0) throw new Error(`extract_pdf: could not stage the PDF in extract/ (exit ${stage.exitCode})`);
   const info = await runUnprivileged(sandbox, core.pageCountCommand(core.pdfPath(id)));
   const pages = info.exitCode === 0 ? core.parsePageCount(info.stdout) : null;
   if (pages === null) return { ok: false, code: "pdf_unreadable" };
@@ -169,6 +183,8 @@ export async function uploadBundle(ctx: WorkflowStepToolContext, id: string, pdf
   const refuse = (error: ExtractError): ExtractResult => ({ extracted: false, verdict: "PASS", files: null, error });
   const sandbox = await ctx.getSandbox();
   const dir = core.bundleDir(id);
+  // No process the run left may change the bundle between the listing and the reads.
+  await runFull(sandbox, core.SWEEP_COMMAND);
   // The listing is cut at one byte past its cap, so a longer one is seen and refused rather than read whole.
   const ls = await runUnprivileged(sandbox, core.bundleListingCommand(dir));
   if (ls.exitCode !== 0 || Buffer.byteLength(ls.stdout, "utf8") > core.MAX_LISTING_BYTES) return refuse("extraction_failed");

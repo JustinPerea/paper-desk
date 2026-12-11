@@ -21,26 +21,50 @@ export const HARNESS = { name: "paper-extract", commit: "2428939" } as const;
  * How every command the extractor's server runs in the sandbox starts. The bash eve starts first turns user namespaces
  * off for the whole sandbox (USERNS_OFF; the command does not run if that write fails) and closes every file
  * descriptor above 2. Then timeout holds the command to its limit and kills what is left 5 s after it. unshare gives it
- * PID, mount and network namespaces of its own. The namespace's first process sets up its view as root
- * (NAMESPACE_SETUP: a fresh /proc that shows only this namespace in place of the inherited one, and an empty read-only
- * folder at /run; `mount -n` writes nothing outside the namespace) and the command does not run if any step fails
- * (exit 121). It then becomes the command's bash: setpriv takes away every capability and any way to gain one later
- * (no_new_privs, an empty bounding set), and setsid puts it in a session and process group of its own, so no signal it
- * sends to its group reaches timeout or unshare. When the command ends, every process it started ends with it, one in a
- * session of its own included, before the next command runs. The network namespace has only its own loopback. The
- * command text is the inner bash's first argument, one word, never parsed by the bash that sets up the view.
- * sandbox.ts holds the same literals; a test keeps them equal.
+ * PID, mount, network and IPC namespaces of its own. The namespace's first process, a bash that keeps the sandbox's
+ * capabilities, sets up its view as root (NAMESPACE_SETUP): a fresh /proc that shows only this namespace, an empty
+ * read-only folder at /run, a fresh read-only /sys, and a read-only /dev that holds only null, zero, full, random,
+ * urandom, the fd links and an empty /dev/shm of its own (`mount -n` writes nothing outside the namespace). The command
+ * does not run if any step fails (exit 121), or if the seccomp filter is not root's plain 0644 file with its pinned
+ * SHA-256 (exit 122). That bash then runs the command as its child (DROP) and stays the namespace's first process, in
+ * timeout's process group: setpriv takes away every capability and any way to gain one later (no_new_privs, an empty
+ * bounding set) and loads the filter, which every later process inherits; setsid puts the command's bash in a session
+ * and process group of its own, so no signal it sends to its group reaches timeout, unshare or that first bash. The
+ * trailing `exit` keeps bash from exec'ing setpriv in its own place. When the command ends, the first bash exits, and
+ * every process the command started ends with the namespace, one in a session of its own included, before the next
+ * command runs. The network namespace has only its own loopback. The command text is the inner bash's first argument,
+ * one word, never parsed by the bash that sets up the view. sandbox.ts holds the same literals; a test keeps them equal.
  */
 export const USERNS_OFF = "printf 0 > /proc/sys/user/max_user_namespaces || exit 120";
 export const CLOSE_FDS = 'for f in /proc/$$/fd/*; do fd=${f##*/}; if [ "$fd" -gt 2 ]; then { exec {fd}>&-; } 2>/dev/null; fi; done';
-export const NAMESPACE_FLAGS = "--pid --fork --mount --kill-child --net";
+export const NAMESPACE_FLAGS = "--pid --fork --mount --kill-child --net --ipc";
+/**
+ * The seccomp filter (sandbox.ts writes it at template build with workspace/seccomp_filter.py): only AF_UNIX, AF_INET
+ * and AF_INET6 sockets, no io_uring, no pidfd_getfd, the process killed on another architecture or an x32 call.
+ */
+export const SECCOMP_FILTER = "/opt/paper-extract/seccomp/filter.bpf";
+export const SECCOMP_SHA256 = "dcd40d713d7053cfccb7d7a00a49f96e35ab6e6b91102d013c47b47350b18953";
+const DEV_NODES =
+  "cd /dev && /usr/bin/mknod -m 666 null c 1 3 && /usr/bin/mknod -m 666 zero c 1 5 && /usr/bin/mknod -m 666 full c 1 7" +
+  " && /usr/bin/mknod -m 666 random c 1 8 && /usr/bin/mknod -m 666 urandom c 1 9 && /usr/bin/ln -s /proc/self/fd fd" +
+  " && /usr/bin/ln -s /proc/self/fd/0 stdin && /usr/bin/ln -s /proc/self/fd/1 stdout && /usr/bin/ln -s /proc/self/fd/2 stderr" +
+  " && /usr/bin/mkdir -m 755 shm";
 export const NAMESPACE_SETUP =
-  'R="/usr/bin/setpriv --reuid=0 --regid=0 --clear-groups -- /usr/bin/env -i"; $R /usr/bin/umount -n -l /proc && $R /usr/bin/mount -n -t proc -o nosuid,nodev,noexec proc /proc && $R /usr/bin/mount -n -t tmpfs -o ro,nosuid,nodev,noexec,mode=0755,size=4k paper-extract-run /run || exit 121';
+  'R="/usr/bin/setpriv --reuid=0 --regid=0 --clear-groups -- /usr/bin/env -i"; ' +
+  "$R /usr/bin/umount -n -l /proc && $R /usr/bin/mount -n -t proc -o nosuid,nodev,noexec proc /proc" +
+  " && $R /usr/bin/mount -n -t tmpfs -o ro,nosuid,nodev,noexec,mode=0755,size=4k paper-extract-run /run" +
+  " && $R /usr/bin/umount -n -l /sys && $R /usr/bin/mount -n -t sysfs -o ro,nosuid,nodev,noexec sysfs /sys" +
+  " && $R /usr/bin/umount -n -l /dev && $R /usr/bin/mount -n -t tmpfs -o nosuid,noexec,mode=0755,size=4k paper-extract-dev /dev" +
+  ` && $R /bin/sh -c "${DEV_NODES}"` +
+  " && $R /usr/bin/mount -n -t tmpfs -o nosuid,nodev,noexec,mode=1777 paper-extract-shm /dev/shm" +
+  " && $R /usr/bin/mount -n -o remount,ro,bind /dev || exit 121; " +
+  `test "$(/usr/bin/stat -c %u:%g:%a:%F -- ${SECCOMP_FILTER})" = "0:0:644:regular file" && test "$(/usr/bin/sha256sum < ${SECCOMP_FILTER})" = "${SECCOMP_SHA256}  -" || exit 122`;
 export const UNPRIVILEGED_FLAGS = "--no-new-privs --inh-caps=-all --ambient-caps=-all --bounding-set=-all";
+export const DROP = `/usr/bin/setpriv ${UNPRIVILEGED_FLAGS} --seccomp-filter ${SECCOMP_FILTER} -- /usr/bin/setsid -w /bin/bash -c "$1"; exit`;
 /** A command's time limit in seconds when it names none. */
 export const COMMAND_SECONDS = 120;
 const prefix = (seconds: number) =>
-  `${USERNS_OFF}; ${CLOSE_FDS}; exec /usr/bin/timeout -k 5 ${seconds} /usr/bin/unshare ${NAMESPACE_FLAGS} -- /bin/bash -c '${NAMESPACE_SETUP}; exec /usr/bin/setpriv ${UNPRIVILEGED_FLAGS} -- /usr/bin/setsid -w /bin/bash -c "$1"' unprivileged `;
+  `${USERNS_OFF}; ${CLOSE_FDS}; exec /usr/bin/timeout -k 5 ${seconds} /usr/bin/unshare ${NAMESPACE_FLAGS} -- /bin/bash -c '${NAMESPACE_SETUP}; ${DROP}' unprivileged `;
 
 /** One bash word that stands for `text` exactly: the text in single quotes, each ' in it written as '\''. */
 export const shellWord = (text: string) => `'${text.replaceAll("'", "'\\''")}'`;
@@ -74,6 +98,57 @@ export const unprivilegedText = (command: string): string | null => unprivileged
 
 /** Where the PDF goes in the sandbox, and the harness's paper folder for it (the folder keeps the id's dots). */
 export const pdfPath = (id: string) => `extract/${id}.pdf`;
+
+/**
+ * The one path the server writes in the sandbox. eve's writeFiles writes with the sandbox's full capabilities, so it
+ * writes only into a folder the template makes root's with mode 755 (sandbox.ts), which no command can write. A
+ * wrapped command then copies the PDF into a fresh working folder as the sandbox user.
+ */
+export const PDF_INBOX = "/opt/paper-extract/inbox";
+export const INBOX_PDF = `${PDF_INBOX}/paper.pdf`;
+/**
+ * Run with the sandbox's full capabilities right after each writeFiles, before anything reads the file: eve leaves it
+ * the sandbox user's, so it becomes root's and read-only. It must be a plain file, not a symlink.
+ */
+export const INBOX_SEAL = `test -f ${INBOX_PDF} && test ! -L ${INBOX_PDF} && chown 0:0 ${INBOX_PDF} && chmod 0444 ${INBOX_PDF}`;
+/**
+ * Run with the sandbox's full capabilities before each writeFiles and before the bundle is listed: every process in a
+ * PID namespace other than this command's own (the sandbox's) is killed, which is every process an earlier command
+ * left, since each runs in a namespace of its own. Membership is read from the ns link, of the process or of any of
+ * its threads, whatever its state says, since a thread group whose leader has exited shows Z while its threads run.
+ * A process whose link can't be read counts as left, unless it is a zombie with no other thread. It tries for about
+ * 2 s and exits 1, naming what is left, if anything still is. It also removes the inbox's PDF.
+ */
+export const SWEEP_COMMAND = [
+  `/usr/bin/rm -f -- ${INBOX_PDF} || exit 1`,
+  "r=$(/usr/bin/readlink /proc/$$/ns/pid) && test -n \"$r\" || exit 1",
+  "for t in 1 2 3 4 5 6 7 8 9 10; do",
+  "  left=",
+  "  for p in /proc/[0-9]*; do",
+  "    n=",
+  "    for q in \"$p\" \"$p\"/task/[0-9]*; do n=$(/usr/bin/readlink \"$q/ns/pid\" 2>/dev/null) && test -n \"$n\" && break; n=; done",
+  "    if [ -z \"$n\" ]; then",
+  "      if [ -e \"$p\" ]; then read -r s 2>/dev/null < \"$p/stat\"; s=${s##*) }; set -- \"$p\"/task/[0-9]*; if [ \"${s%% *}\" != Z ] || [ $# -gt 1 ]; then left=\"$left ${p#/proc/}?\"; fi; fi",
+  "      continue",
+  "    fi",
+  "    test \"$n\" = \"$r\" && continue",
+  "    kill -KILL \"${p#/proc/}\" 2>/dev/null",
+  "    left=\"$left ${p#/proc/}\"",
+  "  done",
+  "  test -z \"$left\" && exit 0",
+  "  /usr/bin/sleep 0.2",
+  "done",
+  "echo \"processes outside the sandbox's PID namespace remain:$left\"; exit 1",
+].join("\n");
+/**
+ * Clears the working folder, copies the PDF from the inbox to pdfPath(id), and exits 4 unless the copy's SHA-256 is
+ * the one the server computed on the bytes it fetched.
+ */
+export function stageCommand(id: string, sha256: string): string {
+  if (!/^[0-9a-f]{64}$/.test(sha256)) throw new Error(`stageCommand: not a SHA-256: ${sha256}`);
+  const to = pdfPath(id);
+  return `rm -rf extract && mkdir -p extract && cp -- ${INBOX_PDF} ${to} && h=$(sha256sum < ${to}) && test "$h" = "${sha256}  -" || exit 4`;
+}
 export const bundleDir = (id: string) => `extract/out/${id}/out`;
 
 /** The one command the extractor runs. Pinned by test/extract.test.ts. */

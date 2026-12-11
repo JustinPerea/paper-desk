@@ -1,12 +1,11 @@
 import type { VercelSandboxSession } from "eve/sandbox/vercel";
 
 /**
- * Print-only measurements of the template's sandbox, for the next change to the command wrapper. Nothing here checks
- * or fails the build: every result goes to the build log as it is. This file and its call in prepareTemplate are
- * removed before the branch merges.
+ * Print-only measurements of the template's sandbox through the command wrapper, run before the checks that fail the
+ * build, so the log shows the wrapper's state even when one of them fails. Nothing here checks or fails the build.
+ * This file and its call in prepareTemplate are removed before the branch merges.
  */
 export const MEASURE_MARK = ": paper-extract-measure";
-export const MEASURE_INBOX = "/opt/paper-extract/inbox";
 /** Ports tried on top of the ones the sandbox's own socket listing shows. */
 const EXTRA_PORTS = [52, 1024];
 const MAX_PORTS = 40;
@@ -97,20 +96,9 @@ export const hostCommand = (python: string) =>
   [
     MEASURE_MARK,
     "echo '== kernel'; uname -r",
-    "echo '== self'; id; grep -E '^(Cap(Inh|Prm|Eff|Bnd|Amb)|NoNewPrivs|Seccomp):' /proc/self/status",
-    "echo '== pid 1'; tr '\\0' ' ' < /proc/1/cmdline; echo; grep -E '^(Name|Uid|Cap(Prm|Eff|Bnd)|NoNewPrivs|Seccomp):' /proc/1/status",
-    "echo '== pid namespaces'; for p in /proc/[0-9]*; do readlink \"$p/ns/pid\" 2>/dev/null || echo \"unreadable ${p#/proc/}\"; done | sort | uniq -c",
-    "echo '== yama'; Y=/proc/sys/kernel/yama/ptrace_scope; if [ -e $Y ]; then echo \"present: $(cat $Y)\"; if printf 2 > $Y 2>/dev/null; then echo \"write 2: ok, now $(cat $Y)\"; else echo 'write 2: failed'; fi; else echo absent; ls /proc/sys/kernel | grep -i -E 'yama|ptrace' || true; fi",
-    "echo '== vsock devices'; ls -l /dev/vsock /dev/vhost-vsock 2>&1",
-    "echo '== vsock modules'; grep -i vsock /proc/modules || echo 'none in /proc/modules'; ls -d /sys/module/*vsock* 2>&1",
-    "echo '== vsock ss'; if command -v ss >/dev/null; then ss --vsock -anp 2>&1 | head -60; else echo 'no ss'; fi",
+    "echo '== wrapper tools'; setpriv --version; dpkg-query -W -f='${Package} ${Version}\\n' util-linux mount",
+    "echo '== filter'; stat -c '%U:%G %a %F %s %n' /opt/paper-extract/seccomp/filter.bpf /opt/paper-extract/seccomp 2>&1; sha256sum /opt/paper-extract/seccomp/filter.bpf 2>&1",
     `echo '== vsock diag'; ${python} -I -c ${quote(HOST_PY)}`,
-    "echo '== dev'; find /dev -printf '%y %m %u:%g %p %l\\n' 2>&1 | head -250",
-    "echo '== sys mounts'; grep -E ' /sys( |/)' /proc/self/mountinfo",
-    "echo '== path'; echo \"$PATH\"; (IFS=:; for d in $PATH; do stat -c '%U:%G %a %F %n' \"$d\" 2>&1; done)",
-    "echo '== login env'; echo \"BASH_ENV=${BASH_ENV-unset} ENV=${ENV-unset} HOME=$HOME\"",
-    "echo '== login trace'; T=$(PS4='+ ${BASH_SOURCE[0]:-?} ' bash -lxc true 2>&1); printf '%s\\n' \"$T\" | head -150 | sed -E 's/[A-Za-z0-9_+\/=.-]{40,}/<long>/g'",
-    "echo '== login files'; printf '%s\\n' \"$T\" | grep -o -E '^\\++ /[^ ]+' | awk '{print $2}' | sort -u | while read -r f; do stat -c '%U:%G %a %n' \"$f\"; done; for f in /etc/profile /etc/bash.bashrc /etc/profile.d \"$HOME\"/.bash_profile \"$HOME\"/.bash_login \"$HOME\"/.profile \"$HOME\"/.bashrc; do stat -c '%U:%G %a %n' \"$f\" 2>&1; done",
     "exit 0",
   ].join("\n");
 
@@ -118,21 +106,14 @@ export const hostCommand = (python: string) =>
 export const wrappedCommand = (python: string, ports: readonly number[]) =>
   [
     MEASURE_MARK,
-    "echo '== wrapped self'; grep -E '^(Cap(Prm|Eff|Bnd)|NoNewPrivs|Seccomp):' /proc/self/status; read -r l < /proc/self/stat; echo \"stat: ${l##*) }\" | cut -d' ' -f1-8",
-    "echo '== wrapped pid 1'; grep -E '^(Name|Cap(Prm|Eff)):' /proc/1/status",
+    "echo '== wrapped self'; echo \"pid $$\"; grep -E '^(Cap(Prm|Eff|Bnd)|NoNewPrivs|Seccomp|Seccomp_filters):' /proc/self/status; read -r l < /proc/self/stat; echo \"stat: ${l##*) }\" | cut -d' ' -f1-8",
+    "echo '== wrapped pid 1'; grep -E '^(Name|Cap(Prm|Eff)):' /proc/1/status; read -r l < /proc/1/stat; echo \"stat: ${l##*) }\" | cut -d' ' -f1-8",
     `echo '== wrapped vsock'; ${python} -I -c ${quote(WRAPPED_PY)} ${ports.join(" ")}`,
-    "for d in /sys /dev; do echo \"== wrapped writable in $d\"; find $d ! -type l -writable -printf '%y %m %u:%g %p\\n' 2>/dev/null | head -80; echo \"count $(find $d ! -type l -writable 2>/dev/null | wc -l)\"; done",
-    "echo '== wrapped readable devices'; find /dev -readable \\( -type c -o -type b \\) -printf '%y %m %u:%g %p\\n' 2>/dev/null | head -60",
-    "echo '== wrapped sysv ipc'; for f in shm msg sem; do echo \"$f: $(($(wc -l < /proc/sysvipc/$f) - 1))\"; done",
-    "echo '== wrapped mounts'; cat /proc/self/mountinfo",
-    "echo '== wrapped path'; echo \"$PATH\"; (IFS=:; for d in $PATH; do if [ -w \"$d\" ]; then w=writable; else w=-; fi; stat -c \"%U:%G %a %n $w\" \"$d\" 2>&1; done)",
+    "echo '== wrapped dev'; find /dev -mindepth 1 -printf '%y %m %u:%g %p %l\\n' 2>&1 | sort",
+    "echo '== wrapped mounts'; grep -E ' /(proc|run|sys|dev)(/[^ ]*)? ' /proc/self/mountinfo | cut -d' ' -f5,6,9-",
+    "echo '== wrapped namespaces'; for n in ipc mnt net pid; do readlink /proc/self/ns/$n; done",
     "exit 0",
   ].join("\n");
-
-export const inboxMakeCommand = `${MEASURE_MARK}\nsudo install -d -o root -g root -m 0755 ${MEASURE_INBOX} && stat -c '%U:%G %a %n' ${MEASURE_INBOX}`;
-export const inboxStatCommand =
-  `${MEASURE_MARK}\nstat -c '%U:%G %a %F %n' ${MEASURE_INBOX}/m.pdf ${MEASURE_INBOX} /opt/paper-extract /opt / 2>&1; ` +
-  `sudo rm -rf ${MEASURE_INBOX}; test ! -e ${MEASURE_INBOX} && echo 'inbox removed'; exit 0`;
 
 /** The ports in the host run's `ports:` line, then 52 and 1024, at most MAX_PORTS of them. */
 export function portsFrom(stdout: string): number[] {
@@ -151,8 +132,9 @@ export async function measure(
   };
   const run = async (label: string, command: string) => {
     try {
+      const started = Date.now();
       const r = await sandbox.run({ command });
-      say(label, `exit ${r.exitCode}`);
+      say(label, `exit ${r.exitCode} after ${Date.now() - started} ms`);
       say(label, r.stdout);
       say(label, r.stderr);
       return r.stdout;
@@ -163,12 +145,5 @@ export async function measure(
   };
   const host = await run("host", hostCommand(python));
   await run("wrapped", wrap(wrappedCommand(python, portsFrom(host)), 300));
-  await run("inbox", inboxMakeCommand);
-  try {
-    await sandbox.writeFiles({ files: [{ path: `${MEASURE_INBOX}/m.pdf`, content: Buffer.from("%PDF-1.4 measure\n") }] });
-    say("inbox", "writeFiles ok");
-  } catch (e) {
-    say("inbox", `writeFiles threw ${e instanceof Error ? e.message : String(e)}`);
-  }
-  await run("inbox", inboxStatCommand);
+  for (let i = 0; i < 3; i++) await run("timing", wrap(`${MEASURE_MARK}\ntrue`, 60));
 }
