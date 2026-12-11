@@ -2272,6 +2272,16 @@ invented in those lines passed. `meaning.image_text_verdict` now checks the othe
   charts files exist). The check holds only while those files are as extraction wrote them. The validator takes
   them as it finds them; a later change has it take its own reference from `raw/` (its own region of the PDF, and
   vector or raster from the PDF's objects), with measurements staying in stage C.
+- **Agent files don't reach it on a rerun.** A rerun after an agent round writes `work/` again, as the extraction
+  uid. On the current code the figure entries of the manifest come from the PDF's layout, and `work/charts` and
+  `work/figsrc` read nothing from `agent/`; agent files reach only the bundle's text. `test/rerun-reference.test.ts`
+  pins this: it runs the PDF route on the harness's synthetic chart PDF, then again with hostile agent files (a
+  transcription and data files for every figure stating another number, page, box and source, plus
+  `table_overrides.json` and `glyphs.json`, which the server's agent-files step never installs), and requires the
+  manifest's figure entries, every charts file (its `file` path cut to the base name) and each figure-source PDF's
+  pages to come out the same. On one hold-out paper in a sandbox, with no agent files, again with none, and with
+  honest ones, the figure entries and chart text came out the same; figure-source PDF bytes differ on every run
+  (the PDF writer's own ids), so the test compares their pages.
 - **Language data.** The sandbox pins `tesseract-ocr-eng` at Ubuntu 26.04's 1:4.1.0-2build1 and checks
   eng.traineddata's SHA-256 after install (`TESSDATA_SHA256`); the build fails on a mismatch. It is tessdata_fast's
   file at commit 87416418657359cb625c412a48b6e1d6d41c29bd, which Debian's and Ubuntu's 4.1.0-2 packages ship
