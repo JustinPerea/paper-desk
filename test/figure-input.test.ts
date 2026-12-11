@@ -547,6 +547,21 @@ test("an icon-sized figure whose image OCR reads no word in gets no input, so no
   assert.deepEqual(refused, [{ id: "unnumbered1", reason: "it has no printed lines, and OCR reads no word in its image, so nothing would check a transcription of it" }]);
 });
 
+test("the reference the verifier wrote for 2611.26897v1 reads as written, and its page-1 icon gets no input", async () => {
+  // check/figure_reference.json as the validator wrote it (#71's harness, a full PDF-route run with no agent files),
+  // and the icon's entry from the same run's work/manifest.json: the 0/0 case, no printed line and no word OCR reads
+  const dir = resolve(dirname(fileURLToPath(import.meta.url)), "fixtures/figure-input/2611.26897v1");
+  const real = readFileSync(join(dir, FIGURE_REFERENCE), "utf8");
+  assert.deepEqual([...figureReference(real)!], [["unnumbered1", 0]]);
+  const { figures, refused, error } = await figureInputs({
+    text: async (p) => (existsSync(join(dir, p)) ? readFileSync(join(dir, p), "utf8") : null),
+    exists: async (p) => p === "out/figures/unnumbered1.png",
+  });
+  assert.equal(error, undefined);
+  assert.deepEqual(figures, []);
+  assert.deepEqual(refused, [{ id: "unnumbered1", reason: "it has no printed lines, and OCR reads no word in its image, so nothing would check a transcription of it" }]);
+});
+
 test("the same figure gets an input when OCR reads words in its image; a figure with printed lines never needs an entry", async () => {
   const { figures, refused } = await figureInputs(iconBundle(referenceOf({ unnumbered1: 2 })));
   assert.deepEqual(refused, []);
