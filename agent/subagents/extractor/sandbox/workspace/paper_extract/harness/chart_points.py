@@ -620,13 +620,14 @@ def _line_swatches(drawings, words):
     return swatches, vbars, legend_words
 
 
-def panels(page, words, H, V):
+def panels(page, words, H, V, owners=None):
     """Every axis pair in the figure, found from its tick labels: a y-axis tick column, with the x-axis tick row
     printed just below it (or no x row: a categorical axis, as in bar charts). Each panel gets its own linear fits
     and the marks inside its plot area in data units: markers (2-15 pt), bars (filled rectangles standing on a
     common baseline, with the category word printed under them and the legend entry of their colour), lines
     (stroked polylines) and, for marks under 2 pt (scatter clouds), only their count and range. A panel with both
-    axes but no vector marks is kept (its data is an embedded image: measure it with the fits)."""
+    axes but no vector marks is kept (its data is an embedded image: measure it with the fits). owners, if given,
+    gets each tick label's panel: {id(word): index in the list returned}."""
     nums = [(v, w) for w in words if (v := parse_num(w[4])) is not None]
     # an x-axis "0" printed under the y-axis "0" can join that column: words of x rows of 3+ labels are not y ticks;
     # two y labels of side-by-side panels can sit on one baseline: an x row using a y column's words is dropped
@@ -901,6 +902,9 @@ def panels(page, words, H, V):
                                 "points": [[g5(tx(cx)), g5(ty(cy))] for cx, cy in cloud]}
         if under and not (markers or bars or lines_ or cloud):
             p["image_only"] = "the data is an embedded image; measure positions in figure points and convert with the fits"
+        if owners is not None:
+            for _, w in list(yc) + list(xr or []):
+                owners[id(w)] = len(out)
         out.append(p)
     return out
 
@@ -1453,17 +1457,38 @@ def _outlined_panels(page):
         out.append(p)
     return out
 
+def _baseline_rows(page, nums):
+    """Numeric words [(value, word)] in rows by the baseline the PDF prints them on: the origin of the horizontal span
+    holding the word's centre (its box's bottom if none does). A row's baselines lie within 0.2 of the words' median
+    height of the next; glyph boxes differ by font and by glyph (5% and 25% printed on one line can have bottoms 0.03
+    pt apart on either side of a rounding step)."""
+    spans = [s for b in page.get_text("dict")["blocks"] for l in b.get("lines", []) if abs(l["dir"][1]) < 1e-3
+             for s in l["spans"]]
+    def base(w):
+        cx, cy = (w[0] + w[2]) / 2, (w[1] + w[3]) / 2
+        s = next((s for s in spans if s["bbox"][0] <= cx <= s["bbox"][2] and s["bbox"][1] <= cy <= s["bbox"][3]), None)
+        return s["origin"][1] if s else w[3]
+    if not nums:
+        return []
+    tol = 0.2 * float(np.median([w[3] - w[1] for _, w in nums]))
+    rows = []
+    for b, v, w in sorted(((base(w), v, w) for v, w in nums), key=lambda q: q[0]):
+        if rows and b - rows[-1][0] <= tol:
+            rows[-1][0] = b
+            rows[-1][1].append((v, w))
+        else:
+            rows.append([b, [(v, w)]])
+    return [sorted(r, key=lambda q: q[1][0]) for _, r in rows]
+
+
 def analyse(path):
     page = pymupdf.open(path)[0]
     _vertical(page)
     words = page.get_text("words")
     W, Hh = page.rect.width, page.rect.height
     nums = [(parse_num(w[4]), w) for w in words if parse_num(w[4]) is not None]
-    # x tick labels: numeric words sharing (approximately) the same baseline in the lower part
-    rows = {}
-    for v, w in nums:
-        rows.setdefault(round(w[3]), []).append((v, w))
-    xrow = max((r for r in rows.values() if r[0][1][3] > Hh * 0.6), key=len, default=[])
+    # x tick labels: the longest row of numeric words on one baseline in the lower part
+    xrow = max((r for r in _baseline_rows(page, nums) if r[0][1][3] > Hh * 0.6), key=len, default=[])
     cols = {}
     for v, w in nums:
         if (v, w) in xrow:
@@ -1474,6 +1499,15 @@ def analyse(path):
     marks = axis_marks(page)
     xfit = fit_axis(xrow, marks, "x")
     yfit = fit_axis(ycol, marks, "y")
+    # a row or column whose tick labels belong to two or more panels is no axis of the figure: each panel has its own
+    # (in "panels"), and one fit across them maps every point by the wrong scale somewhere
+    owners = {}
+    pans = panels(page, words, H, V, owners)
+    split = lambda labels: len({owners[id(w)] for _, w in labels if id(w) in owners}) > 1
+    if xfit and split(xrow):
+        xfit = None
+    if yfit and split(ycol):
+        yfit = None
     tx = lambda px: xfit["slope"] * px + xfit["intercept"] if xfit else None
     ty = lambda py: yfit["slope"] * py + yfit["intercept"] if yfit else None
     label_words = [w for w in words if parse_num(w[4]) is None]
@@ -1505,7 +1539,6 @@ def analyse(path):
     markers, marker_legend = marker_shapes.split_legend(markers, label_words, (),
                                              [(s[0], s[1], s[4]) for s in _line_swatches(page.get_drawings(), words)[0]],
                                              [w for w in words if parse_num(w[4]) is not None])
-    pans = panels(page, words, H, V)
     axis_cal = None
     if not xfit and not yfit and not pans and len(nums) < 4:
         pans = _outlined_panels(page)
