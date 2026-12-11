@@ -9,7 +9,9 @@
       not evidence)
    c. figure / table / equation: words that belong to that object in the source AND occur in the
       object's output (transcription + JSON, Markdown table + CSV, equation block)
-   d. excluded: matched by a rule in EXCLUDE (not paper content, e.g. arXiv's margin stamp)
+   d. excluded: page furniture, which furniture.py finds in the PDF's own lines (page numbers, running heads and
+      feet, arXiv's margin stamp, table header rows printed again on a continuation page), and word pieces joined to
+      a glyph the PDF maps to no character
    Anything else is listed in full as unaccounted and fails the run.
 2. Numbers: every numeric token in the PDF must appear in paper.md (or a sidecar file).
 3. Structure: object counts, leftover placeholders / LaTeX commands / unresolved refs.
@@ -18,16 +20,18 @@
 6. Agent text: every number in the header, overview, figure transcriptions and equation notes is printed in the
    PDF or measured by code in the figure; no links, emails, @handles or instructions in agent/; no agent/code
    (prose_rules.py).
+A PDF of more than MAX_PAGES pages fails ("pdf too long") before any check reads it.
 Writes out/validation_report.md and exits non-zero on failures.
 usage: validate.py <paper_dir>
 """
 import bisect, functools, itertools, json, operator, pathlib, re, sys, unicodedata
 import pymupdf
 import claims_check
+import furniture
 import meaning
 import prose_rules
 import report_guard
-from pdftext import MATHFONT, footnote_marks, text_dict
+from pdftext import MATHFONT, footnote_marks, page_size, text_dict
 from texmath import tex_to_text
 from collections import Counter, defaultdict
 
@@ -38,7 +42,6 @@ O = P / "out"
 man = json.loads((P / "work/manifest.json").read_text())
 md = (O / "paper.md").read_text()
 PDF = P / man.get("text_pdf", "raw/paper.pdf")   # PDF route on a scan: the OCRed copy
-EXCLUDE = [("arXiv identifier stamp in the page margin", r"arXiv:\d{4}\.\d{4,5}v\d+\s*\[[^\]\n]+\]\s*\d{1,2}\s+\w{3}\s+\d{4}")]
 # a glyph the PDF maps to no character prints as ⍰ (glyphs.py); the word it touches cannot be checked, so word pieces
 # joined to one are taken out on both sides and counted
 UNKNOWN_WORD = re.compile(r"[\w⍰]*⍰[\w⍰]*")
@@ -48,6 +51,16 @@ UNKNOWN_RULE = "word pieces joined to a glyph the PDF maps to no character (⍰)
 # like free-form into "freeform") and merges side-by-side captions; PyMuPDF keeps both as printed.
 
 _doc = pymupdf.open(PDF)
+# the most pages the verifier reads, as many as the pipeline takes (MAX_PAGES in agent/lib/extract-core.ts; a test
+# holds the two equal): a longer PDF fails here
+MAX_PAGES = 150
+if _doc.page_count > MAX_PAGES:
+    _head = ["**Verdict: FAIL** (failures: pdf too long)", ""]
+    (O / "validation_report.md").write_text("\n".join(["# Validation report", ""] + _head + [
+        "## PDF", "", f"- {_doc.page_count} pages, more than the {MAX_PAGES} the verifier reads: FAIL"]) + "\n")
+    print("\n".join(_head))
+    print("failures:", ["pdf too long"])
+    sys.exit(1)
 _marks = footnote_marks(_doc)
 n_marks = sum(len(v) for v in _marks.values())
 sidecars = " ".join(p.read_text() for p in (O / "tables").glob("*.csv"))
@@ -302,37 +315,6 @@ def join_split_words(page_blocks):
     return joins
 
 
-def running_heads(doc):
-    """Lines in the top or bottom page margin whose text (digits ignored) recurs on several pages: the class's
-    running heads and feet ("Article number, page 3 of 22", "A&A proofs: manuscript no. x"). A margin line on
-    page 1 next to a line that shares three words with one of them is the first-page banner of the same class."""
-    cand = {}
-    for pno, page in enumerate(doc):
-        H = page.rect.height
-        for bi, b in enumerate(text_dict(page)["blocks"]):
-            for li, l in enumerate(b.get("lines", [])):
-                y0, y1 = l["bbox"][1], l["bbox"][3]
-                if y1 < 0.1 * H or y0 > 0.9 * H:
-                    t = " ".join("".join(s["text"] for s in l["spans"]).split())
-                    if re.search(r"[A-Za-z]{2}", t):
-                        cand[(pno, bi, li)] = (t, y0)
-    key = lambda t: re.sub(r"\d+", "#", t.lower())
-    pages_of = defaultdict(set)
-    for (pno, _, _), (t, _) in cand.items():
-        pages_of[key(t)].add(pno)
-    need = max(3, len(doc) // 4)
-    heads = {k for k, v in cand.items() if len(pages_of[key(v[0])]) >= need}
-    grams = {tuple(g) for k in heads for w in [norm(cand[k][0])] for g in zip(w, w[1:], w[2:])}
-    banner = [k for k, (t, y) in cand.items() if k[0] == 0 and k not in heads
-              and any(g in grams for w in [norm(t)] for g in zip(w, w[1:], w[2:]))]
-    for k in banner:
-        y = cand[k][1]
-        heads |= {k2 for k2, (t2, y2) in cand.items() if k2[0] == 0 and abs(y2 - y) < 15}
-    return {k: cand[k][0] for k in heads}
-
-
-RUNNING = running_heads(_doc) if man.get("route") != "pdf" else {}
-running_words = sum(len(re.findall(r"[a-z0-9]+", plain(t).lower())) for t in RUNNING.values())
 def join_spans(spans):
     """A line's spans, with a space where the gap between two spans is a word space the PDF stores no
     character for (math italic next to text: "units i and" would otherwise read "iand")."""
@@ -345,38 +327,44 @@ def join_spans(spans):
     return out
 
 
-def _in_margin(page, bbox, frac=0.14):
-    w, h = page.rect.width, page.rect.height
-    return bbox[3] < frac * h or bbox[1] > (1 - frac) * h or bbox[2] < frac * w or bbox[0] > (1 - frac) * w
-
-
+# page furniture (page numbers, running heads and feet, the arXiv stamp, repeated table header rows), read from this
+# PDF's own lines by the rules in furniture.py, which the PDF route's writer can call too; whatever the manifest calls
+# furniture is only reported
+_tds = [text_dict(page) for page in _doc]
+_furn = furniture.read([furniture.page_input(page, pno + 1, td) for pno, (page, td) in enumerate(zip(_doc, _tds))])
+FURNITURE_RULE = {furniture.PAGE_NUMBER: "page furniture: page numbers (listed in the report)",
+                  furniture.RUNNING: "page furniture: running heads and feet (listed in the report)",
+                  furniture.ARXIV: "page furniture: arXiv identifier stamp in the page margin",
+                  furniture.REPEAT: "page furniture: table header rows printed again on a continuation page (listed in "
+                                    "the report)"}
+# a backstop on those rules: of the 26 PDF-route and 18 TeX-route bundles graded when it was set, none has more than
+# 4.0% of its PDF words in page furniture (1602.03837, a long running head on every page); a paper with more than twice
+# that fails
+FURNITURE_CAP = 0.08
+furniture_lines = []   # (1-based page, reason, text as printed)
 page_blocks = []
-margin_text = {}   # 1-based page -> text printed in page margins (for independent furniture verification)
-for pno, page in enumerate(_doc):
-    blks, mlines = [], []
-    for bi, b in enumerate(text_dict(page)["blocks"]):
+for pno, td in enumerate(_tds):
+    blks, k = [], 0
+    for bi, b in enumerate(td["blocks"]):
         if b["type"] != 0:
             continue
         lines_out = []
         for li, l in enumerate(b["lines"]):
-            if (pno, bi, li) in RUNNING:
+            why, k = _furn[pno][k], k + 1
+            if why:
+                furniture_lines.append((pno + 1, why, "".join(s["text"] for s in l["spans"])))
                 continue
-            txt = join_spans([s for k, s in enumerate(l["spans"]) if (bi, li, k) not in _marks.get(pno, ())])
-            if _in_margin(page, l["bbox"], frac=0.14):
-                mlines.append(txt)
-                # Strip standalone 1-3 digit page/line numbers ONLY in page margins (never in body/table text)
-                if re.fullmatch(r"\s*\d{1,3}\s*", txt):
-                    continue
-            lines_out.append(txt)
+            lines_out.append(join_spans([s for k2, s in enumerate(l["spans"]) if (bi, li, k2) not in _marks.get(pno, ())]))
         blks.append(lines_out)
     page_blocks.append(blks)
-    margin_text[pno + 1] = " ".join(mlines)
 split_joins = join_split_words(page_blocks)
 _page_raw = {pno: "".join("\n".join(lines) + "\n" for lines in blocks) for pno, blocks in enumerate(page_blocks, 1)}
-# the printed pages again with each superscript span (PyMuPDF span flag 1) marked by ^, for section 6: the plain text
-# layer reads 3.0 × 10^5 as "3.0 × 105", and a page number 107 is no 10^7
+# the printed pages again, without their furniture, with each superscript span (PyMuPDF span flag 1) marked by ^, for
+# section 6: the plain text layer reads 3.0 × 10^5 as "3.0 × 105", and a page number 107 is no 10^7
 _page_sup = "\n".join("".join(("^" if s["flags"] & 1 and s["text"].strip() else "") + s["text"] for s in l["spans"])
-                      for page in _doc for b in text_dict(page)["blocks"] if b["type"] == 0 for l in b["lines"])
+                      for pno, td in enumerate(_tds)
+                      for l, why in zip((l for b in td["blocks"] if b["type"] == 0 for l in b["lines"]), _furn[pno])
+                      if not why)
 
 
 def _url_join(m):
@@ -389,52 +377,17 @@ def _url_join(m):
     return m.group(1) + m.group(2) if not (a and b) or (a.group(0) + b.group(0)) in vocab else m.group(0)
 
 
-# PDF route: running headers/footers the layout model found, and table header rows printed again on a continuation
-# page (given once in paper.md), are excluded only after independently verifying margin/repeat placement in the PDF
-FURNITURE = {"repeated table header": "table header row repeated on a continuation page (listed in the report)"}
-FURNITURE_DEFAULT = "page header/footer (layout model; listed in the report)"
-furniture_seen = []
 pages, excluded = [], Counter()
-if running_words:
-    excluded["running head/foot repeated in the page margin (listed in the report)"] = running_words
+for p, why, txt in furniture_lines:
+    excluded[FURNITURE_RULE[why]] += len(re.findall(r"[a-z0-9]+", plain(txt).lower()))
 for pno, blocks in enumerate(page_blocks, 1):
     t = _page_raw[pno]
-    m_norm = " ".join(re.findall(r"[a-z0-9]+", plain(margin_text[pno]).lower()))
-    for fu in (x for x in man.get("furniture", []) if x["page"] == pno):
-        clean_fu = re.sub(r"\[\^[^\]]*\]:?\s*", "", fu["text"])
-        rx = r"\s*".join(re.escape(w) for w in re.findall(r"\S", clean_fu))
-        # Independently verify furniture: headers/footers must sit in the page margin (or be a standalone page number);
-        # repeated table headers must actually appear on another page of the PDF.
-        fu_toks = re.findall(r"[a-z0-9]+", plain(clean_fu).lower())
-        if fu["kind"] == "repeated table header":
-            pat = r"(?<![A-Za-z0-9])" + rx + r"(?![A-Za-z0-9])" if rx else ""
-            verified = bool(pat) and any(op != pno and re.search(pat, ot) for op, ot in _page_raw.items())
-        else:
-            verified = bool(re.fullmatch(r"\s*\d{1,4}\s*", clean_fu)) or (bool(fu_toks) and " ".join(fu_toks) in m_norm)
-        # whole words only (a footer "7" is not the 7 in "37000"); footers are printed last, headers first
-        hits = list(re.finditer(r"(?<![A-Za-z0-9])" + rx + r"(?![A-Za-z0-9])", t)) if (rx and verified) else []
-        # A margin page number on its own PyMuPDF line was already stripped above while Docling may merge it
-        # into the same page-header/footer text; retry the already margin-verified text without leading/trailing 1-3 digit page number.
-        if not hits and verified and fu["kind"] != "repeated table header":
-            trimmed = re.sub(r"^(?:\d{1,3}\s+)|(?:\s+\d{1,3})$", "", clean_fu.strip()).strip()
-            if trimmed and trimmed != clean_fu.strip() and re.search(r"[A-Za-z]", trimmed):
-                rx2 = r"\s*".join(re.escape(w) for w in re.findall(r"\S", trimmed))
-                hits = list(re.finditer(r"(?<![A-Za-z0-9])" + rx2 + r"(?![A-Za-z0-9])", t))
-        hit = (hits[-1] if fu["kind"] == "page-footer" else hits[0]) if hits else None
-        if hit:
-            excluded[FURNITURE.get(fu["kind"], FURNITURE_DEFAULT)] += len(re.findall(r"[a-z0-9]+", hit.group(0).lower()))
-            t = t[:hit.start()] + " " + t[hit.end():]
-        furniture_seen.append((pno, fu["kind"], fu["text"], bool(hit)))
     # URLs and DOIs broken over several lines, including right after "https:" (each pass joins one more line)
     while (t2 := re.sub(r"(https?:(?://)?\S*|\b10\.\d{4,9}/\S*)\n(\S+)", _url_join, t)) != t:
         t = t2
     for m in UNKNOWN_WORD.finditer(t):
         excluded[UNKNOWN_RULE] += len(norm(m.group(0)))
     t = UNKNOWN_WORD.sub(" ", t)
-    for name, rx in EXCLUDE:
-        for m in re.finditer(rx, t):
-            excluded[name] += len(re.findall(r"[a-z0-9]+", m.group(0).lower()))
-        t = re.sub(rx, " ", t)
     pages.append(t)
 pdf = "\n".join(pages)
 pw, pg = [], []
@@ -898,7 +851,7 @@ for _bl in _dict_pages:
 BODY_SIZE = _sizes.most_common(1)[0][0] if _sizes else 0
 prose_text = {}
 for pno, _bl in enumerate(_dict_pages, 1):
-    W_ = _doc[pno - 1].rect.width
+    W_ = page_size(_tds[pno - 1])[0]
     chunks = []
     for bi, b in enumerate(_bl):
         if b["type"] != 0 or len(b["lines"]) < 2 or b["bbox"][2] - b["bbox"][0] < 0.3 * W_:
@@ -1095,15 +1048,30 @@ if man.get("route") == "pdf":
         if gr.get("problems"):
             failures.append("glyph labels")
     report[2:2] = head + [""]
-if furniture_seen:
-    report += ["", f"Page headers/footers and repeated table headers excluded ({len(furniture_seen)}; text as printed, "
-                   f"NOT FOUND = not excluded):", ""]
-    report += [f"- p{p} ({k}): `{t[:120]}`" + ("" if ok else " NOT FOUND") for p, k, t, ok in furniture_seen]
-if RUNNING:
-    report += ["", f"Running heads/feet excluded ({len(RUNNING)} lines; margin text repeated on several pages):", ""]
-    report += [f"- p{p + 1}: `{t[:120]}`" for (p, _, _), t in sorted(RUNNING.items())][:12]
-    if len(RUNNING) > 12:
-        report.append(f"- … {len(RUNNING) - 12} more")
+if furniture_lines:
+    report += ["", f"Page furniture excluded ({len(furniture_lines)} lines, read from the PDF):", ""]
+    groups = {}
+    for p, why, txt in furniture_lines:
+        groups.setdefault((why, "" if why == furniture.PAGE_NUMBER else " ".join(txt.split())[:120]), []).append(p)
+    report += [f"- {why}" + (f" `{t}`" if t else "") + f": p{', p'.join(map(str, ps))}" for (why, t), ps in groups.items()]
+_furn_n = sum(n for name, n in excluded.items() if name in FURNITURE_RULE.values())
+if _furn_n > FURNITURE_CAP * tot:
+    report += ["", f"- page furniture: {_furn_n} of the PDF's {tot} words ({_furn_n / tot:.1%}), more than the "
+                   f"{FURNITURE_CAP:.0%} a paper's furniture may take: FAIL"]
+    failures.append("too much page furniture")
+# the manifest's furniture list is a nomination only: each one is counted as confirmed when every word of it is in
+# furniture the rule found on that page, and the report names the others by page and kind, not by their text
+_furn_words = defaultdict(set)
+for p, _, txt in furniture_lines:
+    _furn_words[p] |= set(re.findall(r"[a-z0-9]+", plain(txt).lower()))
+_nominated = [(f["page"], f.get("kind") if f.get("kind") in ("page-header", "page-footer", "repeated table header")
+               else "other", set(re.findall(r"[a-z0-9]+", plain(str(f.get("text", ""))).lower())))
+              for f in man.get("furniture", []) if isinstance(f, dict) and type(f.get("page")) is int]
+if _nominated:
+    _missed = [(p, k) for p, k, w in _nominated if not w or not w <= _furn_words.get(p, set())]
+    report += ["", f"Layout-model furniture nominations: {len(_nominated)}; not furniture by the rule, so their lines "
+                   f"stay in the accounting: {len(_missed)}", ""]
+    report += [f"- p{p} ({k})" for p, k in _missed]
 report += ["", f"Unaccounted runs ({len(unaccounted)}):", ""]
 for p, run, left, before, after, diag in unaccounted:
     report.append(f"- p{p}: …{before} **`{run[:300]}`** {after}… — missing: {left} ({diag})")
@@ -1336,6 +1304,7 @@ if man.get("route") == "pdf" and (P / "work/tex_fallback.json").exists():
                        f"(see {_fbd.get('log', 'build/l1.log')})")
 # ---------- 6. agent text ----------
 try:
+    # the printed pages without the furniture the accounting leaves out: a page number vouches for no number
     _prep_rep, _prep_fail = prose_rules.run(P, man, pdf, "\n".join(_page_raw[k] for k in sorted(_page_raw)), _page_sup)
 except Exception as e:          # as above
     _prep_rep = ["", "## 6. Agent text (written during extraction)", "",

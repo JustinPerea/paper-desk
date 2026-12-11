@@ -634,9 +634,9 @@ BUNDLE_FILES = {"paper.md", "paper.slim.md", "index.json", "references.json", "e
 # the folder
 HARNESS_MODULES = {"agent_data.py", "assemble.py", "assemble_pdf.py", "build_tex.py", "chart_points.py",
                    "claims_check.py", "cli.py", "confusable_letters.py", "crop_read.py", "eqlayout.py", "fetch.py",
-                    "glyphs.py", "hyphenation.py", "latex_tables.py", "marker_shapes.py", "meaning.py", "ocr_pdf.py",
-                    "pairing.py", "pdftext.py", "prepare_tex.py", "prose_rules.py", "raster_chart.py",
-                    "report_guard.py", "safe_exec.py", "table_grid.py", "texmath.py", "validate.py", "views.py"}
+                   "furniture.py", "glyphs.py", "hyphenation.py", "latex_tables.py", "marker_shapes.py", "meaning.py",
+                   "ocr_pdf.py", "pairing.py", "pdftext.py", "prepare_tex.py", "prose_rules.py", "raster_chart.py",
+                   "report_guard.py", "safe_exec.py", "table_grid.py", "texmath.py", "validate.py", "views.py"}
 # file extensions that are no top-level domain: a bare name ending in one is a file (plot_1AU.pdf), not a host. A test
 # checks the list against a pinned copy of IANA's root zone. .py, .md, .zip, .sh and .ai are top-level domains, so a
 # name ending in one passes only as a name the harness gives.
@@ -1097,8 +1097,9 @@ def given_names(man, data_names):
 
 def run(P, man, pdf_text, page_text="", sup_text=""):
     """(report lines, failures) for validate.py. pdf_text: the PDF's text as validate.py's text accounting reads it;
-    page_text: the same pages as printed, with running heads, footers and the arXiv stamp; sup_text: the printed
-    pages with each superscript span marked by ^ (for powers of ten)."""
+    page_text: the same pages line by line as printed, without the page furniture the accounting leaves out
+    (furniture.py: page numbers, running heads and feet, the arXiv stamp, table header rows printed again);
+    sup_text: those lines with each superscript span marked by ^ (for powers of ten)."""
     P = Path(P)
     A = P / "agent"
     rep = ["", "## 6. Agent text (written during extraction)", ""]

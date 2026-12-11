@@ -118,15 +118,17 @@ class Views:
 def venue_lines(pdf):
     """Venue/copyright/date/reference-format lines a class file prints on page 1 (not in the LaTeX source)."""
     import pymupdf
+    from pdftext import page_size
     page = pymupdf.open(pdf)[0]
-    H = page.rect.height
+    d = page.get_text("dict")
+    H = page_size(d)[1]
     out = []
     VENUE_CUE = re.compile(
         r"\b(Conference|Proceedings|Workshop|Symposium|Preprint|Copyright|Accepted|Published|Under review"
         r"|Creative Commons|ACM ISBN|ISBN|Licensed under)\b|©|doi\.org/10\.\d+",
         re.I,
     )
-    for b in page.get_text("dict")["blocks"]:
+    for b in d["blocks"]:
         blines = [
             (l["bbox"][1], " ".join("".join(s["text"] for s in l["spans"]).split()))
             for l in b.get("lines", [])
