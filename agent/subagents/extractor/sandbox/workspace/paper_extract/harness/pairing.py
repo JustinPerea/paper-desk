@@ -62,35 +62,51 @@ def caption_of(it, items, CAPTION, drawn=None):
 ADJ = 40      # pt, a heuristic: the widest caption-to-grid gap in the six test papers is about 28
 
 
-def table_cuts(table, captions, rows, min_band=4.0):
+def table_cuts(table, captions, rows, words=(), min_band=4.0):
     """Where one table block is cut into several because table captions lie inside it (2611.27106v1 page 12: one
     layout box round Tables 9 and 10, with "Table 9: …" printed inside it, between the two grids).
 
     table: the block's (x0, y0, x1, y1); captions: the (x0, y0, x1, y1) of the table captions on its page; rows: each
     row's (y0, y1) from the layout model's cell geometry, or None for a row it gave no full geometry. A caption that
     overlaps the block (at least half the caption's width across) splits its rows at the caption's band, so a caption
-    reaching into the block's top or bottom edge takes its band out of the rows there. Returns [] when nothing is cut
-    (fewer than two parts keep rows, or a row has no geometry, since then the rows cannot be placed), else one
-    (y0, y1, [(row index, y0, y1)]) per part from top to bottom. A row a caption overlaps is clipped to the part it
-    reaches into, and kept there only if at least min_band of it lies in the part, since a thinner band holds no
-    printed line: the row that holds Table 9's caption also holds Table 10's header below it. The caller drops a
-    clipped row that holds no words. min_band is a heuristic; the acceptance checks on the six test papers are the
-    regression gate."""
+    reaching into the block's top or bottom edge takes its band out of the rows there. Captions whose bands overlap
+    take out one band. words: the (x0, y0, x1, y1) of the words whose centres lie in the block. Returns [] when nothing
+    is cut: fewer than two parts keep rows; a row has no geometry, since then the rows cannot be placed; or a word in a
+    caption's band lies beside the caption, since the band is taken out across the block's whole width and that word
+    would land in no part. Else one (y0, y1, [(row index, y0, y1)]) per part from top to bottom. A row inside a part
+    is kept as it is. A row a caption overlaps is clipped to the part it reaches into, and kept there only if at least
+    min_band of it lies in the part, since a thinner band holds no printed line: the row that holds Table 9's caption
+    also holds Table 10's header below it. The caller drops a clipped row that holds no words. min_band and the 1 pt
+    allowed on each side of a caption are heuristics; the acceptance checks on the six test papers are the regression
+    gate."""
     x0, y0, x1, y1 = table
     inner = sorted((c for c in captions if c[1] < y1 and c[3] > y0
                     and min(x1, c[2]) - max(x0, c[0]) >= 0.5 * (c[2] - c[0])), key=lambda c: c[1])
     if not inner or any(r is None for r in rows):
         return []
-    edges = [y0] + [v for c in inner for v in (c[1], c[3])] + [y1]
+    if any(c[1] <= (w[1] + w[3]) / 2 <= c[3] and not c[0] - 1 <= (w[0] + w[2]) / 2 <= c[2] + 1
+           for c in inner for w in words):
+        return []        # a word beside a caption, in its band: cutting the band out would drop it
+    bands = []
+    for c in inner:      # top to bottom; a caption overlapping the band above widens it
+        if bands and c[1] <= bands[-1][1]:
+            bands[-1][1] = max(bands[-1][1], c[3])
+        else:
+            bands.append([c[1], c[3]])
+    edges = [y0] + [v for b in bands for v in b] + [y1]
     parts = []
     for a, b in zip(edges[0::2], edges[1::2]):
-        kept = [(i, max(r0, a), min(r1, b)) for i, (r0, r1) in enumerate(rows) if min(r1, b) - max(r0, a) >= min_band]
+        kept = []
+        for i, (r0, r1) in enumerate(rows):
+            k0, k1 = max(r0, a), min(r1, b)
+            if k1 > k0 and ((k0, k1) == (r0, r1) or k1 - k0 >= min_band):
+                kept.append((i, k0, k1))
         if kept:
             parts.append((min(k[1] for k in kept), max(k[2] for k in kept), kept))
     return parts if len(parts) > 1 else []
 
 
-def wrap_table(block, label, words, rules):
+def wrap_table(block, label, words, rules, stops=()):
     """A ruled table printed in one column of a text block that the layout model read as text (2611.33896 page 8:
     Table 3 at the right of the page, body text wrapped round it on the left, all of it one text block whose lines
     join the two sides). block: the block's (x0, y0, x1, y1); label: the box of a span in the block that starts with
@@ -99,16 +115,42 @@ def wrap_table(block, label, words, rules):
     two rules at least 60% as wide as the column right of the label must lie below the label, in that column and
     within the block; no word may cross the gutter just left of the label between the label's top and the lowest of
     those rules; and words must lie between the first and last rule (one rule alone has nothing between, so the
-    two-rule test only says so first). Returns the caption's box (the label's top down to the first rule) and the
-    grid's (first rule to last), both from the gutter to the block's right edge, else None. The thresholds are
-    heuristics measured on 2611.33896's page 8; the acceptance checks on the six test papers are the regression
-    gate."""
+    two-rule test only says so first). The table's rules run from the first one below the label down to the last one
+    before another table. They stop at a rule followed, before the next rule, by another caption's label (stops: the
+    boxes of the block's other caption labels); by a stretch with no printed line in the column taller than the
+    median distance between its printed lines (the line pitch) when no line lies between the two rules, since inside
+    a table every pair of rules holds a row or is a double rule; or by such a stretch more than 2.5 times the pitch
+    when lines lie between them. Else they run to the lowest rule. Returns the caption's box (the label's top down to
+    the first rule) and the grid's (first rule to last), both from the gutter to the block's right edge, else None. A
+    rule counts when it lies in the column within 2 pt (left of the gutter, right of the block's edge, below the
+    block's foot) and starts no more than 1 pt above the label's foot; a word crosses the gutter when it reaches more
+    than 0.5 pt to either side. These thresholds are heuristics measured on 2611.33896's page 8; the acceptance checks on
+    the six test papers are the regression gate."""
     x0, y0, x1, y1 = block
     if label[0] - x0 < 0.25 * (x1 - x0):
         return None      # a line that starts with "Table 3" at the column's edge is a sentence, not a wrap table
     g = label[0] - 1
     rs = sorted((r for r in rules if r[1] > label[3] - 1 and r[3] <= y1 + 2 and r[0] >= g - 2 and r[2] <= x1 + 2
                  and r[2] - r[0] >= 0.6 * (x1 - g)), key=lambda r: r[1])
+    if not rs:
+        return None      # (one rule alone is refused below, once the run is cut at the next table)
+    lines = []           # centres of the printed lines in the column, words within 3 pt of each other as one line
+    for y in sorted((w[1] + w[3]) / 2 for w in words if w[0] >= g and rs[0][1] <= (w[1] + w[3]) / 2 <= rs[-1][3]):
+        if not lines or y - lines[-1] >= 3:
+            lines.append(y)
+    gaps = sorted(q - p for p, q in zip(lines, lines[1:]))
+    pitch = gaps[len(gaps) // 2] if gaps else None
+    end = 0
+    for k in range(1, len(rs)):
+        a, b = rs[k - 1][3], rs[k][1]
+        if any(s[0] >= g - 2 and a < (s[1] + s[3]) / 2 < b for s in stops):
+            break        # another caption between the rules: the table above it ends at the rule above
+        inside = [y for y in lines if a < y < b]
+        blank = max(q - p for p, q in zip([a] + inside, inside + [b]))
+        if pitch and blank > (2.5 * pitch if inside else pitch):
+            break        # the space between two tables: the table ended at the rule above it
+        end = k
+    rs = rs[:end + 1]
     if len(rs) < 2:
         return None
     top, bottom = rs[0][1], rs[-1][3]
@@ -152,12 +194,13 @@ def grid_cells(region, words, gap=0.3):
     return [[[xs[j], ys[i], xs[j + 1], ys[i + 1]] for j in range(len(runs))] for i in range(len(lines))]
 
 
-def cut_tables(items, CAPTION, rows_of, has_words):
+def cut_tables(items, CAPTION, rows_of, words_of):
     """items with each table block that a table caption lies inside replaced by its parts (table_cuts), in place, top
     to bottom. A part is a copy of the block with its own rect and "cut": [(row index, y0, y1)], the rows of the layout
     model's grid it keeps, clipped. rows_of(block) gives each row's (y0, y1), None for a row without full geometry, or
-    None when the block has no grid; has_words(block, y0, y1) tells whether words lie in that band of the block. A
-    clipped row with no words in it is dropped, and so is a part left with no rows."""
+    None when the block has no grid; words_of(block) gives the (x0, y0, x1, y1) of the words whose centres lie in the
+    block. A clipped row with no words in it is dropped (the sliver of a row a caption cuts), and so is a part left
+    with no rows. A row the cut does not clip is kept even without words: it is the layout model's, as it gave it."""
     out = []
     for it in items:
         parts = []
@@ -166,17 +209,40 @@ def cut_tables(items, CAPTION, rows_of, has_words):
                     if o is not it and o["page"] == it["page"] and (m := caption_of(o, items, CAPTION)) and m.group("tn")]
             rows = rows_of(it) if caps else None
             if rows:
-                r = it["rect"]
-                parts = table_cuts((r.x0, r.y0, r.x1, r.y1), caps, rows)
+                r, ws = it["rect"], words_of(it)
+                parts = table_cuts((r.x0, r.y0, r.x1, r.y1), caps, rows, ws)
         if not parts:
             out.append(it)
             continue
-        for _y0, _y1, rows in parts:
-            rows = [(i, a, b) for i, a, b in rows if has_words(it, a, b)]
-            if rows:
-                rect = type(it["rect"])(it["rect"].x0, min(a for _, a, _ in rows), it["rect"].x1, max(b for _, _, b in rows))
-                out.append(dict(it, rect=rect, cut=rows))
+        for _y0, _y1, kept in parts:
+            kept = [(i, a, b) for i, a, b in kept
+                    if (a, b) == tuple(rows[i]) or any(a <= (w[1] + w[3]) / 2 <= b for w in ws)]
+            if kept:
+                rect = type(it["rect"])(it["rect"].x0, min(a for _, a, _ in kept), it["rect"].x1, max(b for _, _, b in kept))
+                out.append(dict(it, rect=rect, cut=kept))
     return out
+
+
+def row_band(cells):
+    """A grid row's (y0, y1) from its cell boxes, or None when a cell has no box."""
+    cols = [c for c in cells or [] if c]
+    return (min(c[1] for c in cols), max(c[3] for c in cols)) if cols and len(cols) == len(cells) else None
+
+
+def table_rows(table):
+    """Each row's (y0, y1) of the layout model's table dict, or None when it has no grid of cell boxes."""
+    cells = (table or {}).get("cells") or []
+    return [row_band(g) for g in cells] if cells and len(cells) == len((table or {}).get("extract") or []) else None
+
+
+def part_table(table, cut, bbox):
+    """The layout model's table dict for one part of a cut block (cut_tables' "cut": [(row index, y0, y1)]): only
+    that part's rows, each row's cells clipped to its band, and a clipped row's cell text emptied, to be read again
+    from its words (regrid), since the layout model's text for that row spans the caption."""
+    return {**table, "row_count": len(cut), "markdown": None, "bbox": list(bbox),
+            "cells": [[[c[0], a, c[2], b] if c else c for c in table["cells"][i]] for i, a, b in cut],
+            "extract": [["" for _ in table["extract"][i]] if (a, b) != row_band(table["cells"][i])
+                        else list(table["extract"][i]) for i, a, b in cut]}
 
 
 def _overlap_x(a, b):

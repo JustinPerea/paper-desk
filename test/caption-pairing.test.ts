@@ -33,6 +33,8 @@ type Output = Record<string, Paper> & {
   cuts: Record<string, Cut[]>;
   wraps: Record<string, [Box, Box] | null>;
   grids: Record<string, Box[][]>;
+  /** pairing.table_rows and pairing.part_table on a layout model's table dict */
+  part_tables: Record<string, { rows: ([number, number] | null)[] | null; part: { cells: (Box | null)[][]; extract: string[][]; row_count: number; bbox: Box; markdown: null } }>;
 };
 
 let cached: Output | undefined;
@@ -236,6 +238,44 @@ test("a table block is not cut by text that is not a table caption inside it, or
   ]);
 });
 
+test("a caption's band is cut out only when nothing else is printed beside it, and overlapping captions take out one band", { skip }, () => {
+  const c = run().cuts;
+  // caption x 0-150 in a 300-wide block, y 100-120: a table word at x 200-260 in that band would land in no part
+  assert.deepEqual(c["word-beside-caption"], [], "a word beside the caption, in its band");
+  assert.deepEqual(c["caption-words-only"], [
+    [50, 100, [[0, 50, 80], [1, 80, 100]]],
+    [120, 200, [[3, 120, 150], [4, 150, 200]]],
+  ], "the same block with only the caption's own words in the band");
+  assert.deepEqual(c["caption-word-at-edge"], c["caption-words-only"], "a caption word whose centre lies within 1 pt of its box");
+  // captions at y 100-200 and 120-130: one band, 100-200, so rows 130-190 stay out of both parts
+  assert.deepEqual(c["overlapping-captions"], [[50, 100, [[0, 50, 100]]], [200, 300, [[5, 200, 250], [6, 250, 300]]]]);
+  // min_band applies to a row the caption clips; a 3 pt row the cut leaves whole is kept
+  assert.deepEqual(c["short-row"], [
+    [100, 150, [[0, 100, 120], [1, 120, 123], [2, 123, 150]]],
+    [170, 230, [[3, 170, 200], [4, 200, 230]]],
+  ]);
+  // captions listed bottom first are taken top to bottom
+  assert.deepEqual(c["two-captions-bottom-first"], [
+    [100, 150, [[0, 100, 120], [1, 120, 150]]],
+    [170, 250, [[2, 170, 200], [3, 200, 250]]],
+    [270, 330, [[4, 270, 300], [5, 300, 330]]],
+  ]);
+  // a row the cut leaves whole stays in its part without words; a clipped sliver without words is dropped
+  assert.deepEqual(run()["synthetic-table-inside-empty-row"]!.cut["1.1"], [[3, 205, 240], [4, 240, 270], [5, 270, 300]]);
+});
+
+test("a cut part's table keeps its own rows, clipped, and empties the text of a row the caption clipped", { skip }, () => {
+  const t = run().part_tables;
+  const p = t["clipped-row"]!;
+  assert.deepEqual(p.rows, [[100, 160], [160, 230], [230, 300]]);
+  assert.deepEqual(p.part.cells, [[[80, 190.6, 300, 230], [300, 190.6, 530, 230]], [[80, 230, 300, 300], [300, 230, 530, 300]]]);
+  // row 1 held the caption and the row below it: its layout text spans the caption, so it is read again from its words
+  assert.deepEqual(p.part.extract, [["", ""], ["E", "F"]]);
+  assert.deepEqual([p.part.row_count, p.part.bbox, p.part.markdown], [2, [80, 190.6, 530, 300], null]);
+  assert.deepEqual(t["cell-without-box"]!.rows, [[0, 1], null], "a row with a cell the layout model gave no box");
+  assert.equal(t["rows-without-text"]!.rows, null, "cells and text for a different number of rows: no grid");
+});
+
 test("a ruled table in the right-hand column of a text block, body text wrapped round it, is cut out of the block", { skip }, () => {
   // 2611.33896v1 page 8: Table 3's label at x 305.7, its booktabs rules at y 259.1, 273.7 and 316.8, and body text on
   // the left up to x 287.9; the caption runs from the label to the first rule, the grid from the first rule to the last
@@ -247,8 +287,33 @@ test("a ruled table in the right-hand column of a text block, body text wrapped 
     "no-rules": "no rule at least 60% of the column's width below the label (only the grid's 15 pt underlines, words between them)",
     crossing: "a word that crosses the label's x between the label and the last rule",
     "double-rule": "two rules with no words between them",
+    "left-words-only": "rules in the column with only the body text's words between them",
+    "full-width-centred": "a full-width table under a centred caption whose label sits in a gap between its columns",
   })) {
     assert.equal(w[name], null, `${name}: ${why}`);
+  }
+  for (const [name, why] of Object.entries({
+    "rule-above-label": "a rule in the column above the label",
+    "text-above-label": "a line across the gutter above the label, where the block's text has not yet split",
+    "rule-below-block": "a rule in the column 3.5 pt below the block's foot",
+    "rule-past-block-edge": "a rule under the grid that runs past the block's right edge",
+  })) {
+    assert.deepEqual(w[name], w["2611.33896v1-p8"], `${name}: ${why}`);
+  }
+});
+
+test("a wrapped table's grid ends at its own last rule when another table follows in the same column", { skip }, () => {
+  // Table 3's caption (y 110-132), its rules at y 140, 154 and 200, rows 12 pt apart; a second ruled table below
+  const w = run().wraps;
+  const one: [Box, Box] = [[299, 110, 550, 140], [299, 140, 550, 200.4]];
+  assert.deepEqual(w["one-table"], one);
+  assert.deepEqual(w["reference-beside-grid"], one, "a caption label in the body text left of the gutter is not a stop");
+  for (const [name, why] of Object.entries({
+    "two-tables-caption": "Table 4's caption between the tables (its label passed as a stop); 25 pt of blank, under 2.5 lines",
+    "two-tables-gap": "20 pt with no printed line between Table 3's last rule and the next table's first",
+    "two-tables-note": "a note under Table 3, then 43 pt of blank (more than 2.5 lines) before the next table",
+  })) {
+    assert.deepEqual(w[name], one, `${name}: ${why}`);
   }
 });
 

@@ -1002,7 +1002,7 @@ After an independent review of #46:
   two it left an edge caption's band in the first part's rows.) Each part keeps its rows of the layout model's
   grid (`box.table["cells"]`). A row the caption overlaps is clipped to each part it reaches into, kept only when at
   least 4 pt and some words lie in the clipped band, and its `extract` text is left empty so `regrid` reads it again
-  from the words. On page 12, row 6 (y 158.8 to 228.4) holds Table 9's caption and, below it, Table 10's header row;
+  from the words. A row the cut leaves whole is kept as the layout model gave it, with or without words. On page 12, row 6 (y 158.8 to 228.4) holds Table 9's caption and, below it, Table 10's header row;
   its 8 pt above the caption hold no words and are dropped. A block whose rows lack full cell geometry is not cut.
 - Each part is a new item with a stand-in layout box (`_PartBox`) whose `table` dict is a copy of the block's with
   only that part's rows, so `table_block` reads it as it reads a layout box. Both parts keep the block's 7 column
@@ -1025,7 +1025,8 @@ After an independent review of #46:
   label, from the label down to the last rule; and words between the first and last rule. The label is matched on
   a span read with the spans after it, since "Table" and "3" are separate spans here. The body's "(Table 3)" also
   starts a span with the label, and fails the inset and gutter tests. The caption runs from the label to the first
-  rule and the grid from the first rule to the last, both from the gutter to the block's right edge.
+  rule and the grid from the first rule to the last, both from the gutter to the block's right edge. The last rule is
+  the last one before another table in the same column (see the follow-ups from #49's review below).
 - `pairing.grid_cells` gives the grid one row per printed line, split halfway between lines, and one column per run
   of x the words cover, split across each gap of at least 0.3 of the median word height that no word of any row
   crosses. The header spans the space inside "2.55 (2.9)", so Table 3 comes out as the printed 5 x 5 grid. Its
@@ -1074,4 +1075,50 @@ After an independent review of #46:
     skipped without a trace.
   - `_index` raises `ValueError` for a block that is not in the items, not `StopIteration`, and the test support
     calls `pair`, `recover_front_captions` and the cut functions directly, in the order `assemble_pdf.py` does.
-
+- Follow-ups from #49's review, in this branch:
+  - `wrap_table` took the first and last wide rule below the label, so a second ruled table lower in the same column
+    joined the first, caption and all. The run of rules now stops at the last rule before another table: before a
+    rule that follows another caption label of the block (`_wrap_split` passes the block's other labels; one left of
+    the gutter, a reference in the body text, does not count), or before a stretch with no printed line in the column
+    that is taller than the line pitch (the median distance between the column's printed lines) when no line lies
+    between the two rules, or 2.5 times the pitch when lines do. Inside a table every pair of rules holds a row or is
+    a double rule 1 to 2 pt apart, so a blank taller than a line is the space between two tables. 2.5 is a heuristic
+    with margin over the 2-pitch gaps a blank spacer row makes. On 33896's Table 3 the pitch is 9.5 pt and the largest
+    blank between its rules 9.5 pt.
+  - `table_cuts` took a caption's band out across the block's whole width, so a table word printed beside a narrow
+    caption landed in no part. It now cuts nothing when a word centre in a caption's band lies more than 1 pt outside
+    the caption's x-extent. Captions whose bands overlap take out one band (their union), and the 4 pt `min_band`
+    applies only to a row a caption clips, as the docstring said. `cut_tables` keeps a row the cut leaves whole even
+    when no word lies in it.
+  - Building a part's table dict (`part_table`, with `row_band` and `table_rows`) moved from `assemble_pdf.py` into
+    `pairing.py`, so the rule that empties a clipped row's `extract` text is tested without PyMuPDF. The test Python
+    has no PyMuPDF and no test builds a PDF, so the remaining glue (which words and drawings a block gets) is covered
+    by the six-paper runs only.
+  - Per-page caches: `page_words` reads a page's words once, where `_has_words` read them for every row, and
+    `_wrap_split` takes its rules from `page_drawings`, which reads a page's drawings once, where it called
+    `get_drawings()` for each block. The two figure-writing calls of `get_drawings()` (in the caption loop and for
+    unnumbered pictures) still read per figure; they are outside this change.
+  - `line_spans`' cache was keyed by `id()` of a line dict, which can be freed and its id reused by a new dict. Each
+    entry now holds the line itself, and a hit needs the same object.
+  - Thresholds, all heuristics measured on the six test papers with the acceptance checks as the regression gate: a
+    drawing at most 1 pt high and at least 10 pt wide is a rule (shorter ones are underlines and marks); the gutter
+    is 1 pt left of the label; a rule counts when it lies within 2 pt of the column (left of the gutter, right of the
+    block's edge, below its foot) and starts no more than 1 pt above the label's foot; a word crosses the gutter when
+    it reaches more than 0.5 pt past it on each side. `grid_cells` and the line pitch above make one printed line of
+    words whose centres lie within 3 pt of the line's first word, so two lines 2.5 pt apart merge into one row and a
+    superscript set 3 pt or more above its line becomes a row of its own; columns split at gaps of at least 0.3 of
+    the median word height.
+  - A rotated page (its `/Rotate` set) is left alone: neither `_wrap_split` nor `cut_tables` acts on it, since its
+    rules and caption bands are not horizontal. A table turned inside the page's content (a `sidewaystable` on a page
+    without `/Rotate`) is not detected. None of the six papers has a rotated page.
+  - Not handled: a wrapped table whose caption is printed below its grid, with a second wrapped table below that
+    caption in the same column. Rules are looked for only below the label, so the first caption would take the second
+    grid. None of the six papers prints one.
+  - Tests: synthetic column cases for the run of rules (a second table after a caption, after a 20 pt blank, after a
+    note line and 43 pt of blank, and a body-text "Table" label beside the grid), a full-width table under a centred
+    caption, rules above the label, below the block's foot and past its right edge, a line across the gutter above
+    the label, rules with only body text between them; `table_cuts` cases for a word beside a caption, a caption word
+    within 1 pt of its box, overlapping captions, a 3 pt row the cut leaves whole and captions listed bottom first;
+    a part's table dict. Each rule was removed in turn in a copy of `pairing.py` (34 removals, the earlier ones
+    included) and each removal failed a test, except the run's final two-rule test, for the reason given above for
+    the two-rule test.

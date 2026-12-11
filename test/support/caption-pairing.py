@@ -9,12 +9,16 @@ block, and the captions left there because their lines were not found in it ("fr
 "front_lines" stands for the author block's lines when they are not its blocks' own. The fixture's optional "grow"
 list holds synthetic cases for pairing.grow_to_frames ({"name", "region", "cap", "drawings", "page_width"}); the
 result is printed under "grow" as each case's box. Its optional "cuts" list holds synthetic cases for
-pairing.table_cuts ({"name", "table", "captions", "rows"}), printed under "cuts". A paper's optional "table_rows"
-({k: [[y0, y1] or null, ...]}) and "word_y" ({k: [y, ...]}) hold a table block's grid rows and the heights of the
-words inside it, so pairing.cut_tables can cut that block before pairing; its parts are numbered "k.0", "k.1".
-The optional "wraps" holds cases for pairing.wrap_table: a recorded "base" ({"block", "label", "words", "rules"}) and
-"cases", each replacing some of those fields or adding "extra_words". "grids" holds regions ({name: {"region"}}) for
-pairing.grid_cells on the base's words. Both are printed under the same keys.
+pairing.table_cuts ({"name", "table", "captions", "rows", optional "words"}), printed under "cuts". A paper's optional
+"table_rows" ({k: [[y0, y1] or null, ...]}) holds a table block's grid rows, and "word_y" ({k: [y, ...]}) the heights
+of the words inside it (each stood in for by a 2 pt word at the block's middle x) or "words" ({k: [[x0, y0, x1, y1],
+...]}) their boxes, so pairing.cut_tables can cut that block before pairing; its parts are numbered "k.0", "k.1".
+The optional "wraps" holds cases for pairing.wrap_table: a recorded "base" ({"block", "label", "words", "rules"}), a
+"synthetic" one of the same form, and "cases", each starting from the base it names ("base": "synthetic", else the
+recorded one) and replacing some of those fields or adding "extra_words" or "stops". "grids" holds regions ({name:
+{"region"}}) for pairing.grid_cells on the base's words. Both are printed under the same keys. "part_tables" holds
+cases for pairing.table_rows and pairing.part_table ({"name", "table", "cut", "bbox"}), printed under the same key as
+{"rows", "part"}.
 """
 import ast, json, re, sys
 
@@ -52,16 +56,20 @@ out["grow"] = {g["name"]: [round(v, 1) for v in pairing.grow_to_frames(
     tuple(g["region"]), Rect(*g["cap"]), [Rect(*b) for b in g["drawings"]], g.get("page_width", 612))]
     for g in fixture.get("grow") or []}
 out["cuts"] = {c["name"]: pairing.table_cuts(tuple(c["table"]), [tuple(x) for x in c["captions"]],
-                                             [tuple(r) if r else None for r in c["rows"]])
+                                             [tuple(r) if r else None for r in c["rows"]],
+                                             [tuple(w) for w in c.get("words") or []])
                for c in fixture.get("cuts") or []}
+out["part_tables"] = {c["name"]: {"rows": pairing.table_rows(c["table"]),
+                                  "part": pairing.part_table(c["table"], [tuple(x) for x in c["cut"]], c["bbox"])}
+                      for c in fixture.get("part_tables") or []}
 if fixture.get("wraps"):
     base = fixture["wraps"]["base"]
     out["wraps"] = {}
     for n, c in fixture["wraps"]["cases"].items():
-        c = {**base, **c}
+        c = {**fixture["wraps"][c.get("base", "base")], **c}
         out["wraps"][n] = pairing.wrap_table(tuple(c["block"]), tuple(c["label"]),
                                              [tuple(w) for w in c["words"] + c.get("extra_words", [])],
-                                             [tuple(r) for r in c["rules"]])
+                                             [tuple(r) for r in c["rules"]], [tuple(x) for x in c.get("stops", [])])
     out["grids"] = {n: [[[round(v, 1) for v in cell] for cell in row]
                         for row in pairing.grid_cells(tuple(c["region"]), [tuple(w) for w in base["words"]])]
                     for n, c in (fixture.get("grids") or {}).items()}
@@ -74,11 +82,18 @@ for pid, paper in fixture["papers"].items():
     # in the order assemble_pdf.py runs them
     skipped = []
     items = pairing.recover_front_captions(items, front, front_lines, CAPTION, skipped=skipped)
-    rows, wy = paper.get("table_rows") or {}, paper.get("word_y") or {}
+    rows, wy, wb = paper.get("table_rows") or {}, paper.get("word_y") or {}, paper.get("words") or {}
+
+    def words_of(it):
+        if str(it["k"]) in wb:
+            return [tuple(w) for w in wb[str(it["k"])]]
+        x = (it["rect"].x0 + it["rect"].x1) / 2
+        return [(x - 1, y - 1, x + 1, y + 1) for y in wy.get(str(it["k"]), [])]
+
     items = pairing.cut_tables(
         items, CAPTION,
         lambda it: [tuple(r) if r else None for r in rows[str(it["k"])]] if str(it["k"]) in rows else None,
-        lambda it, a, b: any(a <= y <= b for y in wy.get(str(it["k"]), [])))
+        words_of)
     n = {}
     for it in items:
         if "cut" in it:
