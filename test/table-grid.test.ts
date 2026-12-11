@@ -213,7 +213,7 @@ test("rows: a cell set across several rows goes to the first row of its span", {
   ]);
 });
 
-test("guard: in a PDF that writes its cells in another order, content order moves nothing", { skip }, () => {
+test("guard: content order written in another order, or out of place, moves nothing", { skip }, () => {
   // the multirow page written in a shuffled order: each label line stays in the row it is level with, as the layout
   // model reads it, and each cell reads left to right
   assert.deepEqual(rows("shuffled-order"), [
@@ -228,6 +228,17 @@ test("guard: in a PDF that writes its cells in another order, content order move
     ["", "Floodgates", "6.73 (22.2)", "4.01 (8.1)", "", ""],
     ["Model C", "Draft", "5.38", "5.03", "5.68", "5.41"],
     ["1B", "Floodgates", "5.04 (20.4)", "3.28 (7.6)", "6.97 (28.5)", "4.66 (11.0)"],
+  ]);
+  // written row by row, except that the last row's "Mean", its value and two column names come out of place, as an
+  // OCR text layer can write them: a piece moves only up over an empty span, as one run of words, and never into a
+  // cell when either is a number
+  assert.deepEqual(rows("misplaced-order"), [
+    ["LOTS WHOSE RATES ARE MEASURED", "", "", "", ""],
+    ["Lot", "t", "Rate", "k", "g"],
+    ["112", "+340", "-48", "0.86", "14.2"],
+    ["357", "-12", "-31", "0.27", "13.5"],
+    ["731", "+960", "+52", "2.18", "12.9"],
+    ["Mean", "", "", "", "13.1"],
   ]);
 });
 

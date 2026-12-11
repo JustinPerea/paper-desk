@@ -1027,7 +1027,11 @@ After an independent review of #46:
     the rest). The layout model puts each line in the row it is level with. `_anchor_multirow` cuts the table's PDF
     text lines into content rows (a new one where a line starts left of the one before, or at the same column when
     either is a full row), and moves a part of a printed row that belongs to another content row to the printed row
-    it is written next to, only when the columns stay in order there and exactly one row qualifies.
+    it is written next to, only when the columns stay in order there and exactly one row qualifies. It moves a piece
+    only up, over rows that leave its columns empty, only when each of its lines is one run of words (one cell's
+    lines), and never into a filled cell when either is a number (numbers do not wrap; a number written right after
+    the one above it is still its own row's cell). The synthetic guard `misplaced-order` holds these. An earlier rule merged a column's cell into the row above when it came next in content order; the anchor
+    covers every table it fixed, and it joined two rows' values in an OCR layer, so it is gone.
   - All of the content-order rules run only when the table is written row by row (`_row_major`): at least a third of
     the steps from one cell to the next change column, and at most a quarter of the pairs of cells in one row come
     right to left. Content order is TeX's habit, not a PDF rule. A table written column by column, or by a producer
@@ -1035,6 +1039,13 @@ After an independent review of #46:
     `shuffled-order`, the multirow page written in a shuffled order). The shuffled page also showed that a cell's
     text was joined in write order; it now reads printed lines top to bottom and the PDF text lines on one baseline
     left to right.
+  - Checked on the corpus's eight PDFs not made by TeX (Producer/Creator: Acrobat Distiller with Arbortext; Word via
+    macOS Quartz; Word 2021; Word for Microsoft 365; Word LTSC; Quartz alone; pypdf; Apex PDFWriter over a 1929
+    scan's OCR layer), 46 table boxes, by running the grid with the content-order rules on and off. Word and pypdf
+    write tables row by row too: five boxes differ, each a correct join (wrapped header and label cells) or a
+    multirow label moved to the first row of its merged cell (checked against the page). The OCR layer writes row by
+    row but puts the last row's label and two column names right after the title, which moved them until the anchor
+    gained its up-only, empty-span, one-run and number conditions; it now reads the same either way.
   - Label rows: a top line in a font no other word of its layout row uses ("Subtask routing" in italic), or one that
     runs on across columns with word spaces, is a row of its own with its text in the first column.
   - Rotated column names are one cell per rotated line, and never span by their box width.

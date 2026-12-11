@@ -364,6 +364,33 @@ def multirow_label(doc, shuffled=False):
              "hand", hand(bounds, bands))
 
 
+def misplaced_order(doc):
+    """A table written row by row, except that its last row's label ("Mean") and two column names ("Rate", "k") come
+    right after its title, as an OCR text layer can write them. Hand layout: one row per printed row."""
+    page = doc.new_page(width=612, height=792)
+    caption(page, "Table 16: Lots and their rates.")
+    x = [100, 170, 230, 290, 350]
+    rule(page, 96, 400, 92, 0.8)
+    ys = [104, 118, 132, 146, 160, 174]
+    put(page, x[0], ys[0], "LOTS WHOSE RATES ARE MEASURED")
+    put(page, x[0], ys[5], "Mean")
+    put(page, x[2], ys[1], "Rate")
+    put(page, x[3], ys[1], "k")
+    for c in (0, 1, 4):
+        put(page, x[c], ys[1], ["Lot", "t", "", "", "g"][c])
+    rows = [("112", "+340", "-48", "0.86", "14.2"), ("357", "-12", "-31", "0.27", "13.5"),
+            ("731", "+960", "+52", "2.18", "12.9")]
+    for ry, vals in zip(ys[2:5], rows):
+        for c, v in zip(x, vals):
+            put(page, c, ry, v)
+    put(page, x[4], ys[5], "13.1")
+    rule(page, 96, 400, ys[5] + 6, 0.8)
+    cuts = [(a + b) / 2 for a, b in zip(ys, ys[1:])]
+    bands = [[lo, hi] for lo, hi in zip([ys[0] - ASC - 1] + cuts, cuts + [ys[-1] + DESC + 1])]
+    case("misplaced-order", "guard: pieces an OCR layer writes out of place in a row-by-row table stay where printed",
+         page, "hand", hand([96, 160, 220, 280, 340, 400], bands))
+
+
 def label_row_span(doc):
     """A label row in the data's font running across the columns, its spaces stretched (justified)."""
     page = doc.new_page(width=612, height=792)
@@ -451,6 +478,7 @@ def build():
     rotated(doc)
     cell_joins(doc)
     multirow_label(doc, shuffled=True)
+    misplaced_order(doc)
     doc.set_metadata({"producer": "test/support/table-grid-gen.py", "creator": "test/support/table-grid-gen.py"})
     doc.save(PDF, garbage=4, deflate=True, no_new_id=True)
 

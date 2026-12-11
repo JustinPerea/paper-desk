@@ -319,8 +319,15 @@ caption, table, picture, formula, page header/footer), and engines only *propose
   the number, and not a lowercase letter, comma or opening parenthesis straight after it, so "Figure 3, left,
   shows …" is prose). A figure caption printed above the
   Abstract on page 1, under a picture, is a caption, not part of the author block.
-- **Tables:** cells are rebuilt from the PDF's words on the layout model's cell grid, so a word spanning two
-  cells merges them. The words carry their scripts (`pdftext.script_words`): `36^{+5}_{−4}M_{⊙}`, `Ca^{2+}`. A table continued on the next pages is one table (manifest `pages`), and the repeated
+- **Tables:** cells are rebuilt from the PDF's words (`table_grid.py`), so a word spanning two cells merges
+  them. The layout model's columns are kept when they agree with the gutters the body words leave; otherwise the
+  columns are fitted from those gutters, anchored on the header line. A header set with word spaces runs on across
+  columns; a row of numbers splits at anything wider than its word space. A label row (its own font, or one run
+  from the left edge) is a row of its own. Group headers go to the leftmost column of their span (the `\cmidrule`
+  under them, or a clear centre), and a cell set across several rows to the first row of its span. Where the PDF
+  writes the table row by row (TeX does), the content order splits a layout row holding two printed rows and joins
+  a printed row spread over several; a table written in any other order keeps the layout model's rows. A cell's
+  lines are joined as paragraphs are (`join_lines`). The words carry their scripts (`pdftext.script_words`): `36^{+5}_{−4}M_{⊙}`, `Ca^{2+}`. A table continued on the next pages is one table (manifest `pages`), and the repeated
   header row is given once. The validator excludes the repeated copies and lists each one in the report.
   A table printed first on a page continues the previous page's table, or takes a caption printed at the foot
   of the previous page. A table printed between a picture and its figure caption is part of the figure (a

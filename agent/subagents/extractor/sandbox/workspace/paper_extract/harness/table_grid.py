@@ -580,7 +580,11 @@ def _anchor_multirow(segs, h, flat):
     next to: the row holding the word just before or just after it in content order, when the columns stay in order
     (that row's words written before it lie in its first column or left of it, those written after it in its last
     column or right of it) and its columns there are empty or hold the cell it continues. Only parts cut off from the
-    rest of their printed row move: a row of its own ("Baselines", a wrapped cell's last line) stays.
+    rest of their printed row move: a row of its own ("Baselines", a wrapped cell's last line) stays. A piece moves
+    only up, to the first row of a span whose rows leave its columns empty, and only when each of its lines is one
+    run of words, as one cell's lines are, and never into a cell when either is a number (numbers do not wrap): an
+    OCR text layer that writes a table's last row ("Mean", "13.1") or two column names ("Rate", "k") out of place
+    moves nothing.
     segs: printed rows as [layout row, words, columns, hits, label row], changed in place; flat(word) is False for a
     rotated word, which stays where it is."""
     live = [s for s in segs if s[1] and not s[4]]
@@ -619,14 +623,27 @@ def _anchor_multirow(segs, h, flat):
     for row, lo, hi, wcs in joined:
         own = {m for _, _, m in wcs}
         lo_c, hi_c = min(c for _, c, _ in wcs), max(c for _, c, _ in wcs)
+        mine = {id(w) for w, _, _ in wcs}
+        if any(len(runs(ln, 0.5 * h)) > 1 for ln in lines_of([w for w, _, _ in wcs], h)):
+            continue        # two cells ("Rate" and "k" across a gutter), not the lines of one
         targets = set()
         for r in (lo - 1, hi + 1):
             o = order.get(r)
             n = where.get(o)
             if n is None or n in own or cr[o] != row:
                 continue
+            # the first row of the span is above the piece, and the rows down to it leave its columns empty
+            if n > min(own) or any(lo_c <= c <= hi_c and id(w) not in mine
+                                   for m in range(n + 1, max(own) + 1) for w, c in zip(live[m][1], live[m][2])):
+                continue
             ts = [(rank[_order(w)], c) for w, c in zip(live[n][1], live[n][2]) if _order(w) in rank]
             beside = {q for q, c in ts if lo_c <= c <= hi_c}
+            # a number is a cell of its own row: it never continues a cell, nor does a cell continue it
+            there = " ".join(w[4] for w, c in sorted(zip(live[n][1], live[n][2]), key=lambda p: p[0][0])
+                             if lo_c <= c <= hi_c)
+            if there and (NUMERIC_CELL.fullmatch(there) or
+                          NUMERIC_CELL.fullmatch(" ".join(w[4] for w, _, _ in sorted(wcs, key=lambda p: p[0][0])))):
+                continue
             cell = set(range(lo, hi + 1))       # the cell it continues: that row's words in its columns, next to it
             while min(cell) - 1 in beside:
                 cell.add(min(cell) - 1)
@@ -712,10 +729,6 @@ def regrid(t, words, join=plain_join, line_info=None, rules=()):
     tw = [w for _, by, _ in built if by for ws in by.values() for w in ws if not _info(line_info, w).get("rotated")]
     _anchor_spans(built, rules, median(w[3] - w[1] for w in tw) if tw else 0)
     joins = _row_major([b[1] if not b[2] else None for b in built])
-    rank = {}
-    if joins:
-        every_w = sorted({_order(w) for _, by, _ in built if by for ws in by.values() for w in ws})
-        rank = {o: n for n, o in enumerate(every_w)}
     out, prev = [], None
     for text, by_col, label in built:
         text = list(text)
@@ -725,17 +738,6 @@ def regrid(t, words, join=plain_join, line_info=None, rules=()):
                     out[-1][c] = _merge(out[-1][c], text[c], join)
                     prev.setdefault(c, []).extend(by_col[c])
                 continue
-            if sum(1 for ws in prev.values() if ws) >= 2:
-                for c in sorted(c for c, ws in by_col.items() if ws):
-                    if prev.get(c) and rank[min(_order(w) for w in by_col[c])] == \
-                            rank[max(_order(w) for w in prev[c])] + 1:
-                        # a multirow label ("Ouro" / "1.4B") the layout model split between two rows: its next line
-                        # comes right after its first in content order, before any other cell
-                        out[-1][c] = _merge(out[-1][c], text[c], join)
-                        prev[c] = prev[c] + by_col.pop(c)
-                        text[c] = ""
-                if not any(by_col.values()):
-                    continue
         out.append(text)
         prev = {c: list(ws) for c, ws in by_col.items()} if by_col is not None and not label else None
     return out, fit
