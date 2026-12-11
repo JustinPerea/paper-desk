@@ -989,6 +989,123 @@ After an independent review of #46:
     starts "Figure 5 Results are …" with at least 10 drawings ending within 24 pt above it still counts as a caption;
     the first line alone cannot tell it from one.
 
+## Chart math and the per-figure input (figure step, piece 1, 2026-12-10, branch `figure/chart-input`)
+
+- The figure step has one branch and draft PR per piece (`figure/chart-input`, then `figure/prompt` and so on), not
+  the single `extract/figure-step` its brief named. Scope, from the coordinator: the model writes only
+  `agent/figures/<id>.md`, and code writes `agent/data/`. Header, equations, table overrides, glyphs, overview and
+  claims are left to code or out of the bar.
+- `agent/lib/chart-math.ts` and `agent/lib/figure-input.ts`, in TypeScript rather than in the harness:
+  - The input builder feeds the model call, which runs in the app (an eve tool), so no extra sandbox step sits
+    between them.
+  - The vendored harness stays as it is. A harness change rebuilds the sandbox template for every lane.
+  - The values code publishes come from code other than the Python that checks them (`meaning.py`,
+    `prose_rules.py`), so a slip in one is not hidden by the same slip in the other.
+  - Both modules avoid Node built-ins, because eve's workflow bundle refuses them; files come in through a reader
+    the caller passes.
+- No axis is fitted again here. `chart_points.py` already gives each panel's markers, line vertices and bars in data
+  units, log10 axes included (2611.33791 Figure 4: 95.2 cents, where the top-level marker holds log10 = 1.9786).
+  Only `panels[]` is read. The top-level fit spans all panels of a multi-panel figure, and on a diagram it runs
+  through whatever numbers are printed.
+- Display precision: the fewest decimals that put a value within `DISPLAY_PT` (0.05 pt) of where the drawing places
+  it, measured through the axis fit (in log space on a log axis), rounded once from the harness's value.
+  - On Figure 4, 4.7057 cents becomes 4.706, because 4.71 is 0.07 pt off.
+  - All 18 markers round to Table 3's printed values at its one decimal, one marker per row.
+  - 0.05 pt is ten times below `meaning.py`'s 0.5 pt vertex floor, and thirty below its 1.5 pt marker floor.
+  - Rounding once matters because the prose number rule compares a number with the measured value within half a
+    unit of its last decimal: a rounding of a rounding can land outside that.
+  - A log axis also measures only the upward half-unit (`_tol_pt`). Choosing decimals from the fit keeps a value
+    such as 1.051 from becoming 1.1, which would sit 3.6 pt off.
+- Lines with more than 30 vertices (step functions) are read at the x ticks.
+  - At each tick the reading is one of: the vertex drawn at the tick; a vertical step there (the levels before and
+    after); the level of a flat run through it; or else the two vertices on either side.
+  - Nothing is interpolated. `_check_lines` compares published vertices with the drawn vertices, and the prose rule
+    accepts only measured values and printed tokens.
+  - Figure 14(a)'s four named series match the spike's table (checked against the PDF by hand) at 0 to 100. Their values at 100 are
+    Table 3's Perfect Value F1.
+  - Both end vertices are in `clipped_vertices`, so the input marks them `on_edge` and the transcription has to name
+    `clipped_vertices`. On this figure the ends are real data (thresholds 0 and 100) that touch the frame.
+  - Shorter lines are given whole: 14(b) reads as §F.2 does (61, 79, 84, then 91).
+- An axis fit whose tick values are not all printed as numbers on a line of numbers is dropped, and the panel says
+  why.
+  - Figure 13 (a heatmap) has a y fit through "5.5" and "1.0" of the row labels "Claude Code Haiku 5.5" and "Muse
+    Code Ember 1.0". Through it the white dots would read as values such as 68.5.
+  - Of the 69 panel axes in the six papers' main-branch runs, it is the only one that fails. The fix in
+    `chart_points.py` belongs to 1a-axes.
+  - The build lane was told: its prose number rule accepts values measured through such a fit.
+- Marker names: the input lists every printed line of the figure with an id (`t1`, `t2`, …), and each marker carries
+  its legend group (same shape and fill) and the ids of the three nearest lines with their distances, as hints. A
+  line's box is its block's box cut into equal bands, since the chart files keep boxes per block.
+  - On Figure 4 every system is printed as a line of its own. The nearest line is the right name for 14 of 18
+    markers, the second for three, and the fourth for Muse Code Ember 1.0 (22 pt away).
+  - A one-to-one match by distance gets 13 right, so code cannot settle names, and the model has to read the image.
+  - The model will choose names by line id from all the printed lines, so it never types a name. Code will check
+    that each id exists and is used once per panel.
+- Bars on a numeric x axis get their x through the axis fit, and no category word: on 2611.33896's Figure 4,
+  `chart_points.py` gave the four bars the words of the x title ("Loop", "of", "the", "context").
+- A panel with axis fits and nothing measured in it is left out (2611.33402's Figure 1, a diagram, has two).
+- With several chart files, ids from the second on are prefixed (`c2p0m1`, `c2t1`).
+- A figure whose id or number another manifest figure shares gets no input, and `figureInputs` returns it under
+  `refused` with the reason. The crop (`out/figures/<id>.png`), the agent file (`figures/<id>.md`) and the mentions
+  (found by number) would each fit either figure. On the TeX route (5ada5ee), 2611.33896's manifest lists its two
+  algorithm floats as a second fig1 and fig2, with no source file. The builder would have sent the teaser's crop
+  with the caption "Training". On the same paper's TeX-route bundle, Figures 3 to 10 give the same panels as on the
+  PDF route; only the chart file names differ (`mature_narrow` for `fig4`). The TeX route's trimmed charts
+  (`<stem>_t0-0-0-36.json`) are found through the manifest's `sources`, which name the one-page copy.
+- What the figure files may contain (for piece 2):
+  - `meaning.py` wants every printed line of the figure verbatim in its transcription, so code will write them all.
+  - #47's number rule wants every number in agent files printed in the PDF or measured in that figure. Internal
+    ids such as `p0m1` hold numbers that are neither, so they must stay out of every file code writes.
+- Paper text in the input: the caption, axis and legend labels, printed lines, and paragraphs of `paper.md` that
+  mention the figure ("Figure 4", "Fig. 4(a)", "Figures 4 and 14", "Figs. 3–5"). Captions, figure notes, lists,
+  tables and headings are left out.
+  - The builder must be fed the harness's first, agent-less pass. Later passes hold the model's own transcriptions
+    in `paper.md`, which would come back as paper text.
+- Follow-ups from #50's review, in this branch:
+  - Figure ids, numbers and chart file names are checked against fixed patterns (`FIGURE_ID`, `FIGURE_NUMBER`,
+    `CHART_STEM`) before any is used, and a manifest entry with a field of the wrong type is refused. A refusal names
+    a figure whose id fails by its place in the manifest ("manifest figure 3"), so no unchecked text is echoed. The
+    patterns admit every id and number in 1,369 manifest figures of local runs on both routes (`fig4`, `figS2`,
+    `figU12`, `unnumbered1`; `10a`, `S2`, `B.1`).
+  - Size caps (`CAPS`), each refusing the figure with the cap and its measured size, never cutting it: a caption of
+    2,000 characters; 300 printed lines of 300 characters; per measured panel 200 markers, 60 lines, 200 bars and 50
+    ticks on each axis; 60,000 characters of JSON for the whole input. They are about twice the largest seen on the
+    six test papers. A panel with no y-axis fit is not measured, so its counts don't matter: 2611.33791's Figure 13
+    heatmap draws 555 cells. The panel caps are checked before `nearestLines`, which compares every marker with
+    every printed line.
+  - A chart file that is not JSON (Python's `json` writes `NaN` and `Infinity`) or not a chart file refuses its own
+    figure only. A manifest that is not JSON, or has no figure list, gives no input and says why in `error`.
+  - A paragraph that would pass the mentions budget is skipped, so later, shorter mentions are still taken.
+  - On a log axis a value below 10^-6 rounds to 0 at every decimal place, which the axis cannot place. Such values
+    are rounded to the fewest significant digits (1 to 7) instead (3e-7 stays 3e-7). A value the axis cannot place is
+    dropped (null), never given as 0.
+  - A chart's `source` (the author's file name) is for code; the model's message leaves it out.
+  - A printed line is a panel's own (title, axis title, legend label) only when its whole words appear in one, so a
+    short label such as "GPT" next to a marker is not dropped from the hints because a title reads "GPT-4 results".
+  - `tickNumber` replaces every U+2212 minus ("−1e−3"), and a bar on a log x axis tests `fromPos`' log branch.
+  - From the check of those fixes: an entry with no id and no number is refused on its own; before, it became
+    "fignull", and two such entries refused each other as duplicates. Two more caps, each twice the most seen on the
+    six papers and 146 bundles of the TeX route's runs: 24 chart files (12 seen) and 74 panels per figure (37 seen),
+    the panels counted file by file before any of a file's panels is read. Tick lists are counted on every panel,
+    measured or not, before any tick is read; figures read at most 13 ticks on an axis, under the cap of 50. A test
+    for each cap uses null items, which fail on any read, so a refusal for the count shows it came before the work.
+    No figure on those bundles is refused that was not before.
+- Requirements on pieces 2 and 3 from #50's review:
+  - The input goes to the model as one JSON value after a fixed label, and the system prompt says every string in it
+    is paper data, never instructions.
+  - The model may use only ids code made; code rejects an unknown or duplicate id.
+  - The crop's path stays out of the message. A crop is opened only after its resolved path is checked to lie under
+    the paper folder's `out/figures/`, and writes go only to `agent/figures/<checked id>.md` and code's
+    `agent/data/` files.
+  - `CAPS` and the $3 cap estimate apply before every model call, retries included.
+  - Every input is built from the first-pass bundle before any agent file is written, with `out/paper.md`'s hash
+    recorded.
+  - The prose and data checks run on all model text before it is written.
+  - A refused figure gets no agent file, and the refusal is reported.
+- Fixture: `test/fixtures/figure-input/2611.33791v1/` comes from an agent-less run of the main-branch harness in the
+  clean environment (`env -i`, PATH of the venv, Homebrew and system bins, network denied). It holds the manifest's
+  figures, three chart files (without `point_cloud` and the absolute `file` path) and `paper.md`.
+
 ## Complete table checks (2026-12-10, branch `extract/acceptance-complete`)
 
 The `table` family samples: a caption start and one distinct cell per table. `table-shape` and `table-numbers` (`lib/acceptance-tables.ts`) check every row, column and number, against a grid truth with every printed row of all 76 tables (`test/fixtures/ground-truth/tables/`, method in `test/fixtures/README.md`). Decisions:
