@@ -187,4 +187,30 @@ without = numbers_lines()
 out["guard"] = {"without": without, "with": numbers_lines(),
                 "claim": claims_check.verdict(agent_data.load_json_spelled((G / "agent/claims.json").read_text())[0],
                                               prose_rules.Witness(G, man, PRINTED))}
+# the wording of overview.md's Extraction notes: a disagreement of printed values is never the authors' error
+NOTES = "**Extraction notes (where the printed values disagree)**\n- Table 2: {}\n"
+blame = {f"fails: {w}": NOTES.format(t) for w, t in (
+    ("typo", "a typo in the total."), ("typos", "two typos in the totals."), ("mistake", "the sum is a mistake."),
+    ("erroneous", "an erroneous total."), ("erroneously", "the total is erroneously 301."),
+    ("incorrect", "the total is incorrect."), ("incorrectly", "summed incorrectly."),
+    ("the authors made", "the authors made a slip in the sum."), ("the authors got", "the authors got 301."),
+    ("emphasis inside", "a ty*po* in the total."), ("a tag inside", "a ty<b></b>po in the total."))}
+blame |= {
+    "passes: error rate": NOTES.format("the printed values disagree: 100 + 200 gives 300, the paper prints 301; the "
+                                       "test error rate is 0.3."),
+    "passes: error bars": NOTES.format("the error bars of Figure 1 overlap."),
+    "passes: before the notes": "**Key numbers** an incorrect reading would be a typo.\n" + NOTES.format("fine."),
+    "passes: in the next part": NOTES.format("fine.") + "**Notation** a typo here is another part.\n",
+    "passes: a bold note inside": NOTES.format("fine.") + "**Note:** fine.\n",
+    "fails: after a bold note inside": NOTES.format("fine.") + "**Note:** a mistake in the sum.\n",
+    "fails: as a heading": "## Extraction notes\nthe authors got the sum wrong.\n",
+    "no notes": "**Key numbers** a typo.\n",
+}
+B = D / "blame"
+(B / "agent").mkdir(parents=True)
+out["blame"] = {}
+for name, text in blame.items():
+    (B / "agent/overview.md").write_text(text)
+    rep, fails = prose_rules.run(B, {}, PRINTED + " Figure 1, 100 + 200 gives 300, 0.3.")
+    out["blame"][name] = [[l for l in rep if "Extraction notes" in l], [f for f in fails if "blame" in f]]
 print(json.dumps(out, default=str))

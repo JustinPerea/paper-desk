@@ -907,6 +907,35 @@ def agent_texts(files, P):
     return out, unreadable, ambiguous
 
 
+# ---------- wording of the Extraction notes ----------
+
+# The Extraction notes in overview.md say where the printed values disagree (section 4's PAPER claims). That the
+# printed values disagree is what the check shows, not that the authors erred, so the notes may not word it as
+# their error. A bare "error" passes: papers use it for what they measure (test error, error bars).
+BLAME = [(w, re.compile(rf"(?i)\b{rx}\b")) for w, rx in (
+    ("typo", r"typos?"), ("mistake", r"mistakes?"), ("erroneous", r"erroneous(?:ly)?"),
+    ("incorrect", r"incorrect(?:ly)?"), ("the authors made", r"the\s+authors\s+made"),
+    ("the authors got", r"the\s+authors\s+got"))]
+# the line that opens the notes, as a heading or a bold label, and the line that opens the next part: a heading, or
+# the bold label of another part of overview.md (README: overview structure)
+_NOTES = re.compile(r"(?im)^[ \t]*(?:#{1,6}[ \t]+|\*\*|__)[ \t]*extraction notes\b")
+_NEXT_PART = re.compile(r"(?im)^[ \t]*(?:#{1,6}[ \t]+\S|(?:\*\*|__)[ \t]*(?:about this file|map of the paper|"
+                        r"paper in one paragraph|key numbers|setup at a glance|notation|abbreviations)\b)")
+
+
+def blame_words(overview):
+    """The BLAME words the Extraction notes of overview.md use, in either view of the text; None when it has none."""
+    starts = list(_NOTES.finditer(overview))
+    if not starts:
+        return None
+    found = set()
+    for m in starts:
+        nxt = _NEXT_PART.search(overview, m.end())
+        notes = overview[m.end():nxt.start() if nxt else len(overview)]
+        found |= {w for v in views(notes) for w, rx in BLAME if rx.search(v)}
+    return [w for w, _ in BLAME if w in found]
+
+
 # ---------- the section ----------
 
 # agent files that are inputs to other checks and are not published: claims.json (section 4 re-computes its
@@ -1031,6 +1060,15 @@ def run(P, man, pdf_text, page_text="", sup_text="", witness=None):
             f"{'OK' if not num_bad else f'FAIL ({num_bad} with neither)'}"] + [f"  {l}" for l in num_lines]
     if num_bad:
         fails.append("agent text: numbers not in the paper")
+
+    # the Extraction notes word a disagreement of printed values as what it is, not as the authors' error
+    blame = blame_words(dict(texts).get("agent/overview.md", ""))
+    if blame is not None:
+        rep.append("- wording of the Extraction notes in `agent/overview.md`: " + (
+            "OK" if not blame else f"FAIL ({', '.join(blame)}): where the printed values disagree, say so, never as "
+                                   "an error by the authors"))
+        if blame:
+            fails.append("agent text: blame wording")
 
     # characters that print nothing
     inv = [(rel, invisible(t)) for rel, t in texts if invisible(t)]

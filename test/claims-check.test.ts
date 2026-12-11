@@ -163,3 +163,33 @@ test("no other check takes a number from claims.json", { skip: !hasPython }, () 
   assert.deepEqual(readers["cli.py"], [["_claim_verdicts", "claim_verdicts.json"], ["cmd_worklist", "Claims in agent/claims.json ("]]);
   assert.deepEqual([...new Set(readers["claims_check.py"]!.map(([name]) => name))].sort(), ["SIDECAR", "_records"]);
 });
+
+test("the Extraction notes never word a disagreement as the authors' error; a bare error passes, and so does text outside the notes", { skip: !hasPython }, () => {
+  const b = run().blame as Record<string, [string[], string[]]>;
+  const line = (words: string) => `- wording of the Extraction notes in \`agent/overview.md\`: FAIL (${words}): where the printed values disagree, say so, never as an error by the authors`;
+  const fails = (words: string) => [[line(words)], ["agent text: blame wording"]];
+  const ok = [["- wording of the Extraction notes in `agent/overview.md`: OK"], []];
+  const expect: Record<string, unknown> = {
+    "fails: typo": fails("typo"),
+    "fails: typos": fails("typo"),
+    "fails: mistake": fails("mistake"),
+    "fails: erroneous": fails("erroneous"),
+    "fails: erroneously": fails("erroneous"),
+    "fails: incorrect": fails("incorrect"),
+    "fails: incorrectly": fails("incorrect"),
+    "fails: the authors made": fails("the authors made"),
+    "fails: the authors got": fails("the authors got"),
+    // read in what a viewer shows as well, so markup inside a word does not hide it
+    "fails: emphasis inside": fails("typo"),
+    "fails: a tag inside": fails("typo"),
+    "passes: error rate": ok,
+    "passes: error bars": ok,
+    "passes: before the notes": ok,
+    "passes: in the next part": ok,
+    "passes: a bold note inside": ok,
+    "fails: after a bold note inside": fails("mistake"),
+    "fails: as a heading": fails("the authors got"),
+    "no notes": [[], []],
+  };
+  assert.deepEqual(b, expect);
+});
