@@ -15,6 +15,10 @@ arXiv LaTeXML HTML pages, fetched with curl from `https://arxiv.org/html/<id>` o
 
 `cmex-display-sum.json` holds the glyphs that the 2611.27106v1 PDF prints for its equations (1) and (2), as PyMuPDF reads them (`rawdict`, clipped to each display's box), and each display's fraction bars. `test/cmex-big-operators.test.ts` lays them out with the vendored harness.
 
+`iana-tlds.txt` is IANA's list of top-level domains in the root zone (https://data.iana.org/TLD/tlds-alpha-by-domain.txt), version 2026121000, fetched 2026-12-10. `test/agent-checks.test.ts` checks that no file extension the agent-text link rule lets through is one of them.
+
+`unicode-confusables.txt` is Unicode's list of characters drawn alike (https://www.unicode.org/Public/security/latest/confusables.txt, UTS #39), version 18.0.0, dated 2026-08-06, fetched 2026-12-10 and unmodified. `unicode-license.txt` is the licence it is published under, the Unicode License V3 (https://www.unicode.org/license.txt), fetched the same day. `test/support/confusable_letters.py` builds the harness's `confusable_letters.py` from the two, with the licence notice in it, and `test/agent-checks.test.ts` checks that they agree.
+
 `marker-shapes.json` holds chart markers as PyMuPDF reads them from the cropped figure PDFs of 2611.33791v1 (Figure 4), 2611.33896v1 (Figures 4 and 10), 2611.33402v1 (Figure 2) and 2611.27139v1 (Figure 1): each path's kinds, vertices and box, and for three figures the markers and label words the legend step receives. `test/marker-shapes.test.ts` runs the vendored `marker_shapes.py` on them.
 
 `figure-input/2611.33791v1/` is a slice of a bundle the main-branch harness wrote for 2611.33791v1 (CC BY 4.0) with no agent files: `work/manifest.json` (its figures, with the fields `agent/lib/figure-input.ts` reads), `work/charts/fig4.json`, `fig13.json` and `fig14.json` (each chart's `panels`, without `point_cloud`, and its `text_blocks`), and `out/paper.md` as written. `test/figure-input.test.ts` checks the chart math and the per-figure input on them, with the paper's Table 3 and §F.2 as the oracle.
