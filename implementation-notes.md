@@ -2181,6 +2181,12 @@ A Sonnet check of 6ae887a..ed606e3 confirmed two defects and found five gaps; ea
   an author-year list, which passes every reference-key slot as printing none, and a missing record passed every arXiv
   slot as not covered. Each is now a truth error, and the check stops before any family runs. The six truths hold
   both.
+- `hyphenTruthProblem` enforces the reach rule itself: each `between` range must be [n, n + REACH_EXTRA], where n is
+  the number of the context's tokens between the word and the nearest occurrence of the reach's plain word on that
+  side. REACH_EXTRA is 1 in the checker and in the hyphen builder, and a test reads the builder's line to hold the two
+  equal. A truth can't widen the range, lower it or shift it. The one reach in the six truths (2611.33402v1 p3
+  sub-/task, [[3, 4], [1, 2]]) passes. Were the plain word's token also inside the math, the nearest occurrence would
+  give a smaller n and the entry would be refused, not passed.
 
 ## Prompt, output schema and agent files (figure step, piece 2, 2026-12-10, branch `figure/prompt`)
 

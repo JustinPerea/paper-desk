@@ -1,10 +1,10 @@
 import { deepEqual, equal, ok } from "node:assert/strict";
-import { readdirSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import {
-  checkHyphenTruth, hyphenItems, hyphenTokens, hyphenTruthProblem, hyphenWord, renderedText,
+  checkHyphenTruth, hyphenItems, hyphenTokens, hyphenTruthProblem, hyphenWord, REACH_EXTRA, renderedText,
   type HyphenEntry, type HyphenKind, type HyphenTruth,
 } from "../lib/acceptance-hyphens.ts";
 import { coverageVerdicts, expectedCounts, loadTruth, truthProblems, type GroundTruth } from "../lib/acceptance.ts";
@@ -195,6 +195,20 @@ describe("anchors", () => {
     it("fails a broken form at the place it reaches", () => {
       fails(e, "For model m ∈{L, W}, sub-task sk and task i", /^the hyphen kept: paper\.md reads "model … sub-task … and"/);
       fails(e, "For model m ∈{L, W}, sub- sk and task i, then task", /^left broken: paper\.md reads "model … sub-"/);
+    });
+    it("is refused unless each range is the context's tokens between, up to REACH_EXTRA more", () => {
+      const truth = (between: unknown): string | null => hyphenTruthProblem("x", [], truthOf([{ ...e, reach: { ...e.reach!, between } } as HyphenEntry]));
+      equal(truth([[3, 4], [1, 2]]), null);
+      equal(truth([[3, 5], [1, 2]]), 'entry 1 (sub-/task): reach\'s before range is [3, 5], where the context has 3 tokens between "model" and the word, so [3, 4]');
+      ok(/reach's after range is \[1, 3\]/.test(truth([[3, 4], [1, 3]]) ?? ""), "wider");
+      ok(/reach's before range is \[2, 4\]/.test(truth([[2, 4], [1, 2]]) ?? ""), "lower");
+      ok(/reach's after range is \[0, 2\]/.test(truth([[3, 4], [0, 2]]) ?? ""), "lower");
+      ok(/reach's before range is \[4, 5\]/.test(truth([[4, 5], [1, 2]]) ?? ""), "shifted");
+      ok(/reach's after range is \[1, 1\]/.test(truth([[3, 4], [1, 1]]) ?? ""), "none more");
+    });
+    it("holds REACH_EXTRA equal to the builder's", () => {
+      const build = readFileSync(join(root, "test", "fixtures", "ground-truth", "hyphens", "build.py"), "utf8");
+      deepEqual([...build.matchAll(/^REACH_EXTRA = (\d+)$/gm)].map((m) => Number(m[1])), [REACH_EXTRA]);
     });
   });
 });

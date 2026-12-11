@@ -51,7 +51,7 @@ export interface HyphenEntry {
   /**
    * Where math stands on both sides of the word, so the anchor is [0, 0], it reaches past the math: `before` and
    * `after` are the check tokens of the nearest plain words, and `between` the [least, most] tokens paper.md may write
-   * between each and the word (the PDF's math tokens, up to the builder's measured one more, and never fewer).
+   * between each and the word: the PDF's math tokens, up to REACH_EXTRA more, and never fewer.
    */
   reach?: Reach;
   /** How often the anchored form occurs in the PDF's own text (at least once: here). */
@@ -173,6 +173,12 @@ export function anchorTokens(e: Pick<HyphenEntry, "context" | "printed" | "ancho
   return { before: nb > 0 ? bt.slice(bt.length - nb) : [], after: hyphenTokens(e.context.slice(at + e.printed.length)).slice(0, na) };
 }
 
+/**
+ * How many tokens more than the PDF's math a reach lets paper.md write between the word and each plain word: one, for
+ * the TeX route's "s_k" where the PDF prints "sk". The builder's REACH_EXTRA, which a test holds equal to this.
+ */
+export const REACH_EXTRA = 1;
+
 function entryProblem(e: Record<string, unknown>, pages: number | null): string | null {
   if (!isInt(e.page, 1)) return "page is not a page number";
   if (pages !== null && (e.page as number) > pages) return `page ${e.page as number} is past the PDF's ${pages}`;
@@ -223,8 +229,19 @@ function entryProblem(e: Record<string, unknown>, pages: number | null): string 
     if (typeof reach !== "object" || reach === null || !Array.isArray(btw) || btw.length !== 2 || !btw.every(pair)) {
       return "reach needs before, after and between: two [least, most] counts";
     }
-    for (const [side, tok, toks] of [["before", reach.before, hyphenTokens(context.slice(0, at))], ["after", reach.after, hyphenTokens(context.slice(at + printed.length))]] as const) {
+    const sides = [
+      ["before", reach.before, hyphenTokens(context.slice(0, at)).reverse()],
+      ["after", reach.after, hyphenTokens(context.slice(at + printed.length))],
+    ] as const;
+    for (const [k, [side, tok, toks]] of sides.entries()) {
       if (typeof tok !== "string" || hyphenTokens(tok).join(" ") !== tok || !toks.includes(tok)) return `reach's ${side} is not one check token of the context ${side} the word`;
+      // the math between is the context's tokens between the word and the nearest plain word; the range is exactly
+      // those, up to REACH_EXTRA more, so a truth can't widen what paper.md may write there, or narrow it
+      const math = toks.indexOf(tok);
+      const [least, most] = btw[k] as [number, number];
+      if (least !== math || most !== math + REACH_EXTRA) {
+        return `reach's ${side} range is [${least}, ${most}], where the context has ${math} tokens between "${tok}" and the word, so [${math}, ${math + REACH_EXTRA}]`;
+      }
     }
   }
   const [nb, na] = (anchor as [number, number] | undefined) ?? [1, 1];
