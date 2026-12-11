@@ -374,6 +374,9 @@ export const SMOKE_COMMAND = [
   BUNDLE_CHECK,
   `${VENV}/bin/python -I -c 'import json, sys; t = json.load(open(sys.argv[1]))["tokenizer"]; sys.exit(0 if t == "o200k_base" else "tokenizer: " + t)' "${SMOKE_DIR}/out/index.json"`,
   `grep -Eo "\\*\\*Verdict: (PASS|FAIL)\\*\\*" "${SMOKE_DIR}/check/validation_report.md"`,
+  // the stages' output goes to the paper folder's log/; the run log on the root filesystem holds paper-jail's own lines
+  `test -s "${SMOKE_DIR}/log/extract.log" && test -s "${SMOKE_DIR}/log/validate.log" || { echo "no stage logs in the paper folder"; exit 1; }`,
+  'test "$(stat -c %s extract/run.log)" -le 65536 || { echo "the run log holds more than paper-jail\'s own lines"; exit 1; }',
   // the harness's other subcommands, on the bundle, and a removed one refused
   `${PAPER_EXTRACT_BIN} worklist "${SMOKE_DIR}" --json >/dev/null`,
   `ST=$(mktemp) && ${PAPER_EXTRACT_BIN} read "${SMOKE_DIR}" --status --json >"$ST"`,
@@ -430,7 +433,7 @@ sys.exit(0 if again == words and len(list((d / "cache").glob("*.json"))) == 1 el
   // the file names only, never the line that held the sentinel
   `H=$(cd "${SMOKE_DIR}/out" && grep -rlF -e ${SMOKE_SENTINEL} -e 7.31337 .) || test $? = 1`,
   'if test -n "$H"; then echo "sentinel under out/ in:" $H; exit 1; fi',
-  'echo "reset, stage, page count, time limit, both listings and the hashes, worklist, read --status, safe_exec, OCR and the sentinel run ok, all through paper-jail"',
+  'echo "reset, stage, page count, time limit, both listings and the hashes, stage logs, worklist, read --status, safe_exec, OCR and the sentinel run ok, all through paper-jail"',
   `${PAPER_JAIL} reset`,
   `find / \\( -path /proc -o -path /sys -o -path /dev -o -path /run \\) -prune -o -type f -newer "$M" -print >"$L" 2>/dev/null || true`,
   `H=$(while IFS= read -r f; do if grep -qF -e ${SMOKE_SENTINEL} -e 7.31337 -- "$f" 2>/dev/null; then echo "$f"; fi; done <"$L")`,

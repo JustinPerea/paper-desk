@@ -149,6 +149,8 @@ test("prepare ends with an offline smoke run of the extractor's own commands, th
   assert.ok(existsSync(join(ROOT, WORKSPACE, "paper_extract/harness/tests/chart_panels/synth.pdf")));
   assert.match(SMOKE_COMMAND, /\["tokenizer"\]; sys\.exit\(0 if t == "o200k_base"/);
   assert.match(SMOKE_COMMAND, /Verdict: \(PASS\|FAIL\)/);
+  // the stages' output goes to the paper folder's log/
+  assert.ok(SMOKE_COMMAND.includes(`test -s "extract/out/${SMOKE_ID}/log/extract.log" && test -s "extract/out/${SMOKE_ID}/log/validate.log"`));
   // the other subcommands Paper Desk keeps, the removal, and the program allowlist in the image
   assert.ok(SMOKE_COMMAND.includes(`${PAPER_EXTRACT_BIN} worklist "extract/out/${SMOKE_ID}" --json`));
   assert.ok(SMOKE_COMMAND.includes(`${PAPER_EXTRACT_BIN} read "extract/out/${SMOKE_ID}" --status --json`));

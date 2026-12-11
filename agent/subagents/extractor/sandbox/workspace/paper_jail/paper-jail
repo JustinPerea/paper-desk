@@ -82,6 +82,20 @@ trap stop TERM INT HUP
 
 paper() { printf '%s/out/%s' "$EXTRACT" "$1"; }
 
+# logged <id> <stage name> <user> <writable path>... -- <command>...: the jail's output goes to log/<stage name>.log
+# in the paper's folder, opened here; on failure the last 2000 bytes are repeated on stderr
+logged() {
+  local id=$1 name=$2 log rc=0
+  shift 2
+  log="$(paper "$id")/log/$name.log"
+  [ -e "$log" ] || install -m 644 -o root -g root /dev/null "$log"
+  [ -f "$log" ] && [ ! -L "$log" ] || die "$id: log/$name.log is not a regular file"
+  local user=$1; shift
+  jail "$user" "$name" "$@" >> "$log" 2>&1 || rc=$?
+  if [ $rc != 0 ]; then echo "paper-jail: $name exited $rc; the end of log/$name.log:" >&2; tail -c 2000 -- "$log" >&2; echo >&2; fi
+  return $rc
+}
+
 need_staged() {
   local p; p=$(paper "$1")
   [ -d "$p/raw" ] && [ ! -L "$p/raw" ] && [ "$(stat -c %u "$p/raw")" = 0 ] || die "$1 is not staged"
@@ -93,7 +107,7 @@ validate_stage() {
   idle
   # an earlier round's report, verdict and hashes never stand for this one, whatever this validate run does
   rm -f -- "$p/check/validation_report.md" "$p/check/verdict.json" "$p/check/bundle-hashes.json" "$p/check/bundle-hashes.json.tmp"
-  jail "$CHECK_USER" validate "$p/check" "$p/cache" -- /bin/bash -c '
+  logged "$id" validate "$CHECK_USER" "$p/check" "$p/cache" -- /bin/bash -c '
     cd "$1" && "$2" -E -s validate.py "$3"; rc=$?
     "$2" -E -s "$4/seal.py" "$3" "$5" || rc=1
     exit $rc' validate "$HARNESS" "$PY" "$p" "$JAIL" "$(id -u "$EXTRACT_USER")" || rc=$?
@@ -116,7 +130,7 @@ case "$step" in
     src="$EXTRACT/$id.pdf"
     [ -f "$src" ] && [ ! -L "$src" ] || die "no PDF at extract/$id.pdf"
     [ ! -e "$p" ] || die "$id is already staged"
-    install -d -m 755 -o root -g root "$EXTRACT/out" "$p" "$p/raw" "$p/agent"
+    install -d -m 755 -o root -g root "$EXTRACT/out" "$p" "$p/raw" "$p/agent" "$p/log"
     install -m 644 -o root -g root "$src" "$p/raw/paper.pdf"
     install -m 644 -o "$EXTRACT_USER" -g "$EXTRACT_USER" /dev/null "$p/raw/metadata.json"
     install -d -m 755 -o "$EXTRACT_USER" -g "$EXTRACT_USER" "$p/work" "$p/out" "$p/build"
@@ -141,7 +155,7 @@ case "$step" in
       printf 'local PDF input (%s.pdf): using the PDF route\n' "$id" > "$p/raw/no_tex_source"
     fi
     rc=0
-    jail "$EXTRACT_USER" extract "$p/work" "$p/out" "$p/build" "$p/raw/metadata.json" -- \
+    logged "$id" extract "$EXTRACT_USER" "$p/work" "$p/out" "$p/build" "$p/raw/metadata.json" -- \
       "$VENV/bin/paper-extract" run "$EXTRACT/$id.pdf" --route "$route" --out "$EXTRACT/out" --stop-before-validate || rc=$?
     idle
     [ $rc = 0 ] || die "the extraction stages failed (exit $rc)"
@@ -193,7 +207,7 @@ for f in json.load(open(sys.argv[1]))["figures"]:
     need_staged "$id"
     idle
     rc=0
-    jail "$EXTRACT_USER" assemble "$p/work" "$p/out" "$p/build" -- "$VENV/bin/paper-extract" assemble "$p" || rc=$?
+    logged "$id" assemble "$EXTRACT_USER" "$p/work" "$p/out" "$p/build" -- "$VENV/bin/paper-extract" assemble "$p" || rc=$?
     idle
     [ $rc = 0 ] || die "reassembly failed (exit $rc)"
     validate_stage "$id"
