@@ -36,7 +36,7 @@ Fields, each with the page it is printed on. Every field is required: `null` or 
 - `tables.count`: the number of numbered tables printed. `tables.items[]`: label, caption above or below the grid, the caption's first words, the first printed row, and `distinct_cell`. `distinct_cell` is a cell that appears in no other table of the paper. It comes from the first row where one qualifies and from a data row otherwise (`distinct_cell_row`), and it was checked as a whole cell against every table in the HTML and counted in the PDF text.
 - `headings[]`: every heading printed on a line of its own, in reading order, with `text_directly_under` saying whether body text follows before the next heading. Run-in headings that start a paragraph are left out.
 - `references`: the number of printed entries, and the first words of the first and last.
-- `line_end_hyphens[]`: words the PDF splits across a line end with a hyphen, and the word as it reads joined.
+- `line_end_hyphens[]`: a hand-read sample of words the PDF splits across a line end with a hyphen, and the word as it reads joined. The complete list is in `hyphens/` (below), which must hold each of these as it is.
 - `accented_names[]`: names printed with a diacritic, in composed form.
 - `breaks[]`: sentences that a column end, a page end, a footnote or a float interrupts.
 - `equation1`: the symbols of the display numbered (1) in reading order, and a LaTeX description. `unordered` lists groups of runs the PDF prints with no order between them, such as a subscript set at the x of its superscript. Each group is backed by glyph positions in `flags[]`, and the check takes a group's runs in either order and every other symbol in place.
@@ -60,6 +60,32 @@ How the rows were read, on 2026-12-10:
 - Each reader ran a self-check: every row has `columns` cells, and the numbers in its rows equal the numbers in the text-layer lines of the grid. Where neighbouring text shared those lines (side-by-side tables in 2611.33402v1, prose beside a table), the difference was read on the image and is in `flags[]`.
 - Then a script compared each table's numbers, row count and column count with the LaTeXML HTML table of the same caption. All 76 tables agree on every number and on columns. Rows agree everywhere except 2611.33402v1 Table 3, whose two-line labels the HTML sets as two rows. The page shows the labels wrapping, so the truth has `header_rows` 2 and `header_lines` 3. The acceptance lane also read a sample of each paper on the page image: every value in 2611.27139v1 Tables 4 and 13, 2611.26897v1 Table 2, 2611.27106v1 Table 6, 2611.33402v1 Tables 2 and 10, and 2611.33896v1 Table 2, and the headers of every table whose `header_lines` exceeds its `header_rows`.
 - 2611.33896v1 Table 12: the note "prompts exceed max context length" is one cell, written in its first row. Its second line is in the text layer, in content order with the first, but the next row's shading is drawn over it, so only "prompts exceed" shows on the page image. Table 1 prints the same note in full. The truth records the whole cell (flagged, on the coordinator's ruling). The tables lane's sweep of wrong cells was read against these records; every other item agrees with them.
+
+## ground-truth/hyphens/
+
+One JSON file per paper, with every hyphen that ends a line of the PDF's text layer: 657 in the six papers. `loadTruth` reads it into `hyphens`, and the `hyphen` family (`lib/acceptance-hyphens.ts`) grades each entry at its place in paper.md. A paper whose truth samples hyphens and has no file here fails the truth check. `build.py` writes the files from the PDF, the LaTeXML HTML (`test/fixtures/<id>.html`) and the grid truth; run with PyMuPDF 2.2 (the version the harness pins), it reproduces the committed files byte for byte.
+
+Each file has `found`, the hyphens the text layer shows, and lists each of them once, in `entries[]` or in `excluded[]`:
+
+| Paper | Found | Entries | Inside table cells |
+|---|---|---|---|
+| 2611.26897v1 | 113 | 113 | 0 |
+| 2611.27106v1 | 79 | 32 | 47 |
+| 2611.27139v1 | 95 | 89 | 6 |
+| 2611.33402v1 | 159 | 156 | 3 |
+| 2611.33791v1 | 201 | 200 | 1 |
+| 2611.33896v1 | 10 | 10 | 0 |
+
+How the files were made, on 2026-12-11:
+
+- Found: the last word of a line, in PyMuPDF's word boxes, that ends in a hyphen after a letter or digit. `pdftotext -raw` finds the same hyphens on the same pages in all six papers. For seven of them pdftotext's next line is a running head or a table, because the word continues after a page break or past a table set between the columns: 2611.26897v1 "ref-/erence", "Termi-/nus" and "envi-/ronments", 2611.27139v1 "con-/trol", 2611.33402v1 "cri-/terion" and "pro-/filed", 2611.33791v1 "demonstrat-/ing". Each of those continuations was read on the page image.
+- `kind`: `split` is a word broken at the line end ("re-/view" is "review"), `compound` a compound whose own hyphen falls there ("multi-/hop" is "multi-hop"), and `suspended` a hyphen kept before "and", "or" or "to" ("pre-/and post-"). None of the six papers ends a line with a suspended hyphen.
+- `tier` names the evidence that settled the kind, taken in this order (the coordinator's ruling, 2026-12-10): `html`, the LaTeXML HTML at the same place, matched by the words around the break, with the words it matched in `evidence`; `pdf`, the same word printed unbroken elsewhere in the PDF, only joined or only hyphenated; `dictionary`, which always carries a flag; and a reader, with a flag. The HTML settled 597 entries and the PDF three (2611.26897v1 "near-/est", 2611.33402v1 "sub-/task" and 2611.33896v1 "Ap-/pendix"); none needed a dictionary or a reader. `elsewhere` gives every entry's joined and hyphenated counts in the rest of the PDF. No HTML reading disagrees with them; one that did would need a flag. One word, 2611.33402v1 "Sub-/agent", is printed both joined and hyphenated in the HTML; two words either side match the joined form once and the hyphenated form nowhere.
+- `excluded[]`: a hyphen whose whole line, with the broken word joined, runs on in one cell of a table printed on that page. `table-cells` grades every cell, so these 57 are left to it. Each one's HTML match lies inside an HTML table: 55 found by the words around them, and "Controllable" (2611.33402v1) and "Cross-references" (2611.33791v1) in the HTML's own table cells, where it keeps the author's line break.
+- `context` is up to four words either side, from the hyphen's text block and its continuation's, in a word stream where every other break is already joined. A heading number, the next reference or a running head is never in it.
+- `anchor` says how many context tokens either side the check reads: one each side unless stated. A side whose nearest word is math (a math font or a math character) or part of a URL reads none, because the routes write those differently; the entry says so in `flags[]`. Every anchor was checked against the PDF's own text with every break joined: no broken form of the word occurs at it anywhere in the PDF, so none had to be widened.
+- `repeats` counts the anchored form in that text; 101 entries occur more than once. The check asks for the form once. Asking for as many as the PDF prints turned one correct PASS on the TeX route into a FAIL: 2611.33791v1 prints "conditional aggregation, relational" in the abstract and again as column heads on page 8, which the TeX bundle does not write as adjacent text.
+- The 47 hand-read entries in the truth files' `line_end_hyphens` are each an entry with the same page, printed form and word.
 
 ## records/
 
