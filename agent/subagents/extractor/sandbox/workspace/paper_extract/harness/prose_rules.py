@@ -468,9 +468,9 @@ BUNDLE_FILES = {"paper.md", "paper.slim.md", "index.json", "references.json", "e
 # the folder
 HARNESS_MODULES = {"agent_data.py", "assemble.py", "assemble_pdf.py", "build_tex.py", "chart_points.py",
                    "claims_check.py", "cli.py", "confusable_letters.py", "crop_read.py", "eqlayout.py", "fetch.py",
-                   "glyphs.py", "latex_tables.py", "marker_shapes.py", "meaning.py", "ocr_pdf.py", "pairing.py",
-                   "pdftext.py", "prepare_tex.py", "prose_rules.py", "raster_chart.py", "report_guard.py",
-                   "safe_exec.py", "table_grid.py", "texmath.py", "validate.py", "views.py"}
+                    "glyphs.py", "hyphenation.py", "latex_tables.py", "marker_shapes.py", "meaning.py", "ocr_pdf.py",
+                    "pairing.py", "pdftext.py", "prepare_tex.py", "prose_rules.py", "raster_chart.py",
+                    "report_guard.py", "safe_exec.py", "table_grid.py", "texmath.py", "validate.py", "views.py"}
 # file extensions that are no top-level domain: a bare name ending in one is a file (plot_1AU.pdf), not a host. A test
 # checks the list against a pinned copy of IANA's root zone. .py, .md, .zip, .sh and .ai are top-level domains, so a
 # name ending in one passes only as a name the harness gives.

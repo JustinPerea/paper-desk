@@ -23,12 +23,13 @@ import pymupdf
 import agent_data
 import safe_exec
 from texmath import tex_to_text
+from prose_rules import _ESCAPE
 
 FUNCS = {"log", "exp", "max", "min", "Eval", "softmax", "argmax", "argmin", "sin", "cos", "lim", "ln", "tan", "det",
          "sup", "inf"}
 OPS = set("=+-/<>≤≥≠≈≡±∓¬∂∇∞←→↔⇒⇔∈∉⊆⊂⊃⊇∪∩∀∃∝√Σ∏∑|·×…") - {"·", "…"}
 WARNINGS = []     # findings that do not fail the run; validate.py lists them under the verdict
-CANON = {"−": "-", "′": "'", "∑": "Σ", "∼": "~", "\u2009": " ", "\u00a0": " "}
+CANON = {"−": "-", "′": "'", "∑": "Σ", "∏": "Π", "∼": "~", "\u2009": " ", "\u00a0": " "}
 
 
 def _canon(s):
@@ -561,11 +562,9 @@ def _check_points(P, man, n, fid, data, src, chart, out_dir):
                  and style(m) in data_styles and x_lo <= m["center_pt"][0] <= x_hi and y_lo <= m["center_pt"][1] <= y_hi]
     # transcription table vs JSON
     tr = (P / "agent/figures" / f"{fid}.md").read_text()
-    rows = [l for l in tr.splitlines() if l.startswith("|")]
     mism = []
     for p in data["points"]:
-        first = lambda r: r.split("|")[1].strip().strip("*")
-        row = next((r for r in rows if first(r) == p["id"] or first(r).startswith(p["id"] + " ")), None)
+        row = points_row(tr, p["id"])
         if row is None:
             mism.append(f"{p['id']}: no table row")
             continue
@@ -589,6 +588,26 @@ def _check_points(P, man, n, fid, data, src, chart, out_dir):
 
 RASTER_BAR_TOL = 0.03   # share of the axis span: measured bars agree with printed values to 0.6%
 RASTER_PT_TOL = 0.02
+
+
+def points_cell(row):
+    """A table row's first cell as a reader sees it: the row split at its unescaped pipes, emphasis asterisks at the
+    cell's ends dropped (an escaped one kept), and every backslash escape of ASCII punctuation resolved. So a point
+    named "Top-1 >90%" finds the row the figure step writes as "| Top-1 \\>90% |"."""
+    cell = re.split(r"(?<!\\)\|", row)[1].strip()
+    cell = re.sub(r"^\*+", "", re.sub(r"(?<!\\)\*+$", "", cell))
+    return _ESCAPE.sub(r"\1", cell)
+
+
+def points_row(tr, name):
+    """The transcription table row a points file entry is checked against: the first row whose first cell, as a
+    reader sees it, is the entry's name or starts with the name and a space."""
+    for r in tr.splitlines():
+        if r.startswith("|"):
+            c = points_cell(r)
+            if c == name or c.startswith(name + " "):
+                return r
+    return None
 
 
 def _md_tables(text):
@@ -1113,9 +1132,49 @@ def _check_omitted_plot_values(P, f, fid, n, body):
     return False
 
 
+def _fig_norm(s):
+    return re.sub(r"\s+", " ", unicodedata.normalize("NFKC", s)).strip().lower()
+
+
+# The transcription as a reader sees it, in one pass from the left: a CommonMark backslash escape of ASCII punctuation
+# (prose_rules' _ESCAPE, the class #47's rules resolve) gives its character, and only an unescaped ** (bold) or
+# backtick (code) is dropped, so the figure step's escaped \] or \*\* reads as the printed ] or **.
+_MARKUP = re.compile(_ESCAPE.pattern + r"|\*\*|`")
+
+
+def transcription_views(raw_tf):
+    """(tr, tr_j): a transcription's text as a reader sees it, normalized, and the same with TeX scripts joined."""
+    tr = _fig_norm(_MARKUP.sub(lambda m: m.group(1) or "", raw_tf))
+    # a script written in TeX notation (BERT_{BASE}) prints joined to its base (BERTBASE)
+    tr_j = re.sub(r"(?<=\w)[_^](\w)", r"\1", re.sub(r"(?<=\w)[_^]\{([^{}]*)\}", r"\1", tr))
+    return tr, tr_j
+
+
+def figure_line_finder(raw_tf):
+    """found(line) for a transcription's text: "verbatim", "in_order" (the same words in the same order) or None."""
+    tr, tr_j = transcription_views(raw_tf)
+    flat = re.sub(r"\s+", "", tr) + "\n" + re.sub(r"\s+", "", tr_j)
+    words = " " + " ".join(re.findall(r"[a-z0-9]+", tr)) + " \n " + " ".join(re.findall(r"[a-z0-9]+", tr_j)) + " "
+
+    def found(l):
+        toks = re.findall(r"[a-z0-9]+", _fig_norm(l))
+        # a line with no letter or digit (->, **, ]) is found only as a whole line or a whitespace-delimited token of
+        # a view: "]" is not found inside "[1]", nor "->" inside "a->b"
+        if not toks:
+            whole = re.compile(r"(?:^|\s)" + re.escape(_fig_norm(l)) + r"(?=\s|$)")
+            return "verbatim" if _fig_norm(l) and (whole.search(tr) or whole.search(tr_j)) else None
+        # a one-word label must match a whole word: "linear" is not found inside "nonlinear"
+        if len(toks) != 1 and re.sub(r"\s+", "", _fig_norm(l)) in flat:
+            return "verbatim"
+        if toks and f" {' '.join(toks)} " in words:
+            return "in_order"                 # same words in the same order; punctuation/icons differ
+        return None
+    return found
+
+
 def check_figure_text(P, O, man):
     rep, fails = ["### Figure text (every printed line appears verbatim in the transcription)", ""], []
-    norm = lambda s: re.sub(r"\s+", " ", unicodedata.normalize("NFKC", s)).strip().lower()
+    norm = _fig_norm
     vocab = None      # words of the paper's text layer: OCR words outside it are mostly misreads of plot marks
     cache, misreads = P / "cache/ocr", _misreads(P)
     for f in man["figures"]:
@@ -1163,19 +1222,8 @@ def check_figure_text(P, O, man):
             continue
         raw_tf = tf.read_text()
         _check_omitted_plot_values(P, f, fid, n, raw_tf)
-        tr = norm(raw_tf.replace("**", "").replace("`", ""))
-        # a script written in TeX notation (BERT_{BASE}) prints joined to its base (BERTBASE)
-        tr_j = re.sub(r"(?<=\w)[_^](\w)", r"\1", re.sub(r"(?<=\w)[_^]\{([^{}]*)\}", r"\1", tr))
-        flat = re.sub(r"\s+", "", tr) + "\n" + re.sub(r"\s+", "", tr_j)
-        words = " " + " ".join(re.findall(r"[a-z0-9]+", tr)) + " \n " + " ".join(re.findall(r"[a-z0-9]+", tr_j)) + " "
-        def found(l):
-            toks = re.findall(r"[a-z0-9]+", norm(l))
-            # a one-word label must match a whole word: "linear" is not found inside "nonlinear"
-            if len(toks) != 1 and re.sub(r"\s+", "", norm(l)) in flat:
-                return "verbatim"
-            if toks and f" {' '.join(toks)} " in words:
-                return "in_order"                 # same words in the same order; punctuation/icons differ
-            return None
+        tr, tr_j = transcription_views(raw_tf)          # also for the OCR of the render below
+        found = figure_line_finder(raw_tf)
         # a block whose scripts are marked (10^{−8}, where the text layer has "108") is checked line by line in that
         # form, each line also as its scripts flattened; a transcription that quotes the text layer as stored passes
         # on the stored lines instead

@@ -26,3 +26,8 @@ paper-extract = "harness.cli:main"
 [tool.setuptools.packages.find]
 include = ["harness", "harness.*"]
 exclude = ["harness.tests*", "harness.qa*"]
+
+[tool.setuptools.package-data]
+# harness/blocks.json: the declared blocks agent files may hold (read by the checks, defined once); harness/data:
+# the word list hyphenation.py reads
+harness = ["blocks.json", "data/*"]
