@@ -1,0 +1,432 @@
+#!/bin/bash
+# The extractor's server runs the harness only through this script. Each stage runs as its own uid in fresh pid,
+# mount, network and IPC namespaces and its own cgroup, with no capabilities, no_new_privs, no network, a read-only
+# root with only that stage's folders writable, and private temp folders; when a stage ends, every process it started
+# is killed. The extraction stages run as one uid and validate runs afterwards as another, in a fresh jail; validate
+# writes its report, its verdict and the bundle's file hashes into a folder only it can write. This script parses no
+# paper bytes itself, and it checks its arguments before it touches a file.
+#
+# Each paper folder is its own ext4 filesystem: a sparse image of IMAGE_BYTES and IMAGE_INODES, mounted nosuid, nodev
+# and noexec at extract/out/<id>, so one cap bounds what every stage of that paper writes, logs included. The images
+# sit in a root-only folder that every jail sees as an empty one; stages write only through the mount. A sandbox
+# resumed from a snapshot keeps the image but not the mount, so every step mounts it again first, with the same
+# options and no repair beyond ext4's own journal replay; a paper whose image fails to mount is refused until reset.
+#
+#   paper-jail reset                      kill any stage process, unmount and delete every paper image, remove
+#                                         extract/, make it again
+#   paper-jail stage <id>                 make the paper's image, mount it at extract/out/<id>, lay it out with
+#                                         extract/<id>.pdf
+#   paper-jail pages <id>                 pdfinfo on the paper, in a jail
+#   paper-jail run <id> <pdf|auto|tex> [tex_verdict]
+#                                         the extraction stages, which must stop before validate (exit 3 and
+#                                         work/stopped_before_validate.json), then validate. auto lets cli.py choose
+#                                         the route; pdf and tex hold the route the caller kept, with no fallback, and
+#                                         tex needs the TeX source staged; tex_verdict, with pdf only, is the rerun on
+#                                         the PDF route after a TeX bundle failed validation
+#   paper-jail agent-files <id>           install the server's agent files from extract/agent-in/<id> into agent/
+#   paper-jail assemble-validate <id> <pdf|tex>
+#                                         reassemble from work/ and agent/ on the route the caller kept, then
+#                                         validate
+#   paper-jail list <id> <out|check>      the folder's entries as JSON (listing.py), owner and links checked
+#   paper-jail idle                       kill any stage process; fail if one is still alive
+#   paper-jail selftest <id> <extract|validate|hold>
+#                                         the template smoke run's checks, inside the stage's own jail
+#
+# run and assemble-validate exit 0 when validate passes and 1 when it fails, each with check/verdict.json written;
+# 2 on a usage error or a refusal before any stage ran; 4 when the extraction or reassembly stage fails, or ends on a
+# route reason the run's argument cannot give, so validate never runs; 5 when validate or the hashing stops without a verdict. run exits 6 instead of 5 when the extraction
+# stage reported an unvalidated TeX bundle, so the caller reruns on the PDF route as auto does after a TeX FAIL; that
+# report is the extraction uid's claim and steers nothing else. Every other step exits 0, 1 on failure, or 2.
+set -euo pipefail
+umask 022
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+cd /
+
+readonly EXTRACT=/workspace/extract
+readonly JAIL=/opt/paper-extract/jail
+readonly VENV=/opt/paper-extract/venv
+readonly PY=$VENV/bin/python
+readonly HARNESS=$VENV/lib/python3.12/site-packages/harness
+readonly EXTRACT_USER=paper-extract-stage CHECK_USER=paper-check-stage
+readonly CG=/sys/fs/cgroup CG_PREFIX=paper-jail-
+readonly ID_RE='^[0-9]{4}\.[0-9]{4,5}v[1-9][0-9]*$'
+readonly FIG_RE='^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$'
+# the route reasons cli.py writes into work/stopped_before_validate.json
+readonly ROUTE_REASON_RE='^(tex_built|route_forced_tex|no_tex_source|route_forced_pdf|tex_stage_failed|tex_over_budget|tex_verdict)$'
+readonly SMOKE=/workspace/jail-smoke
+readonly AGENT_MD_MAX=262144 AGENT_JSON_MAX=1048576 AGENT_FILES_MAX=200
+# the paper images: root-only, hidden in every jail (jail-enter mounts an empty folder over IMAGE_HOME)
+readonly IMAGE_HOME=/var/lib/paper-jail IMAGES=/var/lib/paper-jail/images
+readonly IMAGE_BYTES=4294967296 IMAGE_INODES=65536
+readonly MOUNT_OPTS=nosuid,nodev,noexec,nosymfollow
+# free space stage leaves on the images' filesystem beyond every image's full size, since sparse images overcommit
+readonly RESERVE_BYTES=2147483648
+
+# run and assemble-validate set DIE_CODE to the exit code of the phase they are in
+DIE_CODE=1
+die() { echo "paper-jail: $*" >&2; exit "$DIE_CODE"; }
+# mount, umount, mkfs and losetup act only for uid 0
+asroot() { setpriv --reuid=0 --regid=0 --clear-groups -- "$@"; }
+usage() { echo "paper-jail: usage: reset | stage <id> | pages <id> | run <id> <pdf|auto|tex> [tex_verdict] | agent-files <id> | assemble-validate <id> <pdf|tex> | list <id> <out|check> | idle" >&2; exit 2; }
+
+# Kills every process in each stage cgroup, removes the cgroups, then requires that neither stage uid has a process.
+idle() {
+  local c u
+  for c in "$CG/$CG_PREFIX"*; do
+    [ -d "$c" ] || continue
+    echo 1 > "$c/cgroup.kill"
+    for _ in $(seq 200); do [ -s "$c/cgroup.procs" ] || break; sleep 0.05; done
+    [ -s "$c/cgroup.procs" ] && die "a stage cgroup did not empty"
+    rmdir "$c"
+  done
+  for u in "$EXTRACT_USER" "$CHECK_USER"; do
+    [ -z "$(ps -u "$u" -o pid= 2>/dev/null)" ] || die "a $u process is still alive"
+  done
+}
+
+# jail <user> <stage name> <writable path>... -- <command>...
+jail() {
+  local user=$1 name=$2
+  shift 2
+  local args=() uid gid
+  uid=$(id -u "$user") gid=$(id -g "$user")
+  while [ "$1" != -- ]; do args+=("$(realpath -e -- "$1")"); shift; done
+  shift
+  mkdir "$CG/$CG_PREFIX$name"
+  # unshare dies with this script (parent-death signal), its first child dies with unshare (--kill-child, kept across
+  # each uid change), and the namespace's processes die with that child; the stage runs in the background so a TERM
+  # reaches the trap below while it runs
+  ( echo "$BASHPID" > "$CG/$CG_PREFIX$name/cgroup.procs"
+    exec setpriv --pdeathsig KILL -- unshare --pid --fork --kill-child --mount-proc --net --ipc --propagation private -- \
+      setpriv --reuid=0 --regid=0 --clear-groups --pdeathsig keep -- \
+      "$JAIL/jail-enter" "$uid" "$gid" "${args[@]}" -- "$@" ) &
+  local rc=0
+  wait $! || rc=$?
+  return $rc
+}
+
+# TERM, INT or HUP (the server's time limit) ends every stage before this script exits
+stop() {
+  local c
+  for c in "$CG/$CG_PREFIX"*; do [ -d "$c" ] && echo 1 > "$c/cgroup.kill"; done
+  exit 143
+}
+trap stop TERM INT HUP
+
+paper() { printf '%s/out/%s' "$EXTRACT" "$1"; }
+image() { printf '%s/%s.img' "$IMAGES" "$1"; }
+
+# the images' folders exist, root's and 0700, and are not links
+image_home() {
+  local d
+  for d in "$IMAGE_HOME" "$IMAGES"; do
+    [ ! -L "$d" ] || die "$d is a link"
+    install -d -m 700 -o root -g root "$d"
+    [ "$(stat -c '%u %g %a' "$d")" = "0 0 700" ] || die "$d is not root's 0700 folder"
+  done
+}
+
+# the paper folder is this paper's image, mounted once, read-write with MOUNT_OPTS
+check_mount() {
+  local p n src fstype opts back o
+  p=$(paper "$1")
+  n=$(findmnt -rn -M "$p" | wc -l)
+  [ "$n" = 1 ] || die "$1: $n mounts at its folder"
+  read -r src fstype opts < <(findmnt -rn -o SOURCE,FSTYPE,VFS-OPTIONS -M "$p")
+  [ "$fstype" = ext4 ] && [[ $src =~ ^/dev/loop[0-9]+$ ]] || die "$1: its folder is not a loop-mounted ext4 image"
+  back=$(losetup -nO BACK-FILE -- "$src")
+  [ "$back" = "$(image "$1")" ] || die "$1: its folder is mounted from another file"
+  for o in rw ${MOUNT_OPTS//,/ }; do [[ ,$opts, == *,$o,* ]] || die "$1: its mount lacks $o"; done
+}
+
+# mounts the paper's image if it isn't (a sandbox resumed from a snapshot has lost its mounts); a failed mount marks
+# the paper refused until reset
+ensure_mounted() {
+  local id=$1 p im
+  p=$(paper "$id") im=$(image "$id")
+  image_home
+  [ ! -e "$IMAGES/$id.failed" ] || die "$id: its image failed to mount; reset first"
+  [ -f "$im" ] && [ ! -L "$im" ] || die "$id is not staged"
+  if ! findmnt -rn -M "$p" >/dev/null; then
+    [ -d "$p" ] && [ ! -L "$p" ] && [ -z "$(ls -A -- "$p")" ] || { : > "$IMAGES/$id.failed"; die "$id: its folder is not an empty mount point"; }
+    asroot mount -t ext4 -o "loop,$MOUNT_OPTS" -- "$im" "$p" || { : > "$IMAGES/$id.failed"; die "$id: its image did not mount; refused until reset"; }
+  fi
+  check_mount "$id"
+}
+
+# the loop devices still attached to an image file
+loops_of() { losetup -nO NAME -j "$1" 2>/dev/null || true; }
+
+# kill every stage, unmount every paper image (plainly: a busy one fails here and nothing is deleted), detach their
+# loop devices, delete the images
+unmount_all() {
+  local t im d left
+  idle
+  image_home
+  while IFS= read -r t; do
+    [ -n "$t" ] || continue
+    asroot umount -- "$t" || die "could not unmount $t; its image is kept"
+  done < <(findmnt -rn -o TARGET | grep -E "^$EXTRACT/out/" | sort -r)
+  ! findmnt -rn -o TARGET | grep -q -E "^$EXTRACT(/|\$)" || die "something is still mounted under $EXTRACT"
+  for im in "$IMAGES"/*.img; do
+    [ -e "$im" ] || continue
+    for _ in $(seq 40); do [ -z "$(loops_of "$im")" ] && break; sleep 0.05; done
+    for d in $(loops_of "$im"); do asroot losetup -d "$d" || die "could not detach $d from $im"; done
+    left=$(loops_of "$im")
+    [ -z "$left" ] || die "$im is still attached to $left; it is kept"
+    rm -f -- "$im"
+  done
+  find "$IMAGES" -mindepth 1 -maxdepth 1 -name '*.failed' -type f -delete
+}
+
+# stage refuses a new image unless the images' filesystem has room for every image at full size, this one included,
+# plus RESERVE_BYTES
+space_for_image() {
+  local n avail need
+  n=$(find "$IMAGES" -mindepth 1 -maxdepth 1 -name '*.img' | wc -l)
+  avail=$(df -B1 --output=avail -- "$IMAGES" | tail -n 1 | tr -d ' ')
+  need=$(( IMAGE_BYTES * (n + 1) + RESERVE_BYTES ))
+  [ "$avail" -ge "$need" ] || die "not enough free space for another paper image: $avail bytes free, $need needed ($n images present)"
+}
+
+# logged <id> <stage name> <user> <writable path>... -- <command>...: the jail's output goes to log/<stage name>.log
+# inside the paper's image, opened here; on failure the last 2000 bytes are repeated on stderr
+logged() {
+  local id=$1 name=$2 log rc=0
+  shift 2
+  log="$(paper "$id")/log/$name.log"
+  [ -e "$log" ] || install -m 644 -o root -g root /dev/null "$log"
+  [ -f "$log" ] && [ ! -L "$log" ] || die "$id: log/$name.log is not a regular file"
+  local user=$1; shift
+  jail "$user" "$name" "$@" >> "$log" 2>&1 || rc=$?
+  if [ $rc != 0 ]; then echo "paper-jail: $name exited $rc; the end of log/$name.log:" >&2; tail -c 2000 -- "$log" >&2; echo >&2; fi
+  return $rc
+}
+
+need_staged() {
+  local p; p=$(paper "$1")
+  ensure_mounted "$1"
+  [ -d "$p/raw" ] && [ ! -L "$p/raw" ] && [ "$(stat -c %u "$p/raw")" = 0 ] || die "$1 is not staged"
+}
+
+# validate_stage <id> [<route reason>]: validate in its own jail, then the hashes; exits run's codes
+validate_stage() {
+  local id=$1 reason=${2:-} p rc=0
+  p=$(paper "$id")
+  idle
+  # an earlier round's report, verdict and hashes never stand for this one, whatever this validate run does
+  rm -f -- "$p/check/validation_report.md" "$p/check/verdict.json" "$p/check/bundle-hashes.json" "$p/check/bundle-hashes.json.tmp"
+  DIE_CODE=5
+  logged "$id" validate "$CHECK_USER" "$p/check" "$p/cache" -- /bin/bash -c '
+    cd "$1" && "$2" -E -s validate.py "$3"; rc=$?
+    # a seal that fails turns a pass or a fail into 5; a validate that crashed keeps its own code for the message
+    "$2" -E -s "$4/seal.py" "$3" "$5" || { [ $rc -gt 1 ] || rc=5; }
+    exit $rc' validate "$HARNESS" "$PY" "$p" "$JAIL" "$(id -u "$EXTRACT_USER")" || rc=$?
+  idle
+  # a pass or a fail counts only with the verdict validate writes last; a crash also exits 1, without one
+  if [ $rc -le 1 ] && [ -f "$p/check/verdict.json" ] && [ ! -L "$p/check/verdict.json" ]; then exit $rc; fi
+  [ "$reason" = tex_built ] && DIE_CODE=6
+  die "validate stopped without a verdict (exit $rc)"
+}
+
+step=${1:-}
+case "$step" in
+  reset)
+    [ $# = 1 ] || usage
+    unmount_all
+    rm -rf --one-file-system -- "$EXTRACT"
+    install -d -m 755 -o root -g root "$EXTRACT"
+    ;;
+  stage)
+    [ $# = 2 ] && [[ $2 =~ $ID_RE ]] || usage
+    id=$2 p=$(paper "$2")
+    idle
+    src="$EXTRACT/$id.pdf"
+    [ -f "$src" ] && [ ! -L "$src" ] || die "no PDF at extract/$id.pdf"
+    image_home
+    im=$(image "$id")
+    [ ! -e "$p" ] && [ ! -e "$im" ] || die "$id is already staged"
+    space_for_image
+    install -d -m 755 -o root -g root "$EXTRACT/out" "$p"
+    ( umask 077; asroot truncate -s "$IMAGE_BYTES" -- "$im" )
+    asroot mkfs.ext4 -q -F -N "$IMAGE_INODES" -m 0 -E root_owner=0:0 -- "$im" >/dev/null
+    ensure_mounted "$id"
+    rmdir -- "$p/lost+found"
+    chmod 755 "$p"
+    install -d -m 755 -o root -g root "$p/raw" "$p/agent" "$p/log"
+    install -m 644 -o root -g root "$src" "$p/raw/paper.pdf"
+    # raw/ is the server's: the PDF, the TeX source and the metadata, read-only to every stage
+    install -m 644 -o root -g root /dev/null "$p/raw/metadata.json"
+    install -d -m 755 -o "$EXTRACT_USER" -g "$EXTRACT_USER" "$p/work" "$p/out" "$p/build"
+    install -d -m 700 -o "$CHECK_USER" -g "$CHECK_USER" "$p/check" "$p/cache"
+    ;;
+  pages)
+    [ $# = 2 ] && [[ $2 =~ $ID_RE ]] || usage
+    need_staged "$2"
+    idle
+    rc=0
+    jail "$EXTRACT_USER" pages -- /usr/bin/pdfinfo -- "$(paper "$2")/raw/paper.pdf" || rc=$?
+    idle
+    exit $rc
+    ;;
+  run)
+    [ $# = 3 ] || { [ $# = 4 ] && [ "$3" = pdf ] && [ "$4" = tex_verdict ]; } || usage
+    [[ $2 =~ $ID_RE ]] && [[ $3 =~ ^(pdf|auto|tex)$ ]] || usage
+    id=$2 route=$3 p=$(paper "$2") fallback=()
+    [ $# = 4 ] && fallback=(--fallback-reason tex_verdict)
+    # the route reasons cli.py gives for each argument: a held route never falls back, and auto, stopping before
+    # validate, ends with a TeX bundle, on a paper with no TeX source, or after a fallback inside the run
+    reasons='^$'
+    case $route${4:+ $4} in
+      auto) reasons='^(tex_built|no_tex_source|tex_stage_failed|tex_over_budget)$' ;;
+      tex) reasons='^route_forced_tex$' ;;
+      pdf) reasons='^route_forced_pdf$' ;;
+      'pdf tex_verdict') reasons='^tex_verdict$' ;;
+    esac
+    DIE_CODE=2
+    need_staged "$id"
+    idle
+    # the TeX route held by the caller runs only on a staged TeX source, never switching to the PDF route
+    if [ "$route" = tex ]; then
+      [ -d "$p/raw/src" ] && [ ! -L "$p/raw/src" ] && [ ! -e "$p/raw/no_tex_source" ] || die "no TeX source staged for the TeX route"
+    fi
+    # the marker fetch.py writes for a paper without a TeX source; written here, since raw/ is read-only to every stage
+    if [ ! -e "$p/raw/no_tex_source" ] && [ ! -d "$p/raw/src" ]; then
+      printf 'local PDF input (%s.pdf): using the PDF route\n' "$id" > "$p/raw/no_tex_source"
+    fi
+    # an earlier round's marker never stands for this one: the extraction must write its own after this stamp, in the
+    # root-only folder. The earlier marker stays, since the tex_verdict rerun checks it before changing anything.
+    marker=$p/work/stopped_before_validate.json stamp=$IMAGE_HOME/$id.run-stamp
+    image_home
+    touch -- "$stamp"
+    rc=0 DIE_CODE=4
+    # the staged paper folder is the input, so cli.py starts from raw/ as staged and runs no fetch of its own
+    logged "$id" extract "$EXTRACT_USER" "$p/work" "$p/out" "$p/build" -- \
+      "$VENV/bin/paper-extract" run "$p" --route "$route" --stop-before-validate "${fallback[@]}" || rc=$?
+    idle
+    # the extraction stages end by stopping before validate: exit 3 and a marker of their own, a regular file whose
+    # inode changed after the stamp (the kernel sets that time; cli.py writes the marker last and renames it in place)
+    fresh=$(find "$marker" -maxdepth 0 -type f -newercm "$stamp" 2>/dev/null) || fresh=
+    rm -f -- "$stamp"
+    [ $rc = 3 ] && [ -n "$fresh" ] || die "the extraction stages failed (exit $rc)"
+    # the marker's route reason, read in the extraction uid's jail and matched here against the reasons this argument can
+    # give: one that does not fit stops the run, and otherwise it only chooses between exits 5 and 6 when validate
+    # stops without a verdict
+    reason=$(set -o pipefail; jail "$EXTRACT_USER" route-reason -- "$PY" -I -c '
+import json, sys
+r = json.load(open(sys.argv[1])).get("route_reason")
+print(r if isinstance(r, str) else "")' "$marker" | head -c 64) || reason=
+    idle
+    [[ $reason =~ $ROUTE_REASON_RE ]] && [[ $reason =~ $reasons ]] ||
+      die "the extraction stages ended on a route reason this run cannot give"
+    validate_stage "$id" "$reason"
+    ;;
+  agent-files)
+    [ $# = 2 ] && [[ $2 =~ $ID_RE ]] || usage
+    id=$2 p=$(paper "$2") in="$EXTRACT/agent-in/$2"
+    need_staged "$id"
+    idle
+    [ -d "$in" ] && [ ! -L "$in" ] || die "no agent files at extract/agent-in/$id"
+    # the figure ids come from the manifest the extraction stage wrote, so they are read in a jail and matched here
+    ids=$(set -o pipefail; jail "$EXTRACT_USER" figure-ids -- "$PY" -I -c '
+import json, sys
+for f in json.load(open(sys.argv[1]))["figures"]:
+    print(f["id"])' "$p/work/manifest.json" | head -c 65536) || die "the manifest's figure ids could not be read"
+    idle
+    declare -A fig=()
+    while IFS= read -r f; do [[ $f =~ $FIG_RE ]] && fig[$f]=1; done <<< "$ids"
+    # figures/<fig>.md, data/<fig>_points.json, data/<fig>_<panel letter>_points.json, data/<fig>_lines.json; one
+    # file outside these, over its cap, or naming no figure of this paper refuses the whole set
+    files=()
+    while IFS= read -r -d '' e; do
+      rel=${e#"$in/"} q=$(printf %q "${e#"$in/"}")
+      if [[ $rel =~ ^(figures|data)$ ]] && [ -d "$e" ] && [ ! -L "$e" ]; then continue; fi
+      [ -f "$e" ] && [ ! -L "$e" ] || die "agent-in: $q is not a regular file"
+      size=$(stat -c %s -- "$e")
+      if [[ $rel =~ ^figures/([A-Za-z0-9_-]{1,64})\.md$ ]]; then
+        f=${BASH_REMATCH[1]} cap=$AGENT_MD_MAX
+      elif [[ $rel =~ ^data/([A-Za-z0-9_-]{1,66})_(points|lines)\.json$ ]]; then
+        f=${BASH_REMATCH[1]} kind=${BASH_REMATCH[2]} cap=$AGENT_JSON_MAX
+        # <fig>_<letter>_points.json: the letter is a panel unless <fig>_<letter> is itself a figure id
+        if [ -z "${fig[$f]:-}" ] && [ "$kind" = points ] && [[ $f =~ ^(.+)_[a-z]$ ]]; then f=${BASH_REMATCH[1]}; fi
+      else
+        die "agent-in: $q is not an allowed path"
+      fi
+      [ -n "${fig[$f]:-}" ] || die "agent-in: $q names no figure of this paper"
+      [ "$size" -le "$cap" ] || die "agent-in: $q is over $cap bytes"
+      files+=("$rel")
+    done < <(find "$in" -mindepth 1 -print0)
+    [ ${#files[@]} -le $AGENT_FILES_MAX ] || die "agent-in: more than $AGENT_FILES_MAX files"
+    rm -rf -- "$p/agent/figures" "$p/agent/data"
+    install -d -m 755 -o root -g root "$p/agent/figures" "$p/agent/data"
+    for rel in "${files[@]}"; do install -m 644 -o root -g root -- "$in/$rel" "$p/agent/$rel"; done
+    ;;
+  assemble-validate)
+    [ $# = 3 ] && [[ $2 =~ $ID_RE ]] && [[ $3 =~ ^(pdf|tex)$ ]] || usage
+    id=$2 route=$3 p=$(paper "$2")
+    DIE_CODE=2
+    need_staged "$id"
+    idle
+    rc=0 DIE_CODE=4
+    # the route comes from the caller, never from work/ or anything else the extraction stage wrote
+    logged "$id" assemble "$EXTRACT_USER" "$p/work" "$p/out" "$p/build" -- \
+      "$VENV/bin/paper-extract" assemble "$p" --route "$route" || rc=$?
+    idle
+    [ $rc = 0 ] || die "reassembly failed (exit $rc)"
+    validate_stage "$id"
+    ;;
+  list)
+    [ $# = 3 ] && [[ $2 =~ $ID_RE ]] && [[ $3 =~ ^(out|check)$ ]] || usage
+    need_staged "$2"
+    idle
+    owner=$EXTRACT_USER; [ "$3" = check ] && owner=$CHECK_USER
+    exec "$PY" -I "$JAIL/listing.py" "$(paper "$2")/$3" "$(id -u "$owner")"
+    ;;
+  idle)
+    [ $# = 1 ] || usage
+    idle
+    ;;
+  selftest)
+    [ $# = 3 ] && [[ $2 =~ $ID_RE ]] && [[ $3 =~ ^(extract|validate|hold)$ ]] || usage
+    id=$2 p=$(paper "$2")
+    need_staged "$id"
+    idle
+    dev=$(findmnt -rn -o SOURCE -M "$p")
+    # jailcheck.py's checks, in the stage's jail with the stage's writable folders; the smoke run's canaries in $SMOKE.
+    # The OCR cache check expects EACCES in the extraction stage's jail and succeeds in validate's, whose cache it is.
+    checks='py=$1 j=$2 s=$3 p=$4 own=$5 opts=$6 images=$7 dev=$8 cache=$9; shift 9
+      c() { "$py" -I "$j/jailcheck.py" "$@"; }
+      c status && c limits && c read "$s/canary" EACCES &&
+      c unix "$s/unix.list" refused "$s/canary.sock" &&
+      c tcp "$s/tcp.list" refused "$(cat "$s/tcp.port")" &&
+      c stat "$images" hidden && c device EACCES "$dev" /dev/loop-control &&
+      c mounts "$p/$own=rw,$opts" "$p/raw=ro,$opts" "$p/log=ro,$opts" &&
+      c cache "$p/cache/ocr" "$cache" &&
+      c writable "$@"'
+    rc=0
+    case $3 in
+      extract)
+        jail "$EXTRACT_USER" selftest "$p/work" "$p/out" "$p/build" -- \
+          /bin/bash -c "$checks" checks "$PY" "$JAIL" "$SMOKE" "$p" work "$MOUNT_OPTS" "$IMAGES" "$dev" EACCES \
+          "$p/work" "$p/out" "$p/build" || rc=$?
+        # the image's caps: more bytes than it holds can't be reserved, and file creation stops at its inode count
+        [ $rc != 0 ] || { idle; jail "$EXTRACT_USER" selftest-fill "$p/work" -- \
+          "$PY" -I "$JAIL/jailcheck.py" fill "$p/work" $(( IMAGE_BYTES + 1073741824 )) $(( IMAGE_INODES + 1 )) ENOSPC || rc=$?; } ;;
+      validate)
+        jail "$CHECK_USER" selftest "$p/check" "$p/cache" -- \
+          /bin/bash -c "$checks" checks "$PY" "$JAIL" "$SMOKE" "$p" check "$MOUNT_OPTS" "$IMAGES" "$dev" ok \
+          "$p/check" "$p/cache" || rc=$? ;;
+      hold)
+        # a stage that ignores TERM and leaves processes in new sessions; the smoke checks none outlives it
+        jail "$EXTRACT_USER" selftest -- /bin/bash -c '
+          trap "" TERM HUP INT
+          setsid /bin/bash -c "trap \"\" TERM; exec -a jail-hold-2 sleep 120" </dev/null >/dev/null 2>&1 &
+          (trap "" TERM; exec -a jail-hold-1 sleep 120) </dev/null >/dev/null 2>&1 &
+          exec setsid -w /bin/bash -c "trap \"\" TERM; exec -a jail-hold-0 sleep 120"' || rc=$?
+        exit $rc ;;
+    esac
+    idle
+    exit $rc
+    ;;
+  *) usage ;;
+esac

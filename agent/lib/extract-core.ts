@@ -17,17 +17,37 @@ export const PAPER_EXTRACT_BIN = "/opt/paper-extract/venv/bin/paper-extract";
 export const EXTRACT_ENV = { TIKTOKEN_CACHE_DIR: "/opt/paper-extract/tiktoken" };
 export const HARNESS = { name: "paper-extract", commit: "2428939" } as const;
 
-/** Where the PDF goes in the sandbox, and the harness's paper folder for it (the folder keeps the id's dots). */
-export const pdfPath = (id: string) => `extract/${id}.pdf`;
-export const bundleDir = (id: string) => `extract/out/${id}/out`;
+/**
+ * The jail's command. The extractor's steps run the harness only through it: each stage runs as its own uid in fresh
+ * namespaces and its own cgroup, with no capabilities, no network and a read-only root, and the validate stage writes
+ * its report, its verdict and the bundle's file hashes into a folder only it can write. sandbox.ts installs it and
+ * holds the same literal; a test keeps them equal.
+ */
+export const PAPER_JAIL = "/opt/paper-extract/jail/paper-jail";
 
-/** The one command the extractor runs. Pinned by test/extract.test.ts. */
-export const extractCommand = (id: string) => `${PAPER_EXTRACT_BIN} run ${pdfPath(id)} --route pdf --out extract/out`;
+/** Where the server writes the PDF, and the paper's folder paper-jail makes from it (the folder keeps the id's dots). */
+export const pdfPath = (id: string) => `extract/${id}.pdf`;
+export const paperDir = (id: string) => `extract/out/${id}`;
+/** The harness's output: owned by the extraction stage's uid, read back only through `paper-jail list` and the hashes. */
+export const bundleDir = (id: string) => `${paperDir(id)}/out`;
+/** The validate stage's own folder, and the three files it writes there. */
+export const checkDir = (id: string) => `${paperDir(id)}/check`;
+export const REPORT = "validation_report.md";
+export const VERDICT = "verdict.json";
+export const MANIFEST = "bundle-hashes.json";
+
+/** Removes extract/ and every stage process; the first command of each extraction. */
+export const resetCommand = `${PAPER_JAIL} reset`;
+/** Makes the paper's folder from extract/<id>.pdf: raw/ and agent/ read-only to the stages, a folder per stage. */
+export const stageCommand = (id: string) => `${PAPER_JAIL} stage ${id}`;
+/** The command the extractor runs: the extraction stages, then validate in a fresh jail. Pinned by test/extract.test.ts. */
+export const extractCommand = (id: string) => `${PAPER_JAIL} run ${id} pdf`;
 /** Where the harness's output goes: eve keeps a command's whole stdout and stderr in memory, so they stay in the sandbox. */
 export const RUN_LOG = "extract/run.log";
 /**
- * coreutils timeout around the harness: TERM after 600 s, KILL 30 s later. The five measured papers took 14 to 47 s.
- * The whole command fits inside one workflow step (eve gives its workflow functions Vercel's maximum duration).
+ * coreutils timeout around the harness: TERM after 600 s, KILL 30 s later. paper-jail ends every stage process when it
+ * gets TERM, and the kernel does when paper-jail is killed. The five measured papers took 14 to 47 s. The whole command
+ * fits inside one workflow step (eve gives its workflow functions Vercel's maximum duration).
  */
 export const HARNESS_TIME_LIMIT = "timeout -k 30 600";
 /**
@@ -36,18 +56,85 @@ export const HARNESS_TIME_LIMIT = "timeout -k 30 600";
  */
 export const TIMED_OUT_EXIT_CODES: readonly number[] = [124, 137];
 /** The command the extractor's sandbox runs: the harness command under the time limit, its output sent to RUN_LOG. */
-/** Removes a report an earlier run left, so the one read after the harness runs is that run's own. */
-export const clearReportCommand = (id: string) => `rm -f ${bundleDir(id)}/validation_report.md`;
 export const runCommand = (id: string) => `${HARNESS_TIME_LIMIT} ${extractCommand(id)} > ${RUN_LOG} 2>&1`;
-/** The bundle listing's longest output; a longer one is refused, not cut short. */
+/** The listing's longest output; a longer one is refused, not cut short. */
 export const MAX_LISTING_BYTES = 256 * 1024;
 /**
- * Lists a bundle folder as `kind<TAB>bytes<TAB>path` lines (d for a folder, f for a plain file, x for anything else),
- * cut at one byte past MAX_LISTING_BYTES; with pipefail a cut listing exits non-zero. The template's smoke run runs the
- * same command on its own bundle (test/extractor-sandbox.test.ts holds them equal).
+ * The entries of the paper's out/ or check/ folder as JSON, from `paper-jail list`: it first ends every stage process,
+ * then walks the folder without following a link, and refuses a name outside its pattern, an entry the stage's uid
+ * doesn't own, a file with another link, a special file, or a tree deeper than four levels. Cut at one byte past
+ * MAX_LISTING_BYTES; with pipefail a cut listing exits non-zero. The template's smoke run runs the same command.
  */
-export const listingCommand = (dir: string) =>
-  `set -o pipefail; find ${dir} -mindepth 1 \\( -type d -printf 'd\\t0\\t%P\\n' \\) -o \\( -type f -printf 'f\\t%s\\t%P\\n' \\) -o -printf 'x\\t0\\t%P\\n' | head -c ${MAX_LISTING_BYTES + 1}`;
+export const listingCommand = (id: string, folder: "out" | "check") =>
+  `set -o pipefail; ${PAPER_JAIL} list ${id} ${folder} | head -c ${MAX_LISTING_BYTES + 1}`;
+
+export interface ListingEntry {
+  path: string;
+  type: "d" | "f";
+  bytes: number;
+}
+
+/** listing.py's JSON: `{"ok": true, "entries": [...]}` with every entry well formed, else null. */
+export function parseListing(stdout: string): ListingEntry[] | null {
+  const v = parseJsonObject(stdout);
+  if (!v || v.ok !== true || !Array.isArray(v.entries)) return null;
+  const out: ListingEntry[] = [];
+  for (const e of v.entries as unknown[]) {
+    if (!e || typeof e !== "object") return null;
+    const { path, type, bytes, ...rest } = e as Record<string, unknown>;
+    if (Object.keys(rest).length || typeof path !== "string" || !path || (type !== "d" && type !== "f")) return null;
+    if (typeof bytes !== "number" || !Number.isSafeInteger(bytes) || bytes < 0 || (type === "d" && bytes !== 0)) return null;
+    out.push({ path, type, bytes });
+  }
+  return new Set(out.map((e) => e.path)).size === out.length ? out : null;
+}
+
+/** The hash manifest's largest size. */
+export const MAX_MANIFEST_BYTES = 512 * 1024;
+
+export interface FileHash {
+  bytes: number;
+  sha256: string;
+}
+export interface Manifest {
+  out: ReadonlyMap<string, FileHash>;
+  check: ReadonlyMap<string, FileHash>;
+}
+
+/**
+ * check/bundle-hashes.json, which the validate stage writes after validating: every file under out/ and its own report
+ * and verdict, each with its size and SHA-256. Null for a refusal or any other shape.
+ */
+export function parseManifest(text: string): Manifest | null {
+  const v = parseJsonObject(text);
+  if (!v || v.ok !== true || Object.keys(v).sort().join() !== "check,ok,out") return null;
+  const map = (o: unknown): Map<string, FileHash> | null => {
+    if (!o || typeof o !== "object" || Array.isArray(o)) return null;
+    const m = new Map<string, FileHash>();
+    for (const [path, h] of Object.entries(o)) {
+      if (!h || typeof h !== "object" || Object.keys(h).sort().join() !== "bytes,sha256") return null;
+      const { bytes, sha256 } = h as Record<string, unknown>;
+      if (typeof bytes !== "number" || !Number.isSafeInteger(bytes) || bytes < 0) return null;
+      if (typeof sha256 !== "string" || !/^[0-9a-f]{64}$/.test(sha256)) return null;
+      m.set(path, { bytes, sha256 });
+    }
+    return m;
+  };
+  const out = map(v.out);
+  const check = map(v.check);
+  if (!out || !check || [...check.keys()].sort().join() !== [REPORT, VERDICT].sort().join()) return null;
+  return { out, check };
+}
+
+/** A JSON object, or null for anything else (JSON.parse also returns null, arrays and plain values). */
+export function parseJsonObject(text: string): Record<string, unknown> | null {
+  try {
+    const v: unknown = JSON.parse(text);
+    return v !== null && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : null;
+  } catch {
+    return null;
+  }
+}
 
 /**
  * The most pages a PDF may have. The five test papers run 28 to about 40 pages and took 14 to 47 s; 150 pages at the
@@ -56,11 +143,11 @@ export const listingCommand = (dir: string) =>
  */
 export const MAX_PAGES = 150;
 /**
- * poppler's page count for a PDF in the sandbox, with its own short time limit. Only the `Pages:` line is kept, and
- * the output is capped, so the PDF's metadata (title, author) never leaves the sandbox. Run by stagePaper, and by the
- * template's smoke run on its test PDF.
+ * poppler's page count for the staged PDF, run in a jail with its own short time limit. Only the `Pages:` line is kept,
+ * and the output is capped, so the PDF's metadata (title, author) never leaves the sandbox. Run by stagePaper, and by
+ * the template's smoke run on its test PDF.
  */
-export const pageCountCommand = (pdf: string) => `set -o pipefail; timeout -k 5 60 pdfinfo ${pdf} 2>/dev/null | grep '^Pages:' | head -c 256`;
+export const pageCountCommand = (id: string) => `set -o pipefail; timeout -k 5 60 ${PAPER_JAIL} pages ${id} 2>/dev/null | grep '^Pages:' | head -c 256`;
 /** The page count from pageCountCommand's output: one `Pages: <n>` line, else null. */
 export function parsePageCount(stdout: string): number | null {
   const m = /^Pages:[ \t]+(\d{1,9})\n?$/.exec(stdout);
@@ -165,6 +252,14 @@ export function classifyBundlePath(rel: string): "keep" | "crop" | "reject" {
   if (TOP.has(rel) || KEEP.some((re) => re.test(rel))) return "keep";
   if (CROP.test(rel)) return "crop";
   return "reject";
+}
+
+/**
+ * A path in out/'s listing: as classifyBundlePath, except the report. The bundle's validation_report.md comes only from
+ * the validate stage's own folder, so one under out/ refuses the bundle.
+ */
+export function classifyOutPath(rel: string): "keep" | "crop" | "reject" {
+  return rel === REPORT ? "reject" : classifyBundlePath(rel);
 }
 
 /** A part that is only code fences and whitespace: the harness found a table there but extracted no cells. */

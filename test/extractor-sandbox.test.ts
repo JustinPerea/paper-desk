@@ -4,7 +4,18 @@ import { dirname, join, resolve } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import * as core from "../agent/lib/extract-core";
-import { EXTRACT_ENV, EXTRACT_HOME, INSTALL_COMMANDS, PAPER_EXTRACT_BIN, SMOKE_COMMAND, SMOKE_SENTINEL } from "../agent/subagents/extractor/sandbox/sandbox";
+import {
+  EXTRACT_ENV,
+  EXTRACT_HOME,
+  INSTALL_COMMANDS,
+  JAIL_INSTALL_COMMANDS,
+  JAIL_USERS,
+  PAPER_EXTRACT_BIN,
+  PAPER_JAIL,
+  SMOKE_COMMAND,
+  SMOKE_ID,
+  SMOKE_SENTINEL,
+} from "../agent/subagents/extractor/sandbox/sandbox";
 
 /**
  * The extractor's sandbox: what its template installs, how it is pinned, and how sessions open it. eve's template key
@@ -41,6 +52,7 @@ test("the extractor pins the same uv build as the renderer, as literals in its o
  * member goes through sourceFilePath, under sourceDir (raw/src), in agent/lib/extract-source.ts, never into cache/ocr or
  * a folder above it. test/extract-source.test.ts holds both: raw/src is no ancestor of cache/ocr, and a member named
  * cache/ocr/… lands under raw/src while one that climbs out is refused.
+ * paper-jail's guarantees assume no model-driven command runs outside it, so this test must not loosen.
  */
 test("the extractor's model has one tool, extract_pdf, which takes only an arXiv id, and no default tools", () => {
   assert.deepEqual(readdirSync(join(ROOT, EXTRACTOR)).sort(), ["agent.ts", "instructions.md", "sandbox", "tools"]);
@@ -73,8 +85,9 @@ test("the extractor is hidden from the root model, has no default tools and open
 test("every Python package is installed from a hashed lock, and the harness offline with no build isolation", () => {
   const installs = INSTALL_COMMANDS.filter((c) => /\bpip install\b/.test(c));
   assert.equal(installs.length, 2);
-  assert.match(installs[0]!, /pip install -q --require-hashes -r \/workspace\/extract-requirements\.txt -r \/workspace\/extract-build-requirements\.txt$/);
-  assert.match(installs[1]!, /pip install -q --offline --no-deps --no-build-isolation \/tmp\/paper_extract /);
+  // bytecode compiled at install: no stage can write it into the read-only venv, so each stage would recompile every module
+  assert.match(installs[0]!, /pip install -q --compile-bytecode --require-hashes -r \/workspace\/extract-requirements\.txt -r \/workspace\/extract-build-requirements\.txt$/);
+  assert.match(installs[1]!, /pip install -q --compile-bytecode --offline --no-deps --no-build-isolation \/tmp\/paper_extract /);
   for (const lock of ["extract-requirements.txt", "extract-build-requirements.txt"]) {
     const text = read(`${WORKSPACE}/${lock}`);
     const pins = [...text.matchAll(/^([A-Za-z0-9_.-]+)==([^ \\\n]+)/gm)];
@@ -96,26 +109,57 @@ test("the tiktoken vocabulary is prewarmed into the cache every harness command 
   assert.match(warm!, /get_encoding\("o200k_base"\)/);
 });
 
-test("prepare ends with an offline smoke run of the extractor's own command", () => {
+test("prepare installs the harness, TeX and the jail, then shuts the network and runs the three smoke runs", () => {
   const prepare = sandboxSrc.slice(sandboxSrc.indexOf("prepare: async"), sandboxSrc.indexOf("const DAY_MS"));
-  const order = ["for (const command of INSTALL_COMMANDS)", 'setNetworkPolicy("deny-all")', "must(sandbox, NETWORK_PROBE)", "must(sandbox, SMOKE_COMMAND, { ...EXTRACT_ENV })"].map((s) => prepare.indexOf(s));
+  const order = [
+    "for (const command of INSTALL_COMMANDS)",
+    "for (const command of TEX_INSTALL_COMMANDS)",
+    "for (const command of JAIL_INSTALL_COMMANDS)",
+    'setNetworkPolicy("deny-all")',
+    "must(sandbox, NETWORK_PROBE)",
+    "must(sandbox, SMOKE_COMMAND, { ...EXTRACT_ENV })",
+    "must(sandbox, TEX_SMOKE_COMMAND)",
+    "must(sandbox, `${EXTRACT_HOME}/jail/jail-smoke`)",
+  ].map((s) => prepare.indexOf(s));
   assert.ok(order.every((i) => i >= 0), `prepare is missing a phase: ${order}`);
-  assert.deepEqual([...order].sort((a, b) => a - b), order, "installs, then deny-all, then the probe, then the smoke run");
-  assert.ok(SMOKE_COMMAND.includes(`${PAPER_EXTRACT_BIN} run "$S/smoke.pdf" --route pdf --out "$S/out"`));
+  assert.deepEqual([...order].sort((a, b) => a - b), order);
+});
+
+/**
+ * paper-jail and its checks are installed read-only, from the workspace folder eve hashes into the template key; the
+ * harness, the venv and the jail end up read-only to every stage.
+ */
+test("the jail is installed read-only, every file of its folder, with pinned bubblewrap and one uid per stage", () => {
+  assert.equal(PAPER_JAIL, `${EXTRACT_HOME}/jail/paper-jail`);
+  assert.deepEqual([...JAIL_USERS], ["paper-extract-stage", "paper-check-stage"]);
+  const all = JAIL_INSTALL_COMMANDS.join("\n");
+  assert.match(all, /apt-get install -y -qq --no-install-recommends bubblewrap=0\.11\.1-1ubuntu0\.3 libcap2=1:2\.75-10ubuntu2$/m);
+  for (const u of JAIL_USERS) assert.ok(all.includes(`useradd --system --user-group --no-create-home --home-dir /nonexistent --shell /usr/sbin/nologin ${u}`), u);
+  const scripts = /install -m 755 -o root -g root ([^&]+) \/opt\/paper-extract\/jail\//.exec(all)![1]!.trim().split(" ");
+  const modules = /install -m 644 -o root -g root ([^&]+) \/opt\/paper-extract\/jail\//.exec(all)![1]!.trim().split(" ");
+  assert.deepEqual([...scripts, ...modules].sort(), readdirSync(join(ROOT, WORKSPACE, "paper_jail")).filter((f) => f !== "__pycache__").sort());
+  assert.ok(modules.every((f) => f.endsWith(".py")) && scripts.every((f) => !f.endsWith(".py")));
+  assert.ok(all.includes(`sudo chown -R root:root ${EXTRACT_HOME} /workspace/paper_extract /workspace/paper_jail && sudo chmod -R go-w ${EXTRACT_HOME} /workspace/paper_extract /workspace/paper_jail`));
+});
+
+test("prepare ends with an offline smoke run of the extractor's own commands, through paper-jail", () => {
+  assert.ok(core.ARXIV_VERSIONED_ID.test(SMOKE_ID));
+  // The smoke input is the harness's own synthetic PDF, which carries no paper's licence, written where the server writes a PDF.
+  assert.ok(SMOKE_COMMAND.includes(`cp /workspace/paper_extract/harness/tests/chart_panels/synth.pdf ${core.pdfPath(SMOKE_ID)}`));
+  assert.ok(existsSync(join(ROOT, WORKSPACE, "paper_extract/harness/tests/chart_panels/synth.pdf")));
   assert.match(SMOKE_COMMAND, /\["tokenizer"\]; sys\.exit\(0 if t == "o200k_base"/);
   assert.match(SMOKE_COMMAND, /Verdict: \(PASS\|FAIL\)/);
-  // The smoke input is the harness's own synthetic PDF, which carries no paper's licence.
-  assert.ok(SMOKE_COMMAND.includes("/workspace/paper_extract/harness/tests/chart_panels/synth.pdf"));
-  assert.ok(existsSync(join(ROOT, WORKSPACE, "paper_extract/harness/tests/chart_panels/synth.pdf")));
-  // It also runs the other subcommands Paper Desk uses and checks the removals and the program allowlist in the image.
-  assert.ok(SMOKE_COMMAND.includes(`${PAPER_EXTRACT_BIN} worklist "$S/out/smoke" --json`));
-  assert.ok(SMOKE_COMMAND.includes(`${PAPER_EXTRACT_BIN} read "$S/out/smoke" --status --json`));
-  assert.match(SMOKE_COMMAND, /\["id"\]; sys\.exit\(0 if i == "smoke"/);
+  // the stages' output stays in the paper's image
+  assert.ok(SMOKE_COMMAND.includes(`test -s "extract/out/${SMOKE_ID}/log/extract.log" && test -s "extract/out/${SMOKE_ID}/log/validate.log"`));
+  // the other subcommands Paper Desk keeps, the removal, and the program allowlist in the image
+  assert.ok(SMOKE_COMMAND.includes(`${PAPER_EXTRACT_BIN} worklist "extract/out/${SMOKE_ID}" --json`));
+  assert.ok(SMOKE_COMMAND.includes(`${PAPER_EXTRACT_BIN} read "extract/out/${SMOKE_ID}" --status --json`));
+  assert.ok(SMOKE_COMMAND.includes(`sys.exit(0 if i == "${SMOKE_ID}" else`));
+  assert.ok(SMOKE_COMMAND.includes(`if ${PAPER_EXTRACT_BIN} decompose x >/dev/null 2>&1; then`));
   // OCR with the figure checks' own settings on the image's Tesseract and language data, and a hit from the OCR cache
   assert.ok(SMOKE_COMMAND.includes("words = meaning._ocr_words(img, d / \"cache\")"));
   assert.ok(SMOKE_COMMAND.includes("again = meaning._ocr_words(img, d / \"cache\")"));
   assert.match(SMOKE_COMMAND, /if not words or meaning\.WARNINGS:/);
-  assert.ok(SMOKE_COMMAND.includes(`if ${PAPER_EXTRACT_BIN} decompose x >/dev/null 2>&1; then`));
   assert.ok(SMOKE_COMMAND.includes('refused(["sh", "-c", "true"]) and refused(["/tmp/tesseract", "--version"]) and refused(["pdfinfo", "-v"], shell=True)'));
   assert.ok(SMOKE_COMMAND.includes('refused(["pdfinfo", "-v"], executable="/bin/sh") and refused(["pdfinfo", "-v"], preexec_fn=print)'));
 });
@@ -123,23 +167,28 @@ test("prepare ends with an offline smoke run of the extractor's own command", ()
 test("the smoke run reruns the paper with a sentinel in the unpublished agent files and fails on any trace of it", () => {
   const lines = SMOKE_COMMAND.split("\n");
   const at = (needle: string) => lines.findIndex((l) => l.includes(needle));
-  // the sentinel files go into the run's own scratch paper folder, under $S
-  assert.ok(lines.includes('M=$(mktemp) && L=$(mktemp) && W="$S/out/smoke" && mkdir -p "$W/agent"'));
-  for (const name of ["claims.json", "measure_disputes.json", "ocr_misreads.json"])
-    assert.ok(lines.some((l) => l.startsWith("printf ") && l.includes(SMOKE_SENTINEL) && l.endsWith(`>"$W/agent/${name}"`)), name);
+  const A = `extract/out/${SMOKE_ID}/agent`;
+  // the paper is staged again, and the sentinel files go into its agent folder
+  const restage = lines.lastIndexOf(`${PAPER_JAIL} stage ${SMOKE_ID}`);
+  assert.ok(restage > lines.indexOf(`${PAPER_JAIL} stage ${SMOKE_ID}`));
+  for (const name of ["claims.json", "measure_disputes.json", "ocr_misreads.json"]) {
+    const l = lines.findIndex((l) => l.startsWith("printf ") && l.includes(SMOKE_SENTINEL) && l.endsWith(`>"${A}/${name}"`));
+    assert.ok(l > restage, name);
+  }
   // the rerun must pass, and out/ must hold the sentinel nowhere; the failure names files, never a line
-  assert.ok(at(`${PAPER_EXTRACT_BIN} run "$W" --route pdf --out "$S/out"`) > at("printf "));
-  assert.ok(at("sentinel run: the report is not PASS") > at(`${PAPER_EXTRACT_BIN} run "$W"`));
+  const rerun = lines.lastIndexOf(lines.filter((l) => l.startsWith(core.runCommand(SMOKE_ID))).at(-1)!);
+  assert.ok(rerun > at("printf "));
+  assert.ok(at("sentinel run: the report is not PASS") > rerun);
   // the report shows each sentinel file was read: the claim checked, each excuse file's entry counted under the
   // synthetic paper's one figure, unnumbered1 (an id it lacks would be read by no check)
   assert.ok(at("section 4 did not check the claim") > at("sentinel run: the report is not PASS"));
   for (const name of ["measure_disputes.json", "ocr_misreads.json"]) {
     assert.ok(at(`section 5 did not count agent/${name}`) > at("sentinel run: the report is not PASS"), name);
-    assert.ok(lines.some((l) => l.startsWith("printf ") && l.includes('{"unnumbered1":[') && l.endsWith(`>"$W/agent/${name}"`)), name);
+    assert.ok(lines.some((l) => l.startsWith("printf ") && l.includes('{"unnumbered1":[') && l.endsWith(`>"${A}/${name}"`)), name);
   }
-  assert.ok(lines.includes(`H=$(cd "$B" && grep -rlF -e ${SMOKE_SENTINEL} -e 7.31337 .) || test $? = 1`));
-  // after the scratch folder is gone, no file written since the rerun began holds it either
-  assert.ok(at('rm -rf "$S"') < at('-newer "$M"'));
+  assert.ok(lines.includes(`H=$(cd "extract/out/${SMOKE_ID}/out" && grep -rlF -e ${SMOKE_SENTINEL} -e 7.31337 .) || test $? = 1`));
+  // once extract/ is reset, no file written since the rerun began holds it either
+  assert.ok(lines.lastIndexOf(`${PAPER_JAIL} reset`) < at('-newer "$M"'));
   assert.ok(at('-newer "$M"') < at("sentinel left after the smoke run in:"));
   assert.ok(lines.at(-1)!.startsWith('if test -n "$H"; then echo "sentinel left after the smoke run in:"'));
   // nothing the template ships holds the sentinel, so only a run could leave one
@@ -151,13 +200,18 @@ test("the smoke run reruns the paper with a sentinel in the unpublished agent fi
 test("the smoke run sends the extractor code's own commands, so the template build proves them on the image's tools", () => {
   // The literals in sandbox.ts equal extract-core.ts's commands; a change to either must change both, which rebuilds
   // the template and reruns this smoke run.
-  assert.ok(SMOKE_COMMAND.includes(`${core.HARNESS_TIME_LIMIT} ${PAPER_EXTRACT_BIN} run "$S/smoke.pdf" --route pdf --out "$S/out"`), "the harness under its time limit");
-  assert.ok(SMOKE_COMMAND.includes(`P=$(${core.pageCountCommand('"$S/smoke.pdf"')})`), "the page count");
-  assert.ok(SMOKE_COMMAND.includes(`L=$(${core.listingCommand('"$B"')})`), "the bundle listing");
+  const lines = SMOKE_COMMAND.split("\n");
+  assert.ok(lines.includes(core.resetCommand), "reset");
+  assert.ok(lines.includes(core.stageCommand(SMOKE_ID)), "stage");
+  assert.ok(SMOKE_COMMAND.includes(`P=$(${core.pageCountCommand(SMOKE_ID)})`), "the page count");
+  assert.ok(lines.includes(`${core.runCommand(SMOKE_ID)} || true`), "the run under its time limit");
+  assert.ok(SMOKE_COMMAND.includes(`LC=$(${core.listingCommand(SMOKE_ID, "check")})`), "the check listing");
+  assert.ok(SMOKE_COMMAND.includes(`LO=$(${core.listingCommand(SMOKE_ID, "out")})`), "the out listing");
   // timeout's exit status when it stops a command is the one runExtraction reads as the time limit.
   assert.ok(core.TIMED_OUT_EXIT_CODES.includes(124));
   assert.ok(SMOKE_COMMAND.includes('rc=0; timeout -k 1 1 sleep 5 || rc=$?; test "$rc" = 124'));
-  // The listing check needs the files uploadBundle requires, and sizes that match the files.
-  assert.match(SMOKE_COMMAND, /\{"paper\.md", "index\.json", "validation_report\.md"\} <= names/);
-  assert.match(SMOKE_COMMAND, /int\(r\[1\]\) != os\.path\.getsize/);
+  // The bundle check is uploadBundle's: the two listings, the hashes, the same files, sizes and SHA-256s.
+  assert.ok(SMOKE_COMMAND.includes('assert files.keys() == m["out"].keys()'));
+  assert.ok(SMOKE_COMMAND.includes('listed[name] == h["bytes"] == len(data) and hashlib.sha256(data).hexdigest() == h["sha256"]'));
+  assert.ok(SMOKE_COMMAND.includes('"validation_report.md" not in files'));
 });
