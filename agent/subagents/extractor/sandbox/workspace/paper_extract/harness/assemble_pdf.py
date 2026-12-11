@@ -200,7 +200,8 @@ def raw_spans(pno):
 
 
 _line_cache = {}      # id(line) -> (line, spans): the entry holds the line, so its id is not reused while cached
-_runin = {}           # id(box) → the bold title its paragraph opens with, run into the text (written in bold below)
+_runin = {}           # id(box) -> (box, the bold title its paragraph opens with, run into the text; written in bold
+                      # below): the entry holds the box, so its id is not reused while cached, as in _line_cache
 
 
 def fold_accents(t):
@@ -260,8 +261,8 @@ def box_lines(b, pno):
                 parts.append(t)
         out.append(unicodedata.normalize("NFC", radical_groups(merge_scripts("".join(parts).strip()), l["bbox"], pno)))
     if b.boxclass == "text" and b.textlines:
-        _runin[id(b)] = runin_title(line_spans(b.textlines[0], pno),
-                                    line_spans(b.textlines[1], pno) if len(b.textlines) > 1 else ())
+        _runin[id(b)] = (b, runin_title(line_spans(b.textlines[0], pno),
+                                        line_spans(b.textlines[1], pno) if len(b.textlines) > 1 else ()))
     return [x for x in out if x]
 
 
@@ -1308,7 +1309,7 @@ for it in items:
     flush()
     # a paragraph that opens with a bold title run into its text keeps it run in, in bold ("**Abstract.** …"),
     # as the TeX route writes \paragraph; a figure or table caption the layout model classed as text keeps its form
-    title = _runin.get(id(it.get("box")))
+    title = _ri[1] if (_ri := _runin.get(id(it.get("box")))) and _ri[0] is it.get("box") else None
     if title and text.startswith(title + " ") and not CAPTION.match(text):
         text = f"**{title}** {text[len(title) + 1:]}"
     para = text

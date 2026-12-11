@@ -78,7 +78,8 @@ WANT = {"join_lines", "carry_on", "join_split_refs", "fold_accents", "clean_text
 A = {"re": re, "unicodedata": unicodedata, "hyphenation": hy, "ACCENTS": pdftext.ACCENTS,
      "text_dict": pdftext.text_dict, "cmex_text": cmex_text, "EVIDENCE": hy.Evidence(),
      "line_spans": lambda l, pno: l["spans"], "span_text": lambda s, pno, k, sp: s["text"],
-     "merge_scripts": lambda t: t, "radical_groups": lambda t, lbox, pno: t}
+     "merge_scripts": lambda t: t, "radical_groups": lambda t, lbox, pno: t,
+     "_runin": {}, "runin_title": pdftext.runin_title}
 exec(compile(ast.Module(body=[n for n in ast.parse(src).body if isinstance(n, ast.FunctionDef) and n.name in WANT],
                         type_ignores=[]), "assemble_pdf.py", "exec"), A)
 
