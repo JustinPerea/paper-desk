@@ -6,9 +6,11 @@ Public repo: eve Builder Challenge entry. Read `README.md` for what the code doe
 
 ```bash
 npm ci --ignore-scripts
-npm test          # node:test via tsx
+npm test          # node:test via tsx, offline (see below)
 npm run typecheck
 ```
+
+`npm test` loads `test/support/offline.ts` first, which refuses every connection except loopback and removes the model keys. A bare `node --test <file>` skips it; run one file with `node --import tsx --import ./test/support/offline.ts --test test/<file>.test.ts`. Tests start Python only through `runPython` in `test/support/python.ts` (`test/offline.test.ts` fails otherwise).
 
 ## Rules
 
