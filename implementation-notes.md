@@ -1792,3 +1792,5 @@ Rules beyond the limits: regular files and directories only (every other typefla
   - Ruling E changed 20 truth tokens, all at marks: q̄ ×6 (2611.27106v1), c̄ ×5 (2611.33402v1), φ̄ ×5 and "ˆpr" ×2
     (2611.26897v1), İsmail and İlkan (2611.33896v1, lower-cased "i̇"). The text family's leftovers on the twelve
     bundles changed only at those sites.
+  - A display's `letters` read the same way: a letter keeps the combining marks after it, so 2611.33402v1's display 1
+    holds c̄c̄ (it held cc, while ḡ already read whole) and 2611.26897v1's display 7 holds φ̄φ̄.
