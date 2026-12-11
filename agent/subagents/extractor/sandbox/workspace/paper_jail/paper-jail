@@ -276,22 +276,27 @@ case "$step" in
     if [ ! -e "$p/raw/no_tex_source" ] && [ ! -d "$p/raw/src" ]; then
       printf 'local PDF input (%s.pdf): using the PDF route\n' "$id" > "$p/raw/no_tex_source"
     fi
-    # an earlier round's marker never stands for this one
-    rm -f -- "$p/work/stopped_before_validate.json"
+    # an earlier round's marker never stands for this one: the extraction must write its own after this stamp, in the
+    # root-only folder. The earlier marker stays, since the tex_verdict rerun checks it before changing anything.
+    marker=$p/work/stopped_before_validate.json stamp=$IMAGE_HOME/$id.run-stamp
+    image_home
+    touch -- "$stamp"
     rc=0 DIE_CODE=4
     # the staged paper folder is the input, so cli.py starts from raw/ as staged and runs no fetch of its own
     logged "$id" extract "$EXTRACT_USER" "$p/work" "$p/out" "$p/build" -- \
       "$VENV/bin/paper-extract" run "$p" --route "$route" --stop-before-validate "${fallback[@]}" || rc=$?
     idle
-    # the extraction stages end by stopping before validate: exit 3 and the marker, written last
-    [ $rc = 3 ] && [ -f "$p/work/stopped_before_validate.json" ] && [ ! -L "$p/work/stopped_before_validate.json" ] ||
-      die "the extraction stages failed (exit $rc)"
+    # the extraction stages end by stopping before validate: exit 3 and a marker of their own, a regular file whose
+    # inode changed after the stamp (the kernel sets that time; cli.py writes the marker last and renames it in place)
+    fresh=$(find "$marker" -maxdepth 0 -type f -newercm "$stamp" 2>/dev/null) || fresh=
+    rm -f -- "$stamp"
+    [ $rc = 3 ] && [ -n "$fresh" ] || die "the extraction stages failed (exit $rc)"
     # the marker's route reason, read in the extraction uid's jail and matched here against cli.py's closed set; it only
     # chooses between exits 5 and 6 when validate stops without a verdict
     reason=$(set -o pipefail; jail "$EXTRACT_USER" route-reason -- "$PY" -I -c '
 import json, sys
 r = json.load(open(sys.argv[1])).get("route_reason")
-print(r if isinstance(r, str) else "")' "$p/work/stopped_before_validate.json" | head -c 64) || reason=
+print(r if isinstance(r, str) else "")' "$marker" | head -c 64) || reason=
     idle
     [[ $reason =~ $ROUTE_REASON_RE ]] || reason=
     validate_stage "$id" "$reason"
