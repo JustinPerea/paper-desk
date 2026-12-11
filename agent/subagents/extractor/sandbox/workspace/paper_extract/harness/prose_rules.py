@@ -272,7 +272,10 @@ def witnessed(num, paper, vals, exact, pdf_text="", chart_text="", pdf_words=fro
         # the word, the word without hyphens, or the piece of it (between - / :) this number is in (ABC123-like);
         # an id or file name counts only as that piece (figures/fig3.md), so it vouches for no other number in the word
         cands = {num.word, _dehyphen(num.word), num.part}
-        if cands & pdf_words or re.sub(r"\.[a-z0-9]{1,5}$", "", num.part or "").strip("_") in ids:
+        # a file extension has a letter in it (.md, .json, .pdf), so "fig1.77" is not fig1 plus an extension, and the
+        # number must lie inside the id itself
+        stem = re.sub(r"\.(?=[0-9]*[a-z])[a-z0-9]{1,5}$", "", num.part or "").strip("_")
+        if cands & pdf_words or (stem in ids and num.text in stem):
             return "pdf"
         if cands & chart_words:
             return "chart"

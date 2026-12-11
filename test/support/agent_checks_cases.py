@@ -120,6 +120,8 @@ PROSE = {
     # each piece of a word stands for its own number: printed 0.42 vouches for no 0.4, an id for no other number
     "number beside a printed number in one word": append("agent/equations/eq1.md", "The range is 0.42-0.4.\n"),
     "number in a path beside an id": append("agent/equations/eq1.md", "See 0.77/fig1.md.\n"),
+    "number running on from an id": append("agent/equations/eq1.md", "See fig1.77 for the gain.\n"),
+    "id with a file extension": append("agent/equations/eq1.md", "See figures/fig1.md and eq1.json.\n"),
     # the link rule and the number rule read the same normalized text, so an allowed link hides no number
     "number glued to an own link": append("agent/header.md", "https://arxiv.org/abs/2611.00001\ufe640.77\n"),
     "number only in an unlisted chart file": lambda P: (

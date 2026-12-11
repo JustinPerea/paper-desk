@@ -85,6 +85,7 @@ test("a number nothing but the agent vouches for fails", { skip: !hasPython }, (
     "number equal to a legend position",
     "number beside a printed number in one word",
     "number in a path beside an id",
+    "number running on from an id",
     "number glued to an own link",
   ]) {
     assert.deepEqual(at(p, name).fails, [NUMBERS], name);
@@ -93,9 +94,9 @@ test("a number nothing but the agent vouches for fails", { skip: !hasPython }, (
   assert.match(report, /neither 1: \['0\.93'\]/);
 });
 
-test("a printed or measured number passes: in a printed word, before a unit, in a running head, the paper's own arXiv id, an error bar's end", { skip: !hasPython }, () => {
+test("a printed or measured number passes: in a printed word, before a unit, in a running head, the paper's own arXiv id, an error bar's end, a manifest id as a file name", { skip: !hasPython }, () => {
   const p = run().prose;
-  for (const name of ["printed word with digits", "number printed with a unit", "number only in a running head", "arXiv id in overview", "error bar end"]) {
+  for (const name of ["printed word with digits", "number printed with a unit", "number only in a running head", "arXiv id in overview", "error bar end", "id with a file extension"]) {
     assert.deepEqual(at(p, name).fails, [], name);
   }
 });
