@@ -27,7 +27,7 @@ export const REGISTRY_FILE = fileURLToPath(new URL(`../${REGISTRY_PATH}`, import
 export const SLOT_TYPES = [
   "text", "figure-text", "int", "number", "version", "equation-id", "figure-source-id", "page", "page-list", "pages",
   "arxiv-id", "submitted", "updated", "categories", "licence", "arxiv-comment", "authors", "arxiv-title", "source-file",
-  "bundle-path", "bundle-paths", "figure-number", "figure-label", "figure-page", "table-number", "table-label",
+  "bundle-path", "bundle-paths", "figure-number", "figure-label", "figure-page", "figure-phrase", "plot-header", "table-number", "table-label",
   "table-page", "cell", "column", "equation-number", "cite-label",
 ] as const;
 export type SlotType = (typeof SLOT_TYPES)[number];
@@ -81,6 +81,8 @@ export interface SlotValue {
   name: string;
   type: SlotType;
   value: string;
+  /** For a pipe table's header or body cell, its column, 0 for the first. */
+  column?: number;
 }
 
 interface Group {
@@ -618,8 +620,8 @@ export function readPaper(reg: Registry, md: string): Reading {
         const rows = b.content.filter((r) => !/^\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)*\|?\s*$/.test(r));
         const [head, ...body] = rows.map(pipeCells);
         const slots: SlotValue[] = [
-          ...(head ?? []).map((v) => ({ name: "header", type: part.header, value: v })),
-          ...body.flat().map((v) => ({ name: "cell", type: part.cells, value: v })),
+          ...(head ?? []).map((v, column) => ({ name: "header", type: part.header, value: v, column })),
+          ...body.flatMap((row) => row.map((v, column) => ({ name: "cell", type: part.cells, value: v, column }))),
         ];
         segments.push({ block: b, form, part: "table", slots, scope, header: head ?? [], cells: body.flat() });
         k++;

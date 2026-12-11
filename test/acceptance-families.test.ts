@@ -1,4 +1,4 @@
-import { deepEqual, equal, ok } from "node:assert/strict";
+import { deepEqual, equal, match, ok } from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { describe, it } from "node:test";
@@ -317,5 +317,65 @@ describe("reference keys in running text (ruling A)", () => {
     const v = page(truth("references byr43 ada byron notes 1843 tur50 alan turing machines 1950"), md(["Byr43", "Tur50"]));
     equal(v?.pass, false);
     ok(v?.reason.includes('"byr43"') && v.reason.includes("leaves out"), v?.reason);
+  });
+});
+
+describe("pgfplots data blocks (2611.33402v1 Figures 2 to 5, TeX route; the coordinator's ruling on restated labels)", () => {
+  const id = "2611.33402v1";
+  const truth = textTruth(id);
+  const md = plusFigureLists(paperMd("tex", id));
+  const FIGS = ["Figure 2", "Figure 3", "Figure 4", "Figure 5"];
+  const grade = (m: string) => {
+    const r = readPaperText(reg, m, truth);
+    const ctx = { id, pages: truth.pages, arxiv: null, references: null, grids: [], text: truth, running: r.pdf.words, dir: null };
+    const vs = [...checkFigureText(truth, r), ...checkSlots(r.reading, ctx)];
+    return (family: string, item: string) => vs.find((v) => v.family === family && v.item === item) ?? fail(`${family} ${item}`);
+  };
+  const fail = (m: string): never => {
+    throw new Error(m);
+  };
+  /** The 1-based number of the first line from `after` that is exactly `l`. */
+  const at = (l: string, after = 0): number => {
+    const n = md.split("\n").findIndex((x, i) => i >= after && x === l);
+    ok(n >= 0, l);
+    return n + 1;
+  };
+  const head2 = "| Cost per build ($) | series 1 | Single model | Lead + subtask plan | series 4 | Oracle router | Jev router | Unguided | Partial routing | series 9 | series 10 |";
+  const base = grade(md);
+
+  it("read the labels and header cells as phrases each figure prints, adding nothing to its text", () => {
+    for (const f of FIGS) equal(base("figure-text", f).pass, true, `${f}: ${base("figure-text", f).reason}`);
+    equal(base("slot", "figure-phrase").reason, "all 8 read as the truth says");
+    equal(base("slot", "plot-header").reason, "all 27 read as the truth says");
+  });
+  it("fail Figure 2 when its figure-text list leaves out a label the data block repeats", () => {
+    const n = at("+ Cost per build ($)", at(head2));
+    const g = grade(editLine(md, n, () => "+ ViBench"));
+    equal(g("figure-text", "Figure 2").pass, false);
+    match(g("figure-text", "Figure 2").reason, /leaves out \("cost per build"\)/);
+  });
+  it("fail an axis label or a header cell the figure doesn't print, the writer's \"x\" included", () => {
+    const axis = grade(editLine(md, at("x-axis: Cost per build ($) · y-axis: ViBench score"), (l) => l.replace("Cost per build", "Cost per run")));
+    match(axis("slot", "figure-phrase").reason, /^1 of 8 wrong: L248 label: "Cost per run \(\$\)" is not a phrase Figure 2 prints$/);
+    const cell = grade(editLine(md, at(head2), (l) => l.replace("| Single model |", "| Solo model |")));
+    match(cell("slot", "plot-header").reason, /^1 of 27 wrong: L250 header: "Solo model" is not a phrase Figure 2 prints$/);
+    const x = grade(editLine(md, at(head2), (l) => l.replace("| Cost per build ($) |", "| x |")));
+    match(x("slot", "plot-header").reason, /"x" is not a phrase Figure 2 prints/);
+  });
+  it("read \"series {k}\" only as the header of the k-th plot column", () => {
+    const off = grade(editLine(md, at(head2), (l) => l.replace("| series 4 |", "| series 5 |")));
+    match(off("slot", "plot-header").reason, /"series 5" heads plot column 4; "series \{k\}" names only the k-th plot column/);
+    const x = grade(editLine(md, at(head2), (l) => l.replace("| Cost per build ($) |", "| series 1 |")));
+    match(x("slot", "plot-header").reason, /"series 1" heads the x column/);
+  });
+  it("read \"series {k}\" anywhere else as figure text, which fails as unprinted", () => {
+    const n = at("+ ViBench score", at(head2));
+    const g = grade(editLine(md, n, (l) => `${l}\n+ series 3`));
+    equal(g("figure-text", "Figure 2").pass, false);
+    match(g("figure-text", "Figure 2").reason, /doesn't print \(L\d+ "series 3"\)/);
+  });
+  it("don't yet catch \"series {k}\" over a plot the figure gives a legend entry (not covered: the truth doesn't tie entries to plots)", () => {
+    const g = grade(editLine(md, at(head2), (l) => l.replace("| Single model |", "| series 2 |")));
+    equal(g("slot", "plot-header").pass, true);
   });
 });

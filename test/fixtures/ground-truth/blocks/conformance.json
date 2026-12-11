@@ -295,17 +295,17 @@
    "expect": [
     [
      "label",
-     "figure-text",
+     "figure-phrase",
      "Loss"
     ],
     [
      "label",
-     "figure-text",
+     "figure-phrase",
      "Training step"
     ],
     [
      "label",
-     "figure-text",
+     "figure-phrase",
      "Loss (nats)"
     ]
    ]

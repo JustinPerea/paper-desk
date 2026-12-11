@@ -163,6 +163,14 @@
       "pattern": "[0-9]+",
       "check": "the page the truth prints the scope figure on"
     },
+    "figure-phrase": {
+      "pattern": "[^\\n]+?",
+      "check": "a restatement of what the scope figure prints: its words stand in a row among the figure's words (among the running words under an unnumbered head); it adds nothing to the figure's text, which a figure-text list carries"
+    },
+    "plot-header": {
+      "pattern": "[^\\n]+?",
+      "check": "a header cell of a pgfplots data table: a figure-phrase, or \"series {k}\" in the k-th plot column (column 0 holds x), the writer's name for a plot the figure doesn't name"
+    },
     "table-number": {
       "pattern": "S?[0-9]+",
       "check": "a table the truth lists; it opens the table scope"
@@ -653,15 +661,16 @@
               },
               "separator": " · "
             },
-            "label": "figure-text"
+            "label": "figure-phrase"
           }
         },
         {
           "pipe_table": true,
-          "header": "figure-text",
+          "header": "plot-header",
           "cells": "number"
         }
       ],
+      "note": "the axis labels and header cells restate what the figure prints, and each must be a phrase it prints; they add nothing to the figure's text, which its figure-text list carries. \"series {k}\" is the writer's name for a plot the figure doesn't name, valid only as the header of the k-th plot column; anywhere else it is figure text, and fails as unprinted. A header the figure doesn't print fails, the writer's \"x\" over an unlabelled x axis included. Not covered yet: a \"series {k}\" over a plot the figure gives a legend entry, since the truth doesn't tie legend entries to plots",
       "writers": [
         "assemble.py:100-117",
         "prepare_tex.py:949-956"

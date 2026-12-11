@@ -1871,3 +1871,18 @@ Rules beyond the limits: regular files and directories only (every other typefla
 - The full npm test through cpu-turn passed but for one wall-clock test (`parser-coverage.test.ts`, a 100 ms limit,
   170 ms at load 21 on 18 cores; 14 ms alone). This branch doesn't touch it, and the build lane's CPU-clock change
   covers it.
+- The proof table left two questions on how blocks.json reads a form. The coordinator's rulings (2026-12-11):
+  - A pgfplots data block (TeX-route 2611.33402v1 Figures 2 to 5) restates labels the figure prints: the axis line
+    and the table's header row. Both read as figure text, so each label counted twice beside the figure's vector-text
+    list, and the header's "series 1", "series 4" and so on named plots the figure doesn't name. The axis labels are now
+    `figure-phrase` slots and the header cells `plot-header` slots: checked restatements, whose words must stand in a
+    row among the figure's words (a truth join read either way), and which add nothing to the figure's text. "series
+    {k}" is valid only as the header of the k-th plot column (column 0 holds x); anywhere else it is figure text and
+    fails as unprinted. A header the figure doesn't print fails, the writer's "x" over an unlabelled x axis included
+    (no case in the six). Not covered yet: a "series {k}" over a plot the figure gives a legend entry, since the truth
+    doesn't tie legend entries to plots; a test pins that it passes. With the figure lists in the registry's "+" form,
+    the four figures pass (64, 53, 41 and 37 words), and the 8 labels and 27 header cells pass their slot checks.
+    Pipe-table slot values now carry their column. The Python reader takes slot types from the registry, so it needed
+    no code change; its conformance case for the axis line expects the new type.
+  - A one-character raised run written bare ("^1Dhillon", "τ^2-Bench") stays a TeX writer defect: ^{…} is the
+    registry's only raised form.

@@ -4,10 +4,10 @@
  */
 import { lstatSync } from "node:fs";
 import { join } from "node:path";
-import { cellKey, renderedCell, type TableGridTruth } from "./acceptance-tables.ts";
+import { cellKey, renderedCell, type TableGridTruth, unescapeMarkdown, unwrapEmphasis } from "./acceptance-tables.ts";
 import { SLOT_TYPES, type Reading, type Scope, type SlotType, type SlotValue } from "./acceptance-registry.ts";
 import { hyphenTokens } from "./acceptance-hyphens.ts";
-import type { TextTruth } from "./acceptance-text.ts";
+import { type TextTruth, truthWords } from "./acceptance-text.ts";
 
 /**
  * Why `rel` is not a regular file of the bundle at `dir`, or null if it is: a relative path of non-empty components,
@@ -82,6 +82,43 @@ const isPage = (c: SlotContext, v: string): boolean => /^[0-9]+$/.test(v) && Num
 const equal = (what: string, want: string | null, v: string): string | null =>
   want === null ? `the truth has no ${what}` : v === want ? null : `"${v}", the truth's ${what} is "${want}"`;
 
+/**
+ * Whether the check tokens of `phrase` stand in a row in `words`, a word the truth marks as continuing the one before it
+ * read either apart or joined ("top-" "p" or "top-p"). An empty phrase stands anywhere.
+ */
+export function inARow(phrase: readonly string[], words: readonly string[], joins: ReadonlySet<number>): boolean {
+  const from = (i: number, k: number): boolean => {
+    if (k === phrase.length) return true;
+    if (i >= words.length) return false;
+    if (words[i] === phrase[k] && from(i + 1, k + 1)) return true;
+    let w = words[i] as string;
+    for (let j = i + 1; j < words.length && joins.has(j); j++) {
+      w += words[j] as string;
+      if (w === phrase[k] && from(j + 1, k + 1)) return true;
+    }
+    return false;
+  };
+  for (let i = 0; i < words.length || i === 0; i++) if (from(i, 0)) return true;
+  return false;
+}
+
+/**
+ * Why a restatement of what a figure prints (a pgfplots data block's axis label or header cell) is not a phrase it
+ * prints, or null: its words must stand in a row among the figure's words, or among the running words under an
+ * unnumbered head, as figure text is read there. It adds nothing to the figure's text, which the figure-text list carries.
+ */
+function phraseProblem(v: SlotValue, s: Scope, c: SlotContext): string | null {
+  const phrase = hyphenTokens(unescapeMarkdown(unwrapEmphasis(v.value)));
+  if (s?.kind === "unnumbered") return inARow(phrase, c.running, new Set()) ? null : `"${v.value}" is not printed in the running text`;
+  const f = scopeFigure(c, s);
+  if (!f) return `"${v.value}" is not under the head of a figure the PDF prints`;
+  const t = truthWords(c.text.runs, (x) => x.c === "f" && x.in === f.label);
+  return inARow(phrase, t.words, t.marks.joins) ? null : `"${v.value}" is not a phrase ${f.label} prints`;
+}
+
+/** The writer's name for a plot the figure doesn't name: "series {k}" in the k-th plot column (column 0 holds x). */
+const SERIES = /^series ([0-9]+)$/;
+
 /** For one value, what is wrong with it, or null. The table holds every checked type. */
 type Check = (v: SlotValue, scope: Scope, c: SlotContext) => string | null;
 
@@ -118,6 +155,13 @@ export const SLOT_CHECKS: Readonly<Record<Exclude<SlotType, "text" | "figure-tex
     const f = scopeFigure(c, s);
     if (!f) return `page ${v.value} is not under the head of a figure the PDF prints`;
     return Number(v.value) === f.page ? null : `page ${v.value}, ${f.label} is printed on page ${f.page}`;
+  },
+  "figure-phrase": phraseProblem,
+  "plot-header": (v, s, c) => {
+    const m = SERIES.exec(spaced(v.value));
+    if (m === null) return phraseProblem(v, s, c);
+    if (v.column === undefined || v.column < 1) return `"${v.value}" heads the x column; "series {k}" names only the k-th plot column`;
+    return Number(m[1]) === v.column ? null : `"${v.value}" heads plot column ${v.column}; "series {k}" names only the k-th plot column`;
   },
   "table-number": (v, _s, c) => (c.text.tables.some((t) => tableNo(t.label) === v.value) ? null : `Table ${v.value}: the PDF prints no such table`),
   "table-label": (v, s, c) => {

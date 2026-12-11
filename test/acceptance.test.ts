@@ -319,6 +319,8 @@ describe("acceptance checks on the PR #38 bundle (a record of known defects)", (
     ["slot", "figure-number", true],
     ["slot", "figure-label", true],
     ["slot", "figure-page", true],
+    ["slot", "figure-phrase", true], // no pgfplots data block in the fixture
+    ["slot", "plot-header", true],
     ["slot", "table-number", true],
     ["slot", "table-label", true],
     ["slot", "table-page", false], // line 363 says Table 3 is printed across pages 7-8; truth p7 prints it on one page (its part holds Table 4's p8 grid too)
