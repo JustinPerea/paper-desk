@@ -428,7 +428,7 @@ test("TeX finds formats only in the distribution's trees, never one the build ho
 test("a biber.conf or .biber.conf in the source cannot send biber's output out of the build (where biber is installed)", skip, (t) => {
   const real = runRules().real as Record<string, any>;
   if (!real.biber_conf) return t.skip("no pdflatex, biber or biblatex on this machine");
-  assert.deepEqual(real.biber_conf, { code: 0, bibliography: "biber", bbl_in_build: true, away_files: [] });
+  assert.deepEqual(real.biber_conf, { code: 0, bibliography: "biber", stdout: [], bbl_in_build: true, away_files: [] });
 });
 
 test("only build_tex (its page count) and prepare_tex (label pages) read the PDF the TeX route compiles", () => {

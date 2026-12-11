@@ -14,11 +14,13 @@ import {
   type Next,
   PDF_EXTRACT_WORST_S,
   PDF_ROUTE_REASONS,
-  PDF_VALIDATE_WORST_S,
   routeRecord,
   type RouteState,
   STOP_S,
+  texCallSeconds,
   texOutcome,
+  texValidateSeconds,
+  VALIDATE_WORST_S,
 } from "../agent/lib/route-plan";
 
 /**
@@ -40,9 +42,35 @@ test("cli.py's exit code and reasons are route-plan.ts's", () => {
   assert.deepEqual([...FALLBACK_REASONS], tuple("FALLBACK_REASONS"));
   const grace = Number(/^GRACE_S = ([\d.]+)$/m.exec(readFileSync(join(HARNESS, "safe_exec.py"), "utf8"))?.[1]);
   assert.equal(STOP_S, 3 * grace);
-  assert.equal(FALLBACK_NEED_S, 2 * JAIL_START_S + PDF_EXTRACT_WORST_S + STOP_S + PDF_VALIDATE_WORST_S);
+  assert.equal(FALLBACK_NEED_S, 2 * JAIL_START_S + PDF_EXTRACT_WORST_S + STOP_S + VALIDATE_WORST_S);
   // cli.py no longer holds a time plan: the server does
   assert.doesNotMatch(CLI, /HARNESS_LIMIT_S|FALLBACK_NEED|TEX_BUDGET|_tex_deadline/);
+});
+
+test("texCallSeconds and texValidateSeconds: a TeX call and its validate, stopped or not, leave the PDF route its time", () => {
+  assert.equal(texValidateSeconds(), VALIDATE_WORST_S);
+  // what a TeX call that can still fall back needs besides its own limit
+  const need = JAIL_START_S + (JAIL_START_S + VALIDATE_WORST_S + STOP_S) + FALLBACK_NEED_S;
+  assert.equal(texCallSeconds(need), 0, "exactly enough time: a window of 0");
+  assert.ok(texCallSeconds(need - 0.1) < 0, "0.1 s short: no TeX call");
+  assert.ok(texCallSeconds(-5) < 0, "negative time left");
+  assert.equal(texCallSeconds(600), 600 - need, "a fresh extraction's window");
+  const auto = (s: Partial<RouteState>) => decide({ requested: "auto", sourceStaged: true, tex: null, texVerdict: null, secondsLeft: 600, ...s });
+  for (const before of [need, need + 0.5, 600]) {
+    const w = texCallSeconds(before);
+    const at = `${before} s left before the TeX call`;
+    // the TeX call stopped at its limit, its stop as slow as it can be
+    assert.deepEqual(auto({ tex: "time_limit", secondsLeft: before - JAIL_START_S - w - STOP_S }), { next: "run_pdf", reason: "tex_over_budget" }, at);
+    // a bundle at the limit, then a validate that takes its whole bound and FAILs
+    const afterTex = before - JAIL_START_S - w;
+    assert.deepEqual(auto({ tex: "bundle", texVerdict: "FAIL", secondsLeft: afterTex - JAIL_START_S - texValidateSeconds() }), { next: "run_pdf", reason: "tex_verdict" }, at);
+    // a bundle at the limit, then a validate stopped at its limit (no verdict), its stop as slow as it can be
+    const left = afterTex - JAIL_START_S - texValidateSeconds() - STOP_S;
+    assert.ok(left >= FALLBACK_NEED_S, at);
+    assert.deepEqual(auto({ tex: "bundle", texVerdict: "none", secondsLeft: left }), { next: "run_pdf", reason: "tex_verdict" }, at);
+    // the bound is tight: half a second more of validate leaves too little
+    assert.deepEqual(auto({ tex: "bundle", texVerdict: "none", secondsLeft: left - 0.5 }), { next: "stop", reason: "no_time_for_fallback" }, at);
+  }
 });
 
 test("texOutcome: 3 is a bundle, 124 and 137 the time limit, anything else no bundle", () => {

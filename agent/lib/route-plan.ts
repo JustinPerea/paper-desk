@@ -31,19 +31,45 @@ export type PdfRouteReason = (typeof PDF_ROUTE_REASONS)[number];
 /** The PDF route's reasons that mean the TeX route was tried and the caller moved on (cli.py's FALLBACK_REASONS). */
 export const FALLBACK_REASONS = ["tex_stage_failed", "tex_over_budget", "tex_verdict"] as const;
 
-/** The slowest PDF extraction and the slowest validate of its bundle measured, each doubled for the sandbox's slower vCPUs. */
-export const PDF_EXTRACT_WORST_S = 220;
-export const PDF_VALIDATE_WORST_S = 20;
+/**
+ * The slowest PDF extraction (every stage before validate) and the slowest validate measured in the sandbox, times 1.35,
+ * rounded up. Measured on 2611.34798's PDF route, the slowest paper, in three sandboxes from the production template
+ * (4 vCPUs, network denied, each alone): extraction 276.5, 277.1 and 198.6 s, validate 26.1, 24.8 and 17.8 s
+ * (tex-route-k70-34798v1-eb88, -4d5c and -192f). Validate is one program over the paper's PDF on either route, so one
+ * bound serves the TeX bundle's validate too.
+ */
+export const PDF_EXTRACT_WORST_S = 375;
+export const VALIDATE_WORST_S = 36;
 /** The longest a stopped stage takes to go: three of safe_exec's grace periods (SIGTERM, SIGKILL, its pipes). */
 export const STOP_S = 15;
 /** One jail start measured 0.1-0.2 s; 0.5 leaves more than twice that. */
 export const JAIL_START_S = 0.5;
 /**
  * The least time left, on the server's clock, for which the caller starts the PDF route after the TeX route did not
- * make a bundle that passed: the rerun's two jail starts, the slowest PDF extraction and the slowest validate of its
- * bundle measured, each doubled, and the longest a stopped stage takes to go.
+ * make a bundle that passed: the rerun's two jail starts, the PDF extraction and validate bounds, and the longest a
+ * stopped stage takes to go.
  */
-export const FALLBACK_NEED_S = JAIL_START_S + PDF_EXTRACT_WORST_S + STOP_S + JAIL_START_S + PDF_VALIDATE_WORST_S;
+export const FALLBACK_NEED_S = JAIL_START_S + PDF_EXTRACT_WORST_S + STOP_S + JAIL_START_S + VALIDATE_WORST_S;
+
+/**
+ * The time limit the caller gives the TeX bundle's validate call (its `timeout`). A validate stopped there gives no
+ * verdict, which falls back as `tex_verdict`.
+ */
+export function texValidateSeconds(): number {
+  return VALIDATE_WORST_S;
+}
+
+/**
+ * The time limit the caller gives a TeX call (its `timeout`), from the seconds left on the server's clock before the
+ * call. It leaves the call's own jail start, then a validate of its bundle (a jail start, texValidateSeconds() and a
+ * stop, should validate be stopped there), then FALLBACK_NEED_S, whose stop covers this call being stopped at its
+ * limit. Either way the call ends, the PDF route still has FALLBACK_NEED_S if the TeX bundle does not pass. 0 or less:
+ * no time for a TeX call that can still fall back. 2611.33791 is the measured case: its TeX extraction took 169.9 s in
+ * the sandbox, longer than a fresh extraction's window, so it ends as `tex_over_budget` and the PDF route makes its bundle.
+ */
+export function texCallSeconds(secondsLeft: number): number {
+  return secondsLeft - JAIL_START_S - (JAIL_START_S + texValidateSeconds() + STOP_S) - FALLBACK_NEED_S;
+}
 
 /** cli.py's EXIT_STOPPED: `run --stop-before-validate` got through every stage before validate and left a bundle. */
 export const EXIT_STOPPED_BUNDLE = 3;
