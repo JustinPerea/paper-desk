@@ -57,7 +57,9 @@ Apart from the removals and settings above, every change is behaviour-neutral on
   - Macros were read from `.sty` files with their comments, and fancyhdr's change log quotes code with an unbalanced brace. Comments are stripped first, and `collect_macros` skips a definition whose braces never close instead of stopping.
   - `_unwrap_prose_text` cut the text at every `$`, so `\text{if $v$ ...}` in a display environment, or `\text{some $x$ text}` in prose, lost its closing brace. It now reads each `\text{...}` group by its braces and skips math whole, display environments (`equation`, `align` and the rest) included.
   - `meaning._check_segments` read `work/charts/<stem>.json` for the file an agent's data names, but a trimmed or single-page part of a PDF has its chart under the name of its one-page copy (`<stem>_t0-0-0-36`). `_panel_chart` finds it among the figure's sources in the manifest, and a panel with no matching chart fails the check instead of stopping validation.
-  - `test/tex-route.test.ts` covers each with a small paper written for the test.
+  - `_unwrap_prose_text`, `collect_macros` and `_drop_drawing_setup` read brace groups from one table built in one pass (`texmath.brace_ends`), and find closing delimiters with searches that never go back, so groups or math that never close cost one pass instead of a scan to the end of the text for each. `_unwrap_prose_text` is iterative. `_drop_drawing_setup` also removes the macro that `\pgfmath...macro` or `\pgfplotstableread` sets.
+  - `_panel_chart` picks only among the figure's own files (manifest sources, `source_file`, drawn crop), and `check_charts`, `_check_lines` and `_check_points` find a data file's chart through it.
+  - `test/tex-route.test.ts` covers each with a small paper written for the test, and times stage 2 on about 400 KB of unclosed or deeply nested groups and math.
 
 ## Notes
 

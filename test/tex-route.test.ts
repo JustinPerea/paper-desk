@@ -160,11 +160,75 @@ test("validate finds the chart of a trimmed figure from a panel's source file (1
   try {
     const r = runPython([join(ROOT, "test/support/meaning-segments.py"), HARNESS, dir]);
     assert.equal(r.status, 0, r.stderr);
-    const out = JSON.parse(r.stdout) as { trimmed: [string, boolean]; missing: [string, boolean] };
+    const out = JSON.parse(r.stdout) as { trimmed: [string, boolean]; missing: [string, boolean]; foreign: [string, boolean] };
     assert.equal(out.trimmed[1], true, out.trimmed[0]);
     assert.match(out.trimmed[0], /1 line segments matched/);
     assert.equal(out.missing[1], false, "a panel whose chart cannot be found fails the check");
     assert.match(out.missing[0], /no chart/);
+    assert.equal(out.foreign[1], false, "another figure's chart is not this figure's, even when it exists");
+    assert.match(out.foreign[0], /no chart/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+/**
+ * Stage 2 on about 400 KB of TeX built to be slow: groups and math that never close, and deep nesting. Each once
+ * took a minute or more (or crashed), because each unclosed opener made a scan to the end of the text. The stage
+ * must stay linear, so a hostile source can't use up the time the PDF route needs after it.
+ */
+const HOSTILE = 400_000;
+const LIMIT_MS = 10_000;
+
+function timedPrepare(files: Record<string, string>) {
+  const dir = paper(files);
+  const t = performance.now();
+  const r = prepare(dir);
+  const ms = performance.now() - t;
+  rmSync(dir, { recursive: true, force: true });
+  return { ...r, ms };
+}
+
+const hostile: [string, Record<string, string>, (body: string) => void][] = [
+  ["\\text{ that never closes, repeated", { "main.tex": doc("Some prose " + "\\text{a ".repeat(HOSTILE / 8) + " end.") },
+    (body) => assert.ok(body.includes("\\text{a "), "an unclosed \\text{ is left for pandoc as written")],
+  ["5,000 nested \\text{ groups", { "main.tex": doc("Some prose " + "\\text{a ".repeat(5000) + "b" + "}".repeat(5000) + " end.") },
+    (body) => { assert.ok(!body.includes("\\text{")); assert.ok(body.includes("a a a b end")); }],
+  ["a .sty full of \\newcommand bodies that never close", {
+    "main.tex": doc("Hello \\good{} world.", "\\usepackage{hostile}\n"),
+    "hostile.sty": "\\newcommand{\\good}{GOOD}\n" + "\\newcommand{\\a}{".repeat(HOSTILE / 16),
+  }, (body) => assert.ok(body.includes("GOOD"), "a closed definition before the unclosed ones is still read")],
+  ["\\tikzset{ that never closes, repeated in a figure", {
+    "main.tex": doc("Before.\n\n\\begin{figure}\n" + "\\tikzset{".repeat(HOSTILE / 9) + "\n\\caption{Cap.}\n\\end{figure}\n\nAfter."),
+  }, (body) => { assert.ok(!body.includes("\\tikzset")); assert.ok(body.includes("After.")); }],
+  ["display environments that never close", { "main.tex": doc("Prose \\text{word} " + "\\begin{displaymath} x ".repeat(HOSTILE / 23)) },
+    (body) => assert.ok(body.includes("Prose word"), "\\text{} in prose before them is still unwrapped")],
+  ["\\( that never closes, repeated", { "main.tex": doc("Prose \\text{word} " + "\\( x ".repeat(HOSTILE / 5)) },
+    (body) => assert.ok(body.includes("Prose word"))],
+];
+
+for (const [name, files, check] of hostile) {
+  test(`stage 2 stays linear on hostile TeX: ${name}`, { skip }, () => {
+    const r = timedPrepare(files);
+    assert.equal(r.status, 0, r.stderr);
+    assert.ok(r.ms < LIMIT_MS, `took ${Math.round(r.ms)} ms`);
+    check(r.body);
+  });
+}
+
+test("a figure's \\pgfmath...macro and \\pgfplotstableread leave no macro or expression behind", { skip }, () => {
+  const dir = paper({
+    "main.tex": doc(
+      "Before.\n\n\\begin{figure}\n\\pgfmathsetmacro\\ymax{2*3}\n\\pgfmathtruncatemacro{\\n}{7/2}\n" +
+        "\\pgfplotstableread{data.dat}\\loadedtable\nSource: our own measurements.\n\\caption{Cap.}\n\\end{figure}\n\nAfter.",
+      "\\usepackage{pgfplots}\n",
+    ),
+  });
+  try {
+    const r = prepare(dir);
+    assert.equal(r.status, 0, r.stderr);
+    for (const left of ["2*3", "7/2", "ymax", "loadedtable", "data.dat"]) assert.ok(!r.body.includes(left), `${left} left in:\n${r.body}`);
+    assert.ok(r.body.includes("Source: our own measurements."), "the note's own words stay");
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

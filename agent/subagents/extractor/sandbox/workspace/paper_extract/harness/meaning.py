@@ -166,22 +166,31 @@ def _num_cells(row):
     return vals
 
 
-def _panel_chart(P, fid, source_file):
-    """The chart JSON for a figure file a panel names. A page of a multi-page PDF or a trimmed part of one has its own
-    chart, named after the one-page copy prepare_tex makes (<stem>_p2, <stem>_t0-0-0-36), which the manifest lists
-    among the figure's sources. None when no chart, or more than one, matches."""
-    stem = Path(source_file).stem
-    if (cf := P / "work/charts" / f"{stem}.json").exists():
-        return cf
-    man = json.loads((P / "work/manifest.json").read_text())
-    f = next((f for f in man.get("figures", []) if f.get("id") == fid), {})
+def _manifest_figure(P, fid):
+    """Figure fid's manifest entry, for a caller that has only the id; None without one."""
+    mf = P / "work/manifest.json"
+    figs = json.loads(mf.read_text()).get("figures", []) if mf.exists() else []
+    return next((f for f in figs if f.get("id", f"fig{f.get('number')}") == fid), None)
+
+
+def _panel_chart(P, f, source_file):
+    """The chart JSON for a figure file named in figure f's data (f: its manifest entry). Only the figure's own files
+    count (its manifest sources, its source_file and its drawn crop), so a name can't reach another figure's chart.
+    A page of a multi-page PDF or a trimmed part of one has its own chart, named after the one-page copy prepare_tex
+    makes (<stem>_p2, <stem>_t0-0-0-36). The figure's file of exactly that stem wins; otherwise None when no chart,
+    or more than one, matches."""
+    if not isinstance(source_file, str) or not isinstance(f, dict):
+        return None
+    stem = re.sub(r"\.[A-Za-z0-9]{1,5}$", "", source_file.replace("\\", "/").rsplit("/", 1)[-1])
     part = re.compile(re.escape(stem) + r"(?:_p\d+)?(?:_t[-+.\de]+)?")
-    hits = sorted({P / "work/charts" / f"{Path(s).stem}.json" for s in f.get("sources") or [] if part.fullmatch(Path(s).stem)})
+    own = {Path(s).stem for s in (f.get("sources") or []) + [f.get("source_file"), _drawn_src(P, f)] if isinstance(s, str)}
+    hits = sorted(P / "work/charts" / f"{o}.json" for o in own if part.fullmatch(o))
     hits = [h for h in hits if h.exists()]
-    return hits[0] if len(hits) == 1 else None
+    exact = [h for h in hits if h.stem == stem]
+    return exact[0] if exact else hits[0] if len(hits) == 1 else None
 
 
-def _check_segments(P, n, fid, data):
+def _check_segments(P, n, fid, data, fig=None):
     """Attention-style figures: every published line must be a vector segment in the source PDF (same end words
     and row positions, same colour, same opacity), every drawn segment must be published, the head number must
     be the position of the legend swatch drawn in the line's colour, and the transcription must have a row for it."""
@@ -190,7 +199,7 @@ def _check_segments(P, n, fid, data):
     row_keys = {tuple(cells(r)) for r in tr_rows}
     total, bad, unclaimed, rowmiss = 0, [], 0, []
     for k, panel in enumerate(data["panels"], 1):
-        cf = _panel_chart(P, fid, panel["source_file"])
+        cf = _panel_chart(P, fig or _manifest_figure(P, fid), panel["source_file"])
         if cf is None:
             bad.append(f"panel {k}: no chart JSON for its source_file")
             continue
@@ -283,14 +292,14 @@ def _tol_pt(v, ax):
     return max(0.5, abs(dv / ax["slope"]))
 
 
-def _check_lines(P, n, fid, data, default_src, tr_text):
+def _check_lines(P, n, fid, data, default_src, tr_text, fig=None):
     """Line charts: every published vertex must lie on one drawn polyline of the named panel (after that panel's axis
     fits), and every series name must appear in the transcription."""
     total, far, nolines, names_missing, unpublished, on_cut = 0, [], [], [], 0, []
     for k, panel in enumerate(data["panels"]):
         src = panel.get("source_file") or data.get("source_file") or default_src
-        cf = P / "work/charts" / f"{Path(src).stem}.json"
-        if not cf.exists():
+        cf = _panel_chart(P, fig or _manifest_figure(P, fid), src) if src else None
+        if cf is None:
             nolines.append(f"panel {k}: no chart JSON for {src}")
             continue
         panels = json.loads(cf.read_text()).get("panels") or []
@@ -388,13 +397,14 @@ def check_charts(P, O, man, out_dir):
                     "points" if isinstance(data, dict) and data.get("points") else None)
             src = (data.get("source_file") if isinstance(data, dict) else None) or f.get("source_file") or _drawn_src(P, f)
             raster_f = P / "work/charts" / f"{fid}_raster.json"
-            if kind == "points" and raster_f.exists() and not (src and (P / "work/charts" / f"{Path(src).stem}.json").exists()):
+            chart = _panel_chart(P, f, src) if src else None
+            if kind == "points" and raster_f.exists() and not chart:
                 line, ok = _check_points_raster(P, n, fid, data, json.loads(raster_f.read_text()))
                 rep.append(line.replace(f"- Figure {n}:", f"- Figure {n} (`{data_f.name}`):", 1) if len(files) > 1 else line)
                 if not ok:
                     fails.append(f"figure {n} data")
                 continue
-            if kind == "lines" and raster_f.exists() and not (src and (P / "work/charts" / f"{Path(src).stem}.json").exists()):
+            if kind == "lines" and raster_f.exists() and not chart:
                 rf = P / "work/charts" / f"{fid}_reading.json"
                 line, ok = _check_lines_raster(P, n, fid, data, json.loads(raster_f.read_text()),
                                                json.loads(rf.read_text()) if rf.exists() else None, tr_text)
@@ -402,7 +412,7 @@ def check_charts(P, O, man, out_dir):
                 if not ok:
                     fails.append(f"figure {n} data")
                 continue
-            if not (src and (P / "work/charts" / f"{Path(src).stem}.json").exists()):
+            if not chart:
                 # a data file is published as figures/<name>; one with nothing measured by code to compare it with
                 # would ship values nobody checked
                 rep.append(f"- Figure {n}: FAIL; `{rel}` has nothing measured by code to be checked against (no vector "
@@ -417,11 +427,11 @@ def check_charts(P, O, man, out_dir):
                 fails.append(f"figure {n} data")
                 continue
             if kind == "segments":
-                line, ok = _check_segments(P, n, fid, data)
+                line, ok = _check_segments(P, n, fid, data, f)
             elif kind == "lines":
-                line, ok = _check_lines(P, n, fid, data, src, tr_text)
+                line, ok = _check_lines(P, n, fid, data, src, tr_text, f)
             else:
-                line, ok = _check_points(P, man, n, fid, data, src, out_dir)
+                line, ok = _check_points(P, man, n, fid, data, src, chart, out_dir)
             rep.append(line.replace(f"- Figure {n}:", f"- Figure {n} (`{data_f.name}`):", 1) if len(files) > 1 else line)
             if not ok:
                 fails.append(f"figure {n} data")
@@ -445,7 +455,7 @@ def check_charts(P, O, man, out_dir):
                     pg = {"panels": [{"panel": 0, "series": [
                         {"name": s.get("legend") or "", "points": [[float(x), float(y)] for x, y in s["points"]]}
                         for s in pgf["series"]]}]}
-                    line, ok = _check_lines(P, n, fid, pg, _drawn_src(P, f), tr_text if tr_text else None)
+                    line, ok = _check_lines(P, n, fid, pg, _drawn_src(P, f), tr_text if tr_text else None, f)
                 except ValueError as e:
                     line, ok = f"- Figure {n}: FAIL; pgfplots coordinates are not numbers ({e})", False
                 rep.append(line.replace(f"- Figure {n}:", f"- Figure {n} (pgfplots source vs `{_drawn_src(P, f)}`):", 1))
@@ -462,8 +472,8 @@ def check_charts(P, O, man, out_dir):
     return rep, fails
 
 
-def _check_points(P, man, n, fid, data, src, out_dir):
-    ch = json.loads((P / "work/charts" / f"{Path(src).stem}.json").read_text())
+def _check_points(P, man, n, fid, data, src, chart, out_dir):
+    ch = json.loads(chart.read_text())
     # a figure with several axis pairs keeps its markers and fits per panel
     if "panel" in data or not ch.get("markers"):
         cp = (ch.get("panels") or [{}])[data.get("panel", 0)]

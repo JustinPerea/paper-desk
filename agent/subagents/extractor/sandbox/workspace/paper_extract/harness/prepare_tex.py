@@ -8,7 +8,7 @@ Outputs: <paper_dir>/work/body.tex      prose with citations/refs resolved and p
 """
 import json, os, re, sys, pathlib
 from collections import Counter
-from texmath import find_group, cell_to_text, find_main
+from texmath import find_group, brace_ends, cell_to_text, find_main
 
 P = pathlib.Path(sys.argv[1]).resolve()
 SRC, BUILD, WORK = P / "raw/src", P / "build", P / "work"
@@ -107,14 +107,15 @@ def collect_macros(text, package=False):
     From .sty files only new user-level macros are taken: redefinitions and @-internals (\\maketitle and
     friends) are class/package machinery, not paper notation."""
     macros = {}
+    ends = brace_ends(text)
 
     def body_at(m):
         """The braced body that starts at the end of m, or None when its braces never close: a definition that
-        changes catcodes or opens a conditional (\\def\\x{\\iffalse}\\fi) is skipped, not fatal."""
-        try:
-            return find_group(text, m.end() - 1)[0]
-        except ValueError:
-            return None
+        changes catcodes or opens a conditional (\\def\\x{\\iffalse}\\fi) is skipped, not fatal. Read from one brace
+        table, so a file full of unclosed definitions is still read in one pass."""
+        k = m.end() - 1
+        e = ends.get(k, -1)
+        return text[k + 1:e - 1] if e != -1 else None
 
     for m in re.finditer(r"\\(re|provide)?newcommand\*?\s*\{?\\([A-Za-z]+)\}?\s*(?:\[(\d)\])?\s*(\[[^\]]*\])?\s*\{", text):
         if (body := body_at(m)) is None:
@@ -848,36 +849,96 @@ for _cmd in ("institute", "affiliations", "keywords", "date"):     # printed fro
         doc = doc[:_m.start()] + doc[find_group(doc, _m.end() - 1)[1]:]
 
 
+class _After:
+    """s.find(token, start) for starts that only grow. Each stretch of s is searched once per token, and a token found
+    missing stays missing, so a string full of openers that never close is still read in one pass. With unescaped=True
+    a token preceded by an odd run of backslashes is passed over."""
+
+    def __init__(self, s):
+        self.s, self.last, self.esc = s, {}, {}
+
+    def _escaped(self, p):
+        if p not in self.esc:
+            k = p
+            while k > 0 and self.s[k - 1] == "\\":
+                k -= 1
+            self.esc[p] = (p - k) % 2 == 1
+        return self.esc[p]
+
+    def find(self, tok, start, unescaped=False):
+        while True:
+            p = self.last.get(tok)
+            if p is None or (p != -1 and p < start):
+                p = self.s.find(tok, start)
+                self.last[tok] = p
+            if p == -1 or not unescaped or not self._escaped(p):
+                return p
+            start = p + 1
+
+
 # Math as pandoc reads it: $$..$$, $..$, \\(..\\), \\[..\\] and the display environments. \\text{} inside stays.
 _MATH_ENVS = r"equation|align|alignat|flalign|xalignat|xxalignat|gather|multline|eqnarray|displaymath|math|dmath|dgroup|darray"
-_MATH_RX = re.compile(r"\$\$.*?\$\$|\$(?:\\.|[^$\\])+\$|\\\(.*?\\\)|\\\[.*?\\\]"
-                      r"|\\begin\{(" + _MATH_ENVS + r")(\*?)\}.*?\\end\{\1\2\}", re.S)
+_MATH_ENV_RX = re.compile(r"\\begin\{(" + _MATH_ENVS + r")(\*?)\}")
 _TEXT_RX = re.compile(r"\\text\s*\{")
+_PROSE_STOP = re.compile(r"[\\$]")
+
+
+def _math_end(s, i, limit, after):
+    """The end of the math that starts at s[i] when it closes before limit, else None."""
+    if s.startswith("$$", i):
+        p = after.find("$$", i + 2, unescaped=True)
+        return p + 2 if p != -1 and p + 2 <= limit else None
+    if s[i] == "$":                       # $..$ holds at least one character, so s[i + 1] is not the closing $
+        p = after.find("$", i + 1, unescaped=True)
+        return p + 1 if p != -1 and p + 1 <= limit else None
+    if s.startswith(("\\(", "\\["), i):
+        tok = "\\)" if s[i + 1] == "(" else "\\]"
+        p = after.find(tok, i + 2, unescaped=True)
+        return p + 2 if p != -1 and p + 2 <= limit else None
+    if (m := _MATH_ENV_RX.match(s, i)):
+        tok = "\\end{" + m.group(1) + m.group(2) + "}"
+        p = after.find(tok, m.end(), unescaped=True)
+        return p + len(tok) if p != -1 and p + len(tok) <= limit else None
+    return None
 
 
 def _unwrap_prose_text(s):
     """Pandoc drops \\text{...} when authors write it outside math mode (prose); unwrap it there and keep it in math.
     The group is read by its braces, so inline math inside it (\\text{some $x$ text}) stays whole, and a display
-    environment is skipped whole (\\text{if $v$ ...} in a cases block)."""
-    out, i = [], 0
-    tm, mm = _TEXT_RX.search(s), _MATH_RX.search(s)
-    while tm or mm:
-        if mm and (not tm or mm.start() <= tm.start()):
-            out.append(s[i:mm.end()])
-            i = mm.end()
-        else:
-            try:
-                inner, end = find_group(s, tm.end() - 1)
-                out.append(s[i:tm.start()] + _unwrap_prose_text(inner))
-            except ValueError:          # braces that never close: leave the rest for pandoc as written
-                end = tm.end()
-                out.append(s[i:end])
+    environment is skipped whole (\\text{if $v$ ...} in a cases block). Math inside a \\text group must close inside
+    it. One pass over s with a stack of open groups, so deep nesting and unclosed groups cost no more than plain
+    text."""
+    ends, after, out, closes = brace_ends(s), _After(s), [], []
+    i, n = 0, len(s)
+    while i < n:
+        limit = closes[-1] if closes else n
+        if i == limit:                    # the closing brace of an unwrapped \text group
+            closes.pop()
+            i += 1
+            continue
+        m = _PROSE_STOP.search(s, i, limit)
+        if not m:
+            out.append(s[i:limit])
+            i = limit
+            continue
+        out.append(s[i:m.start()])
+        i = m.start()
+        if (end := _math_end(s, i, limit, after)) is not None:
+            out.append(s[i:end])
             i = end
-        if tm and tm.start() < i:
-            tm = _TEXT_RX.search(s, i)
-        if mm and mm.start() < i:
-            mm = _MATH_RX.search(s, i)
-    out.append(s[i:])
+        elif (t := _TEXT_RX.match(s, i)):
+            e = ends.get(t.end() - 1, -1)
+            if e != -1:
+                closes.append(e - 1)
+            else:                          # braces that never close: leave it for pandoc as written
+                out.append(s[i:t.end()])
+            i = t.end()
+        elif s[i] == "\\":
+            out.append(s[i:i + 2])
+            i += 2
+        else:
+            out.append(s[i])
+            i += 1
     return "".join(out)
 
 
@@ -1080,26 +1141,44 @@ _DRAWING_SETUP = re.compile(r"\\(?:tikz(?:set|style|externalize|setnextfilename)
                             r"|pgf(?:plotsset|keys|set[A-Za-z]*|declare[A-Za-z]*|math(?:set|truncate)[A-Za-z]*macro"
                             r"|plotstableread|plotscreateplotcyclelist)"
                             r"|use(?:tikz|pgf|pgfplots)library)(?![A-Za-z])")
-_ARG_START = re.compile(r"[ \t]*\n?[ \t]*(?=[\[{=])")
+_ARG_START = re.compile(r"[ \t]*\n?[ \t]*(?=[\[{=\\])")
 _GROUP_BREAK = re.compile(r"\n(?:[ \t]*\n)+")
+_CONTROL_SEQ = re.compile(r"\\(?:[A-Za-z@]+|.)")
 
 
 def _drop_drawing_setup(t):
-    """Remove each TikZ/PGF setup command with the [..], {..} and =[..] arguments that follow it on its line."""
-    while (m := _DRAWING_SETUP.search(t)):
-        j = m.end()
+    """Remove each TikZ/PGF setup command with the [..], {..} and =[..] arguments that follow it on its line, and the
+    macro a \\pgfmath...macro or \\pgfplotstableread sets when it is written bare, on the same line and in its own place.
+    One pass over t: braces come from one table and each closing bracket from a search that never goes back."""
+    ends, after, out, i = brace_ends(t), _After(t), [], 0
+    for m in _DRAWING_SETUP.finditer(t):
+        if m.start() < i:                 # inside the arguments of the command removed before it
+            continue
+        # where a bare macro may stand: \pgfmathsetmacro\x{2*3} (first argument), \pgfplotstableread{file}\t (second)
+        cmd, j, nargs = m.group(0)[1:], m.end(), 0
+        macro_at = 0 if cmd.startswith("pgfmath") else 1 if cmd == "pgfplotstableread" else None
         while (a := _ARG_START.match(t, j)):
             k = a.end()
             if t[k] == "=":
                 j = k + 1
                 continue
-            close = "}" if t[k] == "{" else "]"
-            try:
-                j = find_group(t, k)[1] if close == "}" else t.index("]", k) + 1
-            except ValueError:
-                break
-        t = t[:m.start()] + " " + t[j:]
-    return t
+            if t[k] == "\\":
+                if nargs != macro_at or "\n" in t[j:k] or not (cs := _CONTROL_SEQ.match(t, k)):
+                    break
+                j = cs.end()
+            elif t[k] == "{":
+                if (e := ends.get(k, -1)) == -1:
+                    break
+                j = e
+            else:
+                if (e := after.find("]", k)) == -1:
+                    break
+                j = e + 1
+            nargs += 1
+        out.append(t[i:m.start()] + " ")
+        i = j
+    out.append(t[i:])
+    return "".join(out)
 
 
 def _flatten_group_breaks(t):
