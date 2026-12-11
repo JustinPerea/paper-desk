@@ -281,6 +281,20 @@ test("a sandbox with network stops before any input goes in", async () => {
   assert.deepEqual(refsOf(github), ["main"]);
 });
 
+test("a network probe that doesn't run to its end stops the step: failed to start, timed out, killed, or no node", async () => {
+  // 120 and 121: the user-namespace write or the descriptor close failed; 122: setpriv; 124 and 137: the time limit;
+  // 127: no program at the path
+  for (const code of [120, 121, 122, 124, 127, 137]) {
+    const box = sandbox();
+    box.probeExit = code;
+    const { result, github } = await runExtract({ sandbox: box });
+    assert.match(result.summary, /the extraction stopped \(network_open\)/, `exit ${code}`);
+    assert.deepEqual([box.full, box.commands, box.written], [["probe"], [], []], `exit ${code}`);
+    assert.deepEqual(refsOf(github), ["main"]);
+    box.dispose();
+  }
+});
+
 test("the stand-in refuses a command sent outside unprivileged() that names a program without its path, starts outside /, or has a network namespace of its own", async () => {
   const bare = NETWORK_PROBE.replace(NODE, "node");
   assert.notEqual(bare, NETWORK_PROBE);

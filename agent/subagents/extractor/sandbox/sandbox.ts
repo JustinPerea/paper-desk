@@ -441,7 +441,8 @@ for part in [""] + path.strip("/").split("/"):
     if st.st_mode & 0o022 or os.access(cur, os.W_OK): bad.append(cur + " is writable by another user")
 st = os.lstat(path)
 if not stat.S_ISREG(st.st_mode) or not os.access(path, os.X_OK): bad.append(path + " is not an executable file")
-sys.exit("node: " + "; ".join(bad) if bad else 0)
+if bad: sys.exit("node: " + "; ".join(bad))
+print("node path ok: " + path + " and every folder above it are owned by root, not symlinks, and writable by no other user")
 `;
 /**
  * The network check as the extractor's server sends it before a paper goes in (extract-core.ts holds the same text):
@@ -878,13 +879,14 @@ export async function prepareTemplate(sandbox: VercelSandboxSession): Promise<vo
   if (open.exitCode !== 3) throw new Error(`extract sandbox prepare failed: the network probe did not reach the open network (exit ${open.exitCode})`);
   // From here on the template has the firewall every session gets, so the smoke run proves the offline path.
   await sandbox.setNetworkPolicy("deny-all");
-  await must(sandbox, NETWORK_PROBE);
+  const closed = await must(sandbox, NETWORK_PROBE);
+  console.log(`extract sandbox network probe ok: exit ${open.exitCode} with the network open, exit ${closed.exitCode} under deny-all`);
   console.log(`extract sandbox ${(await must(sandbox, FILTER_CONTROL)).stdout.trim()}`);
   console.log(`extract sandbox ${await inboxCheck(sandbox)}`);
   console.log(`extract sandbox ${await namespaceCheck(sandbox)}`);
   // Both smoke runs are sent as the server sends every command: with no capabilities and no_new_privs.
   const smoke = await must(sandbox, unprivileged(SMOKE_COMMAND, SMOKE_SECONDS), { ...EXTRACT_ENV });
-  console.log(`extract sandbox smoke run: ${smoke.stdout.trim()}`);
+  for (const line of smoke.stdout.trim().split("\n")) console.log(`extract sandbox smoke run: ${line}`);
   const texSmoke = await must(sandbox, unprivileged(TEX_SMOKE_COMMAND, SMOKE_SECONDS));
   console.log(`extract sandbox ${texSmoke.stdout.trim()}`);
   console.log(`extract sandbox ${await readCheck(sandbox)}`);

@@ -102,6 +102,8 @@ export class FakeExtractSandbox {
   sweepExit?: number;
   /** The session's network: open, the probe's fetch succeeds in the sandbox's own namespace (exit 3). */
   networkOpen = false;
+  /** Replaces the probe's exit status: the wrapper's own (120, 121, 122, 124, 137) or node's (127 when it is missing). */
+  probeExit?: number;
   /** The page count pdfinfo reports for the PDF; null makes pdfinfo fail, as it does on a file it can't read. */
   pages: number | null = 30;
   /** Replaces the harness command's exit status (124 is what timeout returns when it stopped the run). */
@@ -207,7 +209,7 @@ export class FakeExtractSandbox {
     if (sent === probe && unprivilegedParts(sent) === null) {
       this.full.push("probe");
       this.probes++;
-      return done(this.networkOpen ? 3 : 0);
+      return done(this.probeExit ?? (this.networkOpen ? 3 : 0));
     }
     if (sent === sweep) {
       this.full.push("sweep");

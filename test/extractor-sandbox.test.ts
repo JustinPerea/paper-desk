@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { existsSync, lstatSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { mock, test } from "node:test";
@@ -492,6 +492,7 @@ test("the smoke run checks the probe's node by its path: it and every folder abo
   // a root-owned program in root-owned folders, on this machine as on the template
   const ok = check("/usr/bin/env");
   assert.equal(ok.status, 0, ok.stderr);
+  assert.equal(ok.stdout.trim(), "node path ok: /usr/bin/env and every folder above it are owned by root, not symlinks, and writable by no other user");
   // a file this user owns, in a folder this user can write
   const dir = mkdtempSync(join(tmpdir(), "paper-desk-node-path-"));
   try {
@@ -506,6 +507,22 @@ test("the smoke run checks the probe's node by its path: it and every folder abo
     if (lstatSync(linked.split("/").slice(0, 2).join("/")).isSymbolicLink()) assert.match(check(linked).stderr, / is a symlink/);
     // a folder, not a program
     assert.match(check("/usr/bin").stderr, /\/usr\/bin is not an executable file/);
+    // folders this user can't write but its group or every other user can: only the mode's write bits show it
+    if (process.getuid?.() !== 0) {
+      for (const [name, mode] of [["group", 0o575], ["other", 0o557]] as const) {
+        const shared = join(dir, name);
+        mkdirSync(shared);
+        writeFileSync(join(shared, "node"), "#!/bin/sh\n", { mode: 0o755 });
+        chmodSync(shared, mode);
+        try {
+          const r = check(join(shared, "node"));
+          assert.equal(r.status, 1);
+          assert.match(r.stderr, new RegExp(`${shared.replaceAll("/", "\\/")} is writable by another user`), `${name}: ${r.stderr}`);
+        } finally {
+          chmodSync(shared, 0o700);
+        }
+      }
+    }
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
