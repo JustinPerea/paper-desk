@@ -143,7 +143,8 @@ export async function runExtraction(ctx: WorkflowStepToolContext, id: string): P
   const report = got && got[0]!.byteLength <= core.MAX_REPORT_BYTES ? got[0]! : null;
   if (!report) {
     const tail = await runUnprivileged(sandbox, core.tailCommand());
-    console.warn(`extract_pdf: ${timedOut ? "the harness hit its time limit" : "no readable validation report"} (exit ${r.exitCode}): ${tail.stdout}`);
+    // The tail is the harness's own text: JSON keeps it on one line, every control character escaped.
+    console.warn(`extract_pdf: ${timedOut ? "the harness hit its time limit" : "no readable validation report"} (exit ${r.exitCode}): ${JSON.stringify(tail.stdout)}`);
     return { verdict: "MISSING", exit_code: r.exitCode, timed_out: timedOut, accounted: null, exact: null };
   }
   const parsed = core.parseReport(new TextDecoder().decode(report));

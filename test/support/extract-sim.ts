@@ -100,6 +100,8 @@ export class FakeExtractSandbox {
   fileApi?: (path: string) => Uint8Array | undefined;
   /** Every file a read command read, in order, and how many of its bytes went out. */
   reads: { path: string; bytes: number }[] = [];
+  /** What the extract command writes to extract/run.log. */
+  runLog: (stem: string) => string = (stem) => `run ${stem}: done\n`;
   /** Files the extract command writes beside out/, in the paper's folder (agent/, work/, raw/), as the harness keeps them. */
   beside: (stem: string) => Record<string, string | Uint8Array> = () => ({});
 
@@ -191,7 +193,7 @@ export class FakeExtractSandbox {
     if (run) {
       const stem = run[1]!;
       readFileSync(this.at(`extract/${stem}.pdf`));
-      writeFileSync(this.at("extract/run.log"), `run ${stem}: done\n`);
+      writeFileSync(this.at("extract/run.log"), this.runLog(stem));
       if (this.outLink) {
         mkdirSync(this.at(`extract/${this.outLink}`), { recursive: true });
         mkdirSync(this.at("extract/out"), { recursive: true });

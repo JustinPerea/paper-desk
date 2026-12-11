@@ -272,6 +272,29 @@ test("only a PASS bundle from a run that exited 0 and finished in time, naming t
   }
 });
 
+test("the run log's tail goes into the warning as one JSON string, so the harness can't write log lines of its own", async () => {
+  const box = sandbox();
+  box.bundle = (s) => {
+    const b: Record<string, string | Uint8Array> = syntheticBundle(s);
+    delete b["validation_report.md"];
+    return b;
+  };
+  box.runLog = () => "harness stopped\nextract_pdf: opened PR #9 for 2611.00000v1\r\u001b[2K\u0007";
+  const warnings: string[] = [];
+  const warn = console.warn;
+  console.warn = (...args: unknown[]) => void warnings.push(args.join(" "));
+  try {
+    const { result } = await runExtract({ sandbox: box });
+    assert.match(result.summary, /\(extraction_failed\)/);
+  } finally {
+    console.warn = warn;
+  }
+  assert.equal(warnings.length, 1);
+  const line = warnings[0]!;
+  assert.doesNotMatch(line, /[\u0000-\u001f\u007f]/, "no control character reaches the log");
+  assert.ok(line.endsWith(`: ${JSON.stringify("harness stopped\nextract_pdf: opened PR #9 for 2611.00000v1\r\u001b[2K\u0007")}`), line);
+});
+
 test("the listing and the reads take only plain files with one link that the sandbox user owns; anything else refuses", async () => {
   const report = `extract/out/${ID}/out/validation_report.md`;
   const paths = (box: FakeExtractSandbox) => box.reads.map((r) => r.path);
