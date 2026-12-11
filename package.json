@@ -6,7 +6,7 @@
   "license": "Apache-2.0",
   "type": "module",
   "scripts": {
-    "test": "node --import tsx --test 'test/**/*.test.ts'",
+    "test": "node test/support/require-node.mjs && node --import tsx --import ./test/support/offline.ts --test 'test/**/*.test.ts'",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "night:local": "tsx scripts/local-night.ts",
     "eval:root": "eve eval",

@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
 import { dirname, join, resolve } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { hasPython, runPython } from "./support/python";
 
 /**
  * The PDF route's big operators. TeX prints them from its extension font (cmex10, or LM Math Extension), which has no
@@ -13,7 +13,6 @@ import { fileURLToPath } from "node:url";
  */
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const HARNESS = join(ROOT, "agent/subagents/extractor/sandbox/workspace/paper_extract/harness");
-const python = spawnSync("python3", ["--version"]).status === 0;
 
 type Out = {
   big_ops: Record<string, string>;
@@ -28,11 +27,7 @@ type Out = {
 };
 
 function run(): Out {
-  const r = spawnSync(
-    "python3",
-    ["-I", "-B", join(ROOT, "test/support/cmex-layout.py"), HARNESS, join(ROOT, "test/fixtures/cmex-display-sum.json")],
-    { encoding: "utf8" },
-  );
+  const r = runPython([join(ROOT, "test/support/cmex-layout.py"), HARNESS, join(ROOT, "test/fixtures/cmex-display-sum.json")]);
   assert.equal(r.status, 0, r.stderr);
   return JSON.parse(r.stdout) as Out;
 }
@@ -51,7 +46,7 @@ const OMX: [number, string, string][] = [
   [0x61, "coproductdisplay", "∐"],
 ];
 
-const skip = !python && "no python3 on this machine";
+const skip = !hasPython && "no python3 on this machine";
 
 test("every cmex big operator maps in both sizes, and only in the extension fonts", { skip }, () => {
   const out = run();

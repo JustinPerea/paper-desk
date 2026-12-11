@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
 import { readdirSync, readFileSync } from "node:fs";
 import { basename, dirname, join, relative, resolve } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { hasPython, runPython } from "./support/python";
 
 /**
  * The vendored paper-extract harness keeps only `run`, `worklist` and `read`, and it starts other programs only
@@ -76,10 +76,9 @@ test("safe_exec allows the harness's own Python and a fixed list of tools from P
   assert.match(src, /if exe not in \(name, path\):\n\s+raise PermissionError/);
 });
 
-const python = spawnSync("python3", ["--version"]).status === 0;
-
-test("safe_exec refuses a shell, another executable and a preexec_fn, and runs the harness's own Python", { skip: !python && "no python3 on this machine" }, () => {
-  // -I ignores the environment and the user site; -B writes no __pycache__ into the template's workspace.
+test("safe_exec refuses a shell, another executable and a preexec_fn, and runs the harness's own Python", { skip: !hasPython && "no python3 on this machine" }, () => {
+  // runPython starts python3 -I -B: -I ignores the environment and the user site; -B writes no __pycache__ into the
+  // template's workspace.
   const script = `
 import sys
 sys.path.insert(0, sys.argv[1])
@@ -96,7 +95,7 @@ print(refused([sys.executable, "-c", "pass"], shell=True))
 print(refused(["sh", "-c", "true"]))
 print(safe_exec.run([sys.executable, "-c", "print(42)"], capture_output=True, text=True).stdout.strip())
 `;
-  const r = spawnSync("python3", ["-I", "-B", "-c", script, VENDOR], { encoding: "utf8" });
+  const r = runPython(["-c", script, VENDOR]);
   assert.equal(r.status, 0, r.stderr);
   assert.deepEqual(r.stdout.trim().split("\n"), [
     "executable= is not allowed",

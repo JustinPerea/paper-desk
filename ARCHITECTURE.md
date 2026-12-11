@@ -22,7 +22,7 @@ In both, code makes every decision that matters. It reads the licence and the pa
 | `agent/subagents/extractor/sandbox/workspace/paper_extract/` | The vendored Python converter, also called "the harness". It is unrelated to `harness/`. `VENDORED.md` there lists every local change. |
 | `nights/` | Published night records. Data the code reads back (`get_night`, the already-read check). |
 | `scripts/` | `local-night.ts` (a whole night offline with fakes), `prove-render.sh` and `sandbox-template.sh` (the same path on Vercel), `parser-coverage.ts`. |
-| `test/` | `node:test` through tsx. Runs offline with a fake GitHub, a fake sandbox and CC BY 4.0 fixture papers. |
+| `test/` | `node:test` through tsx. Runs offline with a fake GitHub, a fake sandbox and CC BY 4.0 fixture papers. `npm test` loads `test/support/offline.ts` first, which refuses non-loopback connections; Python starts only through `test/support/python.ts`. |
 
 ## Entry points and request flow
 
@@ -91,5 +91,7 @@ npm ci --ignore-scripts
 npm test
 npm run typecheck   # tsx does not typecheck; run both
 ```
+
+The offline guard binds only through `npm test`: a bare `node --test <file>` runs without it.
 
 Node 24. Dependencies are pinned exactly. `npm test` does not run the Python converter; its smoke run happens when the extractor's template is built. `eval:root` and `eval:bench` call paid models; `eval:gate` calls none.
