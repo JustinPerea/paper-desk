@@ -1,0 +1,23 @@
+Text printed inside the figure, machine-extracted from the PDF text layer in block order (positions and meaning not interpreted):
+
+- ECG rhythm strips
+- Decision flowchart
+- Zoning atlas map
+- Single-line power diagram
+- Colour-coded shift roster
+- Probate family tree
+- Fund structure chart
+- Wireline well-log tracks
+- Nomogram with straightedge
+- Pipeline inspection strip log
+- Bars-and-line combo chart
+- Warehouse slot hatch map
+- Site plan with review marks
+- Hand-drawn ownership
+- network
+- Time-location chart
+- Dark-theme bar panel
+- Subdivision plat
+- Sieve grading curves
+- Fibre splice diagram
+- Reservoir hydrograph strips

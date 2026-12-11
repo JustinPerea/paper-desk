@@ -1,0 +1,25 @@
+[
+ {
+  "id": "eq1",
+  "number": "1",
+  "numbers": [
+   "1"
+  ],
+  "page": "6",
+  "bbox": [
+   388.0,
+   264.0,
+   541.0,
+   287.0
+  ],
+  "glyphs": "F1,d = 2Cd Md + Gd .",
+  "latex": null,
+  "glyphs_checked": "F1,d = 2Cd Md + Gd .",
+  "glyphs_unmapped": 0,
+  "latex_proposal": null,
+  "latex_proposal_engine": null,
+  "proposal_check": null,
+  "crop": "equations/eq1.png",
+  "rendering": "layout"
+ }
+]

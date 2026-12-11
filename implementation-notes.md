@@ -856,6 +856,139 @@ recorded vertices.
 - **Not covered.** A legend with one entry, no line sample and no matching band or bar stays a data point. Top-level
   markers on a log axis still hold log10 values, as before. Shared, broken, split and ordinal axes are piece 1a-axes.
 
+## Acceptance checks for extraction bundles (2026-12-10, branch `extract/acceptance`)
+
+`lib/acceptance.ts` (`checkBundle(dir, truth)`) and `scripts/acceptance.ts <paper id> <bundle dir>` (CLI) compare a bundle with `test/fixtures/ground-truth/<id>.json`. `test/acceptance.test.ts` pins the verdicts on the PR #38 bundle (`test/fixtures/bundles/2611.33791v1-pr38/`) and runs mutants of it. Decisions the spec left open:
+
+- A heading is "out of order" unless it lies on every longest in-order run. With 4.1 before 4, both end up on some longest run and not on all, so both fail; a plain "not on the LCS" would pick one by tie-break.
+- A period right after a section number ("1. Introduction") is dropped on both sides before comparing headings. The TeX route prints "1 Introduction".
+- Eq. (1) is compared after NFKC and U+2223 to "|", so mathematical italic letters, `...` for an ellipsis and the math-font bar match the plain symbols the truth records. A Greek capital sigma for a summation sign, a macron placed before its letter, and subscript/superscript order still fail.
+- `\bf`, `\mathsf`, `\coloneqq` and similar are not in the LaTeX table (it only holds what the truth files use), so a LaTeX-only entry with them fails as "unknown LaTeX command".
+- `url-split` needs no truth: a scheme followed by whitespace before the slashes in `paper.md` or any `references.json` printed text.
+- Cell, word and heading text is compared under NFKC, with the PDF route's script markup unwrapped in cells (`Planning^{‡}` is "Planning‡"). A PDF sets math in mathematical alphanumerics: 2611.26897v1's text layer has U+1D445 in "|𝑅|", the bundle copies it, and the truth writes "|R|". The accent family keeps NFC, since NFKC would hide a detached accent.
+- A table's distinct cell must be a whole cell. Only in the table's own first row may it be one side of a " / " cell, which is how the TeX route flattens a grouped header. Another table's "0.81 / 0.41" is not a whole 0.81 (2611.27139v1, Table 13 against Table 4).
+- On main's PDF-route bundles of the six papers, those two changes turn five FAILs into PASSes (26897 Table 1 and its p9 break, 27139 Table 4, 33402 Table 2), and no PASS becomes a FAIL.
+- Every quoted string in the truth files was checked against the PDF text layer by script, and each miss against the page image. Seven hyphen contexts were corrected (see `test/fixtures/README.md`).
+- The figure captions read for the same six papers go in with a figure family, in a later change.
+
+After an independent review of #46:
+
+- **No silent passes.** Every truth field is required, with `null` or `[]` for "none in the PDF". A missing or mistyped field is a `truth` FAIL, and then nothing else runs. Each family must give exactly as many verdicts as its truth entries call for (`expectedCounts`); otherwise there is a `coverage` FAIL, and a run with no verdicts at all fails too. The CLI prints every family's count, zeros included.
+- **The paper id is an argument.** The CLI no longer reads it from `index.json`, which the bundle writes. It prints the truth path it chose. It fails when the truth's `id` is another paper's, or when `index.json` names another paper.
+- **Table count.** `tables.count` is compared with the number of `kind: "table"` objects in `index.json`.
+- **Compounds where the truth samples them.** A kept compound ("multi-hop") is looked for between the words around it in the truth's context, as joined words already were. Before, any "multi-hop" in the paper passed it. On main's 2611.33896v1 bundle this turns MATH-500 into a FAIL. Its sampled place, p8 "GSM8K and MATH-/500. This outperforms", reads "MATH-tions in one drafting pass … 500. This" (paper.md line 357), with Table 3's wrapped text interleaved.
+- **Accents everywhere.** Accented names are looked for in `paper.md` and in every reference entry's printed text, on a skeleton with marks removed. A name fails when any occurrence is decomposed, has a detached or dropped accent, or has other accents, even if a right form appears elsewhere.
+- **Stacked scripts.** In 2611.33896v1's Eq. (1), each subscript sits at the x of its superscript, so the PDF fixes no order between them. The truth marks those three groups `unordered`, and only those. A swap anywhere else still fails. A Greek Σ for a sum and a detached macron stay FAILs: they are converter defects.
+
+## Caption pairing on the PDF route (2026-12-10, branch extract/caption-pairing)
+
+- The pairing code moved from `assemble_pdf.py` into `harness/pairing.py`, which reads only each block's class, page,
+  box and lines. A port with no rule changes reproduced the main-branch pairing (`work/layout_items.json`) of all six
+  test papers exactly, and its `paper.md` for 2611.33791v1 was byte-identical. Every rule change after that was judged
+  by the caption-to-blocks diff over every page of the six papers, not only the pages named in the task.
+- Table captions printed below their grids were the largest defect, and it was wider than reported. The old loop
+  assumed table captions sit above, so a caption took the grid below it, which belongs to the next caption. Besides
+  2611.33791 (Tables 3/4 and 6/7), 2611.27106 (a PASS) had Tables 3/4, 7/8 and 11/12 shifted the same way, and
+  2611.33402 had Tables 2/3, 6/7 and 9/10/11. Now a table caption first takes the grid directly next to it: same
+  column, at most 40 pt apart (the widest gap seen was about 28 pt), and nothing between but one- or two-line headings.
+  A caption next to only one grid takes it first, which settles a caption printed between two grids. What is left
+  follows the side most of the paper's unambiguous captions use. The side is a per-paper vote because a page can be
+  ambiguous on its own (2611.33791's page 27: grid, Table 6, grid, Table 7). 2611.27139, whose captions are printed
+  above, pairs as before.
+- 2611.27106's page 12 has one layout box round two grids, with "Table 9" printed inside it. The box cannot be split in
+  the pairing code, since the cell geometry belongs to the table renderer. It goes to Table 9, whose rows come first,
+  as before, and Table 10 still has no grid.
+- Figures read as tables: a figure caption takes an uncaptioned "table" block directly above it, but only when no
+  table caption is next to that block, so a figure fix never takes a table caption's grid (the synthetic pages in the
+  test check this). The short panel titles stacked above that block ("(a) Category breakdown") become part of the
+  figure, owned and inside its crop, so their words move from fake headings into the figure's text list. The crop
+  grows to the drawings the block's box cuts through, because the layout box can stop inside a frame (2611.27106
+  Figure 1).
+- A figure caption with nothing to own (2611.26897 Figure 4, whose bars the layout model read as text) gets its crop
+  from the drawings and small labels above the caption, as `chart_points.drawn_region` does for TeX figures. It stops
+  at body-size text and at other captions, pictures and tables. The label text blocks stay in the body as before.
+- 2611.33896 Figure 1 is printed (page 1, right column, "Figure 1 Floodgates is up to 7.5× …"). It was missed because
+  its caption is a `text` block on a page with no picture or table, and the chart is drawn as paths. A figure caption
+  there now counts when at least 10 drawings sit in its column with the lowest within 24 pt of it. Across the six
+  papers this accepted only that one caption. The start of such a caption is rejected only when it reads as a body sentence: a lowercase
+  letter right after the number and separator, or a comma or opening parenthesis straight after the number with no
+  separator ("Figure 3, left, shows", "Figure 2 (right) shows"). A first word that is a capital is not required:
+  "Figure 1. (a) …", "Figure 2. 3D …", "Figure 4. "Quoted" …", "Figure 5. $k$-means …" and a first line that is only
+  "Figure 3:" or "Fig. 3." (text on the next line) are captions. The separator must still match the style of the
+  paper's caption-class captions, or carry punctuation when there are none to compare with. The layout model also merged the chart's labels and the caption into the
+  left column's paragraph, so they still appear interleaved in that paragraph. Fixing that is a reading-order change,
+  outside the pairing code.
+- 2611.26897 Figure 1's caption is printed above the Abstract heading, so the block collection put it in the author
+  block, before pairing runs. The pairing step now rereads page 1's boxes: a caption block ("Figure 1." with its
+  punctuation) that went to the author block and sits directly under a picture becomes an item after that picture,
+  and its line leaves the author block. This changes the author block's text, which belongs to the collection code.
+  It is done here because the collection code is another lane's.
+- A figure's pictures are those directly above its caption and the ones joined to them within 40 pt, with one- or
+  two-line panel labels counting as links (2611.26897 Figure 9 has labels between its two pictures). The 10 pt icon in
+  2611.26897's author block, 49 pt above Figure 1's picture, is no longer part of Figure 1, which would have cropped
+  the affiliations.
+- `import pairing` at the top of `assemble_pdf.py` is the one line outside the pairing section and `figure_block`'s
+  region code that this change touches.
+- Measured on the six test papers, PDF route, docling off, main (0d58cfc) against this branch. Figures counts
+  numbered figures with a crop box. Tables counts numbered tables whose CSV's first data row is the one printed under
+  that caption. Every table whose blocks changed was checked against `pdftotext -layout`; the others keep the same
+  blocks as on main, and their first rows were read for plausibility only.
+
+  | Paper | Verdict | Accounted % | Exact 8-gram % | Figures | Tables |
+  |---|---|---|---|---|---|
+  | 2611.33791v1 | PASS → PASS | 100 → 100 | 99.75 → 99.75 | 15/15 → 15/15 | 7/10 → 10/10 |
+  | 2611.27106v1 | PASS → PASS | 100 → 100 | 99.18 → 99.30 | 0/1 → 1/1 | 10/17 → 16/17 |
+  | 2611.27139v1 | PASS → PASS | 100 → 100 | 99.90 → 99.90 | 2/2 → 2/2 | 15/15 → 15/15 |
+  | 2611.26897v1 | FAIL → FAIL | 99.99 → 100 | 97.96 → 98.21 | 2/8 → 9/9 | 8/8 → 8/8 |
+  | 2611.33896v1 | FAIL → FAIL | 99.83 → 99.94 | 98.09 → 98.36 | 9/9 → 10/10 | 14/15 → 14/15 |
+  | 2611.33402v1 | FAIL → FAIL | 100 → 100 | 99.14 → 99.14 | 4/5 → 5/5 | 5/11 → 11/11 |
+
+  27139's `paper.md` is byte-identical. 26897 no longer fails on unaccounted text: its one unaccounted run was
+  Figure 5's axis labels, which are now in the figure. Its remaining failure is one unresolved reference. 33896 drops
+  from 11 unaccounted runs to 9, because the two runs on page 1 were Figure 1's chart labels. The failures still listed
+  for 26897, 33896 and 33402 are outside the pairing code. The one table still wrong is 27106's Table 10, inside the
+  merged box. 33896's Table 3 has no grid because its caption block holds the grid's text.
+- Review fixes (same branch, third commit). Each rule now has a must-not-fire case in
+  `test/caption-pairing.test.ts`, on synthetic pages in `test/fixtures/caption-pairing.json`.
+  - The frame growth for a chart read as a table moved from `figure_block` into `pairing.grow_to_frames`, a pure
+    function. It was one pass over the drawings in page order, so a frame line reached only through another drawing
+    counted or not depending on which came first, and `<=` let a line that only touched the box's edge count. It now
+    repeats until no drawing is added (the test runs the same drawings in both orders), a drawing must overlap the
+    box's inside, its size is compared with the original box rather than the grown one, and the box stays in the
+    caption's column (widened to the original box) and does not grow past the caption's top edge.
+  - The drawings rule for a `text`-class figure caption also requires its first line to start like the paper's
+    caption-class figure captions: the same separator after the number (2611.33896 prints "Figure 2 Floodgates …"
+    with none; most papers print "Figure 2." or "Figure 2:"). With no caption-class figure caption to compare, a
+    punctuation mark is required. This round also required a capital letter after the separator; that rejected real
+    captions ("Figure 1. (a) …", a first line that is only "Figure 3:"), so the next round dropped it for the
+    body-sentence test described above. "Figure 3, left, shows …", "Figure 2 (right) …" and, in a
+    paper whose captions read "Figure 2. …", "Figure 5 Results are …" no longer count. The fixture's 2611.33896 entry
+    gained that paper's caption-class figure captions from the main-branch run, so the test sees its style.
+  - A figure caption now takes an uncaptioned grid only after the table captions have taken theirs, adjacent or not,
+    and before tables continued from the previous page are joined. Before, it skipped only grids with a table caption
+    next to them, so a table whose caption was more than 40 pt away or in the other column went to the figure. Taking
+    the tables first has its own failure: a table caption that is not next to its grid collects every unowned grid on
+    its page, including a chart read as a table lower down. So a grid it holds only by that default (not next to it,
+    not its nearest grid on this paper's side, not level with that one) can still go to a figure caption directly
+    under it (`held_loosely`; `synthetic-table-far-chart` is the case). A grid next to any table caption is never taken, owned or
+    not: with Table 1 printed between two grids and taking the upper one, the lower grid is next to Table 1 too, and a
+    figure caption under it left that grid with Table 1 (`synthetic-table-between-below`). `held_loosely` covers only
+    grids no table caption is next to.
+  - A picture joined to a figure because it is level with one of its pictures must now be at most 40 pt to the side
+    and must not sit right above another figure caption. Before, a picture in the next column at the same height
+    joined the figure, and the two-column test page gave both pictures to Figure 1. A first version required the
+    picture to lie over the caption's width, which dropped the outer panels of three side by side over a short centred
+    caption (`synthetic-three-panels`). Whether the picture-group filter had left any picture
+    without an owner that main gave one was measured on the six papers: none (the only picture unowned here and not
+    on main is 2611.26897's author-block icon, by design), so no nearest-caption fallback was added.
+  - `items.index(o)` compared blocks by value (pymupdf `Rect` compares coordinates), so two blocks with equal fields
+    could resolve to the wrong position; lookups and membership tests now go by identity.
+  - The six papers rerun with these changes give byte-identical `layout_items.json`, `manifest.json` (figure boxes
+    included), figure PNGs, table CSVs, `paper.md` and validation reports, so the table above stands.
+  - Not fixed: in a paper whose captions have no separator after the number (2611.33896's style), a text block that
+    starts "Figure 5 Results are …" with at least 10 drawings ending within 24 pt above it still counts as a caption;
+    the first line alone cannot tell it from one.
+
 ## TeX route, piece 1: the four crash sites (2026-12-10, branch `extract/tex-route`)
 
 Justin's decision on 2026-12-10: when arXiv serves TeX source, run the TeX route first and keep its bundle only if it passes every check, otherwise use the PDF route's bundle. The route stopped with an error on four real papers, and this piece fixes those four places.
