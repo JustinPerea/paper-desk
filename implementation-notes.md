@@ -1363,6 +1363,13 @@ The TeX route needs TeX Live in the extractor's sandbox. `sandbox.ts` installs o
   never the model. At most 3 rounds. Piece 4's fresh sandbox rebuilds
   from the PDF (SHA-256 checked) plus agent/ only. Until 4b lands, piece 3 is built against an interface for those
   steps, with a test double.
+- agent-files refuses the whole set, and agent/ keeps the previous round's files, on any of: a figures/<id>.md over
+  262,144 bytes, a data/*.json over 1,048,576 bytes, more than 200 files, a path outside the four shapes, an id
+  not in the manifest's figure list, or anything but a regular file. Piece 3 applies the same caps before writing
+  and drops a figure's file set rather than sending one that would be refused (a lines file carries every vertex as
+  drawn, so it is the one that can grow: 75 KB on 2611.33791's Figure 14). In data/<a>_<letter>_points.json the
+  letter reads as a panel unless <a>_<letter> is itself a figure id, so a figure id ending in _ and one lowercase
+  letter is ambiguous there.
 - The model never sees the report's text: per round it gets refusal codes by field position, for its own fields
   only, from a fixed list, as `retryMessage` does for code's own refusals. A report carries paper text and the
   checks' wording, and across rounds it would let the model probe the validator.
