@@ -125,7 +125,7 @@ img3.write_bytes(b"\x89PNG three")
 real_replace = meaning.os.replace
 
 
-def failing_replace(src, dst):
+def failing_replace(src, dst, **kw):
     raise OSError("no space left on device")
 
 
@@ -140,4 +140,53 @@ try:
 finally:
     CACHE.chmod(0o755)
 out["the same image, writable again"] = run(img3)
+# Entries and folders the validator did not write itself: each is a miss, Tesseract runs again, and nothing is
+# written through them. The planted words would pass every other check of an entry.
+e3, planted = WROTE[0], '{"planted": 99.0}'
+
+
+def entry_state(p):
+    return {"symlink": p.is_symlink(), "mode": oct(p.lstat().st_mode & 0o777), "words": json.loads(p.read_text())}
+
+
+outside = D / "outside.json"
+outside.write_text(planted)
+(CACHE / e3).unlink()
+(CACHE / e3).symlink_to(outside)
+out["a symlinked entry"] = run(img3)
+out["the symlink's target after it"] = json.loads(outside.read_text())
+out["the entry after it"] = entry_state(CACHE / e3)
+(CACHE / e3).write_text(planted)
+(CACHE / e3).chmod(0o664)
+out["a group-writable entry"] = run(img3)
+out["the group-writable entry after it"] = entry_state(CACHE / e3)
+(CACHE / e3).unlink()
+os.mkfifo(CACHE / e3)
+out["a FIFO entry"] = run(img3)
+
+
+def other_folder(cache, folder):
+    """img3 through a cache folder other than CACHE; folder holds one planted entry under img3's name."""
+    before = len(calls())
+    words = meaning._ocr_words(img3, cache)
+    return {"words": words, "ran": len(calls()) > before,
+            "folder as planted": sorted(p.name for p in folder.iterdir()) == [e3] and (folder / e3).read_text() == planted}
+
+
+elsewhere = D / "elsewhere"
+elsewhere.mkdir()
+(elsewhere / e3).write_text(planted)
+(D / "paper2/cache").mkdir(parents=True)
+(D / "paper2/cache/ocr").symlink_to(elsewhere)
+out["a symlinked cache folder"] = other_folder(D / "paper2/cache/ocr", elsewhere)
+shared = D / "paper3/cache/ocr"
+shared.mkdir(parents=True)
+(shared / e3).write_text(planted)
+shared.chmod(0o775)
+out["a group-writable cache folder"] = other_folder(shared, shared)
+before = len(calls())
+words = meaning._ocr_words(img3, D / "paper4/cache/ocr")
+out["a new cache folder"] = {"words": words, "ran": len(calls()) > before,
+                             "mode": oct((D / "paper4/cache/ocr").stat().st_mode & 0o777),
+                             "entries": len(list((D / "paper4/cache/ocr").glob("*.json")))}
 print(json.dumps(out))
