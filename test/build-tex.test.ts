@@ -439,20 +439,11 @@ test("only build_tex (its page count) and prepare_tex (label pages) read the PDF
   const others = readdirSync(harness).filter((f) => f.endsWith(".py") && f !== "build_tex.py" && f !== "prepare_tex.py");
   assert.ok(others.includes("cli.py") && others.includes("assemble.py") && others.length > 20, others.join(" "));
   const elsewhere = others.flatMap((f) => lines(f).filter((l) => BUILD_RE.test(l)).map((l) => `${f}: ${l}`));
-  // cli.py empties the folder (one of OUTPUTS) and names its first log, which validate.py's report points to. When
-  // the PDF route takes over, _set_aside moves the regular files ending .log at the folder's top into
-  // work/tex_attempt/build and removes the rest, the PDF among it, unread. Every line of cli.py that names the folder
-  // is listed, so a new one is read before it lands; validate.py's lines open nothing.
+  // cli.py empties the folder (one of OUTPUTS) and does nothing else with it: no run keeps anything of the TeX build.
+  // Every line of cli.py that names the folder is listed, so a new one is read before it lands; validate.py's lines
+  // open nothing.
   assert.deepEqual(elsewhere.map((l) => l.split(":")[0]).filter((f, i, a) => a.indexOf(f) === i).sort(), ["cli.py", "validate.py"]);
-  assert.deepEqual(elsewhere.filter((l) => l.startsWith("cli.py: ")), [
-    'cli.py: OUTPUTS = ("out", "work", "build")',
-    "cli.py: \"\"\"Moves the TeX attempt into TEX_ATTEMPT and leaves out/, work/ and build/ in place, empty: work/'s files and",
-    "cli.py: out/'s go to TEX_ATTEMPT/work and TEX_ATTEMPT/out; of build/, only the logs at its top (build_tex's and LaTeX's)",
-    'cli.py: folders are separate mounts, so a move out of out/ or build/ is a copy."""',
-    'cli.py: if name == "build" and not (entry.suffix == ".log" and entry.is_file() and not entry.is_symlink()):',
-    'cli.py: if label == "1b build TeX" and (P / "build/l1.log").exists():',
-    'cli.py: attempt["log"] = f"{TEX_ATTEMPT}/build/l1.log"',
-  ]);
+  assert.deepEqual(elsewhere.filter((l) => l.startsWith("cli.py: ")), ['cli.py: OUTPUTS = ("out", "work", "build")']);
   assert.deepEqual(elsewhere.filter((l) => !l.startsWith("cli.py: ") && /\.pdf\b|pymupdf|pdfinfo|pdftoppm|open\(|read_|glob|iterdir|walk|copy|move/.test(l)), []);
   // in build_tex and prepare_tex, the only PDF read from the build is {stem}.pdf: by pdfinfo for its page count, and by
   // pymupdf for the pages of named destinations. Nothing lists the folder except to empty it and for .bbl files, and

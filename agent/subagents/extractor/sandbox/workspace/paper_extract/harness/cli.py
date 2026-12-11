@@ -2,8 +2,8 @@
 """Turnkey CLI for paper-extract: ingest, validate, inspect worklists, and read verified bundles.
 
 Subcommands:
-  paper-extract run <arxiv_id | url | local.pdf> [--out DIR] [--dir DIR] [--route auto|pdf|tex] [--tex-budget SECONDS]
-                    [--json]
+  paper-extract run <arxiv_id | url | local.pdf> [--out DIR] [--dir DIR] [--route pdf|tex] [--route-reason R]
+                    [--stop-before-validate] [--json]
   paper-extract worklist <paper_dir> [--json]
   paper-extract read <paper_dir> [--status | --index | --slim | --part ID | --section QUERY |
                                   --figure ID | --table ID | --equation ID | --search PATTERN] [--json]
@@ -15,7 +15,6 @@ import pathlib
 import re
 import shutil
 import sys
-import time
 
 HARNESS = pathlib.Path(__file__).resolve().parent
 REPO = HARNESS.parent
@@ -139,68 +138,16 @@ def _find_missing_agent_files(P):
     return missing
 
 
-# The TeX route's wall-clock budget under `--route auto`. When it runs out, the route's process group is stopped and
-# the PDF route makes the bundle, all inside the extract tool's limit on the whole run (`timeout -k 30 600`,
-# HARNESS_TIME_LIMIT in agent/lib/extract-core.ts). Production runs `--route pdf` today (extractCommand in
-# extract-core.ts); the budget applies once route selection (TeX infra piece 6) passes auto. The budget is what that limit leaves after the slowest PDF route
-# measured, the longest a stopped stage can take to go (run_until: SIGTERM, a grace period, SIGKILL, a grace period,
-# then one more for its pipes) and a margin.
-HARNESS_LIMIT_S = 600
-# The slowest PDF route measured, of 26 papers (the six and the corpus, each alone in a 4-CPU container on Apple
-# silicon, 2026-12-11), timed as the extraction jail runs it, extraction then validate: 101.7 s and 8.6 s, both
-# 2611.34798 (117 s as one run). Each bound is about twice that, for the sandbox's slower vCPUs; their sum is the whole
-# PDF route, as auto runs it.
-PDF_EXTRACT_WORST_S = 220
-PDF_VALIDATE_WORST_S = 20
-PDF_ROUTE_WORST_S = PDF_EXTRACT_WORST_S + PDF_VALIDATE_WORST_S
-STOP_S = 3 * safe_exec.GRACE_S
-MARGIN_S = 60
-TEX_BUDGET_S = float(HARNESS_LIMIT_S - PDF_ROUTE_WORST_S - STOP_S - MARGIN_S)
-# With --stop-before-validate, validate runs after the run, in its own jail, inside the same limit: the TeX route's
-# stages stop this much sooner, so the TeX attempt as a whole (its stages, then validate) ends when it would under
-# auto. The slowest validate of a TeX bundle measured: 17.6 s (2611.33896, this repo's six, unjailed, 2026-12-11);
-# 40 leaves twice that, as PDF_ROUTE_WORST_S does.
-TEX_VALIDATE_WORST_S = 40
-# With --stop-before-validate, each stage starts in a jail, and the longest path holds four starts: this extraction,
-# validate of its bundle, the caller's PDF rerun and validate of that. One start measured 0.1-0.2 s (paper-jail, 4
-# vCPUs, 2026-12-11); 0.5 leaves more than twice that. The stages stop four starts sooner, so the margin holds none.
-JAIL_START_S = 0.5
-JAIL_STARTS = 4
-# --route tex (the route the caller kept) has no PDF route after it: its stages run until the limit leaves the margin
-# and what follows them. That is either the stop of a stage still running at the deadline, after which the run ends
-# without validate, or, with --stop-before-validate, the validate jail's start and validate itself; never both. The
-# run's own jail start comes before `started` and is counted too: 600 - 60 - max(15, 2 * 0.5 + 40) = 499 s, or
-# 600 - 60 - 15 = 525 s with validate inside the run.
-KEPT_TEX_JAIL_STARTS = 2
-
-
-def _tex_deadline(started, t0, budget, validate_apart=False):
-    """When the TeX route must stop (a time.monotonic() value): `budget` seconds after it starts at t0, and no later
-    than the run's own limit leaves for the PDF route after it (and, validate_apart, for a validate of the TeX bundle
-    run after this run). That limit counts from `started`, when the run began, so fetch and everything else before
-    the route use it up too. budget None (--route tex): only the run's limit, less what follows a kept TeX route."""
-    if budget is None:
-        after = max(STOP_S, KEPT_TEX_JAIL_STARTS * JAIL_START_S + TEX_VALIDATE_WORST_S) if validate_apart else STOP_S
-        return started + HARNESS_LIMIT_S - MARGIN_S - after
-    reserve = TEX_VALIDATE_WORST_S + JAIL_STARTS * JAIL_START_S if validate_apart else 0
-    return min(t0 + budget, started + HARNESS_LIMIT_S - PDF_ROUTE_WORST_S - STOP_S - MARGIN_S - reserve)
 # What a run writes into the paper folder (fetch writes raw/; agent/ and anything else there is left alone). Every
 # run starts with them empty, so no file from an earlier run, on either route, ends up in this run's bundle. The run
 # writes only inside them, never the folders themselves: in the extraction jail only their contents are writable.
 OUTPUTS = ("out", "work", "build")
-# Where a TeX attempt's OUTPUTS go when the PDF route makes the bundle instead: inside work/, which is never part of
-# the bundle
-TEX_ATTEMPT = "work/tex_attempt"
-# where TEX_ATTEMPT was before; an older run's copy is removed with the rest
-OLD_TEX_ATTEMPT = "tex_attempt"
-# route_reason values when the TeX route ran and the PDF route made the bundle
+# The routes a run may be told: the caller (route-plan.ts) chooses; cli.py runs exactly that route and never falls back.
+ROUTES = ("pdf", "tex")
+# why the PDF route makes a bundle, as the caller says (--route-reason): it was asked for, the paper has no TeX source,
+# or the TeX route was tried and the caller moved on (the last three: FALLBACK_REASONS)
+PDF_ROUTE_REASONS = ("route_forced_pdf", "no_tex_source", "tex_stage_failed", "tex_over_budget", "tex_verdict")
 FALLBACK_REASONS = ("tex_stage_failed", "tex_over_budget", "tex_verdict")
-# The reasons a caller that validates on its own may give with --fallback-reason, when it reruns the PDF route over a
-# TeX bundle that `run --stop-before-validate` left: the bundle did not pass validation
-CALLER_FALLBACK_REASONS = ("tex_verdict",)
-# The route_reason a run stopped before validate records (STOP_MARKER, work/route.json): "tex_built", the TeX
-# route ran its extraction to the end (validation happens elsewhere), or why the PDF route made the bundle
-STOPPED_REASONS = ("tex_built", "route_forced_tex", "no_tex_source", "route_forced_pdf") + FALLBACK_REASONS
 # `paper-extract run`'s exit codes, all of them:
 #   0  the bundle passed: validate exited 0 with verdict PASS
 #   1  anything else that ends the run: the bundle did not pass, fetch or a stage failed, or the input or the paper
@@ -208,21 +155,15 @@ STOPPED_REASONS = ("tex_built", "route_forced_tex", "no_tex_source", "route_forc
 #   2  the command line was refused (argparse)
 #   3  --stop-before-validate: every stage before validate passed and the run stopped there, as asked. STOP_MARKER,
 #      written last, says which route made out/ and why. A caller takes the bundle to validation only with both: 3
-#      without the marker, or the marker with any other code, is a failure.
+#      without the marker, or the marker with any other code, is a failure. A TeX stage that fails ends the run with 1.
 # A run stopped by a signal ends with that signal; `timeout` itself then exits 124, or 137 after its SIGKILL.
 EXIT_PASS, EXIT_FAIL, EXIT_USAGE, EXIT_STOPPED = 0, 1, 2, 3
 STOP_MARKER = "work/stopped_before_validate.json"
-# the verdicts validate.py writes and _parse_report gives; the record and the PDF route's report name no other word
-VERDICTS = ("PASS", "FAIL", "MISSING")
 
 
-def _run_stage(cmd, cwd, env, quiet=False, deadline=None):
-    """Runs one stage; with a deadline (time.monotonic()), safe_exec.run_until stops it and everything it started, and
-    TimeoutExpired is raised."""
-    if deadline is None:
-        cp = safe_exec.run(cmd, cwd=cwd, env=env, capture_output=quiet, text=True)
-    else:
-        cp = safe_exec.run_until(cmd, deadline, cwd=cwd, env=env, capture_output=quiet, text=True)
+def _run_stage(cmd, cwd, env, quiet=False):
+    """Runs one stage; returns (exit code, its output)."""
+    cp = safe_exec.run(cmd, cwd=cwd, env=env, capture_output=quiet, text=True)
     if cp.returncode != 0:
         if quiet:
             if cp.stdout:
@@ -273,37 +214,9 @@ def _empty(path):
         _remove(path)
 
 
-def _agent_present(P):
-    """Anything at agent/ but an empty folder (the extraction jail stages an empty one): a link, a file, any entry."""
-    A = P / "agent"
-    if not os.path.lexists(A):
-        return False
-    return A.is_symlink() or not A.is_dir() or next(A.iterdir(), None) is not None
-
-
-def _set_aside(P):
-    """Moves the TeX attempt into TEX_ATTEMPT and leaves out/, work/ and build/ in place, empty: work/'s files and
-    out/'s go to TEX_ATTEMPT/work and TEX_ATTEMPT/out; of build/, only the logs at its top (build_tex's and LaTeX's)
-    go to TEX_ATTEMPT/build, and the rest (the TeX tree, the compiled PDF) is removed. In the extraction jail the three
-    folders are separate mounts, so a move out of out/ or build/ is a copy."""
-    T = P / TEX_ATTEMPT
-    T.mkdir(parents=True)
-    for name in OUTPUTS:
-        src = P / name
-        if not src.is_dir() or src.is_symlink():
-            continue
-        (T / name).mkdir()
-        for entry in list(src.iterdir()):
-            if entry == T:
-                continue
-            if name == "build" and not (entry.suffix == ".log" and entry.is_file() and not entry.is_symlink()):
-                _remove(entry)
-            else:
-                shutil.move(str(entry), str(T / name / entry.name))
-
-
-def _run_pdf(stages, env, quiet, fallback):
-    """Runs the PDF route; returns validate's exit code. Any other stage that fails stops the run."""
+def _run_route(stages, env, quiet):
+    """Runs one route's stages in order; returns validate's exit code (None when the stages have none). Any other
+    stage that fails ends the run."""
     val_rc = None
     for label, cmd in stages:
         if not quiet:
@@ -312,125 +225,43 @@ def _run_pdf(stages, env, quiet, fallback):
         if label == "6 validate":
             val_rc = rc
         elif rc != 0:
-            raise SystemExit(f"{'fallback stage' if fallback else 'stage'} {label!r} failed (exit {rc})")
+            raise SystemExit(f"stage {label!r} failed (exit {rc})")
     return val_rc
 
 
-def _run_tex(P, stages, env, quiet, budget, started, validate=True):
-    """Runs the TeX route. Returns (route_reason, tex_attempt record, validate's exit code or None).
-
-    budget None (--route tex, the route the caller kept): never a fallback. A failing stage or the run's own deadline
-    (_tex_deadline) stops the run, and the bundle is kept whatever its verdict.
-    Otherwise the route has `budget` seconds of wall clock, or less when the run's own limit leaves less (_tex_deadline;
-    the record's deadline_s), and its result names why the PDF route takes over, if it does: a stage that failed, the
-    time run out, or a verdict other than PASS from a validate that exited 0. validate False (--stop-before-validate):
-    `stages` has no validate, and a route that gets through them all is "tex_built" (or "route_forced_tex")."""
-    t0 = time.monotonic()
-    deadline = _tex_deadline(started, t0, budget, validate_apart=not validate)
-    attempt = {"stage": None, "exit_code": None, "verdict": None, "failures": [], "seconds": None, "budget_s": budget,
-               "deadline_s": round(max(0.0, deadline - t0), 1), "log": None}
-    reason = val_rc = None
-    for label, cmd in stages:
-        if not quiet:
-            print(f"== {label}")
-        try:
-            rc, out = _run_stage(cmd, HARNESS, env, quiet=quiet, deadline=deadline)
-        except safe_exec.TimeoutExpired:
-            if budget is None:
-                raise SystemExit(f"the TeX route ran past its {attempt['deadline_s']:g} s deadline during stage {label!r}")
-            attempt["stage"], reason = label, "tex_over_budget"
-            break
-        if label == "6 validate":
-            val_rc = rc
-        elif rc != 0:
-            if budget is None:
-                raise SystemExit(f"stage {label!r} failed (exit {rc})")
-            attempt.update(stage=label, exit_code=rc)
-            reason = "tex_stage_failed"
-            if label == "1b build TeX" and (P / "build/l1.log").exists():
-                attempt["log"] = f"{TEX_ATTEMPT}/build/l1.log"
-            elif out:
-                (P / "work").mkdir(parents=True, exist_ok=True)
-                (P / "work/failed_stage.log").write_text(out)
-                attempt["log"] = f"{TEX_ATTEMPT}/work/failed_stage.log"
-            break
-    attempt["seconds"] = round(time.monotonic() - t0, 1)
-    if reason is None and not validate:
-        reason = "route_forced_tex" if budget is None else "tex_built"
-    elif reason is None:
-        rep = _parse_report(P)
-        attempt.update(exit_code=val_rc, verdict=rep["verdict"] if rep["verdict"] in VERDICTS else "UNKNOWN",
-                       failures=rep["failures"])
-        if budget is None:
-            reason = "route_forced_tex"
-        elif rep["verdict"] == "PASS" and val_rc == 0:
-            reason = "tex_passed"
-        else:
-            attempt["stage"], reason = "6 validate", "tex_verdict"
-            if (P / "out/validation_report.md").exists():
-                attempt["log"] = f"{TEX_ATTEMPT}/out/validation_report.md"
-    return reason, attempt, val_rc
-
-
-def _fallback_why(reason, a):
-    """One line for the record and the PDF route's report, from a fixed stage name, numbers and a verdict word only."""
-    if reason == "tex_stage_failed":
-        return f"TeX stage {a['stage']!r} failed (exit {a['exit_code']})"
-    if reason == "tex_over_budget":
-        return f"the TeX route ran past its {a['deadline_s']:g} s budget during stage {a['stage']!r}"
-    if a["verdict"] is None:  # validated on its own (--fallback-reason): the caller holds the verdict
-        return "the TeX route's bundle did not pass validation"
-    return f"the TeX route's verdict was {a['verdict']}" + (f" and validate exited {a['exit_code']}" if a["exit_code"] else "")
-
-
-def _stopped_tex_attempt(P):
-    """The TeX attempt record of a `run --stop-before-validate` that left a TeX bundle in P (its marker says route tex,
-    tex_built); SystemExit for anything else, so --fallback-reason sets aside only such a bundle."""
-    try:
-        marker = json.loads((P / STOP_MARKER).read_text())
-        record = json.loads((P / "work/route.json").read_text())
-    except (OSError, ValueError) as ex:
-        raise SystemExit(f"--fallback-reason: no TeX bundle stopped before validate in {P} ({type(ex).__name__})")
-    if not (isinstance(marker, dict) and isinstance(record, dict) and marker.get("route") == "tex"
-            and marker.get("route_reason") == "tex_built" and record.get("route_reason") == "tex_built"
-            and isinstance(record.get("tex_attempt"), dict)):
-        raise SystemExit(f"--fallback-reason: the bundle in {P} is not a TeX bundle stopped before validate")
-    return record["tex_attempt"]
-
-
-def _write_marker(P, record, started):
+def _write_marker(P, record):
     """STOP_MARKER, whole or not at all (a temporary file in work/, then renamed over it within work/)."""
     marker = {"route": record["route"], "route_reason": record["route_reason"],
-              "fallback_from_tex": record["fallback_from_tex"],
-              "seconds_left": round(started + HARNESS_LIMIT_S - time.monotonic(), 1)}
+              "fallback_from_tex": record["fallback_from_tex"]}
     tmp = P / (STOP_MARKER + ".tmp")
     tmp.write_text(json.dumps(marker, indent=1) + "\n")
     os.replace(tmp, P / STOP_MARKER)
 
 
-def run_pipeline(spec, out_root=None, paper_dir=None, route=None, ocr="auto", quiet=False, tex_budget=TEX_BUDGET_S,
-                 started=None, stop_before_validate=False, fallback_reason=None):
-    """Run all deterministic stages for <spec> (arXiv ID, URL, local PDF, or existing paper dir).
+def run_pipeline(spec, out_root=None, paper_dir=None, route=None, ocr="auto", quiet=False, stop_before_validate=False,
+                 route_reason=None):
+    """Run all deterministic stages for <spec> (arXiv ID, URL, local PDF, or existing paper dir), on the route the
+    caller names, and no other: "pdf" or "tex" (None takes PAPER_ROUTE from the environment when it is pdf or tex, else
+    pdf; a route given here always wins). There is no fallback and no time limit here: the caller (agent/lib/route-plan.ts)
+    chooses the route and the reason, holds the time, and runs the PDF route itself when the TeX one did not make a
+    bundle. "tex" is refused without TeX source in raw/src. A failing stage ends the run (SystemExit, exit 1).
 
-    route "auto" runs the TeX route when raw/src exists and keeps its bundle only when it passes within tex_budget
-    seconds; otherwise the PDF route makes the bundle. auto is refused when agent/ holds anything: it decides the route
-    on a paper's first extraction, and every later run is given the route kept from it. "pdf" and "tex" run only that
-    route, with no fallback ("tex" refused without TeX source, and stopped at the run's own deadline, never a budget).
-    None takes PAPER_ROUTE (pdf or tex) from the environment, else auto; a route given here always wins, and
-    under auto the stages do not see PAPER_ROUTE. The summary says which route made the bundle and why (route,
-    route_reason, tex_attempt); so does work/route.json. `started` is when the run began (time.monotonic(); main()
-    records it first), from which the run's limit counts; None means now.
+    route_reason (--route-reason, only with route "pdf"): one of PDF_ROUTE_REASONS, default route_forced_pdf; the caller's
+    word for why the PDF route makes this bundle. The record (work/route.json, the summary, STOP_MARKER) holds only what
+    the run was told: route, route_reason (None for tex) and fallback_from_tex (the reason is in FALLBACK_REASONS).
 
-    stop_before_validate: every stage but validate runs, on whichever route makes the bundle; a TeX route that gets
-    through them all is "tex_built", and STOP_MARKER is written last. fallback_reason (one of
-    CALLER_FALLBACK_REASONS, with route "pdf" and stop_before_validate): the folder holds such a TeX bundle, which a
-    caller validated on its own and which did not pass; it is set aside as auto sets one aside, and the PDF route makes
-    the bundle, with that reason in the record."""
-    if fallback_reason is not None and (fallback_reason not in CALLER_FALLBACK_REASONS or route != "pdf"
-                                        or not stop_before_validate):
-        raise SystemExit(f"--fallback-reason {fallback_reason!r} needs --route pdf and --stop-before-validate, and one "
-                         f"of {', '.join(CALLER_FALLBACK_REASONS)}")
-    started = time.monotonic() if started is None else started
+    stop_before_validate: every stage but validate runs, and STOP_MARKER is written last."""
+    env = dict(os.environ)
+    mode = route or (env.get("PAPER_ROUTE") if env.get("PAPER_ROUTE") in ROUTES else "pdf")
+    if mode not in ROUTES:
+        raise SystemExit("--route must be pdf or tex")
+    if route_reason is not None and (mode != "pdf" or route_reason not in PDF_ROUTE_REASONS):
+        raise SystemExit(f"--route-reason needs --route pdf and one of {', '.join(PDF_ROUTE_REASONS)}")
+    reason = (route_reason or "route_forced_pdf") if mode == "pdf" else None
+    env["PAPER_ROUTE"] = mode
+    env.pop("PAPER_ROUTE_REASON", None)
+    if reason:
+        env["PAPER_ROUTE_REASON"] = reason
     spec_path = pathlib.Path(spec).expanduser()
     if paper_dir:
         P = pathlib.Path(paper_dir).expanduser().resolve()
@@ -442,17 +273,6 @@ def run_pipeline(spec, out_root=None, paper_dir=None, route=None, ocr="auto", qu
         root.mkdir(parents=True, exist_ok=True)
         P = root / info["slug"]
 
-    env = dict(os.environ)
-    mode = route or (env.get("PAPER_ROUTE") if env.get("PAPER_ROUTE") in ("pdf", "tex") else "auto")
-    if mode == "auto":
-        env.pop("PAPER_ROUTE", None)
-    else:
-        env["PAPER_ROUTE"] = mode
-    # auto decides the route once, on the paper's first extraction, before any agent file exists; whoever calls this
-    # keeps that route and passes it as --route tex|pdf from then on. Nothing in the folder can choose the route.
-    if mode == "auto" and _agent_present(P):
-        raise SystemExit("auto chooses the route without agent files; pass --route tex|pdf")
-
     # Stage 1: fetch (skip if caller passed an already-populated paper_dir)
     if not (spec_path.is_dir() and (spec_path / "raw/paper.pdf").exists()):
         src_arg = str(spec_path.resolve()) if spec_path.is_file() else str(spec)
@@ -462,58 +282,24 @@ def run_pipeline(spec, out_root=None, paper_dir=None, route=None, ocr="auto", qu
         if rc != 0:
             raise SystemExit(f"fetch failed (exit {rc})")
     has_tex = (P / "raw/src").is_dir() and not (P / "raw/no_tex_source").exists()
-    # a kept TeX route never becomes the PDF route, not even for want of source
     if mode == "tex" and not has_tex:
         raise SystemExit("--route tex needs the paper's TeX source in raw/src, and this paper has none")
 
-    if fallback_reason is not None:
-        prior = _stopped_tex_attempt(P)  # before anything in the folder changes
-    else:
-        for name in OUTPUTS:
-            _empty(P / name)
-        _remove(P / OLD_TEX_ATTEMPT)
+    for name in OUTPUTS:
+        _empty(P / name)
     # the stages read agent/ files as they are; a link or a special file there stops the run before any stage starts
     agent_files.check_tree(P / "agent")
     pdf_stages, tex_stages = _stages(P, ocr)
+    stages = pdf_stages if mode == "pdf" else tex_stages
     if stop_before_validate:
-        pdf_stages, tex_stages = ([s for s in stages if s[0] != "6 validate"] for stages in (pdf_stages, tex_stages))
-    tex_attempt = None
-    if fallback_reason is not None:
-        reason, tex_attempt = fallback_reason, {**prior, "stage": "6 validate"}
-        why = _fallback_why(reason, tex_attempt)
-        _set_aside(P)
-        (P / "work/tex_fallback.json").write_text(json.dumps(
-            {"stage": "6 validate", "exit_code": None, "log": "the TeX bundle's validation report", "reason": reason,
-             "why": why}, indent=1))
-        if not quiet:
-            print(f"WARNING: {why}; falling back to the PDF route")
-        route_used = "pdf"
-        val_rc = _run_pdf(pdf_stages, env, quiet, fallback=True)
-    elif mode == "pdf" or not has_tex:
-        route_used, reason = "pdf", ("route_forced_pdf" if mode == "pdf" else "no_tex_source")
-        val_rc = _run_pdf(pdf_stages, env, quiet, fallback=False)
-    else:
-        reason, tex_attempt, val_rc = _run_tex(P, tex_stages, env, quiet, None if mode == "tex" else tex_budget, started,
-                                               validate=not stop_before_validate)
-        route_used = "tex"
-        if reason in FALLBACK_REASONS:
-            why = _fallback_why(reason, tex_attempt)
-            _set_aside(P)
-            # validate.py writes the PDF route's reason into the report from this file
-            (P / "work/tex_fallback.json").write_text(json.dumps(
-                {"stage": tex_attempt["stage"], "exit_code": tex_attempt["exit_code"],
-                 "log": tex_attempt["log"] or "the run's output", "reason": reason, "why": why}, indent=1))
-            if not quiet:
-                print(f"WARNING: {why}; falling back automatically to the PDF route")
-            route_used = "pdf"
-            val_rc = _run_pdf(pdf_stages, env, quiet, fallback=True)
+        stages = [s for s in stages if s[0] != "6 validate"]
+    val_rc = _run_route(stages, env, quiet)
 
-    record = {"route": route_used, "route_reason": reason, "fallback_from_tex": reason in FALLBACK_REASONS,
-              "tex_attempt": tex_attempt}
+    record = {"route": mode, "route_reason": reason, "fallback_from_tex": reason in FALLBACK_REASONS}
     (P / "work").mkdir(exist_ok=True)
     (P / "work/route.json").write_text(json.dumps(record, indent=1) + "\n")
     if stop_before_validate:
-        _write_marker(P, record, started)  # the last thing the run writes
+        _write_marker(P, record)  # the last thing the run writes
 
     rep = _parse_report(P)
     idx_path = P / "out/index.json"
@@ -702,19 +488,22 @@ def _omitted_plot_figures(P, man, warnings):
     return out
 
 
+def _route_text(res):
+    return f"route={res['route']}" + (f" ({res['route_reason']})" if res["route_reason"] else "")
+
+
 def cmd_run(args):
     res = run_pipeline(args.input, out_root=args.out, paper_dir=args.dir, route=args.route, ocr=getattr(args, "ocr", "auto"),
-                       quiet=args.json, tex_budget=args.tex_budget, started=args.started,
-                       stop_before_validate=args.stop_before_validate, fallback_reason=args.fallback_reason)
+                       quiet=args.json, stop_before_validate=args.stop_before_validate, route_reason=args.route_reason)
     if args.json:
         print(json.dumps(res, indent=2, ensure_ascii=False))
     elif res["stopped_before_validate"]:
-        print(f"\nSummary: stopped before validate | route={res['route']} ({res['route_reason']}) | "
+        print(f"\nSummary: stopped before validate | {_route_text(res)} | "
               f"bundle={res['bundle']['paper_slim']}")
     else:
         print(
             f"\nSummary: {res['verdict']} | accounted={res['accounted']}% exact={res['exact']}% | "
-            f"route={res['route']} ({res['route_reason']}) | missing_agent_files={len(res['missing_agent_files'])} | "
+            f"{_route_text(res)} | missing_agent_files={len(res['missing_agent_files'])} | "
             f"bundle={res['bundle']['paper_slim']}"
         )
     if res["stopped_before_validate"]:
@@ -892,15 +681,7 @@ def cmd_read(args):
     return 0
 
 
-def _seconds(text):
-    v = float(text)
-    if not v > 0 or v == float("inf"):
-        raise argparse.ArgumentTypeError(f"not a positive number of seconds: {text!r}")
-    return v
-
-
 def main(argv=None):
-    started = time.monotonic()   # the run's limit counts from here, fetch included (_tex_deadline)
     # run.log is a file: without line buffering, the lines printed before `timeout` stops this process are lost
     for stream in (sys.stdout, sys.stderr):
         if hasattr(stream, "reconfigure"):
@@ -912,22 +693,17 @@ def main(argv=None):
     p_run.add_argument("input", help="arXiv ID, arXiv URL, direct PDF URL, local PDF path, or paper dir")
     p_run.add_argument("--out", help="Papers root directory (default: ./papers)")
     p_run.add_argument("--dir", help="Explicit output paper directory")
-    p_run.add_argument("--route", choices=("auto", "pdf", "tex"),
-                       help="auto: the TeX route when the paper has TeX source, kept only if it passes within "
-                            "--tex-budget, else the PDF route; refused when agent/ holds anything. pdf, tex: only "
-                            "that route, the one kept from a first extraction (no fallback; tex needs TeX source and "
-                            "stops at the run's own deadline). Default: "
-                            "PAPER_ROUTE from the environment if it is pdf or tex, else auto")
-    p_run.add_argument("--tex-budget", type=_seconds, default=TEX_BUDGET_S, metavar="SECONDS",
-                       help=f"wall-clock seconds the TeX route may take under --route auto (default {TEX_BUDGET_S:g})")
+    p_run.add_argument("--route", choices=ROUTES,
+                       help="the route to run, and no other: the caller chooses it (pdf, or tex, which needs TeX "
+                            "source). Default: PAPER_ROUTE from the environment if it is pdf or tex, else pdf")
     p_run.add_argument("--ocr", choices=("auto", "force", "off"), default="auto",
                        help="OCR pre-pass mode (auto: image-only scans; force: re-OCR scan images; off: skip)")
     p_run.add_argument("--stop-before-validate", action="store_true",
                        help="run every stage but validate, then exit 3 with work/stopped_before_validate.json; "
                             "validation runs on its own")
-    p_run.add_argument("--fallback-reason", choices=CALLER_FALLBACK_REASONS,
-                       help="with --route pdf --stop-before-validate: the TeX bundle a --stop-before-validate run left "
-                            "here did not pass validation; set it aside and let the PDF route make the bundle")
+    p_run.add_argument("--route-reason", choices=PDF_ROUTE_REASONS,
+                       help="with --route pdf: why the caller chose the PDF route (default route_forced_pdf); "
+                            "recorded and written into the bundle's route line")
     p_run.add_argument("--json", action="store_true", help="Print machine-readable JSON summary")
     p_run.set_defaults(func=cmd_run)
 
@@ -951,7 +727,6 @@ def main(argv=None):
     p_rd.set_defaults(func=cmd_read)
 
     args = ap.parse_args(argv)
-    args.started = started
     raise SystemExit(args.func(args))
 
 

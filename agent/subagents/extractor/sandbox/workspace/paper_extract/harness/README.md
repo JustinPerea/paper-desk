@@ -27,8 +27,8 @@ route**; papers that arXiv only has as a PDF take the **PDF route** (below), inc
 uv pip install -e . --python .venv/bin/python
 
 # Turnkey CLI (accepts arXiv ID/URL, DOI, landing-page/PDF URL, or local .pdf path)
-.venv/bin/paper-extract run <input> [--out papers_dir] [--route auto|pdf|tex] [--tex-budget SECONDS]
-    [--stop-before-validate [--route pdf --fallback-reason tex_verdict]] [--json]
+.venv/bin/paper-extract run <input> [--out papers_dir] [--route pdf|tex [--route-reason R]]
+    [--stop-before-validate] [--json]
 .venv/bin/paper-extract worklist <paper_dir> [--json]
 .venv/bin/paper-extract read <paper_dir> [--status | --index | --slim | --part ID | --section QUERY | --figure ID | --table ID | --equation ID | --search PATTERN]
 
@@ -42,14 +42,14 @@ PAPER_ROUTE=tex harness/run.sh <input>   # strict TeX mode (fail instead of fall
 .venv/bin/python harness/tests/run_all.py --fast   # unit, CLI, local-PDF, and mutation tests only
 ```
 
-Under `--route auto` (the default when `PAPER_ROUTE` is not set), a paper with TeX source takes the TeX route, and its
-bundle is kept only when every stage exits 0 and validate exits 0 with verdict PASS, all within `--tex-budget` seconds
-of wall clock. Otherwise the TeX attempt's `out/` and `work/`, and the logs from `build/`, move to `work/tex_attempt/`
-(the rest of `build/` is removed), the PDF route makes the bundle, `work/tex_fallback.json` names the reason, and
-the bundle's route line and `out/validation_report.md` carry it. At the budget the running stage and every process it started are stopped (`safe_exec.run_until`). `work/route.json` and the `--json`
-summary record the route that made the bundle and why (`route_reason`: `tex_passed`, `no_tex_source`,
-`route_forced_pdf`, `route_forced_tex`, `tex_stage_failed`, `tex_over_budget` or `tex_verdict`). `--route tex` runs the
-TeX route alone, with no budget and no fallback, and keeps its bundle whatever the verdict; it is for local runs.
+`run` runs the one route it is told and never falls back: `--route pdf` (the default, when `PAPER_ROUTE` is not `pdf` or
+`tex` either) or `--route tex`, which needs TeX source in `raw/src` and keeps its bundle whatever the verdict. The caller
+(`agent/lib/route-plan.ts`) chooses the route, the time limit and the fallback. `--route-reason R`, only with `--route
+pdf`, says why the caller chose it: `route_forced_pdf` (the default), `no_tex_source`, `tex_stage_failed`,
+`tex_over_budget` or `tex_verdict` (the last three are fallbacks from the TeX route). Every stage is started with
+`PAPER_ROUTE` and, on the PDF route, `PAPER_ROUTE_REASON` in its environment; the bundle's route line and
+`out/validation_report.md` carry one fixed sentence per reason. `work/route.json` and the `--json` summary record
+`route`, `route_reason` (null for tex) and `fallback_from_tex`, and nothing reads them back to choose a route.
 When a publisher URL hits HTTP 403/429 or a browser challenge, `fetch.py` queries OpenAlex, Crossref, and the arXiv title API
 for an open-access or arXiv mirror.
 
@@ -58,14 +58,9 @@ first empties the folder's `out/`, `work/` and `build/`, so each run starts from
 TeX source; `run.sh` does not. It writes only inside those three folders, never the folders themselves or anything else
 in the paper folder, as the extraction jail requires.
 `fetch.py` records a paper without TeX source in `raw/no_tex_source`, and `run.sh` then takes the PDF route.
-`--stop-before-validate` runs every stage but validate, on whichever route makes the bundle (falling back as above
-when a TeX stage fails or the budget runs out), then writes `work/stopped_before_validate.json` (`route`,
-`route_reason`, `fallback_from_tex`, `seconds_left`) as its last write and exits 3. A TeX bundle's reason is
-then `tex_built` (the TeX route ran its extraction to the end; validation happens elsewhere), and the TeX route's stages stop `TEX_VALIDATE_WORST_S` (40 s) and four jail starts (`JAIL_STARTS` ×
-`JAIL_START_S`, 2 s) sooner, leaving that time for a validate run on its own after it. When that validate does not pass the TeX bundle, `run <input> --route pdf
---stop-before-validate --fallback-reason tex_verdict` sets it aside as auto does and the PDF route makes the bundle;
-it refuses any folder that does not hold a TeX bundle from a stopped run. `agent/lib/route-plan.ts` decides those
-steps for the extract step.
+`--stop-before-validate` runs every stage but validate, then writes `work/stopped_before_validate.json` (`route`,
+`route_reason`, `fallback_from_tex`) as its last write and exits 3; validation runs on its own, with `PAPER_ROUTE` and
+`PAPER_ROUTE_REASON` set as for the run.
 
 `paper-extract run` exits 0 when the bundle passed (validate exited 0 with verdict PASS), 1 when it did not or the run
 failed (a stage, fetch, or a refused input or folder; the message says which), 2 when the command line was refused,

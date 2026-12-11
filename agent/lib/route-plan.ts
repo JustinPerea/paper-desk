@@ -1,21 +1,20 @@
 /**
- * What the extract step does after each `paper-jail run` when validation runs apart from extraction, and the route
- * record a bundle it uploads carries. Pure: the caller passes in what it saw.
+ * The route decision of the extract step: which `paper-extract run` call comes next, and the route record a bundle it
+ * uploads carries. Pure: the caller passes in what it saw, and this file reads nothing the extraction wrote.
  *
- * The extraction stage (`paper-extract run --stop-before-validate`) takes the TeX route under `--route auto` and moves
- * to the PDF route by itself when a TeX stage fails or its time runs out; either way it stops before validate (exit 3
- * and work/stopped_before_validate.json). validate runs in its own jail and writes check/verdict.json. The one
- * fallback the extraction stage cannot see is a TeX bundle that does not pass validation, so it is decided here: the
- * caller runs the PDF route once more with `--fallback-reason tex_verdict`. cli.py's `run --route auto` makes the same
- * choices in one process; test/route-plan.test.ts runs one table of cases through both and compares the outcomes.
+ * The caller owns the route, the time limit, the fallback and every label. `paper-extract run --route tex|pdf` runs
+ * exactly the route it is told and records only what it was told (`--route-reason` for the PDF route); it never falls
+ * back. The caller sees three facts about the TeX call, none of them from a file in the paper folder: its exit code
+ * (texOutcome), whether it was stopped at its time limit, and the verdict its own validate call gave the TeX bundle.
  *
- * The route is decided once per extraction, by its first call (`auto`), before any agent file exists. The caller keeps
- * it (keptRoute) in the extraction's own step results, and every later call of that extraction passes it as a fixed
- * `tex` or `pdf`. A kept route never falls back: its FAIL goes back to the agent. Nothing the extraction stage writes
- * chooses the route; what it reports can only stop a call.
+ * Under `auto` (an extraction's first call, before any agent file exists) the TeX route runs when the server staged a
+ * TeX source, and its bundle is kept only when validate passes it; any other end runs the PDF route once, with the
+ * reason, if the time left covers it. A kept route (`tex` or `pdf`, passed on every later call of the extraction) never
+ * falls back: a failing TeX call stops, and a FAIL verdict goes back to the agent. The route is decided once per
+ * extraction, and keptRoute is what every later call passes.
  */
 
-/** The route_reason values cli.py writes; validate copies one into check/verdict.json, or null for anything else. */
+/** The route_reason values a bundle's route record may hold. */
 export const ROUTE_REASONS = [
   "tex_built",
   "route_forced_tex",
@@ -26,120 +25,99 @@ export const ROUTE_REASONS = [
   "tex_verdict",
 ] as const;
 export type RouteReason = (typeof ROUTE_REASONS)[number];
+/** The reasons `run --route pdf --route-reason` takes (cli.py's PDF_ROUTE_REASONS). */
+export const PDF_ROUTE_REASONS = ["route_forced_pdf", "no_tex_source", "tex_stage_failed", "tex_over_budget", "tex_verdict"] as const;
+export type PdfRouteReason = (typeof PDF_ROUTE_REASONS)[number];
+/** The PDF route's reasons that mean the TeX route was tried and the caller moved on (cli.py's FALLBACK_REASONS). */
+export const FALLBACK_REASONS = ["tex_stage_failed", "tex_over_budget", "tex_verdict"] as const;
 
-/** cli.py's PDF_EXTRACT_WORST_S, PDF_VALIDATE_WORST_S, STOP_S and JAIL_START_S (test/route-plan.test.ts reads them from cli.py). */
+/** The slowest PDF extraction and the slowest validate of its bundle measured, each doubled for the sandbox's slower vCPUs. */
 export const PDF_EXTRACT_WORST_S = 220;
 export const PDF_VALIDATE_WORST_S = 20;
+/** The longest a stopped stage takes to go: three of safe_exec's grace periods (SIGTERM, SIGKILL, its pipes). */
 export const STOP_S = 15;
+/** One jail start measured 0.1-0.2 s; 0.5 leaves more than twice that. */
 export const JAIL_START_S = 0.5;
 /**
- * The least time left, on the server's clock, for which the caller starts the PDF route after a TeX bundle failed
- * validation: the rerun's two jail starts, the slowest PDF extraction and the slowest validate of its bundle measured,
- * each doubled, and the longest a stopped stage takes to go.
+ * The least time left, on the server's clock, for which the caller starts the PDF route after the TeX route did not
+ * make a bundle that passed: the rerun's two jail starts, the slowest PDF extraction and the slowest validate of its
+ * bundle measured, each doubled, and the longest a stopped stage takes to go.
  */
 export const FALLBACK_NEED_S = JAIL_START_S + PDF_EXTRACT_WORST_S + STOP_S + JAIL_START_S + PDF_VALIDATE_WORST_S;
 
-/**
- * paper-jail run's exit codes. no_verdict_tex: validate stopped without a verdict on a bundle the extraction stage
- * reported as tex_built (cli.py's auto moves to the PDF route then too). A timeout is not among them: the
- * caller's `timedOut` says so.
- */
-export const JAIL_EXIT = { pass: 0, fail: 1, refused: 2, extraction_failed: 4, no_verdict: 5, no_verdict_tex: 6 } as const;
+/** cli.py's EXIT_STOPPED: `run --stop-before-validate` got through every stage before validate and left a bundle. */
+export const EXIT_STOPPED_BUNDLE = 3;
+/** timeout(1) at its limit, and after its SIGKILL. */
+export const EXIT_TIME_LIMIT = [124, 137] as const;
 
-/** The part of check/verdict.json the route depends on. route and route_reason are the extraction stage's report. */
-export interface Verdict {
-  verdict: "PASS" | "FAIL";
-  route: "tex" | "pdf" | null;
-  route_reason: RouteReason | null;
+export type TexOutcome = "bundle" | "no_bundle" | "time_limit";
+/** What the TeX call's exit code says: 3 a bundle, 124 or 137 the time limit, anything else no bundle. */
+export function texOutcome(exit: number): TexOutcome {
+  if (exit === EXIT_STOPPED_BUNDLE) return "bundle";
+  return (EXIT_TIME_LIMIT as readonly number[]).includes(exit) ? "time_limit" : "no_bundle";
 }
 
-export interface RouteInput {
-  /** what the caller passed to paper-jail on its first call: auto on an extraction's first call, then the kept route */
-  routeRequested: "auto" | "pdf" | "tex";
-  attempt: "first" | "fallback";
-  exit: number;
-  /** set by the caller from its own time limit around the paper-jail call */
-  timedOut: boolean;
-  /** null when check/verdict.json is missing or fails its schema or hash check */
-  verdict: Verdict | null;
+export interface RouteState {
+  requested: "auto" | "tex" | "pdf";
+  /** the server staged a TeX source for this paper */
+  sourceStaged: boolean;
+  /** null: the TeX call has not run */
+  tex: TexOutcome | null;
+  /** the verdict of validate on the TeX bundle; "none": validate gave no verdict; null: not run */
+  texVerdict: "PASS" | "FAIL" | "none" | null;
   /** seconds left of the paper's time limit, by the server's clock */
   secondsLeft: number;
 }
 
-export type StopReason = "extraction_failed" | "validate_failed" | "verdict_fail" | "no_time_for_fallback" | "timed_out";
+export type Next =
+  | { next: "run_tex" } // run --route tex --stop-before-validate
+  | { next: "validate_tex" }
+  | { next: "upload_tex"; reason: "tex_built" | "route_forced_tex" }
+  | { next: "run_pdf"; reason: PdfRouteReason } // run --route pdf --route-reason <reason>
+  | { next: "stop"; reason: "no_tex_source" | "tex_stage_failed" | "tex_over_budget" | "tex_verdict" | "no_time_for_fallback" };
 
-/**
- * The route record an uploaded bundle carries. route_requested and rerun_reason are the caller's own facts;
- * extraction_report is what the extraction stage reported (checked against what it may report for that call, and
- * otherwise taken on its word); fallback_from_tex and tex_passed are derived from both.
- */
+/** The PDF route after the TeX route did not make a passing bundle, if the time left covers it. */
+function fallBack(reason: "tex_stage_failed" | "tex_over_budget" | "tex_verdict", secondsLeft: number): Next {
+  return secondsLeft >= FALLBACK_NEED_S ? { next: "run_pdf", reason } : { next: "stop", reason: "no_time_for_fallback" };
+}
+
+export function decide(s: RouteState): Next {
+  if (s.requested === "pdf") return { next: "run_pdf", reason: "route_forced_pdf" };
+  const kept = s.requested === "tex";
+  if (!s.sourceStaged) return kept ? { next: "stop", reason: "no_tex_source" } : { next: "run_pdf", reason: "no_tex_source" };
+  if (s.tex === null) return { next: "run_tex" };
+  if (s.tex === "no_bundle") return kept ? { next: "stop", reason: "tex_stage_failed" } : fallBack("tex_stage_failed", s.secondsLeft);
+  if (s.tex === "time_limit") return kept ? { next: "stop", reason: "tex_over_budget" } : fallBack("tex_over_budget", s.secondsLeft);
+  if (s.texVerdict === null) return { next: "validate_tex" };
+  if (s.texVerdict === "PASS") return { next: "upload_tex", reason: kept ? "route_forced_tex" : "tex_built" };
+  return kept ? { next: "stop", reason: "tex_verdict" } : fallBack("tex_verdict", s.secondsLeft);
+}
+
+/** The route record an uploaded bundle carries; every field is the caller's own. */
 export interface RouteRecord {
-  route_requested: RouteInput["routeRequested"];
-  rerun_reason: "tex_verdict" | null;
-  extraction_report: { route: "tex" | "pdf"; route_reason: RouteReason };
+  route_requested: RouteState["requested"];
+  route: "tex" | "pdf";
+  route_reason: RouteReason;
   fallback_from_tex: boolean;
   tex_passed: boolean;
 }
 
-export type NextStep =
-  | { next: "upload"; record: RouteRecord }
-  | { next: "rerun"; route: "pdf"; fallbackReason: "tex_verdict" }
-  | { next: "stop"; reason: StopReason };
-
-/** What the extraction stage may report for each call; the route follows from the reason. */
-const ALLOWED: Record<RouteInput["routeRequested"], Record<RouteInput["attempt"], readonly RouteReason[]>> = {
-  auto: { first: ["tex_built", "no_tex_source", "tex_stage_failed", "tex_over_budget"], fallback: ["tex_verdict"] },
-  pdf: { first: ["route_forced_pdf"], fallback: [] },
-  tex: { first: ["route_forced_tex"], fallback: [] },
-};
-const TEX_REASONS: readonly RouteReason[] = ["tex_built", "route_forced_tex"];
-
-function report(input: RouteInput): RouteRecord["extraction_report"] | null {
-  const v = input.verdict;
-  if (!v?.route || !v.route_reason || !ALLOWED[input.routeRequested][input.attempt].includes(v.route_reason)) return null;
-  if (v.route !== (TEX_REASONS.includes(v.route_reason) ? "tex" : "pdf")) return null;
-  return { route: v.route, route_reason: v.route_reason };
-}
-
-export function routeRecord(
-  routeRequested: RouteInput["routeRequested"],
-  attempt: RouteInput["attempt"],
-  extraction_report: RouteRecord["extraction_report"],
-): RouteRecord {
-  const reason = extraction_report.route_reason;
+export function routeRecord(requested: RouteState["requested"], route: "tex" | "pdf", reason: RouteReason): RouteRecord {
   return {
-    route_requested: routeRequested,
-    rerun_reason: attempt === "fallback" ? "tex_verdict" : null,
-    extraction_report,
-    fallback_from_tex: attempt === "fallback" || reason === "tex_stage_failed" || reason === "tex_over_budget",
-    tex_passed: extraction_report.route === "tex",
+    route_requested: requested,
+    route,
+    route_reason: reason,
+    fallback_from_tex: (FALLBACK_REASONS as readonly string[]).includes(reason),
+    tex_passed: route === "tex",
   };
 }
 
 /**
- * The route every later call of this extraction passes to paper-jail (`run <id> tex|pdf`, `assemble-validate <id>
- * tex|pdf`): the route of the bundle the extraction's first call uploaded. Only an upload keeps a route; an extraction
- * that stopped has no bundle for agent files to be written against.
+ * The route every later call of this extraction passes (`run <id> tex|pdf`, `assemble-validate <id> tex|pdf`): the route
+ * of the call that makes the bundle which is uploaded. A passing TeX bundle is the TeX call's; a PDF call's bundle is
+ * uploaded whatever its verdict, since nothing falls back from it. A step that stops, or that has not made a bundle yet,
+ * keeps no route.
  */
-export function keptRoute(step: NextStep): "tex" | "pdf" | null {
-  return step.next === "upload" ? step.record.extraction_report.route : null;
-}
-
-const stop = (reason: StopReason): NextStep => ({ next: "stop", reason });
-/** The PDF route once more, after a TeX bundle did not pass validation, if the time left covers it. */
-const fallBack = (secondsLeft: number): NextStep =>
-  secondsLeft >= FALLBACK_NEED_S ? { next: "rerun", route: "pdf", fallbackReason: "tex_verdict" } : stop("no_time_for_fallback");
-const mayFallBack = (input: RouteInput) => input.routeRequested === "auto" && input.attempt === "first";
-
-export function nextStep(input: RouteInput): NextStep {
-  if (input.timedOut) return stop("timed_out");
-  if (input.exit === JAIL_EXIT.no_verdict_tex) return mayFallBack(input) ? fallBack(input.secondsLeft) : stop("validate_failed");
-  if (input.exit === JAIL_EXIT.no_verdict) return stop("validate_failed");
-  if (input.exit !== JAIL_EXIT.pass && input.exit !== JAIL_EXIT.fail) return stop("extraction_failed");
-  if (input.verdict?.verdict !== (input.exit === JAIL_EXIT.pass ? "PASS" : "FAIL")) return stop("validate_failed");
-  const claimed = report(input);
-  if (!claimed) return stop("extraction_failed");
-  if (input.verdict.verdict === "PASS") return { next: "upload", record: routeRecord(input.routeRequested, input.attempt, claimed) };
-  // a kept route (tex or pdf) never reaches the rerun: its FAIL goes back to the agent
-  return claimed.route_reason === "tex_built" && mayFallBack(input) ? fallBack(input.secondsLeft) : stop("verdict_fail");
+export function keptRoute(step: Next): "tex" | "pdf" | null {
+  return step.next === "upload_tex" ? "tex" : step.next === "run_pdf" ? "pdf" : null;
 }

@@ -1,4 +1,4 @@
-"""cli.run_pipeline's choice of route, and safe_exec.run_until, with stand-in stages (test/tex-fallback.test.ts).
+"""cli.run_pipeline running the route it is told, and safe_exec.run_until, with stand-in stages (test/tex-fallback.test.ts).
 
 Each stage of both routes is replaced by STAGE below, started through safe_exec like the real ones. What a stage does
 comes from spec.json beside the paper folder (outside it, so a run's clean slate leaves it): by default it writes
@@ -30,6 +30,7 @@ name = route + "_" + label.split()[0]
 for d in ("out", "work"):
     (P / d).mkdir(parents=True, exist_ok=True)
     (P / d / (name + ".txt")).write_text(label)
+(P / "work" / (name + ".env")).write_text(json.dumps({k: os.environ.get(k) for k in ("PAPER_ROUTE", "PAPER_ROUTE_REASON")}))
 if label == "1b build TeX":
     (P / "build/_texmf/var").mkdir(parents=True, exist_ok=True)
     (P / "build/l1.log").write_text("the LaTeX log\n")
@@ -150,14 +151,14 @@ def run(P, spec, source=None, **kw):
     files = sorted(p.relative_to(P).as_posix() for p in P.rglob("*") if p.is_file() and not p.is_symlink()
                    and p.relative_to(P).parts[0] != "raw")
     read = lambda rel: json.loads((P / rel).read_text()) if (P / rel).exists() else None
-    keys = ("route", "route_reason", "fallback_from_tex", "tex_attempt", "exit_code", "verdict")
+    keys = ("route", "route_reason", "fallback_from_tex", "exit_code", "verdict")
     return {
         "summary": {k: res[k] for k in keys} if res else None,
         "error": err,
         "seconds": round(secs, 2),
         "files": files,
         "route_json": read("work/route.json"),
-        "tex_fallback": read("work/tex_fallback.json"),
+        "env": {p.stem: json.loads(p.read_text()) for p in sorted(P.glob("work/*.env"))},
         "gone": {k: gone(v) for k, v in started.items()},
     }
 
@@ -165,49 +166,32 @@ def run(P, spec, source=None, **kw):
 PASS = {"tex:6 validate": "report:PASS:0", "pdf:6 validate": "report:PASS:0"}
 out = {}
 
-out["tex_passed"] = run(paper("tex_passed"), PASS)
-out["stage_failed"] = run(paper("stage_failed"), {**PASS, "tex:3 tables": "fail"})
-out["build_failed"] = run(paper("build_failed"), {**PASS, "tex:1b build TeX": "fail"})
-out["verdict_fail"] = run(paper("verdict_fail"), {**PASS, "tex:6 validate": "report:FAIL:1"})
-out["pass_but_exit_1"] = run(paper("pass_but_exit_1"), {**PASS, "tex:6 validate": "report:PASS:1"})
-out["no_report"] = run(paper("no_report"), {**PASS, "tex:6 validate": "report:none:0"})
-# 4 s: the hanging stage starts after four stand-in stages, and on a loaded machine a shorter budget could stop it
-# before it records its own process and its child
-out["over_budget"] = run(paper("over_budget"), {**PASS, "tex:4b raster charts": "hang"}, tex_budget=4)
-out["over_budget_term_ignored"] = run(paper("over_budget_term_ignored"),
-                                      {**PASS, "tex:4b raster charts": "hang_ignore_term"}, tex_budget=4)
-# a fetch that takes 4 s of a run whose limit leaves 9 s for fetch and the TeX route: the route gets what is left, not
-# its own 100 s
-real_stage, real_limit = cli._run_stage, cli.HARNESS_LIMIT_S
-
-
-def slow_fetch(cmd, *a, **kw):
-    if os.path.basename(str(cmd[1])) == "fetch.py":
-        time.sleep(4)
-        return 0, ""
-    return real_stage(cmd, *a, **kw)
-
-
-cli._run_stage, cli.HARNESS_LIMIT_S = slow_fetch, cli.PDF_ROUTE_WORST_S + cli.STOP_S + cli.MARGIN_S + 9
-try:
-    out["slow_fetch"] = run(paper("slow_fetch"), {**PASS, "tex:4b raster charts": "hang"}, source="2611.00001v1",
-                            tex_budget=100)
-finally:
-    cli._run_stage, cli.HARNESS_LIMIT_S = real_stage, real_limit
-out["forced_pdf"] = run(paper("forced_pdf"), PASS, route="pdf")
-out["no_source"] = run(paper("no_source", src=False), PASS)
-out["forced_tex_fail"] = run(paper("forced_tex_fail"), {**PASS, "tex:6 validate": "report:FAIL:1"}, route="tex")
-out["forced_tex_stage"] = run(paper("forced_tex_stage"), {**PASS, "tex:3 tables": "fail"}, route="tex")
-out["forced_tex_no_budget"] = run(paper("forced_tex_no_budget"), PASS, route="tex", tex_budget=0.001)
-# a word in the TeX report's verdict line that validate.py never writes reaches neither the record nor the line the PDF
-# route's report gets
-out["odd_verdict"] = run(paper("odd_verdict"), {**PASS, "tex:6 validate": "report:AGENTTEXT:1"})
-os.environ["PAPER_ROUTE"] = "tex"  # an inherited setting: it applies only when no route is given
-out["env_tex"] = run(paper("env_tex"), {**PASS, "tex:6 validate": "report:FAIL:1"})
-out["env_tex_explicit_auto"] = run(paper("env_tex_explicit_auto"), {**PASS, "tex:6 validate": "report:FAIL:1"}, route="auto")
+# one route runs, the one the caller names, and nothing falls back
+out["tex_passed"] = run(paper("tex_passed"), PASS, route="tex")
+out["tex_fail_verdict"] = run(paper("tex_fail_verdict"), {**PASS, "tex:6 validate": "report:FAIL:1"}, route="tex")
+out["tex_stage"] = run(paper("tex_stage"), {**PASS, "tex:3 tables": "fail"}, route="tex")
+out["tex_build_stage"] = run(paper("tex_build_stage"), {**PASS, "tex:1b build TeX": "fail"}, route="tex")
+out["pdf_default"] = run(paper("pdf_default"), PASS)
+out["pdf_source_present"] = run(paper("pdf_source_present"), PASS, route="pdf")
+for reason in cli.PDF_ROUTE_REASONS:
+    out["pdf_reason_" + reason] = run(paper("pdf_reason_" + reason), PASS, route="pdf", route_reason=reason)
+out["pdf_no_source"] = run(paper("pdf_no_source", src=False), PASS, route="pdf", route_reason="no_tex_source")
+os.environ["PAPER_ROUTE"] = "tex"  # an inherited setting applies only when no route is given
+out["env_tex"] = run(paper("env_tex"), PASS)
+out["env_tex_explicit_pdf"] = run(paper("env_tex_explicit_pdf"), PASS, route="pdf")
+os.environ["PAPER_ROUTE"] = "auto"  # not a route a run takes: the default
+out["env_auto"] = run(paper("env_auto"), PASS)
 del os.environ["PAPER_ROUTE"]
-out["fallback_stage_fails"] = run(paper("fallback_stage_fails"),
-                                  {**PASS, "tex:3 tables": "fail", "pdf:2 PDF route": "fail"})
+out["pdf_stage_fails"] = run(paper("pdf_stage_fails"), {**PASS, "pdf:2 PDF route": "fail"}, route="pdf")
+out["auto_refused"] = run(paper("auto_refused"), PASS, route="auto")
+out["reason_with_tex"] = run(paper("reason_with_tex"), PASS, route="tex", route_reason="tex_verdict")
+out["reason_unknown"] = run(paper("reason_unknown"), PASS, route="pdf", route_reason="tex_built")
+out["reason_no_route"] = run(paper("reason_no_route"), PASS, route_reason="tex_verdict")
+# a TeX route without TeX source is refused, whatever raw/ says
+out["tex_no_source"] = run(paper("tex_no_source", src=False), PASS, route="tex")
+P = paper("tex_source_marked_absent")
+(P / "raw/no_tex_source").write_text("arXiv /src returned the PDF\n")
+out["tex_source_marked_absent"] = run(P, PASS, route="tex")
 
 # a link or a special file anywhere under agent/ stops the run before any stage starts (validate and meaning.py read
 # agent/ files directly), on either route
@@ -216,7 +200,7 @@ secret.write_text("OUTSIDE: not the paper's\n")
 
 
 def agent_case(name, setup, route="tex"):
-    """route: auto refuses any agent/ before this check, so these run on a kept route"""
+    """a run on a kept route"""
     P = paper(name)
     (P / "agent/figures").mkdir(parents=True)
     (P / "agent/figures/fig2.md").write_text("A figure.\n")
@@ -241,12 +225,9 @@ def agent_is_link(P):
 
 
 out["agent_is_link"] = agent_case("agent_is_link", agent_is_link)
-out["agent_file_link_auto"] = agent_case("agent_file_link_auto", lambda P: (P / "agent/figures/fig1.md").symlink_to(secret),
-                                         route=None)
 
 # Runs in one folder: each starts from raw/ and agent/ only, and leaves agent/, scratch/ and a symlinked folder's
-# target alone. The first, under auto, has an empty agent/ (as the extraction jail stages it); the agent file comes
-# after, and the runs that follow are given a route.
+# target alone.
 P = paper("rerun")
 (P / "agent").mkdir()
 (P / "scratch").mkdir()
@@ -255,7 +236,7 @@ outside = TMP / "rerun" / "elsewhere"
 outside.mkdir()
 (outside / "keep.txt").write_text("kept\n")
 (P / "build").symlink_to(outside, target_is_directory=True)
-out["rerun_1_fallback"] = run(P, {**PASS, "tex:3 tables": "fail"})
+out["rerun_1_tex"] = run(P, PASS, route="tex")
 (P / "agent/note.md").write_text("kept\n")
 out["rerun_2_tex"] = run(P, PASS, route="tex")
 out["rerun_3_pdf"] = run(P, PASS, route="pdf")
@@ -278,12 +259,10 @@ def jailed(name, spec, **kw):
 
 
 if os.geteuid() != 0:  # root ignores the folder's mode
-    out["jail_fallback"] = jailed("jail_fallback", {**PASS, "tex:3 tables": "fail"})
-    out["jail_tex_passed"] = jailed("jail_tex_passed", PASS)
+    out["jail_tex"] = jailed("jail_tex", PASS, route="tex")
+    out["jail_pdf"] = jailed("jail_pdf", PASS, route="pdf")
 
-# --stop-before-validate: every stage but validate runs, on whichever route makes the bundle, and the marker is the
-# last thing the run writes. --fallback-reason then sets aside the TeX bundle such a run left, which the caller
-# validated on its own and which did not pass, and only such a bundle.
+# --stop-before-validate: every stage but validate runs, and the marker is the last thing the run writes.
 def marker(P):
     m = P / cli.STOP_MARKER
     if not m.exists():
@@ -299,45 +278,14 @@ def stopped(P, spec, **kw):
     return r
 
 
-def tree(P):
-    return {p.relative_to(P).as_posix(): p.read_bytes() if p.is_file() else None for p in sorted(P.rglob("*"))}
-
-
-def refusal(P, **kw):
-    before = tree(P)
-    r = run(P, PASS, **kw)
-    r["unchanged"] = tree(P) == before
-    return r
-
-
-out["stop_tex"] = stopped(paper("stop_tex"), PASS)
-out["stop_stage_failed"] = stopped(paper("stop_stage_failed"), {**PASS, "tex:3 tables": "fail"})
-out["stop_over_budget"] = stopped(paper("stop_over_budget"), {**PASS, "tex:4b raster charts": "hang"}, tex_budget=4)
-out["stop_no_source"] = stopped(paper("stop_no_source", src=False), PASS)
-out["stop_forced_pdf"] = stopped(paper("stop_forced_pdf"), PASS, route="pdf")
-out["stop_forced_tex"] = stopped(paper("stop_forced_tex"), PASS, route="tex")
-out["stop_pdf_fails"] = stopped(paper("stop_pdf_fails"), {**PASS, "tex:3 tables": "fail", "pdf:2 PDF route": "fail"})
-# the deadline under auto, and with validate run apart
-out["auto_deadline"] = run(paper("auto_deadline"), PASS)
-P = paper("caller")
-out["caller_first"] = stopped(P, PASS)
-out["caller_refused_no_stop"] = refusal(P, route="pdf", fallback_reason="tex_verdict")
-out["caller_refused_auto"] = refusal(P, stop_before_validate=True, fallback_reason="tex_verdict")
-out["caller_refused_reason"] = refusal(P, route="pdf", stop_before_validate=True, fallback_reason="tex_stage_failed")
-out["caller_fallback"] = stopped(P, PASS, route="pdf", fallback_reason="tex_verdict")
-# once more: the folder now holds the PDF route's bundle
-out["caller_refused_again"] = refusal(P, route="pdf", stop_before_validate=True, fallback_reason="tex_verdict")
-out["caller_refused_fresh"] = refusal(paper("caller_fresh"), route="pdf", stop_before_validate=True,
-                                      fallback_reason="tex_verdict")
-P = TMP / "stop_stage_failed/paper"
-out["caller_refused_pdf_bundle"] = refusal(P, route="pdf", stop_before_validate=True, fallback_reason="tex_verdict")
-P = paper("caller_mismatch")
-stopped(P, PASS)
-rec = json.loads((P / "work/route.json").read_text())
-(P / "work/route.json").write_text(json.dumps({**rec, "route": "pdf", "route_reason": "no_tex_source"}))
-out["caller_refused_mismatch"] = refusal(P, route="pdf", stop_before_validate=True, fallback_reason="tex_verdict")
-out["stopped_reasons"] = list(cli.STOPPED_REASONS)
-out["caller_fallback_reasons"] = list(cli.CALLER_FALLBACK_REASONS)
+out["stop_tex"] = stopped(paper("stop_tex"), PASS, route="tex")
+out["stop_tex_stage_failed"] = stopped(paper("stop_tex_stage_failed"), {**PASS, "tex:3 tables": "fail"}, route="tex")
+out["stop_pdf"] = stopped(paper("stop_pdf"), PASS, route="pdf")
+for reason in cli.PDF_ROUTE_REASONS:
+    out["stop_pdf_" + reason] = stopped(paper("stop_pdf_" + reason), PASS, route="pdf", route_reason=reason)
+out["stop_pdf_fails"] = stopped(paper("stop_pdf_fails"), {**PASS, "pdf:2 PDF route": "fail"}, route="pdf")
+out["pdf_reasons"] = list(cli.PDF_ROUTE_REASONS)
+out["fallback_reasons"] = list(cli.FALLBACK_REASONS)
 
 # safe_exec.run_until on its own
 until = {}
@@ -416,21 +364,18 @@ def drive(P, spec, extra=(), term_after_grandchild=False):
             "route_json": read("work/route.json"), "gone": {k: gone(v) for k, v in started.items()}}
 
 
-out["prod_over_budget"] = drive(paper("prod_over_budget"), {**PASS, "tex:4b raster charts": "hang"},
-                                ("--tex-budget", "4"))
-out["prod_term"] = drive(paper("prod_term"), {**PASS, "tex:4b raster charts": "hang"}, term_after_grandchild=True)
-# paper-extract run's exit codes with --stop-before-validate
+# paper-extract run's exit codes
 STOP = ("--stop-before-validate",)
-out["exit_stopped"] = drive(paper("exit_stopped"), PASS, STOP)
-out["exit_stopped_fallback"] = drive(paper("exit_stopped_fallback"), {**PASS, "tex:3 tables": "fail"}, STOP)
-out["exit_stopped_pdf_fails"] = drive(paper("exit_stopped_pdf_fails"),
-                                      {**PASS, "tex:3 tables": "fail", "pdf:2 PDF route": "fail"}, STOP)
-out["exit_reason_unknown"] = drive(paper("exit_reason_unknown"), PASS,
-                                   ("--route", "pdf", *STOP, "--fallback-reason", "tex_stage_failed"))
-out["exit_reason_no_bundle"] = drive(paper("exit_reason_no_bundle"), PASS,
-                                     ("--route", "pdf", *STOP, "--fallback-reason", "tex_verdict"))
-out["exit_pass"] = drive(paper("exit_pass"), PASS)
-out["exit_fail"] = drive(paper("exit_fail"), {**PASS, "tex:6 validate": "report:FAIL:1", "pdf:6 validate": "report:FAIL:1"})
+out["exit_stopped_tex"] = drive(paper("exit_stopped_tex"), PASS, ("--route", "tex", *STOP))
+out["exit_stopped_pdf"] = drive(paper("exit_stopped_pdf"), PASS, ("--route", "pdf", *STOP))
+out["exit_tex_stage_fails"] = drive(paper("exit_tex_stage_fails"), {**PASS, "tex:3 tables": "fail"}, ("--route", "tex", *STOP))
+out["exit_pdf_stage_fails"] = drive(paper("exit_pdf_stage_fails"), {**PASS, "pdf:2 PDF route": "fail"}, ("--route", "pdf", *STOP))
+out["exit_reason_tex"] = drive(paper("exit_reason_tex"), PASS, ("--route", "tex", "--route-reason", "tex_verdict"))
+out["exit_reason_unknown"] = drive(paper("exit_reason_unknown"), PASS, ("--route", "pdf", "--route-reason", "tex_built"))
+out["exit_auto"] = drive(paper("exit_auto"), PASS, ("--route", "auto"))
+out["exit_pass_tex"] = drive(paper("exit_pass_tex"), PASS, ("--route", "tex"))
+out["exit_pass_pdf"] = drive(paper("exit_pass_pdf"), PASS)
+out["exit_fail"] = drive(paper("exit_fail"), {**PASS, "pdf:6 validate": "report:FAIL:1"})
 
 # This process told to stop while run_until waits: the group is stopped first
 P = paper("parent_term")
@@ -458,8 +403,7 @@ started = pids(P)
 until["parent_term"] = {"parent_returncode": rc, "gone": {k: gone(v) for k, v in started.items()}}
 out["until"] = until
 
-# The route is decided once, by an extraction's first run (auto), before any agent file exists, and every later run is
-# given the kept route. auto refuses a folder whose agent/ holds anything, before any stage, and changes nothing.
+# a kept route with agent files: the verdict reads them, and a FAIL stays a FAIL on that route
 def with_agent(name, text="The figure shows 12 points.\n", src=True):
     P = paper(name, src=src)
     (P / "agent/figures").mkdir(parents=True)
@@ -469,74 +413,34 @@ def with_agent(name, text="The figure shows 12 points.\n", src=True):
 
 BAD_AGENT = "The figure shows 999.99 points.\n"
 AGENT_PASS = {"tex:6 validate": "agentcheck", "pdf:6 validate": "agentcheck"}
-out["auto_agent"] = refusal(with_agent("auto_agent"))
-out["auto_agent_explicit"] = refusal(with_agent("auto_agent_explicit"), route="auto")
-out["auto_agent_stopped"] = refusal(with_agent("auto_agent_stopped"), stop_before_validate=True)
-P = paper("auto_agent_is_file")
-(P / "agent").write_text("not a folder\n")
-out["auto_agent_is_file"] = refusal(P)
-P = paper("auto_agent_empty_folder")
-(P / "agent/figures").mkdir(parents=True)
-out["auto_agent_empty_folder"] = refusal(P)
-P = paper("auto_agent_empty")
-(P / "agent").mkdir()
-out["auto_agent_empty"] = run(P, PASS)
-P = paper("stop_auto_agent_empty")
-(P / "agent").mkdir()
-out["stop_auto_agent_empty"] = stopped(P, PASS)
-# --route tex never becomes the PDF route: without TeX source it is refused, and so is a source fetch said is not there
-out["tex_no_source"] = refusal(paper("tex_no_source", src=False), route="tex")
-out["stop_tex_no_source"] = refusal(paper("stop_tex_no_source", src=False), route="tex", stop_before_validate=True)
-P = paper("tex_source_marked_absent")
-(P / "raw/no_tex_source").write_text("arXiv /src returned the PDF\n")
-out["tex_source_marked_absent"] = refusal(P, route="tex")
-out["auto_source_marked_absent"] = run(P, PASS)
-# a kept route with agent files: the verdict reads them, and a FAIL stays a FAIL on that route
 out["kept_tex_agent_fail"] = run(with_agent("kept_tex_agent_fail", BAD_AGENT), AGENT_PASS, route="tex")
 out["kept_tex_agent_pass"] = run(with_agent("kept_tex_agent_pass"), AGENT_PASS, route="tex")
 out["kept_pdf_agent_fail"] = run(with_agent("kept_pdf_agent_fail", BAD_AGENT), AGENT_PASS, route="pdf")
-out["stop_kept_tex_agent"] = stopped(with_agent("stop_kept_tex_agent", BAD_AGENT), AGENT_PASS, route="tex")
-# a stage that reads agent/ fails, or the run's own deadline comes: the run stops, with no PDF route
+# a stage that reads agent/ fails: the run stops, with no PDF route
 out["kept_tex_stage_fails"] = run(with_agent("kept_tex_stage_fails"), {**PASS, "tex:3 tables": "fail_if_agent"}, route="tex")
-# 4 s before the deadline, as the budget cases above: started that much less than the limit leaves ago
-kept_after = {False: cli.STOP_S, True: max(cli.STOP_S, cli.KEPT_TEX_JAIL_STARTS * cli.JAIL_START_S + cli.TEX_VALIDATE_WORST_S)}
-for apart in (False, True):
-    name = "stop_kept_tex_deadline" if apart else "kept_tex_deadline"
-    P = with_agent(name)
-    started = time.monotonic() - (cli.HARNESS_LIMIT_S - cli.MARGIN_S - kept_after[apart] - 4)
-    out[name] = run(P, {**PASS, "tex:4b raster charts": "hang"}, route="tex", started=started, stop_before_validate=apart)
-    out[name]["marker"] = marker(P)
 # Nothing in work/, out/ or agent/ chooses the route: a folder holding an earlier run's record, marker and bundle that
-# all say otherwise, and an agent file naming a route, runs the route it is given, or under auto decides afresh.
-def seeded(name, claim, agent=True):
+# all say otherwise, and an agent file naming a route, runs the route it is given.
+def seeded(name, claim):
     P = paper(name)
     (P / "work").mkdir()
-    (P / "work/route.json").write_text(json.dumps({"route": claim[0], "route_reason": claim[1], "fallback_from_tex": False,
-                                                   "tex_attempt": None}))
-    (P / cli.STOP_MARKER).write_text(json.dumps({"route": claim[0], "route_reason": claim[1], "fallback_from_tex": False,
-                                                 "seconds_left": 500}))
+    rec = {"route": claim[0], "route_reason": claim[1], "fallback_from_tex": False}
+    (P / "work/route.json").write_text(json.dumps(rec))
+    (P / cli.STOP_MARKER).write_text(json.dumps(rec))
     (P / "out").mkdir()
     (P / "out/validation_report.md").write_text("**Verdict: PASS**\n")
     (P / "agent").mkdir()
-    if agent:
-        (P / "agent/route.json").write_text(json.dumps({"route": claim[0]}))
+    (P / "agent/route.json").write_text(json.dumps({"route": claim[0]}))
     return P
 
 
-out["seeded_kept_tex"] = run(seeded("seeded_kept_tex", ("pdf", "route_forced_pdf")), PASS, route="tex")
-out["seeded_kept_pdf"] = stopped(seeded("seeded_kept_pdf", ("tex", "tex_built")), PASS, route="pdf")
-out["seeded_auto"] = run(seeded("seeded_auto", ("tex", "tex_passed"), agent=False), {**PASS, "tex:3 tables": "fail"})
-# as production starts it: exit 1 and the reason in the log
-out["exit_auto_agent"] = drive(with_agent("exit_auto_agent"), PASS)
+out["seeded_tex"] = run(seeded("seeded_tex", ("pdf", "route_forced_pdf")), PASS, route="tex")
+out["seeded_pdf"] = stopped(seeded("seeded_pdf", ("tex", "route_forced_tex")), PASS, route="pdf")
 out["exit_kept_tex_fail"] = drive(with_agent("exit_kept_tex_fail", BAD_AGENT), AGENT_PASS, ("--route", "tex"))
-out["kept_tex_deadline_s"] = {"inside": cli.HARNESS_LIMIT_S - cli.MARGIN_S - kept_after[False],
-                              "apart": cli.HARNESS_LIMIT_S - cli.MARGIN_S - kept_after[True]}
 
 for pid in PIDS:  # nothing a failed case left running outlives the test
     try:
         os.kill(pid, signal.SIGKILL)
     except (ProcessLookupError, PermissionError):
         pass
-out["tex_budget_s"] = cli.TEX_BUDGET_S
 shutil.rmtree(TMP, ignore_errors=True)
 print(json.dumps(out))
