@@ -1207,7 +1207,8 @@ _latex_cmd_matches = [m for m in re.finditer(r"\\[A-Za-z]{2,}", body_no_code) if
 leftovers = {"placeholders": re.findall(r"ZZ[A-Z]+\d*ZZ", md), "latex commands": [m.group() for m in _latex_cmd_matches],
              "unresolved refs": re.findall(r"\?\?|UNRESOLVED", md),
              # converter debris: pandoc's empty-group separator, symbol names left as words in superscripts
-             "html comments": re.findall(r"<!--.*?-->", body_no_code, re.S),
+             "html comments": re.findall(r"<!--.*?-->", prose_rules.without_spans(
+                 body_no_code, prose_rules.declared_pair_spans(body_no_code, "paper.md")), re.S),
              "symbol names as superscripts": re.findall(r"\^\{\\?(?:dag|ddag|dagger|ddagger|circ|prime|star|ast|S|P)\}",
                                                         body_no_code)}
 
