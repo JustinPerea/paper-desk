@@ -348,7 +348,10 @@ test("after a TeX route fallback only out/ is read and uploaded: nothing from wo
   assert.equal(result.pr, 1, result.summary);
   assert.deepEqual(branchFiles(github, BRANCH), branchFiles(before.github, BRANCH));
   assert.equal(text(github, BRANCH, `${DIR}/paper.md`), text(before.github, BRANCH, `${DIR}/paper.md`));
-  assert.ok(!box.streamed.some((p) => !p.startsWith(`extract/out/${ID}/out/`) && p !== "extract/run.log"), box.streamed.join(" "));
+  // every file read came from the bundle folder, through the commands; nothing through the file API
+  const read = box.reads.map((r) => r.path);
+  assert.ok(read.length > 0 && read.every((p) => p.startsWith(`extract/out/${ID}/out/`)), read.join(" "));
+  assert.deepEqual(box.violations, []);
 });
 
 test("the run log's tail goes into the warning as one JSON string, so the harness can't write log lines of its own", async () => {
