@@ -21,7 +21,7 @@ from texmath import tex_to_text
 from views import Views, auto_header, count_tokens
 from pdftext import ACCENTS, CALLIGRAPHIC, DOUBLE_STRUCK, footnote_marks, mark_boxes, runin_title, script_words, text_dict
 import hyphenation
-from meaning import glyph_check, _letters as meaning_letters
+from meaning import glyph_check, vote_fits, _letters as meaning_letters
 from glyphs import repair, UNKNOWN, engine_readings, glyph_at, same_letter, _fold as glyph_fold
 from eqlayout import CMEX_BIG_OPS, cmex_text, layout as eq_layout, layout_marked as eq_layout_marked
 
@@ -983,8 +983,9 @@ def equation_block(it):
         for s in l["spans"]:
             s["text"] = clean_text(s["text"], s["font"], big_ops=True)
     glyphs = " ".join(" ".join("".join(s["text"] for s in l["spans"]) for l in lines).split())
-    # glyphs the text layer maps to no character (⍰, see glyphs.py) are left out of the check and counted; a
-    # proposal that fails on such a display cannot be told apart from a wrong one, so it is reported as unverifiable
+    # glyphs the text layer maps to no character (⍰, see glyphs.py) are left out of the compared characters and counted;
+    # a display may print only ⍰ there, so a proposal (which writes a character for each) fails on such a display and
+    # is reported as unverifiable: it cannot be told apart from a wrong one
     unmapped = glyphs.count(UNKNOWN)
     broken = unmapped > 0
     checked = " ".join(glyphs.replace(UNKNOWN, " ").split())
@@ -1021,12 +1022,13 @@ def equation_block(it):
             n_passed += ok and not unmapped
             if un_glyphs:
                 # a blind reading of the glyphs not verified against the font: hide them (agent labels included),
-                # and if the proposal still passes the check without them, read what it puts at each one's spot
+                # and if the proposal matches the rest, read what it puts at each one's spot. A reading, not a verdict:
+                # it goes only to work/glyphs/engine_labels.json (a suggestion, and a cross-check of agent labels)
                 hide = lambda a: glyph_id_at(pno + 1, a["ox"], a["base"]) in unverified_glyphs
                 lay, at = eq_layout_marked(doc[pno], box, pick=hide)
                 for t in tags:
                     lay = re.sub(rf"[ \t]*\(\s*{re.escape(t)}\s*\)[ \t]*$", "", lay, flags=re.M)
-                if at and glyph_check(tex_to_text(prop), " ".join(lay.replace(UNKNOWN, " ").split()), tags, len(at))[0]:
+                if at and vote_fits(tex_to_text(prop), " ".join(lay.replace(UNKNOWN, " ").split()), tags, len(at)):
                     for gid, ch in engine_readings(lay, [glyph_id_at(pno + 1, x, y) for x, y in at], tex_to_text(prop)):
                         glyph_votes.setdefault(gid, Counter())[ch] += 1
                         glyph_vote_eqs.setdefault(gid, set()).add(eid)

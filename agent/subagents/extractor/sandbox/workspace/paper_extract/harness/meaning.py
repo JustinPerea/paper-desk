@@ -120,21 +120,47 @@ def unprinted_words(rendering, glyphs):
     return sorted({w for w in re.findall(r"[^\W\d_]{3,}", _letters(rendering)) if w not in g})
 
 
+UNKNOWN = "\u2370"     # ⍰: what work/text.pdf extracts for a glyph the PDF gives no character (glyphs.py)
+
+
+def glyph_diff(rendering, glyphs, tags=(), words=True):
+    """(missing, extra): the characters a rendering lacks or adds against the glyphs the PDF prints, and with words,
+    each word of the rendering the PDF does not print in that letter order, in missing as "word «w»". ⍰ is not a
+    character here; glyph_check counts it."""
+    # glyphs arrive with TeX's extension-font codes already mapped by font (assemble_pdf.clean_text): a cmex "X" is Σ
+    # there, and a letter X in any other font stays X, so Σ never stands in for a printed letter
+    a, g = glyph_chars(rendering, tags), glyph_chars(glyphs, tags)
+    missing, extra = +(g - a), +(a - g)
+    if words:
+        for w in unprinted_words(rendering, glyphs):
+            missing[f"word «{w}»"] = 1
+    return missing, extra
+
+
 def glyph_check(rendering, glyphs, tags=(), unmapped=0):
     """Compare a rendering (Unicode text, e.g. tex_to_text of LaTeX, or an agent's block) with the glyphs the PDF
     prints for that display. Returns (ok, missing, extra): characters the rendering lacks or adds; words of the
     rendering that the PDF does not print in that letter order are listed in missing as "word «w»".
-    unmapped: glyphs the text layer gives no usable character for (already removed from glyphs); the rendering
-    may have that many extra characters, which are then unchecked."""
-    # glyphs arrive with TeX's extension-font codes already mapped by font (assemble_pdf.clean_text): a cmex "X" is Σ
-    # there, and a letter X in any other font stays X, so Σ never stands in for a printed letter
-    a, g = glyph_chars(rendering, tags), glyph_chars(glyphs, tags)
-    missing, extra = g - a, a - g
-    missing, extra = +missing, +extra
-    if not unmapped:      # with unknown glyphs in the display, a word may span one; letters are still counted
-        for w in unprinted_words(rendering, glyphs):
-            missing[f"word «{w}»"] = 1
-    return not missing and sum(extra.values()) <= unmapped, dict(missing), dict(extra)
+    unmapped: glyphs the text layer gives no character (already removed from glyphs). A display may print only ⍰
+    where the PDF gives a glyph no character: the rendering shows each of them as ⍰ and holds no character the
+    glyphs lack, so nothing it says about such a glyph goes unchecked. With any, the word order is not checked, since
+    a printed word may span one."""
+    missing, extra = glyph_diff(rendering, glyphs, tags, words=not unmapped)
+    shown = rendering.count(UNKNOWN)
+    if shown < unmapped:
+        missing[UNKNOWN] = unmapped - shown
+    elif shown > unmapped:
+        extra[UNKNOWN] = shown - unmapped
+    return not missing and not extra, dict(missing), dict(extra)
+
+
+def vote_fits(rendering, glyphs, tags, hidden):
+    """For the engine's glyph votes only (assemble_pdf), never a verdict: whether a rendering matches the printed
+    glyphs once up to `hidden` of its characters stand for the glyphs the font doesn't identify. What it puts there is
+    a reading, kept in work/glyphs/engine_labels.json as a suggestion; glyph_check, which decides what is published,
+    accepts no such character."""
+    missing, extra = glyph_diff(rendering, glyphs, tags, words=False)
+    return not missing and sum(extra.values()) <= hidden
 
 def check_equations(P, O, man):
     rep, fails = ["### Equations (Unicode block vs LaTeX)", ""], []
