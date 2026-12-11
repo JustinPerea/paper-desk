@@ -15,9 +15,10 @@ reads itself. A line is in the top or bottom band when its whole box lies in the
    ("041207-3" and "page 3 of 15" repeat; "12 MARCH 2021" on page 12 still matches the other pages' date).
 3. arXiv stamp: the arXiv identifier, version, category and date, alone on a line in the left or right SIDE margin.
 4. repeated table header: the topmost rows of a page, at least REPEAT_MIN lines with nothing above them but other
-   furniture, that the page before prints with the same text (runs of whitespace as one space) at the same x
-   positions and the same spacing, every line matched, where the copy on the page before opens a table: the nearest
-   table caption above it ("Table 3", "Supplementary Table 5") with no row of two or more lines between them. Or the
+   furniture and at least one row of two or more lines (cells side by side), that the page before prints with the
+   same text (runs of whitespace as one space) at the same x positions and the same spacing, every line matched,
+   where the copy on the page before opens a table: the nearest table caption above it (TABLE_CAPTION: "Table 3.",
+   "Supplementary Table 5:", "Table S1 Japan") with no row of two or more lines between them. Or the
    copy is a repeated header itself, when a table runs on over several pages. That is a table that continues on the
    next page and prints its header again; a body row printed again (a "Total" row) has the header row between it and
    the caption. The copy on the page before stays paper text.
@@ -46,7 +47,9 @@ REPEAT_MIN = 2       # lines in a repeated header block
 X_TOL = 0.5          # points: the same x position (rule 5)
 ROW_TOL = 1.0        # points: one row; and the one vertical shift between a header and its copy (rule 5)
 CENTRE_TOL = 0.25    # nothing beyond: a centre nearer the edge by more than this share of the line's height
-TABLE_CAPTION = re.compile(r"\s*(?:supplementary\s+)?table\s+(?:[a-z]?\d+|[ivxlc]+)\b", re.I)
+# a table caption's label: "Table 3", "TABLE II", "Supplementary Table 5", then ".", ":" or "|", the end of the line, or
+# a word that starts with a capital ("Table S1 Japan, ..."); "Table 1 lists ..." and "Table 1, left," are sentences
+TABLE_CAPTION = re.compile(r"\s*(?i:(?:supplementary\s+)?table\s+(?:[a-z]?\d+|[ivxlc]+))(?:\s*[.:|]|\s*$|\s+[A-Z])")
 STAMP = re.compile(r"arXiv:(?:\d{4}\.\d{4,5}|[a-z][a-z.-]*/\d{7})v\d+\s*\[[^\]\n]+\]\s*\d{1,2}\s+\w{3}\s+\d{4}")
 PAGE_NUMBER, RUNNING, ARXIV, REPEAT = "page number", "running head", "arXiv stamp", "repeated table header"
 
@@ -297,9 +300,9 @@ def _table_top(prev, prev_out, cy):
 
 
 def _repeated_rows(prev, prev_out, cur, cur_out):
-    """Rule 5: the lines of cur's topmost rows (not furniture) that prev prints with the same text (runs of whitespace
+    """Rule 4: the lines of cur's topmost rows (not furniture) that prev prints with the same text (runs of whitespace
     taken as one space), the same x and the same spacing: one block of at least REPEAT_MIN lines, every line of it
-    matched. The copies on prev must be paper text or a repeated header themselves, and the block's first copy must
+    matched, holding a row of two or more lines. The copies on prev must be paper text or a repeated header themselves, and the block's first copy must
     open a table on prev (_table_top) or be a repeated header."""
     body = sorted((box[1], box[0], li, " ".join(text.split()))
                   for li, (text, box) in enumerate(cur["lines"]) if cur_out[li] is None and text.strip())
@@ -316,12 +319,14 @@ def _repeated_rows(prev, prev_out, cur, cur_out):
     for cx, cy in copies.get(t, ()):
         if abs(cx - x0) > X_TOL or not ((round(cx, 1), round(cy, 1)) in repeated or _table_top(prev, prev_out, cy)):
             continue
-        dy, block = y0 - cy, []
+        dy, block, cells = y0 - cy, [], False
         for row in rows:
             if not all(any(abs(cx2 - x) <= X_TOL and abs(y - dy - cy2) <= ROW_TOL for cx2, cy2 in copies.get(t2, ()))
                        for y, x, _, t2 in row):
                 break
             block += [li for _, _, li, _ in row]
-        if len(block) > len(best):
+            cells = cells or len(row) >= 2
+        # a table's header: at least one row of two or more cells side by side (a passage of prose is one line a row)
+        if cells and len(block) > len(best):
             best = block
     return best if len(best) >= REPEAT_MIN else []

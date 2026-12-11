@@ -102,6 +102,18 @@ test("a table header printed again: the copies on the following pages of rows th
   // a body row printed again has the table's header row between it and the caption; one line alone is too few
   assert.deepEqual(reasons("a body row printed again at the next page's top"), [null]);
   assert.deepEqual(reasons("one line printed again at the next page's top"), [null]);
+  // a caption's label ends in ".", ":" or "|", ends the line, or is followed by a word that starts with a capital
+  assert.deepEqual(reasons("a header under a caption with no full stop after its label"), ["repeated table header"]);
+  assert.deepEqual(reasons("a header row printed again under a sentence that starts with a table label"), [null]);
+  // the block holds a row of two or more lines: a passage of prose printed again under a caption is not a header
+  for (const lead of ["Table 1 lists the widget scores for each round.", "Table 1. Widget scores for each round.",
+    "Table 1 Lists the widget scores for each round."]) {
+    assert.deepEqual(reasons(`a passage printed again under: ${lead}`), [null], lead);
+  }
+  // the block ends at the first row the page before does not print: the rows after it stay paper text
+  assert.deepEqual(rows("a header whose middle row differs on the next page").map(([, t, r]) => [t, r]), [
+    ["Method", "repeated table header"], ["Accuracy", "repeated table header"], ["(top-1)", null], ["(top-5)", null],
+  ]);
 });
 
 test("known limit: a passage that opens 2 of 6 pages at one height, with nothing above it, is read as a running head", { skip: !hasPython }, () => {

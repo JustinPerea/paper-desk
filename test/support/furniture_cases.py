@@ -165,6 +165,47 @@ C["one line printed again at the next page's top"] = reasons(
                                      [ln("0.91", 250, 90), ln("Ours 0.95", 100, 105)] if p == 6 else [])),
     lambda t: t == "0.91")
 
+# a passage of prose under a line that starts "Table 1", printed again at the top of the next two pages (below the band)
+PASSAGE = ["Each volunteer sorted the widget lists by hand and", "counted the swaps the merge step needed."]
+def passage(p, lead):
+    if p == 4:
+        return [ln(lead, 72, 480)] + [ln(t, 72, 500 + 15 * k) for k, t in enumerate(PASSAGE)]
+    if p in (5, 6):
+        return [ln(t, 72, 120 + 15 * k) for k, t in enumerate(PASSAGE)] + [ln(f"Round {p} ended early.", 72, 155)]
+    return []
+for lead in ("Table 1 lists the widget scores for each round.", "Table 1. Widget scores for each round.",
+             "Table 1 Lists the widget scores for each round."):
+    C[f"a passage printed again under: {lead}"] = reasons(pages(8, lambda p: [foot(p)] + passage(p, lead)),
+                                                         lambda t: t in PASSAGE)
+
+# a header row under a sentence that starts "Table 2", printed again at the top of the next page
+C["a header row printed again under a sentence that starts with a table label"] = reasons(pages(9, lambda p: [foot(p)] + (
+    [ln("Table 2 lists the results on the widget benchmark.", 100, 480)] + table(5, caption=False)[0:] if p == 5 else
+    table(p) if p == 6 else [])), lambda t: t in ("Method", "Accuracy", "F1"), page=6)
+
+# a caption with no full stop after its label ("Table S1 Japan, ..."), its header row printed again on the next page
+def label_caption(p):
+    row = lambda y: [ln("Year", 100, y), ln("Births", 200, y), ln("Women", 300, y)]
+    if p == 5:
+        return [ln("Table S1 Widget counts, every year from 2040.", 100, 470)] + row(500) + [ln("2040 1.2 3.4", 100, 515)]
+    if p == 6:
+        return row(90) + [ln("2041 1.1 3.3", 100, 105)]
+    return []
+C["a header under a caption with no full stop after its label"] = reasons(pages(8, lambda p: [foot(p)] + label_caption(p)),
+                                                                         lambda t: t in ("Year", "Births", "Women"), page=6)
+
+# a three-row header whose second row differs on the next page: the rows after it stay paper text
+def broken(p):
+    rows = lambda y, mid: ([ln("Method", 100, y), ln("Accuracy", 250, y)] + [ln(mid, 100, y + 15)]
+                           + [ln("(top-1)", 100, y + 30), ln("(top-5)", 250, y + 30)])
+    if p == 5:
+        return [ln("Table 2: Results on the widget benchmark.", 100, 470)] + rows(500, "on the full set") + [ln("Ours 0.91", 100, 550)]
+    if p == 6:
+        return rows(90, "on the held-out set") + [ln("Base 0.81", 100, 140)]
+    return []
+C["a header whose middle row differs on the next page"] = reasons(pages(8, lambda p: [foot(p)] + broken(p)),
+                                                                  lambda t: t in ("Method", "Accuracy", "(top-1)", "(top-5)"), page=6)
+
 # known limit: a short paper whose passage opens two pages at the same height, nothing above it
 C["known limit: a passage opening 2 of 6 pages"] = reasons(pages(6, lambda p: [foot(p)] + ([ln("We restate the main result here.", 72, 60)] if p in (3, 4) else [])),
                                                            lambda t: t.startswith("We restate"))
