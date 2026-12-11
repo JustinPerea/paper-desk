@@ -316,7 +316,8 @@ caption, table, picture, formula, page header/footer), and engines only *propose
   next page. A caption the layout model classes as a heading ("Supplementary Table 4. …") is still a caption when a
   picture or table is on its page; a figure caption in a text block, when a picture or table is on its page, or when
   vector drawings sit right above it and it starts like the paper's other figure captions (the same separator after
-  the number, then a capital letter, so "Figure 3, left, shows …" is prose). A figure caption printed above the
+  the number, and not a lowercase letter, comma or opening parenthesis straight after it, so "Figure 3, left,
+  shows …" is prose). A figure caption printed above the
   Abstract on page 1, under a picture, is a caption, not part of the author block.
 - **Tables:** cells are rebuilt from the PDF's words on the layout model's cell grid, so a word spanning two
   cells merges them. The words carry their scripts (`pdftext.script_words`): `36^{+5}_{−4}M_{⊙}`, `Ca^{2+}`. A table continued on the next pages is one table (manifest `pages`), and the repeated
