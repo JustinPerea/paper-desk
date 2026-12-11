@@ -14,7 +14,8 @@ Prints one JSON object:
   inline    for each inline case, the text with the registry's inline notation read
   types     for each type case, whether the whole value matches the slot type's pattern
   slot_types  the slot types this reader knows (acceptance's SLOT_TYPES), in order
-  unicode   Python's Unicode version, and every code point is_word_char takes, as [first, last] ranges
+  unicode   Python's Unicode version, every code point is_word_char takes and every code point its version assigns,
+            as [first, last] ranges
   timing    for each timing case, the CPU seconds one call takes on each of its texts, in order (the fastest of five
             rounds); null for every text after one call took over a second, or, when the case gives the texts'
             sizes, after one took more than twice what linear growth from the text before allows (plus 0.25 ms), so
@@ -429,10 +430,10 @@ def fold_inline(inline, s):
     return s
 
 
-def word_ranges():
+def code_ranges(test):
     out, start = [], None
     for c in range(0x110000 + 1):
-        w = c <= 0x10FFFF and is_word_char(chr(c))
+        w = c <= 0x10FFFF and test(chr(c))
         if w and start is None:
             start = c
         elif not w and start is not None:
@@ -481,7 +482,8 @@ def main():
     fx = json.load(sys.stdin if sys.argv[2] == "-" else open(sys.argv[2], encoding="utf-8"))
     out = {"rejects": [], "slot_types": SLOT_TYPES}
     if fx.get("unicode"):
-        out["unicode"] = {"version": unicodedata.unidata_version, "word": word_ranges()}
+        out["unicode"] = {"version": unicodedata.unidata_version, "word": code_ranges(is_word_char),
+                          "assigned": code_ranges(lambda ch: unicodedata.category(ch) != "Cn")}
     if "base" in fx:
         try:
             compile_registry(fx["base"])

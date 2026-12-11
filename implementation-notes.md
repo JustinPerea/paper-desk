@@ -1985,6 +1985,10 @@ Rules beyond the limits: regular files and directories only (every other typefla
   leaves out z" on a correct transcription. Both readers now drop the circumflex after decomposing (NFD, then NFC). The
   six text truths rebuild byte for byte. A display written without its hat still passes, as before: hats aren't
   compared.
+- Two tests compared Python's Unicode data with Node's and would fail under Python 3.12 (Unicode 15.0) for reasons
+  that aren't defects: the starts_word sweep compared code points that Unicode 16 and 17 added, and the alphabet test
+  compared the version string. The sweep now compares the code points both versions assign (286,719 under 15.0, none
+  read differently), and the alphabet test compares the kept letters, which are the same 306 under 15.0 and 17.0.
 
 ## Prompt, output schema and agent files (figure step, piece 2, 2026-12-10, branch `figure/prompt`)
 
