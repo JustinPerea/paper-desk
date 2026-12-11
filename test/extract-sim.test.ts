@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { appendFileSync } from "node:fs";
+import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, test } from "node:test";
 import { MAX_REPORT_BYTES } from "../agent/lib/extract-core";
@@ -79,7 +79,7 @@ test("a CC BY paper becomes a PR adding papers/<id>/ with its attribution; nothi
   const extraction = JSON.parse(text(github, BRANCH, `${DIR}/extraction.json`)!);
   assert.equal(extraction.arxiv_id, ID);
   assert.deepEqual(extraction.pdf, { url: `https://arxiv.org/pdf/${ID}`, sha256: PDF_SHA, bytes: FAKE_PDF.length });
-  assert.equal(extraction.command, `/opt/paper-extract/venv/bin/paper-extract run extract/${ID}.pdf --route pdf --out extract/out`);
+  assert.equal(extraction.command, `/opt/paper-extract/jail/paper-jail run ${ID} pdf`);
   assert.deepEqual(extraction.omitted_crops, ["equations/eq1.png", "figures/figure1.png"]);
   assert.deepEqual(extraction.empty_parts, ["parts/table04.md"]);
   assert.deepEqual(extraction.hidden_text, []);
@@ -91,15 +91,28 @@ test("a CC BY paper becomes a PR adding papers/<id>/ with its attribution; nothi
   assert.ok(body.includes("https://creativecommons.org/licenses/by/4.0/") && body.includes(PDF_SHA));
   assert.match(body, /listed in ATTRIBUTION\.md: 0$/m);
 
-  // In the sandbox: the probe before any input, then a clean folder, the PDF under its versioned id, its page count,
-  // and the one command under its time limit.
+  // In the sandbox: the probe before any input, then a clean folder, the PDF under its versioned id, the paper's folder,
+  // its page count and the one command under its time limit, all through paper-jail; then the validate stage's folder
+  // and out/ are listed, and each file is read once.
   assert.equal(box.probes, 1);
-  assert.equal(box.commands[0], "rm -rf extract && mkdir -p extract");
-  assert.equal(box.commands[1], `set -o pipefail; timeout -k 5 60 pdfinfo extract/${ID}.pdf 2>/dev/null | grep '^Pages:' | head -c 256`);
-  // a report an earlier run left is removed first, so the one read afterwards is this run's own
-  assert.equal(box.commands[2], `rm -f extract/out/${ID}/out/validation_report.md`);
-  assert.equal(box.commands[3], `timeout -k 30 600 /opt/paper-extract/venv/bin/paper-extract run extract/${ID}.pdf --route pdf --out extract/out > extract/run.log 2>&1`);
+  assert.deepEqual(box.commands, [
+    "/opt/paper-extract/jail/paper-jail reset",
+    `/opt/paper-extract/jail/paper-jail stage ${ID}`,
+    `set -o pipefail; timeout -k 5 60 /opt/paper-extract/jail/paper-jail pages ${ID} 2>/dev/null | grep '^Pages:' | head -c 256`,
+    `timeout -k 30 600 /opt/paper-extract/jail/paper-jail run ${ID} pdf > extract/run.log 2>&1`,
+    `set -o pipefail; /opt/paper-extract/jail/paper-jail list ${ID} check | head -c 262145`,
+    `set -o pipefail; /opt/paper-extract/jail/paper-jail list ${ID} out | head -c 262145`,
+    `set -o pipefail; /opt/paper-extract/jail/paper-jail list ${ID} check | head -c 262145`,
+  ]);
   assert.deepEqual(box.envs[3], { TIKTOKEN_CACHE_DIR: "/opt/paper-extract/tiktoken" });
+  const P = `extract/out/${ID}`;
+  // the report once to read the verdict; then the hashes, and every kept file once, the bundle's report from check/
+  assert.deepEqual(box.streamed, [
+    `${P}/check/validation_report.md`,
+    `${P}/check/bundle-hashes.json`,
+    ...["equations.json", "index.json", "paper.md", "paper.slim.md", "parts/sec01.md", "parts/table04.md", "references.json", "tables/table01.csv"].map((f) => `${P}/out/${f}`),
+    `${P}/check/validation_report.md`,
+  ]);
   assert.deepEqual(new Uint8Array((await box.readBinaryFile({ path: `extract/${ID}.pdf` }))!), FAKE_PDF);
 
   // publish_night refuses it: only night/<date> branches merge without a person.
@@ -210,7 +223,7 @@ test("a PDF over the page cap, or one pdfinfo can't read, never reaches the harn
     box.pages = pages;
     const { result, github } = await runExtract({ sandbox: box });
     assert.match(result.summary, expected, String(pages));
-    assert.ok(!box.commands.some((c) => c.includes("paper-extract run")), String(pages));
+    assert.ok(!box.commands.some((c) => c.includes("/opt/paper-extract/jail/paper-jail run")), String(pages));
     assert.deepEqual(refsOf(github), ["main"]);
   }
   const box = sandbox();
@@ -230,7 +243,6 @@ test("only a PASS bundle from a run that exited 0 and finished in time, naming t
     ["another paper's id", (s) => ({ ...syntheticBundle(s), "index.json": JSON.stringify({ arxiv_id: "paper" }) }), /\(id_mismatch\)/],
     ["an index.json that is null", (s) => ({ ...syntheticBundle(s), "index.json": "null" }), /\(bundle_rejected\)/],
     ["an unexpected file", (s) => ({ ...syntheticBundle(s), "code/run.py": "print(1)\n" }), /\(bundle_rejected\)/],
-    ["a symlink", (s) => ({ ...syntheticBundle(s), "parts/link.md": { symlink: "/etc/passwd" } }), /\(bundle_rejected\)/],
   ];
   for (const [name, bundle, expected] of cases) {
     const box = sandbox();
@@ -239,9 +251,28 @@ test("only a PASS bundle from a run that exited 0 and finished in time, naming t
     assert.equal(result.pr, null, name);
     assert.match(result.summary, expected, name);
     assert.deepEqual(refsOf(github), ["main"], name);
-    // a report an earlier run left is removed just before the harness starts, so the one read is this run's
-    const at = box.commands.findIndex((c) => c.includes("paper-extract run"));
-    assert.equal(box.commands[at - 1], `rm -f extract/out/${ID}/out/validation_report.md`, name);
+  }
+
+  // What listing.py refuses, the validate stage's hash step refuses first, so the run exits 1. With a run that exits 0
+  // anyway, the server's own listing still refuses the bundle.
+  const refused: [string, (s: string) => Record<string, string | Uint8Array | { symlink: string }>][] = [
+    ["a symlink", (s) => ({ ...syntheticBundle(s), "parts/link.md": { symlink: "/etc/passwd" } })],
+    ["a symlinked folder partway down", (s) => ({ ...syntheticBundle(s), "parts/deeper": { symlink: "/etc" } })],
+    ...["a\nb.md", 'quote".md', ".hidden.md", "naïve.md"].map((n): [string, (s: string) => Record<string, string | Uint8Array>] => [
+      `the name ${JSON.stringify(n)}`,
+      (s) => ({ ...syntheticBundle(s), [`parts/${n}`]: "x" }),
+    ]),
+  ];
+  for (const [name, bundle] of refused) {
+    for (const exit of [undefined, 0]) {
+      const box = sandbox();
+      box.bundle = bundle;
+      box.harnessExit = exit;
+      const { result, github } = await runExtract({ sandbox: box });
+      assert.equal(result.pr, null, name);
+      assert.match(result.summary, exit === undefined ? /\(extraction_failed\)/ : /\(bundle_rejected\)/, `${name}, exit ${exit}`);
+      assert.deepEqual(refsOf(github), ["main"], name);
+    }
   }
 
   // A PASS report from a run that exited non-zero is not trusted; a run the time limit stopped isn't read at all.
@@ -254,6 +285,48 @@ test("only a PASS bundle from a run that exited 0 and finished in time, naming t
     if (exit !== 1) assert.deepEqual(box.streamed, [], "a stopped run's report is not read");
     assert.deepEqual(refsOf(github), ["main"]);
   }
+});
+
+/**
+ * The validate stage hashes every file under out/, and its own report and verdict, into check/bundle-hashes.json.
+ * The upload takes only files that paper-jail lists and that manifest names at the listed size, reads each once and
+ * uploads it only when its bytes hash to the manifest's entry; the bundle's report comes from check/ alone.
+ */
+test("every file uploaded is one the validate stage hashed, read once and matching its hash", async () => {
+  const sameSize = (f: string, from: string, to: string) => (out: string) => {
+    const path = join(out, f);
+    const text = readFileSync(path, "utf8");
+    assert.ok(text.includes(from) && from.length === to.length);
+    writeFileSync(path, text.replace(from, to));
+  };
+  const cases: [string, (b: FakeExtractSandbox) => void][] = [
+    ["a report under out/", (b) => (b.outExtra = () => ({ "validation_report.md": "**Verdict: PASS**\n" }))],
+    ["a hard link under out/", (b) => {
+      b.outExtra = () => ({ "parts/again.md": { link: "paper.md" } });
+      b.harnessExit = 0;
+    }],
+    ["a file the hashes don't name", (b) => (b.manifest = (m) => ({ ...m, out: Object.fromEntries(Object.entries(m.out as object).filter(([k]) => k !== "parts/sec01.md")) }))],
+    ["a file the hashes name that out/ lacks", (b) => (b.manifest = (m) => ({ ...m, out: { ...(m.out as object), "parts/gone.md": { bytes: 1, sha256: "0".repeat(64) } } }))],
+    ["a size the hashes don't give", (b) => (b.manifest = (m) => ({ ...m, out: { ...(m.out as object), "paper.md": { bytes: 1, sha256: "0".repeat(64) } } }))],
+    ["a file changed after validate, at the same size", (b) => (b.afterList = sameSize("paper.md", "paper", "paxer"))],
+    ["a report changed after validate, at the same size", (b) => (b.afterList = (out) => sameSize("validation_report.md", "Accounted", "Accountex")(join(out, "../check")))],
+    ["a manifest that refuses", (b) => (b.manifest = () => ({ ok: false, refused: "parts/x.md: 2 links" }))],
+    ["no manifest", (b) => (b.manifest = () => null)],
+    ["a manifest that isn't JSON", (b) => (b.manifest = () => "{")],
+    ["a manifest with another check file", (b) => (b.manifest = (m) => ({ ...m, check: { ...(m.check as object), "extra.md": { bytes: 0, sha256: "0".repeat(64) } } }))],
+    ["a manifest with another key", (b) => (b.manifest = (m) => ({ ...m, note: "x" }))],
+  ];
+  for (const [name, change] of cases) {
+    const box = sandbox();
+    change(box);
+    const { result, github } = await runExtract({ sandbox: box });
+    assert.equal(result.pr, null, name);
+    assert.match(result.summary, /\(bundle_rejected\)/, name);
+    assert.deepEqual(refsOf(github), ["main"], name);
+  }
+  // the control: the same run with nothing changed opens the PR
+  const { result } = await runExtract({ sandbox: sandbox() });
+  assert.equal(result.pr, 1, result.summary);
 });
 
 test("reads from the sandbox are bounded: a file that grows after the listing, an oversized report, an overlong listing", async () => {
@@ -272,16 +345,19 @@ test("reads from the sandbox are bounded: a file that grows after the listing, a
   assert.match(b.result.summary, /\(extraction_failed\)/);
   assert.ok(report.chunksRead <= 1 + MAX_REPORT_BYTES / 65536, `read ${report.chunksRead} chunks`);
 
-  // Thousands of crops make the listing longer than its cap: refused, not read whole.
-  const crowded = sandbox();
-  crowded.bundle = (s) => {
-    const b: Record<string, string | Uint8Array> = syntheticBundle(s);
-    for (let i = 0; i < 3000; i++) b[`figures/${String(i).padStart(76, "0")}.png`] = "png";
-    return b;
-  };
-  const c = await runExtract({ sandbox: crowded });
-  assert.match(c.result.summary, /\(extraction_failed\)/);
-  assert.deepEqual(crowded.streamed, [`extract/out/${ID}/out/validation_report.md`]);
+  // 1,900 crops with long names make the listing longer than its cap: refused, not read whole. 3,000 pass the
+  // listing's entry cap, so the hash step refuses them and the run fails.
+  for (const [n, len] of [[1900, 120], [3000, 20]] as const) {
+    const crowded = sandbox();
+    crowded.bundle = (s) => {
+      const b: Record<string, string | Uint8Array> = syntheticBundle(s);
+      for (let i = 0; i < n; i++) b[`figures/${String(i).padStart(len, "0")}.png`] = "png";
+      return b;
+    };
+    const c = await runExtract({ sandbox: crowded });
+    assert.match(c.result.summary, /\(extraction_failed\)/, String(n));
+    assert.deepEqual(crowded.streamed, [`extract/out/${ID}/check/validation_report.md`], String(n));
+  }
 });
 
 test("text a rendered view doesn't show is counted per file and listed for the reviewer, not refused", async () => {

@@ -55,16 +55,6 @@ function requireId(id: string): void {
   if (!core.ARXIV_VERSIONED_ID.test(id)) throw new FatalError("a paper extraction takes a versioned arXiv id");
 }
 
-/** A JSON object, or null for anything else (JSON.parse also returns null, arrays and plain values). */
-function parseObject(text: string): Record<string, unknown> | null {
-  try {
-    const v: unknown = JSON.parse(text);
-    return v !== null && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : null;
-  } catch {
-    return null;
-  }
-}
-
 /**
  * extract_paper's first step. Extraction is started by hand, so only Justin's GitHub comment passes, not the nightly
  * schedule. A refused caller gets a FatalError, so eve doesn't retry the step.
@@ -104,8 +94,9 @@ export async function gatePaper(id: string): Promise<PaperGate> {
 /**
  * extract_pdf's first step. Checks the caller, runs the network probe in the sandbox before any input goes in, checks
  * the licence again (the id reached this tool through a model turn), fetches the PDF here on the eve server and writes
- * its bytes into the sandbox as extract/<id>.pdf. The harness takes the bundle's id from that file name. Then poppler
- * counts the pages in the sandbox, and a PDF over MAX_PAGES, or one it can't read, goes no further.
+ * its bytes into the sandbox as extract/<id>.pdf, and paper-jail makes the paper's folder from it. The harness takes the
+ * bundle's id from that file name. Then poppler counts the pages in a jail, and a PDF over MAX_PAGES, or one it can't
+ * read, goes no further.
  */
 export async function stagePaper(
   ctx: WorkflowStepToolContext,
@@ -127,10 +118,12 @@ export async function stagePaper(
   if (!license.ok) return { ok: false, code: license.code };
   const pdf = await fetchArxivPdf(id);
   if (!pdf.ok) return { ok: false, code: pdf.code };
-  const clear = await sandbox.run({ command: "rm -rf extract && mkdir -p extract" });
+  const clear = await sandbox.run({ command: core.resetCommand });
   if (clear.exitCode !== 0) throw new Error(`extract_pdf: could not clear extract/ (exit ${clear.exitCode})`);
   await sandbox.writeFiles({ files: [{ path: core.pdfPath(id), content: pdf.bytes }] });
-  const info = await sandbox.run({ command: core.pageCountCommand(core.pdfPath(id)) });
+  const staged = await sandbox.run({ command: core.stageCommand(id) });
+  if (staged.exitCode !== 0) throw new Error(`extract_pdf: could not stage the paper (exit ${staged.exitCode})`);
+  const info = await sandbox.run({ command: core.pageCountCommand(id) });
   const pages = info.exitCode === 0 ? core.parsePageCount(info.stdout) : null;
   if (pages === null) return { ok: false, code: "pdf_unreadable" };
   if (pages > core.MAX_PAGES) return { ok: false, code: "pdf_too_long" };
@@ -138,7 +131,7 @@ export async function stagePaper(
 }
 
 export interface ExtractionRun {
-  /** From the report this run wrote: runExtraction removes any older one before the harness starts. */
+  /** From the report this run's validate stage wrote: paper-jail removes an earlier one before validate starts. */
   verdict: "PASS" | "FAIL" | "MISSING";
   /** The harness command's exit status. `run` exits 0 only for PASS with a clean validate stage, 1 for FAIL and for a crash. */
   exit_code: number;
@@ -148,19 +141,30 @@ export interface ExtractionRun {
 }
 
 /**
+ * The validate stage's report: listed by `paper-jail list <id> check` (every stage process ended, the entry a plain
+ * file of the validate stage's own), then read once, refused unless the bytes read are exactly the listed size.
+ */
+async function readReport(sandbox: Sandbox, id: string): Promise<Uint8Array | null> {
+  const ls = await sandbox.run({ command: core.listingCommand(id, "check") });
+  if (ls.exitCode !== 0 || Buffer.byteLength(ls.stdout, "utf8") > core.MAX_LISTING_BYTES) return null;
+  const entry = core.parseListing(ls.stdout)?.find((e) => e.path === core.REPORT && e.type === "f");
+  if (!entry || entry.bytes > core.MAX_REPORT_BYTES) return null;
+  const bytes = await readBounded(sandbox, `${core.checkDir(id)}/${core.REPORT}`, entry.bytes);
+  return bytes instanceof Uint8Array && bytes.length === entry.bytes ? bytes : null;
+}
+
+/**
  * The harness's one command under its time limit, its output kept in the sandbox's run log, then its verdict from
- * the report. A run the time limit stopped is not read further.
+ * the validate stage's report. A run the time limit stopped is not read further.
  */
 export async function runExtraction(ctx: WorkflowStepToolContext, id: string): Promise<ExtractionRun> {
   "use step";
   requireId(id);
   const sandbox = await ctx.getSandbox();
-  const clear = await sandbox.run({ command: core.clearReportCommand(id) });
-  if (clear.exitCode !== 0) throw new Error(`extract_pdf: could not remove an old validation report (exit ${clear.exitCode})`);
   const r = await sandbox.run({ command: core.runCommand(id), env: { ...core.EXTRACT_ENV } });
   const timedOut = core.TIMED_OUT_EXIT_CODES.includes(r.exitCode);
-  const report = timedOut ? null : await readBounded(sandbox, `${core.bundleDir(id)}/validation_report.md`, core.MAX_REPORT_BYTES);
-  if (!(report instanceof Uint8Array)) {
+  const report = timedOut ? null : await readReport(sandbox, id);
+  if (!report) {
     const tail = await sandbox.run({ command: `tail -c 1000 ${core.RUN_LOG}` });
     console.warn(`extract_pdf: ${timedOut ? "the harness hit its time limit" : "no readable validation report"} (exit ${r.exitCode}): ${tail.stdout}`);
     return { verdict: "MISSING", exit_code: r.exitCode, timed_out: timedOut, accounted: null, exact: null };
@@ -173,9 +177,11 @@ export async function runExtraction(ctx: WorkflowStepToolContext, id: string): P
 /**
  * Reads a PASS bundle back on the eve server and uploads it as git blobs and one tree, then a parentless commit of that
  * tree and the bundle's tag (core.bundleTag: this id and the PDF hash this tool took). The root's openPaperPr finds the
- * bundle by that tag, never by a value the extractor's turn relays. Only allowed paths go in; the PNG crops are left
- * out and listed. A symlink, an unexpected path, a file over the caps or an index.json naming another paper refuses
- * the whole bundle. extraction.json is written here, from this step's own values, with the hidden-text counts of every
+ * bundle by that tag, never by a value the extractor's turn relays. The files are those `paper-jail list` gives for
+ * out/, plus the report from the validate stage's own folder; each must be in the hashes the validate stage wrote, at
+ * the size listed, and each is read once and uploaded only when the bytes read hash to that entry. Only allowed paths
+ * go in; the PNG crops are left out and listed. A link, an unexpected path, a file the hashes don't name or that
+ * doesn't match them, a file over the caps or an index.json naming another paper refuses the whole bundle. extraction.json is written here, from this step's own values, with the hidden-text counts of every
  * file that has any.
  */
 export async function uploadBundle(ctx: WorkflowStepToolContext, id: string, pdf: { sha256: string; bytes: number }, run: ExtractionRun): Promise<ExtractResult> {
@@ -186,44 +192,67 @@ export async function uploadBundle(ctx: WorkflowStepToolContext, id: string, pdf
     return { extracted: false, verdict: run.timed_out ? null : run.verdict, files: null, error: run.verdict === "FAIL" ? "verdict_fail" : "extraction_failed" };
   const refuse = (error: ExtractError): ExtractResult => ({ extracted: false, verdict: "PASS", files: null, error });
   const sandbox = await ctx.getSandbox();
-  const dir = core.bundleDir(id);
-  // The listing is cut at one byte past its cap, so a longer one is seen and refused rather than read whole.
-  const ls = await sandbox.run({ command: core.listingCommand(dir) });
-  if (ls.exitCode !== 0 || Buffer.byteLength(ls.stdout, "utf8") > core.MAX_LISTING_BYTES) return refuse("extraction_failed");
+  // Both listings end every stage process first; they are cut at one byte past their cap, so a longer one is refused.
+  // listing.py's own refusal (a link, a name or owner it doesn't allow) refuses the bundle; any other failure is the run's.
+  const list = async (folder: "out" | "check"): Promise<core.ListingEntry[] | "refused" | null> => {
+    const ls = await sandbox.run({ command: core.listingCommand(id, folder) });
+    if (Buffer.byteLength(ls.stdout, "utf8") > core.MAX_LISTING_BYTES) return null;
+    if (ls.exitCode === 1 && core.parseJsonObject(ls.stdout)?.ok === false) return "refused";
+    return ls.exitCode === 0 ? core.parseListing(ls.stdout) : null;
+  };
+  const out = await list("out");
+  const check = await list("check");
+  if (out === "refused" || check === "refused") return refuse("bundle_rejected");
+  if (!out || !check) return refuse("extraction_failed");
+  // the hashes the validate stage wrote after validating: read once, from a plain file of its own
+  const m = check.find((e) => e.path === core.MANIFEST && e.type === "f");
+  if (!m || m.bytes > core.MAX_MANIFEST_BYTES) return refuse("bundle_rejected");
+  const mBytes = await readBounded(sandbox, `${core.checkDir(id)}/${core.MANIFEST}`, m.bytes);
+  const manifest = mBytes instanceof Uint8Array && mBytes.length === m.bytes ? core.parseManifest(new TextDecoder().decode(mBytes)) : null;
+  if (!manifest) return refuse("bundle_rejected");
+
   const keep: { path: string; size: number }[] = [];
   const crops: string[] = [];
-  for (const line of ls.stdout.split("\n").filter(Boolean)) {
-    const [kind, size, ...rest] = line.split("\t");
-    const path = rest.join("\t");
-    if (kind === "d") {
-      if (!core.BUNDLE_DIRS.has(path) && path !== "equations") return refuse("bundle_rejected");
+  const listed = new Set<string>();
+  for (const e of out) {
+    if (e.type === "d") {
+      if (!core.BUNDLE_DIRS.has(e.path) && e.path !== "equations") return refuse("bundle_rejected");
       continue;
     }
-    if (kind !== "f") return refuse("bundle_rejected");
-    const c = core.classifyBundlePath(path);
+    listed.add(e.path);
+    // every file under out/ is one the validate stage hashed, at the size it hashed
+    if (manifest.out.get(e.path)?.bytes !== e.bytes) return refuse("bundle_rejected");
+    const c = core.classifyOutPath(e.path);
     if (c === "reject") return refuse("bundle_rejected");
     if (c === "crop") {
-      crops.push(path);
+      crops.push(e.path);
       continue;
     }
-    const n = Number(size);
-    if (!Number.isInteger(n) || n > core.MAX_FILE_BYTES) return refuse("bundle_rejected");
-    keep.push({ path, size: n });
+    if (e.bytes > core.MAX_FILE_BYTES) return refuse("bundle_rejected");
+    keep.push({ path: e.path, size: e.bytes });
   }
+  if (listed.size !== manifest.out.size) return refuse("bundle_rejected");
+  const listedReport = check.find((e) => e.path === core.REPORT && e.type === "f");
+  if (!listedReport || manifest.check.get(core.REPORT)?.bytes !== listedReport.bytes || listedReport.bytes > core.MAX_FILE_BYTES)
+    return refuse("bundle_rejected");
+  keep.push({ path: core.REPORT, size: listedReport.bytes });
   if (keep.length + 1 > core.MAX_FILES || keep.reduce((n, k) => n + k.size, 0) > core.MAX_BUNDLE_BYTES) return refuse("bundle_rejected");
   if (core.REQUIRED.some((r) => r !== core.EXTRACTION_JSON && !keep.some((k) => k.path === r))) return refuse("bundle_rejected");
 
+  // Each file is read once, and the bytes read are the bytes uploaded: exactly the listed size, with the SHA-256 the
+  // validate stage recorded. Together the sizes stay within MAX_BUNDLE_BYTES.
   const files: { path: string; bytes: Uint8Array }[] = [];
   for (const k of keep.sort((a, b) => a.path.localeCompare(b.path))) {
-    // read no more than the size the listing gave: together those stay within MAX_BUNDLE_BYTES
-    const bytes = await readBounded(sandbox, `${dir}/${k.path}`, k.size);
-    if (!(bytes instanceof Uint8Array) || bytes.length !== k.size) return refuse("bundle_rejected");
+    const fromCheck = k.path === core.REPORT;
+    const bytes = await readBounded(sandbox, `${fromCheck ? core.checkDir(id) : core.bundleDir(id)}/${k.path}`, k.size);
+    const want = (fromCheck ? manifest.check : manifest.out).get(k.path);
+    if (!(bytes instanceof Uint8Array) || bytes.length !== k.size || !want || sha256(bytes) !== want.sha256) return refuse("bundle_rejected");
     files.push({ path: k.path, bytes });
   }
   const text = (p: string) => new TextDecoder().decode(files.find((f) => f.path === p)!.bytes);
   // The default decoder drops a leading byte-order mark; the hidden-text counts keep it.
   const withBom = new TextDecoder("utf-8", { ignoreBOM: true });
-  const index = parseObject(text("index.json"));
+  const index = core.parseJsonObject(text("index.json"));
   if (!index) return refuse("bundle_rejected");
   if (index.arxiv_id !== id) return refuse("id_mismatch");
   const report = core.parseReport(text("validation_report.md"));
@@ -342,8 +371,8 @@ export async function openPaperPr(id: string, gate: Extract<PaperGate, { ok: tru
 
   const report = core.parseReport(await text("validation_report.md"));
   if (report.verdict !== "PASS") return { ok: false, code: "report_not_pass" };
-  const index = parseObject(await text("index.json"));
-  const extraction = parseObject(await text(core.EXTRACTION_JSON));
+  const index = core.parseJsonObject(await text("index.json"));
+  const extraction = core.parseJsonObject(await text(core.EXTRACTION_JSON));
   if (!index || !extraction) return { ok: false, code: "bundle_json_invalid" };
   // uploadBundle records the harness's exit status; a bundle from a run that did not exit 0 is not published
   if (extraction.exit_code !== 0) return { ok: false, code: "run_not_clean" };

@@ -4,7 +4,9 @@ import { test } from "node:test";
 import * as core from "../agent/lib/extract-core";
 import { ARXIV_VERSIONED_ID } from "../agent/lib/extract-flow";
 import { isPdfRedirect } from "../agent/lib/extract-io";
-import { EXTRACT_ENV, PAPER_EXTRACT_BIN } from "../agent/subagents/extractor/sandbox/sandbox";
+import { spawnSync } from "node:child_process";
+import { dirname, join } from "node:path";
+import { EXTRACT_ENV, PAPER_EXTRACT_BIN, PAPER_JAIL } from "../agent/subagents/extractor/sandbox/sandbox";
 import { licenseFromAbsHtml } from "../lib/reader";
 
 /** The rules of a paper extraction (agent/lib/extract-core.ts): licence gate, command, bundle paths, report, tree check, attribution. */
@@ -46,16 +48,21 @@ test("the gate reads the licence the way arXiv's abs page links it", () => {
   assert.deepEqual(core.gateLicense(licenseFromAbsHtml(swapped)), { ok: false, code: "license_not_allowed" });
 });
 
-test("the extractor runs exactly one command, with the paths and environment its sandbox template installed", () => {
-  assert.equal(
-    core.extractCommand("2611.33791v1"),
-    "/opt/paper-extract/venv/bin/paper-extract run extract/2611.33791v1.pdf --route pdf --out extract/out",
-  );
+test("the extractor runs the harness only through paper-jail, with the paths and environment its sandbox template installed", () => {
+  const J = "/opt/paper-extract/jail/paper-jail";
+  assert.equal(core.PAPER_JAIL, J);
+  assert.equal(core.PAPER_JAIL, PAPER_JAIL);
+  assert.equal(core.resetCommand, `${J} reset`);
+  assert.equal(core.stageCommand("2611.33791v1"), `${J} stage 2611.33791v1`);
+  assert.equal(core.extractCommand("2611.33791v1"), `${J} run 2611.33791v1 pdf`);
   // the sandbox runs it under coreutils timeout (TERM at 600 s, KILL 30 s later), with its output sent to a log file,
   // so eve never holds the harness's output in memory
   assert.equal(core.runCommand("2611.33791v1"), `timeout -k 30 600 ${core.extractCommand("2611.33791v1")} > extract/run.log 2>&1`);
   assert.deepEqual(core.TIMED_OUT_EXIT_CODES, [124, 137]);
+  assert.equal(core.pdfPath("2611.33791v1"), "extract/2611.33791v1.pdf");
   assert.equal(core.bundleDir("2611.33791v1"), "extract/out/2611.33791v1/out");
+  assert.equal(core.checkDir("2611.33791v1"), "extract/out/2611.33791v1/check");
+  assert.deepEqual([core.REPORT, core.VERDICT, core.MANIFEST], ["validation_report.md", "verdict.json", "bundle-hashes.json"]);
   // extract-core.ts holds copies so the steps don't import sandbox.ts; these must match the template's.
   assert.equal(core.PAPER_EXTRACT_BIN, PAPER_EXTRACT_BIN);
   assert.deepEqual(core.EXTRACT_ENV, EXTRACT_ENV);
@@ -71,17 +78,81 @@ test("the extractor runs exactly one command, with the paths and environment its
   }
 });
 
-test("the bundle listing is cut one byte past its cap, and the page count keeps only pdfinfo's Pages line", () => {
+test("the listings are cut one byte past their cap, and the page count keeps only pdfinfo's Pages line", () => {
+  for (const folder of ["out", "check"] as const)
+    assert.equal(core.listingCommand("2611.33791v1", folder), `set -o pipefail; /opt/paper-extract/jail/paper-jail list 2611.33791v1 ${folder} | head -c 262145`);
   assert.equal(
-    core.listingCommand("extract/out/2611.33791v1/out"),
-    "set -o pipefail; find extract/out/2611.33791v1/out -mindepth 1 \\( -type d -printf 'd\\t0\\t%P\\n' \\) -o \\( -type f -printf 'f\\t%s\\t%P\\n' \\) -o -printf 'x\\t0\\t%P\\n' | head -c 262145",
+    core.pageCountCommand("2611.33791v1"),
+    "set -o pipefail; timeout -k 5 60 /opt/paper-extract/jail/paper-jail pages 2611.33791v1 2>/dev/null | grep '^Pages:' | head -c 256",
   );
-  assert.equal(core.pageCountCommand("extract/2611.33791v1.pdf"), "set -o pipefail; timeout -k 5 60 pdfinfo extract/2611.33791v1.pdf 2>/dev/null | grep '^Pages:' | head -c 256");
   assert.equal(core.parsePageCount("Pages:          28\n"), 28);
   assert.equal(core.parsePageCount("Pages: 150"), 150);
   // Anything but one Pages line with a positive count is unreadable: two lines (a title can't add one), none, zero.
   for (const out of ["", "Pages: 0\n", "Pages: 12\nPages: 1\n", "Pages: -3\n", "Pages: 3 x\n", "Title: Pages: 4\n"]) assert.equal(core.parsePageCount(out), null, JSON.stringify(out));
   assert.equal(core.MAX_PAGES, 150);
+});
+
+/** paper-jail takes the same ids as the server: one it refuses exits 2 before it touches anything. */
+test("paper-jail and the server accept the same arXiv ids", () => {
+  const jail = join(dirname(new URL(import.meta.url).pathname), "../agent/subagents/extractor/sandbox/workspace/paper_jail/paper-jail");
+  for (const id of ["2611.33791v1", "2611.3379v12", "2611.33791v10", "2611.33791", "2611.33791v0", "2611.33791v01", "2611.33791V1", "../2611.33791v1", "2611.33791v1;id", "2611.33791v1\n", " 2611.33791v1"]) {
+    // `pages` refuses an unstaged paper with exit 1, after its argument check and before anything else
+    const r = spawnSync("bash", [jail, "pages", id], { encoding: "utf8", env: { PATH: "/usr/bin:/bin" } });
+    assert.equal(r.status, core.ARXIV_VERSIONED_ID.test(id) ? 1 : 2, `${JSON.stringify(id)}: ${r.stderr}`);
+  }
+});
+
+/** listing.py's output, as test/paper-jail.test.ts pins it, and every other shape refused. */
+test("the server reads paper-jail's listing JSON and nothing else", () => {
+  const good = '{"ok": true, "entries": [{"path": "parts", "type": "d", "bytes": 0}, {"path": "parts/01.md", "type": "f", "bytes": 1}]}';
+  assert.deepEqual(core.parseListing(good), [
+    { path: "parts", type: "d", bytes: 0 },
+    { path: "parts/01.md", type: "f", bytes: 1 },
+  ]);
+  assert.deepEqual(core.parseListing('{"ok": true, "entries": []}'), []);
+  for (const bad of [
+    '{"ok": false, "refused": "x: not a regular file"}',
+    '{"ok": true}',
+    '{"ok": true, "entries": {}}',
+    '{"ok": true, "entries": [{"path": "a", "type": "x", "bytes": 0}]}',
+    '{"ok": true, "entries": [{"path": "a", "type": "f", "bytes": -1}]}',
+    '{"ok": true, "entries": [{"path": "a", "type": "f", "bytes": 1.5}]}',
+    '{"ok": true, "entries": [{"path": "a", "type": "d", "bytes": 4}]}',
+    '{"ok": true, "entries": [{"path": "", "type": "f", "bytes": 0}]}',
+    '{"ok": true, "entries": [{"path": "a", "type": "f", "bytes": 0, "sha256": "x"}]}',
+    '{"ok": true, "entries": [{"path": "a", "type": "f", "bytes": 0}, {"path": "a", "type": "f", "bytes": 0}]}',
+    '{"ok": true, "entries": [null]}',
+    '{"ok": true, "entries": [',
+    "[]",
+  ])
+    assert.equal(core.parseListing(bad), null, bad);
+});
+
+test("the server reads the validate stage's hashes in one shape: out/'s files, and its own report and verdict", () => {
+  const h = { bytes: 3, sha256: "a".repeat(64) };
+  const good = { ok: true, out: { "paper.md": h }, check: { "validation_report.md": h, "verdict.json": h } };
+  const m = core.parseManifest(JSON.stringify(good))!;
+  assert.deepEqual([...m.out], [["paper.md", h]]);
+  assert.deepEqual([...m.check.keys()].sort(), ["validation_report.md", "verdict.json"]);
+  for (const [name, bad] of [
+    ["a refusal", { ok: false, refused: "x" }],
+    ["another key", { ...good, extra: 1 }],
+    ["no verdict", { ...good, check: { "validation_report.md": h } }],
+    ["another check file", { ...good, check: { ...good.check, "x.md": h } }],
+    ["a short hash", { ...good, out: { "paper.md": { bytes: 3, sha256: "a".repeat(63) } } }],
+    ["an upper-case hash", { ...good, out: { "paper.md": { bytes: 3, sha256: "A".repeat(64) } } }],
+    ["a negative size", { ...good, out: { "paper.md": { bytes: -1, sha256: "a".repeat(64) } } }],
+    ["another key in an entry", { ...good, out: { "paper.md": { ...h, mode: 1 } } }],
+    ["out as a list", { ...good, out: [] }],
+  ] as const)
+    assert.equal(core.parseManifest(JSON.stringify(bad)), null, name);
+  assert.equal(core.parseManifest("{"), null);
+});
+
+test("a report under out/ is refused: the bundle's report comes only from the validate stage's folder", () => {
+  assert.equal(core.classifyOutPath("validation_report.md"), "reject");
+  assert.equal(core.classifyBundlePath("validation_report.md"), "keep");
+  for (const p of ["paper.md", "parts/01.md", "figures/fig1.png"]) assert.equal(core.classifyOutPath(p), core.classifyBundlePath(p), p);
 });
 
 test("a PDF redirect may only go to this paper's own /pdf/ path on arxiv.org", () => {
