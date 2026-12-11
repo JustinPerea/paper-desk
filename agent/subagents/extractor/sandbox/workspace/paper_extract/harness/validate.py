@@ -919,6 +919,138 @@ def in_prose(i, j):
     t = prose_text.get(pg[i], "")
     return f" {' '.join(pw[max(0, i - 3):j])} " in t or f" {' '.join(pw[i:j + 3])} " in t
 
+
+# Lines B's own reading of the PDF places in an object other than a figure's contents:
+# - the caption of a float: a line that starts with a label (Figure 3:, Fig. 3., TABLE II.; or a bold label with no
+#   punctuation), through the end of its block;
+# - a numbered heading: the leading lines of a block, all set bold or larger than the body and none smaller (or in
+#   small capitals with larger initials), that read as a section number and a capitalised title of at most 15 words
+#   (the number and title can be separate lines);
+# - a footnote: a line that starts with a note mark (pdftext.footnote_marks) whose text is set smaller than the body,
+#   and reads as words (two or more), when the same mark is printed raised elsewhere on the page, and its following
+#   lines in that size;
+# - a body paragraph: the blocks prose_text reads as body text (2+ lines, 30% of the page wide, 80% of the characters
+#   at the body size) whose lines hold 5+ words on average. in_prose refuses a run with its neighbouring words in one; this tag also covers a run that is a
+#   whole paragraph, which has no neighbouring words inside it.
+# Each PDF word is tagged by aligning the page's lines, read from text_dict, with the page's words. Only the PDF is read
+# here, never the manifest, paper.md or a crop: a figure credits a word only when this reading does not place it
+# elsewhere, so a crop that grows over another float's caption, a heading or a footnote earns nothing for it.
+import difflib
+FLOAT_LABEL = re.compile(r"\s*(?P<pre>Supplementary\s+|Extended\s+Data\s+)?(?P<kind>Figure|Fig\.?|FIG\.?|Table|TABLE|Tab\.?)"
+                         r"\s*(?P<num>[A-Z]?\d+(?:\.\d+)*[a-z]?|[IVXLC]+)(?:\s*(?P<punct>[:.|])|\s|$)")
+HEADING_NUM = re.compile(r"\s*(?:\d{1,2}(?:\.\d{1,2}){0,3}\.?|[A-H](?:\.\d{1,2}){1,3}\.?|[IVX]{1,5}\.|[A-H]\.)\s+[A-Z]")
+
+
+def _text_spans(l):
+    return [s for s in l["spans"] if s["text"].strip()]
+
+
+def _caption_tag(l):
+    spans = _text_spans(l)
+    m = FLOAT_LABEL.match(join_spans(l["spans"])) if spans else None
+    # punctuation after the number, a label set bold (Fig. 1 followed by the caption's words), or the label alone on its line
+    if m and (m["punct"] or spans[0]["flags"] & 16 or not join_spans(l["spans"])[m.end():].strip()):
+        # Supplementary Figure 1 is not Figure 1 (a supplementary number already written S1 stays S1)
+        num = ("S" if m["pre"] and m["num"][0].isdigit() else "") + m["num"]
+        return ("caption", "figure" if m["kind"][0] in "Ff" else "table", num)
+    return None
+
+
+def _heading_lines(b):
+    """How many leading lines of block b form a numbered heading (0 if none)."""
+    n = 0
+    for l in b["lines"]:
+        sp = _text_spans(l)
+        letters = re.sub(r"[^A-Za-z]", "", "".join(s["text"] for s in sp))
+        styled = sp and all((s["flags"] & 16 or s["size"] >= BODY_SIZE + 0.5) and s["size"] >= BODY_SIZE - 0.3 for s in sp)
+        # small capitals: capital letters only, the first of each word larger than the body (I + NTRODUCTION)
+        small_caps = (sp and letters and letters.isupper() and max(s["size"] for s in sp) >= BODY_SIZE + 0.5
+                      and min(s["size"] for s in sp) >= 0.85 * BODY_SIZE)
+        if not (styled or small_caps):
+            break
+        n += 1
+    while n:
+        txt = " ".join(join_spans(l["spans"]) for l in b["lines"][:n])
+        if HEADING_NUM.match(txt) and len(txt.split()) <= 15:
+            return n
+        n -= 1
+    return 0
+
+
+def _page_width(pno):
+    # must switch to page_size(_tds[pno - 1])[0] when the text dicts carry the unrotated page size, so a rotated page
+    # agrees with text coordinates (as prose_text's width does)
+    return _doc[pno - 1].rect.width
+
+
+def _body_block(b, width):
+    """The block is one prose_text reads as a body paragraph, and its lines read as running text (5+ words a line on
+    average): on a page that is mostly a chart, the chart's font is the commonest size, and a column of tick or legend
+    labels is a block of short lines in it."""
+    if len(b["lines"]) < 2 or b["bbox"][2] - b["bbox"][0] < 0.3 * width:
+        return False
+    if sum(len(join_spans(l["spans"]).split()) for l in b["lines"]) < 5 * len(b["lines"]):
+        return False
+    spans = [s for l in b["lines"] for s in l["spans"]]
+    n_all = sum(len(s["text"].strip()) for s in spans)
+    return bool(n_all) and sum(len(s["text"].strip()) for s in spans if abs(s["size"] - BODY_SIZE) <= 0.3) >= 0.8 * n_all
+
+
+def _small(l):
+    sp = _text_spans(l)
+    return bool(sp) and all(s["size"] <= BODY_SIZE - 0.5 for s in sp)
+
+
+placed = {}    # PDF word index -> ("caption", kind, number) | ("heading",) | ("footnote",) | ("body",)
+_pg_span = {}
+for _k, _p in enumerate(pg):
+    _pg_span[_p] = (_pg_span.get(_p, (_k,))[0], _k + 1)
+for pno, _bl in enumerate(_dict_pages, 1):
+    if pno not in _pg_span:
+        continue
+    pm = _marks.get(pno - 1, set())
+    raised_here = {_bl[bi]["lines"][li]["spans"][k]["text"].strip() for bi, li, k in pm if k > 0}
+    seg_toks, seg_tags = [], []
+    for bi, b in enumerate(_bl):
+        if b["type"] != 0:
+            continue
+        nh = _heading_lines(b)
+        body = _body_block(b, _page_width(pno))
+        segs, held = [], None        # [tag, lines]: consecutive lines with one tag
+        for li, l in enumerate(b["lines"]):
+            if (pno - 1, bi, li) in RUNNING:
+                continue
+            sp = l["spans"]
+            note = ((bi, li, 0) in pm and len(_text_spans(l)) > 1 and sp[0]["text"].strip() in raised_here
+                    and all(s["size"] <= BODY_SIZE - 0.5 for s in _text_spans(l)[1:])
+                    and len(re.findall(r"[A-Za-z]{2,}", join_spans(sp[1:]))) >= 2)
+            if (cap := _caption_tag(l)):
+                held = cap
+            elif note:
+                held = ("footnote",)
+            elif held == ("footnote",) and not _small(l):
+                held = None
+            tag = held or (("heading",) if li < nh else ("body",) if body else None)
+            txt = join_spans([s for k, s in enumerate(sp) if (bi, li, k) not in pm])
+            if segs and segs[-1][0] == tag:
+                segs[-1][1].append(txt)
+            else:
+                segs.append([tag, [txt]])
+        for tag, lines in segs:
+            toks = norm("\n".join(lines), vocab)
+            seg_toks += toks; seg_tags += [tag] * len(toks)
+    a0, a1 = _pg_span[pno]
+    for blk in difflib.SequenceMatcher(None, seg_toks, pw[a0:a1], autojunk=False).get_matching_blocks():
+        for d in range(blk.size):
+            if seg_tags[blk.a + d]:
+                placed[a0 + blk.b + d] = seg_tags[blk.a + d]
+
+
+def placed_elsewhere(k, kind, number):
+    """B's reading puts PDF word k in an object other than this float (its own caption is its own)."""
+    tag = placed.get(k)
+    return tag is not None and not (tag[0] == "caption" and tag[1] == kind and tag[2] == str(number))
+
 # A footnote shorter than an 8-gram (a bare URL) cannot match exactly, and it sits at the end of paper.md, far from
 # its PDF neighbours: a run that is exactly one such footnote's words is that footnote, moved by the break.
 short_notes = Counter(tuple(t) for l in md_lines if re.match(r"\[\^[^\]]+\]:", l)
@@ -947,6 +1079,7 @@ for i, j in runs:
     # a copy of a repeated passage whose other copy matched: the reference list's bag would count the surviving copy's
     # words a second time (figures legitimately print a sentence or the title again, so they keep their credit)
     repeat_run = any(k in repeat_tok for k in range(i, j))
+    fig_used = Counter()          # the run's words figures have credited so far
     for kind, name, src, out in objects.get(pg[i], []) + (objects.get(pg[j - 1], []) if pg[j - 1] != pg[i] else []):
         if (prose_run and kind in ("figure", "table", "equation")) or (repeat_run and kind == "references"):
             continue
@@ -955,7 +1088,12 @@ for i, j in runs:
         # gives them once, so a figure word needs to be present, not present as often as printed
         have = (lambda w: src[w] if out[w] else 0) if kind == "figure" else \
             (lambda w: max(out[w], joined.count(w) if joined else 0))
-        take = Counter({w: min(c, src[w], have(w)) for w, c in left.items() if min(c, src[w], have(w)) > 0})
+        # a figure credits only the run's words B's reading of the PDF does not place in another object
+        cap = (Counter(pw[k] for k in range(i, j) if not placed_elsewhere(k, "figure", name.split()[-1])) - fig_used
+               if kind == "figure" else left)
+        take = Counter({w: min(c, src[w], have(w), cap[w]) for w, c in left.items() if min(c, src[w], have(w), cap[w]) > 0})
+        if kind == "figure":
+            fig_used += take
         credit[kind] += sum(take.values())
         left -= take
         # an object prints each word as often as its source says, and no more: runs on its page share that budget,
