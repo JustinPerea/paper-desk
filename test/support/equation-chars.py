@@ -7,6 +7,10 @@ Usage: python3 -I -B equation-chars.py <harness dir>. Prints JSON:
   pdf_log_sum    eqlayout's layout of "log ∑_y x" with a thin space before the sum
   pdf_macron     eqlayout's layout of a display printing ¯ over c (two spans, the bar first, as TeX writes \\bar{c})
   text_macron    pdftext.text_dict(accents=True) of that line: the spans' texts
+  pdf_alphabets  eqlayout's layout of a display printing E in msbm and D, L in cmsy (𝔼_{x∼𝒟}[ℒ])
+  tex_alphabets  texmath.tex_to_text of the same formula in LaTeX (\\mathbb, \\mathcal), and tex_vs_pdf, the glyph
+                 check of that rendering against the PDF's layout: [ok, missing, extra]
+  glyph_alphabets  meaning.glyph_check of renderings against printed glyphs: [rendering, printed, ok, missing]
 The stand-ins below are the few PyMuPDF types eqlayout.atoms_of uses.
 """
 import json, sys, types
@@ -14,10 +18,16 @@ import json, sys, types
 
 class Rect:
     def __init__(self, *a):
-        self.x0, self.y0, self.x1, self.y1 = a[0] if len(a) == 1 else a
+        a = a[0] if len(a) == 1 else a
+        self.x0, self.y0, self.x1, self.y1 = (a.x0, a.y0, a.x1, a.y1) if isinstance(a, Rect) else a
 
+    def __add__(self, d):
+        return Rect(self.x0 + d[0], self.y0 + d[1], self.x1 + d[2], self.y1 + d[3])
+
+    # older harness copies (before eqlayout read through pdftext.as_printed) call these; in place, as PyMuPDF's is
     def intersect(self, o):
-        return Rect(max(self.x0, o.x0), max(self.y0, o.y0), min(self.x1, o.x1), min(self.y1, o.y1))
+        self.x0, self.y0, self.x1, self.y1 = max(self.x0, o.x0), max(self.y0, o.y0), min(self.x1, o.x1), min(self.y1, o.y1)
+        return self
 
     def get_area(self):
         return max(0.0, self.x1 - self.x0) * max(0.0, self.y1 - self.y0)
@@ -42,7 +52,7 @@ class Page:
 
 sys.modules["pymupdf"] = types.SimpleNamespace(Rect=Rect, Point=Point)
 sys.path.insert(0, sys.argv[1])
-import eqlayout, pdftext, texmath  # noqa: E402
+import eqlayout, meaning, pdftext, texmath  # noqa: E402
 
 
 def span(font, size, chars, base):
@@ -71,6 +81,15 @@ macron = page(
     span("CMMI10", 10.9, [("c", 430.9, 435.6)], 474.1),
     span("CMSY8", 8, [("W", 435.6, 444.0)], 475.9),
 )
+# 𝔼_{x∼𝒟}[ℒ]: TeX's msbm and cmsy fonts hold the double-struck and calligraphic capitals in the A-Z slots
+alphabets = page(
+    span("MSBM10", 10, [("E", 10, 17)], 20),
+    span("CMMI7", 7, [("x", 17, 21)], 22.5),
+    span("CMSY7", 7, [("∼", 21, 27), ("D", 27, 32)], 22.5),
+    span("CMR10", 10, [("[", 33, 36)], 20),
+    span("CMSY10", 10, [("L", 36, 43)], 20),
+    span("CMR10", 10, [("]", 43, 46)], 20),
+)
 # log ∑_y: TeX's thin space after \log (the text layer prints a space) is narrower than eqlayout's gap test
 log_sum = page(
     span("CMR10", 10, [("l", 10, 12.8), ("o", 12.8, 17.8), ("g", 17.8, 22.8), (" ", 22.8, 24.4)], 20),
@@ -90,5 +109,12 @@ out = {
     "text_macron": [s["text"] for b in pdftext.text_dict(macron, accents=True)["blocks"]
                     for l in b["lines"] for s in l["spans"]],
     "text_macron_raw": [s["text"] for b in pdftext.text_dict(macron)["blocks"] for l in b["lines"] for s in l["spans"]],
+    "pdf_alphabets": eqlayout.group(eqlayout.atoms_of(alphabets, area, eqlayout.cmex_clean), []),
+    "tex_alphabets": texmath.tex_to_text(r"\mathbb{E}_{x\sim\mathcal{D}}[\mathcal{L}]"),
+    "tex_vs_pdf": meaning.glyph_check(texmath.tex_to_text(r"\mathbb{E}_{x\sim\mathcal{D}}[\mathcal{L}]"),
+                                      eqlayout.group(eqlayout.atoms_of(alphabets, area, eqlayout.cmex_clean), [])),
+    "glyph_alphabets": [[r, g, *meaning.glyph_check(r, g)[:2]] for r, g in (
+        ("D = {x}", "𝒟 = {x}"), ("E_x[L]", "𝔼x[ℒ]"), ("R^d", "ℝ𝑑"),     # the plain letter where the PDF prints another
+        ("𝔼_x[ℒ]", "𝔼x[ℒ]"), ("s + t", "𝑠 + 𝑡"), ("𝓓", "𝒟"))],          # the same letter; math italic; bold script
 }
 print(json.dumps(out, ensure_ascii=False))

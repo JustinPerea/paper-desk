@@ -16,6 +16,14 @@ class Rect:
     def __add__(self, d):
         return Rect(self.x0 + d[0], self.y0 + d[1], self.x1 + d[2], self.y1 + d[3])
 
+    # older harness copies (before eqlayout read through pdftext.as_printed) call these; in place, as PyMuPDF's is
+    def intersect(self, o):
+        self.x0, self.y0, self.x1, self.y1 = max(self.x0, o.x0), max(self.y0, o.y0), min(self.x1, o.x1), min(self.y1, o.y1)
+        return self
+
+    def get_area(self):
+        return max(0.0, self.x1 - self.x0) * max(0.0, self.y1 - self.y0)
+
     def contains(self, p):
         return self.x0 <= p.x <= self.x1 and self.y0 <= p.y <= self.y1
 
