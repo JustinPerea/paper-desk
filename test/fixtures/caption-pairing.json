@@ -3611,6 +3611,144 @@
 ]
 }
 ]
+},
+"synthetic-table-far-chart": {
+"items": [
+{
+"k": 1,
+"page": 1,
+"cls": "caption",
+"bbox": [
+72,
+100,
+540,
+110
+],
+"first_line": "Table 1: Results, with the caption printed well above the grid.",
+"n_lines": 1
+},
+{
+"k": 2,
+"page": 1,
+"cls": "text",
+"bbox": [
+72,
+120,
+540,
+170
+],
+"first_line": "A paragraph printed between the caption and its grid, four lines.",
+"n_lines": 4
+},
+{
+"k": 3,
+"page": 1,
+"cls": "table",
+"bbox": [
+80,
+180,
+530,
+300
+],
+"first_line": "",
+"n_lines": 0
+},
+{
+"k": 4,
+"page": 1,
+"cls": "text",
+"bbox": [
+72,
+320,
+540,
+400
+],
+"first_line": "Body text between the table and the chart, six lines.",
+"n_lines": 6
+},
+{
+"k": 5,
+"page": 1,
+"cls": "table",
+"bbox": [
+80,
+420,
+530,
+560
+],
+"first_line": "",
+"n_lines": 0
+},
+{
+"k": 6,
+"page": 1,
+"cls": "caption",
+"bbox": [
+72,
+570,
+540,
+580
+],
+"first_line": "Figure 2: A bar chart the layout model read as a table.",
+"n_lines": 1
+}
+]
+},
+"synthetic-three-panels": {
+"items": [
+{
+"k": 1,
+"page": 1,
+"cls": "picture",
+"bbox": [
+72,
+100,
+220,
+220
+],
+"first_line": "",
+"n_lines": 1
+},
+{
+"k": 2,
+"page": 1,
+"cls": "picture",
+"bbox": [
+232,
+100,
+380,
+220
+],
+"first_line": "",
+"n_lines": 1
+},
+{
+"k": 3,
+"page": 1,
+"cls": "picture",
+"bbox": [
+392,
+100,
+540,
+220
+],
+"first_line": "",
+"n_lines": 1
+},
+{
+"k": 4,
+"page": 1,
+"cls": "caption",
+"bbox": [
+256,
+230,
+356,
+240
+],
+"first_line": "Figure 1: Three panels.",
+"n_lines": 1
+}
+]
 }
 },
 "grow": [

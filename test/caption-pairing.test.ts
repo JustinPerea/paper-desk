@@ -130,9 +130,17 @@ test("a figure caption does not take a grid that a table caption away from it cl
   }
 });
 
-test("a picture in the next column at the same height is not joined to a figure", { skip }, () => {
+test("a table caption far from its grid keeps that grid, and a chart lower on the page still goes to its figure", { skip }, () => {
+  // Table 1, a paragraph, its grid 3, body text, then grid 5 right above "Figure 2:"
+  const p = run()["synthetic-table-far-chart"]!;
+  assert.deepEqual([p.captions["Table 1"], p.captions["Figure 2"]], [[3], [5]]);
+});
+
+test("a picture in the next column at the same height is not joined to a figure; panels side by side are", { skip }, () => {
   const p = run()["synthetic-two-columns"]!;
   assert.deepEqual([p.captions["Figure 1"], p.captions["Figure 2"]], [[1], [3]]);
+  // three panels over a short centred caption that lies under the middle one only
+  assert.deepEqual(run()["synthetic-three-panels"]!.captions["Figure 1"], [1, 2, 3]);
 });
 
 test("caption-like lines in the author block that are not under the right block stay there", { skip }, () => {

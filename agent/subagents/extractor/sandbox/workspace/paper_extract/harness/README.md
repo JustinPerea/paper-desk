@@ -307,9 +307,10 @@ caption, table, picture, formula, page header/footer), and engines only *propose
   ("Table 2 summarizes …" is prose). The pairing is `pairing.py`. A table caption first takes the grid printed
   directly next to it, above or below (a caption next to only one grid takes it first); the other tables go to the
   side most of the paper's table captions use. Figure captions take the pictures above them, and only those joined
-  to the picture right above the caption (a picture beside it only in the caption's column). Once the table captions
-  have their grids, a figure caption takes an uncaptioned table block directly above it that none of them claimed (a
-  chart the layout model read as a table), with the short panel titles over it; its crop grows to the frame lines the
+  to the picture right above the caption (a picture beside one of them, unless it sits right above another figure
+  caption). Once the table captions have their grids, a figure caption takes an uncaptioned table block directly
+  above it that none of them holds firmly (next to it, its nearest grid, or level with that one; a chart the layout
+  model read as a table), with the short panel titles over it; its crop grows to the frame lines the
   block's box cuts through, in the caption's column and not past the caption. A figure caption with no block at all
   is cropped from the drawings above it. Split captions are merged, including a caption continued at the top of the
   next page. A caption the layout model classes as a heading ("Supplementary Table 4. …") is still a caption when a

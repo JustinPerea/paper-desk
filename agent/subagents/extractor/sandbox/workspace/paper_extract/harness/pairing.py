@@ -242,9 +242,9 @@ def pair(items, CAPTION, drawn=None):
 
     def picture_group(c):
         """The pictures right above figure caption c and those stacked or set beside them, each within ADJ of the
-        next (short panel labels between them count as links); one set beside must also lie over the caption's
-        width, so a picture in the next column at the same height is not joined. A picture further away (a logo in
-        the author block) is not part of the figure."""
+        next (short panel labels between them count as links). One set beside a member is joined only when it is
+        not itself directly above another figure caption, so the figure in the next column at the same height stays
+        that caption's. A picture further away (a logo in the author block) is not part of the figure."""
         if id(c) not in groups:
             nodes = [p for p in items if p["page"] == c["page"] and not p.get("owned") and not p.get("caption") and (
                 p["cls"] == "picture" or p["cls"] in ("text", "section-header") and len(p["lines"]) <= 2)]
@@ -256,9 +256,11 @@ def pair(items, CAPTION, drawn=None):
                     if not any(p is x for x in g) and any(
                             _overlap_x(p["rect"], q["rect"]) > 0
                             and -5 <= max(p["rect"].y0 - q["rect"].y1, q["rect"].y0 - p["rect"].y1) <= ADJ
-                            # side by side: level with a member, in the caption's column, at most ADJ to its side
+                            # side by side: level with a member, at most ADJ to its side, not another figure's
                             or p["rect"].y0 < q["rect"].y1 and q["rect"].y0 < p["rect"].y1
-                            and _overlap_x(p["rect"], c["rect"]) > 0 and -_overlap_x(p["rect"], q["rect"]) <= ADJ
+                            and -_overlap_x(p["rect"], q["rect"]) <= ADJ and not any(
+                                o is not c and o.get("kind") == "figure" and adjacent(items, o, p) == "below"
+                                for o in items)
                             for q in g):
                         g.append(p)
                         grow = True
@@ -332,17 +334,42 @@ def pair(items, CAPTION, drawn=None):
                     o["owned"] = False
             c["objs"] = [o for o in objs if side(o)]
 
+    def held_loosely(t):
+        """The table caption that took grid t only because it was the caption on t's page, if any. A table caption
+        holds a grid firmly when the grid is next to it, is the caption's nearest grid on its page (on this paper's
+        side first), or is level with that one (a table in two halves); a further grid it collected by default is
+        held loosely."""
+        for c in tcaps:
+            objs = c.get("objs") or []
+            if not any(o is t for o in objs):
+                continue
+            if c.get("adjacent"):
+                return None
+            same = [o for o in objs if o["page"] == c["page"] and o["cls"] == "table"]
+            pref = lambda o: o["rect"].y0 - c["rect"].y1 if conv == "above" else c["rect"].y0 - o["rect"].y1
+            first = min(same, key=lambda o: (0 if pref(o) >= -5 else 1, abs(pref(o))), default=None)
+            if first is None or t is first or t["rect"].y0 < first["rect"].y1 and first["rect"].y0 < t["rect"].y1:
+                return None
+            return c
+        return None
+
     # A figure the layout model read as a table (bar charts with their values printed): an uncaptioned "table" right
     # above a figure caption is that figure. This runs after the table captions have taken their grids (adjacent or
-    # not, on either side, in either column), so a figure caption takes only a grid no table caption claimed. Short
-    # labels stacked directly above it in its width (panel titles such as "(a) Category breakdown") are part of the
-    # figure too. A table continued from the previous page is joined after this, so it cannot take such a grid.
+    # not, on either side, in either column), so a figure caption takes only a grid no table caption holds firmly
+    # (held_loosely). Short labels stacked directly above it in its width (panel titles such as "(a) Category
+    # breakdown") are part of the figure too. A table continued from the previous page is joined after this, so it
+    # cannot take such a grid.
     for c in items:
         if c.get("kind") != "figure":
             continue
         for t in items:
-            if t["cls"] != "table" or t.get("owned") or adjacent(items, c, t) != "below":
+            if t["cls"] != "table" or adjacent(items, c, t) != "below":
                 continue
+            if t.get("owned"):
+                holder = held_loosely(t)
+                if holder is None:
+                    continue
+                holder["objs"] = [o for o in holder["objs"] if o is not t]
             c.setdefault("objs", []).append(t)
             t["owned"] = True
             top, labels = t["rect"].y0, []
