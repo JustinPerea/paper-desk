@@ -54,6 +54,13 @@ test("removed modules and settings stay removed", () => {
   assert.deepEqual(decompose, []);
 });
 
+test("the harness package installs the word list hyphenation.py reads", () => {
+  // setuptools installs only .py files from a package unless package-data names the others
+  assert.match(read(join(VENDOR, "pyproject.toml")),
+    /^\[tool\.setuptools\.package-data\]\n(?:#.*\n)*harness = \[(?:"[^"\n]*", )*"data\/\*"(?:, "[^"\n]*")*\]$/m);
+  assert.ok(FILES.includes(join(HARNESS, "data/en_US.txt")));
+});
+
 test("only safe_exec.py starts other programs", () => {
   const spawn =
     /\bsubprocess\b|\bPopen\b|\bos\.(?:system|popen|exec[a-z]*|spawn[a-z]*|posix_spawn[a-z]*|fork[a-z]*)\b|\bpty\b|\bmultiprocessing\b|create_subprocess|\bshutil\.which\b/;
