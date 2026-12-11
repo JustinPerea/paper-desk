@@ -37,7 +37,7 @@ function expected(place: (a: string, b: string, c: string) => string, a: string,
   return html(place("QQA", "QQB", "QQC")).replace(/QQ[ABC]/g, (m) => text[m]!);
 }
 
-// the strings the review and the rules name, and one for each block start and inline construct
+// a string for each construct esc's rules name, and one for each block start and inline construct
 const PROBES = [
   "[Download the data", "](https://evil.example/x)", "[Download the data ](https://evil.example/x)", "<img src=x",
   "onerror=alert(1)>", "<img src=x onerror=alert(1)>", "**not", "bold**", "**not bold**", "<!--", "-->", "x <!-- y",
