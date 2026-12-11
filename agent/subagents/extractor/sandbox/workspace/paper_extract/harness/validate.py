@@ -19,15 +19,19 @@
    PDF or measured by code in the figure; no links, emails, @handles or instructions in agent/; no agent/code
    (prose_rules.py).
 Writes out/validation_report.md and exits non-zero on failures.
-usage: validate.py <paper_dir>
+usage: validate.py <paper_dir>, with the SHA-256 of the PDF it is to grade in the environment (paper_pdf.py)
 """
-import bisect, functools, itertools, json, operator, pathlib, re, sys, unicodedata
-import pymupdf
+import safe_exec
+# first: an extraction stage's leftover process runs as the same user; it can't ptrace this process from here on
+safe_exec.not_dumpable()
+import bisect, functools, itertools, json, operator, os, pathlib, re, sys, unicodedata  # noqa: E402
+import pymupdf  # noqa: E402
+import paper_pdf  # noqa: E402
 import claims_check
 import meaning
 import prose_rules
 import report_guard
-from pdftext import MATHFONT, footnote_marks, text_dict
+from pdftext import MATHFONT, footnote_marks, text_dict, venue_lines  # noqa: E402
 from texmath import tex_to_text
 from collections import Counter, defaultdict
 
@@ -35,11 +39,23 @@ P = pathlib.Path(sys.argv[1]).resolve()
 O = P / "out"
 # a report an earlier run left must not outlive this run: if anything below stops with an error, there is no report
 (O / "validation_report.md").unlink(missing_ok=True)
+# The paper's own PDF, read once and only here: every check below grades these bytes (meaning.py's too), which must
+# have the SHA-256 the run was started with. Anything else (no hash, a symlink, not a regular file, other bytes) fails
+# the run before a check runs.
+try:
+    PDF_BYTES = paper_pdf.bound(P / "raw/paper.pdf", os.environ.get(paper_pdf.ENV))
+except paper_pdf.Refused as e:
+    O.mkdir(parents=True, exist_ok=True)
+    _head = "**Verdict: FAIL** (failures: paper PDF)"
+    (O / "validation_report.md").write_text(f"# Validation report\n\n{_head}\n\n## Paper PDF\n\n"
+                                            f"- FAIL: raw/paper.pdf was not graded: {e}\n")
+    print(_head)
+    print("failures: ['paper PDF']")
+    sys.exit(1)
 man = json.loads((P / "work/manifest.json").read_text())
 md = (O / "paper.md").read_text()
 # The verifier grades the paper's own PDF. A text layer the extraction made (an OCRed or glyph-repaired copy) is not
 # graded, and a manifest that names one fails the run (section "Text layer").
-PDF = P / "raw/paper.pdf"
 OWN_PDF = man.get("text_pdf", "raw/paper.pdf") == "raw/paper.pdf"
 EXCLUDE = [("arXiv identifier stamp in the page margin", r"arXiv:\d{4}\.\d{4,5}v\d+\s*\[[^\]\n]+\]\s*\d{1,2}\s+\w{3}\s+\d{4}")]
 # a glyph the PDF maps to no character prints as ⍰ (glyphs.py); the word it touches cannot be checked, so word pieces
@@ -50,7 +66,7 @@ UNKNOWN_RULE = "word pieces joined to a glyph the PDF maps to no character (⍰)
 # PyMuPDF rather than pdftotext: pdftotext always removes line-end hyphens (turning real compounds
 # like free-form into "freeform") and merges side-by-side captions; PyMuPDF keeps both as printed.
 
-_doc = pymupdf.open(PDF)
+_doc = pymupdf.open(stream=PDF_BYTES, filetype="pdf")
 _marks = footnote_marks(_doc)
 n_marks = sum(len(v) for v in _marks.values())
 sidecars = " ".join(p.read_text() for p in (O / "tables").glob("*.csv"))
@@ -848,8 +864,7 @@ else:
     if man["title_block"].get("correspondingauthor") or any(
             "corresponding" in t.lower() for t in (man["title_block"].get("thanks") or ())):
         front_bag += Counter(norm("corresponding author s"))
-    from views import venue_lines as _venue_lines
-    _vl = _venue_lines(PDF)
+    _vl = venue_lines(_doc)
     if _vl:
         front_bag += Counter(norm(" ".join(_vl)))
 objects[1].append(("front matter", "title block", front_bag, Counter(norm(strip_md(header)))))
@@ -1314,7 +1329,7 @@ else:
     report.append("- paper.slim.md / index.json missing")
     failures.append("slim view / index missing")
 try:
-    mrep, mfail = meaning.run(P, O, man)
+    mrep, mfail = meaning.run(P, O, man, PDF_BYTES)
 except Exception as e:          # agent data that stops a check fails the run; it does not end it without a verdict
     mrep, mfail = [f"- FAIL; the meaning checks stopped on {type(e).__name__}: {str(e)[:120]}"], ["meaning checks stopped"]
 failures += mfail

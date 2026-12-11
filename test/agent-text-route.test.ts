@@ -101,6 +101,8 @@ test("every report line that may quote agent text is one report_guard knows, and
   assert.equal(scan.status, 0, scan.stderr);
   assert.deepEqual(JSON.parse(scan.stdout), {
     "validate.py": [
+      // paper_pdf.Refused: fixed text and hex digests (held below), in a report that grades nothing and fails
+      'f"- FAIL: raw/paper.pdf was not graded: {e}\\n")',
       'mrep, mfail = [f"- FAIL; the meaning checks stopped on {type(e).__name__}: {str(e)[:120]}"], ["meaning checks stopped"]',
       'f"- FAIL; the agent-text checks stopped on {type(e).__name__}: {str(e)[:120]}"]',
     ],
@@ -113,6 +115,13 @@ test("every report line that may quote agent text is one report_guard knows, and
     "agent_data.py": [],
     "report_guard.py": [],
   });
+  // paper_pdf.Refused's messages are fixed text, errno names and hex digests
+  assert.deepEqual([...src("paper_pdf.py").matchAll(/raise Refused\(((?:[^()]|\([^()]*\))*)\)/g)].map((m) => m[1]), [
+    '"it is a symlink" if e.errno == errno.ELOOP and not follow else f"it cannot be opened ({code})"',
+    '"it is not a regular file"', 'f"it is larger than {MAX_BYTES} bytes"', '"it is not a PDF"',
+    'f"no expected SHA-256 was passed ({ENV})"', 'f"the expected SHA-256 ({ENV}) is not 64 lowercase hex digits"',
+    'f"its SHA-256 is {got[:16]}…, not the expected {expected[:16]}…"',
+  ]);
   // AmbiguousJSON's reasons are fixed strings
   assert.deepEqual([...src("agent_data.py").matchAll(/raise AmbiguousJSON\(([^)]*)\)/g)].map((m) => m[1]), ['"repeated key"', '"NaN or Infinity"', '"number past a float\'s range"']);
   assert.match(src("meaning.py"), /FAIL; `\{rel\}` is not a readable JSON file "/);

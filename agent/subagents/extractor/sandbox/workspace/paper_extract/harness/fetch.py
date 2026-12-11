@@ -28,6 +28,8 @@ import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
 
+import paper_pdf
+
 UA = {"User-Agent": "paper-extract-harness/0.2 (research use; mailto:paper-extract@users.noreply.github.com)"}
 MAX_FETCH_BYTES = 150 * 1024 * 1024        # 150 MiB cap for PDF / source archives
 MAX_META_BYTES = 15 * 1024 * 1024          # 15 MiB cap for HTML / JSON / XML
@@ -376,11 +378,11 @@ def _fetch_local(info, raw):
     src = pathlib.Path(info["path"])
     pdf_dest = raw / "paper.pdf"
     if not pdf_dest.exists():
-        with src.open("rb") as fh:
-            hdr = fh.read(4)
-        if hdr != b"%PDF":
-            raise SystemExit(f"fetch.py: local file {src} is not a PDF")
-        shutil.copy2(src, pdf_dest)
+        # cli.py writes raw/paper.pdf itself before this runs; this copy is for fetch.py run on its own
+        try:
+            paper_pdf.place(pdf_dest, paper_pdf.read_input(src))
+        except paper_pdf.Refused as e:
+            raise SystemExit(f"fetch.py: local file {src}: {e}")
     if not (raw / "no_tex_source").exists():
         (raw / "no_tex_source").write_text(f"local PDF input ({src.name}): using the PDF route\n")
     meta_path = raw / "metadata.json"

@@ -14,12 +14,13 @@ afterEach(() => {
 });
 
 /**
- * The harness keeps what Tesseract reads in <paper>/cache/ocr, beside out/, under a SHA-256 of the image, Tesseract's
+ * meaning._ocr_words keeps what Tesseract reads in a cache folder its caller names (the template's smoke run does; the
+ * validator names none), under a SHA-256 of the image, Tesseract's
  * --version text, its language data (eng.traineddata and configs/tsv) and meaning.OCR_SETTINGS, which holds the
  * thread limit Tesseract runs with. Any change to one of them misses; a key part it can't read means no cache; a bad
  * entry is a miss and is written again; a write that fails leaves no file and the words still count. Every part of the
- * key can be worked out from the paper folder, so an entry or a folder the validator did not write itself (a symlink,
- * a FIFO, one that a group or other users can write) is a miss, and nothing is written through it.
+ * key can be worked out from the image, so an entry or a folder that is not this user's own alone (a symlink, a FIFO,
+ * one that a group or other users can write) is a miss, and nothing is written through it.
  */
 test("an OCR cache entry is read only under the same image, Tesseract, language data and settings", { skip: !hasPython }, () => {
   const dir = mkdtempSync(join(tmpdir(), "paper-desk-ocr-cache-"));
@@ -79,7 +80,7 @@ test("an OCR cache entry is read only under the same image, Tesseract, language 
 const PY = process.env.PAPER_EXTRACT_PYTHON;
 const RUN_PATH = process.env.PAPER_EXTRACT_PATH ?? (PY ? `${dirname(PY)}:/usr/bin:/bin` : "");
 const TESSERACT = RUN_PATH.split(":").map((d) => join(d, "tesseract")).find((p) => p.startsWith("/") && existsSync(p));
-test("a validation that reads the OCR cache writes the same out/, byte for byte, as one that runs Tesseract", {
+test("the validator keeps no OCR cache: each validation runs Tesseract on the figure's render and writes the same out/, byte for byte", {
   skip: (!PY && "PAPER_EXTRACT_PYTHON is not set") || (!TESSERACT && "no tesseract on PAPER_EXTRACT_PATH"),
 }, () => {
   const dir = mkdtempSync(join(tmpdir(), "paper-desk-ocr-cache-"));
@@ -124,18 +125,15 @@ test("a validation that reads the OCR cache writes the same out/, byte for byte,
   const before = calls();
 
   harness(paper);
-  const miss = files(join(paper, "out"));
+  const first = files(join(paper, "out"));
   assert.equal(calls(), before + 1, "the first validation runs Tesseract on the figure's render");
-  assert.equal(readdirSync(cache).length, 1);
-  assert.match(miss["validation_report.md"]!.toString("utf8"), /^### Figure text/m);
+  assert.ok(!existsSync(cache), "and writes no cache");
+  assert.match(first["validation_report.md"]!.toString("utf8"), /^### Figure text/m);
 
   harness(paper);
-  assert.equal(calls(), before + 1, "the second reads the cache");
-  assert.deepEqual(files(join(paper, "out")), miss);
-
-  rmSync(join(paper, "cache"), { recursive: true });
-  harness(paper);
-  assert.equal(calls(), before + 2);
-  assert.deepEqual(files(join(paper, "out")), miss);
-  assert.deepEqual(Object.keys(miss).filter((p) => p.includes("cache")), []);
+  assert.equal(calls(), before + 2, "the second runs it again");
+  assert.ok(!existsSync(cache));
+  assert.deepEqual(files(join(paper, "out")), first);
+  assert.deepEqual(Object.keys(first).filter((p) => p.includes("cache")), []);
+  // test/verifier-own-pdf.test.ts plants an entry under the key a cached reading would use: the validator never reads it
 });

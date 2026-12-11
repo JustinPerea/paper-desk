@@ -25,6 +25,7 @@ except ImportError:
 
 sys.path.insert(0, str(HARNESS))
 import fetch as fetch_mod  # noqa: E402
+import paper_pdf  # noqa: E402
 import prose_rules  # noqa: E402
 import safe_exec  # noqa: E402
 
@@ -169,11 +170,29 @@ def run_pipeline(spec, out_root=None, paper_dir=None, route="auto", ocr="auto", 
     # Stage 1: fetch (skip if caller passed an already-populated paper_dir)
     if not (spec_path.is_dir() and (spec_path / "raw/paper.pdf").exists()):
         src_arg = str(spec_path.resolve()) if spec_path.is_file() else str(spec)
+        if spec_path.is_file():
+            # A local PDF is read once, here: raw/paper.pdf is written from these bytes before fetch.py, or anything
+            # that parses them, runs (fetch.py keeps a raw/paper.pdf that is already there), and with no expected
+            # hash in the environment, these bytes' hash is the one the verifier holds raw/paper.pdf to (paper_pdf.py)
+            try:
+                data = paper_pdf.read_input(spec_path)
+            except paper_pdf.Refused as e:
+                raise SystemExit(f"cannot read {spec_path} as the paper's PDF: {e}")
+            (P / "raw").mkdir(parents=True, exist_ok=True)
+            paper_pdf.place(P / "raw/paper.pdf", data)
+            env.setdefault(paper_pdf.ENV, paper_pdf.sha256(data))
         if not quiet:
             print("== 1 fetch")
         rc, out = _run_stage([PY, str(HARNESS / "fetch.py"), src_arg, str(P)], HARNESS, env, quiet=quiet)
         if rc != 0:
             raise SystemExit(f"fetch failed (exit {rc})")
+    if paper_pdf.ENV not in env:
+        # an arXiv ID or a URL (fetch.py downloaded the PDF), or a paper folder an earlier run made: raw/paper.pdf as it
+        # stands before the first stage after fetch runs
+        try:
+            env[paper_pdf.ENV] = paper_pdf.sha256(paper_pdf.read(P / "raw/paper.pdf", follow=False))
+        except paper_pdf.Refused as e:
+            raise SystemExit(f"cannot read {P / 'raw/paper.pdf'} as the paper's PDF: {e}")
 
     ocr_cmd = [PY, str(HARNESS / "ocr_pdf.py"), str(P)] + (["--force"] if ocr == "force" else [])
     pdf_stages = ([] if ocr == "off" else [("1c OCR check", ocr_cmd)]) + [
@@ -597,6 +616,9 @@ def cmd_read(args):
 
 
 def main(argv=None):
+    # first, before any stage exists: a stage's leftover process (the same user) can't ptrace this process or open
+    # its /proc/<pid>/mem, which holds the environment validate.py gets
+    safe_exec.not_dumpable()
     ap = argparse.ArgumentParser(prog="paper-extract", description="Verified research paper extraction CLI")
     sub = ap.add_subparsers(dest="cmd", required=True)
 
