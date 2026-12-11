@@ -117,10 +117,11 @@ test("prepare installs TeX with the network on and runs the TeX smoke run last, 
   const order = [
     "for (const command of INSTALL_COMMANDS)",
     "for (const command of TEX_INSTALL_COMMANDS)",
+    "for (const command of LOCKDOWN_COMMANDS)",
     'setNetworkPolicy("deny-all")',
     "must(sandbox, NETWORK_PROBE)",
-    "must(sandbox, SMOKE_COMMAND, { ...EXTRACT_ENV })",
-    "must(sandbox, TEX_SMOKE_COMMAND)",
+    "must(sandbox, unprivileged(SMOKE_COMMAND), { ...EXTRACT_ENV })",
+    "must(sandbox, unprivileged(TEX_SMOKE_COMMAND))",
   ].map((s) => prepare.indexOf(s));
   assert.ok(order.every((i) => i >= 0), `prepare is missing a phase: ${order}`);
   assert.deepEqual([...order].sort((a, b) => a - b), order);

@@ -5,6 +5,7 @@ import { dirname, join, relative } from "node:path";
 import { defaultGitHubAuth, type GitHubInboundContext } from "eve/channels/github";
 import { JUSTIN_GITHUB_ID } from "../../agent/lib/comment-gate";
 import { credentials } from "../../agent/lib/github";
+import { unprivilegedText } from "../../agent/lib/extract-core";
 import { extractPrompt } from "../../agent/lib/extract-flow";
 import { NETWORK_PROBE } from "../../agent/lib/video-config";
 import extractPdf from "../../agent/subagents/extractor/tools/extract_pdf";
@@ -58,11 +59,13 @@ export function syntheticBundle(stem: string): Record<string, string | Uint8Arra
 /**
  * The extractor's sandbox without the harness: the extract command writes a synthetic bundle named after the PDF's
  * file stem (as the harness does), and the bundle listing and pdfinfo's page count are answered from the file system,
- * since this machine's find has no -printf. Anything else fails the way an unknown command would.
+ * since this machine's find has no -printf. Anything else fails the way an unknown command would, and so does a
+ * command not sent through core.unprivileged(): `commands` holds the shell text inside each one, `sent` what arrived.
  */
 export class FakeExtractSandbox {
   readonly root = mkdtempSync(join(tmpdir(), "paper-desk-extract-"));
   commands: string[] = [];
+  sent: string[] = [];
   envs: (Record<string, string> | undefined)[] = [];
   probes = 0;
   /** Runs right after the bundle listing, to change the files between the listing and the reads. */
@@ -119,8 +122,11 @@ export class FakeExtractSandbox {
     }
   }
 
-  async run({ command, env }: { command: string; env?: Record<string, string> }): Promise<{ exitCode: number; stdout: string; stderr: string }> {
+  async run({ command: sent, env }: { command: string; env?: Record<string, string> }): Promise<{ exitCode: number; stdout: string; stderr: string }> {
     const done = (exitCode: number, stdout = "", stderr = "") => ({ exitCode, stdout, stderr });
+    this.sent.push(sent);
+    const command = unprivilegedText(sent);
+    if (command === null) return done(127, "", `not sent through unprivileged(): ${sent}`);
     if (command === NETWORK_PROBE) {
       this.probes++;
       return done(this.networkOpen ? 3 : 0);

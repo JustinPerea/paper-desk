@@ -158,6 +158,17 @@ export const TEX_INSTALL_COMMANDS = [
 ];
 
 /**
+ * The template's last build step, once everything is installed: the bytecode is compiled in place, since nothing may
+ * write it later, then the harness home and the sandbox user's home become root's, with no group or other write (the
+ * home stays readable). No command after the build can change either: every one runs without capabilities
+ * (unprivileged() below).
+ */
+export const LOCKDOWN_COMMANDS = [
+  `${VENV}/bin/python -I -m compileall -q -j 4 ${VENV}/lib ${EXTRACT_HOME}/python >/dev/null`,
+  `sudo chown -R root:root ${EXTRACT_HOME} "$HOME" && sudo chmod -R go-w ${EXTRACT_HOME} "$HOME" && sudo chmod 755 "$HOME"`,
+];
+
+/**
  * The TeX smoke run, offline, on synthetic files only. It proves on the template itself (amd64) what the local proof
  * showed on arm64: the machine, the programs and their versions, texmf.cnf's values, that TeX finds the nine packages
  * in TEXMFLOCAL, that documents using every added font compile and embed outline fonts (no bitmap Type 3) with
@@ -316,8 +327,36 @@ const SENTINEL_FILES = [
   ["measure_disputes.json", { unnumbered1: [`${SMOKE_SENTINEL} bar`] }],
   ["ocr_misreads.json", { unnumbered1: [SMOKE_SENTINEL] }],
 ] as const;
+/**
+ * How the extractor's server sends every command (extract-core.ts's unprivileged(), held equal by
+ * test/extractor-sandbox.test.ts): the whole shell text, in single quotes, run by a bash in a PID namespace of its own
+ * that setpriv starts with no capability in any set and no_new_privs. The smoke runs are sent the same way.
+ */
+export const UNPRIVILEGED =
+  "exec /usr/bin/unshare --pid --fork --mount-proc --kill-child -- /usr/bin/setpriv --no-new-privs --inh-caps=-all --ambient-caps=-all --bounding-set=-all -- /bin/bash -c";
+
+/**
+ * A process one command leaves running, even in a session of its own, ends with that command. The first is sent as
+ * the server sends commands; the second runs outside any namespace, so it sees every process in the sandbox.
+ */
+export const LEFTOVER_START = "setsid /bin/bash -c 'exec -a paper-extract-leftover sleep 600' </dev/null >/dev/null 2>&1 &";
+export const LEFTOVER_CHECK = "if grep -lsa 'paper-extract-lefto[v]er' /proc/[0-9]*/cmdline; then echo 'a process outlived its command'; exit 1; fi";
+export const unprivileged = (command: string) => `${UNPRIVILEGED} '${command.replaceAll("'", "'\\''")}'`;
+
 export const SMOKE_COMMAND = [
   "set -euo pipefail",
+  // This run, like every command the server sends, has no capabilities and no_new_privs: a program the harness starts
+  // holds no capability and can gain none, and the harness home and HOME are read-only to it.
+  `${VENV}/bin/python -I -c '
+import sys
+from harness import safe_exec
+r = safe_exec.run([sys.executable, "-I", "-c", "import sys; print(open(sys.argv[1]).read())", "/proc/self/status"], capture_output=True, text=True)
+st = dict(line.split(":", 1) for line in r.stdout.splitlines() if ":" in line)
+got = {k: st.get(k, "").strip() for k in ("CapInh", "CapPrm", "CapEff", "CapBnd", "CapAmb", "NoNewPrivs")}
+want = dict.fromkeys(("CapInh", "CapPrm", "CapEff", "CapBnd", "CapAmb"), "0000000000000000") | {"NoNewPrivs": "1"}
+sys.exit(0 if got == want else "a program the harness starts: " + repr(got))
+'`,
+  `W=$(find ${EXTRACT_HOME} "$HOME" -writable -print 2>/dev/null | head -n 5 || true); if test -n "$W"; then echo "writable after the build:" $W; exit 1; fi`,
   // runExtraction reads exit 124 (or 137 after KILL) as the time limit stopping the harness.
   'rc=0; timeout -k 1 1 sleep 5 || rc=$?; test "$rc" = 124 || { echo "timeout exit $rc"; exit 1; }',
   'S=$(mktemp -d) && cp /workspace/paper_extract/harness/tests/chart_panels/synth.pdf "$S/smoke.pdf"',
@@ -409,13 +448,17 @@ export const environment = VercelSandbox.environment({
   prepare: async (sandbox) => {
     for (const command of INSTALL_COMMANDS) await must(sandbox, command);
     for (const command of TEX_INSTALL_COMMANDS) await must(sandbox, command);
+    for (const command of LOCKDOWN_COMMANDS) await must(sandbox, command);
     // From here on the template has the firewall every session gets, so the smoke run proves the offline path.
     await sandbox.setNetworkPolicy("deny-all");
     await must(sandbox, NETWORK_PROBE);
-    const smoke = await must(sandbox, SMOKE_COMMAND, { ...EXTRACT_ENV });
+    // Both smoke runs are sent as the server sends every command: with no capabilities and no_new_privs.
+    const smoke = await must(sandbox, unprivileged(SMOKE_COMMAND), { ...EXTRACT_ENV });
     console.log(`extract sandbox smoke run: ${smoke.stdout.trim()}`);
-    const texSmoke = await must(sandbox, TEX_SMOKE_COMMAND);
+    const texSmoke = await must(sandbox, unprivileged(TEX_SMOKE_COMMAND));
     console.log(`extract sandbox ${texSmoke.stdout.trim()}`);
+    await must(sandbox, unprivileged(LEFTOVER_START));
+    await must(sandbox, LEFTOVER_CHECK);
   },
 });
 

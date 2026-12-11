@@ -17,6 +17,35 @@ export const PAPER_EXTRACT_BIN = "/opt/paper-extract/venv/bin/paper-extract";
 export const EXTRACT_ENV = { TIKTOKEN_CACHE_DIR: "/opt/paper-extract/tiktoken" };
 export const HARNESS = { name: "paper-extract", commit: "2428939" } as const;
 
+/**
+ * How every command the extractor's server runs in the sandbox starts. unshare gives it a PID namespace of its own (and
+ * a /proc that shows only that namespace): its bash is the namespace's first process, so when the command ends, every
+ * process it started ends with it, one in a session of its own included, before the next command runs. setpriv then
+ * runs that bash with no capability in any set and none to gain later (no_new_privs, an empty bounding set).
+ * sandbox.ts holds the same literal; a test keeps them equal.
+ */
+export const NAMESPACE_FLAGS = "--pid --fork --mount-proc --kill-child";
+export const UNPRIVILEGED_FLAGS = "--no-new-privs --inh-caps=-all --ambient-caps=-all --bounding-set=-all";
+const UNPRIVILEGED_PREFIX = `exec /usr/bin/unshare ${NAMESPACE_FLAGS} -- /usr/bin/setpriv ${UNPRIVILEGED_FLAGS} -- /bin/bash -c `;
+
+/** One bash word that stands for `text` exactly: the text in single quotes, each ' in it written as '\''. */
+export const shellWord = (text: string) => `'${text.replaceAll("'", "'\\''")}'`;
+
+/**
+ * A command as the extractor's server sends it: the whole shell text, pipes and redirections included, run by a bash
+ * that setpriv starts with no capabilities and no_new_privs. extract-steps.ts sends every command through this.
+ */
+export const unprivileged = (command: string) => UNPRIVILEGED_PREFIX + shellWord(command);
+
+/** The shell text inside an unprivileged() command, or null when `command` is not exactly one. For the tests. */
+export function unprivilegedText(command: string): string | null {
+  if (!command.startsWith(UNPRIVILEGED_PREFIX)) return null;
+  const word = command.slice(UNPRIVILEGED_PREFIX.length);
+  if (word.length < 2 || !word.startsWith("'") || !word.endsWith("'")) return null;
+  const text = word.slice(1, -1).replaceAll("'\\''", "'");
+  return unprivileged(text) === command ? text : null;
+}
+
 /** Where the PDF goes in the sandbox, and the harness's paper folder for it (the folder keeps the id's dots). */
 export const pdfPath = (id: string) => `extract/${id}.pdf`;
 export const bundleDir = (id: string) => `extract/out/${id}/out`;

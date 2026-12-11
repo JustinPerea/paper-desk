@@ -4,7 +4,19 @@ import { dirname, join, resolve } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import * as core from "../agent/lib/extract-core";
-import { EXTRACT_ENV, EXTRACT_HOME, INSTALL_COMMANDS, PAPER_EXTRACT_BIN, SMOKE_COMMAND, SMOKE_SENTINEL } from "../agent/subagents/extractor/sandbox/sandbox";
+import {
+  EXTRACT_ENV,
+  EXTRACT_HOME,
+  INSTALL_COMMANDS,
+  LEFTOVER_CHECK,
+  LEFTOVER_START,
+  LOCKDOWN_COMMANDS,
+  PAPER_EXTRACT_BIN,
+  SMOKE_COMMAND,
+  SMOKE_SENTINEL,
+  UNPRIVILEGED,
+  unprivileged,
+} from "../agent/subagents/extractor/sandbox/sandbox";
 
 /**
  * The extractor's sandbox: what its template installs, how it is pinned, and how sessions open it. eve's template key
@@ -98,7 +110,7 @@ test("the tiktoken vocabulary is prewarmed into the cache every harness command 
 
 test("prepare ends with an offline smoke run of the extractor's own command", () => {
   const prepare = sandboxSrc.slice(sandboxSrc.indexOf("prepare: async"), sandboxSrc.indexOf("const DAY_MS"));
-  const order = ["for (const command of INSTALL_COMMANDS)", 'setNetworkPolicy("deny-all")', "must(sandbox, NETWORK_PROBE)", "must(sandbox, SMOKE_COMMAND, { ...EXTRACT_ENV })"].map((s) => prepare.indexOf(s));
+  const order = ["for (const command of INSTALL_COMMANDS)", 'setNetworkPolicy("deny-all")', "must(sandbox, NETWORK_PROBE)", "must(sandbox, unprivileged(SMOKE_COMMAND), { ...EXTRACT_ENV })"].map((s) => prepare.indexOf(s));
   assert.ok(order.every((i) => i >= 0), `prepare is missing a phase: ${order}`);
   assert.deepEqual([...order].sort((a, b) => a - b), order, "installs, then deny-all, then the probe, then the smoke run");
   assert.ok(SMOKE_COMMAND.includes(`${PAPER_EXTRACT_BIN} run "$S/smoke.pdf" --route pdf --out "$S/out"`));
@@ -118,6 +130,38 @@ test("prepare ends with an offline smoke run of the extractor's own command", ()
   assert.ok(SMOKE_COMMAND.includes(`if ${PAPER_EXTRACT_BIN} decompose x >/dev/null 2>&1; then`));
   assert.ok(SMOKE_COMMAND.includes('refused(["sh", "-c", "true"]) and refused(["/tmp/tesseract", "--version"]) and refused(["pdfinfo", "-v"], shell=True)'));
   assert.ok(SMOKE_COMMAND.includes('refused(["pdfinfo", "-v"], executable="/bin/sh") and refused(["pdfinfo", "-v"], preexec_fn=print)'));
+});
+
+test("the template ends with the harness home and HOME root's, and its smoke runs are sent as the server sends commands", () => {
+  // sandbox.ts holds its own copy of the wrapper, since the template key hashes only that file; it equals the server's
+  assert.equal(UNPRIVILEGED, `exec /usr/bin/unshare ${core.NAMESPACE_FLAGS} -- /usr/bin/setpriv ${core.UNPRIVILEGED_FLAGS} -- /bin/bash -c`);
+  for (const c of [SMOKE_COMMAND, "it's", "a'b'c", core.listingCommand('"$B"')]) assert.equal(unprivileged(c), core.unprivileged(c));
+  // the last build step, after TeX: bytecode compiled in place, then the two homes root's with no group or other write
+  assert.deepEqual(LOCKDOWN_COMMANDS, [
+    `${EXTRACT_HOME}/venv/bin/python -I -m compileall -q -j 4 ${EXTRACT_HOME}/venv/lib ${EXTRACT_HOME}/python >/dev/null`,
+    `sudo chown -R root:root ${EXTRACT_HOME} "$HOME" && sudo chmod -R go-w ${EXTRACT_HOME} "$HOME" && sudo chmod 755 "$HOME"`,
+  ]);
+  const prepare = sandboxSrc.slice(sandboxSrc.indexOf("prepare: async"), sandboxSrc.indexOf("const DAY_MS"));
+  const at = (s: string) => prepare.indexOf(s);
+  assert.ok(at("for (const command of TEX_INSTALL_COMMANDS)") < at("for (const command of LOCKDOWN_COMMANDS)"));
+  assert.ok(at("for (const command of LOCKDOWN_COMMANDS)") < at('setNetworkPolicy("deny-all")'));
+  // every smoke command goes through the wrapper, and none runs before the lock-down
+  assert.equal(prepare.split("must(sandbox, unprivileged(").length - 1, 3);
+  assert.doesNotMatch(prepare, /must\(sandbox, (SMOKE_COMMAND|TEX_SMOKE_COMMAND)/);
+  // the smoke run checks it on the image: a program the harness starts holds no capability and can gain none, and
+  // nothing under either home is writable
+  const child = SMOKE_COMMAND.split("\n").find((l) => l.startsWith("r = safe_exec.run(")) ?? "";
+  assert.ok(child.endsWith('"import sys; print(open(sys.argv[1]).read())", "/proc/self/status"], capture_output=True, text=True)'), child);
+  assert.ok(SMOKE_COMMAND.includes('want = dict.fromkeys(("CapInh", "CapPrm", "CapEff", "CapBnd", "CapAmb"), "0000000000000000") | {"NoNewPrivs": "1"}'));
+  assert.ok(SMOKE_COMMAND.includes(`W=$(find ${EXTRACT_HOME} "$HOME" -writable -print 2>/dev/null | head -n 5 || true); if test -n "$W"`));
+  assert.ok(SMOKE_COMMAND.indexOf("want = dict.fromkeys") < SMOKE_COMMAND.indexOf(`${PAPER_EXTRACT_BIN} run "$S/smoke.pdf"`));
+  // last, a process one command leaves running in a session of its own is gone when the next starts; the check runs
+  // outside any namespace, so it sees every process, and its own command line doesn't match its pattern
+  assert.equal(LEFTOVER_START, "setsid /bin/bash -c 'exec -a paper-extract-leftover sleep 600' </dev/null >/dev/null 2>&1 &");
+  assert.equal(LEFTOVER_CHECK, "if grep -lsa 'paper-extract-lefto[v]er' /proc/[0-9]*/cmdline; then echo 'a process outlived its command'; exit 1; fi");
+  assert.ok(at("must(sandbox, unprivileged(TEX_SMOKE_COMMAND))") < at("must(sandbox, unprivileged(LEFTOVER_START))"));
+  assert.ok(at("must(sandbox, unprivileged(LEFTOVER_START))") < at("must(sandbox, LEFTOVER_CHECK)"));
+  assert.ok(!/paper-extract-leftover/.test(LEFTOVER_CHECK));
 });
 
 test("the smoke run reruns the paper with a sentinel in the unpublished agent files and fails on any trace of it", () => {

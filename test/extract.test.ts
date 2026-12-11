@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import * as core from "../agent/lib/extract-core";
@@ -69,6 +70,42 @@ test("the extractor runs exactly one command, with the paths and environment its
     assert.ok(!ARXIV_VERSIONED_ID.test(id), id);
     assert.ok(!core.ARXIV_VERSIONED_ID.test(id), id);
   }
+});
+
+test("every command the extractor's server sends runs in its own PID namespace, in a bash with no capabilities and no_new_privs", () => {
+  const flags = "--no-new-privs --inh-caps=-all --ambient-caps=-all --bounding-set=-all";
+  assert.equal(core.UNPRIVILEGED_FLAGS, flags);
+  assert.equal(core.NAMESPACE_FLAGS, "--pid --fork --mount-proc --kill-child");
+  assert.equal(
+    core.unprivileged(core.runCommand("2611.33791v1")),
+    `exec /usr/bin/unshare --pid --fork --mount-proc --kill-child -- /usr/bin/setpriv ${flags} -- /bin/bash -c 'timeout -k 30 600 /opt/paper-extract/venv/bin/paper-extract run extract/2611.33791v1.pdf --route pdf --out extract/out > extract/run.log 2>&1'`,
+  );
+  // the whole shell text goes inside, pipes, quotes and redirections included, and comes back out unchanged
+  const commands = [
+    core.runCommand("2611.33791v1"),
+    core.pageCountCommand("extract/2611.33791v1.pdf"),
+    core.listingCommand("extract/out/2611.33791v1/out"),
+    core.clearReportCommand("2611.33791v1"),
+  ];
+  for (const c of commands) assert.equal(core.unprivilegedText(core.unprivileged(c)), c, c);
+  // bash reads each word back as the exact text, whatever quotes, backslashes, dollars or newlines it holds
+  for (const text of [...commands, "it's", "''", "'\\''", "a\\b $HOME `id` \"x\"", "line one\nline two", ""])
+    assert.equal(execFileSync("bash", ["-c", `printf '%s' ${core.shellWord(text)}`], { encoding: "utf8" }), text, JSON.stringify(text));
+  // anything else is not one: no wrapper, other flags, text after the word, an unescaped quote
+  const wrapped = core.unprivileged("true");
+  const others = [wrapped.replace("--bounding-set=-all ", ""), wrapped.replace("--kill-child ", ""), wrapped.replace("/usr/bin/unshare --pid --fork --mount-proc --kill-child -- ", "")];
+  for (const c of ["true", ...others, `${wrapped}; id`, `${wrapped.slice(0, -1)}'x'`, wrapped.replace("exec ", "")])
+    assert.equal(core.unprivilegedText(c), null, c);
+});
+
+test("extract-steps.ts sends every sandbox command through one function, which wraps it in unprivileged()", () => {
+  const src = readFileSync(new URL("../agent/lib/extract-steps.ts", import.meta.url), "utf8");
+  // the one call that runs a command, inside runUnprivileged, and no other way into the sandbox's shell
+  assert.equal(src.split("sandbox.run(").length - 1, 1);
+  const fn = src.slice(src.indexOf("function runUnprivileged("), src.indexOf("\n}\n", src.indexOf("function runUnprivileged(")));
+  assert.ok(fn.includes("const wrapped = core.unprivileged(command);") && fn.includes("sandbox.run(env ? { command: wrapped, env } : { command: wrapped })"));
+  assert.doesNotMatch(src, /sandbox\??\.(exec|spawn|runCommand)\(/);
+  assert.equal(src.split("runUnprivileged(sandbox, ").length - 1, 7);
 });
 
 test("the bundle listing is cut one byte past its cap, and the page count keeps only pdfinfo's Pages line", () => {

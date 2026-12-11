@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { appendFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, test } from "node:test";
-import { MAX_REPORT_BYTES } from "../agent/lib/extract-core";
+import { MAX_REPORT_BYTES, unprivileged, unprivilegedText } from "../agent/lib/extract-core";
 import { gatePaper, openPaperPr } from "../agent/lib/extract-steps";
 import extractPdf from "../agent/subagents/extractor/tools/extract_pdf";
 import publishNight from "../agent/tools/publish_night";
@@ -94,6 +94,10 @@ test("a CC BY paper becomes a PR adding papers/<id>/ with its attribution; nothi
   // In the sandbox: the probe before any input, then a clean folder, the PDF under its versioned id, its page count,
   // and the one command under its time limit.
   assert.equal(box.probes, 1);
+  // each one, the probe included, arrived inside core.unprivileged(): its own PID namespace, no capabilities, no_new_privs
+  assert.equal(box.sent.length, box.commands.length + box.probes);
+  assert.ok(box.sent.every((c) => c.startsWith("exec /usr/bin/unshare --pid --fork --mount-proc --kill-child -- /usr/bin/setpriv --no-new-privs ")));
+  assert.ok(box.sent.every((c) => unprivilegedText(c) !== null));
   assert.equal(box.commands[0], "rm -rf extract && mkdir -p extract");
   assert.equal(box.commands[1], `set -o pipefail; timeout -k 5 60 pdfinfo extract/${ID}.pdf 2>/dev/null | grep '^Pages:' | head -c 256`);
   // a report an earlier run left is removed first, so the one read afterwards is this run's own
@@ -540,4 +544,20 @@ test("a retried PR step finds its own branch and PR instead of failing or openin
   });
   assert.equal(github.pulls.size, 1);
   assert.equal(github.refs.get(BRANCH), branchHead, "a retry never moves the branch");
+});
+
+test("the stand-in sandbox runs nothing that wasn't sent through unprivileged()", async () => {
+  const box = new FakeExtractSandbox();
+  try {
+    const wrapped = unprivileged("rm -rf extract");
+    const unwrapped = ["rm -rf extract && mkdir -p extract", `/usr/bin/setpriv -- /bin/bash -c 'rm -rf extract'`, wrapped.replace("--pid ", ""), `${unprivileged("true")} ; rm -rf extract`];
+    for (const command of unwrapped) {
+      const r = await box.run({ command });
+      assert.equal(r.exitCode, 127, command);
+    }
+    assert.deepEqual(box.commands, []);
+    assert.equal((await box.run({ command: unprivileged("rm -rf extract && mkdir -p extract") })).exitCode, 0);
+  } finally {
+    box.dispose();
+  }
 });

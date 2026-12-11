@@ -51,6 +51,15 @@ async function readBounded(sandbox: Sandbox, path: string, max: number): Promise
   return bytes;
 }
 
+/**
+ * Every command this module runs in the extractor's sandbox goes through here: core.unprivileged() around its whole
+ * shell text, so it runs with no capabilities and no_new_privs. test/extract.test.ts checks no other call runs one.
+ */
+function runUnprivileged(sandbox: Sandbox, command: string, env?: Record<string, string>) {
+  const wrapped = core.unprivileged(command);
+  return sandbox.run(env ? { command: wrapped, env } : { command: wrapped });
+}
+
 function requireId(id: string): void {
   if (!core.ARXIV_VERSIONED_ID.test(id)) throw new FatalError("a paper extraction takes a versioned arXiv id");
 }
@@ -119,7 +128,7 @@ export async function stagePaper(
   }
   requireId(id);
   const sandbox = await ctx.getSandbox();
-  const probe = await sandbox.run({ command: NETWORK_PROBE });
+  const probe = await runUnprivileged(sandbox, NETWORK_PROBE);
   if (probe.exitCode !== 0) return { ok: false, code: "network_open" };
   const abs = await readAbs(id);
   if (!abs) return { ok: false, code: "abs_unavailable" };
@@ -127,10 +136,10 @@ export async function stagePaper(
   if (!license.ok) return { ok: false, code: license.code };
   const pdf = await fetchArxivPdf(id);
   if (!pdf.ok) return { ok: false, code: pdf.code };
-  const clear = await sandbox.run({ command: "rm -rf extract && mkdir -p extract" });
+  const clear = await runUnprivileged(sandbox, "rm -rf extract && mkdir -p extract");
   if (clear.exitCode !== 0) throw new Error(`extract_pdf: could not clear extract/ (exit ${clear.exitCode})`);
   await sandbox.writeFiles({ files: [{ path: core.pdfPath(id), content: pdf.bytes }] });
-  const info = await sandbox.run({ command: core.pageCountCommand(core.pdfPath(id)) });
+  const info = await runUnprivileged(sandbox, core.pageCountCommand(core.pdfPath(id)));
   const pages = info.exitCode === 0 ? core.parsePageCount(info.stdout) : null;
   if (pages === null) return { ok: false, code: "pdf_unreadable" };
   if (pages > core.MAX_PAGES) return { ok: false, code: "pdf_too_long" };
@@ -155,13 +164,13 @@ export async function runExtraction(ctx: WorkflowStepToolContext, id: string): P
   "use step";
   requireId(id);
   const sandbox = await ctx.getSandbox();
-  const clear = await sandbox.run({ command: core.clearReportCommand(id) });
+  const clear = await runUnprivileged(sandbox, core.clearReportCommand(id));
   if (clear.exitCode !== 0) throw new Error(`extract_pdf: could not remove an old validation report (exit ${clear.exitCode})`);
-  const r = await sandbox.run({ command: core.runCommand(id), env: { ...core.EXTRACT_ENV } });
+  const r = await runUnprivileged(sandbox, core.runCommand(id), { ...core.EXTRACT_ENV });
   const timedOut = core.TIMED_OUT_EXIT_CODES.includes(r.exitCode);
   const report = timedOut ? null : await readBounded(sandbox, `${core.bundleDir(id)}/validation_report.md`, core.MAX_REPORT_BYTES);
   if (!(report instanceof Uint8Array)) {
-    const tail = await sandbox.run({ command: `tail -c 1000 ${core.RUN_LOG}` });
+    const tail = await runUnprivileged(sandbox, `tail -c 1000 ${core.RUN_LOG}`);
     console.warn(`extract_pdf: ${timedOut ? "the harness hit its time limit" : "no readable validation report"} (exit ${r.exitCode}): ${tail.stdout}`);
     return { verdict: "MISSING", exit_code: r.exitCode, timed_out: timedOut, accounted: null, exact: null };
   }
@@ -188,7 +197,7 @@ export async function uploadBundle(ctx: WorkflowStepToolContext, id: string, pdf
   const sandbox = await ctx.getSandbox();
   const dir = core.bundleDir(id);
   // The listing is cut at one byte past its cap, so a longer one is seen and refused rather than read whole.
-  const ls = await sandbox.run({ command: core.listingCommand(dir) });
+  const ls = await runUnprivileged(sandbox, core.listingCommand(dir));
   if (ls.exitCode !== 0 || Buffer.byteLength(ls.stdout, "utf8") > core.MAX_LISTING_BYTES) return refuse("extraction_failed");
   const keep: { path: string; size: number }[] = [];
   const crops: string[] = [];
