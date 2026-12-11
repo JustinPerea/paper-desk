@@ -135,6 +135,16 @@ test("a table header printed again: the copies on the following pages of rows th
   assert.deepEqual(tall, [...Array(20).fill("repeated table header"), null, null, null, null]);
 });
 
+test("twice the band lines take about twice the comparisons; a numbered line copied over and over on each page is no furniture", { skip: !hasPython }, () => {
+  const n = furniture()["comparisons"] as unknown as Record<string, [number, number]>;
+  assert.equal(Object.keys(n).length, 5);
+  for (const [name, [k, k2]] of Object.entries(n)) assert.ok(k2 <= 2.1 * k, `${name}: ${k} then ${k2}`);
+  // more copies of one numbered line on a page than a page prints its number: none of them is a page number
+  assert.deepEqual(furniture()["furniture in the copied numbered line"], []);
+  assert.deepEqual(reasons("a page that prints its number ten times at the foot"), [null]);
+  assert.deepEqual(furniture()["a page that prints its number ten times at the foot: numbers"], [1, 2, 3, 4, null, 6, 7, 8, 9]);
+});
+
 test("known limit: a passage that opens 2 of 6 pages at one height, with nothing above it, is read as a running head", { skip: !hasPython }, () => {
   assert.deepEqual(reasons("known limit: a passage opening 2 of 6 pages"), ["running head"]);
 });

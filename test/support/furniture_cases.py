@@ -90,6 +90,11 @@ C["the page's number in other band lines"] = reasons(
 C["a bare number beside a running foot that holds it"] = reasons(
     pages(12, lambda p: [ln(f"041207-{p}", 280, 745)] + ([ln("7", 500, 745)] if p == 7 else [])), page=7)
 
+# page 5 of 9 prints its number ten times along the foot: none of them is a page number, and page 5 has none
+crowd = pages(9, lambda p: [foot(p)] + ([ln("5", 80 + 50 * i, 745.0) for i in range(9)] if p == 5 else []))
+C["a page that prints its number ten times at the foot"] = reasons(crowd, page=5)
+C["a page that prints its number ten times at the foot: numbers"] = furniture.page_numbers(crowd)[0]
+
 # 2. running feet with the page number inside them
 C["041207-N feet"] = reasons(pages(12, lambda p: [ln(f"041207-{p}", 280, 745)]))
 C["page N of 15"] = reasons(pages(15, lambda p: [ln(f"Widget Journal, page {p} of 15", 400, 745)]))
@@ -254,5 +259,36 @@ C["a header of twelve rows printed again"] = reasons(pages(8, lambda p: [foot(p)
 # known limit: a short paper whose passage opens two pages at the same height, nothing above it
 C["known limit: a passage opening 2 of 6 pages"] = reasons(pages(6, lambda p: [foot(p)] + ([ln("We restate the main result here.", 72, 60)] if p in (3, 4) else [])),
                                                            lambda t: t.startswith("We restate"))
+
+# cost: how many line-to-line comparisons (furniture._same) read() makes on k and 2k lines, for shapes that put many
+# lines in one band; twice the lines should take about twice the comparisons
+def spread(k, text):            # k copies a page, each at its own height in the top band
+    return [{"page": p, "width": W, "height": H, "obstacles": [],
+             "lines": [(text(p), (72, 10 + 90 * i / k, 300, 18 + 90 * i / k)) for i in range(k)]} for p in range(1, 5)]
+SHAPES = {
+    "a numbered line copied at its own heights": lambda k: spread(k, lambda p: f"Widget Letters {p + 11}"),
+    "a line copied at its own heights": lambda k: spread(k, lambda p: "Widget Letters"),
+    "a numbered line copied at one height": lambda k: [{"page": p, "width": W, "height": H, "obstacles": [],
+                                                       "lines": [(f"Widget Letters {p + 11}", (72, 40, 300, 48))] * k} for p in range(1, 5)],
+    "every page numbered": lambda k: pages(k // 4, lambda p: [foot(p)]),
+    "bare numbers through a band": lambda k: [{"page": p, "width": W, "height": H, "obstacles": [], "lines": [
+        (str(1 + i), (72 + (i % 40) * 12, 690 + 90 * i / k, 80 + (i % 40) * 12, 698 + 90 * i / k)) for i in range(k)]} for p in range(1, 5)],
+}
+_same, calls = furniture._same, [0]
+def counted(e, f):
+    calls[0] += 1
+    return _same(e, f)
+furniture._same = counted
+C["comparisons"], C["furniture in the copied numbered line"] = {}, None
+for name, make in SHAPES.items():
+    n = []
+    for k in (2000, 4000):
+        calls[0] = 0
+        out = furniture.read(make(k))
+        n.append(calls[0])
+        if name == "a numbered line copied at its own heights" and k == 4000:
+            C["furniture in the copied numbered line"] = sorted({r for page in out for r in page if r})
+    C["comparisons"][name] = n
+furniture._same = _same
 
 print(json.dumps(C))

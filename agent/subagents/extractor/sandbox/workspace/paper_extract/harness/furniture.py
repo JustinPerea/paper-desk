@@ -7,8 +7,9 @@ reads itself. A line is in the top or bottom band when its whole box lies in the
 1. page number: a band line that is only the page's printed number, where its segment prints it. A segment is one
    band line (whitespace collapsed, case ignored, one printed number masked: "#", "041207-#", "page # of 22")
    printed at one height (both edges within Y_TOL) with number = page + offset, on at least SEGMENT_MIN pages and
-   on half the pages of its run or more. At most MAX_SEGMENTS per paper, so a supplement that numbers its pages
-   from 1 again is a second segment. A page outside every segment has no printed number.
+   on half the pages of its run or more. A page that prints one such line more than COPIES_MAX times in a band gives
+   none of those copies to this rule. At most MAX_SEGMENTS per paper, so a supplement that numbers its pages from 1
+   again is a second segment. A page outside every segment has no printed number.
 2. running head or foot: a band line printed again at the same height (both edges within Y_TOL) in the same band, on
    at least 2 pages and a quarter of the paper's pages. Lines are compared case-insensitively with whitespace
    collapsed, and with the page's printed number masked or kept at each place it appears as a whole digit run
@@ -36,7 +37,7 @@ import heapq
 import math
 import re
 from bisect import bisect_left, bisect_right
-from collections import defaultdict
+from collections import Counter, defaultdict
 
 from pdftext import page_size, text_dict
 
@@ -46,6 +47,7 @@ Y_TOL = 0.006        # same height: both edges within this fraction of the page 
 RUN_SHARE = 4        # a running line repeats on at least 2 pages and 1/RUN_SHARE of the paper's pages
 SEGMENT_MIN = 3      # numbered pages a page-number segment needs (fewer in a paper of fewer pages, never under 2)
 MAX_SEGMENTS = 3
+COPIES_MAX = 8       # copies of one numbered band line on one page that can be its page number (a page prints it once)
 REPEAT_MIN = 2       # lines in a repeated header block
 REPEAT_ROWS = 10     # rows in a repeated header block at most: the rows past them stay paper text
 X_TOL = 0.5          # points: the same x position (rule 4)
@@ -170,10 +172,17 @@ def page_numbers(pages):
             t, e = _norm(text), _edges(box, pg["height"], band)
             for m in _RUN.finditer(t):
                 hits[(band, int(m.group(0)) - pg["page"], t[:m.start()] + "#" + t[m.end():])].append((e, pi, li))
-    by_line = defaultdict(lambda: defaultdict(list))    # (band, masked line) -> grid cell -> [(page, edges, offset)]
+    # a page that prints one numbered line more than COPIES_MAX times in a band numbers no page with it: none of those
+    # copies is a candidate, and each breaks that line's runs as a number that does not fit would
+    crowded = set()
+    for g, hs in hits.items():
+        crowded |= {(g, pi) for pi, n in Counter(pi for _, pi, _ in hs).items() if n > COPIES_MAX}
+    by_line = defaultdict(lambda: defaultdict(list))    # (band, masked line) -> grid cell -> [(page, edges, offset, crowded)]
     for (band, d, key), hs in hits.items():
         for e, pi, _ in hs:
-            by_line[(band, key)][_cell(e)].append((pi, e, d))
+            by_line[(band, key)][_cell(e)].append((pi, e, d, ((band, d, key), pi) in crowded))
+    for g in hits:
+        hits[g] = [h for h in hits[g] if (g, h[1]) not in crowded]
     for cells in by_line.values():
         for c in cells:
             cells[c].sort(key=lambda x: x[0])
@@ -181,7 +190,7 @@ def page_numbers(pages):
     need = max(2, min(SEGMENT_MIN, len(pages)))
     segs = []
     for (band, d, key), hs in hits.items():
-        if len({pi for _, pi, _ in hs}) < need:
+        if len({pi for _, pi, _ in hs}) < need:     # an empty list included
             continue                    # no place in it can number enough pages
         for centre, members in _places(hs):
             numbered = sorted({pi for _, pi, _ in members})
@@ -192,7 +201,7 @@ def page_numbers(pages):
             def breaks(a, b):           # a page between a and b prints this line here with a number that does not fit
                 for qs, xs in near:
                     for k in range(bisect_right(qs, a), bisect_left(qs, b)):
-                        if xs[k][2] != d and _same(xs[k][1], centre):
+                        if (xs[k][2] != d or xs[k][3]) and _same(xs[k][1], centre):
                             return True
                 return False
             runs, run = [], [numbered[0]]
