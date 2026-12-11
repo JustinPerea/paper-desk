@@ -938,9 +938,9 @@ After an independent review of #46:
   follows the side most of the paper's unambiguous captions use. The side is a per-paper vote because a page can be
   ambiguous on its own (2611.33791's page 27: grid, Table 6, grid, Table 7). 2611.27139, whose captions are printed
   above, pairs as before.
-- 2611.27106's page 12 has one layout box round two grids, with "Table 9" printed inside it. The box cannot be split in
-  the pairing code, since the cell geometry belongs to the table renderer. It goes to Table 9, whose rows come first,
-  as before, and Table 10 still has no grid.
+- 2611.27106's page 12 has one layout box round two grids, with "Table 9" printed inside it. In this branch it goes
+  to Table 9, whose rows come first, as before, and Table 10 still has no grid. The next branch,
+  `extract/table-regions`, cuts the box at the caption (see "Table regions" below).
 - Figures read as tables: a figure caption takes an uncaptioned "table" block directly above it, but only when no
   table caption is next to that block, so a figure fix never takes a table caption's grid (the synthetic pages in the
   test check this). The short panel titles stacked above that block ("(a) Category breakdown") become part of the
@@ -1070,6 +1070,144 @@ After an independent review of #46:
 - **Tests for the run rules.** `test/support/tex-run-rules.py` puts stand-ins named like the TeX tools first on `PATH`; each records the argv, the whole environment and the limits it starts with. The real `safe_exec` checks every call, and `build_tex.main` runs with a hostile environment (`openin_any=a`, `TEXINPUTS`, `TEXFORMATS=.`, `TEXMFCNF`, `LD_PRELOAD`, `PERL5OPT`, `HOME` and more): every TeX program got exactly the allowed keys. Where TeX is installed, kpsewhich's format path under the route's environment has no relative entry and nothing in the build, and pdflatex compiles a file whose first line names a format next to two junk `.fmt` files in its folder. Where biber starts, a `biber.conf` and `.biber.conf` in the source naming an output folder outside the build leave that folder empty (on this Mac the TeX Live biber cannot unpack its arm64 binary, so that case was skipped here). Mutations, each caught: the default format path, `-no-parse-first-line` dropped, any environment key allowed, no limits, pandoc unchecked, the tree check off, the per-pass check off, `HOME` outside the build, the compiler matched in any case, prepare_tex's check off.
 - **Tests.** `test/tex-fallback.test.ts` replaces every stage with a scripted stand-in started through safe_exec. Mutations, each caught: stopping only the stage instead of its group; no group stop when cli.py is signalled; no set-aside; PASS counted when validate exits 1; no clean slate; processes left behind after a normal exit.
 
+## Table grids on the PDF route (2026-12-10, branch `extract/table-cells`)
+
+- The grid builder moved from `assemble_pdf.py` into `harness/table_grid.py`: pure functions over the page's words
+  (`pdftext.script_words`), each PDF text line's font and direction (`line_info`, from `rawdict` with the same block
+  and line numbering as the words), the page's horizontal rules (`hrules`) and the layout model's table dict. It runs
+  without PyMuPDF, so `test/table-grid.test.ts` runs it on recorded cases. `assemble_pdf.py` keeps `rows_from_words`,
+  `apply_overrides` and `table_block`; `box.table` keeps its shape (the Figure lane splits a box by copying it).
+- A sweep of all 76 tables in the six papers against the page found 35 wrong on main, read from word boxes and the
+  PDF's content order rather than from `pdftotext -layout` alone. The causes, and what each fix reads:
+  - Column boundaries that contradict the words (a boundary through words, two in one gutter, a gutter with none):
+    the columns are fitted again from the gutters the body words leave ("rivers"), anchored on the header line whose
+    gaps meet the most of them. A gap counts once however many rivers it meets: counting rivers let a line with one
+    wide gap ("Benchmark … Grounding Cost", 2611.33791v1 Table 1) beat the line of column names, which collapsed the
+    table to three columns. A column empty in every data row keeps its own header and gutter; a group header over
+    sub-columns spans their gutters and is never the anchor.
+  - A header set wider than a word space ("Tier at δ =", "Ours, δ =") runs on across column boundaries. On a line
+    that fills fewer than all but one of the columns, a gap up to 1.5 times the line's own word space (and under 0.6
+    of the gutter) joins two cells; a full row joins only below 0.3 of a word height. A line whose cells are mostly
+    numbers is strict whatever it fills (the TinyLlama rows leave two columns empty): only a gap under 0.3 of a word
+    height and narrower than its own word space joins, since numbers can be set as tight as a word space
+    ("Floodgates" 3.3 pt before "6.73 (22.2)", word space 2.5 pt). The word-space bound matters because a box's
+    height is the font's ascender plus descender: 0.9 em in Latin Modern, 1.3 em in Times, so 0.3 of it is under a
+    word space in one and over it in the other. A full line that is not mostly numbers keeps the height rule alone: a
+    group header's labels can fill as many columns ("Minutes per document" in 2611.33791v1 Table 6). Both tests read
+    the printed line, not the PDF text line: a PDF may write one printed row as several text lines. A PDF text line
+    over two baselines (MuPDF joined a multirow label to the next cell: "Rec. TinyLlama" / "LoopSpec") never runs on.
+  - Rows: TeX writes a table row by row and a cell's lines together, so the content order splits a layout row that
+    holds two printed rows (2611.33402v1 Table 8's 300 | 300 and 35 | 120) and joins a printed row the layout model
+    spread over several rows (wrapped p-column cells, two-line header cells, "Ouro" / "1.4B" multirow labels). A
+    section label ("Baselines") written after the whole row above it stays a row of its own. Two-line headers written
+    line by line ("Saving" / "(%)") stay two header rows; the acceptance truth accepts either.
+  - Multirow cells go to the first row of their span, where TeX writes them (the convention on both routes; the
+    coordinator confirmed it, and the truth follows it): "Ouro 1.4B" beside seven method rows, "Recurrent" /
+    "TinyLlama", the note "prompts exceed max context length" under two columns of 2611.33896v1 Table 12 (the truth
+    had only "prompts exceed"; the acceptance lane fixed it after the PDF showed the next row's shading painted over
+    the rest). The layout model puts each line in the row it is level with. `_anchor_multirow` cuts the table's PDF
+    text lines into content rows (a new one where a line starts left of the one before, or at the same column when
+    either is a full row), and moves a part of a printed row that belongs to another content row to the printed row
+    it is written next to, only when the columns stay in order there and exactly one row qualifies. It moves a piece
+    only up, over rows that leave its columns empty, only when each of its lines is one run of words (one cell's
+    lines), and never into a filled cell when either is a number (numbers do not wrap; a number written right after
+    the one above it is still its own row's cell). The synthetic guard `misplaced-order` holds these. An earlier rule merged a column's cell into the row above when it came next in content order; the anchor
+    covers every table it fixed, and it joined two rows' values in an OCR layer, so it is gone.
+  - All of the content-order rules run only when the table is written row by row (`_row_major`): at least a third of
+    the steps from one cell to the next change column, and at most a quarter of the pairs of cells in one row come
+    right to left. Content order is TeX's habit, not a PDF rule. A table written column by column, or by a producer
+    that writes in another order, keeps the layout model's rows (synthetic guards `column-major` and
+    `shuffled-order`, the multirow page written in a shuffled order). The shuffled page also showed that a cell's
+    text was joined in write order; it now reads printed lines top to bottom and the PDF text lines on one baseline
+    left to right.
+  - Checked on the corpus's eight PDFs not made by TeX (Producer/Creator: Acrobat Distiller with Arbortext; Word via
+    macOS Quartz; Word 2021; Word for Microsoft 365; Word LTSC; Quartz alone; pypdf; Apex PDFWriter over a 1929
+    scan's OCR layer), 46 table boxes, by running the grid with the content-order rules on and off. Word and pypdf
+    write tables row by row too: five boxes differ, each a correct join (wrapped header and label cells) or a
+    multirow label moved to the first row of its merged cell (checked against the page). The OCR layer writes row by
+    row but puts the last row's label and two column names right after the title, which moved them until the anchor
+    gained its up-only, empty-span, one-run and number conditions; it now reads the same either way.
+  - Label rows: a top line in a font no other word of its layout row uses ("Subtask routing" in italic), or one that
+    runs on across columns with word spaces, is a row of its own with its text in the first column.
+  - Rotated column names are one cell per rotated line, and never span by their box width.
+  - Group headers go to the leftmost column of their span, as `\multicolumn` and colspan place them (the convention
+    for both routes and the truth). The span comes from the `\cmidrule` drawn under the label; with none, the label
+    moves only when one run of columns centres on it within 1 pt and no other run within 3 pt. Geometry alone was
+    ambiguous: in 2611.27139v1 Table 13 a run from the stub column to the next group centres on "Vanilla" as well as
+    its four sub-columns do. Segments that come in pairs with the same x-range (bar outlines in a chart read as a
+    table) are not rules.
+  - A cell's lines are joined by the paragraph join (`assemble_pdf.join_lines`, passed in), called on each pair of
+    lines: where it gives a plain space the lines stay two lines of the cell, which `table_block`'s repeated-header
+    check still splits on. The PDF Fixes lane's `hyphenation.join_lines` takes the same place when it lands (agreed
+    with that lane); its rule keeps the space after a spaced slash ("chair / written") since this change found the
+    case in 2611.27139v1 Table 6.
+- Region problems are the Figure lane's: 2611.27106v1 Tables 9 and 10 share one layout box, and 2611.33896v1 Table 3
+  has no grid.
+
+### Regressions on the lab corpus, and the rules that close them (2026-12-11)
+
+The gate compares every table box of the six papers and the lab corpus (216 boxes, from page dumps) with main's grid.
+Before these rules the branch differed from main on 97 boxes; nine causes made a table worse than main somewhere. Each
+rule below has a synthetic page (from `margin-anchor` on) that main gets right and the grid before the rule (5b7c9ec)
+got wrong; on `narrow-columns` main also keeps "Low" and "k" in one column, where the layout model has no boundary.
+None of them changes a table box of the six papers.
+
+- `margin-anchor`: rows whose name is centred across three columns, then a line naming only the two middle columns.
+  The anchor (the header line the refit trusts) is chosen by the gaps that meet a wide river; the empty margin
+  before a line's first word and after its last now count as gaps, so that line heads the first and last gutters.
+- `gap-two-gutters`: a column named only on the middle line of a three-line header leaves one gap of the top line
+  over two gutters. Each anchor gap took one boundary; another river under it now takes one too when the layout
+  model has a boundary in it and most body lines align to it.
+- `narrow-columns`: columns of numbers whose gutters are no wider than a word space have no gap in the anchor, so a
+  refit merged them. A layout boundary the fit left out comes back when no body word crosses it, one line has a
+  label on each side of it and most body lines have words on both sides.
+- `stretched-label`: a first-column label set with stretched spaces opens a gutter of its own. After a refit,
+  `split_columns` (main's rule for a column that holds only the wrapped ends of the one to its left) runs again, and
+  the refit columns are joined there.
+- `accent-space`: the PDF splits one symbol into words under a tenth of the text height apart ("(" and a hatted
+  letter), which pulled a header line's word space down and stopped the header running on. Such a gap is no word
+  space.
+- `centred-label`: section labels centred on the table run across its gutters. Labels at the left edge were already
+  left out of the rivers; one centred on the table (within a word height) is now left out too.
+- `math-order`: in a table written row by row, a formula's raised pieces sit on PDF lines of their own; a cell's text
+  now reads its PDF lines in content order, and a later line on the same baseline that starts to the right joins
+  with a space.
+- `label-row-wrap`: a label row wrapped onto a second line at the left edge. The label absorbs the lines after it in
+  content order that are one run, start at the left edge and stay in the first column.
+- `text-beside`: running text inside a table's layout box (a table set beside the text). The text's lines are one run
+  each, so they were left out as labels, and a sentence space in the one line that was counted became a wide river.
+  A river that more of the left-out lines cross (a word over its middle) than counted lines have words on both
+  sides of is no gutter. The rule restores the hyphen joins in that text (two words of one paper's validation); the
+  table beside it is still read wrong, as on main (its layout box also holds part of its caption).
+
+Two-line headers (the coordinator's ruling, checked against the six's truth files before coding): where the layout
+model keeps a header's two lines in one row and the PDF writes them line by line, `printed_rows` splits them.
+`_header_lines` joins them back by their shape. With no label on the upper line spanning two or more columns (a
+`\cmidrule` under it, centred over a run of columns, its words across a boundary or over two names below), each
+column's name wraps: the two lines are one row, joined per column (`header-wrapped`). With a spanning label they are
+a group header and the names under it: two rows, and a single-column label on the upper line with a name under it is
+that column's name wrapped, joined in the lower row, except in the first column, whose upper line names the group row
+("Model" over the names) unless the lower line reads on from it (`header-grouped`). It reads only lines from one
+layout row, within the table's first three, above any number (a range in parentheses names a scale) and any rule
+across the table, whose columns' words stay apart. Main joined every two-line header per column, group labels into
+the names under them; the truth files keep group headers on a row of their own.
+
+## TeX route, piece 1: the four crash sites (2026-12-10, branch `extract/tex-route`)
+
+Justin's decision on 2026-12-10: when arXiv serves TeX source, run the TeX route first and keep its bundle only if it passes every check, otherwise use the PDF route's bundle. The route stopped with an error on four real papers, and this piece fixes those four places.
+
+- **TikZ setup in a float (2611.33791v1, stage 5).** `\resizebox{..}{!}{\input{figures/x}}` becomes `\mbox{...}`, and the figure file opens with `\begingroup`, a `\tikzset{...}` block and `\newcommand`s. `float_notes` removed the `\mbox` name but kept its brace, and kept the setup as "note text" because `\tikzset` keys ("picture", "style") passed the word test. pandoc 3.7 exits 64 on a blank line inside `{\begingroup ...}`, and the blank lines were where the definitions had been. Measured with pandoc 3.7.0.2: a blank line inside `\mbox{..}` or `\textbf{..}` fails the same way; inside plain braces, `\fbox`, `\parbox`, `\colorbox` or `\makebox` it doesn't. `float_notes` now drops TikZ and PGF setup commands with their arguments (`_DRAWING_SETUP`: `\tikzset`, `\tikzstyle`, `\pgfplotsset`, `\pgfkeys`, `\pgfset…`, `\pgfdeclare…`, `\pgfmath…macro`, `\use…library` and a few more; `\pgfmathprintnumber` and `\pgfplotstabletypeset` print, so they are not listed). It also drops `\begingroup`, `\endgroup` and `\(non)frenchspacing`, and turns a paragraph break inside a brace group into a line break. Only float notes get the last change: in body text, `{\small para1\n\npara2}` is common and pandoc reads it.
+- **`.sty` comments (2611.26897v1, stage 2).** Macros were read from shipped `.sty` files with their comments, and fancyhdr's change log quotes `\renewcommand{\headrulewidth}{\iffloatpage...`, an unbalanced brace. Comments are stripped first. `collect_macros` also skips a definition whose braces never close (catcode tricks, `\def\x{\iffalse}\fi` shapes) instead of stopping, for the paper's own macros too.
+- **`\text{...}` with math inside (2611.34624, stage 2).** `_unwrap_prose_text` split the document at every `$` and then looked for each `\text{`'s closing brace inside one piece, so `\text{if $v$ has no recorded error}` lost it. It now reads each group by its braces and skips math whole, including the display environments (`equation`, `align`, `gather`, `multline`, `eqnarray`, `displaymath` and the rest), which run before equation extraction and were treated as prose. That second part changed results beyond the crash: the old code also unwrapped `\text{}` inside display equations, so the manifest's LaTeX read `\quads.t.\quad` and `\qquadfor all`. 2611.34234 failed its equation 35 and 36 checks for that reason and now passes; 2001.08361's equations 1.1 to 6.8 got their `\text{}` back, and that paper passed before and after.
+- **Trimmed figure charts (1706.03762, stage 6).** `meaning._check_segments` read `work/charts/<stem>.json` for the file an agent's data names (`vis/x.pdf`), but `prepare_tex.image_source` copies a `page=N` or `trim=..,clip` part to `work/pages/<stem>_p2_t0-0-0-36.pdf`, and the chart is named after the copy. `_panel_chart` looks only among the figure's own files (manifest sources, `source_file`, drawn crop): the file of exactly the named stem wins, otherwise the one whose stem is the named stem plus those suffixes. When none matches, or more than one, the panel fails the check; validation no longer stops. A name the agent wrote with a backslash, a `..` segment or a leading `/` finds nothing, as `agent_data` refuses it, even when it equals a manifest entry. The TeX route lists a copy as `../../work/pages/<stem>_t….pdf`, and a data file that names no source falls back to it, so the callers say where a name came from: a manifest name counts only when the whole name matches the copy pattern and it is a regular file, not a symlink, in this paper's own `work/pages`. #43 merged first, so this PR switches `check_charts` and `_check_lines` to `_panel_chart` as well (agreed with the extraction build lane, which owns the rest of `meaning.py`).
+- **Tests.** `test/tex-route.test.ts`, six tests on papers written for the test, each of which failed on the old code (four with the errors above, one on the TikZ residue, one on a note's paragraph break inside a group). `test/support/run-stage.py` runs a stage script with its directory on `sys.path` (under `-I` Python doesn't add it), and `test/support/meaning-segments.py` runs `_check_segments` with an empty stand-in for `pymupdf`, which the test machine's Python lacks.
+- **Regression**, run on frozen copies of the harness at main (0d58cfc) and at this commit, Python 3.12 with the lock's 22 pinned versions, pandoc 3.7.0.2, TeX Live 2024, network on (the papers were fetched first), docling off:
+  - The six papers, TeX route: 2611.33791v1 crash at stage 5 → FAIL 98.75% accounted / 96.63% exact; 2611.26897v1 crash at stage 2 → FAIL 96.99 / 92.48; 2611.27106v1 FAIL 99.47 / 98.87, 2611.27139v1 FAIL 99.92 / 99.39, 2611.33896v1 FAIL 96.92 / 89.50 and 2611.33402v1 FAIL 99.02 / 95.64, all four unchanged.
+  - The harness's own regression papers (20, `--route auto` with each paper's own `agent/` files; run outside this repo): every one of the 12 TeX-route papers passes, up from 8. 1706.03762 (crash at stage 6), 2305.18290 and 2611.34624 (crash at stage 2, then a PDF-route FAIL) and 2611.34234 (equations 35 and 36) are the four that changed. The 8 PDF-only papers give the same verdicts as before (5 PASS, 3 FAIL).
+  - `paper.md` is the same file in both runs for every paper that ran on the TeX route both times.
+- **Linear time on unclosed groups (review of #42).** The first versions of three fixes above slowed down quadratically on groups that never close. `texmath.brace_ends` now matches every brace of a text in one pass, and `_unwrap_prose_text`, `collect_macros` and `_drop_drawing_setup` look groups up in it. Math delimiters (`$`, `$$`, `\(`, `\[`, `\end{<env>}`) are found by `_After`, which keeps each token's last search and never searches a stretch twice, so an opener that never closes costs one search. `_unwrap_prose_text` keeps a stack of open groups instead of recursing (5,000 nested `\text{` used to raise RecursionError). `test/tex-route.test.ts` runs stage 2 on six such inputs of about 400 KB, each under 10 s (0.1 to 0.2 s here).
+- **What still fails on the six**, from the reports and a scan for TeX command names left in the text: 2611.33791v1 has `underline` glued to 28 cell values, `rotatebox90` in 18 table headers, `numprint` 14 times (Table 2) with the body's `\numprint` numbers dropped, `textcent` 3 times, and reference [15]'s `\ifdefined...\else...\fi` left in place. 2611.26897v1 has `height`, `leavevmode`, `else` and its own `\ifprobeagentpreprint` conditional in figure and table captions. 2611.33896v1 has `underline` 50 times and `hat` 17 times. 2611.33402v1 has `hskip` 65 times, plus letters in its table cells and its pgfplots figure checks. 2611.27139v1 has `enspace` 5 times. Piece 2 handles leftover commands.
+
 ## Chart math and the per-figure input (figure step, piece 1, 2026-12-10, branch `figure/chart-input`)
 
 - The figure step has one branch and draft PR per piece (`figure/chart-input`, then `figure/prompt` and so on), not
@@ -1186,6 +1324,161 @@ After an independent review of #46:
 - Fixture: `test/fixtures/figure-input/2611.33791v1/` comes from an agent-less run of the main-branch harness in the
   clean environment (`env -i`, PATH of the venv, Homebrew and system bins, network denied). It holds the manifest's
   figures, three chart files (without `point_cloud` and the absolute `file` path) and `paper.md`.
+
+## Table regions on the PDF route (2026-12-10, branch `extract/table-regions`)
+
+- Region and pairing only. The tables lane owns `regrid`, `split_columns`, `merged_geometry`, `rows_from_words`,
+  `merge_wrapped`, `apply_overrides` and how `table_block` writes cells; nothing here changes them.
+- 2611.27106 page 12: the layout model has one table box (y 76.8 to 330.4) round Tables 9 and 10, with Table 9's
+  caption (y 166.7 to 190.6) inside it. `pairing.cut_tables` runs before `pairing.pair` and cuts a table block
+  wherever a table caption (by `caption_of`, so "Table 3 shows that …" or a figure caption is not one) overlaps it
+  over at least half the caption's width. A caption reaching into the box's top or bottom edge takes its band out
+  of the rows there, and the box is cut only when parts on both sides of a caption keep rows. (An earlier version
+  required the caption to lie 2 pt inside the box: with one caption the 4 pt band rule already covers that, and with
+  two it left an edge caption's band in the first part's rows.) Each part keeps its rows of the layout model's
+  grid (`box.table["cells"]`). A row the caption overlaps is clipped to each part it reaches into, kept only when at
+  least 4 pt and some words lie in the clipped band, and its `extract` text is left empty so `regrid` reads it again
+  from the words. A row the cut leaves whole is kept as the layout model gave it, with or without words. On page 12, row 6 (y 158.8 to 228.4) holds Table 9's caption and, below it, Table 10's header row;
+  its 8 pt above the caption hold no words and are dropped. A block whose rows lack full cell geometry is not cut.
+- Each part is a new item with a stand-in layout box (`_PartBox`) whose `table` dict is a copy of the block's with
+  only that part's rows, so `table_block` reads it as it reads a layout box. Both parts keep the block's 7 column
+  edges, which were fitted to both grids; Table 10's empty fifth column comes from that. It is sent to the tables lane.
+- The rule's decisions are pure functions in `pairing.py` (`table_cuts` on boxes, `cut_tables` on items), tested in
+  `test/caption-pairing.test.ts` on page 12's recorded row bands and word heights and on synthetic boxes where it must
+  not cut: a caption reaching into the box's edge, one inside it 2 pt under its top with the grid below, one beside
+  it in the next column, one below it, a row without geometry, a sentence starting "Table 3 shows that" and a figure
+  caption inside the box. A box with an edge caption and an inside one is cut at both bands.
+- 27106 with the cut: PASS at 100% accounted (exact 8-gram 99.30 to 99.32). Table 10's CSV now holds its six data
+  rows under the printed header (Condition, Extract, SQL, Summary, Compliance, Workflow); before, they were appended
+  to Table 9's CSV under a row mixing Table 9's caption and Table 10's header. Table 9 keeps its five data rows.
+- 2611.33896 page 8 prints Table 3 at the right of the page with the body text wrapped round it on the left. The
+  layout model made one text block (y 192.5 to 345.5) of the left-hand body lines, the caption, the grid's words and
+  two full-width lines below, and its lines join the two sides ("Table 3 Floodgates gives … separate First, on Ouro
+  1.4B (Table 3), a"). There was no table item on the page. The whole block became Table 3's caption, with no grid.
+- `pairing.wrap_table` finds such a table. It needs four things: a span that starts a table caption's label, inset
+  from the block's left edge by at least a quarter of its width; at least two horizontal rules at least 60% as wide
+  as the column right of the label, below it and inside the block; no word crossing the gutter just left of the
+  label, from the label down to the last rule; and words between the first and last rule. The label is matched on
+  a span read with the spans after it, since "Table" and "3" are separate spans here. The body's "(Table 3)" also
+  starts a span with the label, and fails the inset and gutter tests. The caption runs from the label to the first
+  rule and the grid from the first rule to the last, both from the gutter to the block's right edge. The last rule is
+  the last one before another table in the same column (see the follow-ups from #49's review below).
+- `pairing.grid_cells` gives the grid one row per printed line, split halfway between lines, and one column per run
+  of x the words cover, split across each gap of at least 0.3 of the median word height that no word of any row
+  crosses. The header spans the space inside "2.55 (2.9)", so Table 3 comes out as the printed 5 x 5 grid. Its
+  column edges (385.0, 420.1, 448.0, 488.8) are where the shading of the paper's last row changes cell; the shading
+  is not read. The cells go into a stand-in layout box with empty `extract` text, and `regrid` reads the words.
+  PyMuPDF's `find_tables` was tried on the region first: with the "lines" strategy it fused the last three rows into
+  one, and with "text" it split the five columns into seven ("GS" | "M8K").
+- The block's caption and body parts keep the spans its lines already matched (`line_spans`) and are read by
+  `box_lines`, so the body keeps the line handling every block gets. The body text stays at the block's place in
+  reading order, then the caption, then the grid. The extraction build lane agreed to this reading-order change.
+  The parts carry `split_from`, so a split block on page 1 is not taken for an author-block caption.
+- 33896 with the cut: FAIL as before (its failures are elsewhere), accounted 99.94 to 99.95%, exact 8-gram 98.36 to
+  98.44%. Unaccounted runs went from 9 to 7: the two left were the Table 3 interleave ("evaluations", "floodgates").
+  The paragraph "First, on Ouro 1.4B (Table 3), …" appears once in paper.md, outside every caption and grid, and the
+  caption reads as printed.
+- Tests: page 8's block, recorded as word and rule boxes (no text), and cases where `wrap_table` must not fire: the
+  body's "(Table 3)" reference, a label at the block's left edge (with rules across the block), no wide rule below
+  the label (only the grid's 15 pt underlines, with words between them), a word crossing the gutter, and two rules
+  with no words between them. `grid_cells` is also tested on the grid's rows without its header, where the space
+  inside "2.55 (2.9)" must still not split a column.
+- Each table-region rule was removed in turn in a copy of `pairing.py` (`table_cuts`' half-width overlap, 4 pt band,
+  two-part and row-geometry rules; `cut_tables`' table-caption and word rules; `wrap_table`'s inset, rule width,
+  gutter and words-between rules; `grid_cells`' 0.3 gap and 3 pt line merge), and each removal failed its own case.
+  Two removals change no output, so no test can fail on them: `table_cuts`' test that a caption overlaps the box
+  vertically (a caption wholly above or below it leaves an empty band), and `wrap_table`'s two-rule test (one rule
+  has no words between it and itself). Both stay because they say what the function looks for.
+- Six papers, main (63f151d) against this branch (4bc5a22), in the clean environment: `env -i`, PATH of the venv plus
+  `/opt/homebrew/bin:/usr/bin:/bin`, network denied by `sandbox-exec`, `--route pdf`, no docling. Verdicts are
+  unchanged on all six; the 27106 and 33896 numbers above are from these runs. `scripts/acceptance.ts` passes 4 more
+  checks (27106 Table 10; 33896 Table 3 and the hyphenated "Floodgates" and "MATH-500") and fails none that main
+  passes. 2611.26897, 27139, 33402 and 33791 give the same paper.md on both.
+- Follow-ups from #45's review, in this branch:
+  - Four pairing rules had no test that failed without them. Each now has a synthetic page that does: a table
+    continued on the next page (and one two pages on that is not), rows read as text blocks side by side between two
+    parts of a table, a figure's legend table (and one with a paragraph between it and the picture, which is not), and
+    a table caption dropping a grid it took by default from the side its paper does not print grids on. Each rule
+    was removed in turn in a copy of `pairing.py`, and only its own cases failed (the continuation rule also breaks
+    the absorbed-rows page, whose second part is joined as a continuation).
+  - `grow_to_frames` dropped each round's drawings with a scan per drawing; it keeps their ids in a set. On 10,000
+    random drawings inside a box it went from 0.59 s to 0.006 s, and on 50,000 from 14.46 s to 0.03 s, with the same
+    result.
+  - `drawn_above`, `figure_caption_start` and `ADJ` say their thresholds are heuristics measured on the six test
+    papers, with the acceptance checks as the regression gate.
+  - `recover_front_captions` reports a page-1 caption that sits under its picture but whose lines are not found in
+    the author block, and `assemble_pdf.py` prints it to the run log ("pairing: a caption on page …"). Before, it was
+    skipped without a trace.
+  - `_index` raises `ValueError` for a block that is not in the items, not `StopIteration`, and the test support
+    calls `pair`, `recover_front_captions` and the cut functions directly, in the order `assemble_pdf.py` does.
+- Follow-ups from #49's review, in this branch:
+  - `wrap_table` took the first and last wide rule below the label, so a second ruled table lower in the same column
+    joined the first, caption and all. The run of rules now stops at the last rule before another table: before a
+    rule that follows another caption label of the block (`_wrap_split` passes the block's other labels; one left of
+    the gutter, a reference in the body text, does not count), or before a stretch with no printed line in the column
+    that is taller than the line pitch (the median distance between the column's printed lines) when no line lies
+    between the two rules, or 2.5 times the pitch when lines do. Inside a table every pair of rules holds a row or is
+    a double rule 1 to 2 pt apart, so a blank taller than a line is the space between two tables. 2.5 is a heuristic
+    with margin over the 2-pitch gaps a blank spacer row makes. On 33896's Table 3 the pitch is 9.5 pt and the largest
+    blank between its rules 9.5 pt.
+  - `table_cuts` took a caption's band out across the block's whole width, so a table word printed beside a narrow
+    caption landed in no part. It now cuts nothing when a word centre in a caption's band lies more than 1 pt outside
+    the caption's x-extent. Captions whose bands overlap take out one band (their union), and the 4 pt `min_band`
+    applies only to a row a caption clips, as the docstring said. `cut_tables` keeps a row the cut leaves whole even
+    when no word lies in it.
+  - Building a part's table dict (`part_table`, with `row_band` and `table_rows`) moved from `assemble_pdf.py` into
+    `pairing.py`, so the rule that empties a clipped row's `extract` text is tested without PyMuPDF. The test Python
+    has no PyMuPDF and no test builds a PDF, so the remaining glue (which words and drawings a block gets) is covered
+    by the six-paper runs only.
+  - Per-page caches: `page_words` reads a page's words once, where `_has_words` read them for every row, and
+    `_wrap_split` takes its rules from `page_drawings`, which reads a page's drawings once, where it called
+    `get_drawings()` for each block. The two figure-writing calls of `get_drawings()` (in the caption loop and for
+    unnumbered pictures) still read per figure; they are outside this change.
+  - `line_spans`' cache was keyed by `id()` of a line dict, which can be freed and its id reused by a new dict. Each
+    entry now holds the line itself, and a hit needs the same object.
+  - Thresholds, all heuristics measured on the six test papers with the acceptance checks as the regression gate: a
+    drawing at most 1 pt high and at least 10 pt wide is a rule (shorter ones are underlines and marks); the gutter
+    is 1 pt left of the label; a rule counts when it lies within 2 pt of the column (left of the gutter, right of the
+    block's edge, below its foot) and starts no more than 1 pt above the label's foot; a word crosses the gutter when
+    it reaches more than 0.5 pt past it on each side. `grid_cells` and the line pitch above make one printed line of
+    words whose centres lie within 3 pt of the line's first word, so two lines 2.5 pt apart merge into one row and a
+    superscript set 3 pt or more above its line becomes a row of its own; columns split at gaps of at least 0.3 of
+    the median word height.
+  - A rotated page (its `/Rotate` set) is left alone: neither `_wrap_split` nor `cut_tables` acts on it, since its
+    rules and caption bands are not horizontal. A table turned inside the page's content (a `sidewaystable` on a page
+    without `/Rotate`) is not detected. None of the six papers has a rotated page.
+  - Not handled: a wrapped table whose caption is printed below its grid, with a second wrapped table below that
+    caption in the same column. Rules are looked for only below the label, so the first caption would take the second
+    grid. None of the six papers prints one.
+  - Tests: synthetic column cases for the run of rules (a second table after a caption, after a 20 pt blank, after a
+    note line and 43 pt of blank, and a body-text "Table" label beside the grid), a full-width table under a centred
+    caption, rules above the label, below the block's foot and past its right edge, a line across the gutter above
+    the label, rules with only body text between them; `table_cuts` cases for a word beside a caption, a caption word
+    within 1 pt of its box, overlapping captions, a 3 pt row the cut leaves whole and captions listed bottom first;
+    a part's table dict. Each rule was removed in turn in a copy of `pairing.py` (34 removals, the earlier ones
+    included) and each removal failed a test, except the run's final two-rule test, for the reason given above for
+    the two-rule test.
+- Second review of #49:
+  - With the run of rules stopping at the next caption, the second of two wrapped tables in one column came out as
+    body text: `_wrap_split` took only the first table a label gave, and its words were left in the body part. Now
+    `pairing.wrap_tables` tries every caption label of the block, each with the block's other labels as stops, on
+    the original block and words, and keeps each table whose caption and grid overlap no table kept before it, up to
+    `MAX_WRAP_TABLES` (8) per block. That is one pass, where splitting the leftover body part again would re-read a
+    stand-in box and see a shrunken block. A label inside a kept table gives a table that overlaps it, so it needs no
+    rule of its own.
+  - Every span and word of the block goes to one part through `pairing.wrap_part`: the first kept table whose grid,
+    then caption, holds its centre (edges included), else the body. A point on the rule between a caption and its grid
+    goes to the grid, where `grid_cells` counts it. When a kept table's caption does not read as a table caption or
+    its grid has no cells, `_wrap_split` drops it and assigns the parts again without it, so its words return to the
+    body. That loop runs only on a real PDF; the six-paper runs cover it.
+  - `table_cuts` now gives the caption band's top and bottom the same 1 pt it gives its sides: a word beside the
+    caption whose centre lies 0.5 pt below the band sits in a 3 pt sliver of a row the cut would drop, so the cut is
+    refused.
+  - Tests: two wrapped tables in one column, both found, with every word of the block in one part (checked against
+    the boxes); a cap of one table, which leaves the second in the body; a second label whose table overlaps the kept
+    one, skipped, its label word in the body; a word on the caption/grid rule, given to the grid; a word 0.5 pt and
+    1.5 pt below a caption's band. Each new rule (the band's 1 pt, the overlap skip, the cap, the other labels as
+    stops, grid before caption, edges included) was changed in turn and each change failed a test.
 
 ## Complete table checks (2026-12-10, branch `extract/acceptance-complete`)
 
@@ -1368,9 +1661,14 @@ Rules beyond the limits: regular files and directories only (every other typefla
   validation hashes the language file (4 MB here) once.
 - A miss now returns the words sorted, as a hit always did. The verdicts sort their lists, so the report never
   depended on the order; the test can now compare a hit and a miss directly.
-- Only the harness writes `cache/`. The extraction model has no shell and writes only the agent files the harness
-  names, so it can't plant an entry; if a later step gives a model a shell in the sandbox, a planted entry would decide
-  the OCR check, and the run that decides publishing would have to start with an empty cache. A test in
+- The cache reads only entries the validator itself wrote, since every part of the key can be worked out from the
+  paper folder. The folder is made with mode 0700 and opened with `O_NOFOLLOW`; it must be a directory owned by the
+  process's effective user with no group or other write, or the cache is off for the run: no reads and no writes. Each
+  entry is opened through the folder's descriptor with `O_NOFOLLOW` and `O_NONBLOCK` (so a FIFO can't stall the
+  open) and must be a regular file with the same owner and mode rule, or it is a miss. A new entry is written to a new
+  `.tmp` file (`O_EXCL`) and renamed over the entry's name, which replaces a symlink rather than writing through it.
+  The check holds whoever else can write `cache/`. Today only the harness does: the extraction model has no shell and
+  writes only the agent files the harness names. A test in
   `test/extractor-sandbox.test.ts` holds that assumption: the extractor's folder has only `agent.ts`,
   `instructions.md`, `sandbox/` and `tools/`, its one tool is `extract_pdf`, which takes only an arXiv id, and its
   config has `defaultTools: false` and no other keys.
@@ -1378,4 +1676,10 @@ Rules beyond the limits: regular files and directories only (every other typefla
   calls) through every key part, bad entries and unknown parts; mutants that leave the language data or the settings
   out of the key fail it. With the harness's Python it runs the real harness on its synthetic chart PDF with a
   transcription, behind a script that counts real Tesseract calls: an empty cache, a hit and an empty cache again give
-  the same `out/`, byte for byte, and the hit runs no OCR.
+  the same `out/`, byte for byte, and the hit runs no OCR. Planted entries and folders, each of which would pass every
+  other entry check, are misses and are never written through: a symlinked entry, a group-writable entry, a FIFO, a
+  symlinked folder, a group-writable folder; a new folder gets mode 0700. Five mutants fail it: no `O_NOFOLLOW` on
+  the entry or on the folder, no owner and mode check on either, and a folder made with the default mode. The case of
+  another user's entry needs root and is left to the sandbox's smoke run. `test/ocr-words.test.ts` pins the misread
+  echo: whatever `agent/ocr_misreads.json` holds, the report names only words OCR read in the figure (a mutant that
+  echoes the file's entries fails).

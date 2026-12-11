@@ -338,9 +338,31 @@ caption, table, picture, formula, page header/footer), and engines only *propose
   vector drawings sit right above it and it starts like the paper's other figure captions (the same separator after
   the number, and not a lowercase letter, comma or opening parenthesis straight after it, so "Figure 3, left,
   shows …" is prose). A figure caption printed above the
-  Abstract on page 1, under a picture, is a caption, not part of the author block.
-- **Tables:** cells are rebuilt from the PDF's words on the layout model's cell grid, so a word spanning two
-  cells merges them. The words carry their scripts (`pdftext.script_words`): `36^{+5}_{−4}M_{⊙}`, `Ca^{2+}`. A table continued on the next pages is one table (manifest `pages`), and the repeated
+  Abstract on page 1, under a picture, is a caption, not part of the author block. A table block with a table
+  caption printed inside it (over at least half the caption's width) is cut there before pairing, one table per
+  part, each with only its own rows of the layout model's grid; a row the caption overlaps is clipped to the part it
+  reaches into and kept only if at least 4 pt of it and some words lie in that clipped part. A ruled
+  table printed in the right-hand part of a text block, with body text wrapped round it on the left, is cut out of
+  the block before pairing: a span inset by at least a quarter of the block's width starts a table caption's label,
+  at least two rules at least 60% as wide as the column right of it lie below it in the block, and no word crosses
+  the gutter left of the label down to the last rule. The caption runs from the label to the first rule and the grid
+  from the first rule to the last, and the run of rules stops before another caption's label or a blank stretch
+  taller than a printed line; its cells are one row per printed line and one column per gap no word crosses. Each
+  caption label of the block is tried, so two such tables in one column both come out (at most 8 per block). The
+  rest of the block stays body text, where the block was, followed by each table's caption and grid.
+- **Tables:** cells are rebuilt from the PDF's words (`table_grid.py`), so a word spanning two cells merges
+  them. The layout model's columns are kept when they agree with the gutters the body words leave; otherwise the
+  columns are fitted from those gutters, anchored on the header line (its margins count as gaps). Lines of one
+  run at the left edge or centred on the table (labels, running text beside the table) are left out of the gutters,
+  and a layout boundary between narrow named columns comes back after a refit. A header set with word spaces runs
+  on across columns; a row of numbers splits at anything wider than its word space. A label row (its own font, or
+  one run from the left edge) is a row of its own, and takes its wrapped end at the left edge. Group headers go to
+  the leftmost column of their span (the `\cmidrule` under them, or a clear centre), and a cell set across several
+  rows to the first row of its span. A header the PDF writes line by line is one row when its names only wrap, and
+  two rows under a group header, a lone wrapped name joined in the lower one. Where the PDF
+  writes the table row by row (TeX does), the content order splits a layout row holding two printed rows and joins
+  a printed row spread over several; a table written in any other order keeps the layout model's rows. A cell's
+  lines are joined as paragraphs are (`join_lines`). The words carry their scripts (`pdftext.script_words`): `36^{+5}_{−4}M_{⊙}`, `Ca^{2+}`. A table continued on the next pages is one table (manifest `pages`), and the repeated
   header row is given once. The validator excludes the repeated copies and lists each one in the report.
   A table printed first on a page continues the previous page's table, or takes a caption printed at the foot
   of the previous page. A table printed between a picture and its figure caption is part of the figure (a
