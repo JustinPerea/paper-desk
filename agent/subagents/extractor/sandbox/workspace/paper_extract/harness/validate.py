@@ -7,11 +7,12 @@
       (inline math, interleaved captions, footnote placement), not counting words an exact match already used for
       PDF text elsewhere (overview, transcriptions, explanations and "> **Extraction note:**" blockquotes are
       not evidence)
-   c. figure / table / equation: words that belong to that object in the source AND occur in the
-      object's output (transcription + JSON, Markdown table + CSV, equation block)
+   c. figure / table / equation / reference list: words that belong to that object in the source AND occur in
+      the object's own part of paper.md (transcription, Markdown table, equation block, the reference list)
    d. excluded: matched by a rule in EXCLUDE (not paper content, e.g. arXiv's margin stamp)
    Anything else is listed in full as unaccounted and fails the run.
-2. Numbers: every numeric token in the PDF must appear in paper.md (or a sidecar file).
+2. Numbers: every numeric token in the PDF must appear in paper.md, or in a data file that paper.md names, of a
+   table or figure on a page that prints the number.
 3. Structure: object counts, leftover placeholders / LaTeX commands / unresolved refs.
 4. Claims: arithmetic re-checks listed in agent/claims.json.
 5. Meaning: agent-written equations, chart data and figure text against the source (meaning.py).
@@ -50,8 +51,6 @@ UNKNOWN_RULE = "word pieces joined to a glyph the PDF maps to no character (⍰)
 _doc = pymupdf.open(PDF)
 _marks = footnote_marks(_doc)
 n_marks = sum(len(v) for v in _marks.values())
-sidecars = " ".join(p.read_text() for p in (O / "tables").glob("*.csv"))
-sidecars += " ".join(p.read_text() for p in (O / "figures").glob("*.json"))
 
 
 def plain(t):
@@ -777,6 +776,7 @@ def split_alnum(t):
     return re.sub(r"(?<=[^\W\d_])(?=\d)|(?<=\d)(?=[^\W\d_])", " ", t)
 
 
+data_files = []   # (pages, path under out/) of each table's CSV and each figure's JSON, for the numbers check
 for f in man["figures"]:
     src = Counter()
     drawn = [f"{f['id']}.pdf"] if f.get("drawn_in_tex") and f.get("id") and not f.get("sources") else []
@@ -792,15 +792,16 @@ for f in man["figures"]:
         src += Counter(norm(" ".join(f"{int(n):,}" for n in re.findall(r"(?<![\d.])\d{4,}(?![\d.])", pj))))
     title = f"Figure {f['number']}" if f["number"] else "Figure (unnumbered)"
     src += tex_tokens(f"{title}: " + f["caption"]) + Counter(norm(f.get("source_text", "")))
+    # the figure's own part of paper.md, not its JSON file
     out = section(f"**{title}.**", ["## ", "**Figure ", "**Table "])
-    fj = O / "figures" / f"{f.get('id', 'fig' + str(f['number']))}.json"
-    out += fj.read_text() if fj.exists() else ""
     # ... and a script printed apart from its base (10^5 drawn as "10" and a raised "5")
     out_bag = (Counter(norm(strip_md(out))) | Counter(norm(split_alnum(strip_md(out))))
                | Counter(norm(re.sub(r"[_^]", " ", out))))
     if out_bag["figure"]:          # revtex and others print the label as "FIG. 1"
         src["fig"] += 1; out_bag["fig"] += 1
-    objects[float_page(f, src)].append(("figure", title, src, out_bag))
+    fpg = float_page(f, src)
+    objects[fpg].append(("figure", title, src, out_bag))
+    data_files.append(([fpg], f"figures/{f.get('id', 'fig' + str(f['number']))}.json"))
 # paper.md words that an exact 8-gram of PDF text covers
 md_cov = [False] * len(mw)
 for _s in range(len(mw) - N + 1):
@@ -827,8 +828,11 @@ for t in man["tables"]:
     out = Counter(mw[k] for k in section_tokens(f"**{title}.**", ["## ", "**Figure ", "**Table ", "*Data:"]) if not md_cov[k])
     src = (tex_tokens(t.get("tabular", "")) + tex_tokens(f"{title}: " + t.get("caption", ""))
            + Counter(norm(t.get("source_text", ""))))
-    for tpg in ([int(p) for p in t["pages"]] if t.get("pages") else [float_page(t, src)]):   # PDF route: continued tables
+    tpgs = [int(p) for p in t["pages"]] if t.get("pages") else [float_page(t, src)]   # PDF route: continued tables
+    for tpg in tpgs:
         objects[tpg].append(("table", title, src, out))
+    if t.get("id"):
+        data_files.append((tpgs, f"tables/{t['id']}.csv"))
 eq_blocks = re.findall(r"```text\n(.*?)```", md, re.S)
 header = md[:md.find("\n## ")]
 if man.get("route") == "pdf":
@@ -852,9 +856,12 @@ if man.get("references_source"):
     # The list's words in paper.md are body text too, matched in place where they can be. Only the ones no exact
     # 8-gram covers are left for this object, and every credit uses them up: the surviving copy of a journal name
     # printed in two entries cannot stand in for the deleted one.
+    # The list is the lines of parts/references.md where paper.md holds all of them as one block; without such a
+    # block the object has no words of its own.
     _rl = ref_part.read_text().strip("\n").split("\n") if ref_part.exists() else []
-    _r0 = next((k for k, l in enumerate(md_lines) if _rl and l == _rl[0]), None)
-    _rlines = set(range(_r0, _r0 + len(_rl))) if _r0 is not None else set(range(len(md_lines)))
+    _r0 = next((k for k in range(len(md_lines) - len(_rl) + 1)
+                if _rl and md_lines[k] == _rl[0] and md_lines[k:k + len(_rl)] == _rl), None)
+    _rlines = set(range(_r0, _r0 + len(_rl))) if _r0 is not None else set()
     ref_out = Counter(mw[k] for k in range(len(mw)) if ml[k] in _rlines and not md_cov[k])
     for rpg, rtext in man["references_source"].items():
         objects[int(rpg)].append(("references", "reference list", Counter(norm(rtext)), ref_out))
@@ -1189,16 +1196,44 @@ if inserted_runs:
 report += ["", "## 2. Numbers", ""]
 pdf_n = unicodedata.normalize("NFKC", pdf)
 pdf_nums = Counter(re.findall(r"\d+(?:\.\d+)?", pdf_n))
-out_n = unicodedata.normalize("NFKC", md + sidecars)     # both sides: superscript digits (10⁻¹³⁵) are digits
-_joined = re.sub(r"(\d)\^\{?(\d+)", r"\1\2", out_n)        # 10^{18} prints as 1018
-md_nums = set(re.findall(r"\d+(?:\.\d+)?", out_n)) | set(re.findall(r"\d+", out_n)) | set(re.findall(r"\d+", _joined))
-miss = sorted((n for n in pdf_nums if n not in md_nums), key=lambda s: (len(s), s))
 # Signed negative numbers: flipping -12.5 to +12.5 must be caught even though "12.5" is in md_nums
 _neg_rx = re.compile(r"(?:^|[\s(\[=<>≤≥≈~±,;:])([-−]\d+(?:\.\d+)?)")
-pdf_negs = {n for m in _neg_rx.finditer(pdf_n) if float(n := m.group(1).replace("−", "-")) != 0.0}
-out_neg_norm = re.sub(r"-\s+(\d)", r"-\1", out_n.replace("−", "-").replace("–", "-"))
-md_negs = set(re.findall(r"-\d+(?:\.\d+)?", out_neg_norm))
-miss_neg = sorted(n for n in pdf_negs if n not in md_negs)
+
+
+def signed_negatives(t):
+    """The nonzero negative numbers a NFKC-normalized PDF text prints with their minus sign."""
+    return {n for m in _neg_rx.finditer(t) if float(n := m.group(1).replace("−", "-")) != 0.0}
+
+
+def out_numbers(text):
+    """The numbers an output text gives, and its signed negatives."""
+    t = unicodedata.normalize("NFKC", text)     # both sides: superscript digits (10⁻¹³⁵) are digits
+    joined = re.sub(r"(\d)\^\{?(\d+)", r"\1\2", t)        # 10^{18} prints as 1018
+    nums = set(re.findall(r"\d+(?:\.\d+)?", t)) | set(re.findall(r"\d+", t)) | set(re.findall(r"\d+", joined))
+    negs = set(re.findall(r"-\d+(?:\.\d+)?", re.sub(r"-\s+(\d)", r"-\1", t.replace("−", "-").replace("–", "-"))))
+    return nums, negs
+
+
+md_nums, md_negs = out_numbers(md)
+# A number paper.md does not give is given by a data file only when paper.md names that file and the file is the CSV
+# or JSON of a table or figure on a page that prints the number.
+_named = set(re.findall(r"`((?:tables|figures)/[^`\s]+)`", md))
+_data_nums, _data_negs = defaultdict(set), defaultdict(set)    # 1-based page -> numbers its objects' named files give
+for _pgs, _rel in data_files:
+    if _rel in _named and (O / _rel).is_file():
+        _nn, _ng = out_numbers((O / _rel).read_text())
+        for _p in _pgs:
+            if 1 <= _p <= len(pages):
+                _data_nums[_p] |= _nn
+                _data_negs[_p] |= _ng
+_page_n = {_p: unicodedata.normalize("NFKC", pages[_p - 1]) for _p in _data_nums}
+_page_nums = {_p: set(re.findall(r"\d+(?:\.\d+)?", t)) for _p, t in _page_n.items()}
+_page_negs = {_p: signed_negatives(t) for _p, t in _page_n.items()}
+miss = sorted((n for n in pdf_nums if n not in md_nums
+               and not any(n in _page_nums[_p] and n in _data_nums[_p] for _p in _page_n)), key=lambda s: (len(s), s))
+pdf_negs = signed_negatives(pdf_n)
+miss_neg = sorted(n for n in pdf_negs if n not in md_negs
+                  and not any(n in _page_negs[_p] and n in _data_negs[_p] for _p in _page_n))
 report.append(f"- distinct numeric tokens in PDF: {len(pdf_nums)}; missing from output: {len(miss)}; signed negatives: {len(pdf_negs)} (missing sign: {len(miss_neg)})")
 if miss:
     failures.append("missing numbers")

@@ -2031,6 +2031,23 @@ Rules beyond the limits: regular files and directories only (every other typefla
   2611.27139's Figure 1, shafts 3.9 to 9.5 pt). The text nearest a shaft's tail is not its box: for Seed tasks →
   Build a probe it is "Build".
 
+## The output the verifier reads for words and numbers (2026-12-11, branch `verify/narrowings`)
+
+`validate.py` accounts for the PDF's words and numbers against paper.md and the files it names. Three of its sources are now bounded by what paper.md holds.
+
+- **Reference list.** The list's words are credited against the lines of `parts/references.md` only where paper.md holds all of those lines as one block, in order. With no such block (no `parts/references.md`, or one whose lines paper.md does not hold together), the list has no words of its own, and its words count only where paper.md gives them as exact or reordered runs. On the 22 corpus bundles with a reference list, paper.md holds `parts/references.md` as one block once each.
+- **Figures.** A figure's words are credited against its part of paper.md: its section from its caption line to the next figure, table or heading. The figure's JSON file under `figures/` is not read for words.
+- **Numbers.** Every number the PDF prints must be in paper.md, or in a data file that paper.md names in backticks (`tables/<id>.csv`, `figures/<id>.json`) and that belongs to a table or figure on a page that prints the number. A table set over several pages (its `pages`) counts on each of them. A negative number's minus sign is checked the same way. A file under `tables/` or `figures/` that paper.md does not name gives no numbers. Both routes name each table's CSV in paper.md (the `*Data:*` line under the table). A figure's JSON is named only in paper.slim.md, so figure JSONs give no numbers today.
+- **Corpus.** On the 26 PDF-route and 18 TeX-route bundles, every report is the same, word for word, as `main`'s.
+- **Time.** TIME
+- **Tests.** `test/verifier-narrowings.test.ts`, when `PAPER_EXTRACT_PYTHON` names the harness's Python, runs the real `validate.py` on a synthetic three-page paper (`test/support/verifier_narrowings.py`). It prints a decimal and a signed number on page 1, and a table and a figure with labels on page 2, and ends with a reference list. The base bundle passes. These cases fail:
+  - one reference entry left out of the list and its words given after the list in another order, with no `parts/references.md`, or with one that paper.md does not hold as a block;
+  - a figure label given only in the figure's JSON file;
+  - a decimal or a signed number from page 1 given only by a CSV that paper.md does not name, or by the named CSV of the table on page 2;
+  - a decimal from the table given only by its CSV when paper.md does not name it.
+
+  The same decimal passes when the table's CSV is named.
+
 ## Line-end hyphens, accents and wrapped URLs (PDF fixes, piece 1, 2026-12-10, branch `extract/pdf-fixes`)
 
 The PDF route's paragraph text had three defects, all listed in the PR #38 reviews: line-end hyphens that stayed ("con-stitutes"), TeX accents left as separate glyphs ("Štˇepán") and URLs with a space at their line break ("https: //"). `VENDORED.md` lists the code changes.
