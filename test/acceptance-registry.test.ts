@@ -10,6 +10,7 @@ import {
   foldInline,
   headMatches,
   loadRegistry,
+  lookaheadsOptional,
   parseTemplate,
   readPaper,
   readSlots,
@@ -158,6 +159,18 @@ describe("the extractor's block registry", () => {
   it("refuses a registry with any defect the fixture lists", () => {
     compileRegistry(fx.base);
     for (const r of fx.rejects) throws(() => compileRegistry(r.registry), RegistryError, r.why);
+  });
+
+  it("loads an inline form whose lookahead can't make it match the empty string, reading each lookahead as optional", () => {
+    const r = structuredClone(fx.base) as { inline: { forms: unknown[] } };
+    r.inline.forms = [
+      { id: "f", form: "a(?=b)", reads: "x", means: "m", starts_word: true },
+      { id: "g", form: "(?!x)[yz]+", reads: "x", means: "m" },
+    ];
+    equal(foldInline(compileRegistry(r), "ab yzx"), "xb xx");
+    // a class and an escaped parenthesis stay as they are; the groups keep their numbers
+    equal(lookaheadsOptional("(?=(a|b))[c(?=]*\\(?=x)"), "(?:(?=(a|b))|)[c(?=]*\\(?=x)");
+    equal(lookaheadsOptional("[^)]((?!q)r)"), "[^)]((?:(?!q)|)r)");
   });
 
   it("refuses a slot type acceptance has no check for", () => {

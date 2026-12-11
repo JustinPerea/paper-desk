@@ -2192,6 +2192,14 @@ A Sonnet check of 6ae887a..ed606e3 confirmed two defects and found five gaps; ea
   segment keeps its cells' slot type, and `checkSlots` fails that type for each table with no rows, also where paper.md
   holds no other value of the type. Of the bundles graded on both routes, and the TeX Live 2025 rebuild, only
   2611.33402v1's TeX bundles write data tables: four, with 14, 9, 3 and 3 rows. No verdict moves.
+- `compileRegistry` refused an inline form that matches the empty string only when the whole form did, so `(?=a)` or
+  `(?!x)y*` loaded and matched empty inside a text. There `foldInline` would never move past the empty match of a
+  starts_word form, and `replace` would write the form's reading between every two characters. The form is now tested
+  with each lookahead read as always true (`(?=a)` as `(?:(?=a)|)`, which keeps the group numbers). The subset has no
+  other assertion and no backreference, so a form that can match empty anywhere matches the empty string then. The
+  rule covers every inline form, starts_word or not. The subset now refuses a backreference, since one to a group that
+  took no part matches empty in JavaScript and fails in Python. Both readers do the same, and the conformance fixture
+  has three new refusals for lookaheads and one for a backreference. No registry pattern used either.
 
 ## Prompt, output schema and agent files (figure step, piece 2, 2026-12-10, branch `figure/prompt`)
 

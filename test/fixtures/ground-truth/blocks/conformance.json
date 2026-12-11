@@ -3202,6 +3202,192 @@
      }
     ]
    }
+  },
+  {
+   "why": "an inline form that matches the empty string where a lookahead holds",
+   "registry": {
+    "format": 1,
+    "about": "",
+    "syntax": {},
+    "inline": {
+     "about": "",
+     "forms": [
+      {
+       "id": "f",
+       "form": "(?=a)",
+       "reads": "x",
+       "means": "m"
+      }
+     ]
+    },
+    "slot_types": {
+     "int": {
+      "pattern": "[0-9]+",
+      "check": "c"
+     },
+     "figure-number": {
+      "pattern": "[0-9]+",
+      "check": "c"
+     }
+    },
+    "blocks": [
+     {
+      "id": "a",
+      "template": "A {n}",
+      "slots": {
+       "n": "int"
+      },
+      "then": [
+       {
+        "list": "+ {k}",
+        "slots": {
+         "k": "int"
+        }
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "why": "a starts_word form that matches the empty string where a lookahead holds",
+   "registry": {
+    "format": 1,
+    "about": "",
+    "syntax": {},
+    "inline": {
+     "about": "",
+     "forms": [
+      {
+       "id": "f",
+       "form": "(?!x)y*",
+       "reads": "x",
+       "means": "m",
+       "starts_word": true
+      }
+     ]
+    },
+    "slot_types": {
+     "int": {
+      "pattern": "[0-9]+",
+      "check": "c"
+     },
+     "figure-number": {
+      "pattern": "[0-9]+",
+      "check": "c"
+     }
+    },
+    "blocks": [
+     {
+      "id": "a",
+      "template": "A {n}",
+      "slots": {
+       "n": "int"
+      },
+      "then": [
+       {
+        "list": "+ {k}",
+        "slots": {
+         "k": "int"
+        }
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "why": "a form whose lookahead holds a group, and matches the empty string where it holds",
+   "registry": {
+    "format": 1,
+    "about": "",
+    "syntax": {},
+    "inline": {
+     "about": "",
+     "forms": [
+      {
+       "id": "f",
+       "form": "(?=(a|b))[c]*",
+       "reads": "x",
+       "means": "m",
+       "starts_word": true
+      }
+     ]
+    },
+    "slot_types": {
+     "int": {
+      "pattern": "[0-9]+",
+      "check": "c"
+     },
+     "figure-number": {
+      "pattern": "[0-9]+",
+      "check": "c"
+     }
+    },
+    "blocks": [
+     {
+      "id": "a",
+      "template": "A {n}",
+      "slots": {
+       "n": "int"
+      },
+      "then": [
+       {
+        "list": "+ {k}",
+        "slots": {
+         "k": "int"
+        }
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "why": "a backreference",
+   "registry": {
+    "format": 1,
+    "about": "",
+    "syntax": {},
+    "inline": {
+     "about": "",
+     "forms": [
+      {
+       "id": "f",
+       "form": "x\\(([^()]+)\\)",
+       "reads": "{1}",
+       "means": "m"
+      }
+     ]
+    },
+    "slot_types": {
+     "int": {
+      "pattern": "([0-9])\\1",
+      "check": "c"
+     },
+     "figure-number": {
+      "pattern": "[0-9]+",
+      "check": "c"
+     }
+    },
+    "blocks": [
+     {
+      "id": "a",
+      "template": "A {n}",
+      "slots": {
+       "n": "int"
+      },
+      "then": [
+       {
+        "list": "+ {k}",
+        "slots": {
+         "k": "int"
+        }
+       }
+      ]
+     }
+    ]
+   }
   }
  ],
  "types": [

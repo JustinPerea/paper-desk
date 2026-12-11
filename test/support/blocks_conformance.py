@@ -49,6 +49,40 @@ def unknown_keys(o, allowed, where):
             raise RegistryError(f'{where}: unknown key "{k}"')
 
 
+def lookaheads_optional(p):
+    """The pattern with each lookahead read as always true, as lib/acceptance-registry.ts lookaheadsOptional reads it."""
+    out, open_, in_class, i = [], [], False, 0
+    while i < len(p):
+        c = p[i]
+        if c == "\\":
+            out.append(p[i:i + 2])
+            i += 2
+            continue
+        if in_class:
+            in_class = c != "]"
+            out.append(c)
+        elif c == "[":
+            in_class = True
+            out.append(c)
+            if p[i + 1:i + 2] == "^":
+                out.append("^")
+                i += 1
+        elif c == "(":
+            look = p.startswith("(?=", i) or p.startswith("(?!", i)
+            open_.append(look)
+            if look:
+                out.append("(?:" + p[i:i + 3])
+                i += 3
+                continue
+            out.append(c)
+        elif c == ")":
+            out.append(")|)" if open_.pop() else ")")
+        else:
+            out.append(c)
+        i += 1
+    return "".join(out)
+
+
 def subset_problem(p):
     """Why a pattern is outside the subset JavaScript (u flag) and Python read alike, or None."""
     in_class = False
@@ -61,6 +95,8 @@ def subset_problem(p):
                 return f"\\{n} (write the class out, or [\\s\\S] for any character)"
             if n and n in "pPk":
                 return f"\\{n}"
+            if n and n in "123456789":
+                return "a backreference"
             i += 2
             continue
         if in_class:
@@ -310,8 +346,8 @@ def compile_registry(raw):
             rx = re.compile(f["form"])
         except re.error as e:
             raise RegistryError(f'inline form "{f["id"]}": doesn\'t compile ({e})')
-        if rx.fullmatch(""):
-            raise RegistryError(f'inline form "{f["id"]}": matches the empty string')
+        if re.compile(lookaheads_optional(f["form"])).fullmatch(""):
+            raise RegistryError(f'inline form "{f["id"]}": can match the empty string')
         for m in re.finditer(r"\{([0-9]+)\}", f["reads"]):
             if int(m.group(1)) < 1 or int(m.group(1)) > rx.groups:
                 raise RegistryError(f'inline form "{f["id"]}": reads {{{m.group(1)}}}, the form has {rx.groups} groups')

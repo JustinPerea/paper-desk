@@ -139,7 +139,8 @@ function unknownKeys(o: Record<string, unknown>, allowed: Set<string>, where: st
 /**
  * Why a pattern is outside the subset JavaScript (u flag) and Python read alike, or null. \b \w \d \s and their
  * capitals differ between the two (JavaScript's are ASCII or a different space set), "." differs on line terminators,
- * Python's "$" also matches before a final newline, and \p and named groups are spelled differently or not at all.
+ * Python's "$" also matches before a final newline, \p and named groups are spelled differently or not at all, and a
+ * backreference to a group that took no part matches the empty string in JavaScript and nothing in Python.
  */
 export function subsetProblem(p: string): string | null {
   let inClass = false;
@@ -149,6 +150,7 @@ export function subsetProblem(p: string): string | null {
       const n = p[i + 1] ?? "";
       if ("bBwWdDsS".includes(n)) return `\\${n} (write the class out, or [\\s\\S] for any character)`;
       if ("pPk".includes(n)) return `\\${n}`;
+      if (n >= "1" && n <= "9") return "a backreference";
       i++;
       continue;
     }
@@ -175,6 +177,39 @@ export function subsetProblem(p: string): string | null {
     if (c === "(" && p.startsWith("(?P", i)) return "a named group";
   }
   return null;
+}
+
+/**
+ * A subset pattern with each lookahead read as always true: "(?=a)" as "(?:(?=a)|)", which keeps its groups' numbers.
+ * The subset has no other assertion (no ^ $ \b outside a class, no lookbehind) and no backreference, so a form can
+ * match the empty string at some place in some text only if this matches the empty string.
+ */
+export function lookaheadsOptional(p: string): string {
+  let out = "";
+  let inClass = false;
+  const open: boolean[] = [];
+  for (let i = 0; i < p.length; i++) {
+    const c = p[i] as string;
+    if (c === "\\") {
+      out += p.slice(i, i + 2);
+      i++;
+    } else if (inClass) {
+      if (c === "]") inClass = false;
+      out += c;
+    } else if (c === "[") {
+      inClass = true;
+      out += c;
+      if (p[i + 1] === "^") out += p[++i];
+    } else if (c === "(") {
+      const look = p.startsWith("(?=", i) || p.startsWith("(?!", i);
+      open.push(look);
+      out += look ? `(?:${p.slice(i, i + 3)}` : c;
+      if (look) i += 2;
+    } else if (c === ")") {
+      out += open.pop() ? ")|)" : ")";
+    } else out += c;
+  }
+  return out;
 }
 
 /** The template's pieces: literal text, a slot name, or an optional part. */
@@ -384,7 +419,9 @@ export function compileRegistry(raw: unknown): Registry {
     } catch (e) {
       throw new RegistryError(`inline form "${f.id}": doesn't compile (${(e as Error).message})`);
     }
-    if (new RegExp(`^(?:${f.form})$`, "u").test("")) throw new RegistryError(`inline form "${f.id}": matches the empty string`);
+    // foldInline would never move past an empty match of a starts_word form, and replace would write `reads` between
+    // every two characters
+    if (new RegExp(`^(?:${lookaheadsOptional(f.form)})$`, "u").test("")) throw new RegistryError(`inline form "${f.id}": can match the empty string`);
     const groups = (new RegExp(`${f.form}|`, "u").exec("") as RegExpExecArray).length - 1;
     for (const m of f.reads.matchAll(/\{(\d+)\}/g))
       if (Number(m[1]) < 1 || Number(m[1]) > groups) throw new RegistryError(`inline form "${f.id}": reads {${m[1]}}, the form has ${groups} groups`);
