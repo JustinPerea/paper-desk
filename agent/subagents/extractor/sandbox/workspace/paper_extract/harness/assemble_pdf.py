@@ -1153,7 +1153,18 @@ def body_style(items):
     return n.most_common(1)[0][0] if n else None
 
 
-TOC_LINE = re.compile(r"(?:\.\s*){3,}|…|\s\d+$")
+TOC_LEADERS = re.compile(r"(?:\.\s*){3,}|…")
+
+
+def contents_line(it):
+    """Whether a one-line block is a line of a table of contents: it has dot leaders, or it ends in a page number set
+    apart from the text before it by a gap of two of the number's ems or more (a right-aligned page number, which the
+    PDF draws as a span of its own). A heading that ends in a number ("3.2 Experiment 2", "5 Llama 2") prints it one
+    word space after the text before it."""
+    if TOC_LEADERS.search(join_lines(it["lines"])):
+        return True
+    sp = sorted(_spans(it), key=lambda s: s["bbox"][0])
+    return len(sp) >= 2 and sp[-1]["text"].strip().isdigit() and sp[-1]["bbox"][0] - sp[-2]["bbox"][2] >= 2 * sp[-1]["size"]
 
 
 def numbered_headings(items):
@@ -1161,10 +1172,12 @@ def numbered_headings(items):
     section number that fills a gap in the paper's sequence of numbered headings (1, [2], 2.1; 4.1, [4.2, 4.3], 4.4)
     and set in exactly the spans' style of a section-header block of the same depth. 2611.27139v1 prints "2 ROLE
     INTEGRITY AND THE RI-BENCH SCENARIOS", "4.2 COURT: …" and "4.3 PARLIAMENT: …" in its heading style and the
-    layout model labels them list-item. Not taken: a numbered list item, which rarely fills such a gap and is set
-    in the body's style (so a paper whose headings are set in the body's style gets nothing from this rule); a
-    contents line, which ends with a page number or dot leaders; anything in the reference list. Returns the set of
-    id(block)."""
+    layout model labels them list-item. The blocks between two numbered section-header blocks are judged as one run:
+    they are taken only together, when the numbers run on from the heading before, through each block in order, to
+    the heading after. A numbered list set in the heading style (1, 2, 3 between the headings 1 and 4) breaks the run
+    at its first item and none of it is taken. Not taken either: a numbered list item set in the body's style (so a
+    paper whose headings are set in the body's style gets nothing from this rule); a contents line
+    (contents_line); anything in the reference list. Returns the set of id(block)."""
     heads = [it for it in items if not it.get("owned") and it["cls"] == "section-header" and it["lines"]
              and sec_number(join_lines(it["lines"]))]
     body = frozenset([body_style(items)])
@@ -1182,32 +1195,51 @@ def numbered_headings(items):
         if id(it) in head_ids:
             seq.append((sec_number(t), it, False))
         elif it["cls"] in ("list-item", "text") and not in_list and len(it["lines"]) == 1 and (n := sec_number(t)) \
-                and not TOC_LINE.search(t) and (st := span_style(it)) != body and st in styles.get(len(n), ()):
+                and not contents_line(it) and (st := span_style(it)) != body and st in styles.get(len(n), ()):
             seq.append((n, it, True))
-    out, prev = set(), None
-    for k, (n, it, cand) in enumerate(seq):
-        if cand:
-            nxt = seq[k + 1][0] if k + 1 < len(seq) else None
-            if not (follows(prev, n) and (nxt is None or follows(n, nxt))):
-                continue
-            out.add(id(it))
-        prev = n
+    out, prev, k = set(), None, 0
+    while k < len(seq):
+        if not seq[k][2]:
+            prev, k = seq[k][0], k + 1
+            continue
+        j = k
+        while j < len(seq) and seq[j][2]:
+            j += 1
+        run = [n for n, _, _ in seq[k:j]]
+        nxt = seq[j][0] if j < len(seq) else None
+        if all(follows(a, b) for a, b in zip([prev] + run, run)) and (nxt is None or follows(run[-1], nxt)):
+            out.update(id(it) for _, it, _ in seq[k:j])
+        k = j
     return out
+
+
+def column_ends(items):
+    """The right edges of the paper's columns: x where two or more justified paragraphs (text blocks of two lines or
+    more) end, within 1.5 pt of each other."""
+    groups = []
+    for x in sorted(it["rect"].x1 for it in items if it["cls"] == "text" and not it.get("owned") and len(it["lines"]) >= 2):
+        if groups and x - groups[-1][-1] <= 1.5:
+            groups[-1].append(x)
+        else:
+            groups.append([x])
+    return [g[-1] for g in groups if len(g) >= 2]
 
 
 def indented_headings(items):
     """Unnumbered section-header blocks that are lines of an indented passage, such as a quoted prompt: 2611.33402v1
     page 11 prints "Work the worker handles well — hand these off by default" inside the prompt excerpt under "Prose
     guidance, …", at x 327.5, with the excerpt's blocks before and after it at 327.7 and 327.6 and the column's edge
-    at 306.1. The column edges are where the paper's numbered headings start. A heading at least one body em right of
-    its column's edge, whose blocks just before and after it on the page are text starting where it does (within
-    1.5 pt), is a line of that passage. A centred heading has body text at the edge around it, a heading at the edge
-    (the excerpt's own title) is kept, and a numbered heading starts an edge of its own. Returns the set of
-    id(block)."""
+    at 306.1. The column edges are where the paper's numbered headings start, and an edge counts only for blocks in its
+    own column: no column end (column_ends) lies between the edge and the block. A paper with no column ends, or a
+    column with no numbered heading, gets nothing from this rule. A heading at least one body em right of its
+    column's edge, whose blocks just before and after it on the page are text starting where it does (within 1.5 pt),
+    is a line of that passage. A centred heading has body text at the edge around it, a heading at the edge (the
+    excerpt's own title) is kept, and a numbered heading starts an edge of its own. Returns the set of id(block)."""
     body = body_style(items)
     edges = sorted({round(it["rect"].x0, 1) for it in items if it["cls"] == "section-header" and it["lines"]
                     and sec_number(join_lines(it["lines"]))})
-    if not body or not edges:
+    ends = column_ends(items)
+    if not body or not edges or not ends:
         return set()
     live = [it for it in items if not it.get("owned") and it["lines"]]
     out = set()
@@ -1215,7 +1247,8 @@ def indented_headings(items):
         if it["cls"] != "section-header":
             continue
         x = it["rect"].x0
-        edge = max((e for e in edges if e <= x + 1.5), default=None)
+        left = max((e for e in ends if e < x), default=float("-inf"))      # the end of the column to its left
+        edge = max((e for e in edges if left < e <= x + 1.5), default=None)
         if edge is None or x - edge < body[1]:
             continue
         near = [live[j] for j in (k - 1, k + 1) if 0 <= j < len(live)]
