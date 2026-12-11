@@ -1,0 +1,2 @@
+# The SCOWL word list is kept byte for byte as released (CRLF line ends); its SHA-256 is in harness/data/README.md.
+agent/subagents/extractor/sandbox/workspace/paper_extract/harness/data/en_US.txt -text
