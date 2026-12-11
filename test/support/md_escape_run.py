@@ -3,8 +3,9 @@ raw-text scans, or time escape on hostile shapes.
 
 usage: md_escape_run.py <harness dir> escape <cases.json>   each case [text, line_start, before]: prints the outputs
        md_escape_run.py <harness dir> scan <docs.json>      prints, for each document, what the scans find in it
-       md_escape_run.py <harness dir> time <shapes.json>    each shape [unit, line_start, before]: prints, for each,
-                                                            escape's time on 4n repeats over its time on n
+       md_escape_run.py <harness dir> time <shapes.json>    each shape [unit, line_start, before, head?, tail?]:
+                                                            prints, for each, escape's time on head + 4n repeats +
+                                                            tail over its time on head + n repeats + tail
 """
 import json
 import sys
@@ -30,9 +31,9 @@ def scans(doc):
     return found
 
 
-def ratio(unit, line_start, before, n=2000):
+def ratio(unit, line_start, before, head="", tail="", n=2000):
     def best(k):
-        text, out = unit * k, []
+        text, out = head + unit * k + tail, []
         for _ in range(5):
             t = time.perf_counter()
             md_escape.escape(text, line_start, before)
@@ -49,6 +50,6 @@ if mode == "escape":
 elif mode == "scan":
     print(json.dumps([scans(d) for d in items]))
 elif mode == "time":
-    print(json.dumps([ratio(u, ls, b) for u, ls, b in items]))
+    print(json.dumps([ratio(*shape) for shape in items]))
 else:
     sys.exit(f"unknown mode {mode}")

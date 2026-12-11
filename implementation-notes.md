@@ -2336,15 +2336,17 @@ The PDF route's paragraph text had three defects, all listed in the PR #38 revie
   address grammar exactly would avoid that in micromark only: other viewers (cmark-gfm) end addresses at other
   characters, and where a run only looks like an address to one viewer, that viewer would show the reference decoded.
   Every backslash is doubled, inside such runs too.
-- Code spans follow CommonMark's backtick-run rule with two limits: a span never pairs across a line that gets a block
-  escape (its content would show the backslash), and a backtick run inside a run that may hold an address never opens
-  one (the address may take it). Every backtick run that opens no span is escaped, so a viewer pairs the spans this
-  function kept and no others.
+- Code spans follow CommonMark's backtick-run rule with three limits: a span never pairs across a line that gets a
+  block escape (its content would show the backslash), nor across a line that starts with `<` (an HTML block start
+  ends the paragraph before spans are read, and inside a span the `<` would be copied as written; found in review),
+  and a backtick run inside a run that may hold an address never opens one (the address may take it). Every backtick
+  run that opens no span is escaped, so a viewer pairs the spans this function kept and no others.
 - Line starts: `#`, `>`, the list markers and the delimiter after a list number, `|` and a setext `=`; and `[` (a link
   reference or footnote definition would hide the printed line), a table delimiter row with no leading pipe, every
-  character of a fence's leading run, thematic breaks (`***`, `___`, `- - -`), and leading blanks dropped. Text that
-  may be a heading's has the first `#` of a trailing `#` run escaped, which a heading would drop as its closing
-  sequence.
+  character of a fence's leading run, thematic breaks (`***`, `___`, `- - -`), and leading blanks dropped. The block
+  patterns read a line without its trailing blanks, so no two blank runs in a pattern meet at its end (found in
+  review: `:-`, a long blank run and a letter took time quadratic in the run). Text that may be a heading's has the
+  first `#` of a trailing `#` run escaped, which a heading would drop as its closing sequence.
 - Rendering limits: inside a real URL, a backslash, a reference-shaped `&…;` or a backtick shows an extra backslash. A
   `<` that ends the text right after an address shows as `&#60;` in the link, and a reference-shaped run that ends an
   address is decoded. The numeric reference after a `<` appears only in a run that may hold an address, and reaches
@@ -2377,16 +2379,18 @@ The PDF route's paragraph text had three defects, all listed in the PR #38 revie
     starts and HTML first on a line (`tag_starts`, `line_starts` on `_raw`), and `paper_hidden_html` once #76 adds it.
   - Each rule's exact output; addresses with query separators unchanged and linked; `<BUILD_PLAN>`, `<BUILD-PLAN>`,
     `<!-- plan`, `<script>` and `<div class=a>` as text over a fence two lines below (unescaped, the last four open an
-    HTML block that takes in the fence); the rendering limits; code spans kept; time linear in the text's length on 11
-    inputs that a scan per character would make quadratic.
-- Mutants: 30 changes to `md_escape.py`, each run against `test/md-escape.test.ts`, and each fails it.
+    HTML block that takes in the fence); the rendering limits; code spans kept; time linear in the text's length on 14
+    inputs that a scan per character or an ambiguous pattern would make quadratic.
+- Mutants: 32 changes to `md_escape.py`, each run against `test/md-escape.test.ts`, and each fails it.
   - `<`: written raw where `\<` belongs, no escape before punctuation, no `<<` case, no numeric reference, no `&#60;`
     at the end.
   - Address runs: split at every JavaScript space; `mailto:` and `xmpp:` not markers; no `before` read as no address;
     a marker tail of 1 (too short for a marker split across writes) and of 0 (keeps the whole text, so only the timing
     test fails it).
   - `&` references left raw, backslashes not doubled, `-->` left raw.
-  - Code spans paired in an address run or across an escaped line; unpaired backticks left raw.
+  - Code spans paired in an address run, across an escaped line or across a line that starts with `<`; unpaired
+    backticks left raw.
   - Line starts: `>`, `|`, `[`, ATX, bullet, ordered, thematic break, setext and delimiter rows each left unescaped;
     fences unescaped or escaped at their first character only; leading blanks kept; a heading's trailing `#` run
-    unescaped; code-span barriers at blank lines only.
+    unescaped; code-span barriers at blank lines only; block patterns that read a line's trailing blanks (only the
+    timing test fails it).

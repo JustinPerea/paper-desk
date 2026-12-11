@@ -33,6 +33,8 @@ function harness<T>(mode: string, items: unknown[]): T[] {
   }
 }
 type Case = [text: string, lineStart: boolean, before: string | null];
+/** A text built as head + the unit repeated + tail, for the timing test. */
+type Shape = [unit: string, lineStart: boolean, before: string | null, head?: string, tail?: string];
 const escapeAll = (cases: Case[]) => harness<string>("escape", cases);
 
 const html = (doc: string) => micromark(doc, { extensions: [gfm()], htmlExtensions: [gfmHtml()], allowDangerousHtml: true });
@@ -94,6 +96,8 @@ const PROBES = [
   // backticks and addresses
   "http://x.org/`<b>` now", "`a http://x.org/` <b>", "`x`http://x.org/<b>", "`http://x.org/<b>`", "`a` <b> `c`",
   "``a`b``", "`<b>`", "``<!-- x -->``", "`a\n# b`", "``a\n- b``", "`a\nb` <i>",
+  // a code span across a line that starts with < (an HTML block start ends the paragraph before spans are read)
+  "`a\n<script>x</script>`", "`a\n  <div>\nb`", "``a\n<!-- x\n``", "`a\n</p> b`", "`a\n<?x`", "`a\n<!X`",
   // references
   "&amp;", "&#60;", "&#x3c;", "&#X3C;", "&copy;", "&foo;", "& amp;", "&#;", "AT&T", "a&b=c", "&amp", "&#9999999;",
   // line starts
@@ -184,6 +188,10 @@ test("escape writes each rule's form", { skip }, () => {
     [["http://x.org/`<b>` now", false, " "], "http://x.org/\\`<&#98;>\\` now"],
     [["`a http://x.org/` b", true, null], "`a http://x.org/` b"],
     [["`a\n# b`", true, null], "\\`a\n\\# b\\`"],
+    [["`a\n<script>x</script>`", true, null], "\\`a\n\\<script>x<\\/script>\\`"],
+    [["`a\n  <div>\nb`", false, "see "], "\\`a\n\\<div>\nb\\`"],
+    [["`a\nb <i>`", true, null], "`a\nb <i>`"],
+    [[":-   ", true, null], "\\:-   "],
     [["``a``b`", true, null], "``a``b\\`"],
     [["  # x\n  1. y\n2) z\n> q", true, null], "\\# x\n1\\. y\n2\\) z\n\\> q"],
     [["[x]: y\n[^1]: n\n| a |", true, null], "\\[x]: y\n\\[^1]: n\n\\| a |"],
@@ -244,9 +252,11 @@ test("a printed comment, processing instruction or tag inside a code span stays 
 
 test("escape's time grows in step with the text's length on hostile shapes", { skip }, () => {
   // n and 4n repeats: about 4 times as long when linear, 16 when quadratic
-  const shapes: Case[] = [["`a", true, null], ["``a`", true, null], ["<a", false, null], ["http://x<a", false, " "],
+  const shapes: Shape[] = [["`a", true, null], ["``a`", true, null], ["<a", false, null], ["http://x<a", false, " "],
     ["\n# x", true, null], ["&amp;", true, null], ["`\n# ", true, null], ["`x\n", true, null], ["-|", true, null],
-    ["\\", true, null], ["mailto:", false, " "]];
+    ["\\", true, null], ["mailto:", false, " "], ["`a\n<", true, null],
+    // one line whose blanks a block pattern could split two ways before the x fails it
+    [" ", true, null, ":-", "x"], ["| - ", true, null, ":- ", "x"]];
   const ratios = harness<number>("time", shapes);
   ratios.forEach((r, k) => assert.ok(r < 8, `${JSON.stringify(shapes[k]![0])}: 4x the text took ${r.toFixed(1)} times as long`));
 });

@@ -15,8 +15,8 @@ Outside a code span the text itself makes:
 - `&` before a reference-shaped run (`&name;`, `&#digits;`, `&#xhex;`) is `\\&`, so the reference shows as printed.
 - Every backslash is doubled, so none escapes the character after it or makes a hard line break.
 - `-->` is written `--\\>`.
-- Backticks: a run that a later run of the same length closes, on lines with no block escape between them, makes a
-  code span as CommonMark pairs them, and the span is copied as written. Every other backtick is escaped. A run that
+- Backticks: a run that a later run of the same length closes, with no line between them that gets a block escape,
+  is blank or starts with `<`, makes a code span as CommonMark pairs them, and the span is copied as written. Every other backtick is escaped. A run that
   starts in a run that may hold a literal autolink is always escaped, since the address may take it.
 
 At the start of each line after a line ending, and of the first line with line_start (text that begins a line after
@@ -28,7 +28,8 @@ the writer's own prefix, such as `- ` or `> `):
   `---`, `___`), a setext underline (`===`, `---`), and the first character of a table delimiter row
   (`---|---`, `:-`). Every character of a leading run of three or more backticks or tildes is escaped, so no part of
   it opens a code fence. A code span never pairs across a line that gets one of these escapes, as its content would
-  show the backslash.
+  show the backslash, nor across a line that starts with `<`, which may start an HTML block before any span is read
+  and must get the `<` rules.
 - Line endings stay where they are. A blank line (only spaces and tabs) ends a paragraph and a container's text, and
   so does a line ending first in text that starts a line: a writer gives neither, and puts one line in a heading or a
   table cell.
@@ -74,12 +75,15 @@ _ORDERED = re.compile(r"[0-9]{1,9}(?=[.)](?:[ \t]|$))")
 _ATX = re.compile(r"#{1,6}(?=[ \t]|$)")
 _BULLET = re.compile(r"[-+*](?=[ \t]|$)")
 _BREAK = re.compile(r"(?:\*[ \t]*){3,}$|(?:-[ \t]*){3,}$|(?:_[ \t]*){3,}$")
-_SETEXT = re.compile(r"(?:=+|-+)[ \t]*$")
-_DELIMITER = re.compile(r"\|?[ \t]*:?-+:?[ \t]*(?:\|[ \t]*:?-+:?[ \t]*)*\|?[ \t]*$")
+_SETEXT = re.compile(r"(?:=+|-+)$")
+_DELIMITER = re.compile(r"\|?[ \t]*:?-+:?[ \t]*(?:\|[ \t]*:?-+:?[ \t]*)*\|?$")
 
 
 def _block_escapes(s, q, e):
     """The positions in s to escape so that the line whose text (after leading blanks) is s[q:e] starts no block."""
+    # the patterns read the line without its trailing blanks, so no two blank runs in a pattern meet at its end
+    while e > q and s[e - 1] in _BLANK:
+        e -= 1
     if q >= e:
         return []
     if s[q] in ">|[":
@@ -103,7 +107,7 @@ def escape(text, line_start=False, before=None):
     s, n = text, len(text)
 
     # each line start: where its text begins once its blanks are dropped, the escapes that keep it from starting a
-    # block, and whether a code span may pair across it (not past an escape or a blank line)
+    # block, and whether a code span may pair across it
     content, marks, barriers = {}, set(), []
     for p in ([0] if line_start else []) + [m.end() for m in _LINE_END.finditer(s)]:
         q = p
@@ -114,7 +118,9 @@ def escape(text, line_start=False, before=None):
         content[p] = q
         found = _block_escapes(s, q, e)
         marks.update(found)
-        if found or q == e:
+        # a line that may start a block bounds code spans: one that gets an escape, a blank line, and one that starts
+        # with < (an HTML block start interrupts a paragraph, and in a code span the < would be copied as written)
+        if found or q == e or s[q] == "<":
             barriers.append(q)
 
     # text that does not start a line may be a heading's: a run of # that ends its first line after a blank (or the
