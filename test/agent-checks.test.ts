@@ -240,7 +240,7 @@ test("a data file fails without code measurements to check it, with unknown fiel
 });
 
 test("a data file's chart is one of its figure's own files, matched by its exact stem or one page or trimmed copy", { skip: !hasPython }, () => {
-  const c = run().charts;
+  const c = run().charts as Record<string, Verdict>;
   // two page copies match the whole file's name: neither is chosen, so nothing is measured
   assert.deepEqual(at(c, "two page charts and a data file naming the whole file").fails, ["figure 1 data"]);
   assert.match(at(c, "two page charts and a data file naming the whole file").report.join("\n"), /has nothing measured by code/);
@@ -253,7 +253,7 @@ test("a data file's chart is one of its figure's own files, matched by its exact
   assert.deepEqual(at(c, "trimmed single-page figure, data naming no source").fails, []);
   // the agent copying that name is refused like any agent-written ".." name: only code's own manifest entry passes
   assert.deepEqual(at(c, "data naming the manifest's name for a TeX copy").fails, ["figure 1 data"]);
-  assert.match(at(c, "data naming the manifest's name for a TeX copy").report.join("\n"), /has nothing measured by code/);
+  assert.match(at(c, "data naming the manifest's name for a TeX copy").report.join("\n"), /not this figure's/);
 });
 
 test("a raster value counts only when pixels confirm it; a dispute excuses nothing", { skip: !hasPython }, () => {
