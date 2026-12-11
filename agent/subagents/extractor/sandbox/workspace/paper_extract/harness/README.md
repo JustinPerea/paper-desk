@@ -550,8 +550,9 @@ bare "error" passes, as in test error or error bars).
   checked on the image may be listed in `agent/ocr_misreads.json`, but it excuses nothing. A figure that prints no
   line in its text layer and in whose image OCR reads no such word at 80+ (an icon, a photo, a logo), or whose image
   OCR could not read, has nothing a transcription could be checked against: a transcription of it fails
-  (`figure N text unchecked`), and the worklist asks for none. Each run writes those figures to
-  `check/figure_reference.json` (beside `out/`, not published). In a vector figure, a word OCR reads that is a whole part of a word in the
+  (`figure N text unchecked`), and the worklist asks for none. Each run writes every figure with no printed line to
+  `check/figure_reference.json` (beside `out/`, not published), with how many words of the paper OCR reads in it
+  (`null` when OCR did not run); the ones with none are those with nothing to check. In a vector figure, a word OCR reads that is a whole part of a word in the
   figure's text layer counts as in the text layer, because OCR can split one printed word in two (2611.33791
   Figure 4's label "LlamaExtract" is read as "Mama" and "Extract"). A part is a run of 4+ letters, cut at a
   camelCase boundary as well as at hyphens, digits and other non-letters; a word that is only a piece of a printed word, such as

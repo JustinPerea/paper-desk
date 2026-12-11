@@ -2007,9 +2007,10 @@ the coordinator's rulings.
   paper OCR reads in its image at fail confidence; `null` when OCR did not run). A figure with neither has nothing a
   transcription could be checked against, so a transcription of it fails (`figure N text unchecked`) and the worklist
   asks for none. No image, a page the PDF lacks and a box that is no box count as nothing to check by, for that
-  figure only. Each run writes those figures to `check/figure_reference.json`
-  (`{"version": 1, "figures": {"<id>": {"printed_lines": 0, "ocr_words": 0 | null}}}`), beside `out/` and never
-  published; the figure step reads it to write no transcription for them. An id is the manifest's when it is a
+  figure only. Each run writes every figure with no printed line to `check/figure_reference.json`
+  (`{"version": 1, "figures": {"<id>": {"printed_lines": 0, "ocr_words": <count> | null}}}`), beside `out/` and never
+  published; those with `ocr_words` 0 or `null` have nothing to check, and the figure step reads the file to write no
+  transcription for them. An id is the manifest's when it is a
   non-empty string, else `fig<number>`; an id two figures share gets no entry. `figure_reference` switches to the
   shared `figure_id` when the id grammar lands. The worklist reads the file only in that shape.
 - **`owned.py`** holds the folder and file rules the OCR cache had (a folder of the validator's own: mode 0700,
