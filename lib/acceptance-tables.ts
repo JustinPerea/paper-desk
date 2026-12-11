@@ -197,23 +197,56 @@ export function unescapeMarkdown(s: string): string {
   return s.replace(/\\([\x21-\x2f\x3a-\x40\x5b-\x60\x7b-\x7e])/g, "$1");
 }
 
+const MD_SPACE = /\s/u;
+const MD_PUNCT = /[\p{P}\p{S}]/u;
+
 /**
- * A bundle cell as it renders: emphasis (`**…**`, `*…*`, and `__…__`, `_…_` outside a word) and code spans unwrapped,
- * then the escapes undone. Only paired markers go, so a printed asterisk ("419*") and an underscore inside a word
- * ("output_type", "q_{ℒ}") stay. The truth records the words, not their weight.
+ * Removes the emphasis delimiter runs of `s` that CommonMark pairs: a run of `*` or `_` opens when it is
+ * left-flanking and closes when it is right-flanking (for `_`, not inside a word), and an opener pairs with the next
+ * closer of the same character and length. So "5.1*–6.2*" and "419*" keep their stars: a star after a digit and
+ * before punctuation or the end can't open.
+ */
+function unwrapEmphasis(s: string): string {
+  const runs: Array<{ at: number; len: number; ch: string; open: boolean; close: boolean }> = [];
+  for (let i = 0; i < s.length; ) {
+    const ch = s[i] as string;
+    if ((ch !== "*" && ch !== "_") || (i > 0 && s[i - 1] === "\\")) {
+      i++;
+      continue;
+    }
+    let n = 1;
+    while (s[i + n] === ch) n++;
+    const before = i > 0 ? (s[i - 1] as string) : " ";
+    const after = i + n < s.length ? (s[i + n] as string) : " ";
+    const left = !MD_SPACE.test(after) && (!MD_PUNCT.test(after) || MD_SPACE.test(before) || MD_PUNCT.test(before));
+    const right = !MD_SPACE.test(before) && (!MD_PUNCT.test(before) || MD_SPACE.test(after) || MD_PUNCT.test(after));
+    const open = ch === "*" ? left : left && (!right || MD_PUNCT.test(before));
+    const close = ch === "*" ? right : right && (!left || MD_PUNCT.test(after));
+    runs.push({ at: i, len: n, ch, open, close });
+    i += n;
+  }
+  const drop = new Set<number>();
+  const openers: typeof runs = [];
+  for (const r of runs) {
+    let k = -1;
+    if (r.close) for (let q = openers.length - 1; q >= 0 && k < 0; q--) if (openers[q]?.ch === r.ch && openers[q]?.len === r.len) k = q;
+    if (k >= 0) {
+      const o = openers[k] as (typeof runs)[number];
+      for (let u = 0; u < o.len; u++) drop.add(o.at + u);
+      for (let u = 0; u < r.len; u++) drop.add(r.at + u);
+      openers.splice(k);
+    } else if (r.open) openers.push(r);
+  }
+  return Array.from(s, (c, i) => (drop.has(i) ? "" : c)).join("");
+}
+
+/**
+ * A bundle cell as it renders: code spans and paired emphasis (CommonMark's flanking rules) unwrapped, then the
+ * escapes undone. A printed asterisk ("419*", footnote stars on both numbers of a ratio) and an underscore inside a
+ * word ("output_type", "q_{ℒ}") stay. The truth records the words, not their weight.
  */
 export function renderedCell(s: string): string {
-  let t = s.replace(/(?<!\\)`([^`]+)`/g, "$1");
-  let prev = "";
-  while (prev !== t) {
-    prev = t;
-    t = t
-      .replace(/(?<!\\)\*\*(?=\S)([\s\S]*?[^\s\\])\*\*/g, "$1")
-      .replace(/(?<![\\\p{L}\p{N}])__(?=\S)([\s\S]*?[^\s\\])__(?![\p{L}\p{N}])/gu, "$1")
-      .replace(/(?<![\\*])\*(?=[^\s*])([\s\S]*?[^\s\\*])\*(?!\*)/g, "$1")
-      .replace(/(?<![\\\p{L}\p{N}])_(?=[^\s_{])([\s\S]*?[^\s\\_])_(?![\p{L}\p{N}])/gu, "$1");
-  }
-  return unescapeMarkdown(t);
+  return unescapeMarkdown(unwrapEmphasis(s.replace(/(?<!\\)`([^`]+)`/g, "$1")));
 }
 
 /** Rows of every pipe grid in a part file, raw cell text, separator rows and rows with no text left out. */
@@ -368,16 +401,24 @@ function cellMismatches(g: TableGridTruth, rows: string[][], head: number): stri
     const j0 = s.column - 1;
     if (wrong.has(j0)) continue;
     const label = truthHead[r0]?.cells[j0] ?? "";
-    const at = headerRun(rows, head, j0, truthHead, r0 + 1)?.used.at(-1);
-    if (at === undefined) continue;
+    const span = `columns ${s.column}-${s.column + s.columns - 1}`;
+    // no run of grid rows holds the label alone: it shares a cell with what is printed under it
+    const run = headerRun(rows, head, j0, truthHead, r0 + 1);
+    const at = run?.used.at(-1);
+    if (at === undefined) {
+      out.push(`header, column ${s.column}: ${quote(label)}, which spans ${span}, shares a grid cell with the label under it`);
+      continue;
+    }
     for (let c = j0; c < j0 + s.columns; c++) {
       if (wrong.has(c)) continue;
       for (let r = r0 + 1; r < g.header_rows; r++) {
         const sub = truthHead[r]?.cells[c] ?? "";
         if (sub.trim() === "") continue;
-        const below = headerRun(rows, head, c, truthHead, r)?.next;
-        if (below !== undefined && below <= at) {
-          out.push(`header, column ${c + 1}: ${quote(sub)} on grid row ${below + 1}, not below ${quote(label)} (row ${at + 1}), which spans columns ${s.column}-${s.column + s.columns - 1}`);
+        const below = headerRun(rows, head, c, truthHead, r);
+        if (below === null) {
+          out.push(`header, column ${c + 1}: ${quote(sub)} shares a grid cell with the text above it, under ${quote(label)}, which spans ${span}`);
+        } else if (below.next !== undefined && below.next <= at) {
+          out.push(`header, column ${c + 1}: ${quote(sub)} on grid row ${below.next + 1}, not below ${quote(label)} (row ${at + 1}), which spans ${span}`);
         }
       }
     }

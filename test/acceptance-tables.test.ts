@@ -269,6 +269,10 @@ describe("a label that spans columns sits above what it heads", () => {
     const v = run([["", "B", "C"], ["Group", "", ""], ["x", "1", "2"]]);
     ok(!v.pass && /^2 of 9 cells differ: header, column 2: "B" on grid row 1, not below "Group" \(row 2\), which spans columns 1-3; header, column 3: "C"/.test(v.reason), v.reason);
   });
+  it("fails a sub-label that shares its spanning label's cell", () => {
+    const v = cells([["", "Quality score Lead", ""], ["Subtask", "", "Worker"], ["Planning", "8.2", "6.4"]]);
+    ok(!v.pass && /header, column 2: "Quality score", which spans columns 2-3, shares a grid cell with the label under it/.test(v.reason), v.reason);
+  });
   it("fails a sub-label set beside its spanning label", () => {
     const v = cells([["", "Quality score", "Worker"], ["Subtask", "Lead", ""], ["Planning", "8.2", "6.4"]]);
     ok(!v.pass && /column 3: "Worker" on grid row 1/.test(v.reason), v.reason);
@@ -416,6 +420,11 @@ describe("bundle cells are read as they render", () => {
     equal(renderedCell("q_{ℒ} and q_{𝒲}"), "q_{ℒ} and q_{𝒲}");
     equal(renderedCell("snake_case_name"), "snake_case_name");
     equal(renderedCell("\\*not emphasis\\*"), "*not emphasis*");
+    equal(renderedCell("12*/31*"), "12*/31*");
+    equal(renderedCell("5.1*–6.2*"), "5.1*–6.2*");
+    equal(renderedCell("0.5**/0.6**"), "0.5**/0.6**");
+    equal(renderedCell("**0.5**/**0.6**"), "0.5/0.6");
+    equal(renderedCell("*a* b *c*"), "a b c");
   });
   it("table-cells passes a bold or monospace cell and still fails a lost asterisk", () => {
     const truth: TableGridTruth = {
