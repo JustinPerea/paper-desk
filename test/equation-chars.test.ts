@@ -1,0 +1,58 @@
+import assert from "node:assert/strict";
+import { dirname, join, resolve } from "node:path";
+import { test } from "node:test";
+import { fileURLToPath } from "node:url";
+import { hasPython, runPython } from "./support/python";
+
+/**
+ * Two characters in equations. A sum is the operator ∑ (U+2211) and a product ∏ (U+220F), never the Greek letters
+ * Σ and Π, so a display holding a sum and a covariance Σ keeps them apart; TeX's cmex font prints the sum as "P" or
+ * "X", the PDF route maps it, and the TeX route renders \sum. And a spacing accent TeX draws over a glyph (¯ before c
+ * for \bar{c}) becomes that glyph's combining mark, c + U+0304, in the glyph string, the layout and the text.
+ * test/support/equation-chars.py runs the vendored harness on small synthetic displays.
+ */
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const HARNESS = join(ROOT, "agent/subagents/extractor/sandbox/workspace/paper_extract/harness");
+const MACRON = String.fromCodePoint(0x304);
+const SUM = String.fromCodePoint(0x2211); // N-ARY SUMMATION
+const SIGMA = String.fromCodePoint(0x3a3); // GREEK CAPITAL LETTER SIGMA
+
+type Out = {
+  pdf_sum_sigma: string;
+  pdf_glyphs: string;
+  tex_sum_sigma: string;
+  pdf_log_sum: string;
+  pdf_macron: string;
+  text_macron: string[];
+  text_macron_raw: string[];
+};
+
+function run(): Out {
+  const r = runPython([join(ROOT, "test/support/equation-chars.py"), HARNESS]);
+  assert.equal(r.status, 0, r.stderr);
+  return JSON.parse(r.stdout) as Out;
+}
+
+const skip = !hasPython && "no python3 on this machine";
+
+test("a sum and a covariance Σ stay two different characters on both routes", { skip }, () => {
+  const out = run();
+  assert.equal(out.pdf_sum_sigma, "∑_i Σ_{ii}x_i", "PDF route, layout from glyph positions");
+  assert.equal(out.pdf_glyphs, "∑ i Σ ii x i", "PDF route, glyphs in text order");
+  assert.equal(out.tex_sum_sigma, "∑_i Σ_{ii} x_i", "TeX route, texmath");
+  for (const s of [out.pdf_sum_sigma, out.pdf_glyphs, out.tex_sum_sigma]) {
+    assert.ok(s.includes(SUM) && s.includes(SIGMA), s);
+  }
+});
+
+test("a sum keeps the space the text layer prints before it (log ∑_y)", { skip }, () => {
+  // TeX's thin space after \log is narrower than the layout's gap test; the letter Σ followed the text layer, and ∑ does too
+  assert.equal(run().pdf_log_sum, "log ∑_y x");
+});
+
+test("a bar drawn over c becomes c + U+0304, in the layout and in the text", { skip }, () => {
+  const out = run();
+  assert.deepEqual(out.text_macron_raw, ["¯", "c", "W"], "the text layer gives the bar first, in a span of its own");
+  assert.equal(out.pdf_macron, `c${MACRON}_W`);
+  assert.deepEqual(out.text_macron, [`c${MACRON}`, "W"], "the bar's span is left empty and dropped");
+});

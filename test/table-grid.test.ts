@@ -294,7 +294,8 @@ test("cells: a cell's lines join as the paper's paragraphs do", { skip }, () => 
   const c = run()["cell-joins"]!;
   assert.deepEqual(c.rows[0], ["Approach", "Routing", "Notes"]);
   assert.deepEqual([c.rows[1]![0], c.rows[1]![2], c.rows[2]![0], c.rows[2]![2]], c.joined);
-  assert.deepEqual([c.rows[1]![0], c.rows[1]![2], c.rows[2]![0]], ["Model-card-based", "descriptions only", "Terminal-Bench"]);
+  // "coer-" + "cion": the paper prints neither form elsewhere, and the word list has "coercion" (27106 Table 4)
+  assert.deepEqual(c.joined, ["Model-card-based", "descriptions only", "Terminal-Bench", "coercion checks"]);
   assert.deepEqual([c.rows[1]![1], c.rows[2]![1]], ["Static", "Dynamic"]);
   cells("2611.33791v1 Table 1", [10, 8], [[1, 3, "Cross-references"]]);
 });
