@@ -44,6 +44,10 @@ UNKNOWN_RULE = "word pieces joined to a glyph the PDF maps to no character (⍰)
 # like free-form into "freeform") and merges side-by-side captions; PyMuPDF keeps both as printed.
 
 _doc = pymupdf.open(PDF)
+# The sum and product signs this PDF's text layer prints as themselves (an OpenType math font). TeX's cmex font prints
+# them as the letters P and Q instead, and strip_md maps the bundle's ∑ and ∏ to those letters only where the PDF
+# doesn't print the sign itself. The bundle writes a sum as ∑ and a product as ∏, never as the letters Σ and Π.
+PRINTED_OPS = {c for c in "∑∏" if any(c in page.get_text() for page in _doc)}
 _marks = footnote_marks(_doc)
 n_marks = sum(len(v) for v in _marks.values())
 sidecars = " ".join(p.read_text() for p in (O / "tables").glob("*.csv"))
@@ -77,10 +81,12 @@ def strip_md(t, stack_sep=" ", stack_lead=""):
     # raised marks; after a one-letter base (n^{2}) it is math and stays
     t = re.sub(r"(?<=[A-Za-z]{3})\^\{[\d,–\-*†‡ ]+\}", "", t)
     t = re.sub(r"\b10\.\d{4,9}/\S+|https?://\S+", lambda m: m.group(0).replace("_", " "), t)  # DOIs/URLs: _ is not a subscript
-    t = re.sub(r"[Σ∑](?=(?:_(?:\{[^{}]*\}|\w+))?\^)", "P", t)  # an upper limit prints glued to the sum: Σ_{i=1}^{d_k} → "Pdk i 1"
-    t = re.sub(r"[Σ∑]", " P ", t)                               # cmex summation glyph extracts as "P"
-    t = re.sub(r"[Π∏](?=(?:_(?:\{[^{}]*\}|\w+))?\^)", "Q", t)  # and the product as "Q": ∏_{i=1}^j α → "Qj i=1 α"
-    t = re.sub(r"[Π∏]", " Q ", t)
+    # cmex prints the sum as "P" and the product as "Q", an upper limit glued on: ∑_{i=1}^{d_k} → "Pdk i 1",
+    # ∏_{i=1}^j α → "Qj i=1 α". The letters Σ and Π print as themselves ("density Σ", "rents Π") and stay.
+    for op, code in (("∑", "P"), ("∏", "Q")):
+        if op not in PRINTED_OPS:
+            t = re.sub(rf"{op}(?=(?:_(?:\{{[^{{}}]*\}}|\w+))?\^)", code, t)
+            t = t.replace(op, f" {code} ")
     # a script inside a braced script prints with it: σ_i^{C_{sw}} → σ_i^{Csw}, so the stacked rule below sees it
     while (t2 := re.sub(r"(\{[^{}]*?)[_^]\{([^{}]*)\}", r"\1\2", t)) != t:
         t = t2

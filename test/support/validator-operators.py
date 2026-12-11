@@ -2,7 +2,9 @@
 
 Usage: python3 -I -B validator-operators.py <harness dir>. Prints JSON:
   text     for each [paper.md text, the PDF's text layer]: norm(strip_md(...)) of the first and norm(...) of the second,
-           the word tokens validate.py's text accounting compares
+           the word tokens validate.py's text accounting compares, for a PDF set in TeX's fonts (cmex prints the signs
+           as P and Q)
+  printed  the same for a PDF whose text layer prints ∑ and ∏ (validate.PRINTED_OPS)
   meaning  for each [LaTeX, agent block]: "OK" or "FAIL" from meaning.check_equations on the TeX route
 validate.py is a script that opens a paper when imported, so strip_md, norm and the helpers they call are loaded
 from its source on their own (ast); nothing else in it runs. meaning.py needs PyMuPDF only for types it does not use
@@ -22,18 +24,19 @@ keep = [n for n in ast.parse(src).body
         or isinstance(n, ast.Assign) and any(isinstance(t, ast.Name) and t.id in names
                                              or isinstance(t, ast.Tuple) and any(getattr(e, "id", "") in names for e in t.elts)
                                              for t in n.targets)]
-v = {"re": re, "unicodedata": unicodedata}
+v = {"re": re, "unicodedata": unicodedata, "PRINTED_OPS": set()}  # a cmex PDF: no ∑ or ∏ in its text layer
 exec(compile(ast.Module(body=keep, type_ignores=[]), "validate.py", "exec"), v)
 
 TEXT = [
     # 2611.33896v1 p5: π_{b,j} = ∏_{i=1}^{j} α_{b,i}; the PDF route lays the limits out as ^j_{i}=1, the text
     # layer prints the cmex product as "Q" with its upper limit glued to it
     ["πb,j = ∏^j_{i}=1 α_{b,i}", "πb,j = Qj i=1 αb,i"],
-    ["πb,j = Π^j_{i}=1 α_{b,i}", "πb,j = Qj i=1 αb,i"],
+    # the letter Π is a letter: the text layer prints it as Π, which norm drops, so it must not become a word
+    ["profits Π taxed at τ_Π, a share s_Π = Π/Y", "profits Π taxed at τΠ, a share sΠ = Π/Y"],
     ["∏_{i=1}^{j} α_{b,i}", "Qj i=1 αb,i"],
-    # a sum: Σ_{i=1}^{d_k} prints "Pdk i 1" (validate.py's own example), as the letter or the operator
-    ["Σ_{i=1}^{d_k} x", "Pdk i 1 x"],
+    # a sum: ∑_{i=1}^{d_k} prints "Pdk i 1" (validate.py's own example); the letter Σ prints as Σ (2611.34867 p3)
     ["∑_{i=1}^{d_k} x", "Pdk i 1 x"],
+    ["the surface density Σ(r)∝r^{-1} exp", "the surface density Σ(r) ∝ r−1 exp"],
     ["log ∑_y π(y)", "log P y π(y)"],
 ]
 
@@ -55,7 +58,17 @@ MEANING = [
     [r"\sum_{i=1}^n x_i", "∑_{i=1}^n x_i"],
     [r"\prod_{k=1}^K x_k", "∑_{k=1}^K x_k"],
 ]
+# a PDF set in an OpenType math font prints ∑ and ∏ themselves (2611.26897v1 p21: d_in(K) = … ∑_{{r,r′}⊆K} sim),
+# which norm drops on both sides
+PRINTED = [
+    ["are d_{in}(K) = ∑_{{r,r′}⊆K}sim(r,r′), so", "are din(K) = ∑ {r,r′}⊆K sim(r,r′), so"],
+    ["the odds ∏_{i}p_i of", "the odds ∏ i pi of"],
+]
+text = [[v["norm"](v["strip_md"](md)), v["norm"](pdf)] for md, pdf in TEXT]
+v["PRINTED_OPS"] = {"∑", "∏"}
+printed = [[v["norm"](v["strip_md"](md)), v["norm"](pdf)] for md, pdf in PRINTED]
 print(json.dumps({
-    "text": [[v["norm"](v["strip_md"](md)), v["norm"](pdf)] for md, pdf in TEXT],
+    "text": text,
+    "printed": printed,
     "meaning": [check(t, b) for t, b in MEANING],
 }, ensure_ascii=False))
