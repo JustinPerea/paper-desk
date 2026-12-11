@@ -45,7 +45,6 @@ import {
   USERNS_OFF,
   UTIL_LINUX_VERSION,
 } from "../agent/subagents/extractor/sandbox/sandbox";
-import { MEASURE_MARK } from "../agent/subagents/extractor/sandbox/measure";
 
 /**
  * The extractor's sandbox: what its template installs, how it is pinned, and how sessions open it. eve's template key
@@ -244,7 +243,7 @@ test("the template ends with the harness home and HOME root's, and its smoke run
  * prepare itself against a stand-in that records what it is sent: every command exits 0, and the read check's files
  * are made and read back as the sandbox would. `lose` cuts each read's stdout, as a transport that dropped bytes would.
  */
-async function recordPrepare(lose = 0, signalExit = 137, measureFails = false, failText?: string, signalMs = 0): Promise<string[]> {
+async function recordPrepare(lose = 0, signalExit = 137, failText?: string, signalMs = 0): Promise<string[]> {
   const sent: string[] = [];
   let clock = Date.now();
   const now = mock.method(Date, "now", () => clock);
@@ -252,7 +251,6 @@ async function recordPrepare(lose = 0, signalExit = 137, measureFails = false, f
   const box = {
     run: async ({ command }: { command: string }) => {
       sent.push(command);
-      if (measureFails && command.includes(MEASURE_MARK)) throw new Error("measurement transport failed");
       const text = core.unprivilegedText(command);
       if (failText !== undefined && (text === failText || command === failText)) return { exitCode: 4, stdout: "", stderr: "" };
       if (text === SIGNAL_CHECK) {
@@ -289,11 +287,8 @@ async function recordPrepare(lose = 0, signalExit = 137, measureFails = false, f
   return sent;
 }
 
-/** The print-only measurements (measure.ts), removed before the branch merges, are left out of the checks below. */
-const isMeasure = (c: string) => c.includes(MEASURE_MARK);
-
 test("after the lock-down, prepare sends every command through unprivileged() but the network probe and the leftover check", async () => {
-  const sent = (await recordPrepare()).filter((c) => !isMeasure(c));
+  const sent = await recordPrepare();
   const lockdown = sent.indexOf(LOCKDOWN_COMMANDS.at(-1)!);
   assert.ok(lockdown > 0 && sent.slice(lockdown - LOCKDOWN_COMMANDS.length + 1, lockdown + 1).join("\n") === LOCKDOWN_COMMANDS.join("\n"));
   const after = sent.slice(lockdown + 1);
@@ -329,7 +324,7 @@ test("after the lock-down, prepare sends every command through unprivileged() bu
 test("the template build writes to the inbox through eve's writeFiles and stages it with the server's own command", async () => {
   assert.equal(INBOX_CHECK_STAGE, core.stageCommand("inbox-check", createHash("sha256").update(INBOX_CHECK_BYTES).digest("hex")));
   assert.equal(`${PDF_INBOX}/paper.pdf`, core.INBOX_PDF);
-  const sent = (await recordPrepare()).filter((c) => !isMeasure(c));
+  const sent = await recordPrepare();
   const at = sent.indexOf(`<write ${core.INBOX_PDF}>`);
   assert.ok(at > sent.indexOf(NETWORK_PROBE));
   // sealed right after the write, as the server does, then staged by a wrapped command and extract/ removed
@@ -337,16 +332,16 @@ test("the template build writes to the inbox through eve's writeFiles and stages
   assert.deepEqual(sent.slice(at + 2, at + 4).map((c) => core.unprivilegedText(c)), [INBOX_CHECK_STAGE, "rm -rf extract"]);
   assert.ok(sent.indexOf(core.unprivileged(SMOKE_COMMAND, SMOKE_SECONDS)) > at + 3, "before the smoke run, whose scan then sees the sealed inbox");
   // a seal that fails fails the build
-  await assert.rejects(recordPrepare(0, 137, false, INBOX_SEAL), (e: Error) => e.message.startsWith(`extract sandbox prepare failed: ${INBOX_SEAL.slice(0, 200)}\n`));
+  await assert.rejects(recordPrepare(0, 137, INBOX_SEAL), (e: Error) => e.message.startsWith(`extract sandbox prepare failed: ${INBOX_SEAL.slice(0, 200)}\n`));
   // a stage that fails fails the build
   const stage = core.unprivileged(INBOX_CHECK_STAGE, SMOKE_SECONDS);
-  await assert.rejects(recordPrepare(0, 137, false, INBOX_CHECK_STAGE), (e: Error) => e.message.startsWith(`extract sandbox prepare failed: ${stage.slice(0, 200)}\n`));
+  await assert.rejects(recordPrepare(0, 137, INBOX_CHECK_STAGE), (e: Error) => e.message.startsWith(`extract sandbox prepare failed: ${stage.slice(0, 200)}\n`));
 });
 
 test("the signal check must end within 30 s: one that ends later fails the build, one that ends sooner passes", async () => {
   assert.equal(SIGNAL_CHECK_MAX_MS, 30_000);
-  await assert.rejects(recordPrepare(0, 137, false, undefined, SIGNAL_CHECK_MAX_MS + 1), new RegExp(`the signal check ended with 137 after ${SIGNAL_CHECK_MAX_MS + 1} ms`));
-  const sent = await recordPrepare(0, 137, false, undefined, SIGNAL_CHECK_MAX_MS - 1000);
+  await assert.rejects(recordPrepare(0, 137, undefined, SIGNAL_CHECK_MAX_MS + 1), new RegExp(`the signal check ended with 137 after ${SIGNAL_CHECK_MAX_MS + 1} ms`));
+  const sent = await recordPrepare(0, 137, undefined, SIGNAL_CHECK_MAX_MS - 1000);
   assert.equal(sent.at(-1), LEFTOVER_CHECK);
   // it stops every process it may signal before its own group, since stopping its own group stops it
   assert.ok(SIGNAL_CHECK.endsWith("kill -STOP -1; kill -STOP 0; sleep 600"));
@@ -412,20 +407,6 @@ test("the smoke run checks pid 1, descriptors 0 to 2, /dev and /sys, PATH, the l
     ["BASH_ENV and ENV", ['test -z "${BASH_ENV-}" && test -z "${ENV-}" || { echo "BASH_ENV or ENV is set"; exit 1; }']],
   ];
   for (const [check, parts] of checks) for (const part of parts) assert.equal(SMOKE_COMMAND.split(part).length, 2, `${check}: ${part}`);
-});
-
-test("the print-only measurements run after the network probe and before the smoke run, and never fail the build", async () => {
-  const sent = await recordPrepare();
-  const marked = sent.map((c, i) => (isMeasure(c) ? i : -1)).filter((i) => i >= 0);
-  assert.equal(marked.length, 5);
-  assert.deepEqual(marked, [marked[0]!, marked[0]! + 1, marked[0]! + 2, marked[0]! + 3, marked[0]! + 4], "one run of them, back to back");
-  assert.equal(sent[marked[0]! - 1], NETWORK_PROBE);
-  assert.equal(sent[marked.at(-1)! + 1], FILTER_CONTROL, "before every check that fails the build");
-  // the first runs as the template build's own command, the others through the server's wrapper
-  assert.deepEqual(marked.map((i) => core.unprivilegedParts(sent[i]!) !== null), [false, true, true, true, true]);
-  // a run that throws and a write that is refused are printed, and the build goes on
-  const failing = await recordPrepare(0, 137, true);
-  assert.equal(failing.at(-1), LEFTOVER_CHECK);
 });
 
 test("the template build reads a 5 MiB file and a full batch back with the server's read command, and fails if a byte is lost", async () => {
