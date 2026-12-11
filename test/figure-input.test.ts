@@ -417,3 +417,68 @@ test("a chart file that is not JSON, or not a chart file, refuses its figure onl
   assert.deepEqual(await figureInputs(reader({ "work/manifest.json": "{figures: NaN" })), { figures: [], refused: [], error: "work/manifest.json is not valid JSON" });
   assert.deepEqual(await figureInputs(reader({ "work/manifest.json": '{"figures": {}}' })), { figures: [], refused: [], error: "work/manifest.json has no figure list" });
 });
+
+test("an entry with no id and no number is refused on its own, not as a duplicate of another such entry", async () => {
+  const { figures, refused } = await figureInputs(reader({
+    "work/manifest.json": manifestOf([{ number: null, caption: "a" }, { number: null, caption: "b" }, { id: "fig3", number: "3", caption: "c" }]),
+    "out/paper.md": "",
+  }));
+  assert.deepEqual(figures.map((f) => f.id), ["fig3"]);
+  assert.deepEqual(refused, [
+    { id: "manifest figure 1", reason: "its manifest entry has no id and no number" },
+    { id: "manifest figure 2", reason: "its manifest entry has no id and no number" },
+  ]);
+});
+
+test("each count is checked before the work it bounds: chart files, panels, ticks on any panel, lines, bars, markers", async () => {
+  const lin = (ticks: number[]) => ({ slope: 1, intercept: 0, ticks: ticks.map((v) => ({ value: v, pos: v })) });
+  const many = <T>(k: number, v: T) => Array.from({ length: k }, () => v);
+  // a measured panel: both fits' ticks are printed
+  const measured = (panel: object) => JSON.stringify({ panels: [{ x_axis: lin([0, 100]), y_axis: lin([0, 100]), ...panel }], text_blocks: [{ bbox: [0, 0, 1, 1], text: "0 100\n0\n100" }] });
+  // null items fail on any read, so a refusal for a count rather than "not a chart file" shows the count came first
+  const files: Record<string, string> = {
+    "work/manifest.json": manifestOf([
+      { id: "fig1", number: "1", caption: "c", sources: Array.from({ length: CAPS.chartFiles + 1 }, (_, k) => `s${k}.pdf`) },
+      { id: "fig2", number: "2", caption: "c", sources: ["f2.pdf"] },
+      { id: "fig3", number: "3", caption: "c", sources: ["f3a.pdf", "f3b.pdf"] },
+      { id: "fig4", number: "4", caption: "c", sources: ["f4.pdf"] },
+      { id: "fig5", number: "5", caption: "c", sources: ["f5.pdf"] },
+      { id: "fig6", number: "6", caption: "c", sources: ["f6.pdf"] },
+      { id: "fig7", number: "7", caption: "c", sources: ["f7.pdf"] },
+      { id: "fig8", number: "8", caption: "c", sources: ["f8.pdf"] },
+      { id: "fig9", number: "9", caption: "c", sources: ["f9.pdf"] },
+      { id: "fig10", number: "10", caption: "c", sources: ["f10.pdf"] },
+      { id: "fig11", number: "11", caption: "c", sources: ["f11.pdf"] },
+    ]),
+    "out/paper.md": "",
+    "work/charts/f2.json": JSON.stringify({ panels: many(CAPS.figurePanels + 1, null), text_blocks: [] }),
+    // 40 panels that read, then 40 null ones: the second file is counted, and refused, before its panels are read
+    "work/charts/f3a.json": JSON.stringify({ panels: many(40, { x_axis: null, y_axis: null }), text_blocks: [] }),
+    "work/charts/f3b.json": JSON.stringify({ panels: many(40, null), text_blocks: [] }),
+    "work/charts/f4.json": measured({ lines: many(CAPS.panelLines + 1, null) }),
+    "work/charts/f5.json": measured({ bars: many(CAPS.panelBars + 1, null) }),
+    "work/charts/f6.json": measured({ y_axis: { slope: 1, intercept: 0, ticks: many(CAPS.axisTicks + 1, null) } }),
+    // a panel with no y fit is not measured, and its x ticks still count, before any is read
+    "work/charts/f7.json": JSON.stringify({ panels: [{ x_axis: { slope: 1, intercept: 0, ticks: many(CAPS.axisTicks + 1, null) }, y_axis: null }], text_blocks: [] }),
+    "work/charts/f8.json": measured({ markers: many(CAPS.panelMarkers + 1, null) }),
+    // printed lines are counted before the panels are read: this file's panels are not a list
+    "work/charts/f9.json": JSON.stringify({ panels: "not a list", text_blocks: [{ bbox: [0, 0, 1, 1], text: Array.from({ length: CAPS.printedLines + 1 }, (_, k) => `l${k}`).join("\n") }] }),
+    "work/charts/f10.json": measured({ markers: [{ x: 50, y: 50, shape: "circle", fill: [0, 0, 0], center_pt: [50, 50] }] }),
+    // the same panels-not-a-list file under the caps: chartInput fails on it
+    "work/charts/f11.json": JSON.stringify({ panels: "not a list", text_blocks: [] }),
+  };
+  const { figures, refused } = await figureInputs(reader(files));
+  assert.deepEqual(figures.map((f) => f.id), ["fig10"]);
+  assert.deepEqual(refused.map((r) => [r.id, r.reason]), [
+    ["fig1", "it lists 25 chart files (cap 24)"],
+    ["fig2", "its chart files have 75 panels (cap 74)"],
+    ["fig3", "its chart files have 80 panels (cap 74)"],
+    ["fig4", "panel 0 of work/charts/f4.json has 61 lines (cap 60)"],
+    ["fig5", "panel 0 of work/charts/f5.json has 201 bars (cap 200)"],
+    ["fig6", "panel 0 of work/charts/f6.json has 51 y ticks (cap 50)"],
+    ["fig7", "panel 0 of work/charts/f7.json has 51 x ticks (cap 50)"],
+    ["fig8", "panel 0 of work/charts/f8.json has 201 markers (cap 200)"],
+    ["fig9", "work/charts/f9.json has 301 printed lines (cap 300)"],
+    ["fig11", "work/charts/f11.json is not a chart file this step can read"],
+  ]);
+});

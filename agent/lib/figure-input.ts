@@ -139,7 +139,8 @@ export interface FigureInput {
   mentions: string[];
 }
 
-export const figureId = (f: ManifestFigure) => f.id ?? `fig${f.number}`;
+/** A figure's id: its own, else fig<number>; null for an entry with neither, which figureInputs refuses. */
+export const figureId = (f: ManifestFigure): string | null => f.id ?? (f.number !== null ? `fig${f.number}` : null);
 
 /** The figure ids the harness writes (fig4, figS2, figU12, unnumbered1). An id names files (out/figures/<id>.png,
  * agent/figures/<id>.md), so nothing else is accepted. */
@@ -153,12 +154,17 @@ export const CHART_STEM = /^[A-Za-z0-9_-][A-Za-z0-9._-]{0,99}$/;
  * Size caps on one figure's input. A figure over one is refused with the cap and its measured size. Across the six
  * test papers' 44 figures the largest caption is 607 characters, the most printed lines 84 (1,181 characters) and the
  * largest input 31,551 characters of JSON, so these leave about twice that room. The panel caps also bound
- * nearestLines, which compares every marker with every printed line.
+ * nearestLines, which compares every marker with every printed line. Over the six papers and 146 bundles of the TeX
+ * route's runs, the figures read at most 12 chart files and 37 panels, and an axis lists at most 13 ticks; chartFiles
+ * and figurePanels are twice the first two. Every count is checked before the work it bounds: chart files before any
+ * is read, panels before any panel is looked at, ticks before any tick is, markers, lines and bars before any of them.
  */
 export const CAPS = {
   captionChars: 2_000,
   printedLines: 300,
   printedLineChars: 300,
+  chartFiles: 24,
+  figurePanels: 74,
   panelMarkers: 200,
   panelLines: 60,
   panelBars: 200,
@@ -174,7 +180,8 @@ export function chartStems(f: ManifestFigure): string[] {
   for (const s of [...(f.sources ?? []), f.source_file ?? null]) {
     if (s && !out.includes(stemOf(s))) out.push(stemOf(s));
   }
-  if (f.drawn_in_tex && !out.includes(figureId(f))) out.push(figureId(f));
+  const id = figureId(f);
+  if (f.drawn_in_tex && id && !out.includes(id)) out.push(id);
   return out;
 }
 
@@ -206,6 +213,11 @@ const n = (v: number) => v.toLocaleString("en-US");
  * y-axis fit is not measured, so its counts do not matter (2611.33791v1's Figure 13 heatmap draws 555 cells).
  */
 export function panelInput(p: ChartPanel, index: number, blocks: TextBlock[], prefix = ""): PanelInput {
+  // every panel's tick lists are counted before any tick is read, measured or not
+  const ticks = ([["x ticks", p.x_axis], ["y ticks", p.y_axis]] as const)
+    .map(([what, ax]) => [what, Array.isArray(ax?.ticks) ? ax.ticks.length : 0] as const)
+    .find(([, have]) => have > CAPS.axisTicks);
+  if (ticks) throw new OverCap(index, `has ${n(ticks[1])} ${ticks[0]} (cap ${n(CAPS.axisTicks)})`);
   // an axis fit made from numbers inside words is not used (see unprintedTicks)
   const printed = printedNumbers(blocks);
   const bad = (ax: Axis | null) => (ax ? unprintedTicks(ax, printed) : []);
@@ -244,8 +256,6 @@ export function panelInput(p: ChartPanel, index: number, blocks: TextBlock[], pr
     ["markers", p.markers?.length ?? 0, CAPS.panelMarkers],
     ["lines", p.lines?.length ?? 0, CAPS.panelLines],
     ["bars", p.bars?.length ?? 0, CAPS.panelBars],
-    ["x ticks", xa?.ticks?.length ?? 0, CAPS.axisTicks],
-    ["y ticks", ya.ticks?.length ?? 0, CAPS.axisTicks],
   ] as const).find(([, have, cap]) => have > cap);
   if (over) throw new OverCap(index, `has ${n(over[1])} ${over[0]} (cap ${n(over[2])})`);
   const categorical = !!p.x_categorical || !xa;
@@ -423,7 +433,7 @@ export async function figureInputs(bundle: BundleReader): Promise<{ figures: Fig
   const out: FigureInput[] = [];
   const refused: RefusedFigure[] = [];
   const entries = listed.map((v, k) => ({ k, f: manifestFigure(v) }));
-  const named = entries.filter((e): e is { k: number; f: ManifestFigure } => !!e.f && FIGURE_ID.test(figureId(e.f)));
+  const named = entries.filter((e): e is { k: number; f: ManifestFigure } => !!e.f && FIGURE_ID.test(figureId(e.f) ?? ""));
   const count = (key: (f: ManifestFigure) => string | null | undefined, v: string | null | undefined) =>
     v == null ? 0 : named.filter((e) => key(e.f) === v).length;
   for (const { k, f } of entries) {
@@ -433,6 +443,11 @@ export async function figureInputs(bundle: BundleReader): Promise<{ figures: Fig
       continue;
     }
     const id = figureId(f);
+    if (id === null) {
+      // it would be "fignull", and two such entries would refuse each other as duplicates
+      refused.push({ id: `manifest figure ${k + 1}`, reason: "its manifest entry has no id and no number" });
+      continue;
+    }
     if (!FIGURE_ID.test(id)) {
       refused.push({ id: `manifest figure ${k + 1}`, reason: "its id is not a figure id the harness writes" });
       continue;
@@ -453,6 +468,10 @@ export async function figureInputs(bundle: BundleReader): Promise<{ figures: Fig
       refuse("a chart file's name is not one this step reads");
       continue;
     }
+    if (stems.length > CAPS.chartFiles) {
+      refuse(`it lists ${n(stems.length)} chart files (cap ${n(CAPS.chartFiles)})`);
+      continue;
+    }
     const caption = clean(f.caption ?? "");
     if (caption.length > CAPS.captionChars) {
       refuse(`the caption is ${n(caption.length)} characters (cap ${n(CAPS.captionChars)})`);
@@ -460,11 +479,18 @@ export async function figureInputs(bundle: BundleReader): Promise<{ figures: Fig
     }
     const charts: ChartInput[] = [];
     let why: string | null = null;
+    let panels = 0;
     for (const stem of stems) {
       const raw = await bundle.text(`work/charts/${stem}.json`);
       if (raw === null) continue;
       try {
         const chart = JSON.parse(raw) as ChartJson;
+        // counted before any panel is looked at (a panels field that is not a list fails in chartInput)
+        panels += Array.isArray(chart.panels) ? chart.panels.length : 0;
+        if (panels > CAPS.figurePanels) {
+          why = `its chart files have ${n(panels)} panels (cap ${n(CAPS.figurePanels)})`;
+          break;
+        }
         why = printedOverCap(chart, stem);
         if (why) break;
         charts.push(chartInput(stem, chart, charts.length ? `c${charts.length + 1}` : ""));

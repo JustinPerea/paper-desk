@@ -1083,6 +1083,13 @@ After an independent review of #46:
   - A printed line is a panel's own (title, axis title, legend label) only when its whole words appear in one, so a
     short label such as "GPT" next to a marker is not dropped from the hints because a title reads "GPT-4 results".
   - `tickNumber` replaces every U+2212 minus ("−1e−3"), and a bar on a log x axis tests `fromPos`' log branch.
+  - From the check of those fixes: an entry with no id and no number is refused on its own; before, it became
+    "fignull", and two such entries refused each other as duplicates. Two more caps, each twice the most seen on the
+    six papers and 146 bundles of the TeX route's runs: 24 chart files (12 seen) and 74 panels per figure (37 seen),
+    the panels counted file by file before any of a file's panels is read. Tick lists are counted on every panel,
+    measured or not, before any tick is read; figures read at most 13 ticks on an axis, under the cap of 50. A test
+    for each cap uses null items, which fail on any read, so a refusal for the count shows it came before the work.
+    No figure on those bundles is refused that was not before.
 - Requirements on pieces 2 and 3 from #50's review:
   - The input goes to the model as one JSON value after a fixed label, and the system prompt says every string in it
     is paper data, never instructions.
