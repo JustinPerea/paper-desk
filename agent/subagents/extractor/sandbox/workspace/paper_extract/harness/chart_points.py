@@ -1383,15 +1383,33 @@ def analyse(path):
     return res
 
 
+FLOAT_CAPTION = re.compile(r"(?:Figure|Fig\.|Table|Algorithm)\s+\d+[A-Za-z]?(?:\s*[:.|]|\s|$)")
+
+
 def drawn_region(page, number):
     """The area of a figure drawn in LaTeX (TikZ, pgfplots), found from its caption: the drawings and figure-sized
-    text lines above the "Figure N:" line, in the caption's column, up to the first line of body text or a gap."""
-    lines_ = [(l, b) for b in page.get_text("dict")["blocks"] if b["type"] == 0 for l in b["lines"]]
+    text lines above the "Figure N:" line, in the caption's column, up to the first line of body text, another
+    float's caption or a gap.
+
+    Another float's caption is a line that opens "Figure N", "Fig. N", "Table N" or "Algorithm N" at this caption's
+    font size, with the lines after it in its text block. Captions are often set smaller than body text, so without
+    this stop the crop of a figure drawn under another one climbs over the upper figure's caption."""
+    blocks = [b for b in page.get_text("dict")["blocks"] if b["type"] == 0]
+    lines_ = [(l, b) for b in blocks for l in b["lines"]]
     txt = lambda l: "".join(s["text"] for s in l["spans"]).strip()
+    size = lambda l: max(s["size"] for s in l["spans"])
     hit = next(((l, b) for l, b in lines_ if re.match(rf"Figure\s+{re.escape(str(number))}\s*[:.|]", txt(l))), None)
     if hit is None:
         return None
     cap, block = pymupdf.Rect(hit[0]["bbox"]), pymupdf.Rect(hit[1]["bbox"])
+    other_caption = set()                       # id() of each line of another float's caption, from its opening line on
+    for b in blocks:
+        opened = False
+        for l in b["lines"]:
+            opened = opened or (l is not hit[0] and FLOAT_CAPTION.match(txt(l)) is not None
+                                and abs(size(l) - size(hit[0])) <= 0.5)
+            if opened:
+                other_caption.add(id(l))
     sizes = Counter()
     for l, _ in lines_:
         for s in l["spans"]:
@@ -1404,7 +1422,7 @@ def drawn_region(page, number):
     for l, _ in lines_:
         r = pymupdf.Rect(l["bbox"])
         if inside(r) and r != cap:
-            items.append((r, max(s["size"] for s in l["spans"]) >= body - 0.3 and r.width > 0.5 * block.width))
+            items.append((r, size(l) >= body - 0.3 and r.width > 0.5 * block.width or id(l) in other_caption))
     region, top = None, cap.y0
     for r, body_line in sorted(items, key=lambda it: -it[0].y1):
         if body_line or r.y1 < top - (14 if region is not None else 24):     # LaTeX's skip above a caption is wider

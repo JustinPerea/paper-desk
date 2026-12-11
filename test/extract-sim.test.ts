@@ -96,8 +96,10 @@ test("a CC BY paper becomes a PR adding papers/<id>/ with its attribution; nothi
   assert.equal(box.probes, 1);
   assert.equal(box.commands[0], "rm -rf extract && mkdir -p extract");
   assert.equal(box.commands[1], `set -o pipefail; timeout -k 5 60 pdfinfo extract/${ID}.pdf 2>/dev/null | grep '^Pages:' | head -c 256`);
-  assert.equal(box.commands[2], `timeout -k 30 600 /opt/paper-extract/venv/bin/paper-extract run extract/${ID}.pdf --route pdf --out extract/out > extract/run.log 2>&1`);
-  assert.deepEqual(box.envs[2], { TIKTOKEN_CACHE_DIR: "/opt/paper-extract/tiktoken" });
+  // a report an earlier run left is removed first, so the one read afterwards is this run's own
+  assert.equal(box.commands[2], `rm -f extract/out/${ID}/out/validation_report.md`);
+  assert.equal(box.commands[3], `timeout -k 30 600 /opt/paper-extract/venv/bin/paper-extract run extract/${ID}.pdf --route pdf --out extract/out > extract/run.log 2>&1`);
+  assert.deepEqual(box.envs[3], { TIKTOKEN_CACHE_DIR: "/opt/paper-extract/tiktoken" });
   assert.deepEqual(new Uint8Array((await box.readBinaryFile({ path: `extract/${ID}.pdf` }))!), FAKE_PDF);
 
   // publish_night refuses it: only night/<date> branches merge without a person.
@@ -237,6 +239,9 @@ test("only a PASS bundle from a run that exited 0 and finished in time, naming t
     assert.equal(result.pr, null, name);
     assert.match(result.summary, expected, name);
     assert.deepEqual(refsOf(github), ["main"], name);
+    // a report an earlier run left is removed just before the harness starts, so the one read is this run's
+    const at = box.commands.findIndex((c) => c.includes("paper-extract run"));
+    assert.equal(box.commands[at - 1], `rm -f extract/out/${ID}/out/validation_report.md`, name);
   }
 
   // A PASS report from a run that exited non-zero is not trusted; a run the time limit stopped isn't read at all.
@@ -446,6 +451,7 @@ function taggedBundle(change: (files: Record<string, string>) => void = () => {}
     arxiv_id: ID,
     pdf: { url: `https://arxiv.org/pdf/${ID}`, sha256: PDF_SHA, bytes: FAKE_PDF.length },
     files: Object.entries(files).map(([path, c]) => ({ path, bytes: Buffer.byteLength(c) })),
+    exit_code: 0,
     omitted_crops: [],
     hidden_text: [],
   };
@@ -460,6 +466,9 @@ test("the root still checks the tagged bundle: its paths, its record, its JSON f
     ["an index.json that is null", taggedBundle((f) => (f["index.json"] = "null")), /^bundle_json_invalid$/],
     ["an extraction.json that is an array", { ...taggedBundle(), "extraction.json": "[]" }, /^bundle_json_invalid$/],
     ["another PDF hash", taggedBundle(undefined, (r) => (r.pdf = { sha256: "c".repeat(64) })), /^pdf_hash_mismatch$/],
+    // uploadBundle records the harness's exit status; only 0 is published
+    ["a run that exited 1", taggedBundle(undefined, (r) => (r.exit_code = 1)), /^run_not_clean$/],
+    ["no exit status recorded", taggedBundle(undefined, (r) => delete r.exit_code), /^run_not_clean$/],
     ["hidden-text counts for a file not in the bundle", taggedBundle(undefined, (r) => (r.hidden_text = [{ path: "other.md", control: 1, format: 0, html_comments: 0 }])), /^bundle_json_invalid$/],
     ["a tag on a commit with a parent", taggedBundle(), /^tag_invalid$/, true],
   ];

@@ -21,16 +21,20 @@
 Writes out/validation_report.md and exits non-zero on failures.
 usage: validate.py <paper_dir>
 """
-import ast, bisect, functools, json, math, operator, pathlib, re, sys, unicodedata
+import bisect, functools, itertools, json, operator, pathlib, re, sys, unicodedata
 import pymupdf
+import claims_check
 import meaning
 import prose_rules
+import report_guard
 from pdftext import MATHFONT, footnote_marks, text_dict
 from texmath import tex_to_text
 from collections import Counter, defaultdict
 
 P = pathlib.Path(sys.argv[1]).resolve()
 O = P / "out"
+# a report an earlier run left must not outlive this run: if anything below stops with an error, there is no report
+(O / "validation_report.md").unlink(missing_ok=True)
 man = json.loads((P / "work/manifest.json").read_text())
 md = (O / "paper.md").read_text()
 PDF = P / man.get("text_pdf", "raw/paper.pdf")   # PDF route on a scan: the OCRed copy
@@ -77,9 +81,9 @@ def strip_md(t, stack_sep=" ", stack_lead=""):
     # raised marks; after a one-letter base (n^{2}) it is math and stays
     t = re.sub(r"(?<=[A-Za-z]{3})\^\{[\d,–\-*†‡ ]+\}", "", t)
     t = re.sub(r"\b10\.\d{4,9}/\S+|https?://\S+", lambda m: m.group(0).replace("_", " "), t)  # DOIs/URLs: _ is not a subscript
-    # cmex prints the sum as "P" and the product as "Q", an upper limit glued on: ∑_{i=1}^{d_k} → "Pdk i 1",
-    # ∏_{i=1}^j α → "Qj i=1 α". The letters Σ and Π print as themselves ("density Σ", "rents Π") and stay, and so
-    # does a sign that signs_as_printed found printed as itself (KEPT_SIGN).
+    # cmex prints the text-size sum as "P" and product as "Q", an upper limit glued on: ∑_{i=1}^{d_k} → "Pdk i 1",
+    # ∏_{i=1}^j α → "Qj i=1 α". signs_as_printed has already rewritten a sign the PDF prints at display size or as
+    # itself. The letters Σ and Π print as themselves ("density Σ", "rents Π") and stay.
     for op, code in (("∑", "P"), ("∏", "Q")):
         t = re.sub(rf"{op}(?=(?:_(?:\{{[^{{}}]*\}}|\w+))?\^)", code, t)
         t = t.replace(op, f" {code} ")
@@ -128,42 +132,76 @@ def norm(t, vocab=None):
     return re.findall(r"[a-z0-9]+", t.lower())
 
 
-# A sum or product sign that the PDF's text layer prints as itself (an OpenType math font, or a sign in a text font)
-# rather than as cmex's P or Q. The bundle writes ∑ and ∏ either way, so each sign in paper.md is read both ways and
-# the reading with more of its word trigrams in the PDF wins: per sign, so a page may print both kinds. KEPT_SIGN takes
-# the place of a sign printed as itself; strip_md leaves it, norm drops it as it drops the printed sign, and it is not
-# whitespace, so the line's words stay as they were.
-KEPT_SIGN = "\u2063"
+# A sum or product sign prints in the PDF's text layer in one of three ways: at text size, as cmex's P or Q with the
+# upper limit glued on ("PK j=k", "Qj i=1"); at display size, as X or Y between its limits, the upper one first
+# ("K Y k=1", "R X r=1"); or as itself (an OpenType math font, or a sign in a text font: "∑r∈𝒟"). The bundle writes ∑
+# and ∏ in every case, so each sign in paper.md is read all three ways, and the reading with more of its word trigrams
+# in the PDF wins, one sign at a time: a line may print several kinds. A sign left as it is goes to strip_md, which
+# maps it to the text-size letter. SIGN_SEP takes the place of a sign printed as itself and stands between the pieces
+# of a display-size reading: norm drops it, as it drops the printed sign, and it is not whitespace, so the line keeps
+# its words (math_groups pairs them with their tokens).
+SIGN_SEP = "\u2063"
+DISPLAY = {"∑": "X", "∏": "Y"}
+
+
+def _script(line, i):
+    """The script at line[i:], after its _ or ^: the inside of a {…} group (braces in it kept), or one word.
+    (text, end), or (None, i) when there is none."""
+    if line[i:i + 1] == "{":
+        depth = 0
+        for j in range(i, len(line)):
+            depth += {"{": 1, "}": -1}.get(line[j], 0)
+            if not depth:
+                return line[i + 1:j], j + 1
+        return None, i
+    m = re.match(r"\w+", line[i:])
+    return (m.group(0), i + m.end()) if m else (None, i)
+
+
+def _display(line, p):
+    """The sign at line[p] read at display size: (its upper limit, X or Y, its lower limit; where the sign ends)."""
+    lim, i = {}, p + 1
+    while line[i:i + 1] in ("_", "^") and line[i] not in lim:
+        g, j = _script(line, i + 1)
+        if g is None:
+            break
+        lim[line[i]], i = g, j
+    return SIGN_SEP.join(("", lim.get("^", ""), DISPLAY[line[p]], lim.get("_", ""), "")), i
 
 
 def signs_as_printed(line, grams):
-    """line with each ∑ or ∏ that the PDF prints as itself replaced by KEPT_SIGN. grams: the PDF's word trigrams,
-    empty when its text layer prints neither sign (then every sign is cmex's)."""
+    """line with each ∑ and ∏ read the way the PDF prints it (see above). grams: the PDF's word trigrams."""
     pos = [m.start() for m in re.finditer("[∑∏]", line)] if grams else []
     if not pos:
         return line
+    displayed = {p: _display(line, p) for p in pos}
 
-    def variant(kept):
-        s = list(line)
-        for k, p in enumerate(pos):
-            if kept >> k & 1:
-                s[p] = KEPT_SIGN
-        return "".join(s)
+    def variant(ways):                 # one per sign: 0 text size, 1 display size, 2 printed as itself
+        out, at = [], 0
+        for p, way in zip(pos, ways):
+            if p < at:                 # within the limits of a display-size sign before it
+                continue
+            out.append(line[at:p])
+            text, at = displayed[p] if way == 1 else (line[p] if way == 0 else SIGN_SEP, p + 1)
+            out.append(text)
+        return "".join(out) + line[at:]
 
-    def found(kept):
-        w = norm(strip_md(variant(kept)))
-        return sum(tuple(w[i:i + 3]) in grams for i in range(len(w) - 2))
+    def key(ways):                     # a tie goes to the text size, as cmex prints a sign in running text
+        w = norm(strip_md(variant(ways)))
+        return sum(tuple(w[i:i + 3]) in grams for i in range(len(w) - 2)), -sum(ways)
 
-    # every combination up to six signs in a line, else all mapped or all kept; a tie maps, as cmex prints it
-    choices = range(1 << len(pos)) if len(pos) <= 6 else (0, (1 << len(pos)) - 1)
-    return variant(max(choices, key=lambda kept: (found(kept), -bin(kept).count("1"))))
+    if len(pos) <= 4:
+        return variant(max(itertools.product(range(3), repeat=len(pos)), key=key))
+    ways = [0] * len(pos)              # more signs in one line: settled one at a time, left to right
+    for k in range(len(pos)):
+        ways[k] = max(range(3), key=lambda w: key(ways[:k] + [w] + ways[k + 1:]))
+    return variant(ways)
 
 
-_page_texts = [page.get_text() for page in _doc]
 SIGN_GRAMS = set()
-if any(c in t for t in _page_texts for c in "∑∏"):
-    for _pt in _page_texts:
-        _w = norm(_pt)
+if "∑" in md or "∏" in md:
+    for _page in _doc:
+        _w = norm(_page.get_text())
         SIGN_GRAMS.update(tuple(_w[i:i + 3]) for i in range(len(_w) - 2))
 
 report, failures = ["# Validation report", ""], []
@@ -293,6 +331,10 @@ for pno, page in enumerate(_doc):
     margin_text[pno + 1] = " ".join(mlines)
 split_joins = join_split_words(page_blocks)
 _page_raw = {pno: "".join("\n".join(lines) + "\n" for lines in blocks) for pno, blocks in enumerate(page_blocks, 1)}
+# the printed pages again with each superscript span (PyMuPDF span flag 1) marked by ^, for section 6: the plain text
+# layer reads 3.0 × 10^5 as "3.0 × 105", and a page number 107 is no 10^7
+_page_sup = "\n".join("".join(("^" if s["flags"] & 1 and s["text"].strip() else "") + s["text"] for s in l["spans"])
+                      for page in _doc for b in text_dict(page)["blocks"] if b["type"] == 0 for l in b["lines"])
 
 
 def _url_join(m):
@@ -1221,113 +1263,17 @@ if slim_f.exists() and idx_f.exists():
 else:
     report.append("- paper.slim.md / index.json missing")
     failures.append("slim view / index missing")
-mrep, mfail = meaning.run(P, O, man)
+try:
+    mrep, mfail = meaning.run(P, O, man)
+except Exception as e:          # agent data that stops a check fails the run; it does not end it without a verdict
+    mrep, mfail = [f"- FAIL; the meaning checks stopped on {type(e).__name__}: {str(e)[:120]}"], ["meaning checks stopped"]
 failures += mfail
 
 report += ["", "## 4. Claim re-computation", ""]
-cf = P / "agent/claims.json"
-SAFE = {"abs": abs, "min": min, "max": max, "round": round, "sum": sum, "sqrt": math.sqrt,
-        "log": math.log, "exp": math.exp, "len": len}
-_AST_BIN = {
-    ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul,
-    ast.Div: operator.truediv, ast.FloorDiv: operator.floordiv, ast.Mod: operator.mod,
-}
-_AST_UN = {ast.UAdd: operator.pos, ast.USub: operator.neg}
-_AST_CMP = {
-    ast.Eq: operator.eq, ast.NotEq: operator.ne, ast.Lt: operator.lt,
-    ast.LtE: operator.le, ast.Gt: operator.gt, ast.GtE: operator.ge,
-}
-
-
-def _eval_claim_expr(expr):
-    """Evaluate a pure arithmetic/comparison claim expression via AST (no eval, attributes, or builtins)."""
-    tree = ast.parse(str(expr), mode="eval")
-
-    def _ev(node, env):
-        if isinstance(node, ast.Expression):
-            return _ev(node.body, env)
-        if isinstance(node, ast.Constant) and isinstance(node.value, (int, float, bool)):
-            return node.value
-        if isinstance(node, ast.Name):
-            if node.id in env:
-                return env[node.id]
-            raise ValueError(f"unknown name {node.id!r}")
-        if isinstance(node, ast.UnaryOp) and type(node.op) in _AST_UN:
-            return _AST_UN[type(node.op)](_ev(node.operand, env))
-        if isinstance(node, ast.BinOp):
-            left, right = _ev(node.left, env), _ev(node.right, env)
-            if isinstance(node.op, ast.Pow):
-                if abs(float(right)) > 1000:
-                    raise ValueError(f"exponent too large: {right}")
-                return left ** right
-            if type(node.op) in _AST_BIN:
-                return _AST_BIN[type(node.op)](left, right)
-        if isinstance(node, ast.Compare):
-            left = _ev(node.left, env)
-            for op, comp in zip(node.ops, node.comparators):
-                if type(op) not in _AST_CMP:
-                    raise ValueError(f"unsupported comparison: {type(op).__name__}")
-                right = _ev(comp, env)
-                if not _AST_CMP[type(op)](left, right):
-                    return False
-                left = right
-            return True
-        if isinstance(node, (ast.List, ast.Tuple)):
-            vals = [_ev(e, env) for e in node.elts]
-            return vals if isinstance(node, ast.List) else tuple(vals)
-        if isinstance(node, ast.ListComp) and len(node.generators) == 1:
-            gen = node.generators[0]
-            if not isinstance(gen.target, ast.Name):
-                raise ValueError("unsupported comprehension target")
-            seq = _ev(gen.iter, env)
-            if not isinstance(seq, (list, tuple)) or len(seq) > 10000:
-                raise ValueError("comprehension iterable must be a bounded list/tuple")
-            out = []
-            for item in seq:
-                sub = dict(env)
-                sub[gen.target.id] = item
-                if all(_ev(cond, sub) for cond in gen.ifs):
-                    out.append(_ev(node.elt, sub))
-            return out
-        if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id in SAFE and not node.keywords:
-            return SAFE[node.func.id](*(_ev(a, env) for a in node.args))
-        raise ValueError(f"unsupported syntax: {type(node).__name__}")
-
-    return _ev(tree, {})
-
-
-OPS_ = {"==": None, "<": float.__lt__, ">": float.__gt__, "<=": float.__le__, ">=": float.__ge__}
-if not cf.exists():
-    report.append("- none (no `agent/claims.json`)")
-else:
-    for c in json.loads(cf.read_text()):
-        # a claim may state several values ("84.4 vs 82.2"): stated is then a list, paired with a list of expressions
-        # (or one expression returning a list); op and tol are one value or one per stated value
-        many = isinstance(c["stated"], list)
-        stated = c["stated"] if many else [c["stated"]]
-        try:
-            if isinstance(c["expr"], list):
-                vals = [float(_eval_claim_expr(e)) for e in c["expr"]]
-            else:
-                v = _eval_claim_expr(c["expr"])
-                vals = [float(x) for x in v] if many and isinstance(v, (list, tuple)) else [float(v)]
-            if len(vals) != len(stated):
-                raise ValueError(f"{len(vals)} recomputed values for {len(stated)} stated values")
-        except Exception as ex:
-            report.append(f"- ERROR {c['claim']} — `{c['expr']}`: {type(ex).__name__}: {ex}")
-            failures.append("claims"); continue
-        each = lambda key, dflt: (c[key] if isinstance(c.get(key), list) else [c.get(key, dflt)] * len(stated))
-        ops, tols = each("op", "=="), each("tol", 0.005)
-        holds = all(abs(v - float(s)) <= t if o == "==" else OPS_[o](v, float(s)) for v, s, o, t in zip(vals, stated, ops, tols))
-        if c.get("expect", "match") == "mismatch":   # a known inconsistency in the paper, written up in overview.md
-            tag = "PAPER" if not holds else "STALE"
-        else:
-            tag = "OK" if holds else "DIFF"
-        st = ", ".join(f"{o if o != '==' else ''}{s}" for s, o in zip(stated, ops))
-        rc = ", ".join(f"{v:.4f}" for v in vals)
-        report.append(f"- {tag} {c['claim']} — stated {f'[{st}]' if many else st}, recomputed {f'[{rc}]' if many else rc} ({c['where']})")
-        if tag in ("DIFF", "STALE"):
-            failures.append("claims")
+claim_lines, claims_failed = claims_check.check(P)
+report += claim_lines
+if claims_failed:
+    failures.append("claims")
 report += mrep
 warnings = list(meaning.WARNINGS)
 if (P / "work/ocr_prepass.json").exists():
@@ -1344,7 +1290,12 @@ if man.get("route") == "pdf" and (P / "work/tex_fallback.json").exists():
     warnings.insert(0, f"TeX stage {_fbd.get('stage', '1b build TeX')!r} failed; fell back automatically to the PDF route "
                        f"(see {_fbd.get('log', 'build/l1.log')})")
 # ---------- 6. agent text ----------
-_prep_rep, _prep_fail = prose_rules.run(P, man, pdf, "\n".join(_page_raw[k] for k in sorted(_page_raw)))
+try:
+    _prep_rep, _prep_fail = prose_rules.run(P, man, pdf, "\n".join(_page_raw[k] for k in sorted(_page_raw)), _page_sup)
+except Exception as e:          # as above
+    _prep_rep = ["", "## 6. Agent text (written during extraction)", "",
+                 f"- FAIL; the agent-text checks stopped on {type(e).__name__}: {str(e)[:120]}"]
+    _prep_fail = ["agent text checks stopped"]
 report += _prep_rep
 failures += _prep_fail
 
@@ -1352,6 +1303,11 @@ mf = P / "work/missing_agent_files.json"
 if mf.exists() and json.loads(mf.read_text()):
     warnings.insert(0, f"agent files not written yet: {json.loads(mf.read_text())} (the run can pass without them, "
                        f"but the extraction is not finished; see the README's agent-file table)")
+# a line that may quote agent text is written only beside a failure; one in a passing report fails the run
+_stray = [] if failures else report_guard.stray(report)
+if _stray:
+    report += ["", "## Report guard", "", f"- FAIL; a passing report holds lines only a failing one may hold: {_stray}"]
+    failures.append("report guard")
 head = [f"**Verdict: {'PASS' if not failures else 'FAIL'}**" + (f" (failures: {', '.join(failures)})" if failures else
         " (every check below that can fail the run passed)"), ""]
 if warnings:

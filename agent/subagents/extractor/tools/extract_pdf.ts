@@ -23,6 +23,6 @@ export default defineWorkflowTool({
     // Only a PASS report from a run that exited 0: `run` exits non-zero for FAIL and for a crashed stage.
     if (run.verdict !== "PASS" || run.exit_code !== 0)
       return { extracted: false, verdict: run.verdict, files: null, error: run.verdict === "FAIL" ? "verdict_fail" : "extraction_failed" };
-    return await uploadBundle(ctx, arxiv_id, { sha256: staged.pdf_sha256, bytes: staged.pdf_bytes });
+    return await uploadBundle(ctx, arxiv_id, { sha256: staged.pdf_sha256, bytes: staged.pdf_bytes }, run);
   },
 });

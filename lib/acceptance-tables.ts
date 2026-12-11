@@ -207,7 +207,7 @@ const MD_PUNCT = /[\p{P}\p{S}]/u;
  * before punctuation or the end can't open. Runs pair only at equal length, so "**a*" keeps every star where
  * CommonMark renders "*" and an emphasised "a": a false FAIL, never a false PASS.
  */
-function unwrapEmphasis(s: string): string {
+export function unwrapEmphasis(s: string): string {
   const runs: Array<{ at: number; len: number; ch: string; open: boolean; close: boolean }> = [];
   for (let i = 0; i < s.length; ) {
     const ch = s[i] as string;
