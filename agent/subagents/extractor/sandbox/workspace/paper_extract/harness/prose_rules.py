@@ -170,11 +170,125 @@ def tag_starts(t):
     return [(m.group(1), _BARE_TAG.match(t, m.start()) is not None) for m in _TAG_START.finditer(t)]
 
 
+# the declared blocks (harness/blocks.json): model_text, text a model wrote, which the figure step writes into
+# agent/figures/<id>.md, each run of it on a line of its own: one of the prefixes, then open, the text and close
+_BLOCKS = json.loads((Path(__file__).resolve().parent / "blocks.json").read_text())
+_MODEL = _BLOCKS["model_text"]
+_FIGURE_FILE = re.compile(r"agent/figures/[^/]+\.md")
+
+
+def model_text_lines(text):
+    """(open start, close start) of each line of text that is exactly a model_text line: one of the declared
+    prefixes, the open string, text holding neither marker nor <!-- or -->, and the close string, byte for byte. A
+    line is what lies between line feeds; nothing else is trimmed, so a carriage return before the line feed, or a
+    space before the prefix or after close, makes it no such line."""
+    out, pos = [], 0
+    o, c = _MODEL["open"], _MODEL["close"]
+    while pos <= len(text):
+        end = text.find("\n", pos)
+        end = len(text) if end < 0 else end
+        line = text[pos:end]
+        for pre in _MODEL["prefixes"]:
+            if line.startswith(pre + o) and line.endswith(c) and len(line) >= len(pre) + len(o) + len(c):
+                inner = line[len(pre) + len(o):len(line) - len(c)]
+                if not any(x in inner for x in (o, c, "<!--", "-->")):
+                    out.append((pos + len(pre), end - len(c)))
+                break
+        pos = end + 1
+    return out
+
+
 def declared_pair_spans(text, path):
-    """The (start, end) spans of text, a file at path, that are markers the harness declares (harness/blocks.json):
-    HTML comments that the hidden-markup rule (hidden_markup) and validate.py's leftover scan both let stand. None
-    are declared yet."""
-    return []
+    """The (start, end) spans of text, a file at path, that are markers the harness declares (harness/blocks.json),
+    which the hidden-markup rule (hidden_markup) lets stand: in a figure transcription (agent/figures/<id>.md) only,
+    the open and close strings of each model_text line (model_text_lines), and nothing between them. validate.py's
+    leftover scan of paper.md takes the same lines, inside each transcription's copy there (figure_blocks)."""
+    if not _FIGURE_FILE.fullmatch(path):
+        return []
+    o, c = len(_MODEL["open"]), len(_MODEL["close"])
+    return [span for a, b in model_text_lines(text) for span in ((a, a + o), (b, b + c))]
+
+
+def figure_texts(P):
+    """{figure id: text} of each figure transcription agent/figures/<id>.md, read as section 6 reads every agent file
+    (agent_files, agent_texts: never through a symlink, UTF-8 only)."""
+    P = Path(P)
+    files = [f for f in agent_files(P / "agent")[0] if _FIGURE_FILE.fullmatch(f.relative_to(P).as_posix())]
+    return {rel[len("agent/figures/"):-len(".md")]: t for rel, t in agent_texts(files, P)[0]}
+
+
+# the heading the assembler writes for a figure or table (views.Views.write reads objects at the same lines), and a
+# heading of paper.md's own sections
+_OBJECT_HEAD = re.compile(r"[ \t]*\*\*(?:Figure|Table) (?:[\w.]+?|\(unnumbered\))\.\*\*")
+
+
+def figure_anchor(md, f):
+    """(start, end) of figure f's place in paper.md, by the assembler's heading for it: from the start of the line
+    "**Figure N.**" (the first one, as validate.py's section reads it), or for an unnumbered figure the first
+    "**Figure (unnumbered).**" whose next non-blank line names its image figures/<id>.<ext>, to the start of the next
+    figure or table heading, or "## " heading; None when paper.md has no such heading."""
+    lines = md.split("\n")
+    starts = [0]
+    for l in lines:
+        starts.append(starts[-1] + len(l) + 1)
+    fid, n = f.get("id"), f.get("number")
+    a = None
+    for k, l in enumerate(lines):
+        if n and l.startswith(f"**Figure {n}.**"):
+            a = k
+        elif not n and l.startswith("**Figure (unnumbered).**"):
+            nxt = next((x for x in lines[k + 1:] if x.strip()), "")
+            if re.search(r"`figures/" + re.escape(str(fid)) + r"\.[a-z]+`", nxt):
+                a = k
+        if a is not None:
+            break
+    if a is None:
+        return None
+    b = next((k for k in range(a + 1, len(lines)) if _OBJECT_HEAD.match(lines[k]) or lines[k].startswith("## ")),
+             len(lines))
+    return starts[a], min(starts[b], len(md))
+
+
+def figure_blocks(md, P, figures, index=None):
+    """(spans, problems) for validate.py's scan of paper.md. For each figure transcription that holds a model_text
+    line (figure_texts, model_text_lines, as for the file itself): its text as the assembler copies it (stripped)
+    must appear in paper.md once, whole, beginning inside the figure's place (figure_anchor); index.json, when it
+    gives the figure a range (its object whose part is parts/<id>.md), must give the range from that place's start
+    to the copy's end. spans: the open and close strings of each model_text line in a copy that passes, the only
+    HTML comments in paper.md let stand. problems: (figure id, what is wrong) for each copy that does not; a file
+    whose name is no figure id of the manifest is named by a fixed phrase."""
+    spans, problems = [], []
+    objects = index.get("objects") if isinstance(index, dict) else None
+    for fid, text in sorted(figure_texts(P).items()):
+        if not model_text_lines(text):
+            continue
+        block = text.strip()
+        at, i = [], md.find(block)
+        while i >= 0:
+            at.append(i)
+            i = md.find(block, i + 1)
+        f = next((x for x in figures if x.get("id") == fid), None)
+        place = figure_anchor(md, f) if f else None
+        fid = fid if f else "a file under agent/figures that names no figure"     # the report never quotes a name
+        if not at:
+            problems.append((fid, "not in paper.md whole"))
+            continue
+        if len(at) > 1:
+            problems.append((fid, "in paper.md more than once"))
+            continue
+        start, end = at[0], at[0] + len(block)
+        if place is None or not place[0] < start < place[1]:
+            problems.append((fid, "not at its figure"))
+            continue
+        given = [o for o in objects if isinstance(o, dict) and o.get("part") == f"parts/{fid}.md"] if isinstance(
+            objects, list) else []
+        want = (len(md[:place[0]].encode()), len(md[:end].encode()))
+        if any((o.get("byte_start"), o.get("byte_end")) != want for o in given):
+            problems.append((fid, "index.json gives it another range"))
+            continue
+        o, c = len(_MODEL["open"]), len(_MODEL["close"])
+        spans += [x for a, b in model_text_lines(block) for x in ((start + a, start + a + o), (start + b, start + b + c))]
+    return spans, problems
 
 
 def without_spans(text, spans):

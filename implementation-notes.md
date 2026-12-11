@@ -1706,10 +1706,28 @@ Rules beyond the limits: regular files and directories only (every other typefla
   which harness modules name these files and that the assemblers only test, list and copy them and print
   their names. Table override notes
   are JSON too, but `assemble_pdf` writes them into `paper.md` as a paragraph, so they get every rule.
-- `declared_pair_spans(text, path)` is the one place that lets markers stand: the rule and `validate.py`'s
-  `html comments` leftover scan of `paper.md` both blank its spans first. It returns none yet; the figure step's
-  block markers (`harness/blocks.json`) will be declared there, each pair only inside a figure transcription, in
-  order, balanced and on one line, with the text between still read by every rule.
+- `declared_pair_spans(text, path)` is the one place that lets markers stand in an agent file; `figure_blocks`
+  is the one place for `paper.md`. Both read lines through `model_text_lines`: a line (between line feeds, nothing
+  else trimmed) that is exactly one of `blocks.json`'s model_text `prefixes` ("Type: ", "- Read: ",
+  "**Reading.** ", the figure step's, taken from its commit on #65's branch), the open string, text holding
+  neither marker nor `<!--` or `-->`, and the close string. Only the two marker spans are blanked; the text between
+  is read by every rule. In an agent file the markers stand only in `agent/figures/<id>.md`. In `paper.md`,
+  validate.py does not take the transcription's place from `index.json`, which the assembler writes: a field the
+  pipeline writes may only narrow the validator's checks (coordinator, 2026-12-11). `figure_blocks` reads each
+  transcription with model text through section 6's own reader (`figure_texts`: `agent_files`, `agent_texts`),
+  strips it as the assembler does, and requires that text once in `paper.md`, whole, starting inside the figure's
+  place (`figure_anchor`: from the assembler's `**Figure N.**` heading, or for an unnumbered figure the
+  `**Figure (unnumbered).**` whose image line names `figures/<id>.<ext>`, to the next figure, table or `## `
+  heading). Where `index.json` gives the figure a range (an object whose part is `parts/<id>.md`), it must be the
+  same, from the heading to the copy's end, in bytes. A copy that fails any of these keeps none of its markers, so
+  they count as comments as well, and the report names the figure (a file under `agent/figures` that names no
+  figure gets a fixed phrase, since the report is published). An `<id>.md` without model text is not looked for.
+  This replaces the plan for pairs "in order, balanced, on one line" above and in the figure step's notes: a line
+  holds exactly one pair, in a form the figure step writes. Before this, a figure step transcription failed
+  validation twice over: its markers in the agent file and their copies in `paper.md`.
+  - Found on the way: validate.py's section 3b reads every `index.json` object's `line_start`, so an object
+    without one stops validate.py before it writes a report; the run fails, with no report to say why. Left as it
+    is here.
 - The rule does not try to match what each viewer hides. A file that fails it fails whatever its other readings find,
   so no view has to agree with a viewer about where such markup starts and ends.
 - The worklist (`cli.py worklist`, JSON and text) now carries `rules`, a list of what every agent file is held to; its
