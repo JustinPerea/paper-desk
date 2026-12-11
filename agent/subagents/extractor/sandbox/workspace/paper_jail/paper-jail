@@ -24,7 +24,9 @@
 #                                         tex needs the TeX source staged; tex_verdict, with pdf only, is the rerun on
 #                                         the PDF route after a TeX bundle failed validation
 #   paper-jail agent-files <id>           install the server's agent files from extract/agent-in/<id> into agent/
-#   paper-jail assemble-validate <id>     reassemble from work/ and agent/, then validate
+#   paper-jail assemble-validate <id> <pdf|tex>
+#                                         reassemble from work/ and agent/ on the route the caller kept, then
+#                                         validate
 #   paper-jail list <id> <out|check>      the folder's entries as JSON (listing.py), owner and links checked
 #   paper-jail idle                       kill any stage process; fail if one is still alive
 #   paper-jail selftest <id> <extract|validate|hold>
@@ -65,7 +67,7 @@ DIE_CODE=1
 die() { echo "paper-jail: $*" >&2; exit "$DIE_CODE"; }
 # mount, umount, mkfs and losetup act only for uid 0
 asroot() { setpriv --reuid=0 --regid=0 --clear-groups -- "$@"; }
-usage() { echo "paper-jail: usage: reset | stage <id> | pages <id> | run <id> <pdf|auto|tex> [tex_verdict] | agent-files <id> | assemble-validate <id> | list <id> <out|check> | idle" >&2; exit 2; }
+usage() { echo "paper-jail: usage: reset | stage <id> | pages <id> | run <id> <pdf|auto|tex> [tex_verdict] | agent-files <id> | assemble-validate <id> <pdf|tex> | list <id> <out|check> | idle" >&2; exit 2; }
 
 # Kills every process in each stage cgroup, removes the cgroups, then requires that neither stage uid has a process.
 idle() {
@@ -359,13 +361,15 @@ for f in json.load(open(sys.argv[1]))["figures"]:
     for rel in "${files[@]}"; do install -m 644 -o root -g root -- "$in/$rel" "$p/agent/$rel"; done
     ;;
   assemble-validate)
-    [ $# = 2 ] && [[ $2 =~ $ID_RE ]] || usage
-    id=$2 p=$(paper "$2")
+    [ $# = 3 ] && [[ $2 =~ $ID_RE ]] && [[ $3 =~ ^(pdf|tex)$ ]] || usage
+    id=$2 route=$3 p=$(paper "$2")
     DIE_CODE=2
     need_staged "$id"
     idle
     rc=0 DIE_CODE=4
-    logged "$id" assemble "$EXTRACT_USER" "$p/work" "$p/out" "$p/build" -- "$VENV/bin/paper-extract" assemble "$p" || rc=$?
+    # the route comes from the caller, never from work/ or anything else the extraction stage wrote
+    logged "$id" assemble "$EXTRACT_USER" "$p/work" "$p/out" "$p/build" -- \
+      "$VENV/bin/paper-extract" assemble "$p" --route "$route" || rc=$?
     idle
     [ $rc = 0 ] || die "reassembly failed (exit $rc)"
     validate_stage "$id"

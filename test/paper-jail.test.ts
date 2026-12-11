@@ -165,6 +165,10 @@ test("paper-jail refuses a bad step, id, route or folder before doing anything",
     ["list", "2401.00001v1", "raw"],
     ["list", "2401.00001v1", "../check"],
     ["agent-files", "2401.00001v0"],
+    // reassembly takes the route the caller kept, and auto is never one
+    ["assemble-validate", "2401.00001v1"],
+    ["assemble-validate", "2401.00001v1", "auto"],
+    ["assemble-validate", "2401.00001v1", "tex", "pdf"],
     ["selftest", "2401.00001v1", "sh"],
     ["reset", "now"],
   ];
