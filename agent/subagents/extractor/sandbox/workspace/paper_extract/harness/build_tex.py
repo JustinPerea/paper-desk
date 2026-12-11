@@ -172,14 +172,16 @@ def probe_conditionals(build, main_rel, stem, compile_in, main_code, main_pages,
     reads. The file is always rewritten, so one the paper's TeX wrote is never read. The probe is trusted only when it
     exits as the last build compile did and typesets the same number of pages. Returns a summary for the build line."""
     targets, sources = _probe_files(build, main_rel, stem)
-    flags = texconds.newifs(texconds.read(build / rel) for rel in sources)
+    texts = [texconds.read(build / rel) for rel in sources]
+    flags = texconds.newifs(texts)
+    guard = texconds.Guard(texts, flags)
     plan, idx = {}, 0
     for rel in targets:
         t = texconds.read(build / rel)
         found, settings = texconds.scan(t, flags)
         if not found:
             continue
-        marked, roles = texconds.markers(t, found, settings, idx)
+        marked, roles = texconds.markers(t, found, settings, idx, guard)
         idx += len(roles)
         plan[rel] = (t, found, settings, marked, roles)
     probe_dir = build / PROBE_DIR
@@ -215,7 +217,7 @@ def probe_conditionals(build, main_rel, stem, compile_in, main_code, main_pages,
         shutil.rmtree(probe_dir)
     files, decided, left = {}, 0, 0
     for rel, (t, found, settings, _, roles) in plan.items():
-        entries = texconds.decide(found, settings, roles, values, failed)
+        entries = texconds.decide(found, settings, roles, values, guard, failed)
         files[rel] = {"sha256": texconds.sha256(t), "conditionals": entries}
         decided += sum(e["value"] is not None for e in entries)
         left += sum(e["value"] is None and e["kind"] != "primitive" for e in entries)

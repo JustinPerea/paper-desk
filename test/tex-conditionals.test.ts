@@ -26,12 +26,16 @@ type Out = {
   marked: string; roles: Record<string, [number, string]>; set_inside: [string, string];
   decide: Record<string, [string | null, string | null][]>;
   resolved: string; mismatch: boolean; setters: string;
+  guard: Record<string, string | null>;
+  timing: Record<string, number>; deep_nesting: { unchanged: boolean; left: number; seconds: number };
   probe_fails: { summary: { decided: number; probe_failed: string | null }; files: string[]; forged_gone: boolean; whys: string[]; probe_dir_gone: boolean };
-  tex?: {
-    runs: Record<string, { code: number; last: string; err: string }>; probe: { ran: boolean; failed: string | null }; flags: string[];
-    decisions: Record<string, [string | null, string | null]>; body: string; captions: string[];
-    bibliography: { venue: string }[]; probe_dir_gone: boolean; forged_gone: boolean;
-  };
+  tex?: Paper;
+  tex_flips?: Paper;
+};
+type Paper = {
+  runs: Record<string, { code: number; last: string; err: string }>; probe: { ran: boolean; failed: string | null }; flags: string[];
+  decisions: Record<string, [string | null, string | null]>; body: string; captions: string[];
+  bibliography: { venue: string }[]; probe_dir_gone: boolean; forged_gone: boolean;
 };
 let cached: Out | undefined;
 const results = () => {
@@ -92,6 +96,24 @@ test("a value counts only when the levels show TeX paired the test as the scan d
   for (const v of Object.values(d)) assert.ok(v[0]?.[0] === null || v[0]?.[1] === null);
 });
 
+test("in a table or an argument, a conditional is decided only when nothing in the paper could change its flag out of the markers' sight", skip, () => {
+  const g = results().guard;
+  assert.match(String(g.plain), /did not run the markers/, "no hidden setter: it goes to the probe (no log here)");
+  assert.match(String(g.top_level_setter), /did not run the markers/, "a setter at the top level is seen where it stands");
+  assert.match(String(g.set_in_macro), /a macro in the paper sets/);
+  assert.match(String(g.set_in_hook), /a macro in the paper sets/);
+  assert.match(String(g.csname), /spells the name out/);
+  assert.match(String(g.setboolean), /spells the name out/);
+  assert.match(String(g.undeclared), /does not declare itself/);
+});
+
+test("the scan is linear on hostile text, and conditionals nested past the cap leave the file as written", skip, () => {
+  const o = results();
+  for (const [k, s] of Object.entries(o.timing)) assert.ok(s < 15, `${k}: ${s}s for about 1 MB`);
+  assert.ok(o.deep_nesting.unchanged);
+  assert.equal(o.deep_nesting.left, 5000);
+});
+
 test("resolving keeps the branch TeX took, as TeX reads the spaces around it, and drops a flag's setters", skip, () => {
   const o = results();
   assert.equal(o.resolved, "a \\hline cell Yz end", "\\hline does not run into the next word; the line end after \\fi is skipped");
@@ -123,7 +145,6 @@ test("pdflatex decides a paper's flags and \\ifdefined tests, and prepare_tex ke
   assert.deepEqual(by("iffalse"), [["F", null]]);
   const pre = by("ifpre");
   assert.equal(pre.filter(([v]) => v === "T").length, 4, "the body, the \\input file, the caption and the table row");
-  assert.ok(pre.some(([, why]) => /markers disagree/.test(String(why))), "a macro that flips the flag inside the table");
   assert.ok(pre.some(([, why]) => /inside a definition/.test(String(why))));
   assert.ok(pre.some(([, why]) => /\\unless/.test(String(why))));
   assert.ok(pre.some(([, why]) => /never reached/.test(String(why))), "inside the \\iffalse block");
@@ -132,7 +153,20 @@ test("pdflatex decides a paper's flags and \\ifdefined tests, and prepare_tex ke
   for (const s of ["PRE-ON{} end.", "BRANDED.", "NOTCLEAN.", "SEC-ON", "\\hline cell"]) assert.ok(b.includes(s), s);
   for (const s of ["PRE-OFF", "PLAIN", "HIDDEN-BLOCK", "SEC-OFF", "\\pretrue"]) assert.ok(!b.includes(s), s);
   assert.doesNotMatch(b, /^CLEAN\./m);
-  assert.ok(b.includes("\\ifpre FLIPPED-ON\\else FLIPPED-OFF\\fi"), "undecided: left as written for the leak record");
+  assert.ok(b.includes("\\unless\\ifpre UNLESS-YES\\else UNLESS-NO\\fi"), "undecided: left as written for the leak record");
   assert.deepEqual(t.captions, ["Cap CAP-ON."]);
   assert.equal(t.bibliography[0]?.venue, "Available at the web.");
+});
+
+test("a macro that sets the flag inside a table cell, globally or only for the cell, leaves the table's conditionals undecided, not wrong", skipTeX, () => {
+  const t = results().tex_flips!;
+  for (const [script, r] of Object.entries(t.runs)) assert.equal(r.code, 0, `${script}: ${r.err}`);
+  const d = Object.values(t.decisions);
+  assert.equal(d.filter(([v, why]) => v === null && /a macro in the paper sets/.test(String(why))).length, 3);
+  assert.deepEqual(d.filter(([v]) => v !== null), [["T", null]], "the one outside any table");
+  // TeX prints LOCAL-OFF there: \flipl's \prefalse holds inside the cell, and the cell's group restores \ifpre before
+  // the marker after the table, which would read T
+  assert.ok(t.body.includes("\\ifpre LOCAL-ON\\else LOCAL-OFF\\fi"));
+  assert.ok(t.body.includes("\\ifpre FLIPPED-ON\\else FLIPPED-OFF\\fi"));
+  assert.ok(t.body.includes("Top TOP-ON."));
 });

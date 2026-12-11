@@ -16,7 +16,10 @@ start of each branch and one after its \\fi. The levels they report check that T
 \\else and \\fi as the scan: the branch markers sit one level deeper than the markers around the conditional. A
 conditional in an alignment (a table cell next to `\\hline`), in an optional argument, or in an argument that is not
 text (a length, a color, a URL) gets value markers before and after the outermost enclosing construct instead, both
-at brace depth 0, and the two must agree.
+at brace depth 0, and the two must agree. Those markers cannot see a change made inside the construct and undone when
+its group ends (a macro that sets the flag locally in a table cell), so such a conditional is decided only when the
+paper declares the flag itself and nothing in its sources could change it out of the scan's sight: no setter or
+definition inside a macro's body or a hook, and no \\csname or \\setboolean naming it.
 
 Undecidable (left as it is): a marker TeX never ran, markers that disagree, levels that do not match, a name that is
 not a true/false flag, a conditional inside a definition's body or a hook (it is evaluated where that is used), one
@@ -24,7 +27,7 @@ after a prefix such as \\unless or \\expandafter, a flag set or a name defined b
 conditional, and a primitive test (`\\ifx`, `\\ifnum`, ...).
 
 Offsets are positions in the file's bytes read as latin-1, so every byte is one character whatever the file's
-encoding.
+encoding. The scan is linear in the text: every look ahead or back is bounded.
 """
 import hashlib
 import re
@@ -61,10 +64,19 @@ TEXT_ARGS = frozenset(
     "caption section subsection subsubsection paragraph subparagraph chapter part textbf textit emph textsc texttt "
     "textrm textsf textup textsl textmd textnormal underline footnote footnotetext thanks title author date mbox fbox "
     "text uline".split())
+DEFINING_COMMANDS = frozenset(
+    "newcommand renewcommand providecommand DeclareRobustCommand NewDocumentCommand RenewDocumentCommand "
+    "ProvideDocumentCommand DeclareDocumentCommand NewExpandableDocumentCommand newrobustcmd renewrobustcmd "
+    "providerobustcmd".split())
 # a [ after these is a math delimiter, not an optional argument
 MATH_DELIMS = frozenset(
     "left right middle big Big bigg Bigg bigl Bigl biggl Biggl bigr Bigr biggr Biggr bigm Bigm biggm Biggm".split())
 SPACE = " \t\r"
+MAX_ARGS = 12        # arguments looked at after a construct's last group
+MAX_DEPTH = 100      # conditionals nested deeper than this leave the file unresolved
+ENV_RE = re.compile(r"[ \t]*\{([^{}\n]*)\}")
+DEFINED_RE = re.compile(r"\*?\s*\{?\s*\\([A-Za-z@]+)")
+CW_RE = re.compile(r"(\\global\s*)?\\([A-Za-z@]+)([ \t]*(?:\n(?![ \t]*\n)[ \t]*)?)")
 MARK_RE = re.compile(r"^PDCOND([0-9a-f]+):(\d+):([TFUOB]):(\d+)$", re.M)
 
 
@@ -217,30 +229,20 @@ def _opens_argument(t, i):
     return bool(cw) and cw[1] not in MATH_DELIMS
 
 
-def _args_end(t, j):
-    """After an argument that closes at j-1: the end of the arguments that follow it ({..} or [..] right after), so a
-    marker placed there does not split a command from its arguments."""
+def _args_end(t, j, close_of):
+    """After an argument that closes at j-1: the end of the arguments that follow it ({..} or [..] right after, as the
+    scan matched them), so a marker placed there does not split a command from its arguments. None after MAX_ARGS
+    of them."""
     n = len(t)
-    while True:
+    for _ in range(MAX_ARGS):
         k = j
         while k < n and t[k] in SPACE:
             k += 1
-        if k < n and t[k] in "{[":
-            close = "}" if t[k] == "{" else "]"
-            depth, m = 0, k
-            while m < n:
-                if t[m] == t[k] and not _escaped(t, m):
-                    depth += 1
-                elif t[m] == close and not _escaped(t, m):
-                    depth -= 1
-                    if depth == 0:
-                        break
-                m += 1
-            if m >= n:
-                return j
-            j = m + 1
+        if k < n and k in close_of:
+            j = close_of[k] + 1
             continue
         return j
+    return None
 
 
 def scan(t, flags=()):
@@ -253,6 +255,14 @@ def scan(t, flags=()):
     flags = set(flags)
     n = len(t)
     conds, open_conds, ctx, settings = [], [], [], []
+
+    def push(entry):
+        # running counts down the stack, so "inside a definition" and "inside a construct" cost O(1)
+        top = ctx[-1] if ctx else {"defs": 0, "hidden": 0}
+        entry["defs"] = top["defs"] + bool(entry["def"])
+        entry["hidden"] = top["hidden"] + (entry["kind"] != "brace" or not entry["text"])
+        ctx.append(entry)
+
     opens_of, bracket_opens = {}, {}     # closing brace/bracket position -> its opening
     brace_stack = []
     i = 0
@@ -277,8 +287,8 @@ def scan(t, flags=()):
             start, is_def = _owner(t, i, opens_of, bracket_opens)
             brace_stack.append(i)
             owner = _cs_at(t, start)[0] if t[start] == "\\" else None
-            ctx.append({"kind": "brace", "start": start, "def": is_def, "end": None,
-                        "text": start == i or owner in TEXT_ARGS})
+            push({"kind": "brace", "start": start, "def": is_def, "close": None,
+                  "text": start == i or owner in TEXT_ARGS})
             i += 1
             continue
         if c == "}" and not _escaped(t, i):
@@ -287,19 +297,19 @@ def scan(t, flags=()):
             while ctx and ctx[-1]["kind"] == "bracket":
                 ctx.pop()
             if ctx and ctx[-1]["kind"] == "brace":
-                ctx.pop()["end"] = _args_end(t, i + 1)
+                ctx.pop()["close"] = i
             i += 1
             continue
         if c == "[" and _opens_argument(t, i):
             start, is_def = _owner(t, i, opens_of, bracket_opens)
-            ctx.append({"kind": "bracket", "start": start, "def": is_def, "end": None, "text": False, "open": i})
+            push({"kind": "bracket", "start": start, "def": is_def, "close": None, "text": False, "open": i})
             i += 1
             continue
         if c == "]":
             if ctx and ctx[-1]["kind"] == "bracket":
                 b = ctx.pop()
                 bracket_opens[i] = b["open"]
-                b["end"] = _args_end(t, i + 1)
+                b["close"] = i
             i += 1
             continue
         if c != "\\":
@@ -309,42 +319,43 @@ def scan(t, flags=()):
         if name == "verb":
             d = e + (1 if e < n and t[e] == "*" else 0)
             if d < n:
-                close = t.find(t[d], d + 1)
                 nl = t.find("\n", d + 1)
-                i = (close + 1) if close >= 0 and (nl < 0 or close < nl) else d + 1
+                close = t.find(t[d], d + 1, n if nl < 0 else nl)
+                i = close + 1 if close >= 0 else d + 1
             else:
                 i = n
             continue
         if name in ("begin", "end"):
-            m = re.match(r"[ \t]*\{([^{}\n]*)\}", t[e:])
+            m = ENV_RE.match(t, e)
             env = m.group(1).strip() if m else ""
-            after = e + (m.end() if m else 0)
+            after = m.end() if m else e
             if name == "begin" and env in VERBATIM_ENVS:
                 close = t.find("\\end{" + env + "}", after)
                 i = n if close < 0 else close + len(env) + 6
                 continue
             if env in ALIGN_ENVS:
                 if name == "begin":
-                    ctx.append({"kind": "env", "env": env, "start": i, "def": False, "end": None, "text": False})
+                    push({"kind": "env", "env": env, "start": i, "def": False, "end": None, "text": False})
                 else:
-                    for k in range(len(ctx) - 1, -1, -1):
+                    for k in range(len(ctx) - 1, max(-1, len(ctx) - 1 - MAX_ARGS), -1):
                         if ctx[k]["kind"] == "env" and ctx[k]["env"] == env:
                             ctx[k]["end"] = after
                             del ctx[k:]
                             break
             i = after
             continue
+        in_def = bool(ctx) and ctx[-1]["defs"] > 0
         if name == "newif":
             j, nm = _token_end(t, e)
             if nm:
                 base = nm[2:] if nm.startswith("if") else nm
-                settings += [(i, nm), (i, base + "true"), (i, base + "false")]
+                settings += [(i, nm, in_def), (i, base + "true", in_def), (i, base + "false", in_def)]
             i = j
             continue
         if name == "let":
             j, nm = _token_end(t, e)
             if nm:
-                settings.append((i, nm))
+                settings.append((i, nm, in_def))
             while j < n and t[j] in SPACE:
                 j += 1
             if j < n and t[j] == "=":
@@ -354,17 +365,17 @@ def scan(t, flags=()):
         if name in ("def", "gdef", "edef", "xdef"):
             _, nm = _token_end(t, e)
             if nm:
-                settings.append((i, nm))
+                settings.append((i, nm, in_def))
             i = e
             continue
-        if name in ("newcommand", "renewcommand", "providecommand", "DeclareRobustCommand"):
-            m = re.match(r"\*?\s*\{?\s*\\([A-Za-z@]+)", t[e:])
+        if name in DEFINING_COMMANDS:
+            m = DEFINED_RE.match(t, e)
             if m:
-                settings.append((i, m.group(1)))
+                settings.append((i, m.group(1), in_def))
             i = e
             continue
         if name.endswith("true") or name.endswith("false"):
-            settings.append((i, name))
+            settings.append((i, name, in_def))
         if name in ("else", "or", "fi"):
             if name == "else" and open_conds and conds[open_conds[-1]]["else_pos"] is None:
                 cd = conds[open_conds[-1]]
@@ -391,7 +402,7 @@ def scan(t, flags=()):
             test_end, _ = _token_end(t, j)
             kind = "primitive"
         elif name in ("ifcsname", "ifincsname"):
-            k = t.find("\\endcsname", e)
+            k = t.find("\\endcsname", e, e + 4096)
             test_end, kind = (k + 10 if k >= 0 else e), "primitive"
         elif name in PRIMITIVE_IFS:
             kind, test_end = "primitive", e
@@ -403,16 +414,21 @@ def scan(t, flags=()):
         else:
             kind = "flag"
         before = _cw_ending(t, _back(t, i))
-        moved = any(x["kind"] != "brace" or not x["text"] for x in ctx)
+        moved = bool(ctx) and ctx[-1]["hidden"] > 0
         conds.append({"start": i, "test_end": test_end, "else_pos": None, "else_end": None, "fi_pos": None,
                       "end": None, "kind": kind, "name": cname, "parent": open_conds[-1] if open_conds else None,
-                      "in_def": any(x["def"] for x in ctx), "prefixed": bool(before) and before[1] in PREFIXES,
-                      "moved": moved, "_outer": ctx[0] if moved else None})
+                      "depth": len(open_conds), "in_def": in_def,
+                      "prefixed": bool(before) and before[1] in PREFIXES, "moved": moved,
+                      "_outer": ctx[0] if moved else None})
         open_conds.append(len(conds) - 1)
         i = test_end
+    close_of = {o: c for c, o in opens_of.items()}
+    close_of.update({o: c for c, o in bracket_opens.items()})
     for cd in conds:
         outer = cd.pop("_outer")
         cd["broken"] = cd["fi_pos"] is None
+        if outer and outer["kind"] != "env" and "end" not in outer:
+            outer["end"] = None if outer["close"] is None else _args_end(t, outer["close"] + 1, close_of)
         cd["outer"] = (outer["start"], outer["end"]) if outer else None
     return conds, settings
 
@@ -432,31 +448,66 @@ def unmarked(cd):
     return None
 
 
-def set_between(cd, settings, a, b):
-    """True when something between a and b sets the flag or defines the name the conditional tests."""
+def _names(cd):
+    """The names that change what a conditional tests: a flag's \\ifX, \\Xtrue and \\Xfalse, or the defined name."""
     if cd["kind"] == "flag":
         base = cd["name"][2:]
-        names = {cd["name"], base + "true", base + "false"}
-    else:
-        names = {cd["name"]}
-    return any(a <= p < b and nm in names for p, nm in settings)
+        return {cd["name"], base + "true", base + "false"}
+    return {cd["name"]}
 
 
-def _why_not(cd, settings):
+def set_between(cd, settings, a, b):
+    """True when something between a and b sets the flag or defines the name the conditional tests."""
+    names = _names(cd)
+    return any(a <= p < b and nm in names for p, nm, _ in settings)
+
+
+class Guard:
+    """What the paper's own sources (every .tex, .sty, .cls and .bbl it ships) could do out of sight of a moved
+    marker: the flags they declare, the names set or defined inside a macro's body or a hook, and the names they
+    spell out as letters (in a \\csname, \\@namedef or \\setboolean)."""
+
+    def __init__(self, texts, flags):
+        self.texts, self.flags, self.in_defs, self._spelled = list(texts), set(flags), set(), {}
+        for t in self.texts:
+            self.in_defs |= {nm for _, nm, d in scan(t, flags)[1] if d}
+
+    def spelled(self, name):
+        if name not in self._spelled:
+            pat = re.compile(r"(?<![\\A-Za-z@])" + re.escape(name) + r"(?![A-Za-z@])")
+            self._spelled[name] = any(pat.search(t) for t in self.texts)
+        return self._spelled[name]
+
+    def hidden(self, cd):
+        """Why a moved conditional's markers could miss a change made inside its construct, or None."""
+        if cd["kind"] == "flag" and cd["name"] not in self.flags:
+            return "inside a table or an argument, a flag the paper does not declare itself is not decided"
+        names = _names(cd)
+        if names & self.in_defs:
+            return "a macro in the paper sets the flag or defines the name, which markers around a table cannot see"
+        if any(self.spelled(nm) for nm in names) or (cd["kind"] == "flag" and self.spelled(cd["name"][2:])):
+            return "the paper spells the name out (a \\csname or \\setboolean), which markers around a table cannot see"
+        return None
+
+
+def _why_not(cd, settings, guard):
     why = unmarked(cd)
-    if why is None and cd["moved"] and cd["kind"] != "const" and set_between(cd, settings, cd["outer"][0], cd["start"]):
-        why = "something between its marker and the test sets the flag or defines the name"
+    if why is None and cd["moved"] and cd["kind"] != "const":
+        if set_between(cd, settings, cd["outer"][0], cd["start"]):
+            why = "something between its marker and the test sets the flag or defines the name"
+        else:
+            why = guard.hidden(cd)
     return why
 
 
-def markers(t, conds, settings, first_idx):
+def markers(t, conds, settings, first_idx, guard):
     """(marked text, {idx: (cond index, role)}). A conditional where it stands: a value marker before it ("at"), a
     branch marker at the start of each branch ("then", "else") and one after its \\fi ("end"). One inside a construct:
     value markers before and after that construct ("before", "after"). For \\iftrue and \\iffalse the value markers
     report only the level."""
     inserts, roles, idx = [], {}, first_idx
     for k, cd in enumerate(conds):
-        if _why_not(cd, settings):
+        if _why_not(cd, settings, guard):
             continue
         if cd["kind"] == "const":
             value = lambda i: f"\\PDCONDbr{{{i}}}"
@@ -539,7 +590,7 @@ def _verdict(cd, got):
     return v, None
 
 
-def decide(conds, settings, roles, log_values, probe_failed=None):
+def decide(conds, settings, roles, log_values, guard, probe_failed=None):
     """One entry per conditional: start, end, kind, name, value ("T"/"F" or None) and why (None when decided).
     log_values: parse_log's result. probe_failed: why no marker can be trusted, when the probe did not run cleanly."""
     seen = {}
@@ -547,7 +598,7 @@ def decide(conds, settings, roles, log_values, probe_failed=None):
         seen.setdefault(k, {})[role] = log_values.get(idx, [])
     out = []
     for k, cd in enumerate(conds):
-        value, why = None, _why_not(cd, settings)
+        value, why = None, _why_not(cd, settings, guard)
         if why is None:
             value, why = (None, probe_failed) if probe_failed else _verdict(cd, seen.get(k, {}))
         out.append({"start": cd["start"], "end": cd["end"], "kind": cd["kind"], "name": cd["name"],
@@ -573,11 +624,18 @@ def drop_setters(t, flags):
     """t without the setters (\\Xtrue, \\Xfalse, a \\global before them) of the given flags: they print nothing,
     and pandoc, which never reads the package that declares a flag, would skip them as unknown. The spaces and the one
     line end TeX skips after them go too."""
-    names = sorted({f[2:] for f in flags if f.startswith("if") and len(f) > 2}, key=len, reverse=True)
-    if not names:
+    bases = {f[2:] for f in flags if f.startswith("if") and len(f) > 2}
+    if not bases:
         return t
-    return re.sub(r"(?:\\global\s*)?\\(?:" + "|".join(map(re.escape, names)) + r")(?:true|false)(?![A-Za-z@])"
-                  r"[ \t]*(?:\n(?![ \t]*\n)[ \t]*)?", "", t)
+
+    def one(m):
+        w = m.group(2)
+        base = w[:-4] if w.endswith("true") else w[:-5] if w.endswith("false") else None
+        if base in bases and not _escaped(t, m.start(2) - 1):
+            return ""
+        return m.group(0)
+
+    return CW_RE.sub(one, t)
 
 
 def resolve(t, flags, decided):
@@ -585,6 +643,8 @@ def resolve(t, flags, decided):
     file. Returns (text, [(start, name, why)] for the conditionals left in it, primitive tests and definitions'
     bodies included)."""
     conds, _ = scan(t, flags)
+    if any(cd["depth"] > MAX_DEPTH for cd in conds):
+        return t, [(cd["start"], cd["name"], f"conditionals nested more than {MAX_DEPTH} deep") for cd in conds]
     by_start = {d["start"]: d for d in decided if isinstance(d, dict)}
     kids = {}
     for k, cd in enumerate(conds):
