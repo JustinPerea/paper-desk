@@ -77,7 +77,9 @@ def _parse_report(P):
             "warnings": [],
             "missing_agent_files": [],
         }
-    txt = rep_path.read_text()
+    # bytes, decoded with no newline translation: read_text() would turn a \r before a newline into the newline itself,
+    # and the head must be the same lines extract-core.ts's parseReport sees
+    txt = rep_path.read_bytes().decode("utf-8", errors="replace")
     head = parse_report_head(txt)
     # a report whose head is not the fixed block is read as not PASS; the failure names sit on line 8, only to be printed
     lines = txt.split("\n")
