@@ -365,9 +365,17 @@ def tex_to_text(s):
     return text
 
 
+_DIM = r"(?:[-+]?\s*(?:\d+\.?\d*|\.\d+)\s*(?:true\s*)?(?:pt|mm|cm|in|ex|em|bp|pc|dd|cc|sp|mu|fil{1,3})|[-+]?\s*\\[A-Za-z@]+)"
+# \hskip, \vskip, \mskip or \kern with its glue: <dimen> [plus <dimen>] [minus <dimen>] (\@plus, \@minus in a .sty)
+GLUE_RX = re.compile(r"\\(hskip|vskip|mskip|kern)(?![A-Za-z@])\s*" + _DIM +
+                     r"(?:\s*(?:plus|\\@plus)\s*" + _DIM + r")?(?:\s*(?:minus|\\@minus)\s*" + _DIM + r")?")
+
+
 def cell_to_text(s, bold_markdown=True):
     """Convert a LaTeX text-mode snippet (table cell, caption) to plain text with inline math converted."""
     s = re.sub(r"\\penalty-?\d+\s*|\\footnotemark(?:\[[^\]]*\])?", "", s)
+    # glue prints as space: \hskip .11em plus .33em minus -.07em left its words in 2611.33402v1's references
+    s = GLUE_RX.sub(lambda m: "" if m.group(1) == "kern" else " ", s)
     # a line break's * and [extra space] print nothing (\\[2pt] in 2611.33896v1's abstract)
     s = re.sub(r"(?<!\\)((?:\\\\)+)\*?(?:\s*\[\s*[-+]?(?:\d+\.?\d*|\.\d+)\s*(?:pt|mm|cm|in|ex|em|bp|pc|dd|cc|sp)\s*\])?",
                r"\1", s)

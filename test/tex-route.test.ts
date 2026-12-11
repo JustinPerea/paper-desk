@@ -430,3 +430,27 @@ test("page-1 margin lines are the class's small print, not a body paragraph that
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("a style file's \\newblock glue neither expands into the references nor leaves its words (2611.33402v1)", { skip }, () => {
+  const dir = paper({
+    "main.tex": doc(
+      "Text \\citep{a}.\n\\begin{thebibliography}{1}\n\\bibitem[{Almeida(2026)}]{a}\nDiogo Almeida. 2026.\n" +
+        "\\newblock Introducing models.\n\\newblock \\url{https://example.org/jev}.\n\\end{thebibliography}",
+      "\\usepackage{acl}\n\\usepackage{natbib}\n",
+    ),
+    "acl.sty": "\\def\\newblock{\\hskip .11em plus .33em minus -.07em}\n",
+  });
+  try {
+    const r = prepare(dir);
+    assert.equal(r.status, 0, r.stderr);
+    const m = JSON.parse(readFileSync(join(dir, "work/manifest.json"), "utf8")) as { bibliography: { printed: string[] }[] };
+    assert.deepEqual(m.bibliography.map((b) => b.printed), [["Diogo Almeida. 2026.", "Introducing models.", "https://example.org/jev."]]);
+    const g = runPython(["-c", "import sys; sys.path.insert(0, sys.argv[1]); from texmath import cell_to_text as c; print('|'.join(" +
+      "c(t) for t in sys.argv[2:]))", HARNESS, "a \\hskip .11em plus .33em minus -.07em b", "a\\hskip 0pt plus 1fil b",
+      "m\\hskip .11em\\@plus.33em\\@minus.07em n", "x\\kern-.1em y", "plus and minus stay"]);
+    assert.equal(g.status, 0, g.stderr);
+    assert.equal(g.stdout.trim().replace(/ +/g, " "), "a b|a b|m n|x y|plus and minus stay");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

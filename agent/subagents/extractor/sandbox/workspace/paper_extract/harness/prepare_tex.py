@@ -167,6 +167,13 @@ tex = re.sub(r"\\end\{acks\}", "", tex)
 
 
 # ---------- macros ----------
+# the reference list's own commands: the bibliography step reads them, so no definition may expand them first
+# (2611.33402v1's acl.sty defines \newblock as \hskip glue, which left "hskip .11em plus .33em minus -.07em" in its
+# references and merged each entry's blocks)
+BBL_STRUCTURE = {"newblock", "bibitem", "etalchar", "bibinfo", "bibfield", "bibnamefont", "bibfnamefont",
+                 "citenamefont", "url", "doi", "showarticletitle", "shownote", "showURL", "showeprint"}
+
+
 def collect_macros(text, package=False):
     """name -> (number of args, body, default for an optional first arg or None).
 
@@ -204,7 +211,8 @@ def collect_macros(text, package=False):
         if (op := body_at(m)) is None:
             continue
         macros[m.group(2)] = (0, "\\operatorname" + m.group(1) + "{" + op + "}", None)
-    return macros
+    # \url and \doi are also body commands a paper may define for itself; the rest exist only in a reference list
+    return {k: v for k, v in macros.items() if k not in BBL_STRUCTURE - {"url", "doi"}}
 
 
 def remove_definitions(text):
@@ -648,8 +656,6 @@ if "\\bibitem" not in bbl:
     m = re.search(r"\\begin\{thebibliography\}.*?\\end\{thebibliography\}", tex, re.S)
     bbl = m.group(0) if m else ""
 # journal abbreviations (\apj, \mnras) are the paper's own zero-argument macros
-BBL_STRUCTURE = {"newblock", "bibitem", "etalchar", "bibinfo", "bibfield", "bibnamefont", "bibfnamefont",
-                 "citenamefont", "url", "doi", "showarticletitle", "shownote", "showURL", "showeprint"}
 for _name in sorted((n for n in PAPER_MACROS if PAPER_MACROS[n][0] == 0 and n not in BBL_STRUCTURE), key=len, reverse=True):
     bbl = re.sub(r"\\" + _name + r"(?![A-Za-z])(\{\})?", macros[_name][1].replace("\\", "\\\\"), bbl)
 # backref: the pages citing each entry, printed after it

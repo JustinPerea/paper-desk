@@ -1082,5 +1082,11 @@ The `table` family samples: a caption start and one distinct cell per table. `ta
   case, so 2611.27106v1's last page-1 paragraph ("... is accepted ...") was printed under "Printed in the page-1
   margin" and again in the introduction. A block or line now counts only when its type is smaller than the body text,
   measured on page 2 because page 1's commonest size can be the abstract's. Only the TeX route prints these lines.
+- **Reference commands are not macros.** 2611.33402v1's acl.sty defines `\newblock` as `\hskip` glue;
+  `collect_macros` took it as a user macro and expanded it in the body, so its references printed
+  "hskip .11em plus .33em minus -.07em" and each entry's blocks ran together. The reference list's own commands
+  (`\newblock`, `\bibitem`, `\bibinfo` and the like, not `\url` or `\doi`, which papers also define for body
+  text) are now left out of every collected macro set. `cell_to_text` also drops `\hskip`, `\vskip`, `\mskip` and
+  `\kern` with their whole glue, `\@plus`/`\@minus` included.
 - **Joining branches.** When a kept branch ends in a control word and the text after it starts with a letter, a space goes between them (`\ifpre\hline\fi` then `cell` would read as `\hlinecell`). The line end after `\fi` is dropped as TeX drops it.
 - **Tests.** `test/tex-conditionals.test.ts`: the scan, the markers, the value read from log lines, the resolution, a probe that compiles differently, and a paper written for the test built with real pdflatex (skipped without it). A second paper sets the flag inside table cells from macros, globally and for one cell only; its three table conditionals stay as written. Mutations, each caught: no level check, no nonce filter, no space when joining, no construct detection, no check of the probe's compile, no branch check, no prefix check, no guard, settings inside definitions not marked.
