@@ -42,6 +42,22 @@ Fields, each with the page it is printed on. Every field is required: `null` or 
 - `equation1`: the symbols of the display numbered (1) in reading order, and a LaTeX description. `unordered` lists groups of runs the PDF prints with no order between them, such as a subscript set at the x of its superscript. Each group is backed by glyph positions in `flags[]`, and the check takes a group's runs in either order and every other symbol in place.
 - `flags[]`: anything the reader was unsure of, and every later change with its reason.
 
+## ground-truth/tables/
+
+One JSON file per paper, with every printed row of every table in that paper's truth file, in the same order. `loadTruth` in `lib/acceptance.ts` reads it into `table_grids`, and a paper with tables and no grid file fails the truth check. The `table-shape` and `table-numbers` families (`lib/acceptance-tables.ts`) use it.
+
+Each table has `pages`, `header_rows`, `header_lines`, `body_rows`, `columns` (leaf columns), `rows[]` and `flags[]`. Each row has a `part` (`header`, `body`, or `group` for a label row spanning the width) and one cell per leaf column.
+
+How the rows were read, on 2026-12-10:
+
+- One reader per paper worked only from the PDF, page images at 150 dpi, 300 dpi crops it made itself, and `pdftotext -layout` of each page. It saw no converter output and no HTML. It could copy ordinary words and digits from the text layer, and checked every digit on the image.
+- A cell spanning several columns is in the leftmost one, with `""` in the rest. A cell centred across several rows is in the top row it covers. Text that wraps inside a cell is one cell, and a word hyphenated at the wrap is written whole.
+- Raised text is written `^{…}` and lowered text `_{…}`, each read on a crop. A list of the page's small or off-baseline spans, taken from the text layer, pointed to places to look. A minus sign is U+2212 whatever glyph is printed, and a dash meaning "no value" is kept as printed.
+- `header_rows` counts logical header rows, with a wrapped label as one row. `header_lines` counts the header's printed text lines. A label centred between the two lines of a wrapped neighbour is not a line of its own (2611.33791v1 Tables 1, 3, 4 and 6 have one; each is flagged).
+- Each reader ran a self-check: every row has `columns` cells, and the numbers in its rows equal the numbers in the text-layer lines of the grid. Where neighbouring text shared those lines (side-by-side tables in 2611.33402v1, prose beside a table), the difference was read on the image and is in `flags[]`.
+- Then a script compared each table's numbers, row count and column count with the LaTeXML HTML table of the same caption. All 76 tables agree on every number and on columns. Rows agree everywhere except 2611.33402v1 Table 3, whose two-line labels the HTML sets as two rows. The page shows the labels wrapping, so the truth has `header_rows` 2 and `header_lines` 3. The acceptance lane also read a sample of each paper on the page image: every value in 2611.27139v1 Tables 4 and 13, 2611.26897v1 Table 2, 2611.27106v1 Table 6, 2611.33402v1 Tables 2 and 10, and 2611.33896v1 Table 2, and the headers of every table whose `header_lines` exceeds its `header_rows`.
+- 2611.33896v1 Table 12: the text layer holds "max context length" under the visible "prompts exceed", but the shaded row below covers it, so the truth records only what the page shows (flagged). The tables lane's sweep of wrong cells was read against these records; every other item agrees with them.
+
 ## records/
 
 `records/2611.27139.record.json` is the reader's own output for 2611.27139 from the 2026-11-28 coverage run, with the critic pass on. It is unedited and is not a gold record: an accuracy audit found one misleading sentence and some loose wording in it (see `implementation-notes.md`, "Final measurement"). It is here so the tests and the script eval cover a record with `counter_evidence` at the size the new reader writes. The paper is CC BY 4.0.

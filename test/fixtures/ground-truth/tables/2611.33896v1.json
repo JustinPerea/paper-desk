@@ -335,7 +335,7 @@
    ],
    "flags": [
     {"row": null, "why": "Model names wrap onto two lines (e.g. 'Recurrent' / 'Llama 3.2') with one line per method row; read as one wrapped label centred across the two rows: joined with a space and put in the top row, second row ''."},
-    {"row": 6, "why": "The page image shows only 'prompts exceed' in the BBH Greedy cell of this row and nothing in the next row. The text layer also has 'max context length' on the Floodgates row (layout line 14) that is not visible on the image (cropped at 300 dpi). Recorded what is visible; expect a check.py note that nothing numeric differs."},
+    {"row": 6, "why": "The page image shows only 'prompts exceed' in the BBH Greedy cell of this row and nothing in the next row. The text layer also has 'max context length' on the Floodgates row (layout line 14), black at 7.5 pt, which the row's shaded fill covers: nothing shows there at 250 dpi (acceptance lane, 2026-12-10). Recorded what is visible; expect a check.py note that nothing numeric differs."},
     {"row": null, "why": "Dagger after 'Parallel sampler' is raised (confirmed by script-candidates): written Parallel sampler^{†}."}
    ]
   },
