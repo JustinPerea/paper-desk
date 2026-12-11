@@ -3,7 +3,8 @@
 run() and run_until() accept the Python interpreter running the harness (for its own stage scripts) and the tools
 named in TOOLS, taken from PATH. Any other program raises PermissionError: neither a paper nor a setting can choose
 what runs. The TeX route's programs (TEX_PROGRAMS and pandoc) also run only in the shape checked here: their flags, an
-environment made only of the keys allowed below, and limits on file size and memory.
+environment made only of the keys allowed below, and limits on file size and memory. A process that calls
+kill_children_on_exit() has every program run() or run_until() starts for it end when it ends.
 """
 import errno
 import os
@@ -64,6 +65,36 @@ def which(name):
     if name not in TOOLS:
         raise PermissionError(f"not an allowed tool: {name!r}")
     return shutil.which(name)
+
+
+_child_setup = None     # what kill_children_on_exit() has a child run before its program starts
+_main_thread_only = False   # set by kill_children_on_exit(): run() only from the main thread
+
+
+def kill_children_on_exit():
+    """From now on, every program run() or run_until() starts in this process gets SIGKILL when this process ends,
+    however it ends (Linux's parent-death signal, set in the child before its program starts). Returns False, changing
+    nothing, where the system has no such signal (macOS). The signal comes when the thread that started the program
+    ends, so from now on run() and run_until() refuse a call from any thread but the main one, on every system."""
+    global _child_setup, _main_thread_only
+    _main_thread_only = True
+    try:
+        import ctypes
+        prctl = ctypes.CDLL(None, use_errno=True).prctl
+    except (OSError, AttributeError):
+        return False
+    prctl.argtypes = [ctypes.c_int] + [ctypes.c_ulong] * 4   # int prctl(int option, unsigned long arg2, ...)
+    prctl.restype = ctypes.c_int
+    parent, kill = os.getpid(), int(signal.SIGKILL)
+
+    def die_with_parent():
+        if prctl(1, kill, 0, 0, 0) != 0:     # PR_SET_PDEATHSIG; an error stops the program from starting
+            raise OSError(ctypes.get_errno(), "PR_SET_PDEATHSIG failed")
+        if os.getppid() != parent:           # the parent ended before the signal was set: end as it would have
+            os.kill(os.getpid(), kill)
+
+    _child_setup = die_with_parent
+    return True
 
 
 def pandoc_argv(src, dest):
@@ -147,21 +178,40 @@ def _pandoc_checked(args, kwargs):
                               "--shift-heading-level-by=1 -o <out>")
 
 
+def _in_child(tex):
+    """The one function run in the child before its program starts, or None: for a TeX program its limits
+    (_apply_tex_limits), then, once kill_children_on_exit() has set it, the parent-death signal. Either one failing
+    stops the program from starting."""
+    setup = _child_setup
+    if not tex:
+        return setup
+    if setup is None:
+        return _apply_tex_limits
+
+    def limits_then_signal():
+        _apply_tex_limits()
+        setup()
+    return limits_then_signal
+
+
 def _checked(cmd, kwargs):
     """The argv to start, with an allowed tool's PATH copy in front; PermissionError for anything else. Returns the
     argv and the keyword arguments to start it with.
 
     A shell, another executable for the same argv (`executable=`) and code run in the child before it starts
     (`preexec_fn=`) are refused, so the program that runs is always the one checked here. A TeX program or pandoc is
-    also checked for the TeX route's shape (_tex_checked, _pandoc_checked), and a TeX program starts under
-    TEX_LIMITS."""
+    also checked for the TeX route's shape (_tex_checked, _pandoc_checked). The only code run in the child is this
+    module's own, _in_child's: TEX_LIMITS for a TeX program, then kill_children_on_exit's signal once it is set."""
     if kwargs.get("shell"):
         raise PermissionError("a shell is not allowed")
     for key in ("executable", "preexec_fn"):
         if key in kwargs:
             raise PermissionError(f"{key}= is not allowed")
+    if _main_thread_only and threading.current_thread() is not threading.main_thread():
+        raise PermissionError("after kill_children_on_exit(), programs start only from the main thread")
     cmd = [os.fspath(c) for c in cmd]
     exe = cmd[0]
+    tex = False
     if exe != sys.executable:
         name = os.path.basename(exe)
         path = which(name)
@@ -169,12 +219,15 @@ def _checked(cmd, kwargs):
             raise PermissionError(f"not an allowed tool: {exe!r}")
         if name in TEX_PROGRAMS:
             _tex_checked(name, cmd[1:], kwargs)
-            kwargs = {**kwargs, "preexec_fn": _apply_tex_limits}
+            tex = True
         elif name == "pandoc":
             _pandoc_checked(cmd[1:], kwargs)
         if path is None:
             raise FileNotFoundError(errno.ENOENT, "not found on PATH", name)
         cmd[0] = path
+    setup = _in_child(tex)
+    if setup is not None:
+        kwargs = {**kwargs, "preexec_fn": setup}
     return cmd, kwargs
 
 

@@ -53,10 +53,17 @@ paper_desk_offline.install()
 sys.path.remove({OFFLINE!r})
 name = os.path.basename(sys.argv[0])
 lim = {{k: resource.getrlimit(getattr(resource, k))[0] for k in ("RLIMIT_FSIZE", "RLIMIT_AS")}}
+pdeathsig = None  # Linux's parent-death signal, read back with PR_GET_PDEATHSIG; None where there is none
+if sys.platform.startswith("linux"):
+    import ctypes
+    _sig = ctypes.c_int(-1)
+    if ctypes.CDLL(None).prctl(2, ctypes.byref(_sig), 0, 0, 0) == 0:
+        pdeathsig = _sig.value
 rec = pathlib.Path({str(RECORDS)!r})
 n = len(list(rec.iterdir()))
 (rec / f"{{n:03d}}-{{name}}.json").write_text(json.dumps({{"argv": [name] + sys.argv[1:], "env": dict(os.environ),
-                                                           "cwd": os.getcwd(), "limits": lim}}))
+                                                           "cwd": os.getcwd(), "limits": lim,
+                                                           "pdeathsig": pdeathsig}}))
 if name in ("pdflatex", "xelatex"):
     pathlib.Path("main.aux").write_text("\\\\relax\\n\\\\bibdata{{refs}}\\n")
     pathlib.Path("main.log").write_text("")
@@ -481,5 +488,27 @@ if REAL["pdflatex"] and REAL["biber"] and REAL["kpsewhich"] and subprocess.run(
                           "bbl_in_build": (P / "build/main.bbl").is_file(),
                           "away_files": sorted(x.name for x in away.iterdir())}
 out["real"] = real
+
+# ---- after kill_children_on_exit(): one setup in the child, a TeX program's limits and then the parent-death signal ----
+# Last, since it changes this process for good: from here on every program safe_exec starts ends when this one does.
+def started(fn):
+    fn()
+    return [{"name": r["argv"][0], "limits": {k: str(v) for k, v in r["limits"].items()}, "pdeathsig": r["pdeathsig"]}
+            for r in records()]
+
+
+os.environ["PATH"] = str(BIN)  # the stand-ins again: the section above put the real TeX tools on PATH
+records()
+after = TMP / "after/build"
+after.mkdir(parents=True)
+after_env = build_tex._tex_env(after)
+pass_argv = safe_exec.engine_argv("pdflatex", "main.tex")
+out["after_kill_children"] = {
+    "set": safe_exec.kill_children_on_exit(),
+    "tex": started(lambda: safe_exec.run(pass_argv, cwd=after, env=after_env)),
+    "tex_until": started(lambda: safe_exec.run_until(pass_argv, time.monotonic() + 60, cwd=after, env=after_env)),
+    "tool": started(lambda: safe_exec.run(["pdfinfo", "main.pdf"], cwd=after, capture_output=True)),
+    "parent_limits": {k: str(resource.getrlimit(getattr(resource, k))[0]) for k in ("RLIMIT_FSIZE", "RLIMIT_AS")},
+}
 shutil.rmtree(TMP, ignore_errors=True)
 print(json.dumps(out))

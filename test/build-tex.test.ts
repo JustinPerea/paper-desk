@@ -409,6 +409,22 @@ test("the engine is 00README.json's compiler when it is exactly pdflatex or xela
   }
 });
 
+test("after kill_children_on_exit, a TeX program starts with its limits and then the parent-death signal; another tool with the signal alone", skip, () => {
+  const o = runRules();
+  const a = o.after_kill_children as Record<string, any>;
+  const want = JSON.parse(o.expected_limits) as Record<string, string>;
+  const linux = o.platform === "linux";
+  // the signal exists on Linux only; elsewhere kill_children_on_exit changes nothing and the limits still apply
+  assert.equal(a.set, linux);
+  const signal = linux ? 9 : null;
+  for (const k of ["tex", "tex_until"]) {
+    assert.deepEqual(a[k], [{ name: "pdflatex", limits: want, pdeathsig: signal }], k);
+  }
+  // a tool that is not TeX keeps this process's own limits, with the signal
+  assert.deepEqual(a.tool, [{ name: "pdfinfo", limits: a.parent_limits, pdeathsig: signal }]);
+  assert.notDeepEqual(a.parent_limits, want);
+});
+
 test("TeX finds formats only in the distribution's trees, never one the build holds (where TeX is installed)", skip, (t) => {
   const real = runRules().real as Record<string, any>;
   if (!real.fmt_path_pdflatex) return t.skip("no kpsewhich on this machine");
