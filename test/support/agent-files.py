@@ -77,7 +77,8 @@ for name, setup in READS.items():
 # assemble.py itself, on a paper whose agent/data holds a link to a file outside
 P = paper("assemble", SETUPS["file_link"])
 r = subprocess.run([sys.executable, "-B", str(HARNESS / "assemble.py"), str(P)], capture_output=True, text=True, timeout=120,
-                   env={k: v for k, v in os.environ.items() if k in ("PATH", "HOME", "TMPDIR", "LANG", "PYTHONPATH", "PYTHONDONTWRITEBYTECODE")})
+                   env={k: v for k, v in os.environ.items() if k in ("PATH", "HOME", "TMPDIR", "LANG", "PYTHONPATH", "PYTHONDONTWRITEBYTECODE",
+                                                                         "TIKTOKEN_CACHE_DIR")})
 out["assemble"] = {"rc": r.returncode, "err": r.stderr.strip().splitlines()[-1:], "outside_copied": outside_copied(P)}
 shutil.rmtree(TMP, ignore_errors=True)
 print(json.dumps(out))
