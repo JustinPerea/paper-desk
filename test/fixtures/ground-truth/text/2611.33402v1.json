@@ -256,7 +256,14 @@
 "numbers": [
 "1"
 ],
-"id": "display 1"
+"id": "display 1",
+"operators": {
+"=": 1,
+"−": 1
+},
+"fractions": 1,
+"alternates": [],
+"letters": "11acckkklsvw"
 },
 {
 "page": 3,
@@ -271,7 +278,15 @@
 "3",
 "4"
 ],
-"id": "display 2"
+"id": "display 2",
+"operators": {
+"+": 1,
+"=": 3,
+"−": 1
+},
+"fractions": 0,
+"alternates": [],
+"letters": "001234aaaaaaddeggggiiiiikkkkkkkkmmmmmmnrsxxxxxρρ"
 },
 {
 "page": 3,
@@ -284,7 +299,14 @@
 "numbers": [
 "5"
 ],
-"id": "display 3"
+"id": "display 3",
+"operators": {
+"=": 1,
+"−": 2
+},
+"fractions": 0,
+"alternates": [],
+"letters": "15adikkkkrssvδδδ"
 }
 ],
 "equation_numbers": [

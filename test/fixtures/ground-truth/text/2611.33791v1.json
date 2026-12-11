@@ -412,7 +412,14 @@
 "numbers": [
 "1"
 ],
-"id": "display 1"
+"id": "display 1",
+"operators": {
+"+": 1,
+"=": 1
+},
+"fractions": 1,
+"alternates": [],
+"letters": "112cddddfgm"
 }
 ],
 "equation_numbers": [

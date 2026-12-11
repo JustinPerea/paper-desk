@@ -397,7 +397,15 @@
 "numbers": [
 "1"
 ],
-"id": "display 1"
+"id": "display 1",
+"operators": {
+"<": 1,
+"=": 2,
+"−": 1
+},
+"fractions": 0,
+"alternates": [],
+"letters": "111cfrrrrrtttzzθ"
 },
 {
 "page": 3,
@@ -410,7 +418,22 @@
 "numbers": [
 "2"
 ],
-"id": "display 2"
+"id": "display 2",
+"operators": {
+"+": 1,
+"=": 2,
+"∑": 2
+},
+"fractions": 0,
+"alternates": [
+{
+"printed": "=",
+"source": "≔",
+"n": 1,
+"why": "The page prints \\coloneqq as a colon and an equals sign: mathtools.sty (v1.30) line 487 defines \\MATHT@coloneq as {\\vcentcolon\\mathrel{\\mkern-1.2mu}=}, and lines 506 and 531 make \\coloneqq that. The e-print loads mathtools at main.tex line 5 and writes \\coloneqq at line 133; LaTeXML writes ≔."
+}
+],
+"letters": "112ceegllooprrrrtttxxzθλ"
 },
 {
 "page": 3,
@@ -423,7 +446,25 @@
 "numbers": [
 "3"
 ],
-"id": "display 3"
+"id": "display 3",
+"operators": {
+"+": 1,
+"<": 1,
+"=": 3,
+"·": 1,
+"∣": 1,
+"≤": 1
+},
+"fractions": 0,
+"alternates": [
+{
+"printed": "=",
+"source": "≔",
+"n": 1,
+"why": "As in equation (2): \\coloneqq at main.tex line 141 prints a colon and an equals sign (mathtools.sty lines 487, 506 and 531)."
+}
+],
+"letters": "113aadgjjjjjkmppprtxxy"
 },
 {
 "page": 4,
@@ -436,7 +477,15 @@
 "numbers": [
 "4"
 ],
-"id": "display 4"
+"id": "display 4",
+"operators": {
+"+": 3,
+"<": 1,
+"=": 3
+},
+"fractions": 0,
+"alternates": [],
+"letters": "0114cfgjjjkkmmqrttttttzzzzzθ"
 },
 {
 "page": 4,
@@ -449,7 +498,15 @@
 "numbers": [
 "5"
 ],
-"id": "display 5"
+"id": "display 5",
+"operators": {
+"+": 2,
+"=": 2,
+"∑": 1
+},
+"fractions": 0,
+"alternates": [],
+"letters": "15ceegjjjjklmtttwxxzφ"
 },
 {
 "page": 5,
@@ -462,7 +519,16 @@
 "numbers": [
 "6"
 ],
-"id": "display 6"
+"id": "display 6",
+"operators": {
+"+": 3,
+"<": 1,
+"=": 1,
+"←": 2
+},
+"fractions": 0,
+"alternates": [],
+"letters": "06aacddefggjjjjjmrrtttttwwxzzzzθ"
 },
 {
 "page": 5,
@@ -475,7 +541,17 @@
 "numbers": [
 "7"
 ],
-"id": "display 7"
+"id": "display 7",
+"operators": {
+"+": 1,
+"=": 1,
+"∈": 2,
+"∑": 1,
+"⋆": 1
+},
+"fractions": 1,
+"alternates": [],
+"letters": "27aabbbbbbgjjkmmmmmrstxπ"
 },
 {
 "page": 28,
@@ -488,7 +564,16 @@
 "numbers": [
 "8"
 ],
-"id": "display 8"
+"id": "display 8",
+"operators": {
+"+": 1,
+"=": 2,
+"−": 1,
+"∝": 1
+},
+"fractions": 0,
+"alternates": [],
+"letters": "018aaabdddeggjjjjjmpqqrttvvvxxxz"
 }
 ],
 "equation_numbers": [

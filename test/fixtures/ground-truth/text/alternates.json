@@ -1,0 +1,34 @@
+{
+  "2611.27106v1": [
+    {
+      "equation": "1",
+      "printed": "⊮",
+      "source": "1",
+      "n": 1,
+      "why": "The page prints ⊮ where the source writes \\mathbb{1}: under amsfonts, \\mathbb{1} takes msbm's glyph at \"31, the code of the digit 1, and amssymb.sty line 220 declares \\nVdash there (\\DeclareMathSymbol{\\nVdash}{\\mathrel}{AMSb}{\"31}). The e-print writes \\mathbb{1} at sections/benchmark_design.tex line 60, and preamble.tex line 5 loads amssymb. The author meant the indicator 𝟙."
+    },
+    {
+      "equation": "2",
+      "printed": "⊮",
+      "source": "1",
+      "n": 1,
+      "why": "As in equation (1): \\mathbb{1} at sections/benchmark_design.tex line 65 prints msbm's \\nVdash glyph (amssymb.sty line 220)."
+    }
+  ],
+  "2611.33896v1": [
+    {
+      "equation": "2",
+      "printed": "=",
+      "source": "≔",
+      "n": 1,
+      "why": "The page prints \\coloneqq as a colon and an equals sign: mathtools.sty (v1.30) line 487 defines \\MATHT@coloneq as {\\vcentcolon\\mathrel{\\mkern-1.2mu}=}, and lines 506 and 531 make \\coloneqq that. The e-print loads mathtools at main.tex line 5 and writes \\coloneqq at line 133; LaTeXML writes ≔."
+    },
+    {
+      "equation": "3",
+      "printed": "=",
+      "source": "≔",
+      "n": 1,
+      "why": "As in equation (2): \\coloneqq at main.tex line 141 prints a colon and an equals sign (mathtools.sty lines 487, 506 and 531)."
+    }
+  ]
+}

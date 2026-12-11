@@ -1546,3 +1546,13 @@ Rules beyond the limits: regular files and directories only (every other typefla
 - `arxiv` in the main truth: from the abstract page, except `comment`, which comes from the API (the abstract page
   turns the URL in 27106's comment into a link reading "this http URL"). A script asserted that the two sources agree
   on title, authors, categories and submission day, and that every licence is CC BY 4.0, before writing.
+- Display contents and the operator gate (the coordinator's rulings, 2026-12-11). Each display records `letters`,
+  `operators`, `fractions` and `alternates`, and the build stops unless its operators equal LaTeXML's for the same
+  equation. The PDF side reads the characters in the box: a math-extension slot letter is the large operator cmex10
+  puts there, and a hyphen in a text font is text. LaTeXML's side reads `<mo>`, plus `<mi>` for ∀ ∃ ¬ ∂ ∇, and its
+  `<mtext>` hyphens. The two sources disagreed on five displays at first. A rule I proposed (a hyphen between two
+  letters is text) was turned down: in a fence "ad-bc" is a minus. Instead the text hyphen is recorded per display
+  when both sources agree that it is text, and the other four are sourced alternates in `alternates.json`: ⊮ in
+  27106 (1) and (2), from `\mathbb{1}` under amsfonts, and ":=" in 33896 (2) and (3), from mathtools' `\coloneqq`.
+  The e-prints were fetched to confirm the source lines. Fractions: LaTeXML's `<mfrac>` count equals the rules drawn
+  in the box on all seven displays that have one; a `\binom` counts on neither side.

@@ -1,4 +1,4 @@
-"""Builds ground-truth/text/<id>.json: the PDF's printed words in reading order, each with its page and class.
+r"""Builds ground-truth/text/<id>.json: the PDF's printed words in reading order, each with its page and class.
 
 usage: python3 build.py <id> <paper.pdf> <latexml.html> <out.json> [--overlay DIR]
 
@@ -34,11 +34,20 @@ the HTML is test/fixtures/<id>.html. Reads the grid truth ../tables/<id>.json, t
    column or indented by 8% of the column. Display lines of one column less than 6pt apart form one display. A word
    whose centre is in a display is class e. The script stops unless the displays and their numbers match the LaTeXML
    HTML's display equations (its top-level ltx_equation and ltx_equationgroup tables) one for one, in order.
+7. Display contents. `letters`: the letters and digits of the display's words (NFKC, lower case, modifier letters such
+   as ˆ left out), sorted. `operators`: the relations, binary, large and prefix operators of OPERATORS among its
+   characters, each folded by FOLD (one symbol at two code points), with a math-extension slot letter read as the large
+   operator cmex10 puts there (fontmath.ltx lines 253-256: \sum "50, \prod "51, \int "52; the display sizes are their
+   successors X, Y, Z) and a hyphen set in a text font counted apart as text. `fractions`: LaTeXML's <mfrac> without
+   linethickness 0 (a \binom isn't one); the script stops unless that equals the horizontal rules drawn in the box.
+   The script stops unless the operators equal those of LaTeXML's <mo> (and, for the prefix operators, <mi>) for the
+   same equation, once `alternates` are applied: hyphens in text (the PDF's text font, LaTeXML's <mtext>, which must
+   agree) and the sourced entries of alternates.json, where the page prints one symbol and the source means another.
 
-Output: tables[], figures[] and displays[] with their boxes, equation_numbers[] (each naming its display), and runs[]:
+Output: tables[], figures[] and displays[] with their boxes and contents, equation_numbers[] (each naming its display), and runs[]:
 consecutive words of one page, class and region ("in"), as space-separated check tokens.
 """
-import collections, importlib.util, json, os, re, sys
+import collections, importlib.util, json, os, re, sys, unicodedata
 
 import pymupdf
 
@@ -53,6 +62,20 @@ CAP = re.compile(r"^(Supplementary\s+)?(Figure|Fig\.|FIGURE)\s*(S?\d+[a-z]?)\s*(
 TABLE_CAP = re.compile(r"^(Table|TABLE)\s*S?\d+\s*[.:|]?")
 EQ_TAG = re.compile(r"^\(([A-Z]?\.?\d+[a-z]?)\)$")
 OPERATORS = set("=<>≤≥≈≠∈∉∑∏∫√∞±×·∗∀∃∂∇→←↦⊂⊆∪∩∧∨¬^_+−∝⊤")   # brackets and punctuation don't count as math
+# 7. the operators a display's fence is compared on (the coordinator's set, 2026-12-11): relations, binary, large and
+# prefix operators. Delimiters, colons, primes, ⊤, ellipses and punctuation stay out.
+RELATIONS = set("=≠<>≤≥≪≫≈≡∼≃≅∝∈∉∋⊂⊃⊆⊇⊊⊋→←↔⇒⇐⇔↦⟶⟹∣∤∥⊥⊢⊨⊮≔≺≻⪯⪰")
+BINARY = set("+−×·∗∘±∓∧∨∪∩∖⊕⊗⊙÷/⋆")
+LARGE = set("∑∏∫∬∮⋃⋂⋀⋁∐⨁⨂")
+PREFIX = set("∀∃¬∂∇")
+COMPARED = RELATIONS | BINARY | LARGE | PREFIX
+# one symbol at two code points, and nothing else (the coordinator's closed table)
+FOLD = {"-": "−", "\u22c5": "·", "*": "∗", "\u2a7d": "≤", "\u2a7e": "≥", "|": "∣"}
+HYPHENS = set("-\u2010")
+# cmex10's large operators, text and display size
+CMEX_OPERATORS = {"P": "∑", "X": "∑", "Q": "∏", "Y": "∏", "R": "∫", "Z": "∫", "S": "⋃", "[": "⋃", "T": "⋂", "\\": "⋂",
+                  "V": "⋀", "^": "⋀", "W": "⋁", "_": "⋁", "`": "∐", "a": "∐", "H": "∮", "I": "∮", "L": "⨁",
+                  "M": "⨁", "N": "⨂", "O": "⨂"}
 MATH_EXTENSION = re.compile(r"^(?:[A-Z]{6}\+)?(?:CMEX|EUEX|.*MathExtension)", re.I)
 ALGORITHM_LINE = re.compile(r"^\s*(\d+:|Algorithm\s+\d+|Require:|Ensure:|Input:|Output:)")
 PAD = (-0.5, -0.5, 0.5, 0.5)   # a rule or an outline side has no area, and an empty rect intersects nothing
@@ -484,37 +507,94 @@ def display_regions(doc, tables, figures, eqnums):
 
 
 def html_displays(html):
-    """The LaTeXML HTML's display equations in order: each top-level ltx_equation or ltx_equationgroup table's tags."""
+    """The LaTeXML HTML's display equations in order, each top-level ltx_equation or ltx_equationgroup table: its tags,
+    its folded operators (from <mo>, and from <mi> for the prefix operators), its fractions (<mfrac> without
+    linethickness 0) and the hyphens inside its <mtext>."""
     from html.parser import HTMLParser
+    EQ = {"ltx_equation", "ltx_equationgroup"}
 
     class P(HTMLParser):
         def __init__(self):
             super().__init__()
-            self.stack, self.out, self.tag_open = [], [], None
+            self.stack, self.out, self.tag_open, self.tok, self.tok_tag = [], [], None, None, None
 
         def handle_starttag(self, tag, attrs):
-            cls = (dict(attrs).get("class") or "").split()
+            a = dict(attrs)
+            cls = set((a.get("class") or "").split())
+            inside = any(self.stack)
             if tag == "table":
-                top = bool({"ltx_equation", "ltx_equationgroup"} & set(cls)) and not any(self.stack)
-                self.stack.append(top or (bool({"ltx_equation", "ltx_equationgroup"} & set(cls)) and "inner"))
+                top = bool(EQ & cls) and not inside
+                self.stack.append(top or (bool(EQ & cls) and "inner"))
                 if top:
-                    self.out.append([])
-            elif {"ltx_tag_equation", "ltx_tag_equationgroup"} & set(cls) and any(self.stack):
+                    self.out.append({"numbers": [], "operators": collections.Counter(), "fractions": 0, "text_hyphens": 0})
+            elif not inside:
+                return
+            elif {"ltx_tag_equation", "ltx_tag_equationgroup"} & cls:
                 self.tag_open = ""
+            elif tag in ("mo", "mi", "mtext"):
+                self.tok, self.tok_tag = "", tag
+            elif tag == "mfrac" and a.get("linethickness") not in ("0", "0pt", "0.0pt"):
+                self.out[-1]["fractions"] += 1
 
         def handle_endtag(self, tag):
             if tag == "table" and self.stack:
                 self.stack.pop()
             elif tag == "span" and self.tag_open is not None:
-                self.out[-1].append(self.tag_open.strip().strip("()"))
+                self.out[-1]["numbers"].append(self.tag_open.strip().strip("()"))
                 self.tag_open = None
+            elif tag in ("mo", "mi", "mtext") and self.tok is not None:
+                for ch in self.tok:
+                    if self.tok_tag == "mtext":
+                        self.out[-1]["text_hyphens"] += ch in HYPHENS
+                        continue
+                    x = FOLD.get(ch, ch)
+                    if x in COMPARED and (self.tok_tag == "mo" or x in PREFIX):
+                        self.out[-1]["operators"][x] += 1
+                self.tok = None
 
         def handle_data(self, data):
             if self.tag_open is not None:
                 self.tag_open += data
+            if self.tok is not None:
+                self.tok += data
     p = P()
     p.feed(open(html, encoding="utf-8").read())
     return p.out
+
+
+def display_contents(doc, d):
+    """The display's operators and text hyphens from the PDF characters in its box, its letters from its words, and
+    the horizontal rules drawn in it."""
+    R = pymupdf.Rect(d["box"])
+    ops, hyphens, letters = collections.Counter(), 0, []
+    for b in doc[d["page"] - 1].get_text("rawdict", flags=pymupdf.TEXTFLAGS_WORDS)["blocks"]:
+        for ln in b.get("lines", []):
+            for sp in ln["spans"]:
+                for ch in sp["chars"]:
+                    r = pymupdf.Rect(ch["bbox"])
+                    if not R.contains((r.tl + r.br) / 2):
+                        continue
+                    x = ch["c"]
+                    if MATH_EXTENSION.match(sp["font"]):
+                        x = CMEX_OPERATORS.get(x, "")
+                    elif x in HYPHENS and not B.MATH_FONT.match(sp["font"]):
+                        hyphens += 1
+                        continue
+                    x = FOLD.get(x, x)
+                    if x in COMPARED:
+                        ops[x] += 1
+    rules = sum(1 for dr in doc[d["page"] - 1].get_drawings()
+                if dr["rect"].height <= 1.2 and dr["rect"].width >= 3 and (R + (-1, -2, 1, 2)).contains(dr["rect"]))
+    return ops, hyphens, rules
+
+
+def display_letters(tokens):
+    out = []
+    for t in tokens:
+        for ch in unicodedata.normalize("NFKC", t).lower():
+            if unicodedata.category(ch) in ("Ll", "Lu", "Lt", "Lo", "Nd", "Nl", "No"):
+                out.append(ch)
+    return "".join(sorted(out))
 
 
 def overlay(doc, ws, cls, tables, figures, displays, dest):
@@ -563,9 +643,39 @@ def build(pid, pdf, html):
     eqnums = equation_numbers(doc, tables, figures)
     displays = display_regions(doc, tables, figures, eqnums)
     printed = [d["numbers"] for d in displays]
-    expected = html_displays(html)
+    from_html = html_displays(html)
+    expected = [h["numbers"] for h in from_html]
     if printed != expected:
         sys.exit(f"{pid}: the PDF's displays {printed} don't match the HTML's {expected}")
+    alternates = json.load(open(os.path.join(HERE, "alternates.json"), encoding="utf-8")).get(pid, [])
+    gate = []
+    for d, h in zip(displays, from_html):
+        ops, hyphens, rules = display_contents(doc, d)
+        if h["fractions"] != rules:
+            gate.append(f"{d['id']} {d['numbers']}: {h['fractions']} fractions in the HTML, {rules} rules drawn in the box")
+        if h["text_hyphens"] != hyphens:
+            gate.append(f"{d['id']} {d['numbers']}: {hyphens} hyphens in a text font, {h['text_hyphens']} in the HTML's <mtext>")
+        alts = [a for a in alternates if a["equation"] in d["numbers"]]
+        if hyphens:
+            alts.append({"printed": "", "source": "-", "n": hyphens,
+                         "why": "text inside the display: hyphens set in a text font in the PDF and inside <mtext> in the LaTeXML HTML"})
+        read = collections.Counter(ops)
+        for a in alts:
+            if a["printed"]:
+                read[a["printed"]] -= a["n"]
+            if a["source"] in COMPARED:
+                read[a["source"]] += a["n"]
+        read = +read
+        if read != h["operators"]:
+            gate.append(f"{d['id']} {d['numbers']}: PDF only {dict(read - h['operators'])}, HTML only {dict(h['operators'] - read)}")
+        d["operators"] = dict(sorted(ops.items()))
+        d["fractions"] = h["fractions"]
+        d["alternates"] = [{k: a[k] for k in ("printed", "source", "n", "why")} for a in alts]
+    for a in alternates:
+        if not any(a["equation"] in d["numbers"] for d in displays):
+            gate.append(f"alternates.json names equation ({a['equation']}), which no display holds")
+    if gate:
+        sys.exit(f"{pid}: the display operators don't match the HTML's:\n  " + "\n  ".join(gate))
     for e in eqnums:
         e["display"] = next(d["id"] for d in displays if e["number"] in d["numbers"] and d["page"] == e["page"])
     cls, where = classes(doc, ws, vertical, tables, figures, displays)
@@ -601,6 +711,8 @@ def build(pid, pdf, html):
             runs.append({"p": key[0], "c": key[1], "t": " ".join(tt)})
             if key[2]:
                 runs[-1]["in"] = key[2]
+    for d in displays:
+        d["letters"] = display_letters([t for k in range(len(ws)) if where.get(k) == d["id"] and res[k] for t in ctoks(res[k])])
     out = {"id": pid, "pages": len(doc), "tables": tables, "figures": figures, "displays": displays,
            "equation_numbers": eqnums, "runs": runs}
     return out, (doc, ws, cls, tables, figures, displays)
