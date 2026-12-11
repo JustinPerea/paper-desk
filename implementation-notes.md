@@ -1037,8 +1037,8 @@ After an independent review of #46:
   `box_lines`, so the body keeps the line handling every block gets. The body text stays at the block's place in
   reading order, then the caption, then the grid. The extraction build lane agreed to this reading-order change.
   The parts carry `split_from`, so a split block on page 1 is not taken for an author-block caption.
-- 33896 with the cut: FAIL as before (its failures are elsewhere), accounted 99.94 to 99.95%, exact 8-gram 98.35 to
-  98.43%. Unaccounted runs went from 9 to 7: the two left were the Table 3 interleave ("evaluations", "floodgates").
+- 33896 with the cut: FAIL as before (its failures are elsewhere), accounted 99.94 to 99.95%, exact 8-gram 98.36 to
+  98.44%. Unaccounted runs went from 9 to 7: the two left were the Table 3 interleave ("evaluations", "floodgates").
   The paragraph "First, on Ouro 1.4B (Table 3), …" appears once in paper.md, outside every caption and grid, and the
   caption reads as printed.
 - Tests: page 8's block, recorded as word and rule boxes (no text), and cases where `wrap_table` must not fire: the
@@ -1052,6 +1052,11 @@ After an independent review of #46:
   Two removals change no output, so no test can fail on them: `table_cuts`' test that a caption overlaps the box
   vertically (a caption wholly above or below it leaves an empty band), and `wrap_table`'s two-rule test (one rule
   has no words between it and itself). Both stay because they say what the function looks for.
+- Six papers, main (63f151d) against this branch (4bc5a22), in the clean environment: `env -i`, PATH of the venv plus
+  `/opt/homebrew/bin:/usr/bin:/bin`, network denied by `sandbox-exec`, `--route pdf`, no docling. Verdicts are
+  unchanged on all six; the 27106 and 33896 numbers above are from these runs. `scripts/acceptance.ts` passes 4 more
+  checks (27106 Table 10; 33896 Table 3 and the hyphenated "Floodgates" and "MATH-500") and fails none that main
+  passes. 2611.26897, 27139, 33402 and 33791 give the same paper.md on both.
 - Follow-ups from #45's review, in this branch:
   - Four pairing rules had no test that failed without them. Each now has a synthetic page that does: a table
     continued on the next page (and one two pages on that is not), rows read as text blocks side by side between two
