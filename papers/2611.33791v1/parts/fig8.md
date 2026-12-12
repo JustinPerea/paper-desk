@@ -1,0 +1,22 @@
+Text printed inside the figure, machine-extracted from the PDF text layer in block order (positions and meaning not interpreted):
+
+- Page 7
+- 20
+- 12
+- 12
+- 12
+- 192
+- 2
+- 7
+- 8
+- 9
+- 192
+- Active house spots, after caps
+- 62
+- Sub-channel points
+- 254
+- Other points
+- Apply caps
+- Measured only
+- House + sub-channel
+- = other points

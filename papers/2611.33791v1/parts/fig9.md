@@ -1,0 +1,27 @@
+Text printed inside the figure, machine-extracted from the PDF text layer in block order (positions and meaning not interpreted):
+
+- Page 14
+- 3
+- 10
+- 14
+- BV-5646 opened
+- BV-8138 closed
+- Z229 →DMA-383
+- 56
+- Z147
+- 51
+- Z229
+- 152
+- Z237
+- 208
+- Z529
+- 212
+- Z746
+- 679
+- DMA-383 accounts
+- Use operated valves
+- +
+- +
+- +
+- +
+- =

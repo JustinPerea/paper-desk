@@ -1,0 +1,34 @@
+Text printed inside the figure, machine-extracted from the PDF text layer in block order (positions and meaning not interpreted):
+
+- Documents, grouped by challenge and sorted by mean Value F1
+- LlamaExtract Agentic Plus Max Effort
+- LlamaExtract Agentic Plus
+- LlamaExtract Agentic
+- LlamaExtract Cost Effective
+- Datalab Accurate
+- Extend Operator
+- Pulse Effort
+- Reducto Deep
+- Codex GPT-6 Astra
+- Codex GPT-6.1 Sol
+- Codex GPT-6 Luna
+- Codex GPT-6.1 Terra
+- Claude Code Opus 5.5
+- Claude Code Sonnet 5.5
+- Claude Code Haiku 5.5
+- Muse Code Ember 1.0
+- Gemini CLI Argon
+- Gemini CLI Hydrogen
+- Interpretation
+- Terms
+- Aggregation
+- Diagrams
+- Charts/maps
+- Long pages
+- 0
+- 20
+- 40
+- 60
+- 80
+- 100
+- Value F1 (%)

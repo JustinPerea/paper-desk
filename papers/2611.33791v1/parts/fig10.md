@@ -1,0 +1,26 @@
+Text printed inside the figure, machine-extracted from the PDF text layer in block order (positions and meaning not interpreted):
+
+- Page 8
+- 1
+- 2
+- 3
+- 4
+- 5
+- 6
+- 7
+- 8
+- 9 10 11 12 13 14 15 16 17 18 19
+- 7
+- 8
+- 9
+- 16
+- Class A
+- 15 g
+- 19 cells
+- Page 8
+- 16 cells
+- Page 9
+- 350 ft
+- (19 + 16) × 10 ft
+- Count 10 ft cells
+- above the class A limit

@@ -1,0 +1,949 @@
+{
+ "paper": "ExtractBench Pro: The Long Tail of Document Extraction",
+ "arxiv_id": "2611.33791v1",
+ "tokenizer": "o200k_base",
+ "files": {
+  "paper.md": {
+   "tokens": 24538,
+   "lines": 1290,
+   "bytes": 91614
+  },
+  "paper.slim.md": {
+   "tokens": 14138,
+   "lines": 722,
+   "bytes": 67146
+  }
+ },
+ "how_to_use": "Line ranges are 1-based and inclusive in paper.md. Read a section or object by its range, or read paper.slim.md and open the parts/*.md file a pointer names. Expanding every pointer in paper.slim.md with its part file reproduces paper.md exactly (checked by validate.py).",
+ "sections": [
+  {
+   "title": "ExtractBench Pro: The Long Tail of Document Extraction",
+   "level": 1,
+   "line_start": 1,
+   "line_end": 1290,
+   "byte_start": 0,
+   "byte_end": 91614,
+   "tokens": 24538
+  },
+  {
+   "title": "Abstract",
+   "level": 2,
+   "line_start": 15,
+   "line_end": 24,
+   "byte_start": 1024,
+   "byte_end": 2680,
+   "tokens": 303
+  },
+  {
+   "title": "1 Introduction",
+   "level": 2,
+   "line_start": 25,
+   "line_end": 79,
+   "byte_start": 2680,
+   "byte_end": 8240,
+   "tokens": 1087
+  },
+  {
+   "title": "2 Related Work",
+   "level": 2,
+   "line_start": 80,
+   "line_end": 115,
+   "byte_start": 8240,
+   "byte_end": 13412,
+   "tokens": 1075
+  },
+  {
+   "title": "3 Controllable Synthesis of Extraction Tasks",
+   "level": 2,
+   "line_start": 116,
+   "line_end": 205,
+   "byte_start": 13412,
+   "byte_end": 18709,
+   "tokens": 1107
+  },
+  {
+   "title": "3.1 Task Definition",
+   "level": 3,
+   "line_start": 188,
+   "line_end": 191,
+   "byte_start": 15809,
+   "byte_end": 16518,
+   "tokens": 137
+  },
+  {
+   "title": "3.2 From Real Documents to Synthetic Tasks",
+   "level": 3,
+   "line_start": 192,
+   "line_end": 205,
+   "byte_start": 16518,
+   "byte_end": 18709,
+   "tokens": 369
+  },
+  {
+   "title": "ExtractBench Pro",
+   "level": 2,
+   "line_start": 206,
+   "line_end": 252,
+   "byte_start": 18709,
+   "byte_end": 23060,
+   "tokens": 783
+  },
+  {
+   "title": "3.3 Generator Development with Coding Agents",
+   "level": 3,
+   "line_start": 208,
+   "line_end": 240,
+   "byte_start": 18730,
+   "byte_end": 20260,
+   "tokens": 313
+  },
+  {
+   "title": "4.1 Benchmark Construction",
+   "level": 3,
+   "line_start": 241,
+   "line_end": 252,
+   "byte_start": 20260,
+   "byte_end": 23060,
+   "tokens": 465
+  },
+  {
+   "title": "4 ExtractBench Pro",
+   "level": 2,
+   "line_start": 253,
+   "line_end": 296,
+   "byte_start": 23060,
+   "byte_end": 27250,
+   "tokens": 959
+  },
+  {
+   "title": "5 Experiments",
+   "level": 2,
+   "line_start": 297,
+   "line_end": 446,
+   "byte_start": 27250,
+   "byte_end": 39675,
+   "tokens": 4131
+  },
+  {
+   "title": "5.1 Setup",
+   "level": 3,
+   "line_start": 299,
+   "line_end": 300,
+   "byte_start": 27268,
+   "byte_end": 27283,
+   "tokens": 7
+  },
+  {
+   "title": "4.2 Evaluation Metrics",
+   "level": 3,
+   "line_start": 301,
+   "line_end": 352,
+   "byte_start": 27283,
+   "byte_end": 29489,
+   "tokens": 558
+  },
+  {
+   "title": "5.2 Overall Results",
+   "level": 3,
+   "line_start": 353,
+   "line_end": 424,
+   "byte_start": 29489,
+   "byte_end": 35969,
+   "tokens": 2867
+  },
+  {
+   "title": "5.3 Results by Challenge",
+   "level": 3,
+   "line_start": 425,
+   "line_end": 428,
+   "byte_start": 35969,
+   "byte_end": 36657,
+   "tokens": 145
+  },
+  {
+   "title": "5.4 Trace Analysis",
+   "level": 3,
+   "line_start": 429,
+   "line_end": 438,
+   "byte_start": 36657,
+   "byte_end": 38116,
+   "tokens": 249
+  },
+  {
+   "title": "5.5 Realism",
+   "level": 3,
+   "line_start": 439,
+   "line_end": 446,
+   "byte_start": 38116,
+   "byte_end": 39675,
+   "tokens": 299
+  },
+  {
+   "title": "6 Conclusion",
+   "level": 2,
+   "line_start": 447,
+   "line_end": 450,
+   "byte_start": 39675,
+   "byte_end": 40695,
+   "tokens": 164
+  },
+  {
+   "title": "References",
+   "level": 2,
+   "line_start": 451,
+   "line_end": 479,
+   "byte_start": 40695,
+   "byte_end": 47933,
+   "tokens": 2193
+  },
+  {
+   "title": "A Dataset Details",
+   "level": 2,
+   "line_start": 480,
+   "line_end": 517,
+   "byte_start": 47933,
+   "byte_end": 49085,
+   "tokens": 263
+  },
+  {
+   "title": "A.1 Gallery",
+   "level": 3,
+   "line_start": 482,
+   "line_end": 515,
+   "byte_start": 47955,
+   "byte_end": 49067,
+   "tokens": 252
+  },
+  {
+   "title": "A.2 Examples",
+   "level": 3,
+   "line_start": 516,
+   "line_end": 517,
+   "byte_start": 49067,
+   "byte_end": 49085,
+   "tokens": 6
+  },
+  {
+   "title": "holdings[14].value",
+   "level": 2,
+   "line_start": 518,
+   "line_end": 549,
+   "byte_start": 49085,
+   "byte_end": 51054,
+   "tokens": 469
+  },
+  {
+   "title": "A.2.2 Custom terminology",
+   "level": 4,
+   "line_start": 548,
+   "line_end": 549,
+   "byte_start": 51023,
+   "byte_end": 51054,
+   "tokens": 9
+  },
+  {
+   "title": "bookings[17].category",
+   "level": 2,
+   "line_start": 550,
+   "line_end": 579,
+   "byte_start": 51054,
+   "byte_end": 52674,
+   "tokens": 379
+  },
+  {
+   "title": "A.2.3 Conditional aggregation",
+   "level": 4,
+   "line_start": 578,
+   "line_end": 579,
+   "byte_start": 52638,
+   "byte_end": 52674,
+   "tokens": 9
+  },
+  {
+   "title": "weeks[0].other_points",
+   "level": 2,
+   "line_start": 580,
+   "line_end": 618,
+   "byte_start": 52674,
+   "byte_end": 54975,
+   "tokens": 536
+  },
+  {
+   "title": "A.2.4 Relational diagrams",
+   "level": 4,
+   "line_start": 617,
+   "line_end": 618,
+   "byte_start": 54943,
+   "byte_end": 54975,
+   "tokens": 10
+  },
+  {
+   "title": "dmas[10].customers",
+   "level": 2,
+   "line_start": 619,
+   "line_end": 662,
+   "byte_start": 54975,
+   "byte_end": 57366,
+   "tokens": 583
+  },
+  {
+   "title": "A.2.5 Charts and maps",
+   "level": 4,
+   "line_start": 661,
+   "line_end": 662,
+   "byte_start": 57338,
+   "byte_end": 57366,
+   "tokens": 10
+  },
+  {
+   "title": "assemblies.bha_1.vibration_feet",
+   "level": 2,
+   "line_start": 663,
+   "line_end": 705,
+   "byte_start": 57366,
+   "byte_end": 58992,
+   "tokens": 467
+  },
+  {
+   "title": "A.2.6 Long single pages",
+   "level": 4,
+   "line_start": 704,
+   "line_end": 705,
+   "byte_start": 58962,
+   "byte_end": 58992,
+   "tokens": 10
+  },
+  {
+   "title": "gr.at_11262_ft",
+   "level": 2,
+   "line_start": 706,
+   "line_end": 733,
+   "byte_start": 58992,
+   "byte_end": 60932,
+   "tokens": 471
+  },
+  {
+   "title": "B Generator Details",
+   "level": 2,
+   "line_start": 734,
+   "line_end": 794,
+   "byte_start": 60932,
+   "byte_end": 69654,
+   "tokens": 1605
+  },
+  {
+   "title": "B.1 Sources of the Challenges",
+   "level": 3,
+   "line_start": 736,
+   "line_end": 743,
+   "byte_start": 60956,
+   "byte_end": 63152,
+   "tokens": 393
+  },
+  {
+   "title": "B.2 Challenging Elements",
+   "level": 3,
+   "line_start": 744,
+   "line_end": 773,
+   "byte_start": 63152,
+   "byte_end": 68083,
+   "tokens": 894
+  },
+  {
+   "title": "B.3 A Page at Four Stages",
+   "level": 3,
+   "line_start": 774,
+   "line_end": 788,
+   "byte_start": 68083,
+   "byte_end": 68880,
+   "tokens": 185
+  },
+  {
+   "title": "B.4 Validation",
+   "level": 3,
+   "line_start": 789,
+   "line_end": 794,
+   "byte_start": 68880,
+   "byte_end": 69654,
+   "tokens": 128
+  },
+  {
+   "title": "C Evaluation Protocol",
+   "level": 2,
+   "line_start": 795,
+   "line_end": 810,
+   "byte_start": 69654,
+   "byte_end": 71786,
+   "tokens": 449
+  },
+  {
+   "title": "C.1 Systems and Data Versions",
+   "level": 3,
+   "line_start": 797,
+   "line_end": 804,
+   "byte_start": 69680,
+   "byte_end": 71264,
+   "tokens": 330
+  },
+  {
+   "title": "C.2 Cost and Latency",
+   "level": 3,
+   "line_start": 805,
+   "line_end": 810,
+   "byte_start": 71264,
+   "byte_end": 71786,
+   "tokens": 114
+  },
+  {
+   "title": "D Detailed Results",
+   "level": 2,
+   "line_start": 811,
+   "line_end": 1138,
+   "byte_start": 71786,
+   "byte_end": 83980,
+   "tokens": 5209
+  },
+  {
+   "title": "D.1 Grounding by Challenge",
+   "level": 3,
+   "line_start": 813,
+   "line_end": 847,
+   "byte_start": 71809,
+   "byte_end": 74308,
+   "tokens": 1090
+  },
+  {
+   "title": "D.2 Latency and Execution Outcomes",
+   "level": 3,
+   "line_start": 848,
+   "line_end": 1036,
+   "byte_start": 74308,
+   "byte_end": 77430,
+   "tokens": 1582
+  },
+  {
+   "title": "D.3 Cost by Challenge",
+   "level": 3,
+   "line_start": 1037,
+   "line_end": 1069,
+   "byte_start": 77430,
+   "byte_end": 79527,
+   "tokens": 949
+  },
+  {
+   "title": "D.4 Per-Document Results",
+   "level": 3,
+   "line_start": 1070,
+   "line_end": 1138,
+   "byte_start": 79527,
+   "byte_end": 83980,
+   "tokens": 1583
+  },
+  {
+   "title": "E Failure Cases",
+   "level": 2,
+   "line_start": 1139,
+   "line_end": 1158,
+   "byte_start": 83980,
+   "byte_end": 87225,
+   "tokens": 609
+  },
+  {
+   "title": "E.1 Case Selection",
+   "level": 3,
+   "line_start": 1141,
+   "line_end": 1144,
+   "byte_start": 84000,
+   "byte_end": 84525,
+   "tokens": 92
+  },
+  {
+   "title": "E.2 Examples",
+   "level": 3,
+   "line_start": 1145,
+   "line_end": 1158,
+   "byte_start": 84525,
+   "byte_end": 87225,
+   "tokens": 512
+  },
+  {
+   "title": "F Additional Analyses",
+   "level": 2,
+   "line_start": 1159,
+   "line_end": 1290,
+   "byte_start": 87225,
+   "byte_end": 91614,
+   "tokens": 1447
+  },
+  {
+   "title": "F.1 Document-Level Score Distributions",
+   "level": 3,
+   "line_start": 1161,
+   "line_end": 1210,
+   "byte_start": 87251,
+   "byte_end": 88605,
+   "tokens": 401
+  },
+  {
+   "title": "F.2 System Complementarity and Oracle Coverage",
+   "level": 3,
+   "line_start": 1211,
+   "line_end": 1214,
+   "byte_start": 88605,
+   "byte_end": 89057,
+   "tokens": 99
+  },
+  {
+   "title": "F.3 Reasoning-Effort Scaling",
+   "level": 3,
+   "line_start": 1215,
+   "line_end": 1290,
+   "byte_start": 89057,
+   "byte_end": 91614,
+   "tokens": 941
+  }
+ ],
+ "objects": [
+  {
+   "kind": "figure",
+   "number": "1",
+   "section": "1 Introduction",
+   "line_start": 39,
+   "line_end": 66,
+   "byte_start": 5514,
+   "byte_end": 6543,
+   "tokens": 241,
+   "part": "parts/fig1.md",
+   "sidecars": [
+    "figures/fig1.png"
+   ]
+  },
+  {
+   "kind": "table",
+   "number": "1",
+   "section": "2 Related Work",
+   "line_start": 88,
+   "line_end": 102,
+   "byte_start": 9634,
+   "byte_end": 10640,
+   "tokens": 308,
+   "part": "parts/table01.md",
+   "sidecars": [
+    "tables/table01.csv"
+   ]
+  },
+  {
+   "kind": "figure",
+   "number": "2",
+   "section": "3 Controllable Synthesis of Extraction Tasks",
+   "line_start": 122,
+   "line_end": 186,
+   "byte_start": 14194,
+   "byte_end": 15807,
+   "tokens": 460,
+   "part": "parts/fig2.md",
+   "sidecars": [
+    "figures/fig2.png"
+   ]
+  },
+  {
+   "kind": "figure",
+   "number": "3",
+   "section": "3.3 Generator Development with Coding Agents",
+   "line_start": 210,
+   "line_end": 235,
+   "byte_start": 18780,
+   "byte_end": 19679,
+   "tokens": 205,
+   "part": "parts/fig3.md",
+   "sidecars": [
+    "figures/fig3.png"
+   ]
+  },
+  {
+   "kind": "table",
+   "number": "2",
+   "section": "4 ExtractBench Pro",
+   "line_start": 257,
+   "line_end": 269,
+   "byte_start": 23195,
+   "byte_end": 23936,
+   "tokens": 230,
+   "part": "parts/table02.md",
+   "sidecars": [
+    "tables/table02.csv"
+   ]
+  },
+  {
+   "kind": "equation",
+   "number": "1",
+   "id": "eq1",
+   "section": "4 ExtractBench Pro",
+   "line_start": 281,
+   "line_end": 285,
+   "byte_start": 25748,
+   "byte_end": 25805,
+   "tokens": 31,
+   "part": null,
+   "sidecars": [
+    "equations.json"
+   ]
+  },
+  {
+   "kind": "figure",
+   "number": "4",
+   "section": "4.2 Evaluation Metrics",
+   "line_start": 307,
+   "line_end": 349,
+   "byte_start": 27972,
+   "byte_end": 29067,
+   "tokens": 330,
+   "part": "parts/fig4.md",
+   "sidecars": [
+    "figures/fig4.png"
+   ]
+  },
+  {
+   "kind": "table",
+   "number": "3",
+   "section": "5.2 Overall Results",
+   "line_start": 361,
+   "line_end": 409,
+   "byte_start": 30950,
+   "byte_end": 34999,
+   "tokens": 2318,
+   "part": "parts/table03.md",
+   "sidecars": [
+    "tables/table03.csv"
+   ]
+  },
+  {
+   "kind": "table",
+   "number": "4",
+   "section": "5.2 Overall Results",
+   "line_start": 413,
+   "line_end": 419,
+   "byte_start": 35031,
+   "byte_end": 35253,
+   "tokens": 60,
+   "part": "parts/table04.md",
+   "sidecars": []
+  },
+  {
+   "kind": "figure",
+   "number": "5",
+   "section": "A.1 Gallery",
+   "line_start": 486,
+   "line_end": 514,
+   "byte_start": 48075,
+   "byte_end": 49065,
+   "tokens": 226,
+   "part": "parts/fig5.md",
+   "sidecars": [
+    "figures/fig5.png"
+   ]
+  },
+  {
+   "kind": "figure",
+   "number": "6",
+   "section": "holdings[14].value",
+   "line_start": 522,
+   "line_end": 542,
+   "byte_start": 49186,
+   "byte_end": 49837,
+   "tokens": 173,
+   "part": "parts/fig6.md",
+   "sidecars": [
+    "figures/fig6.png"
+   ]
+  },
+  {
+   "kind": "figure",
+   "number": "7",
+   "section": "bookings[17].category",
+   "line_start": 556,
+   "line_end": 572,
+   "byte_start": 51138,
+   "byte_end": 51758,
+   "tokens": 146,
+   "part": "parts/fig7.md",
+   "sidecars": [
+    "figures/fig7.png"
+   ]
+  },
+  {
+   "kind": "figure",
+   "number": "8",
+   "section": "weeks[0].other_points",
+   "line_start": 584,
+   "line_end": 611,
+   "byte_start": 52753,
+   "byte_end": 53459,
+   "tokens": 195,
+   "part": "parts/fig8.md",
+   "sidecars": [
+    "figures/fig8.png"
+   ]
+  },
+  {
+   "kind": "figure",
+   "number": "9",
+   "section": "dmas[10].customers",
+   "line_start": 623,
+   "line_end": 655,
+   "byte_start": 55062,
+   "byte_end": 55765,
+   "tokens": 211,
+   "part": "parts/fig9.md",
+   "sidecars": [
+    "figures/fig9.png"
+   ]
+  },
+  {
+   "kind": "figure",
+   "number": "10",
+   "section": "assemblies.bha_1.vibration_feet",
+   "line_start": 667,
+   "line_end": 698,
+   "byte_start": 57464,
+   "byte_end": 58185,
+   "tokens": 243,
+   "part": "parts/fig10.md",
+   "sidecars": [
+    "figures/fig10.png"
+   ]
+  },
+  {
+   "kind": "figure",
+   "number": "11",
+   "section": "gr.at_11262_ft",
+   "line_start": 710,
+   "line_end": 728,
+   "byte_start": 59056,
+   "byte_end": 59673,
+   "tokens": 169,
+   "part": "parts/fig11.md",
+   "sidecars": [
+    "figures/fig11.png"
+   ]
+  },
+  {
+   "kind": "figure",
+   "number": "12",
+   "section": "B.3 A Page at Four Stages",
+   "line_start": 776,
+   "line_end": 787,
+   "byte_start": 68114,
+   "byte_end": 68878,
+   "tokens": 173,
+   "part": "parts/fig12.md",
+   "sidecars": [
+    "figures/fig12.png"
+   ]
+  },
+  {
+   "kind": "table",
+   "number": "5",
+   "section": "D.1 Grounding by Challenge",
+   "line_start": 817,
+   "line_end": 844,
+   "byte_start": 72274,
+   "byte_end": 74276,
+   "tokens": 987,
+   "part": "parts/table05.md",
+   "sidecars": [
+    "tables/table05.csv"
+   ]
+  },
+  {
+   "kind": "table",
+   "number": "6",
+   "section": "D.2 Latency and Execution Outcomes",
+   "line_start": 999,
+   "line_end": 1025,
+   "byte_start": 75643,
+   "byte_end": 77207,
+   "tokens": 756,
+   "part": "parts/table06.md",
+   "sidecars": [
+    "tables/table06.csv"
+   ]
+  },
+  {
+   "kind": "table",
+   "number": "7",
+   "section": "D.2 Latency and Execution Outcomes",
+   "line_start": 1029,
+   "line_end": 1035,
+   "byte_start": 77239,
+   "byte_end": 77428,
+   "tokens": 49,
+   "part": "parts/table07.md",
+   "sidecars": []
+  },
+  {
+   "kind": "table",
+   "number": "8",
+   "section": "D.3 Cost by Challenge",
+   "line_start": 1041,
+   "line_end": 1066,
+   "byte_start": 77842,
+   "byte_end": 79495,
+   "tokens": 839,
+   "part": "parts/table08.md",
+   "sidecars": [
+    "tables/table08.csv"
+   ]
+  },
+  {
+   "kind": "figure",
+   "number": "13",
+   "section": "D.4 Per-Document Results",
+   "line_start": 1076,
+   "line_end": 1115,
+   "byte_start": 80350,
+   "byte_end": 81592,
+   "tokens": 345,
+   "part": "parts/fig13.md",
+   "sidecars": [
+    "figures/fig13.png"
+   ]
+  },
+  {
+   "kind": "table",
+   "number": "9",
+   "section": "D.4 Per-Document Results",
+   "line_start": 1117,
+   "line_end": 1135,
+   "byte_start": 81594,
+   "byte_end": 83948,
+   "tokens": 1053,
+   "part": "parts/table09.md",
+   "sidecars": [
+    "tables/table09.csv"
+   ]
+  },
+  {
+   "kind": "figure",
+   "number": "14",
+   "section": "F.1 Document-Level Score Distributions",
+   "line_start": 1165,
+   "line_end": 1209,
+   "byte_start": 87523,
+   "byte_end": 88603,
+   "tokens": 328,
+   "part": "parts/fig14.md",
+   "sidecars": [
+    "figures/fig14.png"
+   ]
+  },
+  {
+   "kind": "figure",
+   "number": "15",
+   "section": "F.3 Reasoning-Effort Scaling",
+   "line_start": 1219,
+   "line_end": 1272,
+   "byte_start": 89442,
+   "byte_end": 90686,
+   "tokens": 414,
+   "part": "parts/fig15.md",
+   "sidecars": [
+    "figures/fig15.png"
+   ]
+  },
+  {
+   "kind": "table",
+   "number": "10",
+   "section": "F.3 Reasoning-Effort Scaling",
+   "line_start": 1274,
+   "line_end": 1288,
+   "byte_start": 90688,
+   "byte_end": 91583,
+   "tokens": 427,
+   "part": "parts/table10.md",
+   "sidecars": [
+    "tables/table10.csv"
+   ]
+  }
+ ],
+ "parts": {
+  "fig1": {
+   "tokens": 154
+  },
+  "table01": {
+   "tokens": 241
+  },
+  "fig2": {
+   "tokens": 328
+  },
+  "fig3": {
+   "tokens": 114
+  },
+  "table02": {
+   "tokens": 195
+  },
+  "fig4": {
+   "tokens": 244
+  },
+  "table03": {
+   "tokens": 2254
+  },
+  "table04": {
+   "tokens": 4
+  },
+  "fig5": {
+   "tokens": 143
+  },
+  "fig6": {
+   "tokens": 91
+  },
+  "fig7": {
+   "tokens": 64
+  },
+  "fig8": {
+   "tokens": 113
+  },
+  "fig9": {
+   "tokens": 128
+  },
+  "fig10": {
+   "tokens": 160
+  },
+  "fig11": {
+   "tokens": 86
+  },
+  "fig12": {
+   "tokens": 53
+  },
+  "table05": {
+   "tokens": 896
+  },
+  "table06": {
+   "tokens": 706
+  },
+  "table07": {
+   "tokens": 4
+  },
+  "table08": {
+   "tokens": 750
+  },
+  "fig13": {
+   "tokens": 229
+  },
+  "table09": {
+   "tokens": 980
+  },
+  "fig14": {
+   "tokens": 206
+  },
+  "fig15": {
+   "tokens": 317
+  },
+  "table10": {
+   "tokens": 363
+  },
+  "references": {
+   "tokens": 2190
+  }
+ }
+}
