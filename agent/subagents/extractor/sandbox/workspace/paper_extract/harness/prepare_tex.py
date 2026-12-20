@@ -9,9 +9,14 @@ Outputs: <paper_dir>/work/body.tex      prose with citations/refs resolved and p
 import json, os, re, sys, pathlib
 from collections import Counter
 from texmath import find_group, brace_ends, cell_to_text, find_main
+from build_tex import tree_problem
 
 P = pathlib.Path(sys.argv[1]).resolve()
 SRC, BUILD, WORK = P / "raw/src", P / "build", P / "work"
+# the files this stage reads hold only plain files and folders (build_tex checks the same before every TeX run)
+for _where, _root in (("raw/src", SRC), ("build/", BUILD)):
+    if tree_problem(_root):
+        sys.exit(f"prepare_tex: {_where} is not plain files and folders ({tree_problem(_root)})")
 WORK.mkdir(exist_ok=True)
 
 main_name = find_main(SRC)
@@ -247,14 +252,27 @@ def expand_arg_macros(text):
 
 # ---------- aux: labels and citations ----------
 aux = (BUILD / f"{stem}.aux").read_text(errors="ignore")
+# The .aux is written by the paper's TeX, so a number or page in it is whatever the author made it. A float number
+# names a file (fig12, table03) only when it is 1 to 4 ASCII digits; a page is kept only as ASCII digits.
+FLOAT_NUM = re.compile(r"[0-9]{1,4}")
+PAGE_NUM = re.compile(r"[0-9]{1,5}")
+
+
+def small_int(digits, most=6):
+    """int(digits) for a run of at most `most` ASCII digits, else None. The source and the .aux can hold a digit run
+    of any length, Python refuses to convert one of more than 4,300 digits, and no number LaTeX prints is that long."""
+    return int(digits) if digits and len(digits) <= most and digits.isascii() and digits.isdigit() else None
+
 labels = {}
 # \newlabel{key}{{number}{page}...}; a \tag'd number is braced once more ({{{HAM1}}{5}...})
 for m in re.finditer(r"\\newlabel\{([^}]*)\}\{\{\{?([^{}]*)\}?\}\{([^}]*)\}", aux):
     if not m.group(1).endswith("@cref"):
-        labels[m.group(1)] = {"number": m.group(2), "page": m.group(3)}
+        labels[m.group(1)] = {"number": m.group(2), "page": m.group(3) if PAGE_NUM.fullmatch(m.group(3)) else None,
+                              "printed_page": m.group(3)}
 for m in re.finditer(r"\\newlabel\{([^}]*)\}\{\{([^}]*)\}\{([^}]*)\}", aux):
     if not m.group(1).endswith("@cref") and m.group(1) not in labels:
-        labels[m.group(1)] = {"number": m.group(2), "page": m.group(3)}
+        labels[m.group(1)] = {"number": m.group(2), "page": m.group(3) if PAGE_NUM.fullmatch(m.group(3)) else None,
+                              "printed_page": m.group(3)}
 # a label defined twice points wherever LaTeX last put it; it cannot confirm a number
 for _k, _c in Counter(re.findall(r"\\newlabel\{([^}]*)\}", aux)).items():
     if _c > 1 and _k in labels:
@@ -271,7 +289,6 @@ for m in re.finditer(r"\\newlabel\{([^}]*)\}.*\{(([A-Za-z@]+)\.[^{}]*)\}\{[^{}]*
     if m.group(1) in labels:
         lab = labels[m.group(1)]
         lab["kind"] = m.group(3)
-        lab["printed_page"] = lab["page"]
         if m.group(2) in _dests:
             lab["page"] = str(_dests[m.group(2)]["page"] + 1)
 # cleveref writes \newlabel{key@cref}{{[type][...]...}...}, giving the exact counter type for custom boxes/theorems
@@ -294,7 +311,7 @@ for m in re.finditer(r"\\bibcite\{([^}]*)\}\{", aux):
                 fields.append(grp)
             else:
                 break
-        if len(fields) >= 3 and fields[0].strip().isdigit() and fields[2].startswith("{"):
+        if len(fields) >= 3 and re.fullmatch(r"[0-9]{1,6}", fields[0].strip()) and fields[2].startswith("{"):
             short_raw, _ = find_group(fields[2], 0)
             year = re.sub(r"[{}]", "", fields[1]).strip()
             label = cell_to_text(short_raw.replace("~", " "), bold_markdown=False).strip()
@@ -306,7 +323,7 @@ for m in re.finditer(r"\\bibcite\{([^}]*)\}\{", aux):
     # alpha styles: RWC{\etalchar{+}}19 or RWC{$^{+}$}19 prints RWC+19
     n = re.sub(r"\\etalchar\s*\{([^{}]*)\}", r"\1", n)
     n = re.sub(r"\$\^\{?([^{}$]*)\}?\$", r"\1", n).replace("{", "").replace("}", "").strip()
-    cites[key] = {"n": int(n) if n.isdigit() else n, "year": "", "label": n, "style": "numeric"}
+    cites[key] = {"n": int(n) if re.fullmatch(r"[0-9]{1,6}", n) else n, "year": "", "label": n, "style": "numeric"}
 _DOC_CLS_M = re.search(r"\\documentclass\s*(?:\[([^\]]*)\])?\s*\{([^}]*)\}", tex)
 _CLASS_OPTS = (_DOC_CLS_M.group(1) or "") if _DOC_CLS_M else ""
 _CLASS = _DOC_CLS_M.group(2) if _DOC_CLS_M else ""
@@ -643,7 +660,8 @@ def _title_tex(raw):
                  r"normalsize|large|Large|LARGE|huge|Huge|rm|bf|it|sf)(?![A-Za-z])\s*", "", raw)
     raw = re.sub(r"\\textsuperscript\s*\{([^{}]*)\}",
                  lambda m: m.group(1).translate(SUPERSCRIPT) if re.fullmatch(r"[\d,]+", m.group(1)) else m.group(1), raw)
-    raw = re.sub(r"\\footnotemark\s*\[(\d+)\]", lambda m: FNSYMBOL[(int(m.group(1)) - 1) % len(FNSYMBOL)], raw)
+    raw = re.sub(r"\\footnotemark\s*\[(\d+)\]",
+                 lambda m: m.group(0) if (n := small_int(m.group(1))) is None else FNSYMBOL[(n - 1) % len(FNSYMBOL)], raw)
     raw = re.sub(r"\\inst\s*\{([^{}]*)\}", lambda m: m.group(1).translate(SUPERSCRIPT), raw)     # A&A affiliation marks
     raw = re.sub(r"\\(?:begin|end)\{(?:center|flushleft|flushright)\}|\\vskip\s*-?[\d.]+\s*\w+", " ", raw)
     raw = re.sub(r"\\(?:quad|qquad)(?![A-Za-z])|(?<!\\)\\ ", " ", raw)     # not the "\\ " of a line break
@@ -651,7 +669,7 @@ def _title_tex(raw):
     raw = re.sub(r"(?<=[∗†‡§¶‖⁰¹²³⁴⁵⁶⁷⁸⁹])(?:\s*(?:\\[,;:!]|\\hspace\*?\{[^{}]*\}))*\s*(?=[∗†‡§¶‖⁰¹²³⁴⁵⁶⁷⁸⁹])", "", raw)
     raw = re.sub(r"(?<=[∗†‡§¶‖⁰¹²³⁴⁵⁶⁷⁸⁹])(?:\s*\\[,;:!])+\s*", "", raw)
     # a source line break is a space in TeX; only \\ and \And break author lines
-    return re.sub(r"[ \t]*\n(?![ \t]*\n)[ \t]*", " ", raw)
+    return re.sub(r"(?<![ \t])[ \t]*\n(?![ \t]*\n)[ \t]*", " ", raw)   # starts only where a run of spaces starts
 
 
 def _depth(s, pos):
@@ -742,10 +760,12 @@ def _expand_tcolorboxes(code, pre):
     pat = re.compile(r"\\newtcolorbox(?:\s*\[[^\]]*\])?\s*\{([^}]+)\}\s*(?:\[(\d+)\])?\s*(?:\[([^\]]*)\])?\s*\{")
     while (m := pat.search(pre, pos)):
         name = m.group(1).strip()
-        nargs = int(m.group(2)) if m.group(2) else 0
+        nargs = small_int(m.group(2), 1) if m.group(2) else 0
         has_opt = m.group(3) is not None
         opts_body, end = find_group(pre, m.end() - 1)
         pos = end
+        if nargs is None:     # LaTeX takes at most 9 arguments; a definition with more is not one LaTeX ran
+            continue
         tm = re.search(r"title\s*=\s*\{", opts_body)
         if tm:
             title_tpl, _ = find_group(opts_body, tm.end() - 1)
@@ -1072,7 +1092,7 @@ def float_number(kind, cap, lab):
     if cap is None:
         return None
     num = labels.get(lab, {}).get("number") if lab and not labels.get(lab, {}).get("duplicate") else None
-    if num and num.isdigit():
+    if num and FLOAT_NUM.fullmatch(num):
         float_counter[kind] = int(num)
         return num
     if num:
@@ -1082,7 +1102,7 @@ def float_number(kind, cap, lab):
 
 
 def float_id(kind, num):
-    if num and num.isdigit():
+    if num and FLOAT_NUM.fullmatch(num):
         return f"fig{num}" if kind == "fig" else f"table{int(num):02d}"
     unnumbered[kind] += 1
     return f"{kind}U{unnumbered[kind]}"
@@ -1106,7 +1126,9 @@ def image_source(im):
         return rel
     pm = re.search(r"(?:^|,)\s*page\s*=\s*(\d+)", opt)
     tm = re.search(r"(?:^|,)\s*trim\s*=\s*\{?([^,}]+)\}?", opt) if re.search(r"(?:^|,)\s*clip\b", opt) else None
-    page = int(pm.group(1)) if pm else 1
+    page = small_int(pm.group(1)) if pm else 1
+    if page is None:          # no PDF has a page of more than 6 digits; LaTeX would have stopped on it
+        return rel
     trim = None
     if tm:
         vals = re.findall(r"(-?[\d.]+)\s*(bp|pt|mm|cm|in)?", tm.group(1))
@@ -1141,7 +1163,7 @@ _DRAWING_SETUP = re.compile(r"\\(?:tikz(?:set|style|externalize|setnextfilename)
                             r"|pgf(?:plotsset|keys|set[A-Za-z]*|declare[A-Za-z]*|math(?:set|truncate)[A-Za-z]*macro"
                             r"|plotstableread|plotscreateplotcyclelist)"
                             r"|use(?:tikz|pgf|pgfplots)library)(?![A-Za-z])")
-_ARG_START = re.compile(r"[ \t]*\n?[ \t]*(?=[\[{=\\])")
+_ARG_START = re.compile(r"[ \t]*(?:\n[ \t]*)?(?=[\[{=\\])")   # one way to match a run of spaces, so a long run is read once
 _GROUP_BREAK = re.compile(r"\n(?:[ \t]*\n)+")
 _CONTROL_SEQ = re.compile(r"\\(?:[A-Za-z@]+|.)")
 
@@ -1368,7 +1390,7 @@ def table_handler(env, body):
             cap, lab, part = None, None, ""
         num = float_number("table", cap, lab) if not part else num_shared
         num_shared = num
-        tid = float_id("table", num) + part if not part else f"table{int(num):02d}{part}" if num and num.isdigit() else float_id("table", None)
+        tid = float_id("table", num) + part if not part else f"table{int(num):02d}{part}" if num and FLOAT_NUM.fullmatch(num) else float_id("table", None)
         i = tm.end()
         if tm.group(1) in ("tabularx", "tabular*"):
             _, i = find_group(body, body.index("{", i))
@@ -1457,9 +1479,9 @@ def eq_handler(env, body):
             # the .aux number is what LaTeX printed (a counter the scheme above does not model); follow it
             print(f"NOTE equation {lab.group(1)}: computed {nums[0]}, using aux {aux_n['number']}")
             nums = [aux_n["number"]]
-            tail = re.search(r"(\d+)$", aux_n["number"])
-            if tail and aux_n["number"].startswith(prefix):
-                eq_counter[0] = int(tail.group(1))
+            tail = re.search(r"(?<!\d)(\d+)$", aux_n["number"])   # starts only where a run of digits starts
+            if tail and aux_n["number"].startswith(prefix) and (n := small_int(tail.group(1), 9)) is not None:
+                eq_counter[0] = n
     num = ", ".join(nums) if nums else None
     if lab and lab.group(1) in labels and labels[lab.group(1)]["number"] not in nums:
         print(f"WARNING equation numbering mismatch {lab.group(1)}: computed {num}, aux {labels[lab.group(1)]['number']}")
@@ -1640,7 +1662,7 @@ def algorithm_handler(env, body):
     caps = caption_label(body)
     cap, lab = (caps[0][0], caps[0][1]) if caps else (None, None)
     num = labels.get(lab, {}).get("number") if lab and not labels.get(lab, {}).get("duplicate") else None
-    if num and num.isdigit():
+    if num and FLOAT_NUM.fullmatch(num):
         alg_counter[0] = int(num)
     elif not num:
         alg_counter[0] += 1

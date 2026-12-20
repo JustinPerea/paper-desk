@@ -39,14 +39,23 @@ def paper(p):
                                                      "authors": ["A. Person"], "abstract": ""}))
 
 
+# the PDF route, as cli.py tells each stage: validate.py takes the route only from its environment
+ROUTE_ENV = {**os.environ, "PAPER_ROUTE": "pdf", "PAPER_ROUTE_REASON": "route_forced_pdf"}
+
+
 def harness(script, p):
-    r = subprocess.run([sys.executable, "-B", str(H / script), str(p)], cwd=H, capture_output=True, text=True)
+    r = subprocess.run([sys.executable, "-B", str(H / script), str(p)], cwd=H, capture_output=True, text=True,
+                       env=ROUTE_ENV)
     return r.returncode, r.stdout + r.stderr
 
 
 def verdict(p):
     report = (p / "out/validation_report.md").read_text(encoding="utf-8")
-    failures = re.search(r"\*\*Verdict: \w+\*\*(?: \(failures: ([^)]*)\))?", report).group(1) or ""
+    head = report.split("\n")
+    # the report's head: the verdict on line 3, and on a FAIL the failure names on line 8
+    assert head[2] in ("**Verdict: PASS**", "**Verdict: FAIL**"), head[:8]
+    assert head[2] == "**Verdict: PASS**" or head[7].startswith("Failures: "), head[:8]
+    failures = head[7][len("Failures: "):] if head[2] == "**Verdict: FAIL**" else ""
     return {"failures": [f for f in failures.split(", ") if f],
             "inserted lines": sorted({int(m) for m in re.findall(r"^  - L(\d+): `", report, re.M)})}
 

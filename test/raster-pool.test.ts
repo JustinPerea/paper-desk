@@ -341,16 +341,17 @@ test("validate fails a paper that still holds a stage 4b job folder, and the nex
       const code = 'import sys; sys.path.insert(0, sys.argv[1]); sys.argv = ["paper-extract", "run", sys.argv[2], "--route", "pdf", "--out", sys.argv[3]]; from harness.cli import main; sys.exit(main())';
       return runPython(["-c", code, dirname(HARNESS), input, join(dir, "out")], { python: PY!, env, timeout: 300_000 });
     };
-    // validate.py alone, as cli.py's stage 6 runs it
+    // validate.py alone, as cli.py's stage 6 runs it: told the route it was run on, which it takes only from its environment
     const validate = () => {
       const code = 'import runpy, sys; sys.path.insert(0, sys.argv[1]); sys.argv = sys.argv[2:]; runpy.run_path(sys.argv[0], run_name="__main__")';
-      runPython(["-c", code, HARNESS, join(HARNESS, "validate.py"), paper], { python: PY!, env, timeout: 300_000 });
+      const routeEnv = { ...env, PAPER_ROUTE: "pdf", PAPER_ROUTE_REASON: "route_forced_pdf" };
+      runPython(["-c", code, HARNESS, join(HARNESS, "validate.py"), paper], { python: PY!, env: routeEnv, timeout: 300_000 });
       return readFileSync(join(paper, "out/validation_report.md"), "utf8");
     };
     const LINE = /^- stage 4b job folders left in work\/: FAIL$/m;
     const built = harness(join(dir, "in", "2611.00001v1.pdf"));
     assert.equal(built.status, 0, built.stdout + built.stderr);
-    assert.match(validate(), /\*\*Verdict: PASS\*\*/);
+    assert.equal(validate().split("\n")[2], "**Verdict: PASS**");
     const job = join(paper, "work/raster-chart-ab12");
     const plant: Record<string, () => void> = {
       folder: () => { mkdirSync(job); writeFileSync(join(job, "job.json"), "{}"); },
@@ -361,7 +362,10 @@ test("validate fails a paper that still holds a stage 4b job folder, and the nex
       make();
       const report = validate();
       assert.match(report, LINE, kind);
-      assert.match(report, /\*\*Verdict: FAIL\*\*[^\n]*job folders left/, kind);
+      // the head: the verdict on line 3, the failure names on line 8
+      const head = report.split("\n");
+      assert.equal(head[2], "**Verdict: FAIL**", kind);
+      assert.ok(head[7]!.startsWith("Failures: ") && head[7]!.slice("Failures: ".length).split(", ").includes("job folders left"), head[7]);
       rmSync(job, { recursive: true });
     }
     plant.folder!();
@@ -369,7 +373,7 @@ test("validate fails a paper that still holds a stage 4b job folder, and the nex
     assert.equal(again.status, 0, again.stdout + again.stderr);
     assert.equal(existsSync(job), false);
     const report = readFileSync(join(paper, "out/validation_report.md"), "utf8");
-    assert.match(report, /\*\*Verdict: PASS\*\*/);
+    assert.equal(report.split("\n")[2], "**Verdict: PASS**");
     assert.doesNotMatch(report, LINE);
   } finally {
     rmSync(dir, { recursive: true, force: true });

@@ -6,7 +6,7 @@ route**; papers that arXiv only has as a PDF take the **PDF route** (below), inc
 
 ## Requirements
 
-- `pandoc`, TeX Live (`pdflatex`, `xelatex`/`lualatex`, `bibtex`/`biber`), poppler (`pdftotext`, `pdftoppm`, `pdfinfo`)
+- `pandoc`, TeX Live (`pdflatex`, `xelatex`, `bibtex`/`biber`), poppler (`pdftotext`, `pdftoppm`, `pdfinfo`)
 - Python 3.11+ via `pyproject.toml`: `uv pip install -e . --python .venv/bin/python` (or `pip install -e .`),
   which installs the `paper-extract` console script and runtime dependencies (`pymupdf`, `numpy`, `bibtexparser`,
   `pylatexenc`, `tiktoken`, `fonttools`, `pyyaml`, `requests`, `tabulate`).
@@ -27,7 +27,8 @@ route**; papers that arXiv only has as a PDF take the **PDF route** (below), inc
 uv pip install -e . --python .venv/bin/python
 
 # Turnkey CLI (accepts arXiv ID/URL, DOI, landing-page/PDF URL, or local .pdf path)
-.venv/bin/paper-extract run <input> [--out papers_dir] [--route auto|pdf|tex] [--json]
+.venv/bin/paper-extract run <input> [--out papers_dir] [--route pdf|tex [--route-reason R]]
+    [--stop-before-validate] [--json]
 .venv/bin/paper-extract worklist <paper_dir> [--json]
 .venv/bin/paper-extract read <paper_dir> [--status | --index | --slim | --part ID | --section QUERY | --figure ID | --table ID | --equation ID | --search PATTERN]
 
@@ -41,16 +42,30 @@ PAPER_ROUTE=tex harness/run.sh <input>   # strict TeX mode (fail instead of fall
 .venv/bin/python harness/tests/run_all.py --fast   # unit, CLI, local-PDF, and mutation tests only
 ```
 
-Under `--route auto` (default), if TeX compilation or preparation fails (missing exotic class/package), the pipeline
-automatically falls back to the PDF route, writes `work/tex_fallback.json`, and records a warning in
-`out/validation_report.md`.
+`run` runs the one route it is told and never falls back: `--route pdf` (the default, when `PAPER_ROUTE` is not `pdf` or
+`tex` either) or `--route tex`, which needs TeX source in `raw/src` and keeps its bundle whatever the verdict. The caller
+(`agent/lib/route-plan.ts`) chooses the route, the time limit and the fallback. `--route-reason R`, only with `--route
+pdf`, says why the caller chose it: `route_forced_pdf` (the default), `no_tex_source`, `tex_stage_failed`,
+`tex_over_budget` or `tex_verdict` (the last three are fallbacks from the TeX route). Every stage is started with
+`PAPER_ROUTE` and, on the PDF route, `PAPER_ROUTE_REASON` in its environment; the bundle's route line and
+`out/validation_report.md` carry one fixed sentence per reason. `work/route.json` and the `--json` summary record
+`route`, `route_reason` (null for tex) and `fallback_from_tex`, and nothing reads them back to choose a route.
 When a publisher URL hits HTTP 403/429 or a browser challenge, `fetch.py` queries OpenAlex, Crossref, and the arXiv title API
 for an open-access or arXiv mirror.
 
-Every stage is idempotent: fetch and build skip work that is already done (`build_tex.py --force` rebuilds).
+Every stage is idempotent: fetch and build skip work that is already done (`build_tex.py --force` rebuilds). `paper-extract run`
+first empties the folder's `out/`, `work/` and `build/`, so each run starts from `raw/` and `agent/` and rebuilds the
+TeX source; `run.sh` does not. It writes only inside those three folders, never the folders themselves or anything else
+in the paper folder, as the extraction jail requires.
 `fetch.py` records a paper without TeX source in `raw/no_tex_source`, and `run.sh` then takes the PDF route.
-The run exits non-zero when the validator fails; the first lines it prints include the report's verdict and
-the `failures: [...]` list.
+`--stop-before-validate` runs every stage but validate, then writes `work/stopped_before_validate.json` (`route`,
+`route_reason`, `fallback_from_tex`) as its last write and exits 3; validation runs on its own, with `PAPER_ROUTE` and
+`PAPER_ROUTE_REASON` set as for the run.
+
+`paper-extract run` exits 0 when the bundle passed (validate exited 0 with verdict PASS), 1 when it did not or the run
+failed (a stage, fetch, or a refused input or folder; the message says which), 2 when the command line was refused,
+and 3 when it stopped before validate as asked, with the marker written. The first lines it prints include the
+report's verdict and the `failures: [...]` list.
 
 ## Workflow for a new paper
 
@@ -85,7 +100,7 @@ the `failures: [...]` list.
 | # | Script | Reads | Writes |
 |---|---|---|---|
 | 1 | `fetch.py <spec> <paper_dir>` | arXiv API/URL, DOI, PDF/landing URL (with OpenAlex/Crossref/arXiv mirror fallback), or local PDF | `raw/` |
-| 1b | `build_tex.py <paper_dir>` | `raw/src` (auto-detects `pdflatex`/`xelatex`/`lualatex` and `bibtex`/`biber`) | `build/` (.aux, .bbl, .pdf) |
+| 1b | `build_tex.py <paper_dir>` | `raw/src` (`pdflatex` or `xelatex`: 00README.json's compiler, else chosen from the packages; `bibtex`/`biber`) | `build/` (.aux, .bbl, .pdf) |
 | 1c | `ocr_pdf.py <paper_dir>` | `raw/paper.pdf` (PDF route; no-op on born-digital PDFs; Tesseract OCR pre-pass on scans) | searchable `work/ocr.pdf`, `work/ocr_prepass.json` (`raw/paper.pdf` untouched) |
 | 2 | `prepare_tex.py <paper_dir>` | `raw/src`, `build/` | `work/body.tex`, `work/manifest.json` |
 | 3 | `latex_tables.py <paper_dir>` | manifest, `agent/table_overrides.json` | `out/tables/` (rebuilt from scratch) |
@@ -528,7 +543,7 @@ then reported as `PAPER` and does not fail, and it fails as `STALE` if it ever m
 
 ## Reading the validation report
 
-- The report opens with **Verdict: PASS** or **Verdict: FAIL (failures: …)**; the same list ends the run's output.
+- The report opens with a fixed block of seven lines (the title, an empty line, `**Verdict: PASS**` or `**Verdict: FAIL**`, the route's line, the exact 8-gram share, the accounted-for share and the PDF word count); line 8 is empty on a PASS, and on a FAIL lists its failures (`Failures: …`), the same list that ends the run's output. Programs read only those eight lines, and take no verdict from the failure names.
 - Structure counts must match exactly, and leftover placeholders, LaTeX commands, unresolved refs, HTML
   comments (pandoc's `<!-- -->`) and symbol names written as superscripts (`^{dag}`) must be 0; each fails
   the run. Agent notes count too, so quote converter debris in code spans only if it must be quoted at all.

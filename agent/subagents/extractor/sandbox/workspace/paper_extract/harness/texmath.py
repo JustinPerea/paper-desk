@@ -126,6 +126,15 @@ def brace_ends(s):
     return ends
 
 
+# A control sequence or accent, matched at an index of the string: a match on s[i:] copied the rest of s at every
+# step, which made a long snippet take time in the square of its length.
+_TOKEN = re.compile(r"\\([A-Za-z]+|.)", re.S)
+_TOKEN_LINE = re.compile(r"\\([A-Za-z]+|.)")
+_CELL_ACCENT = re.compile(r"\\([\"'`^~=.]|[cvHurk](?![A-Za-z]))\s*")
+_CELL_LETTER = re.compile(r"\\(ss|ae|AE|oe|OE|aa|AA|[ijoOlL])(?![A-Za-z])\s*")
+_CELL_COMMAND = re.compile(r"\\([A-Za-z]+)(?:\*|\b)\s*")
+
+
 def _skip_ws(s, i):
     while i < len(s) and s[i] in " \t\n":
         i += 1
@@ -140,7 +149,7 @@ def _read_arg(s, i):
     if s[i] == "{":
         return find_group(s, i)
     if s[i] == "\\":
-        m = re.match(r"\\([A-Za-z]+|.)", s[i:])
+        m = _TOKEN_LINE.match(s, i)
         return m.group(0), i + len(m.group(0))
     return s[i], i + 1
 
@@ -164,7 +173,7 @@ def tex_to_text(s):
     while i < len(s):
         c = s[i]
         if c == "\\":
-            m = re.match(r"\\([A-Za-z]+|.)", s[i:], re.S)
+            m = _TOKEN.match(s, i)
             if not m:  # lone trailing backslash
                 i += 1
                 continue
@@ -324,6 +333,7 @@ def cell_to_text(s, bold_markdown=True):
     """Convert a LaTeX text-mode snippet (table cell, caption) to plain text with inline math converted."""
     s = re.sub(r"\\penalty-?\d+\s*|\\footnotemark(?:\[[^\]]*\])?", "", s)
     res, i = [], 0
+    last_close = s.rfind("\\)")   # one search, where testing the rest of s at each \( read it again each time
     while i < len(s):
         if s[i] == "$":
             # Only an odd run of preceding backslashes escapes $ (\$); \\$ is a line break followed by math mode
@@ -378,23 +388,23 @@ def cell_to_text(s, bold_markdown=True):
             a, i = _read_arg(s, j)
             res.append(f" [footnote: {cell_to_text(a, bold_markdown)}]")
             continue
-        if s.startswith("\\(", i) and "\\)" in s[i + 2:]:
+        if s.startswith("\\(", i) and last_close >= i + 2:
             j = s.index("\\)", i + 2)
             res.append(tex_to_text(s[i + 2:j]))
             i = j + 2
             continue
-        acc = re.match(r"\\([\"'`^~=.]|[cvHurk](?![A-Za-z]))\s*", s[i:])
+        acc = _CELL_ACCENT.match(s, i)
         if acc:
             a, i = _read_arg(s, i + len(acc.group(0)))
             base = cell_to_text(a, bold_markdown) or " "
             res.append(unicodedata.normalize("NFC", base[0] + TEXT_ACCENTS[acc.group(1)] + base[1:]))
             continue
-        let = re.match(r"\\(ss|ae|AE|oe|OE|aa|AA|[ijoOlL])(?![A-Za-z])\s*", s[i:])
+        let = _CELL_LETTER.match(s, i)
         if let:
             res.append(TEXT_LETTERS[let.group(1)])
             i += len(let.group(0))
             continue
-        cmd = re.match(r"\\([A-Za-z]+)(?:\*|\b)\s*", s[i:])
+        cmd = _CELL_COMMAND.match(s, i)
         cname = cmd.group(1) if cmd else None
         if cmd and cname in DROP_ARGS:
             i += len(cmd.group(0))
@@ -405,7 +415,7 @@ def cell_to_text(s, bold_markdown=True):
             i += len(cmd.group(0))
             continue
         if s[i] == "\\":
-            m = re.match(r"\\([A-Za-z]+|.)", s[i:], re.S)
+            m = _TOKEN.match(s, i)
             if not m:  # lone trailing backslash
                 i += 1
                 continue
@@ -465,18 +475,36 @@ if __name__ == "__main__":
     print(cell_to_text(r"L6$^\star$ & \myMethod{}$^{\dagger}$ $<0.1$K $+313/-15$ $cp\theta$ \textbf{0.916} --"))
 
 
+README_MAX_BYTES = 1 << 20
+
+
+def arxiv_readme(src):
+    """arXiv's 00README.json in an arXiv source directory, as a dict: {} when it is missing, not a regular file, over
+    README_MAX_BYTES, or not a JSON object in UTF-8."""
+    import json, os, stat
+    f = os.path.join(src, "00README.json")
+    try:
+        st = os.lstat(f)
+        if not stat.S_ISREG(st.st_mode) or st.st_size > README_MAX_BYTES:
+            return {}
+        with open(f, "rb") as fh:
+            d = json.loads(fh.read(README_MAX_BYTES + 1).decode("utf-8"))
+    except (OSError, ValueError, RecursionError):
+        return {}
+    return d if isinstance(d, dict) else {}
+
+
 def find_main(src):
     """Name of the top-level .tex file in an arXiv source directory."""
-    import json, pathlib
+    import pathlib
     src = pathlib.Path(src).resolve()
-    readme = src / "00README.json"
-    if readme.exists():
-        for s in json.loads(readme.read_text()).get("sources", []):
-            fn = s.get("filename") or ""
-            if s.get("usage", "toplevel") == "toplevel" and fn.endswith(".tex"):
-                cand = (src / fn).resolve()
-                if cand.is_relative_to(src) and cand.is_file():
-                    return cand.relative_to(src).as_posix()
+    sources = arxiv_readme(src).get("sources")
+    for s in sources if isinstance(sources, list) else []:
+        fn = s.get("filename") if isinstance(s, dict) else None
+        if isinstance(fn, str) and s.get("usage", "toplevel") == "toplevel" and fn.endswith(".tex"):
+            cand = (src / fn).resolve()
+            if cand.is_relative_to(src) and cand.is_file():
+                return cand.relative_to(src).as_posix()
     tops = [f for f in sorted(src.glob("*.tex"))
             if f.resolve().is_relative_to(src)
             and re.search(r"^[^%\n]*\\documentclass", f.read_text(errors="ignore"), re.M)

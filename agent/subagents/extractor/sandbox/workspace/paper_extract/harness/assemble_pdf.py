@@ -14,6 +14,8 @@ import csv, io, json, os, pathlib, re, shutil, sys, unicodedata
 from collections import Counter
 import pymupdf
 import safe_exec
+import agent_files
+import route_reasons
 import pairing
 import table_grid
 from pymupdf4llm.helpers.document_layout import parse_document
@@ -25,6 +27,9 @@ from meaning import glyph_check, _letters as meaning_letters
 from glyphs import repair, UNKNOWN, engine_readings, glyph_at, same_letter, _fold as glyph_fold
 import fixed_notes
 from eqlayout import CMEX_BIG_OPS, cmex_text, layout as eq_layout, layout_marked as eq_layout_marked
+# the caller's reason for the PDF route (PAPER_ROUTE_REASON; unset is route_forced_pdf); a value this program does not know
+# stops it here, before anything is written
+ROUTE_REASON = route_reasons.reason_or_exit()
 
 P = pathlib.Path(sys.argv[1]).resolve()
 W, A, O, R = P / "work", P / "agent", P / "out", P / "raw"
@@ -35,10 +40,7 @@ for sub in ("figures", "tables", "equations"):
     (O / sub).mkdir()
 shutil.rmtree(W / "figsrc", ignore_errors=True)
 (W / "figsrc").mkdir()
-for sub, dest in (("data", O / "figures"), ("code", O / "code")):
-    for f in sorted((A / sub).glob("*")) if (A / sub).is_dir() else []:
-        dest.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(f, dest / f.name)
+agent_files.copy_sidecars(A, O)  # regular files only
 meta = json.loads((R / "metadata.json").read_text())
 STAMP = re.compile(r"arXiv:\d{4}\.\d{4,5}v\d+\s*\[[^\]\n]+\]\s*\d{1,2}\s+\w{3}\s+\d{4}")
 CAPTION = re.compile(r"^\s*(?P<label>(?P<sup>(?:Supplementary|SUPPLEMENTARY)\s+)?"
@@ -593,8 +595,8 @@ missing = []
 
 
 def agent_file(rel):
-    f = A / rel
-    if f.exists():
+    f = agent_files.checked(A, rel)
+    if f is not None:
         return f.read_text().strip()
     if rel not in missing:
         missing.append(rel)
@@ -1272,8 +1274,7 @@ if un_glyphs:
 if glyph_fix.get("unknown"):
     missing.append("glyphs.json")
 header = agent_file("header.md") or auto_header(P, meta, man, author_source="page 1 of the PDF", venue=False)
-why = ("arXiv has no TeX source for this paper" if (R / "no_tex_source").exists()
-       else "the PDF route was requested (PAPER_ROUTE=pdf)")
+why = route_reasons.SENTENCES[ROUTE_REASON]
 n_status = lambda s: sum(1 for e in man["equations"] if (e["proposal_check"] or {}).get("status") == s)
 n_unver, n_partial = n_status("unverifiable"), n_status("partial")
 n_render = lambda s: sum(1 for e in man["equations"] if e.get("rendering") == s)
