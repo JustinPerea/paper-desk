@@ -22,17 +22,19 @@ class _Page:
         return "words the paper prints elsewhere"
 
 
-sys.modules["pymupdf"] = types.SimpleNamespace(open=lambda p: [_Page()])
+# a path for a figure's source, the bytes for the paper's own PDF (stream=, filetype=)
+sys.modules["pymupdf"] = types.SimpleNamespace(open=lambda *a, **k: [_Page()])
 import meaning  # noqa: E402
 
-meaning._ocr_words = lambda img, cache: {}
+meaning._ocr_words = lambda img, cache=None: {}
 d = json.load(sys.stdin)
 _tmp = tempfile.TemporaryDirectory()
 tempfile.tempdir = _tmp.name          # meaning.py's render folder lands here too
 P = Path(tempfile.mkdtemp())
 for sub in ("raw/src", "work/charts", "agent/figures", "out"):
     (P / sub).mkdir(parents=True)
-(P / "raw/paper.pdf").write_bytes(b"%PDF")
+PDF = b"%PDF"
+(P / "raw/paper.pdf").write_bytes(PDF)
 man = {"figures": []}
 for k, f in enumerate(d["figures"], 1):
     man["figures"].append({"number": k, "id": f"fig{k}", "sources": [f"fig{k}.pdf"]})
@@ -40,7 +42,7 @@ for k, f in enumerate(d["figures"], 1):
     (P / "work/charts" / f"fig{k}.json").write_text(json.dumps({"text_blocks": [{"text": "\n".join(f["lines"])}]}))
     (P / "agent/figures" / f"fig{k}.md").write_text(f["transcription"])
 try:
-    report, fails = meaning.check_figure_text(P, P / "out", man)
+    report, fails = meaning.check_figure_text(P, P / "out", man, PDF)   # the bytes validate.py graded
 finally:
     tempfile.tempdir = None
     _tmp.cleanup()

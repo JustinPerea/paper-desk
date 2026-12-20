@@ -466,6 +466,23 @@ test("the smoke run sends the extractor code's own commands, so the template bui
   // The literals in sandbox.ts equal extract-core.ts's commands; a change to either must change both, which rebuilds
   // the template and reruns this smoke run.
   assert.ok(SMOKE_COMMAND.includes(`${core.HARNESS_TIME_LIMIT} ${PAPER_EXTRACT_BIN} run "$S/smoke.pdf" --route pdf --out "$S/out"`), "the harness under its time limit");
+  // as runCommand sends it: with the PDF's SHA-256 in PAPER_PDF_SHA256, both times the harness runs; first, a run
+  // without one must refuse to start and write nothing
+  const smokeRun = `PAPER_PDF_SHA256="$H0" ${core.HARNESS_TIME_LIMIT} ${PAPER_EXTRACT_BIN} run "$S/smoke.pdf" --route pdf --out "$S/out" >`;
+  const sentinelRun = `PAPER_PDF_SHA256="$H0" ${core.HARNESS_TIME_LIMIT} ${PAPER_EXTRACT_BIN} run "$W" --route pdf --out "$S/out" >`;
+  const noHash = `if env -u PAPER_PDF_SHA256 ${core.HARNESS_TIME_LIMIT} ${PAPER_EXTRACT_BIN} run "$S/smoke.pdf" --route pdf --out "$S/nohash" >`;
+  const hashed = 'H0=$(set -o pipefail; sha256sum < "$S/smoke.pdf" | cut -c1-64) && test "${#H0}" = 64 || ';
+  for (const part of [smokeRun, sentinelRun, noHash, hashed, 'grep -q "no expected SHA-256 of the paper" "$S/log0"', 'if test -e "$S/nohash"; then']) {
+    assert.equal(SMOKE_COMMAND.split(part).length - 1, 1, part);
+  }
+  assert.equal(SMOKE_COMMAND.split(`${PAPER_EXTRACT_BIN} run `).length - 1, 3, "no other harness run");
+  const at = (part: string) => SMOKE_COMMAND.indexOf(part);
+  assert.ok(at("cp /workspace/paper_extract/harness/tests/chart_panels/synth.pdf") < at(hashed) && at(hashed) < at(noHash));
+  assert.ok(at(noHash) < at('grep -q "no expected SHA-256 of the paper"') && at('if test -e "$S/nohash"') < at(smokeRun) && at(smokeRun) < at(sentinelRun));
+  assert.ok(SMOKE_COMMAND.includes(core.runCommand("smoke", "a".repeat(64)).slice(0, 17)), "the same variable runCommand sets");
+  // Yama's ptrace setting goes to the build log beside the kernel checks
+  assert.ok(SMOKE_COMMAND.includes('printf "yama ptrace_scope: %s\\n" "$(cat /proc/sys/kernel/yama/ptrace_scope 2>/dev/null || echo absent)"'));
+  assert.ok(at("/proc/sys/kernel/core_pattern") < at("yama ptrace_scope") && at("yama ptrace_scope") < at(smokeRun));
   assert.ok(SMOKE_COMMAND.includes(`P=$(${core.pageCountCommand('"$S/smoke.pdf"')})`), "the page count");
   assert.ok(SMOKE_COMMAND.includes(`L=$(${core.listingCommand('"$B"')})`), "the bundle listing");
   // timeout's exit status when it stops a command is the one runExtraction reads as the time limit.

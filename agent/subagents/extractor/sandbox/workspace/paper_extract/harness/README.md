@@ -27,12 +27,12 @@ route**; papers that arXiv only has as a PDF take the **PDF route** (below), inc
 uv pip install -e . --python .venv/bin/python
 
 # Turnkey CLI (accepts arXiv ID/URL, DOI, landing-page/PDF URL, or local .pdf path)
-.venv/bin/paper-extract run <input> [--out papers_dir] [--route auto|pdf|tex] [--json]
+.venv/bin/paper-extract run <input> [--out papers_dir] [--route auto|pdf|tex] [--hash-from-input] [--json]
 .venv/bin/paper-extract worklist <paper_dir> [--json]
 .venv/bin/paper-extract read <paper_dir> [--status | --index | --slim | --part ID | --section QUERY | --figure ID | --table ID | --equation ID | --search PATTERN]
 
-# Legacy shell wrapper (also accepts arXiv ID, DOI, URL, or local PDF)
-harness/run.sh <input> [papers_root]
+# Legacy shell wrapper (also accepts arXiv ID, DOI, URL, or local PDF); validate.py needs PAPER_PDF_SHA256 (below)
+PAPER_PDF_SHA256=<sha256 of the PDF> harness/run.sh <input> [papers_root]
 PAPER_ROUTE=pdf harness/run.sh <input>   # force the PDF route on a paper that has TeX source
 PAPER_ROUTE=tex harness/run.sh <input>   # strict TeX mode (fail instead of falling back to PDF route)
 
@@ -40,6 +40,12 @@ PAPER_ROUTE=tex harness/run.sh <input>   # strict TeX mode (fail instead of fall
 .venv/bin/python harness/tests/run_all.py          # full suite incl. 20-paper validate.py sweep
 .venv/bin/python harness/tests/run_all.py --fast   # unit, CLI, local-PDF, and mutation tests only
 ```
+
+The validator grades `raw/paper.pdf` only when its SHA-256 is the one in `PAPER_PDF_SHA256`, 64 lowercase hex
+digits; the extractor passes its own hash of the PDF it fetched. `run` refuses to start without one, or with a
+malformed one, before it writes anything. A local run may pass `--hash-from-input` instead: the hash is then taken from
+the input PDF as `run` reads it, or, for an arXiv ID, a URL or a paper folder, from `raw/paper.pdf` after fetch. A hash
+in the environment always wins over the flag.
 
 Under `--route auto` (default), if TeX compilation or preparation fails (missing exotic class/package), the pipeline
 automatically falls back to the PDF route, writes `work/tex_fallback.json`, and records a warning in
@@ -545,7 +551,7 @@ then reported as `PAPER` and does not fail, and it fails as `STALE` if it ever m
   figure's text layer counts as in the text layer, because OCR can split one printed word in two (2611.33791
   Figure 4's label "LlamaExtract" is read as "Mama" and "Extract"). A part is a run of 4+ letters, cut at a
   camelCase boundary as well as at hyphens, digits and other non-letters; a word that is only a piece of a printed word, such as
-  "tract" in "LlamaExtract", is still checked. OCR results are cached in `cache/ocr/`, beside `out/`, under a SHA-256 of the image, Tesseract's
+  "tract" in "LlamaExtract", is still checked. The validator runs Tesseract on every figure, every run, with no cache. `meaning._ocr_words` keeps results only in a cache folder its caller passes (the template's smoke run checks it), under a SHA-256 of the image, Tesseract's
   `--version` text, its language data (`eng.traineddata` and `configs/tsv`, in the folder `--list-langs` names) and
   `meaning.OCR_SETTINGS` (which pins `--oem 1` and one thread); when any of these can't be read nothing is cached, an
   entry that isn't a word-to-confidence object is a miss and is written again, and a write that fails leaves no file. A Tesseract run

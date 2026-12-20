@@ -5,6 +5,7 @@ header built from arXiv metadata. Both routes write the same formats, so validat
 """
 import json, re, shutil
 import safe_exec
+from pdftext import venue_lines
 
 try:
     import tiktoken
@@ -115,43 +116,6 @@ class Views:
         return full, slim
 
 
-def venue_lines(pdf):
-    """Venue/copyright/date/reference-format lines a class file prints on page 1 (not in the LaTeX source)."""
-    import pymupdf
-    page = pymupdf.open(pdf)[0]
-    H = page.rect.height
-    out = []
-    VENUE_CUE = re.compile(
-        r"\b(Conference|Proceedings|Workshop|Symposium|Preprint|Copyright|Accepted|Published|Under review"
-        r"|Creative Commons|ACM ISBN|ISBN|Licensed under)\b|©|doi\.org/10\.\d+",
-        re.I,
-    )
-    for b in page.get_text("dict")["blocks"]:
-        blines = [
-            (l["bbox"][1], " ".join("".join(s["text"] for s in l["spans"]).split()))
-            for l in b.get("lines", [])
-        ]
-        blines = [(y, t) for y, t in blines if t]
-        if not blines:
-            continue
-        btext = " ".join(t for _, t in blines)
-        # acmart prints an "ACM Reference Format:" block on page 1 (typically mid-left column)
-        if btext.startswith("ACM Reference Format:"):
-            out.extend(t for _, t in blines)
-            continue
-        # Bottom-margin copyright/venue block: keep all lines in the block when any line has a venue/copyright cue
-        if blines[0][0] > 0.75 * H and VENUE_CUE.search(btext):
-            out.extend(t for _, t in blines)
-            continue
-        for y, t in blines:
-            if y > 0.75 * H and VENUE_CUE.search(t):
-                out.append(t)
-            elif y < 0.12 * H and re.fullmatch(
-                    r"(?:20\d{2}-\d{1,2}-\d{1,2}|\d{1,2}\s+[A-Z][a-z]+\s+20\d{2}|[A-Z][a-z]+\s+\d{1,2},?\s+20\d{2})", t):
-                out.append(t)
-    return out
-
-
 def auto_header(P, meta, man, author_source="the LaTeX source", venue=True):
     """Header from arXiv or PDF metadata when no agent/header.md has been written."""
     pdf_pages = re.search(r"Pages:\s+(\d+)", safe_exec.run(["pdfinfo", str(P / "raw/paper.pdf")],
@@ -191,7 +155,11 @@ def auto_header(P, meta, man, author_source="the LaTeX source", venue=True):
     for key, label in (("institute", "Affiliations"), ("correspondingauthor", "Corresponding author(s)"), ("date", "Date line"), ("keywords", "Keywords")):
         if tb.get(key):
             lines += ["", f"**{label} (as printed):** {tb[key]}"]
-    v = venue_lines(P / "raw/paper.pdf") if venue else []
+    if venue:
+        import pymupdf
+        v = venue_lines(pymupdf.open(P / "raw/paper.pdf"))
+    else:
+        v = []
     if v:
         lines += ["", "**Printed in the page-1 margin by the class style (taken from the PDF):** " + " ".join(v)]
     if tb.get("thanks"):

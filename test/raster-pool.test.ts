@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -330,6 +331,8 @@ test("validate fails a paper that still holds a stage 4b job folder, and the nex
     for (const d of ["in", "home", "outside"]) mkdirSync(join(dir, d));
     copyFileSync(join(HARNESS, "tests/chart_panels/synth.pdf"), join(dir, "in", "2611.00001v1.pdf"));
     const env: Record<string, string> = {
+      // the input's SHA-256, as the server passes the hash of the PDF it fetched
+      PAPER_PDF_SHA256: createHash("sha256").update(readFileSync(join(dir, "in", "2611.00001v1.pdf"))).digest("hex"),
       PATH: process.env.PAPER_EXTRACT_PATH ?? `${dirname(PY!)}:/usr/bin:/bin`,
       HOME: join(dir, "home"),
       TMPDIR: join(dir, "home"),

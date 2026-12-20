@@ -11,7 +11,7 @@ JSON: the notes assemble_pdf wrote, fixed_notes' notes for eq1, and per form the
 lines the report counts as inserted text. The scripts are started without -I, so that they import their siblings and
 stay offline (test/support/offline-python).
 """
-import json, os, pathlib, re, subprocess, sys, tempfile
+import hashlib, json, os, pathlib, re, subprocess, sys, tempfile
 
 H = pathlib.Path(sys.argv[1]).resolve()
 sys.path.insert(0, str(H))
@@ -40,7 +40,10 @@ def paper(p):
 
 
 def harness(script, p):
-    r = subprocess.run([sys.executable, "-B", str(H / script), str(p)], cwd=H, capture_output=True, text=True)
+    # with the SHA-256 of the PDF this script drew in PAPER_PDF_SHA256, as the server passes the hash of the PDF it fetched
+    sha = hashlib.sha256((p / "raw/paper.pdf").read_bytes()).hexdigest()
+    r = subprocess.run([sys.executable, "-B", str(H / script), str(p)], cwd=H, capture_output=True, text=True,
+                       env={**os.environ, "PAPER_PDF_SHA256": sha})
     return r.returncode, r.stdout + r.stderr
 
 
